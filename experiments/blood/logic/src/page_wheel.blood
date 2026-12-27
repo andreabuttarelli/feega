@@ -1,0 +1,36 @@
+namespace page_wheel
+
+pub struct Wheel {
+    pub height: page_height.PageHeight
+    pub active: Option<str>
+    pub keys: Vec<str>
+}
+
+pub fn wheel_owner(wheel: Wheel) -> Option<str> {
+    if wheel.height == .Full || wheel.active is .None {
+        return .None
+    }
+    if wheel.active is .Some(active) {
+        if wheel.keys.contains(active) {
+            return .Some(active.clone())
+        }
+    }
+    .None
+}
+
+test "the active card scrolls its page when the height is fixed" {
+    assert wheel_owner(Wheel { height: .Classic, active: .Some("/::desktop"), keys: ["/::desktop", "/::phone"] }) == .Some("/::desktop")
+    assert wheel_owner(Wheel { height: .Device, active: .Some("/::desktop"), keys: ["/::desktop", "/::phone"] }) == .Some("/::desktop")
+}
+
+test "a full page never takes the wheel, the canvas pans as before" {
+    assert wheel_owner(Wheel { height: .Full, active: .Some("/::desktop"), keys: ["/::desktop"] }) is .None
+}
+
+test "with no active card the canvas pans" {
+    assert wheel_owner(Wheel { height: .Classic, active: .None, keys: ["/::desktop"] }) is .None
+}
+
+test "a card that is not on the canvas takes nothing" {
+    assert wheel_owner(Wheel { height: .Classic, active: .Some("/gone"), keys: ["/::desktop"] }) is .None
+}

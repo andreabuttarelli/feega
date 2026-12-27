@@ -1,0 +1,356 @@
+namespace external_pages
+
+@derive(Eq)
+pub struct ExternalOrigin {
+    pub id: str
+    pub origin: str
+    pub proxy: str
+}
+
+@derive(Eq)
+pub struct ExternalRoute {
+    pub id: str
+    pub path: str
+}
+
+@derive(Copy, Eq)
+pub enum Refusal { NotAddress, NotWeb }
+
+@derive(Eq)
+pub struct Refused {
+    pub url: str
+    pub reason: Refusal
+}
+
+@derive(Eq)
+pub struct ExternalTarget {
+    pub url: str
+    pub origin: str
+    pub id: str
+    pub path: str
+}
+
+pub enum TargetResult {
+    Target(ExternalTarget)
+    Refused(Refused)
+}
+
+pub struct ExternalPages {
+    pub known: Vec<ExternalOrigin>
+    pub hosted: Set<str>
+}
+
+pub const EXTERNAL_PREFIX: str = "/@"
+const HOME: str = "/"
+
+pub fn ExternalPages.new() -> ExternalPages {
+    ExternalPages { known: [], hosted: Set.new<str>() }
+}
+
+pub fn set_external_origins(mut state: ExternalPages, origins: Vec<ExternalOrigin>) {
+    state.known = origins.clone()
+}
+
+pub fn set_hosted_hosts(mut state: ExternalPages, hosts: [str]) {
+    state.hosted = Set.new<str>()
+    for host in hosts {
+        state.hosted.insert(host.clone())
+    }
+}
+
+pub fn split_external(route: str) -> Option<ExternalRoute> {
+    if !route.starts_with("/@") {
+        return .None
+    }
+    let start: u64 = 2
+    let end = start
+    while end < route.len() {
+        let b = route.byte(end)
+        if b == '/' || b == '?' || b == '#' {
+            break
+        }
+        end += 1
+    }
+    if end == start {
+        return .None
+    }
+    let id = route[start..end].clone()
+    let rest = route[end..].clone()
+    let path = if rest.is_empty() {
+        HOME.clone()
+    } else if rest.starts_with("/") {
+        rest
+    } else {
+        "/${rest}"
+    }
+    .Some(ExternalRoute { id, path })
+}
+
+pub fn external_id_of(route: str) -> Option<str> {
+    match split_external(route) {
+        .Some(split) => .Some(split.id)
+        .None => .None
+    }
+}
+
+pub fn is_external(route: str) -> bool {
+    external_id_of(route) is .Some(_)
+}
+
+pub fn external_url_of(route: str, known: [ExternalOrigin]) -> Option<str> {
+    let split = match split_external(route) {
+        .Some(s) => s
+        .None => return .None
+    }
+    for origin in known {
+        if origin.id == split.id {
+            return .Some("${origin.proxy}${split.path}")
+        }
+    }
+    .None
+}
+
+pub fn route_from_frame(frame_origin: str, path: str, known: [ExternalOrigin]) -> str {
+    for origin in known {
+        if origin.proxy == frame_origin {
+            return "${EXTERNAL_PREFIX}${origin.id}${path}"
+        }
+    }
+    path.clone()
+}
+
+pub fn cross_origin(a: str, b: str) -> bool {
+    external_id_of(a) != external_id_of(b)
+}
+
+fn is_scheme_char(b: u8) -> bool {
+    let low = std.text.ascii_lower(b)
+    (low >= 'a' && low <= 'z') || (b >= '0' && b <= '9') || b == '+' || b == '.' || b == '-'
+}
+
+priv fn has_scheme(raw: str) -> bool {
+    if raw.is_empty() {
+        return false
+    }
+    let first = std.text.ascii_lower(raw.byte(0))
+    if first < 'a' || first > 'z' {
+        return false
+    }
+    let i: u64 = 1
+    while i < raw.len() && is_scheme_char(raw.byte(i)) {
+        i += 1
+    }
+    if i + 2 >= raw.len() {
+        return false
+    }
+    raw.byte(i) == ':' && raw.byte(i + 1) == '/' && raw.byte(i + 2) == '/'
+}
+
+priv fn starts_loopback(raw: str) -> bool {
+    let low = raw.lower()
+    let names = ["localhost", "127.0.0.1", "[::1]"]
+    for name in names {
+        if low.starts_with(name) {
+            if low.len() == name.len() {
+                return true
+            }
+            let next = low.byte(name.len())
+            if next == ':' || next == '/' {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn with_scheme(raw: str) -> str {
+    if has_scheme(raw) {
+        return raw.clone()
+    }
+    if starts_loopback(raw) {
+        return "http://${raw}"
+    }
+    "https://${raw}"
+}
+
+priv fn id_of(host: str, port: Option<u16>) -> str {
+    let clean = ""
+    let in_run = false
+    for i in 0..host.len() {
+        let b = std.text.ascii_lower(host.byte(i))
+        let ok = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '.' || b == '-'
+        if ok {
+            clean.push_char(std.text.Char(b.to_u32()))
+            in_run = false
+        } else if !in_run {
+            clean.push_char(std.text.Char(45))
+            in_run = true
+        }
+    }
+    let start: u64 = 0
+    let end = clean.len()
+    while start < end && clean.byte(start) == '-' {
+        start += 1
+    }
+    while end > start && clean.byte(end - 1) == '-' {
+        end -= 1
+    }
+    let base = clean[start..end].clone()
+    match port {
+        .Some(p) => "${base}-${p}"
+        .None => base
+    }
+}
+
+pub fn external_target(raw: str) -> TargetResult {
+    let typed = raw.trim()
+    let text = with_scheme(typed)
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(text)?) } catch { std.Malformed {} => .None }
+    let url = match parsed {
+        .Some(u) => u
+        .None => return .Refused(Refused { url: raw.clone(), reason: .NotAddress })
+    }
+    if url.scheme != "http" && url.scheme != "https" {
+        return .Refused(Refused { url: raw.clone(), reason: .NotWeb })
+    }
+    let id = id_of(url.host.clone(), url.port)
+    let query = match url.query {
+        .Some(q) => "?${q}"
+        .None => ""
+    }
+    let fragment = match url.fragment {
+        .Some(f) => "#${f}"
+        .None => ""
+    }
+    let path = "${url.path}${query}${fragment}"
+    .Target(ExternalTarget {
+        url: std.url.Url.href(url.clone()),
+        origin: url.origin(),
+        id,
+        path,
+    })
+}
+
+pub fn refused_of(result: TargetResult) -> bool {
+    result is .Refused(_)
+}
+
+pub fn external_route(url: str) -> Option<str> {
+    let target = match external_target(url) {
+        .Target(t) => t
+        .Refused(_) => return .None
+    }
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(target.url.clone())?) } catch { std.Malformed {} => .None }
+    let u = match parsed {
+        .Some(v) => v
+        .None => return .None
+    }
+    let search = match u.query {
+        .Some(q) => "?${q}"
+        .None => ""
+    }
+    .Some("${EXTERNAL_PREFIX}${target.id}${u.path}${search}")
+}
+
+pub fn hosted_route(url: str, known: [ExternalOrigin], hosted: [str]) -> Option<str> {
+    let route: Option<str> = if url.starts_with("http://") || url.starts_with("https://") {
+        external_route(url)
+    } else {
+        .None
+    }
+    let candidate = match route {
+        .Some(r) => r
+        .None => return .None
+    }
+    let id = match external_id_of(candidate.clone()) {
+        .Some(i) => i
+        .None => return .None
+    }
+    let ready = false
+    for one in hosted {
+        if one == id {
+            ready = true
+        }
+    }
+    if !ready {
+        return .None
+    }
+    for origin in known {
+        if origin.id == id {
+            return .Some(candidate)
+        }
+    }
+    .None
+}
+
+priv fn host_with_port(host: str, port: Option<u16>) -> str {
+    match port {
+        .Some(p) => "${host}:${p}"
+        .None => host.clone()
+    }
+}
+
+pub fn external_label(route: str, known: [ExternalOrigin]) -> str {
+    let split = match split_external(route.clone()) {
+        .Some(s) => s
+        .None => return route.clone()
+    }
+    let host = split.id.clone()
+    for origin in known {
+        if origin.id == split.id {
+            let parsed: Option<std.url.Url> = try { .Some(std.url.parse(origin.origin.clone())?) } catch { std.Malformed {} => .None }
+            if parsed is .Some(u) {
+                host = host_with_port(u.host.clone(), u.port)
+            }
+            break
+        }
+    }
+    if split.path == HOME {
+        host
+    } else {
+        "${host}${split.path}"
+    }
+}
+
+pub fn external_rows(urls: [str], origins: [ExternalOrigin]) -> Vec<pages.PageRow> {
+    let ready: Set<str> = Set.new<str>()
+    for origin in origins {
+        ready.insert(origin.id.clone())
+    }
+    let routes: Vec<str> = []
+    for url in urls {
+        match external_route(url.clone()) {
+            .Some(route) => {
+                let id = external_id_of(route.clone())
+                if id is .Some(known) && ready.contains(known) && !routes.contains(route.clone()) {
+                    routes.push(route)
+                }
+            }
+            .None => {}
+        }
+    }
+    let out: Vec<pages.PageRow> = []
+    for route in routes {
+        out.push(pages.PageRow {
+            route: route.clone(),
+            dynamic: false,
+            sourced: .None,
+            links: .None,
+            refs: .None,
+            current: false,
+            kind: .Found,
+            examples: [],
+            notFound: .None,
+        })
+    }
+    out
+}
+
+pub fn frame_is_external(frame_origin: str, known: [ExternalOrigin]) -> bool {
+    for origin in known {
+        if origin.proxy == frame_origin {
+            return true
+        }
+    }
+    false
+}

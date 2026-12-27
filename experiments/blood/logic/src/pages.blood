@@ -1,0 +1,949 @@
+namespace pages
+
+@derive(Eq)
+pub struct PageLink {
+    pub to: str
+    pub file: str
+    pub line: u64
+    pub col: u64
+    pub kind: flow_anchors.LinkKind
+}
+
+@derive(Eq)
+pub struct PageRoute {
+    pub route: str
+    pub dynamic: bool
+    pub sourced: Option<Vec<str>> = .None
+    pub links: Option<Vec<str>> = .None
+    pub refs: Option<Vec<PageLink>> = .None
+}
+
+@derive(Copy, Eq)
+pub enum ExampleKind { Found, NotFound }
+
+@derive(Eq)
+pub struct PageExample {
+    pub path: str
+    pub label: str
+    pub current: bool
+    pub kind: ExampleKind
+}
+
+@derive(Eq)
+pub struct PageRow {
+    pub route: str
+    pub dynamic: bool
+    pub sourced: Option<Vec<str>>
+    pub links: Option<Vec<str>>
+    pub refs: Option<Vec<PageLink>>
+    pub current: bool
+    pub kind: ExampleKind
+    pub examples: Vec<PageExample>
+    pub notFound: Option<PageExample>
+}
+
+pub struct Found {
+    pub seen: Vec<str>
+    pub linked: Vec<str>
+    pub manual: Map<str, Vec<str>>
+}
+
+@derive(Eq)
+pub struct Visited {
+    pub seen: Vec<str>
+    pub linked: Vec<str>
+}
+
+pub struct FoundPerProject {
+    priv kept: Map<str, Visited>
+}
+
+pub fn FoundPerProject.new() -> FoundPerProject {
+    FoundPerProject { kept: Map.new<str, Visited>() }
+}
+
+pub fn FoundPerProject.leave(mut s: FoundPerProject, project: str, visited: Visited) {
+    s.kept.insert(project.clone(), visited.clone())
+}
+
+pub fn FoundPerProject.enter(s: FoundPerProject, project: str) -> Visited {
+    match s.kept.lookup(project.clone()) {
+        .Some(v) => v.clone()
+        .None => Visited { seen: [], linked: [] }
+    }
+}
+
+pub fn found_per_project() -> FoundPerProject {
+    FoundPerProject.new()
+}
+
+@derive(Copy, Eq)
+pub enum Arrival { Typed, Followed }
+
+pub const NOT_FOUND_VALUE: str = "feega-not-found"
+pub const NOT_FOUND_PATH: str = "/feega-not-found"
+pub const LINKED_CAP: u64 = 500
+
+pub fn path_of(route: str) -> str {
+    let end = route.len()
+    for i in 0..route.len() {
+        let b = route.byte(i)
+        if b == '?' || b == '#' {
+            end = i
+            break
+        }
+    }
+    route[0..end].clone()
+}
+
+pub fn is_not_found(path: str) -> bool {
+    path.split("/").contains(NOT_FOUND_VALUE)
+}
+
+priv fn contains_str(xs: [str], wanted: str) -> bool {
+    for x in xs {
+        if x == wanted {
+            return true
+        }
+    }
+    false
+}
+
+pub fn seen_routes(seen: [str], route: str) -> Vec<str> {
+    let path = path_of(route)
+    if contains_str(seen, path) || is_not_found(path.clone()) {
+        let out: Vec<str> = []
+        for x in seen {
+            out.push(x.clone())
+        }
+        return out
+    }
+    let out: Vec<str> = []
+    for x in seen {
+        out.push(x.clone())
+    }
+    out.push(path)
+    out
+}
+
+pub fn canvas_target(listed: Option<str>, path: str, arrival: Arrival) -> Option<str> {
+    match listed {
+        .Some(v) => .Some(v.clone())
+        .None => {
+            if arrival == .Typed {
+                .Some(path.clone())
+            } else {
+                .None
+            }
+        }
+    }
+}
+
+pub fn replaces_project(current: str, next: str) -> bool {
+    !current.is_empty() && current != next
+}
+
+pub fn linked_routes(known: [str], paths: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in known {
+        if out.len() >= LINKED_CAP {
+            return out
+        }
+        if !out.contains(item.clone()) {
+            out.push(item.clone())
+        }
+    }
+    for item in paths {
+        if out.len() >= LINKED_CAP {
+            return out
+        }
+        if !out.contains(item.clone()) {
+            out.push(item.clone())
+        }
+    }
+    out
+}
+
+pub fn add_example(manual: Map<str, Vec<str>>, pattern: str, path: str) -> Map<str, Vec<str>> {
+    let out: Map<str, Vec<str>> = Map.new()
+    manual.for_each({ k, v => out.insert(k.clone(), v.clone()) })
+    let current: Vec<str> = match manual.lookup(pattern.clone()) {
+        .Some(v) => {
+            let copy: Vec<str> = []
+            for x in v {
+                copy.push(x.clone())
+            }
+            if !copy.contains(path.clone()) {
+                copy.push(path.clone())
+            }
+            copy
+        }
+        .None => [path.clone()]
+    }
+    out.insert(pattern.clone(), current)
+    out
+}
+
+pub fn match_route(pattern: str, path: str) -> Option<Map<str, str>> {
+    let segs = segments_of(pattern)
+    let parts = parts_of(path)
+    consume(segs, 0, parts, 0, Map.new<str, str>())
+}
+
+pub fn assign_examples(patterns: [str], paths: [str]) -> Map<str, Vec<str>> {
+    let examples: Map<str, Vec<str>> = Map.new()
+    for pattern in patterns {
+        examples.insert(pattern.clone(), [])
+    }
+    for raw in paths {
+        let joined = std.text.join(parts_of(raw), "/")
+        let path = "/${joined}"
+        if best_of(patterns, path.clone()) is .Some(pattern) {
+            let current: Vec<str> = match examples.lookup(pattern.clone()) {
+                .Some(v) => {
+                    let copy: Vec<str> = []
+                    for x in v {
+                        copy.push(x.clone())
+                    }
+                    copy
+                }
+                .None => []
+            }
+            if !current.contains(path.clone()) {
+                current.push(path)
+                examples.insert(pattern, current)
+            }
+        }
+    }
+    examples
+}
+
+pub fn fill_route(pattern: str, values: Map<str, str>) -> Option<str> {
+    let parts: Vec<str> = []
+    for segment in segments_of(pattern) {
+        if segment.kind == .Static {
+            parts.push(segment.name.clone())
+            continue
+        }
+        let raw = values.lookup(segment.name) ?? ""
+        let clean = trim_slashes(raw.trim())
+        if clean.is_empty() && skippable(segment.kind) {
+            continue
+        }
+        if clean.is_empty() || (!multi(segment.kind) && clean.contains("/")) {
+            return .None
+        }
+        parts.push(clean)
+    }
+    let joined = std.text.join(parts, "/")
+    .Some("/${joined}")
+}
+
+pub fn label_of(pattern: str, path: str) -> str {
+    let values: Vec<str> = []
+    match match_route(pattern, path) {
+        .Some(map) => {
+            map.for_each({ _k, v => values.push(v.clone()) })
+        }
+        .None => {}
+    }
+    if values.len() == 0 {
+        return path.clone()
+    }
+    std.text.join(values, " / ")
+}
+
+pub fn params_of(pattern: str) -> Vec<RouteParam> {
+    let out: Vec<RouteParam> = []
+    for segment in segments_of(pattern) {
+        if segment.kind != .Static {
+            out.push(RouteParam { name: segment.name, required: required_kind(segment.kind) })
+        }
+    }
+    out
+}
+
+@derive(Eq)
+pub struct RouteParam {
+    pub name: str
+    pub required: bool
+}
+
+@derive(Copy, Eq)
+enum Kind { Static, Param, Optional, CatchAll, OptionalCatchAll }
+
+struct Segment {
+    kind: Kind
+    name: str
+}
+
+priv fn trim_slashes(text: str) -> str {
+    let start: u64 = 0
+    let end = text.len()
+    while start < end && text.byte(start) == '/' {
+        start += 1
+    }
+    while end > start && text.byte(end - 1) == '/' {
+        end -= 1
+    }
+    text[start..end].clone()
+}
+
+priv fn required_kind(kind: Kind) -> bool {
+    kind == .Param || kind == .CatchAll
+}
+
+priv fn multi(kind: Kind) -> bool {
+    kind == .CatchAll || kind == .OptionalCatchAll
+}
+
+priv fn skippable(kind: Kind) -> bool {
+    kind == .Optional || kind == .OptionalCatchAll
+}
+
+priv fn parts_of(path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in path_of(path).split("/") {
+        if !part.is_empty() {
+            out.push(part.clone())
+        }
+    }
+    out
+}
+
+priv fn is_group(part: str) -> bool {
+    if part.len() < 2 || !part.starts_with("(") || !part.ends_with(")") {
+        return false
+    }
+    if part.contains(")") {
+        let inner = part[1..part.len() - 1].clone()
+        return !inner.contains(")")
+    }
+    true
+}
+
+priv fn has_close_bracket(text: str) -> bool {
+    for i in 0..text.len() {
+        if text.byte(i) == ']' {
+            return true
+        }
+    }
+    false
+}
+
+priv fn segment_of(part: str) -> Segment {
+    if part.starts_with("[[") && part.ends_with("]]") {
+        let inner = part[2..part.len() - 2].clone()
+        if inner.starts_with("...") {
+            let name = inner[3..].clone()
+            if !name.is_empty() && !has_close_bracket(name) {
+                return Segment { kind: .OptionalCatchAll, name }
+            }
+        } else if !inner.contains("]") && !inner.contains("=") {
+            if !inner.is_empty() {
+                return Segment { kind: .Optional, name: inner }
+            }
+        }
+    }
+    if part.starts_with("[") && part.ends_with("]") && !part.starts_with("[[") {
+        let inner = part[1..part.len() - 1].clone()
+        if inner.starts_with("...") {
+            let name = inner[3..].clone()
+            if !name.is_empty() && !has_close_bracket(name) {
+                return Segment { kind: .CatchAll, name }
+            }
+        } else if !has_close_bracket(inner) {
+            let at = inner.find("=") ?? inner.len()
+            let name = inner[0..at].clone()
+            if !name.is_empty() && !name.contains(".") && !name.contains("]") {
+                return Segment { kind: .Param, name }
+            }
+        }
+    }
+    Segment { kind: .Static, name: part.clone() }
+}
+
+priv fn segments_of(pattern: str) -> Vec<Segment> {
+    let out: Vec<Segment> = []
+    for part in parts_of(pattern) {
+        if !is_group(part.clone()) {
+            out.push(segment_of(part))
+        }
+    }
+    out
+}
+
+priv fn consume(segments: [Segment], seg_at: u64, parts: [str], part_at: u64, move values: Map<str, str>) -> Option<Map<str, str>> {
+    if seg_at >= segments.len() {
+        if part_at == parts.len() {
+            return .Some(values)
+        }
+        return .None
+    }
+    let segment = segments[seg_at].clone()
+    if segment.kind == .Static {
+        if part_at < parts.len() && parts[part_at] == segment.name {
+            return consume(segments, seg_at + 1, parts, part_at + 1, values)
+        }
+        return .None
+    }
+    if multi(segment.kind) {
+        if part_at >= parts.len() {
+            if skippable(segment.kind) {
+                return consume(segments, seg_at + 1, parts, part_at, values)
+            }
+            return .None
+        }
+        let rest: Vec<str> = []
+        for i in part_at..parts.len() {
+            rest.push(parts[i].clone())
+        }
+        let next = values.clone()
+        next.insert(segment.name.clone(), std.text.join(rest, "/"))
+        return consume(segments, seg_at + 1, parts, parts.len(), next)
+    }
+    if part_at < parts.len() {
+        let next = values.clone()
+        next.insert(segment.name.clone(), parts[part_at].clone())
+        match consume(segments, seg_at + 1, parts, part_at + 1, next) {
+            .Some(found) => return .Some(found)
+            .None => {}
+        }
+    }
+    if skippable(segment.kind) {
+        return consume(segments, seg_at + 1, parts, part_at, values)
+    }
+    .None
+}
+
+priv fn specificity(kind: Kind) -> u64 {
+    match kind {
+        .Static => 4
+        .Param => 3
+        .Optional => 2
+        .CatchAll => 1
+        .OptionalCatchAll => 0
+    }
+}
+
+priv fn more_specific(a: str, b: str) -> bool {
+    let left = segments_of(a)
+    let right = segments_of(b)
+    let limit = std.num.min(left.len(), right.len())
+    for i in 0..limit {
+        let diff = specificity(left[i].kind).to_i64() - specificity(right[i].kind).to_i64()
+        if diff != 0 {
+            return diff > 0
+        }
+    }
+    left.len() > right.len()
+}
+
+priv fn best_of(patterns: [str], path: str) -> Option<str> {
+    let best: Option<str> = .None
+    for pattern in patterns {
+        if match_route(pattern.clone(), path.clone()) is .Some(_) {
+            let better = match best {
+                .None => true
+                .Some(b) => more_specific(pattern.clone(), b)
+            }
+            if better {
+                best = .Some(pattern.clone())
+            }
+        }
+    }
+    best
+}
+
+priv fn examples_of(page: PageRoute, assigned: Vec<str>, manual: Vec<str>, here: str) -> Vec<PageExample> {
+    let paths: Vec<str> = []
+    for p in assigned {
+        if !paths.contains(p.clone()) {
+            paths.push(p.clone())
+        }
+    }
+    if page.sourced is .Some(list) {
+        for p in list {
+            if !paths.contains(p.clone()) {
+                paths.push(p.clone())
+            }
+        }
+    }
+    for p in manual {
+        let clean = path_of(p)
+        if !paths.contains(clean.clone()) {
+            paths.push(clean)
+        }
+    }
+    let out: Vec<PageExample> = []
+    for path in paths {
+        out.push(PageExample { path: path.clone(), label: label_of(page.route.clone(), path.clone()), current: path == here, kind: .Found })
+    }
+    out
+}
+
+priv fn not_found_of(page: PageRoute, here: str) -> Option<PageExample> {
+    let values: Map<str, str> = Map.new()
+    for param in params_of(page.route.clone()) {
+        values.insert(param.name.clone(), NOT_FOUND_VALUE.clone())
+    }
+    match fill_route(page.route.clone(), values) {
+        .Some(path) => .Some(PageExample { path: path.clone(), label: NOT_FOUND_VALUE, current: path == here, kind: .NotFound })
+        .None => .None
+    }
+}
+
+pub fn page_rows(routes: [PageRoute], found: Found, current: str) -> Vec<PageRow> {
+    let here = path_of(current)
+    let declared: Set<str> = Set.new<str>()
+    for r in routes {
+        declared.insert(r.route.clone())
+    }
+    let patterns: Vec<str> = []
+    for r in routes {
+        if r.dynamic {
+            patterns.push(r.route.clone())
+        }
+    }
+    let concrete: Vec<str> = []
+    for p in found.seen {
+        if !declared.contains(p.clone()) {
+            concrete.push(p.clone())
+        }
+    }
+    for p in found.linked {
+        if !declared.contains(p.clone()) {
+            concrete.push(p.clone())
+        }
+    }
+    let assigned = assign_examples(patterns, concrete)
+    let visited_only: Vec<PageRoute> = []
+    for route in found.seen {
+        if declared.contains(route.clone()) {
+            continue
+        }
+        let matched = false
+        for pattern in patterns {
+            if match_route(pattern.clone(), route.clone()) is .Some(_) {
+                matched = true
+            }
+        }
+        if !matched {
+            visited_only.push(PageRoute { route: route.clone(), dynamic: false })
+        }
+    }
+    let all: Vec<PageRoute> = []
+    for r in routes {
+        all.push(r.clone())
+    }
+    for r in visited_only {
+        all.push(r.clone())
+    }
+    let out: Vec<PageRow> = []
+    for page in all {
+        let ex: Vec<PageExample> = if page.dynamic {
+            examples_of(page.clone(), assigned.lookup(page.route.clone()) ?? [], found.manual.lookup(page.route.clone()) ?? [], here.clone())
+        } else {
+            []
+        }
+        out.push(PageRow {
+            route: page.route.clone(),
+            dynamic: page.dynamic,
+            sourced: page.sourced.clone(),
+            links: page.links.clone(),
+            refs: page.refs.clone(),
+            current: !page.dynamic && page.route == here,
+            kind: .Found,
+            examples: ex,
+            notFound: if page.dynamic { not_found_of(page, here.clone()) } else { .None },
+        })
+    }
+    out
+}
+
+pub fn with_error_page(rows: [PageRow], current: str) -> Vec<PageRow> {
+    let out: Vec<PageRow> = []
+    if rows.len() == 0 {
+        return out
+    }
+    out.push(PageRow {
+        route: NOT_FOUND_PATH,
+        dynamic: false,
+        sourced: .None,
+        links: .None,
+        refs: .None,
+        current: path_of(current) == NOT_FOUND_PATH,
+        kind: .NotFound,
+        examples: [],
+        notFound: .None,
+    })
+    for row in rows {
+        out.push(row.clone())
+    }
+    out
+}
+
+priv fn picked_for(row: PageRow, chosen: Map<str, str>) -> Option<PageExample> {
+    let target = chosen.lookup(row.route.clone())
+    if target is .Some(path) {
+        for example in row.examples {
+            if example.path == path {
+                return .Some(example.clone())
+            }
+        }
+        if row.notFound is .Some(nf) && nf.path == path {
+            return .Some(nf.clone())
+        }
+    }
+    if row.sourced is .Some(source) {
+        for example in row.examples {
+            if source.contains(example.path.clone()) {
+                return .Some(example.clone())
+            }
+        }
+    }
+    if row.examples.len() > 0 {
+        return .Some(row.examples[0].clone())
+    }
+    .None
+}
+
+pub fn with_chosen(rows: [PageRow], chosen: Map<str, str>) -> Vec<PageRow> {
+    let out: Vec<PageRow> = []
+    for row in rows {
+        if row.dynamic {
+            match picked_for(row.clone(), chosen.clone()) {
+                .Some(pick) => {
+                    let next = row.clone()
+                    let examples: Vec<PageExample> = [pick.clone()]
+                    for example in row.examples {
+                        if example != pick {
+                            examples.push(example.clone())
+                        }
+                    }
+                    next.examples = examples
+                    out.push(next)
+                }
+                .None => out.push(row.clone())
+            }
+        } else {
+            out.push(row.clone())
+        }
+    }
+    out
+}
+
+priv fn route_of(route: str, dynamic: bool) -> PageRoute {
+    PageRoute { route: route.clone(), dynamic }
+}
+
+priv fn none_found() -> Found {
+    Found { seen: [], linked: [], manual: Map.new<str, Vec<str>>() }
+}
+
+priv fn knew(seen: [str], linked: [str], manual: Map<str, Vec<str>>) -> Found {
+    let s: Vec<str> = []
+    for x in seen {
+        s.push(x.clone())
+    }
+    let l: Vec<str> = []
+    for x in linked {
+        l.push(x.clone())
+    }
+    Found { seen: s, linked: l, manual: manual.clone() }
+}
+
+priv fn manual_one(pattern: str, values: [str]) -> Map<str, Vec<str>> {
+    let out: Map<str, Vec<str>> = Map.new()
+    let list: Vec<str> = []
+    for v in values {
+        list.push(v.clone())
+    }
+    out.insert(pattern.clone(), list)
+    out
+}
+
+priv fn routes_of(rows: [PageRow]) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in rows {
+        out.push(r.route.clone())
+    }
+    out
+}
+
+priv fn examples_paths(row: PageRow) -> Vec<str> {
+    let out: Vec<str> = []
+    for e in row.examples {
+        out.push(e.path.clone())
+    }
+    out
+}
+
+test "seenRoutes remembers each route once, without query or hash" {
+    let first = seen_routes([], "/a?x=1")
+    let second = seen_routes(first, "/a#top")
+    let third = seen_routes(second, "/b")
+    assert third.len() == 2
+    assert third[0] == "/a"
+    assert third[1] == "/b"
+}
+
+test "pageRows marks the page being previewed" {
+    let rows = page_rows([route_of("/", false), route_of("/about", false)], none_found(), "/about?tab=2")
+    assert rows.len() == 2
+    assert rows[0].route == "/" && !rows[0].current
+    assert rows[1].route == "/about" && rows[1].current
+}
+
+test "pageRows marks dynamic routes" {
+    let row = page_rows([route_of("/blog/[slug]", true)], none_found(), "/")[0]
+    assert row.dynamic
+    assert !row.current
+    assert row.examples.len() == 0
+}
+
+test "pageRows adds visited routes the project does not declare" {
+    let rows = page_rows([route_of("/", false), route_of("/blog/[slug]", true)], knew(["/", "/pricing"], [], Map.new()), "/pricing")
+    assert rows.len() == 3
+    assert rows[0].route == "/" && rows[1].route == "/blog/[slug]" && rows[2].route == "/pricing"
+    assert !rows[2].dynamic && rows[2].current
+}
+
+test "pageRows falls back to visited routes when none declared" {
+    let rows = page_rows([], knew(["/", "/pricing"], [], Map.new()), "/pricing")
+    assert rows.len() == 2
+    assert rows[0].route == "/" && !rows[0].current
+    assert rows[1].route == "/pricing" && rows[1].current
+}
+
+test "pageRows is empty before anything is known" {
+    assert page_rows([], none_found(), "/").len() == 0
+}
+
+test "linkedRoutes remembers the links of every page visited, once each" {
+    let first = linked_routes([], ["/a", "/b"])
+    let second = linked_routes(first, ["/b", "/c"])
+    assert second.len() == 3
+    assert second[0] == "/a" && second[1] == "/b" && second[2] == "/c"
+}
+
+test "linkedRoutes stops growing at the cap" {
+    let many: Vec<str> = []
+    for i in 0..(LINKED_CAP + 20) {
+        many.push("/p${i}")
+    }
+    assert linked_routes([], many).len() == LINKED_CAP
+}
+
+test "addExample keeps what was typed per pattern without repeats" {
+    let once = add_example(Map.new(), "/blog/[slug]", "/blog/a")
+    let twice = add_example(add_example(once.clone(), "/blog/[slug]", "/blog/a"), "/u/[id]", "/u/1")
+    assert twice.len() == 2
+    let lookup = twice.lookup("/blog/[slug]")
+    assert lookup.is_some()
+    if lookup is .Some(list) {
+        assert list.len() == 1 && list[0] == "/blog/a"
+    }
+    assert once.len() == 1
+}
+
+test "dynamic examples are visited routes matching, not separate rows" {
+    let rows = page_rows([route_of("/", false), route_of("/blog/[slug]", true)], knew(["/", "/blog/primo-post"], [], Map.new()), "/blog/primo-post")
+    assert rows.len() == 2
+    assert rows[1].examples.len() == 1
+    let e = rows[1].examples[0]
+    assert e.path == "/blog/primo-post" && e.label == "primo-post" && e.current && e.kind == .Found
+}
+
+test "dynamic examples include links found in the page" {
+    let rows = page_rows([route_of("/", false), route_of("/blog/[slug]", true)], knew([], ["/blog/ciao-mondo", "/about"], Map.new()), "/")
+    assert examples_paths(rows[1])[0] == "/blog/ciao-mondo"
+}
+
+test "dynamic examples include the ones typed by hand" {
+    let rows = page_rows([route_of("/", false), route_of("/blog/[slug]", true)], knew([], [], manual_one("/blog/[slug]", ["/blog/mio"])), "/")
+    assert examples_paths(rows[1])[0] == "/blog/mio"
+}
+
+test "dynamic examples merge sources visited first without repeats" {
+    let rows = page_rows([route_of("/", false), route_of("/blog/[slug]", true)], knew(["/blog/b"], ["/blog/a", "/blog/b"], manual_one("/blog/[slug]", ["/blog/c", "/blog/a"])), "/")
+    let paths = examples_paths(rows[1])
+    assert paths.len() == 3
+    assert paths[0] == "/blog/b" && paths[1] == "/blog/a" && paths[2] == "/blog/c"
+}
+
+test "dynamic examples include sourced ones after visited and linked" {
+    let sourced: Vec<str> = ["/blog/s", "/blog/a"]
+    let page = PageRoute { route: "/blog/[slug]", dynamic: true, sourced: .Some(sourced), links: .None, refs: .None }
+    let rows = page_rows([route_of("/", false), page], knew([], ["/blog/a"], manual_one("/blog/[slug]", ["/blog/c", "/blog/s"])), "/")
+    let paths = examples_paths(rows[1])
+    assert paths.len() == 3
+    assert paths[0] == "/blog/a" && paths[1] == "/blog/s" && paths[2] == "/blog/c"
+}
+
+test "dynamic examples ignore a path that is a declared static route" {
+    let rows = page_rows([route_of("/blog/new", false), route_of("/blog/[slug]", true)], knew([], ["/blog/new", "/blog/x"], Map.new()), "/")
+    let paths = examples_paths(rows[1])
+    assert paths.len() == 1 && paths[0] == "/blog/x"
+}
+
+test "dynamic examples belong only to the pattern they were typed for" {
+    let rows = page_rows([route_of("/a/[x]", true), route_of("/b/[y]", true)], knew([], [], manual_one("/a/[x]", ["/a/1"])), "/")
+    assert rows[0].examples.len() == 1
+    assert rows[1].examples.len() == 0
+}
+
+test "not found example ends every dynamic route outside examples" {
+    let row = page_rows([route_of("/blog/[slug]", true)], knew([], ["/blog/a"], Map.new()), "/")[0]
+    let found = row.notFound.clone()
+    assert found.is_some()
+    if found is .Some(nf) {
+        assert nf.path == "/blog/feega-not-found"
+        assert nf.label == "feega-not-found"
+        assert !nf.current
+        assert nf.kind == .NotFound
+    }
+    assert examples_paths(row)[0] == "/blog/a"
+}
+
+test "not found example fills every parameter including catch-all and optional" {
+    let rows = page_rows([route_of("/[lang]/docs/[...rest]", true), route_of("/shop/[[page]]", true)], none_found(), "/")
+    let first = rows[0].notFound.clone()
+    assert first.is_some()
+    if first is .Some(a) {
+        assert a.path == "/feega-not-found/docs/feega-not-found"
+    }
+    let second = rows[1].notFound.clone()
+    assert second.is_some()
+    if second is .Some(b) {
+        assert b.path == "/shop/feega-not-found"
+    }
+}
+
+test "not found example is current when previewed" {
+    let row = page_rows([route_of("/blog/[slug]", true)], none_found(), "/blog/feega-not-found?x=1")[0]
+    let found = row.notFound.clone()
+    assert found.is_some()
+    if found is .Some(nf) {
+        assert nf.current
+    }
+}
+
+test "not found example is absent from static routes" {
+    let row = page_rows([route_of("/about", false)], none_found(), "/")[0]
+    assert row.notFound.is_none()
+}
+
+test "not found path is not remembered as a visited page" {
+    let first = seen_routes([], "/blog/feega-not-found")
+    let second = seen_routes(first, NOT_FOUND_PATH)
+    assert second.len() == 0
+}
+
+test "withErrorPage puts the error page first, current when previewed" {
+    let rows = with_error_page(page_rows([route_of("/", false)], none_found(), NOT_FOUND_PATH), NOT_FOUND_PATH)
+    assert rows.len() == 2
+    assert rows[0].route == NOT_FOUND_PATH && rows[0].kind == .NotFound && rows[0].current
+    assert rows[1].route == "/" && rows[1].kind == .Found && !rows[1].current
+}
+
+test "withErrorPage stays out of an empty list" {
+    assert with_error_page([], "/").len() == 0
+}
+
+test "withChosen shows the value of the content source before links" {
+    let sourced: Vec<str> = ["/blog/s"]
+    let page = PageRoute { route: "/blog/[slug]", dynamic: true, sourced: .Some(sourced), links: .None, refs: .None }
+    let rows = page_rows([route_of("/", false), page], knew([], ["/blog/a", "/blog/s"], Map.new()), "/")
+    let chosen = with_chosen(rows, Map.new())
+    assert examples_paths(chosen[1])[0] == "/blog/s"
+}
+
+test "withChosen falls back to the first link" {
+    let rows = page_rows([route_of("/blog/[slug]", true)], knew([], ["/blog/a", "/blog/b"], Map.new()), "/")
+    let chosen = with_chosen(rows, Map.new())
+    let paths = examples_paths(chosen[0])
+    assert paths.len() == 2 && paths[0] == "/blog/a" && paths[1] == "/blog/b"
+}
+
+priv fn rows_of() -> Vec<PageRow> {
+    let sourced: Vec<str> = ["/blog/s"]
+    let page = PageRoute { route: "/blog/[slug]", dynamic: true, sourced: .Some(sourced), links: .None, refs: .None }
+    page_rows([route_of("/", false), page], knew([], ["/blog/a", "/blog/s"], Map.new()), "/")
+}
+
+priv fn chosen_map(pattern: str, path: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    out.insert(pattern.clone(), path.clone())
+    out
+}
+
+test "withChosen puts the value picked for the route first and keeps the rest" {
+    let chosen = with_chosen(rows_of(), chosen_map("/blog/[slug]", "/blog/a"))
+    let paths = examples_paths(chosen[1])
+    assert paths.len() == 2 && paths[0] == "/blog/a" && paths[1] == "/blog/s"
+}
+
+test "withChosen puts the not-found value first when picked" {
+    let rows = rows_of()
+    let nf = rows[1].notFound.clone()
+    let nf_path = match nf {
+        .Some(e) => e.path.clone()
+        .None => ""
+    }
+    let chosen = with_chosen(rows_of(), chosen_map("/blog/[slug]", nf_path.clone()))
+    assert examples_paths(chosen[1])[0] == nf_path
+}
+
+test "withChosen ignores a pick no longer known" {
+    let chosen = with_chosen(rows_of(), chosen_map("/blog/[slug]", "/blog/gone"))
+    assert examples_paths(chosen[1])[0] == "/blog/s"
+}
+
+test "withChosen leaves static pages and routes without values alone" {
+    let rows = page_rows([route_of("/", false), route_of("/docs/[...rest]", true)], none_found(), "/")
+    let chosen = with_chosen(rows.clone(), Map.new())
+    assert chosen.len() == rows.len()
+    assert chosen[0].examples.len() == 0 && chosen[1].examples.len() == 0
+}
+
+test "foundPerProject shows only pages seen and linked in a project" {
+    let found = found_per_project()
+    let app = Visited { seen: ["/login"], linked: ["/dashboard"] }
+    found.leave("app", app)
+    let landing = found.enter("landing")
+    assert landing.seen.len() == 0 && landing.linked.len() == 0
+}
+
+test "foundPerProject gives a project back what it had" {
+    let found = found_per_project()
+    found.leave("app", Visited { seen: ["/login"], linked: ["/dashboard"] })
+    found.leave("landing", Visited { seen: ["/"], linked: [] })
+    let app = found.enter("app")
+    assert app.seen.len() == 1 && app.seen[0] == "/login"
+    assert app.linked.len() == 1 && app.linked[0] == "/dashboard"
+}
+
+test "replacesProject keeps the routes a page asked for before the first project arrived" {
+    assert !replaces_project("", "/work/app")
+}
+
+test "replacesProject drops the routes of a project that another one replaces" {
+    assert replaces_project("/work/app", "/work/other")
+}
+
+test "replacesProject keeps them when the same project reports again" {
+    assert !replaces_project("/work/app", "/work/app")
+}
+
+test "canvasTarget opens a listed page" {
+    assert canvas_target(.Some("/about"), "/about", .Typed) == .Some("/about")
+}
+
+test "canvasTarget opens a typed address the project does not list" {
+    assert canvas_target(.None, "/client", .Typed) == .Some("/client")
+}
+
+test "canvasTarget ignores an unlisted page the preview wandered to" {
+    assert canvas_target(.None, "/login", .Followed) is .None
+}

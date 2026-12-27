@@ -1,0 +1,906 @@
+namespace board_component
+
+const MOUNT_PROPS: str = "feega:mount:props"
+const NAME_ROOM_PX: f64 = 72.0
+const MAX_SUGGESTED: u64 = 8
+const MAX_NAME: u64 = 60
+const MIN_AREA_PX: f64 = 24.0
+const SELECT: str = "select"
+const TOGGLE: str = "toggle"
+const SIZE_ORDER: [str; 10] = ["3xs", "2xs", "xs", "sm", "md", "base", "lg", "xl", "2xl", "3xl"]
+
+@derive(Copy, Eq)
+pub struct Sides {
+    pub w: bool
+    pub h: bool
+}
+
+@derive(Eq)
+pub struct Variant {
+    pub name: str
+    pub props: Map<str, std.json.Value>
+}
+
+@derive(Copy, Eq)
+pub struct Area {
+    pub w: Option<f64> = .None
+    pub h: Option<f64> = .None
+}
+
+@derive(Eq)
+pub struct ComponentSpec {
+    pub file: str
+    pub export: str
+    pub width: Option<f64> = .None
+    pub area: Option<Area> = .None
+    pub variants: Vec<Variant>
+}
+
+@derive(Eq)
+pub struct Suggestable {
+    pub name: str
+    pub kind: str
+    pub options: Option<Vec<std.json.Value>>
+    pub default: Option<std.json.Value>
+}
+
+@derive(Eq)
+pub struct Cell {
+    pub index: f64
+    pub label: str
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+@derive(Eq)
+pub struct Placed {
+    pub id: str
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Eq)
+pub struct MissingNote {
+    pub title: str
+    pub detail: str
+    pub hint: str
+}
+
+pub struct LiveVariant {
+    pub label: str
+    pub props: Map<str, std.json.Value>
+}
+
+pub struct LiveRow {
+    pub width: f64
+    pub rev: str
+    pub fixed: Sides
+}
+
+pub struct LiveMessage {
+    pub type_field: str
+    pub variants: Vec<LiveVariant>
+    pub row: LiveRow
+}
+
+@derive(Copy, Eq)
+pub enum SideChange { Absent, Clear, Set(f64) }
+
+pub struct AreaChange {
+    pub w: SideChange = .Absent
+    pub h: SideChange = .Absent
+}
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+priv fn is_record(value: std.json.Value) -> bool {
+    match value {
+        .Object { .. } => true
+        _ => false
+    }
+}
+
+priv fn object_get(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    match value {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if keys[i] == key {
+                    return .Some(values[i].clone())
+                }
+            }
+            .None
+        }
+        _ => .None
+    }
+}
+
+priv fn number_of(value: std.json.Value) -> Option<f64> {
+    match value {
+        .Number { value: n } => {
+            let parsed: Option<f64> = try { .Some(std.num.parse_f64(n.text.clone())?) } catch { std.Malformed {} => .None }
+            parsed
+        }
+        _ => .None
+    }
+}
+
+priv fn text_of(value: std.json.Value) -> Option<str> {
+    match value {
+        .Str { value: s } => .Some(s.clone())
+        _ => .None
+    }
+}
+
+priv fn props_map(value: std.json.Value) -> Option<Map<str, std.json.Value>> {
+    match value {
+        .Object { keys, values } => {
+            let out: Map<str, std.json.Value> = Map.new()
+            for i in 0..keys.len() {
+                out.insert(keys[i].clone(), values[i].clone())
+            }
+            .Some(out)
+        }
+        _ => .None
+    }
+}
+
+priv fn props_value(props: Map<str, std.json.Value>) -> std.json.Value {
+    let builder = std.json.object()
+    props.for_each({ k, v => builder.push(k.clone(), v.clone()) })
+    builder.finish()
+}
+
+priv fn variant_value(name: str, props: Map<str, std.json.Value>) -> std.json.Value {
+    let builder = std.json.object()
+    builder.push("name", std.json.Value.Str { value: name.clone() })
+    builder.push("props", props_value(props))
+    builder.finish()
+}
+
+priv fn encode_str(value: str) -> str {
+    std.json.encode(std.json.Value.Str { value: value.clone() })
+}
+
+priv fn is_cell(raw: std.json.Value) -> bool {
+    if !is_record(raw.clone()) {
+        return false
+    }
+    let index_ok = object_get(raw.clone(), "index") is .Some(v) && number_of(v) is .Some(_)
+    let label_ok = object_get(raw.clone(), "label") is .Some(v) && text_of(v) is .Some(_)
+    if !index_ok || !label_ok {
+        return false
+    }
+    let coords = ["x", "y", "width", "height"]
+    for key in coords {
+        match object_get(raw.clone(), key) {
+            .Some(v) => {
+                if number_of(v) is .None {
+                    return false
+                }
+            }
+            .None => return false
+        }
+    }
+    true
+}
+
+pub fn cells_from(raw: Option<std.json.Value>) -> Vec<Cell> {
+    let out: Vec<Cell> = []
+    let value = match raw {
+        .Some(v) => v
+        .None => return out
+    }
+    let items = match value {
+        .List { items } => items
+        _ => return out
+    }
+    for i in 0..items.len() {
+        let one = items[i].clone()
+        if is_cell(one.clone()) {
+            let index = match object_get(one.clone(), "index") {
+                .Some(v) => number_of(v) ?? 0.0
+                .None => 0.0
+            }
+            let label = match object_get(one.clone(), "label") {
+                .Some(v) => text_of(v) ?? ""
+                .None => ""
+            }
+            let x = match object_get(one.clone(), "x") {
+                .Some(v) => number_of(v) ?? 0.0
+                .None => 0.0
+            }
+            let y = match object_get(one.clone(), "y") {
+                .Some(v) => number_of(v) ?? 0.0
+                .None => 0.0
+            }
+            let width = match object_get(one.clone(), "width") {
+                .Some(v) => number_of(v) ?? 0.0
+                .None => 0.0
+            }
+            let height = match object_get(one.clone(), "height") {
+                .Some(v) => number_of(v) ?? 0.0
+                .None => 0.0
+            }
+            out.push(Cell { index, label, x, y, width, height })
+        }
+    }
+    out
+}
+
+priv fn cmp_f64(a: f64, b: f64) -> Ordering {
+    if a < b {
+        .Less
+    } else if a > b {
+        .Greater
+    } else {
+        .Equal
+    }
+}
+
+pub fn variant_at(cells: [Cell], at: canvas_layout.Point) -> Option<f64> {
+    let sorted: Vec<Cell> = []
+    for cell in cells {
+        sorted.push(cell.clone())
+    }
+    sorted.sort_by { a, b => cmp_f64(a.x, b.x) }
+    let left: Vec<Cell> = []
+    for cell in sorted {
+        if cell.x <= at.x && at.y >= cell.y {
+            left.push(cell.clone())
+        }
+    }
+    if left.len() == 0 {
+        return .None
+    }
+    .Some(left[left.len() - 1].index)
+}
+
+pub fn serialize_component(spec: ComponentSpec) -> str {
+    let rows = ""
+    for i in 0..spec.variants.len() {
+        if i > 0 {
+            rows.push(",\n")
+        }
+        rows.push("    ")
+        rows.push(std.json.encode(variant_value(spec.variants[i].name.clone(), spec.variants[i].props.clone())))
+    }
+    let head: Vec<str> = []
+    head.push("  \"file\": ${encode_str(spec.file.clone())}")
+    head.push("  \"export\": ${encode_str(spec.export.clone())}")
+    if spec.width is .Some(w) && w != 0.0 {
+        head.push("  \"width\": ${num_text(w)}")
+    }
+    if spec.area is .Some(area) {
+        let builder = std.json.object()
+        if area.w is .Some(w) && w != 0.0 {
+            builder.push("w", std.json.Value.Number { value: std.json.Number { text: num_text(w) } })
+        }
+        if area.h is .Some(h) && h != 0.0 {
+            builder.push("h", std.json.Value.Number { value: std.json.Number { text: num_text(h) } })
+        }
+        head.push("  \"area\": ${std.json.encode(builder.finish())}")
+    }
+    let joined = std.text.join(head, ",\n")
+    "{\n${joined},\n  \"variants\": [\n${rows}\n  ]\n}\n"
+}
+
+priv fn base36(value: u64) -> str {
+    if value == 0 {
+        return "0"
+    }
+    let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    let out: Vec<str> = []
+    let n = value
+    while n > 0 {
+        let digit = n % 36
+        let c = digits[digit..digit + 1].clone()
+        out.push(c)
+        n = n / 36
+    }
+    let result = ""
+    for i in 0..out.len() {
+        result.push(out[out.len() - 1 - i].clone())
+    }
+    result
+}
+
+pub fn rev_of(spec: ComponentSpec) -> str {
+    let text = serialize_component(spec)
+    let units = std.utf16.utf8_to_utf16(text)
+    let hash: u64 = 5381
+    for unit in units {
+        hash = ((hash << 5) + hash + unit.to_u64()) & 0xFFFF_FFFF
+    }
+    base36(hash)
+}
+
+pub fn persisted_sides(spec: ComponentSpec) -> Sides {
+    let w = false
+    let h = false
+    if spec.area is .Some(area) {
+        if area.w is .Some(value) && value != 0.0 {
+            w = true
+        }
+        if area.h is .Some(value) && value != 0.0 {
+            h = true
+        }
+    }
+    Sides { w, h }
+}
+
+pub fn row_rev_of(spec: ComponentSpec, sides: Sides) -> str {
+    let out = rev_of(spec)
+    if sides.w {
+        out.push("w")
+    }
+    if sides.h {
+        out.push("h")
+    }
+    out
+}
+
+pub fn live_message_of(spec: ComponentSpec, sides: Sides) -> LiveMessage {
+    let variants: Vec<LiveVariant> = []
+    for v in spec.variants {
+        variants.push(LiveVariant { label: v.name.clone(), props: v.props.clone() })
+    }
+    let width = spec.width ?? 0.0
+    let rev = row_rev_of(spec.clone(), sides)
+    LiveMessage {
+        type_field: MOUNT_PROPS,
+        variants,
+        row: LiveRow { width, rev, fixed: sides },
+    }
+}
+
+pub fn suggestable_of(controls: Option<Vec<canvas_card.Control>>) -> Vec<Suggestable> {
+    let out: Vec<Suggestable> = []
+    let list = match controls {
+        .Some(v) => v
+        .None => return out
+    }
+    for one in list {
+        out.push(Suggestable { name: one.name.clone(), kind: one.kind.clone(), options: one.options.clone(), default: one.default.clone() })
+    }
+    out
+}
+
+pub fn pushed_below(items: [Placed], grown: Placed) -> Vec<Placed> {
+    let edge = grown.y + grown.h + NAME_ROOM_PX
+    let out: Vec<Placed> = []
+    for one in items {
+        let under = one.id != grown.id && one.y > grown.y && one.y < edge && one.x < grown.x + grown.w && one.x + one.w > grown.x
+        if under {
+            out.push(Placed { id: one.id.clone(), x: one.x, y: edge, w: one.w, h: one.h })
+        }
+    }
+    out
+}
+
+pub fn missing_note(name: str, reason: str, controls: Option<Vec<canvas_card.Control>>) -> MissingNote {
+    if reason == canvas_card.RENDERED_NOTHING {
+        return MissingNote { title: name.clone(), detail: "Rendered nothing with these props.", hint: "Change its props in the right bar." }
+    }
+    let required: Vec<str> = []
+    let list = match controls {
+        .Some(v) => v
+        .None => []
+    }
+    for one in list {
+        if one.required {
+            required.push(one.name.clone())
+        }
+    }
+    if required.len() > 0 {
+        let names = std.text.join(required, ", ")
+        return MissingNote { title: name.clone(), detail: "Needs props to draw: ${names}.", hint: "Fill them in the right bar." }
+    }
+    MissingNote { title: name.clone(), detail: "Cannot draw on its own.", hint: "Write its props as JSON in the right bar." }
+}
+
+pub fn has_suggestions(variants: [Variant]) -> bool {
+    for one in variants {
+        if one.props.len() > 0 {
+            return true
+        }
+    }
+    false
+}
+
+pub fn props_from_json(text: str) -> Option<Map<str, std.json.Value>> {
+    if text.trim().is_empty() {
+        return .Some(Map.new())
+    }
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(text)?) } catch { std.json.Bad {} => .None }
+    match parsed {
+        .Some(value) => props_map(value)
+        .None => .None
+    }
+}
+
+pub fn blank_component(file: str, name: str, props: Map<str, std.json.Value>) -> ComponentSpec {
+    ComponentSpec { file: file.clone(), export: name.clone(), variants: [Variant { name: "Default", props: props.clone() }] }
+}
+
+pub fn parse_component(text: str) -> Option<ComponentSpec> {
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(text)?) } catch { std.json.Bad {} => .None }
+    let raw = match parsed {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_record(raw.clone()) {
+        return .None
+    }
+    let file = match object_get(raw.clone(), "file") {
+        .Some(v) => match text_of(v) {
+            .Some(s) => s
+            .None => return .None
+        }
+        .None => return .None
+    }
+    if !inside_project(file.clone()) {
+        return .None
+    }
+    let list = match object_get(raw.clone(), "variants") {
+        .Some(v) => match v {
+            .List { items } => items
+            _ => return .None
+        }
+        .None => return .None
+    }
+    let variants: Vec<Variant> = []
+    for i in 0..list.len() {
+        match variant_of(list[i].clone()) {
+            .Some(v) => variants.push(v)
+            .None => return .None
+        }
+    }
+    if variants.len() == 0 {
+        return .None
+    }
+    let width: Option<f64> = if object_get(raw.clone(), "width") is .Some(v) && number_of(v) is .Some(n) && std.f64.is_finite(n) && n > 0.0 {
+        let rounded = std.f64.round(n)
+        if rounded == 0.0 { .None } else { .Some(rounded) }
+    } else {
+        .None
+    }
+    let area: Option<Area> = match object_get(raw.clone(), "area") {
+        .Some(v) => area_of(v)
+        .None => .None
+    }
+    let export = match object_get(raw.clone(), "export") {
+        .Some(v) => text_of(v) ?? ""
+        .None => ""
+    }
+    .Some(ComponentSpec { file, export, width, area, variants })
+}
+
+priv fn inside_project(file: str) -> bool {
+    if file.is_empty() || file.starts_with("/") {
+        return false
+    }
+    !file.split("/").contains("..")
+}
+
+priv fn variant_of(raw: std.json.Value) -> Option<Variant> {
+    if !is_record(raw.clone()) {
+        return .None
+    }
+    let name = match object_get(raw.clone(), "name") {
+        .Some(v) => match text_of(v) {
+            .Some(s) => s
+            .None => return .None
+        }
+        .None => return .None
+    }
+    let props = match object_get(raw.clone(), "props") {
+        .Some(v) => match props_map(v) {
+            .Some(p) => p
+            .None => return .None
+        }
+        .None => return .None
+    }
+    let units = std.utf16.utf8_to_utf16(name.trim())
+    let kept: Vec<u16> = []
+    let limit = std.num.min(units.len(), MAX_NAME)
+    for i in 0..limit {
+        kept.push(units[i])
+    }
+    let trimmed = std.utf16.utf16_to_utf8_strict(kept) ?? "Variant"
+    let final_name = if trimmed.is_empty() { "Variant" } else { trimmed }
+    .Some(Variant { name: final_name, props })
+}
+
+priv fn side_of(raw: Option<std.json.Value>) -> Option<f64> {
+    match raw {
+        .Some(value) => match number_of(value) {
+            .Some(n) => {
+                if std.f64.is_finite(n) && n >= MIN_AREA_PX {
+                    .Some(std.f64.round(n))
+                } else {
+                    .None
+                }
+            }
+            .None => .None
+        }
+        .None => .None
+    }
+}
+
+priv fn area_of(raw: std.json.Value) -> Option<Area> {
+    if !is_record(raw.clone()) {
+        return .None
+    }
+    let w = side_of(object_get(raw.clone(), "w"))
+    let h = side_of(object_get(raw.clone(), "h"))
+    if (w is .Some(wv) && wv != 0.0) || (h is .Some(hv) && hv != 0.0) {
+        return .Some(Area { w, h })
+    }
+    .None
+}
+
+pub fn set_variant_props(spec: ComponentSpec, at: u64, props: Map<str, std.json.Value>) -> ComponentSpec {
+    let variants: Vec<Variant> = []
+    for i in 0..spec.variants.len() {
+        if i == at {
+            variants.push(Variant { name: spec.variants[i].name.clone(), props: props.clone() })
+        } else {
+            variants.push(spec.variants[i].clone())
+        }
+    }
+    ComponentSpec { file: spec.file.clone(), export: spec.export.clone(), width: spec.width, area: spec.area, variants: variants.clone() }
+}
+
+pub fn add_variant(spec: ComponentSpec, from: u64) -> ComponentSpec {
+    let index = if from < spec.variants.len() { from } else { 0 }
+    let source = spec.variants[index].clone()
+    let names: Vec<str> = []
+    for v in spec.variants {
+        names.push(v.name.clone())
+    }
+    let base = free_name(names, source.name.clone())
+    let variants: Vec<Variant> = []
+    for v in spec.variants {
+        variants.push(v.clone())
+    }
+    variants.push(Variant { name: base, props: source.props.clone() })
+    ComponentSpec { file: spec.file.clone(), export: spec.export.clone(), width: spec.width, area: spec.area, variants: variants.clone() }
+}
+
+priv fn contains_str(xs: [str], wanted: str) -> bool {
+    for x in xs {
+        if x == wanted {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_digit_byte(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn free_name(taken: [str], base: str) -> str {
+    let stem = base.clone()
+    let cut = base.len()
+    while cut > 0 && is_digit_byte(base.byte(cut - 1)) {
+        cut -= 1
+    }
+    if cut < base.len() && cut > 0 && base.byte(cut - 1) == ' ' {
+        stem = base[0..cut - 1].clone()
+    }
+    let name = stem.clone()
+    let n: u64 = 2
+    while contains_str(taken, name.clone()) {
+        name = "${stem} ${n}"
+        n += 1
+    }
+    name
+}
+
+pub fn rename_variant(spec: ComponentSpec, at: u64, name: str) -> ComponentSpec {
+    let units = std.utf16.utf8_to_utf16(name.trim())
+    let kept: Vec<u16> = []
+    let limit = std.num.min(units.len(), MAX_NAME)
+    for i in 0..limit {
+        kept.push(units[i])
+    }
+    let trimmed = std.utf16.utf16_to_utf8_strict(kept) ?? ""
+    let variants: Vec<Variant> = []
+    for i in 0..spec.variants.len() {
+        if i == at {
+            let next_name = if trimmed.is_empty() { spec.variants[i].name.clone() } else { trimmed.clone() }
+            variants.push(Variant { name: next_name, props: spec.variants[i].props.clone() })
+        } else {
+            variants.push(spec.variants[i].clone())
+        }
+    }
+    ComponentSpec { file: spec.file.clone(), export: spec.export.clone(), width: spec.width, area: spec.area, variants: variants.clone() }
+}
+
+pub fn remove_variant(spec: ComponentSpec, at: u64) -> ComponentSpec {
+    if spec.variants.len() <= 1 {
+        return spec.clone()
+    }
+    let variants: Vec<Variant> = []
+    for i in 0..spec.variants.len() {
+        if i != at {
+            variants.push(spec.variants[i].clone())
+        }
+    }
+    ComponentSpec { file: spec.file.clone(), export: spec.export.clone(), width: spec.width, area: spec.area, variants: variants.clone() }
+}
+
+pub fn with_width(spec: ComponentSpec, width: Option<f64>) -> ComponentSpec {
+    let next_width: Option<f64> = match width {
+        .Some(w) => {
+            if w > 0.0 {
+                .Some(std.f64.round(w))
+            } else {
+                .None
+            }
+        }
+        .None => .None
+    }
+    ComponentSpec { file: spec.file.clone(), export: spec.export.clone(), width: next_width, area: spec.area, variants: spec.variants.clone() }
+}
+
+pub fn with_area(spec: ComponentSpec, change: AreaChange) -> ComponentSpec {
+    let old_w: Option<f64> = match spec.area {
+        .Some(a) => a.w
+        .None => .None
+    }
+    let old_h: Option<f64> = match spec.area {
+        .Some(a) => a.h
+        .None => .None
+    }
+    let merged_w: Option<Option<f64>> = match change.w {
+        .Absent => match old_w {
+            .Some(v) => .Some(.Some(v))
+            .None => .None
+        }
+        .Clear => .Some(.None)
+        .Set(v) => .Some(.Some(v))
+    }
+    let merged_h: Option<Option<f64>> = match change.h {
+        .Absent => match old_h {
+            .Some(v) => .Some(.Some(v))
+            .None => .None
+        }
+        .Clear => .Some(.None)
+        .Set(v) => .Some(.Some(v))
+    }
+    let kept_w: Option<f64> = match merged_w {
+        .Some(.Some(v)) => {
+            if v >= MIN_AREA_PX {
+                .Some(std.f64.round(v))
+            } else {
+                .None
+            }
+        }
+        _ => .None
+    }
+    let kept_h: Option<f64> = match merged_h {
+        .Some(.Some(v)) => {
+            if v >= MIN_AREA_PX {
+                .Some(std.f64.round(v))
+            } else {
+                .None
+            }
+        }
+        _ => .None
+    }
+    let has_w = kept_w is .Some(w) && w != 0.0
+    let has_h = kept_h is .Some(h) && h != 0.0
+    let area: Option<Area> = if has_w || has_h {
+        .Some(Area { w: kept_w, h: kept_h })
+    } else {
+        .None
+    }
+    ComponentSpec { file: spec.file.clone(), export: spec.export.clone(), width: spec.width, area, variants: spec.variants.clone() }
+}
+
+pub fn with_variants(spec: ComponentSpec, variants: Vec<Variant>) -> ComponentSpec {
+    ComponentSpec { file: spec.file.clone(), export: spec.export.clone(), width: spec.width, area: spec.area, variants: variants.clone() }
+}
+
+priv fn jv_str(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
+priv fn jv_num(text: str) -> std.json.Value {
+    std.json.Value.Number { value: std.json.Number { text: text.clone() } }
+}
+
+priv fn jv_bool(value: bool) -> std.json.Value {
+    std.json.Value.Bool { value }
+}
+
+priv fn jv_list(items: Vec<std.json.Value>) -> std.json.Value {
+    let buf = std.buf.new<std.json.Value>()
+    for item in items {
+        buf.push(item.clone())
+    }
+    std.json.Value.List { items: buf }
+}
+
+priv fn props_one(name: str, value: std.json.Value) -> Map<str, std.json.Value> {
+    let out: Map<str, std.json.Value> = Map.new()
+    out.insert(name.clone(), value.clone())
+    out
+}
+
+priv fn empty_props() -> Map<str, std.json.Value> {
+    Map.new()
+}
+
+priv fn side(w: bool, h: bool) -> Sides {
+    Sides { w, h }
+}
+
+priv fn sample_cells() -> Vec<Cell> {
+    [
+        Cell { index: 0.0, label: "Primary", x: 16.0, y: 16.0, width: 100.0, height: 60.0 },
+        Cell { index: 1.0, label: "Ghost", x: 164.0, y: 16.0, width: 100.0, height: 60.0 },
+    ]
+}
+
+test "finds the variant under the point, name included" {
+    let cells = sample_cells()
+    assert variant_at(cells.clone(), canvas_layout.Point { x: 20.0, y: 70.0 }) == .Some(0.0)
+    assert variant_at(cells, canvas_layout.Point { x: 200.0, y: 20.0 }) == .Some(1.0)
+}
+
+test "takes the point between two variants as the nearest one on the left" {
+    assert variant_at(sample_cells(), canvas_layout.Point { x: 140.0, y: 30.0 }) == .Some(0.0)
+}
+
+test "has no variant for a point above and left of all of them" {
+    assert variant_at(sample_cells(), canvas_layout.Point { x: 2.0, y: 2.0 }) is .None
+    assert variant_at([], canvas_layout.Point { x: 20.0, y: 20.0 }) is .None
+}
+
+test "sends the variants under the label the runtime reads, and the width" {
+    let base = blank_component("a.tsx", "A", empty_props())
+    let spec = set_variant_props(ComponentSpec { width: .Some(300.0), ..base }, 0, props_one("tone", jv_str("x")))
+    let hug = side(false, false)
+    let msg = live_message_of(spec.clone(), hug)
+    assert msg.type_field == "feega:mount:props"
+    assert msg.variants.len() == 1
+    assert msg.variants[0].label == "Default"
+    assert msg.variants[0].props.lookup("tone") == .Some(jv_str("x"))
+    assert msg.row.width == 300.0
+    assert msg.row.rev == rev_of(spec)
+    assert msg.row.fixed == hug
+}
+
+test "sends a width of zero when none is set" {
+    let msg = live_message_of(blank_component("a.tsx", "A", empty_props()), side(false, false))
+    assert msg.row.width == 0.0
+}
+
+test "sends which sides of the area are fixed, and a revision that changes with them" {
+    let spec = blank_component("a.tsx", "A", empty_props())
+    let fixed = side(true, false)
+    assert live_message_of(spec.clone(), fixed).row.fixed == fixed
+    assert row_rev_of(spec.clone(), fixed) != row_rev_of(spec.clone(), side(false, false))
+    assert row_rev_of(spec.clone(), side(false, false)) == rev_of(spec)
+}
+
+test "takes the sides the file fixes, whatever was measured" {
+    let with_h = with_area(blank_component("a.tsx", "A", empty_props()), AreaChange { w: .Absent, h: .Set(800.0) })
+    assert persisted_sides(with_h) == side(false, true)
+    assert persisted_sides(blank_component("a.tsx", "A", empty_props())) == side(false, false)
+}
+
+test "revision changes with any variant prop or the width, and only then" {
+    let base = blank_component("a.tsx", "A", empty_props())
+    assert rev_of(base.clone()) == rev_of(blank_component("a.tsx", "A", empty_props()))
+    assert rev_of(set_variant_props(base.clone(), 0, props_one("x", jv_num("1")))) != rev_of(base.clone())
+    let wider = ComponentSpec { width: .Some(200.0), ..base.clone() }
+    assert rev_of(wider) != rev_of(base)
+}
+
+test "keeps well formed cells and drops the rest" {
+    let valid = std.json.Value.parse("{\"index\":0,\"label\":\"A\",\"x\":1,\"y\":2,\"width\":3,\"height\":4}")?
+    let items = jv_list([valid.clone(), std.json.Value.parse("{\"nope\":true}")?, std.json.Value.Null])
+    let cells = cells_from(.Some(items))
+    assert cells.len() == 1
+    assert cells[0] == Cell { index: 0.0, label: "A", x: 1.0, y: 2.0, width: 3.0, height: 4.0 }
+    assert cells_from(.None).len() == 0
+}
+
+test "hands the variant suggester the kind, options and default of each prop" {
+    let controls: Vec<canvas_card.Control> = [
+        canvas_card.Control { name: "tone", kind: "select", required: false, options: .Some([jv_str("a"), jv_str("b")]), default: .Some(jv_str("a")) },
+        canvas_card.Control { name: "label", kind: "text", required: true, options: .None, default: .None },
+    ]
+    let list = suggestable_of(.Some(controls))
+    assert list.len() == 2
+    assert list[0].name == "tone" && list[0].kind == "select"
+    assert list[0].options == .Some([jv_str("a"), jv_str("b")])
+    assert list[0].default == .Some(jv_str("a"))
+    assert list[1].name == "label" && list[1].kind == "text"
+    assert list[1].options is .None && list[1].default is .None
+    assert suggestable_of(.None).len() == 0
+}
+
+test "moves only the ones it now touches, to leave room for their name" {
+    let grown = Placed { id: "a", x: 0.0, y: 0.0, w: 400.0, h: 300.0 }
+    let items: Vec<Placed> = [
+        grown.clone(),
+        Placed { id: "b", x: 20.0, y: 220.0, w: 300.0, h: 100.0 },
+        Placed { id: "c", x: 900.0, y: 220.0, w: 100.0, h: 100.0 },
+        Placed { id: "d", x: 0.0, y: -400.0, w: 100.0, h: 100.0 },
+        Placed { id: "e", x: 0.0, y: 900.0, w: 100.0, h: 100.0 },
+    ]
+    let out = pushed_below(items, grown)
+    assert out.len() == 1
+    assert out[0] == Placed { id: "b", x: 20.0, y: 372.0, w: 300.0, h: 100.0 }
+}
+
+test "moves nothing when the grown item no longer reaches them" {
+    let grown = Placed { id: "a", x: 0.0, y: 0.0, w: 400.0, h: 300.0 }
+    let items: Vec<Placed> = [
+        grown.clone(),
+        Placed { id: "b", x: 20.0, y: 220.0, w: 300.0, h: 100.0 },
+        Placed { id: "c", x: 900.0, y: 220.0, w: 100.0, h: 100.0 },
+    ]
+    let smaller = Placed { id: "a", x: 0.0, y: 0.0, w: 400.0, h: 100.0 }
+    assert pushed_below(items, smaller).len() == 0
+}
+
+test "names the component and the props it is missing, in plain words" {
+    let controls: Vec<canvas_card.Control> = [
+        canvas_card.Control { name: "title", kind: "text", required: true, options: .None, default: .None },
+        canvas_card.Control { name: "body", kind: "text", required: true, options: .None, default: .None },
+        canvas_card.Control { name: "tone", kind: "select", required: false, options: .None, default: .None },
+    ]
+    let note = missing_note("Callout", "Cannot read properties of undefined (reading 'title')", .Some(controls))
+    assert note == MissingNote { title: "Callout", detail: "Needs props to draw: title, body.", hint: "Fill them in the right bar." }
+}
+
+test "says so when it rendered nothing" {
+    let note = missing_note("Callout", "It rendered nothing", .None)
+    assert note.detail == "Rendered nothing with these props."
+}
+
+test "still names it when the props are not known" {
+    let note = missing_note("Callout", "boom", .None)
+    assert note == MissingNote { title: "Callout", detail: "Cannot draw on its own.", hint: "Write its props as JSON in the right bar." }
+}
+
+test "finds something only when a prop can vary" {
+    assert !has_suggestions([Variant { name: "Default", props: empty_props() }])
+    assert has_suggestions([Variant { name: "tone: a", props: props_one("tone", jv_str("a")) }])
+}
+
+test "reads a JSON object" {
+    let parsed = props_from_json("{\"item\":{\"title\":\"Tip\"}}")
+    if parsed is .Some(p) {
+        assert p.len() == 1
+        assert p.lookup("item") == .Some(std.json.Value.parse("{\"title\":\"Tip\"}")?)
+    } else {
+        assert false
+    }
+    let empty = props_from_json("  ")
+    if empty is .Some(p) {
+        assert p.len() == 0
+    } else {
+        assert false
+    }
+}
+
+test "refuses anything that is not an object" {
+    assert props_from_json("[1]").is_none()
+    assert props_from_json("{oops").is_none()
+}

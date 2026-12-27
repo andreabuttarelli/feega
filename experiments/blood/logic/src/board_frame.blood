@@ -1,0 +1,747 @@
+namespace board_frame
+
+const MOUNT_ROUTE: str = "/__feega/mount"
+const BOARDS_DIR: str = ".feega/boards"
+pub const ALL_SIZES: str = "all"
+
+@derive(Eq)
+pub struct Board {
+    pub id: str
+    pub title: str
+    pub items: Vec<board_view.Item>
+}
+
+@derive(Eq)
+pub struct Tile {
+    pub key: str
+    pub target: Option<str>
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+    pub item: board_view.Item
+}
+
+@derive(Copy, Eq)
+pub struct BoxRect {
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+@derive(Copy, Eq)
+pub struct TileSize {
+    pub width: f64
+    pub height: f64
+}
+
+pub struct BoardFrame {
+    priv first_targets: Map<str, Option<str>>
+}
+
+pub fn BoardFrame.new() -> BoardFrame {
+    BoardFrame { first_targets: Map.new<str, Option<str>>() }
+}
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+pub fn frame_file_of(board: str, item: board_view.Item) -> str {
+    "${BOARDS_DIR}/${board}/${item.source}"
+}
+
+priv fn encode_part(text: str) -> str {
+    let out = ""
+    std.url.encode_form(mut out, text)
+    out
+}
+
+priv fn query_of(pairs: Vec<(str, str)>) -> str {
+    let out = ""
+    for i in 0..pairs.len() {
+        if i > 0 {
+            out.push("&")
+        }
+        out.push(encode_part(pairs[i].0.clone()))
+        out.push("=")
+        out.push(encode_part(pairs[i].1.clone()))
+    }
+    out
+}
+
+priv fn base_text(base: Option<str>) -> str {
+    match base {
+        .Some(b) => b.clone()
+        .None => "null".clone()
+    }
+}
+
+priv fn fixed_params(sides: board_component.Sides) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if sides.w {
+        out.push(("fixw", "1"))
+    }
+    if sides.h {
+        out.push(("fixh", "1"))
+    }
+    out
+}
+
+priv fn variants_value(variants: [board_component.Variant]) -> std.json.Value {
+    let items: Vec<std.json.Value> = []
+    for variant in variants {
+        let obj = std.json.object()
+        obj.push("name", std.json.Value.Str { value: variant.name.clone() })
+        let props = std.json.object()
+        variant.props.for_each({ k, v => props.push(k.clone(), v.clone()) })
+        obj.push("props", props.finish())
+        items.push(obj.finish())
+    }
+    let buf = std.buf.new<std.json.Value>()
+    for item in items {
+        buf.push(item.clone())
+    }
+    std.json.Value.List { items: buf }
+}
+
+priv fn variants_param_of(variants: [board_component.Variant]) -> str {
+    std.json.encode(variants_value(variants))
+}
+
+priv fn mount_url_of(base: Option<str>, board: str, item: board_view.Item, extra: Vec<(str, str)>) -> Option<str> {
+    let b = match base {
+        .Some(v) => v
+        .None => return .None
+    }
+    let pairs: Vec<(str, str)> = [("file", frame_file_of(board, item.clone())), ("name", ""), ("bare", "1")]
+    for pair in extra {
+        pairs.push(pair.clone())
+    }
+    .Some(app_address.page_url_of("${MOUNT_ROUTE}?${query_of(pairs)}", b))
+}
+
+pub fn component_url_of(base: Option<str>, spec: board_component.ComponentSpec, extra: Vec<(str, str)>) -> Option<str> {
+    let b = match base {
+        .Some(v) => v
+        .None => return .None
+    }
+    let sides = board_component.persisted_sides(spec.clone())
+    let pairs: Vec<(str, str)> = [
+        ("file", spec.file.clone()),
+        ("name", spec.export.clone()),
+        ("fit", "1"),
+        ("row", "1"),
+        ("variants", variants_param_of(spec.variants.clone())),
+        ("rev", board_component.row_rev_of(spec.clone(), sides)),
+    ]
+    if spec.width is .Some(w) && w != 0.0 {
+        pairs.push(("width", num_text(w)))
+    }
+    for pair in fixed_params(sides) {
+        pairs.push(pair.clone())
+    }
+    for pair in extra {
+        pairs.push(pair.clone())
+    }
+    .Some(app_address.page_url_of("${MOUNT_ROUTE}?${query_of(pairs)}", b))
+}
+
+pub fn probe_url_of(base: Option<str>, spec: board_component.ComponentSpec) -> Option<str> {
+    let b = match base {
+        .Some(v) => v
+        .None => return .None
+    }
+    let first: Vec<board_component.Variant> = []
+    if spec.variants.len() > 0 {
+        first.push(spec.variants[0].clone())
+    }
+    let pairs: Vec<(str, str)> = [
+        ("file", spec.file.clone()),
+        ("name", spec.export.clone()),
+        ("fit", "1"),
+        ("row", "1"),
+        ("variants", variants_param_of(first)),
+        ("rev", "probe"),
+        ("probe", "1"),
+        ("fixw", "1"),
+        ("fixh", "1"),
+    ]
+    .Some(app_address.page_url_of("${MOUNT_ROUTE}?${query_of(pairs)}", b))
+}
+
+pub fn BoardFrame.frame_url_of(mut s: BoardFrame, base: Option<str>, board: str, item: board_view.Item) -> Option<str> {
+        if item.kind != .Component {
+            return mount_url_of(base, board, item, [("live", "1")])
+        }
+        let spec = match board_component.parse_component(item.content.clone()) {
+            .Some(s) => s
+            .None => return .None
+        }
+        let key = "${board}/${item.id}|${base_text(base.clone())}|${spec.file}|${spec.export}"
+        if s.first_targets.lookup(key.clone()) is .None {
+            let url = component_url_of(base, spec.clone(), [("live", "1")])
+            s.first_targets.insert(key.clone(), url.clone())
+        }
+        match s.first_targets.lookup(key) {
+            .Some(cached) => cached.clone()
+            .None => .None
+        }
+    }
+
+pub fn BoardFrame.frame_shot_url_of(s: BoardFrame, base: Option<str>, board: str, item: board_view.Item) -> Option<str> {
+        if item.kind == .Component {
+            match board_component.parse_component(item.content.clone()) {
+                .Some(spec) => component_url_of(base, spec, []),
+                .None => mount_url_of(base, board, item, []),
+            }
+        } else {
+            mount_url_of(base, board, item, [])
+        }
+    }
+
+pub fn BoardFrame.tiles_of(s: BoardFrame, items: [board_view.Item], board: str, base: Option<str>, hidden: [str]) -> Vec<Tile> {
+        let out: Vec<Tile> = []
+        for item in items {
+            if !tiled(item.kind) || contains_str(hidden, item.id.clone()) {
+                continue
+            }
+            let target = if item.kind == .View {
+                board_view.view_url_of(base.clone(), item.clone())
+            } else {
+                let copy = s.clone()
+                copy.frame_url_of(base.clone(), board.clone(), item.clone())
+            }
+            out.push(Tile {
+                key: item.id.clone(),
+                target,
+                x: item.x,
+                y: item.y,
+                width: item.w,
+                height: item.h,
+                item: item.clone(),
+            })
+        }
+        out
+}
+
+pub fn frame_url_of(base: Option<str>, board: str, item: board_view.Item) -> Option<str> {
+    let frame = BoardFrame.new()
+    frame.frame_url_of(base, board, item)
+}
+
+pub fn frame_shot_url_of(base: Option<str>, board: str, item: board_view.Item) -> Option<str> {
+    let frame = BoardFrame.new()
+    frame.frame_shot_url_of(base, board, item)
+}
+
+pub fn tiles_of(items: [board_view.Item], board: str, base: Option<str>, hidden: [str]) -> Vec<Tile> {
+    BoardFrame.new().tiles_of(items, board, base, hidden)
+}
+
+priv fn contains_str(xs: [str], wanted: str) -> bool {
+    for x in xs {
+        if x == wanted {
+            return true
+        }
+    }
+    false
+}
+
+priv fn tiled(kind: board_view.ItemKind) -> bool {
+    kind == .Frame || kind == .View || kind == .Component
+}
+
+pub fn inside_tile(rect: BoxRect, tile: TileSize) -> BoxRect {
+    let x = std.f64.max(0.0, rect.x)
+    let y = std.f64.max(0.0, rect.y)
+    BoxRect {
+        x,
+        y,
+        width: std.f64.max(0.0, std.f64.min(rect.x + rect.width, tile.width) - x),
+        height: std.f64.max(0.0, std.f64.min(rect.y + rect.height, tile.height) - y),
+    }
+}
+
+pub fn text_device_of(inside: Option<board_view.ItemKind>, device: Option<str>) -> Option<str> {
+    match inside {
+        .Some(.Frame) => .None
+        .Some(.View) => .None
+        _ => device
+    }
+}
+
+pub fn inside_target(inside: Option<board_view.ItemKind>, outside: Option<str>) -> Option<str> {
+    match inside {
+        .Some(.Frame) => .Some(ALL_SIZES)
+        _ => outside
+    }
+}
+
+priv fn basename(file: str) -> str {
+    let start = 0
+    for i in 0..file.len() {
+        if file.byte(i) == '/' {
+            start = i + 1
+        }
+    }
+    file[start..].clone()
+}
+
+priv fn strip_ext(name: str) -> str {
+    let dot: i64 = -1
+    for i in 0..name.len() {
+        if name.byte(i) == '.' {
+            dot = i.to_i64()
+        }
+    }
+    if dot < 0 {
+        return name.clone()
+    }
+    let at = dot.to_u64()
+    if at + 1 >= name.len() {
+        return name.clone()
+    }
+    for i in at + 1..name.len() {
+        let b = name.byte(i)
+        let word = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+        if !word {
+            return name.clone()
+        }
+    }
+    name[0..at].clone()
+}
+
+pub fn component_name_of(item: board_view.Item) -> str {
+    if item.name is .Some(n) && !n.is_empty() {
+        return n.clone()
+    }
+    match board_component.parse_component(item.content.clone()) {
+        .Some(spec) => {
+            if !spec.export.is_empty() {
+                return spec.export.clone()
+            }
+            let base = basename(spec.file.clone())
+            let stripped = strip_ext(base)
+            if !stripped.is_empty() {
+                return stripped
+            }
+            "Component".clone()
+        }
+        .None => "Component".clone(),
+    }
+}
+
+priv fn heading_of_frame_source(code: str) -> Option<str> {
+    let open = code.find("<h1") ?? code.len()
+    if open >= code.len() {
+        return .None
+    }
+    let after = open + 3
+    if after < code.len() {
+        let b = code.byte(after)
+        let word = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+        if word {
+            return .None
+        }
+    }
+    let tag_end = code.find_from(">", after) ?? code.len()
+    if tag_end >= code.len() {
+        return .None
+    }
+    let content_start = tag_end + 1
+    let close = code.find_from("</h1>", content_start) ?? code.len()
+    if close >= code.len() {
+        return .None
+    }
+    let raw = code[content_start..close].clone()
+    let stripped = ""
+    let i: u64 = 0
+    while i < raw.len() {
+        let b = raw.byte(i)
+        if b == '<' {
+            let end = raw.find_from(">", i + 1) ?? raw.len()
+            stripped.push(" ")
+            i = if end < raw.len() { end + 1 } else { raw.len() }
+            continue
+        }
+        if b == '{' {
+            let end = raw.find_from("}", i + 1) ?? raw.len()
+            stripped.push(" ")
+            i = if end < raw.len() { end + 1 } else { raw.len() }
+            continue
+        }
+        let next = if i + 1 < raw.len() {
+            let mut_end = i + 1
+            while mut_end < raw.len() && (raw.byte(mut_end) & 0xC0) == 0x80 {
+                mut_end += 1
+            }
+            mut_end
+        } else {
+            i + 1
+        }
+        stripped.push(raw[i..next].clone())
+        i = next
+    }
+    let collapsed = ""
+    let in_space = false
+    for c in stripped.chars() {
+        let code: u32 = c
+        let sep = code == 32 || (code >= 9 && code <= 13)
+        if sep {
+            if !in_space {
+                collapsed.push(" ")
+                in_space = true
+            }
+        } else {
+            collapsed.push_char(c)
+            in_space = false
+        }
+    }
+    let trimmed = collapsed.trim()
+    if trimmed.is_empty() {
+        return .None
+    }
+    let units = std.utf16.utf8_to_utf16(trimmed)
+    let kept: Vec<u16> = []
+    let limit = std.num.min(units.len(), 48)
+    for i in 0..limit {
+        kept.push(units[i])
+    }
+    .Some(std.utf16.utf16_to_utf8_strict(kept) ?? trimmed.clone())
+}
+
+pub fn frame_name_of(item: board_view.Item) -> str {
+    if item.name is .Some(n) && !n.is_empty() {
+        return n.clone()
+    }
+    match heading_of_frame_source(item.content.clone()) {
+        .Some(h) => h,
+        .None => "Frame ${num_text(item.w)}×${num_text(item.h)}",
+    }
+}
+
+priv fn noun_of(item: board_view.Item) -> str {
+    match item.kind {
+        .Frame => "frame"
+        .View => "app view"
+        .Component => "component"
+        _ => "other item"
+    }
+}
+
+pub fn board_summary_of(board: Board) -> str {
+    let counts: Map<str, u64> = Map.new()
+    for item in board.items {
+        let noun = noun_of(item.clone())
+        let current = counts.lookup(noun.clone()) ?? 0
+        counts.insert(noun, current + 1)
+    }
+    let parts: Vec<str> = []
+    counts.for_each { noun, count =>
+        let suffix = if count == 1 { "" } else { "s" }
+        parts.push("${count} ${noun}${suffix}")
+    }
+    let summary = if parts.len() == 0 { "empty".clone() } else { std.text.join(parts, ", ") }
+    "${board.title} · ${summary}"
+}
+
+priv fn jv_str(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
+priv fn jv_obj(pairs: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let builder = std.json.object()
+    for pair in pairs {
+        builder.push(pair.0.clone(), pair.1.clone())
+    }
+    builder.finish()
+}
+
+priv fn query_params(url: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(url)?) } catch { std.Malformed {} => .None }
+    match parsed {
+        .Some(u) => match u.query {
+            .Some(q) => {
+                for pair in q.split("&") {
+                    let parts = pair.split("=")
+                    let key = parts[0].clone()
+                    let value = if parts.len() > 1 { parts[1].clone() } else { "" }
+                    let k = ""
+                    let ok_k = try { std.url.decode_component(key.clone(), mut k)?; true } catch { std.Malformed {} => false }
+                    let decoded_k = if ok_k { k } else { key }
+                    let v = ""
+                    let ok_v = try { std.url.decode_component(value.clone(), mut v)?; true } catch { std.Malformed {} => false }
+                    let decoded_v = if ok_v { v } else { value }
+                    out.insert(decoded_k, decoded_v)
+                }
+            }
+            .None => {}
+        }
+        .None => {}
+    }
+    out
+}
+
+priv fn path_of(url: str) -> str {
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(url)?) } catch { std.Malformed {} => .None }
+    match parsed {
+        .Some(u) => u.path.clone()
+        .None => ""
+    }
+}
+
+priv fn frame_item() -> board_view.Item {
+    board_view.Item { id: "poster", kind: .Frame, x: 10.0, y: 20.0, w: 1080.0, h: 1350.0, source: "poster.tsx", content: "" }
+}
+
+priv fn text_item() -> board_view.Item {
+    board_view.Item { id: "note", kind: .Text, x: 0.0, y: 0.0, w: 200.0, h: 60.0, source: "note.txt", content: "hi" }
+}
+
+priv fn view_item() -> board_view.Item {
+    board_view.Item {
+        id: "faq",
+        kind: .View,
+        x: 0.0,
+        y: 0.0,
+        w: 390.0,
+        h: 844.0,
+        source: "faq.json",
+        content: "{\"route\":\"/pricing\",\"device\":\"phone\",\"scroll\":{\"top\":900,\"inner\":[]},\"steps\":[]}",
+    }
+}
+
+priv fn variant(name: str, prop: str, value: str) -> board_component.Variant {
+    let props: Map<str, std.json.Value> = Map.new()
+    props.insert(prop.clone(), jv_str(value))
+    board_component.Variant { name: name.clone(), props }
+}
+
+priv fn spec_of(variants: Vec<board_component.Variant>, width: Option<f64>) -> str {
+    let root = std.json.object()
+    root.push("file", jv_str("src/Button.tsx"))
+    root.push("export", jv_str("Button"))
+    if width is .Some(w) {
+        root.push("width", std.json.Value.Number { value: std.json.Number { text: num_text(w) } })
+    }
+    let items: Vec<std.json.Value> = []
+    for v in variants {
+        let obj = std.json.object()
+        obj.push("name", jv_str(v.name.clone()))
+        let props = std.json.object()
+        v.props.for_each({ k, val => props.push(k.clone(), val.clone()) })
+        obj.push("props", props.finish())
+        items.push(obj.finish())
+    }
+    let buf = std.buf.new<std.json.Value>()
+    for item in items {
+        buf.push(item.clone())
+    }
+    root.push("variants", std.json.Value.List { items: buf })
+    std.json.encode(root.finish())
+}
+
+priv fn component_item(content: str) -> board_view.Item {
+    board_view.Item { id: "button", kind: .Component, x: 0.0, y: 0.0, w: 420.0, h: 200.0, source: "button.json", content: content.clone() }
+}
+
+const BASE: str = "http://127.0.0.1:5173"
+
+test "mounts the frame file through the dev server without a page of its own" {
+    let url = frame_url_of(.Some(BASE), "launch", frame_item())
+    let text = match url {
+        .Some(u) => u
+        .None => {
+            assert false
+            ""
+        }
+    }
+    assert path_of(text.clone()) == "/__feega/mount"
+    let params = query_params(text)
+    assert params.lookup("file") == .Some(".feega/boards/launch/poster.tsx")
+    assert params.lookup("fit") is .None
+    assert params.lookup("bare") == .Some("1")
+}
+
+test "has no address when no dev server is running" {
+    assert frame_url_of(.None, "launch", frame_item()) is .None
+}
+
+test "turns only frames into tiles, at their place on the board" {
+    let tiles = tiles_of([text_item(), frame_item()], "launch", .Some(BASE), [])
+    assert tiles.len() == 1
+    assert tiles[0].key == "poster" && tiles[0].x == 10.0 && tiles[0].y == 20.0 && tiles[0].width == 1080.0 && tiles[0].height == 1350.0
+}
+
+test "turns an app view into a tile of the running app at its route" {
+    let tiles = tiles_of([view_item()], "launch", .Some(BASE), [])
+    assert tiles.len() == 1
+    assert tiles[0].target == .Some("http://127.0.0.1:5173/pricing")
+    assert tiles_of([view_item()], "launch", .None, [])[0].target is .None
+}
+
+test "leaves hidden frames out" {
+    assert tiles_of([frame_item()], "launch", .Some(BASE), ["poster"]).len() == 0
+}
+
+test "names the file an element edit lands in" {
+    assert frame_file_of("launch", frame_item()) == ".feega/boards/launch/poster.tsx"
+}
+
+test "writes every edit inside a frame to the base style" {
+    assert inside_target(.Some(.Frame), .Some("lg")) == .Some(ALL_SIZES)
+    assert inside_target(.Some(.Frame), .None) == .Some(ALL_SIZES)
+}
+
+test "writes the text of a frame for every size, never for a device" {
+    assert text_device_of(.Some(.Frame), .Some("tablet")) is .None
+    assert text_device_of(.Some(.View), .Some("tablet")) is .None
+    assert text_device_of(.None, .Some("tablet")) == .Some("tablet")
+    assert text_device_of(.Some(.Component), .Some("tablet")) == .Some("tablet")
+}
+
+test "writes an edit inside an app view to the breakpoint of its width" {
+    assert inside_target(.Some(.View), .Some("max-sm")) == .Some("max-sm")
+}
+
+test "leaves the target alone outside a frame" {
+    assert inside_target(.None, .Some("lg")) == .Some("lg")
+}
+
+test "captures a frame from a page without the editor bridge" {
+    let url = frame_shot_url_of(.Some(BASE), "launch", frame_item())
+    let text = match url {
+        .Some(u) => u
+        .None => {
+            assert false
+            ""
+        }
+    }
+    let params = query_params(text)
+    assert params.lookup("file") == .Some(".feega/boards/launch/poster.tsx")
+    assert params.lookup("bare") == .Some("1")
+    assert params.lookup("live") is .None
+}
+
+test "shows the name the user gave a frame" {
+    let item = board_view.Item { name: .Some("Launch poster"), content: "<h1>Other</h1>", ..frame_item() }
+    assert frame_name_of(item) == "Launch poster"
+}
+
+test "names a frame after its heading, then after its size" {
+    let item = board_view.Item { content: "<h1>Simple pricing</h1>", ..frame_item() }
+    assert frame_name_of(item) == "Simple pricing"
+    assert frame_name_of(frame_item()) == "Frame 1080×1350"
+}
+
+test "sums up what a board holds for the right bar" {
+    let empty = Board { id: "launch", title: "Launch", items: [] }
+    assert board_summary_of(empty) == "Launch · empty"
+    let board = Board { id: "launch", title: "Launch", items: [frame_item(), text_item()] }
+    assert board_summary_of(board) == "Launch · 1 frame, 1 other item"
+}
+
+test "mounts the app file with every variant in one row" {
+    let content = spec_of([variant("Primary", "tone", "primary")], .Some(320.0))
+    let url = frame_url_of(.Some(BASE), "launch", component_item(content))
+    let text = match url {
+        .Some(u) => u
+        .None => {
+            assert false
+            ""
+        }
+    }
+    assert path_of(text.clone()) == "/__feega/mount"
+    let params = query_params(text)
+    assert params.lookup("file") == .Some("src/Button.tsx")
+    assert params.lookup("name") == .Some("Button")
+    assert params.lookup("row") == .Some("1")
+    assert params.lookup("width") == .Some("320")
+    let variants = params.lookup("variants") ?? ""
+    let parsed = std.json.Value.parse(variants)?
+    let expected = std.json.Value.parse("[{\"name\":\"Primary\",\"props\":{\"tone\":\"primary\"}}]")?
+    assert parsed == expected
+}
+
+test "keeps the address of a live tile when only the variants change" {
+    let cache = BoardFrame.new()
+    let first = spec_of([variant("A", "tone", "")], .None)
+    let second = spec_of([variant("A", "size", "lg"), variant("B", "tone", "")], .None)
+    let before = cache.frame_url_of(.Some(BASE), "launch", component_item(first))
+    let after = cache.frame_url_of(.Some(BASE), "launch", component_item(second))
+    assert after == before
+}
+
+test "shoots the current variants, not the first ones" {
+    let content = spec_of([variant("A", "size", "lg")], .None)
+    let url = frame_shot_url_of(.Some(BASE), "launch", component_item(content))
+    let text = match url {
+        .Some(u) => u
+        .None => {
+            assert false
+            ""
+        }
+    }
+    let params = query_params(text)
+    let variants = params.lookup("variants") ?? ""
+    let parsed = std.json.Value.parse(variants)?
+    match parsed {
+        .List { items } => {
+            assert items.len() == 1
+            match items[0].clone() {
+                .Object { keys, values } => {
+                    let props_at: i64 = -1
+                    for i in 0..keys.len() {
+                        if keys[i] == "props" {
+                            props_at = i.to_i64()
+                        }
+                    }
+                    assert props_at >= 0
+                    match values[props_at.to_u64()].clone() {
+                        .Object { keys: pk, values: pv } => {
+                            assert pk.len() == 1 && pk[0] == "size"
+                            assert pv[0] == jv_str("lg")
+                        }
+                        _ => assert false
+                    }
+                }
+                _ => assert false
+            }
+        }
+        _ => assert false
+    }
+    assert params.lookup("live") is .None
+}
+
+test "turns a component item into a tile and counts it in the summary" {
+    let content = spec_of([variant("A", "tone", "")], .None)
+    let item = component_item(content)
+    let tiles = tiles_of([item.clone()], "launch", .Some(BASE), [])
+    assert tiles.len() == 1 && tiles[0].key == "button"
+    let board = Board { id: "launch", title: "Launch", items: [item, frame_item()] }
+    assert board_summary_of(board) == "Launch · 1 component, 1 frame"
+}
+
+test "is named after the export, and has no address when the file is broken" {
+    let content = spec_of([variant("A", "tone", "")], .None)
+    assert component_name_of(component_item(content)) == "Button"
+    assert frame_url_of(.Some(BASE), "launch", component_item("nope")) is .None
+    let spec = board_component.ComponentSpec { file: "a.tsx", export: "A", variants: [] }
+    assert component_url_of(.None, spec, []).is_none()
+}
+
+test "the outline of a picked element stays inside its view" {
+    let box = inside_tile(BoxRect { x: -40.0, y: 10.0, width: 2000.0, height: 5000.0 }, TileSize { width: 1440.0, height: 900.0 })
+    assert box.x == 0.0 && box.y == 10.0 && box.width == 1440.0 && box.height == 890.0
+}
+
+test "the outline of a picked element is empty for an element wholly outside" {
+    let box = inside_tile(BoxRect { x: 1500.0, y: 0.0, width: 50.0, height: 50.0 }, TileSize { width: 1440.0, height: 900.0 })
+    assert box.width == 0.0
+}

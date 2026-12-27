@@ -1,0 +1,292 @@
+namespace flow_anchors
+
+@derive(Copy, Eq)
+pub enum LinkKind { Attribute, Call, Markdown }
+
+@derive(Eq)
+pub struct SnapAnchor {
+    pub src: str
+    pub tag: str
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub href: Option<str> = .None
+    pub text: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct LinkSite {
+    pub file: str
+    pub line: u64
+    pub col: u64
+    pub kind: LinkKind
+    pub path: str
+}
+
+priv struct Placed {
+    anchor: SnapAnchor
+    line: u64
+    col: u64
+}
+
+const MAX_TAG_LINES: u64 = 6
+const HOME: str = "/"
+
+priv fn is_digit_byte(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn parse_source(src: str) -> Option<(str, u64, u64)> {
+    let end = src.len()
+    let start = end
+    while start > 0 && is_digit_byte(src.byte(start - 1)) {
+        start -= 1
+    }
+    if start == end || start == 0 || src.byte(start - 1) != ':' {
+        return .None
+    }
+    let col = std.num.parse_u64(src[start..end].clone()) ?? 0
+    let second_end = start - 1
+    let second_start = second_end
+    while second_start > 0 && is_digit_byte(src.byte(second_start - 1)) {
+        second_start -= 1
+    }
+    if second_start == second_end || second_start == 0 || src.byte(second_start - 1) != ':' {
+        return .None
+    }
+    let line = std.num.parse_u64(src[second_start..second_end].clone()) ?? 0
+    let file = src[0..second_start - 1].clone()
+    .Some((file, line, col))
+}
+
+priv fn same_file(found: str, wanted: str) -> bool {
+    found == wanted || found.ends_with("/${wanted}")
+}
+
+priv fn before(one: Placed, link: LinkSite) -> bool {
+    one.line < link.line || (one.line == link.line && one.col <= link.col)
+}
+
+priv fn later(a: Placed, b: Placed) -> bool {
+    if a.line == b.line {
+        a.col > b.col
+    } else {
+        a.line > b.line
+    }
+}
+
+priv fn placed(anchor: SnapAnchor, file: str) -> Option<Placed> {
+    if anchor.w <= 0.0 || anchor.h <= 0.0 {
+        return .None
+    }
+    let parsed = parse_source(anchor.src)
+    if parsed is .None {
+        return .None
+    }
+    let (found, line, col) = match parsed {
+        .Some(pair) => pair
+        .None => return .None
+    }
+    if !same_file(found, file) {
+        return .None
+    }
+    .Some(Placed { anchor: anchor.clone(), line, col })
+}
+
+priv fn plain(path: str) -> str {
+    let out = path.clone()
+    if out.ends_with("/") && out.len() > 0 {
+        out = out[0..out.len() - 1].clone()
+    }
+    if out.is_empty() {
+        return HOME
+    }
+    out
+}
+
+priv fn is_lower(c: u8) -> bool {
+    c >= 'a' && c <= 'z'
+}
+
+priv fn is_alpha(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+priv fn strip_locale(path: str) -> str {
+    let bytes = path.len()
+    if bytes < 3 || path.byte(0) != '/' {
+        return path.clone()
+    }
+    if !is_lower(path.byte(1)) || !is_lower(path.byte(2)) {
+        return path.clone()
+    }
+    let cut: u64 = 3
+    if bytes >= 6 && path.byte(3) == '-' && is_alpha(path.byte(4)) && is_alpha(path.byte(5)) {
+        cut = 6
+    }
+    if cut != bytes && path.byte(cut) != '/' {
+        return path.clone()
+    }
+    if cut == bytes {
+        return ""
+    }
+    path[cut..].clone()
+}
+
+priv fn goes_to(anchor: SnapAnchor, path: str) -> bool {
+    match anchor.href {
+        .Some(href) => {
+            let target = plain(path)
+            plain(href) == target || plain(strip_locale(href)) == target
+        }
+        .None => false
+    }
+}
+
+priv fn topmost(found: Vec<SnapAnchor>) -> Option<SnapAnchor> {
+    let best: Option<SnapAnchor> = .None
+    for one in found {
+        let better = match best {
+            .None => true
+            .Some(b) => one.y < b.y
+        }
+        if better {
+            best = .Some(one.clone())
+        }
+    }
+    best
+}
+
+pub fn anchor_of(link: LinkSite, anchors: [SnapAnchor]) -> Option<SnapAnchor> {
+    if link.kind != .Attribute {
+        return .None
+    }
+    let above: Vec<Placed> = []
+    for anchor in anchors {
+        if placed(anchor.clone(), link.file) is .Some(p) && before(p, link.clone()) && link.line >= p.line && link.line - p.line <= MAX_TAG_LINES {
+            above.push(p)
+        }
+    }
+    let nearest: Option<Placed> = .None
+    for one in above {
+        let closer = match nearest {
+            .None => true
+            .Some(best) => later(one.clone(), best)
+        }
+        if closer {
+            nearest = .Some(one.clone())
+        }
+    }
+    if nearest is .Some(n) {
+        return .Some(n.anchor.clone())
+    }
+    let linked: Vec<SnapAnchor> = []
+    for anchor in anchors {
+        if anchor.w > 0.0 && anchor.h > 0.0 && goes_to(anchor.clone(), link.path) {
+            linked.push(anchor.clone())
+        }
+    }
+    topmost(linked)
+}
+
+const FILE: str = "src/routes/+page.svelte"
+
+priv fn box(src: str) -> SnapAnchor {
+    SnapAnchor { src: src.clone(), tag: "a", x: 10.0, y: 20.0, w: 80.0, h: 24.0 }
+}
+
+priv fn box_tag(src: str, tag: str) -> SnapAnchor {
+    SnapAnchor { src: src.clone(), tag: tag.clone(), x: 10.0, y: 20.0, w: 80.0, h: 24.0 }
+}
+
+priv fn link(line: u64, col: u64) -> LinkSite {
+    LinkSite { file: FILE, line, col, kind: .Attribute, path: "/wiki" }
+}
+
+priv fn link_kind(line: u64, kind: LinkKind) -> LinkSite {
+    LinkSite { file: FILE, line, col: 99, kind, path: "/wiki" }
+}
+
+priv fn link_at(line: u64, kind: LinkKind, col: u64, path: str) -> LinkSite {
+    LinkSite { file: FILE, line, col, kind, path: path.clone() }
+}
+
+priv fn href(path: str, y: f64) -> SnapAnchor {
+    SnapAnchor { src: "src/Breadcrumb.svelte:9:3", tag: "a", x: 10.0, y, w: 80.0, h: 24.0, href: .Some(path.clone()), text: .None }
+}
+
+test "finds the element that starts on the line of the link" {
+    let found = box("${FILE}:4:3")
+    assert anchor_of(link(4, 99), [box("${FILE}:2:3"), found.clone()]) == .Some(found)
+}
+
+test "finds the element whose tag opened a few lines above the attribute" {
+    let found = box("${FILE}:4:3")
+    assert anchor_of(link(6, 99), [found.clone()]) == .Some(found)
+}
+
+test "takes the last element on the line when several start there" {
+    let second = box("${FILE}:4:30")
+    assert anchor_of(link(4, 99), [box("${FILE}:4:3"), second.clone()]) == .Some(second)
+}
+
+test "does not take an element that starts after the link on the same line" {
+    let first = box("${FILE}:4:3")
+    assert anchor_of(link(4, 20), [first.clone(), box("${FILE}:4:30")]) == .Some(first)
+}
+
+test "does not take an element below the link" {
+    assert anchor_of(link(4, 99), [box("${FILE}:9:3")]) is .None
+}
+
+test "does not reach for an element far above the link" {
+    assert anchor_of(link(60, 99), [box("${FILE}:4:3")]) is .None
+}
+
+test "ignores an element of another file" {
+    assert anchor_of(link(4, 99), [box("src/Other.svelte:4:3")]) is .None
+}
+
+test "leaves a navigation call without an element" {
+    assert anchor_of(link_kind(4, .Call), [box("${FILE}:4:3")]) is .None
+}
+
+test "ignores an element with no size" {
+    let big = box("${FILE}:4:3")
+    big.w = 0.0
+    assert anchor_of(link(4, 99), [big]) is .None
+}
+
+test "finds the element of another component that links to the same path" {
+    let found = href("/wiki", 20.0)
+    assert anchor_of(link(4, 99), [href("/other", 20.0), found.clone()]) == .Some(found)
+}
+
+test "takes the topmost of several elements linking to the path" {
+    let top = href("/wiki", 10.0)
+    assert anchor_of(link(4, 99), [href("/wiki", 900.0), top.clone()]) == .Some(top)
+}
+
+test "matches a path with a trailing slash, a locale prefix or the site origin dropped" {
+    let found = href("/it/wiki/", 20.0)
+    assert anchor_of(link(4, 99), [found.clone()]) == .Some(found)
+}
+
+test "matches the home page behind a locale prefix" {
+    let found = href("/it", 20.0)
+    assert anchor_of(link_at(4, .Attribute, 99, "/"), [found.clone()]) == .Some(found)
+}
+
+test "prefers the element of the source file over one that links to the same path" {
+    let own = box("${FILE}:4:3")
+    assert anchor_of(link(4, 99), [href("/wiki", 1.0), own.clone()]) == .Some(own)
+}
+
+test "does not match a path that only starts the same" {
+    assert anchor_of(link(4, 99), [href("/wiki-extra", 20.0)]) is .None
+}
+
+test "leaves a navigation call without an element even when an element links to its path" {
+    assert anchor_of(link_kind(4, .Call), [href("/wiki", 20.0)]) is .None
+}

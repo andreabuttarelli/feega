@@ -1,0 +1,66 @@
+namespace app_address
+
+@derive(Copy, Eq)
+pub enum BrowserWhere { Local, Cloud }
+
+pub struct BrowserSources {
+    pub where_field: BrowserWhere
+    pub route: str
+    pub app: str
+    pub client: Option<str>
+    pub link: Option<str>
+}
+
+pub fn prefix_of(app: str) -> str {
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(app)?) } catch { std.Malformed {} => .None }
+    let path = match parsed {
+        .Some(u) => u.path.clone()
+        .None => ""
+    }
+    if path.ends_with("/") && path.len() > 0 {
+        return path[0..path.len() - 1].clone()
+    }
+    path
+}
+
+pub fn page_url_of(route: str, app: str) -> str {
+    let external = external_pages.external_url_of(route.clone(), [])
+    if external is .Some(url) {
+        return url.clone()
+    }
+    let target = "${prefix_of(app)}${route}"
+    let resolved: Option<str> = try { .Some(std.url.Url.href(std.url.resolve(app, target)?)) } catch { std.Malformed {} => .None }
+    resolved ?? target.clone()
+}
+
+pub fn route_of(path: str, app: str) -> str {
+    let prefix = prefix_of(app)
+    if prefix.is_empty() || (path != prefix && !path.starts_with("${prefix}/")) {
+        return path.clone()
+    }
+    let rest = path[prefix.len()..].clone()
+    if rest.is_empty() {
+        return "/"
+    }
+    rest
+}
+
+priv fn public_base(sources: BrowserSources) -> str {
+    match sources.where_field {
+        .Local => sources.app.clone()
+        .Cloud => {
+            if sources.client.clone() is .Some(client) {
+                return client
+            }
+            if sources.link.clone() is .Some(link) {
+                return link
+            }
+            sources.app.clone()
+        }
+    }
+}
+
+pub fn browser_url_of(sources: BrowserSources) -> str {
+    let base = public_base(sources.clone())
+    page_url_of(sources.route.clone(), base)
+}

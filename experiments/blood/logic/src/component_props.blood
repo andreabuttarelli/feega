@@ -1,0 +1,829 @@
+namespace component_props
+
+@derive(Eq)
+pub struct ComponentExample {
+    pub id: str
+    pub file: str
+    pub line: u64
+    pub props: Map<str, std.json.Value>
+    pub unresolved: Vec<str>
+}
+
+@derive(Eq)
+pub struct ComponentRow {
+    pub name: str
+    pub file: str
+    pub folder: str
+    pub uses: f64
+    pub examples: Vec<ComponentExample>
+}
+
+@derive(Copy, Eq)
+pub enum FieldKind { Text, Number, Toggle, Json }
+
+@derive(Eq)
+pub struct Field {
+    pub name: str
+    pub label: str
+    pub kind: FieldKind
+    pub value: str
+    pub edited: bool
+}
+
+pub struct SavedComponent {
+    pub example: Option<str> = .None
+    pub props: Option<Map<str, std.json.Value>> = .None
+}
+
+pub struct Loaded {
+    pub chosen: Map<str, str>
+    pub edits: Map<str, Map<str, std.json.Value>>
+}
+
+const SAMPLE_STRING: str = "Sample text"
+const SAMPLE_LINK: str = "https://example.com"
+const CONTENT: str = "children"
+const CONTENT_LABEL: str = "Content"
+
+pub fn best_example(row: ComponentRow, chosen: Option<str>) -> Option<ComponentExample> {
+    match chosen {
+        .Some(id) => {
+            for example in row.examples {
+                if example.id == id {
+                    return .Some(example.clone())
+                }
+            }
+        }
+        .None => {}
+    }
+    let best: Option<ComponentExample> = .None
+    for example in row.examples {
+        let better = match best {
+            .None => true
+            .Some(b) => example.unresolved.len() < b.unresolved.len()
+        }
+        if better {
+            best = .Some(example.clone())
+        }
+    }
+    best
+}
+
+priv fn code_props(row: ComponentRow, chosen: Option<str>) -> Map<str, std.json.Value> {
+    match best_example(row, chosen) {
+        .Some(example) => example.props.clone()
+        .None => Map.new()
+    }
+}
+
+priv fn overlay(mut out: Map<str, std.json.Value>, extra: Map<str, std.json.Value>) {
+    extra.for_each({ k, v => out.insert(k.clone(), v.clone()) })
+}
+
+pub fn props_for(row: ComponentRow, chosen: Option<str>, edits: Map<str, std.json.Value>, controls: Option<Vec<canvas_card.Control>> = .None) -> Map<str, std.json.Value> {
+    let code = code_props(row.clone(), chosen.clone())
+    let out = code.clone()
+    let preset = edge_presets.preset_props_of(chosen, controls, code)
+    overlay(mut out, preset)
+    overlay(mut out, edits)
+    out
+}
+
+pub fn focus_values(seed: Map<str, std.json.Value>, row: ComponentRow, chosen: Option<str>, edits: Map<str, std.json.Value>, controls: Option<Vec<canvas_card.Control>>) -> Map<str, std.json.Value> {
+    let untouched = chosen is .None && edits.len() == 0
+    if untouched {
+        return seed.clone()
+    }
+    let out = seed.clone()
+    overlay(mut out, props_for(row, chosen, edits, controls))
+    out
+}
+
+pub fn presets_of(row: ComponentRow, chosen: Option<str>, controls: Option<Vec<canvas_card.Control>>) -> Vec<edge_presets.EdgeExample> {
+    edge_presets.edge_presets(controls, code_props(row, chosen))
+}
+
+pub fn display_of(value: std.json.Value) -> str {
+    match value {
+        .Str { value: s } => s.clone()
+        _ => std.json.encode(value)
+    }
+}
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+priv fn is_js_space(b: u8) -> bool {
+    b == ' ' || (b >= '\t' && b <= '\r')
+}
+
+priv fn starts_like_json(text: str) -> bool {
+    let i: u64 = 0
+    while i < text.len() && is_js_space(text.byte(i)) {
+        i += 1
+    }
+    if i >= text.len() {
+        return false
+    }
+    let b = text.byte(i)
+    b == '{' || b == '['
+}
+
+pub fn parse_field(text: str, kind: FieldKind) -> std.json.Value {
+    if kind == .Toggle {
+        return std.json.Value.Bool { value: text == "true" }
+    }
+    if kind == .Number {
+        let trimmed = text.trim()
+        if !trimmed.is_empty() {
+            let parsed: Option<f64> = try { .Some(std.num.parse_f64(trimmed)?) } catch { std.Malformed {} => .None }
+            match parsed {
+                .Some(n) => {
+                    if std.f64.is_finite(n) {
+                        return std.json.Value.Number { value: std.json.Number { text: num_text(n) } }
+                    }
+                }
+                .None => {}
+            }
+        }
+        return std.json.Value.Str { value: text.clone() }
+    }
+    let looks = kind == .Json || starts_like_json(text.clone())
+    if !looks {
+        return std.json.Value.Str { value: text.clone() }
+    }
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(text)?) } catch { std.json.Bad {} => .None }
+    match parsed {
+        .Some(v) => v
+        .None => std.json.Value.Str { value: text.clone() }
+    }
+}
+
+priv fn kind_of(control: Option<canvas_card.Control>) -> FieldKind {
+    match control {
+        .Some(c) => {
+            if c.kind == "number" {
+                .Number
+            } else if c.kind == "toggle" {
+                .Toggle
+            } else if c.kind == "array" || c.kind == "object" {
+                .Json
+            } else {
+                .Text
+            }
+        }
+        .None => .Text
+    }
+}
+
+priv fn link_name(name: str) -> bool {
+    let low = name.lower()
+    let words = ["url", "src", "href", "image", "img", "avatar", "photo", "picture", "thumb"]
+    for word in words {
+        if low.contains(word) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn placeholder_of(control: Option<canvas_card.Control>, name: str) -> std.json.Value {
+    if control is .Some(c) {
+        if c.default is .Some(v) {
+            return v.clone()
+        }
+    }
+    let kind = kind_of(control.clone())
+    if kind == .Json {
+        let control_kind = match control {
+            .Some(c) => c.kind.clone()
+            .None => ""
+        }
+        if control_kind == "object" {
+            return std.json.object().finish()
+        }
+        return std.json.Value.List { items: std.buf.new<std.json.Value>() }
+    }
+    if control is .Some(c) {
+        if c.options is .Some(list) && list.len() > 0 {
+            return list[0].clone()
+        }
+    }
+    match kind {
+        .Text => {
+            if link_name(name.clone()) {
+                std.json.Value.Str { value: SAMPLE_LINK }
+            } else {
+                std.json.Value.Str { value: SAMPLE_STRING }
+            }
+        }
+        .Number => std.json.Value.Number { value: std.json.Number { text: "0" } }
+        .Toggle => std.json.Value.Bool { value: false }
+        .Json => std.json.Value.List { items: std.buf.new<std.json.Value>() }
+    }
+}
+
+priv fn non_null_lookup(map: Map<str, std.json.Value>, key: str) -> Option<std.json.Value> {
+    match map.lookup(key) {
+        .Some(v) => {
+            match v {
+                .Null => .None
+                _ => .Some(v)
+            }
+        }
+        .None => .None
+    }
+}
+
+pub fn fields_of(row: ComponentRow, chosen: Option<str>, edits: Map<str, std.json.Value>, controls: Option<Vec<canvas_card.Control>>) -> Vec<Field> {
+    let example = best_example(row.clone(), chosen.clone())
+    let declared: Vec<str> = []
+    let control_list: Vec<canvas_card.Control> = match controls.clone() {
+        .Some(v) => v
+        .None => []
+    }
+    for control in control_list.clone() {
+        if control.kind != CONTENT && control.kind != "callback" {
+            declared.push(control.name.clone())
+        }
+    }
+    let open: Vec<str> = match example {
+        .Some(ex) => ex.unresolved.clone()
+        .None => declared
+    }
+    let preset = edge_presets.preset_props_of(chosen.clone(), controls.clone(), code_props(row.clone(), chosen.clone()))
+    let content: Vec<str> = []
+    for control in control_list.clone() {
+        if control.kind == CONTENT {
+            content.push(CONTENT.clone())
+            break
+        }
+    }
+    let names: Vec<str> = []
+    for name in open {
+        if !names.contains(name.clone()) {
+            names.push(name.clone())
+        }
+    }
+    edits.for_each({ key, _v =>
+        if !names.contains(key.clone()) {
+            names.push(key.clone())
+        }
+    })
+    for name in content.clone() {
+        if !names.contains(name.clone()) {
+            names.push(name.clone())
+        }
+    }
+    let out: Vec<Field> = []
+    for name in names {
+        let control: Option<canvas_card.Control> = .None
+        for c in control_list.clone() {
+            if c.name == name {
+                control = .Some(c.clone())
+                break
+            }
+        }
+        let edited = edits.lookup(name.clone()) is .Some(_)
+        let is_content = name == CONTENT && content.len() > 0
+        let shown = if is_content {
+            std.json.Value.Str { value: "" }
+        } else {
+            match example {
+                .Some(ex) => match non_null_lookup(ex.props.clone(), name.clone()) {
+                    .Some(v) => v
+                    .None => placeholder_of(control.clone(), name.clone())
+                }
+                .None => placeholder_of(control.clone(), name.clone())
+            }
+        }
+        let value = if edited {
+            match edits.lookup(name.clone()) {
+                .Some(v) => v
+                .None => shown
+            }
+        } else {
+            match non_null_lookup(preset.clone(), name.clone()) {
+                .Some(v) => v
+                .None => shown
+            }
+        }
+        out.push(Field {
+            name: name.clone(),
+            label: if is_content { CONTENT_LABEL.clone() } else { name.clone() },
+            kind: kind_of(control),
+            value: display_of(value),
+            edited,
+        })
+    }
+    out
+}
+
+pub fn badge_of(row: ComponentRow, chosen: Option<str>, edits: Map<str, std.json.Value>, shown: Option<Map<str, std.json.Value>>) -> Option<canvas_card.Badge> {
+    if edits.len() > 0 {
+        return .Some(.Edited)
+    }
+    if edge_presets.is_preset(chosen.clone()) {
+        return .Some(.Edge)
+    }
+    let from_code = match best_example(row, chosen) {
+        .Some(ex) => ex.props.len() > 0
+        .None => false
+    }
+    if from_code {
+        return .Some(.Code)
+    }
+    match shown {
+        .Some(map) => {
+            if map.len() > 0 {
+                .Some(.Sample)
+            } else {
+                .None
+            }
+        }
+        .None => .None
+    }
+}
+
+pub fn with_edit(edits: Map<str, Map<str, std.json.Value>>, key: str, name: str, value: Option<std.json.Value>) -> Map<str, Map<str, std.json.Value>> {
+    let current: Map<str, std.json.Value> = match edits.lookup(key.clone()) {
+        .Some(c) => c.clone()
+        .None => Map.new()
+    }
+    let rest: Map<str, Map<str, std.json.Value>> = Map.new()
+    edits.for_each({ k, v =>
+        if k != key {
+            rest.insert(k.clone(), v.clone())
+        }
+    })
+    let kept: Map<str, std.json.Value> = Map.new()
+    current.for_each({ n, v =>
+        if n != name {
+            kept.insert(n.clone(), v.clone())
+        }
+    })
+    let next = kept.clone()
+    if value is .Some(v) {
+        next.insert(name.clone(), v.clone())
+    }
+    if next.len() == 0 {
+        return rest
+    }
+    rest.insert(key.clone(), next)
+    rest
+}
+
+pub fn saved_of(chosen: Map<str, str>, edits: Map<str, Map<str, std.json.Value>>) -> Map<str, SavedComponent> {
+    let out: Map<str, SavedComponent> = Map.new()
+    chosen.for_each { key, example =>
+        let existing: SavedComponent = match out.lookup(key.clone()) {
+            .Some(s) => s.clone()
+            .None => SavedComponent { example: .None, props: .None }
+        }
+        out.insert(key.clone(), SavedComponent { example: .Some(example.clone()), props: existing.props })
+    }
+    edits.for_each { key, props =>
+        let existing: SavedComponent = match out.lookup(key.clone()) {
+            .Some(s) => s.clone()
+            .None => SavedComponent { example: .None, props: .None }
+        }
+        out.insert(key.clone(), SavedComponent { example: existing.example, props: .Some(props.clone()) })
+    }
+    out
+}
+
+pub fn loaded_from(saved: Option<Map<str, SavedComponent>>) -> Loaded {
+    let chosen: Map<str, str> = Map.new()
+    let edits: Map<str, Map<str, std.json.Value>> = Map.new()
+    if saved is .Some(map) {
+        map.for_each { key, value =>
+            if value.example is .Some(ex) {
+                chosen.insert(key.clone(), ex.clone())
+            }
+            if value.props is .Some(props) {
+                edits.insert(key.clone(), props.clone())
+            }
+        }
+    }
+    Loaded { chosen, edits }
+}
+
+priv fn jv_str(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
+priv fn jv_num(text: str) -> std.json.Value {
+    std.json.Value.Number { value: std.json.Number { text: text.clone() } }
+}
+
+priv fn jv_bool(value: bool) -> std.json.Value {
+    std.json.Value.Bool { value }
+}
+
+priv fn jv_list(items: Vec<std.json.Value>) -> std.json.Value {
+    let buf = std.buf.new<std.json.Value>()
+    for item in items {
+        buf.push(item.clone())
+    }
+    std.json.Value.List { items: buf }
+}
+
+priv fn jv_obj(pairs: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let builder = std.json.object()
+    for pair in pairs {
+        builder.push(pair.0.clone(), pair.1.clone())
+    }
+    builder.finish()
+}
+
+priv fn map_of(pairs: Vec<(str, std.json.Value)>) -> Map<str, std.json.Value> {
+    let out: Map<str, std.json.Value> = Map.new()
+    for pair in pairs {
+        out.insert(pair.0.clone(), pair.1.clone())
+    }
+    out
+}
+
+priv fn ex(line: u64, props: Map<str, std.json.Value>, unresolved: [str]) -> ComponentExample {
+    let list: Vec<str> = []
+    for u in unresolved {
+        list.push(u.clone())
+    }
+    ComponentExample { id: "src/p.svelte:${line}", file: "src/p.svelte", line, props: props.clone(), unresolved: list }
+}
+
+priv fn empty_row(examples: Vec<ComponentExample>) -> ComponentRow {
+    let uses = examples.len().to_f64()
+    ComponentRow { name: "Card", file: "src/Card.svelte", folder: "", uses, examples: examples.clone() }
+}
+
+priv fn controls_all() -> Vec<canvas_card.Control> {
+    [
+        canvas_card.Control { name: "title", kind: "text", required: true, options: .None, default: .None },
+        canvas_card.Control { name: "n", kind: "number", required: false, options: .None, default: .Some(jv_num("3")) },
+        canvas_card.Control { name: "items", kind: "array", required: false, options: .None, default: .None },
+        canvas_card.Control { name: "open", kind: "toggle", required: false, options: .None, default: .None },
+    ]
+}
+
+priv fn empty_edits() -> Map<str, std.json.Value> {
+    Map.new()
+}
+
+priv fn props_pair(a: str, av: std.json.Value, b: str, bv: std.json.Value) -> Map<str, std.json.Value> {
+    let out: Map<str, std.json.Value> = Map.new()
+    out.insert(a.clone(), av.clone())
+    out.insert(b.clone(), bv.clone())
+    out
+}
+
+priv fn field_names(fields: Vec<Field>) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in fields {
+        out.push(f.name.clone())
+    }
+    out
+}
+
+priv fn field_named(fields: Vec<Field>, name: str) -> Option<Field> {
+    for f in fields {
+        if f.name == name {
+            return .Some(f.clone())
+        }
+    }
+    .None
+}
+
+test "bestExample takes the one the user picked" {
+    let rows = empty_row([ex(1, map_of([("a", jv_num("1"))]), []), ex(2, map_of([("a", jv_num("2"))]), [])])
+    let got = best_example(rows, .Some("src/p.svelte:2"))
+    assert got.is_some()
+    if got is .Some(e) {
+        assert e.line == 2
+    }
+}
+
+test "bestExample takes the one with the fewest props left to fill, first on a tie" {
+    let rows = empty_row([ex(1, empty_edits(), ["a", "b"]), ex(2, map_of([("a", jv_num("1"))]), ["b"]), ex(3, map_of([("a", jv_num("1"))]), ["b"])])
+    let got = best_example(rows, .None)
+    assert got.is_some()
+    if got is .Some(e) {
+        assert e.line == 2
+    }
+}
+
+test "bestExample forgets a picked example that no longer exists" {
+    let rows = empty_row([ex(1, empty_edits(), [])])
+    let got = best_example(rows, .Some("src/gone.svelte:9"))
+    assert got.is_some()
+    if got is .Some(e) {
+        assert e.line == 1
+    }
+}
+
+test "bestExample is null when the component is not used" {
+    assert best_example(empty_row([]), .None) is .None
+}
+
+test "propsFor lays the edited props over the ones the code gave" {
+    let rows = empty_row([ex(1, props_pair("title", jv_str("A"), "n", jv_num("1")), [])])
+    let got = props_for(rows, .None, map_of([("title", jv_str("B"))]))
+    assert got.len() == 2
+    assert got.lookup("title") == .Some(jv_str("B"))
+    assert got.lookup("n") == .Some(jv_num("1"))
+}
+
+test "propsFor is only the edits when the component is not used" {
+    let got = props_for(empty_row([]), .None, map_of([("n", jv_num("2"))]))
+    assert got.len() == 1
+    assert got.lookup("n") == .Some(jv_num("2"))
+}
+
+test "fieldsOf offers children as a text field called Content" {
+    let controls = controls_all()
+    controls.push(canvas_card.Control { name: "children", kind: "children", required: false, options: .None, default: .None })
+    let rows = empty_row([ex(1, map_of([("children", jv_obj([("$$text", jv_str("Hi"))]))]), ["title"])])
+    let fields = fields_of(rows.clone(), .None, empty_edits(), .Some(controls.clone()))
+    let content = field_named(fields, "children")
+    assert content.is_some()
+    if content is .Some(f) {
+        assert f.label == "Content" && f.kind == .Text && f.value == "" && !f.edited
+    }
+    let edited = fields_of(rows, .None, map_of([("children", jv_str("Yo"))]), .Some(controls))
+    let content2 = field_named(edited, "children")
+    assert content2.is_some()
+    if content2 is .Some(f) {
+        assert f.value == "Yo" && f.edited
+    }
+}
+
+test "fieldsOf labels every other field with its prop name" {
+    let fields = fields_of(empty_row([]), .None, empty_edits(), .Some(controls_all()))
+    assert fields[0].label == "title"
+}
+
+test "fieldsOf offers a field for every unresolved prop prefilled with the code" {
+    let rows = empty_row([ex(1, map_of([("n", jv_num("5"))]), ["title", "items"])])
+    let fields = fields_of(rows, .None, empty_edits(), .Some(controls_all()))
+    assert fields.len() == 2
+    assert fields[0].name == "title" && fields[0].kind == .Text && fields[0].value == "Sample text"
+    assert fields[1].name == "items" && fields[1].kind == .Json && fields[1].value == "[]"
+}
+
+test "fieldsOf offers every declared prop when the component is not used" {
+    let names = field_names(fields_of(empty_row([]), .None, empty_edits(), .Some(controls_all())))
+    assert names == ["title", "n", "items", "open"]
+}
+
+test "fieldsOf shows an edited value over the placeholder" {
+    let rows = empty_row([ex(1, empty_edits(), ["title"])])
+    let fields = fields_of(rows, .None, map_of([("title", jv_str("Mine"))]), .Some(controls_all()))
+    assert fields[0].name == "title" && fields[0].value == "Mine" && fields[0].edited
+}
+
+test "fieldsOf keeps the field of an edited prop that the example resolved" {
+    let rows = empty_row([ex(1, map_of([("n", jv_num("1"))]), ["title"])])
+    let names = field_names(fields_of(rows, .None, map_of([("n", jv_num("9"))]), .Some(controls_all())))
+    assert names == ["title", "n"]
+}
+
+test "fieldsOf has no field for a fully resolved example" {
+    let rows = empty_row([ex(1, map_of([("title", jv_str("A"))]), [])])
+    assert fields_of(rows, .None, empty_edits(), .Some(controls_all())).len() == 0
+}
+
+test "fieldsOf falls back to unresolved props when declared ones are not known" {
+    let rows = empty_row([ex(1, empty_edits(), ["quiz"])])
+    let fields = fields_of(rows, .None, empty_edits(), .None)
+    assert fields.len() == 1
+    assert fields[0].name == "quiz" && fields[0].value == "Sample text"
+}
+
+test "parseField reads each kind of field the way it is typed" {
+    assert display_of(parse_field("12", .Number)) == "12"
+    assert parse_field("true", .Toggle) == jv_bool(true)
+    assert parse_field("{\"a\":1}", .Json) == jv_obj([("a", jv_num("1"))])
+    assert parse_field("hello", .Text) == jv_str("hello")
+}
+
+test "parseField reads an object or array typed into a text field" {
+    assert parse_field("{\"a\":1}", .Text) == jv_obj([("a", jv_num("1"))])
+    assert parse_field("[1,2]", .Text) == jv_list([jv_num("1"), jv_num("2")])
+    assert parse_field("{not json", .Text) == jv_str("{not json")
+    assert parse_field("plain", .Text) == jv_str("plain")
+}
+
+test "parseField keeps the text of a number or json that does not parse" {
+    assert parse_field("abc", .Number) == jv_str("abc")
+    assert parse_field("{oops", .Json) == jv_str("{oops")
+}
+
+test "displayOf shows text as it is and anything else as json" {
+    assert display_of(jv_str("Hi")) == "Hi"
+    assert display_of(jv_obj([("a", jv_list([jv_num("1")]))])) == "{\"a\":[1]}"
+    assert display_of(jv_num("3")) == "3"
+}
+
+test "badgeOf says edited as soon as the user changed a prop" {
+    let rows = empty_row([ex(1, map_of([("a", jv_num("1"))]), [])])
+    assert badge_of(rows, .None, map_of([("a", jv_num("2"))]), .Some(map_of([("a", jv_num("2"))]))) == .Some(.Edited)
+}
+
+test "badgeOf says from code when the chosen example gave props" {
+    let rows = empty_row([ex(1, map_of([("a", jv_num("1"))]), [])])
+    assert badge_of(rows, .None, empty_edits(), .Some(map_of([("a", jv_num("1"))]))) == .Some(.Code)
+}
+
+test "badgeOf says sample when only the declared types gave props" {
+    let rows = empty_row([])
+    assert badge_of(rows, .None, empty_edits(), .Some(map_of([("a", jv_str("a"))]))) == .Some(.Sample)
+}
+
+test "badgeOf has no badge when there are no props at all" {
+    let rows = empty_row([])
+    assert badge_of(rows.clone(), .None, empty_edits(), .Some(empty_edits())) is .None
+    assert badge_of(rows, .None, empty_edits(), .None) is .None
+}
+
+test "withEdit stores an edit under its component and drops an empty edit" {
+    let once = with_edit(Map.new(), "k", "title", .Some(jv_str("Hi")))
+    assert once.len() == 1
+    assert once.lookup("k").is_some()
+    if once.lookup("k") is .Some(m) {
+        assert m.len() == 1 && m.lookup("title") == .Some(jv_str("Hi"))
+    }
+    let dropped = with_edit(once, "k", "title", .None)
+    assert dropped.len() == 0
+}
+
+test "withEdit keeps the other components when one changes" {
+    let start: Map<str, Map<str, std.json.Value>> = Map.new()
+    start.insert("a", map_of([("x", jv_num("1"))]))
+    let out = with_edit(start, "b", "y", .Some(jv_num("2")))
+    assert out.len() == 2
+    assert out.lookup("a").is_some()
+    if out.lookup("a") is .Some(a) {
+        assert a.lookup("x") == .Some(jv_num("1"))
+    }
+    assert out.lookup("b").is_some()
+    if out.lookup("b") is .Some(b) {
+        assert b.lookup("y") == .Some(jv_num("2"))
+    }
+}
+
+test "savedOf saves the picked example and the edits of a component together" {
+    let chosen: Map<str, str> = Map.new()
+    chosen.insert("k", "src/p.svelte:2")
+    let edits: Map<str, Map<str, std.json.Value>> = Map.new()
+    edits.insert("k", map_of([("n", jv_num("1"))]))
+    edits.insert("j", map_of([("m", jv_num("2"))]))
+    let saved = saved_of(chosen, edits)
+    assert saved.len() == 2
+    assert saved.lookup("k").is_some()
+    if saved.lookup("k") is .Some(k) {
+        assert k.example == .Some("src/p.svelte:2")
+        assert k.props.is_some()
+        if k.props is .Some(p) {
+            assert p.lookup("n") == .Some(jv_num("1"))
+        }
+    }
+    assert saved.lookup("j").is_some()
+    if saved.lookup("j") is .Some(j) {
+        assert j.props.is_some()
+        if j.props is .Some(p) {
+            assert p.lookup("m") == .Some(jv_num("2"))
+        }
+    }
+}
+
+test "loadedFrom comes back the same after a restart" {
+    let chosen: Map<str, str> = Map.new()
+    chosen.insert("k", "src/p.svelte:2")
+    let edits: Map<str, Map<str, std.json.Value>> = Map.new()
+    edits.insert("k", map_of([("n", jv_num("1"))]))
+    edits.insert("j", map_of([("m", jv_list([jv_num("1")]))]))
+    let loaded = loaded_from(.Some(saved_of(chosen, edits)))
+    assert loaded.chosen.len() == 1 && loaded.chosen.lookup("k") == .Some("src/p.svelte:2")
+    assert loaded.edits.len() == 2
+    assert loaded.edits.lookup("k").is_some()
+    if loaded.edits.lookup("k") is .Some(k) {
+        assert k.lookup("n") == .Some(jv_num("1"))
+    }
+    assert loaded.edits.lookup("j").is_some()
+    if loaded.edits.lookup("j") is .Some(j) {
+        assert j.lookup("m") == .Some(jv_list([jv_num("1")]))
+    }
+}
+
+test "loadedFrom starts empty when nothing was saved" {
+    let loaded = loaded_from(.None)
+    assert loaded.chosen.len() == 0 && loaded.edits.len() == 0
+}
+
+test "edge presets lay over the code example, under the edits" {
+    let rows = empty_row([ex(1, props_pair("title", jv_str("A"), "n", jv_num("5")), [])])
+    let empty_id: Option<str> = .Some(edge_presets.key_of(.Empty))
+    let plain = props_for(rows.clone(), empty_id.clone(), empty_edits(), .Some(controls_all()))
+    assert plain.len() == 3
+    assert plain.lookup("title") == .Some(jv_str(""))
+    assert plain.lookup("n") == .Some(jv_num("5"))
+    assert plain.lookup("items") == .Some(jv_list([]))
+    let edited = props_for(rows, empty_id, map_of([("title", jv_str("Mine"))]), .Some(controls_all()))
+    assert edited.len() == 3
+    assert edited.lookup("title") == .Some(jv_str("Mine"))
+    assert edited.lookup("n") == .Some(jv_num("5"))
+    assert edited.lookup("items") == .Some(jv_list([]))
+}
+
+test "edge presets keep the code example in charge of the rest" {
+    let rows = empty_row([ex(1, props_pair("title", jv_str("A"), "n", jv_num("5")), [])])
+    let got = best_example(rows, .Some(edge_presets.key_of(.Empty)))
+    assert got.is_some()
+    if got is .Some(e) {
+        assert e.line == 1
+    }
+}
+
+test "edge presets show their value in fields of props the code left open" {
+    let open = empty_row([ex(1, empty_edits(), ["title"])])
+    let fields = fields_of(open, .Some(edge_presets.key_of(.Empty)), empty_edits(), .Some(controls_all()))
+    assert fields[0].name == "title" && fields[0].value == "" && !fields[0].edited
+}
+
+test "edge presets badge as edge until edited" {
+    let rows = empty_row([ex(1, props_pair("title", jv_str("A"), "n", jv_num("5")), [])])
+    let empty_id: Option<str> = .Some(edge_presets.key_of(.Empty))
+    assert badge_of(rows.clone(), empty_id.clone(), empty_edits(), .Some(map_of([("title", jv_str(""))]))) == .Some(.Edge)
+    assert badge_of(rows, empty_id, map_of([("n", jv_num("1"))]), .Some(map_of([("title", jv_str(""))]))) == .Some(.Edited)
+}
+
+test "focusValues keeps the mounted values when nothing is chosen or edited" {
+    let ctrls: Vec<canvas_card.Control> = [
+        canvas_card.Control { name: "title", kind: "text", required: false, options: .None, default: .None },
+        canvas_card.Control { name: "children", kind: "children", required: true, options: .None, default: .None },
+    ]
+    let seed: Map<str, std.json.Value> = Map.new()
+    seed.insert("title", jv_str("title"))
+    seed.insert("children", jv_obj([("$$text", jv_str("Text"))]))
+    let got = focus_values(seed.clone(), empty_row([]), .None, empty_edits(), .Some(ctrls))
+    assert got.len() == 2
+    assert got.lookup("title") == .Some(jv_str("title"))
+    assert got.lookup("children") == .Some(jv_obj([("$$text", jv_str("Text"))]))
+}
+
+test "focusValues shows the long text variant in the title and in the children" {
+    let ctrls: Vec<canvas_card.Control> = [
+        canvas_card.Control { name: "title", kind: "text", required: false, options: .None, default: .None },
+        canvas_card.Control { name: "children", kind: "children", required: true, options: .None, default: .None },
+    ]
+    let seed: Map<str, std.json.Value> = Map.new()
+    seed.insert("title", jv_str("title"))
+    seed.insert("children", jv_obj([("$$text", jv_str("Text"))]))
+    let got = focus_values(seed, empty_row([]), .Some(edge_presets.key_of(.LongText)), empty_edits(), .Some(ctrls))
+    assert got.lookup("title").is_some()
+    if got.lookup("title") is .Some(v) {
+        match v {
+            .Str { value: s } => assert s.len() > "title".len()
+            _ => assert false
+        }
+    }
+    assert got.lookup("children").is_some()
+    if got.lookup("children") is .Some(v) {
+        match v {
+            .Str { value: s } => assert s.len() > "title".len()
+            _ => assert false
+        }
+    }
+}
+
+test "focusValues shows the empty variant with no title and no children text" {
+    let ctrls: Vec<canvas_card.Control> = [
+        canvas_card.Control { name: "title", kind: "text", required: false, options: .None, default: .None },
+        canvas_card.Control { name: "children", kind: "children", required: true, options: .None, default: .None },
+    ]
+    let seed: Map<str, std.json.Value> = Map.new()
+    seed.insert("title", jv_str("title"))
+    seed.insert("children", jv_obj([("$$text", jv_str("Text"))]))
+    let got = focus_values(seed, empty_row([]), .Some(edge_presets.key_of(.Empty)), empty_edits(), .Some(ctrls))
+    assert got.len() == 2
+    assert got.lookup("title") == .Some(jv_str(""))
+    assert got.lookup("children") == .Some(jv_str(""))
+}
+
+test "focusValues puts the edits over the variant" {
+    let ctrls: Vec<canvas_card.Control> = [
+        canvas_card.Control { name: "title", kind: "text", required: false, options: .None, default: .None },
+        canvas_card.Control { name: "children", kind: "children", required: true, options: .None, default: .None },
+    ]
+    let seed: Map<str, std.json.Value> = Map.new()
+    seed.insert("title", jv_str("title"))
+    seed.insert("children", jv_obj([("$$text", jv_str("Text"))]))
+    let got = focus_values(seed, empty_row([]), .Some(edge_presets.key_of(.Empty)), map_of([("title", jv_str("Hi"))]), .Some(ctrls))
+    assert got.len() == 2
+    assert got.lookup("title") == .Some(jv_str("Hi"))
+    assert got.lookup("children") == .Some(jv_str(""))
+}

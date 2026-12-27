@@ -1,0 +1,225 @@
+namespace edge_presets
+
+@derive(Copy, Eq)
+pub enum EdgePreset { LongText, Empty, MissingImage, ExtremeNumbers }
+
+@derive(Eq)
+pub struct EdgeExample {
+    pub id: str
+    pub label: str
+    pub props: Map<str, std.json.Value>
+}
+
+pub const EDGE_LONG_TEXT_LENGTH: u64 = 200
+pub const MISSING_IMAGE_URL: str = "https://example.invalid/feega-missing.png"
+const FILLER: str = "Lorem ipsum dolor sit amet, "
+const EDGE_PREFIX: str = "edge:"
+const UNION_KIND: str = "select"
+
+pub fn key_of(preset: EdgePreset) -> str {
+    match preset {
+        .LongText => "edge:long-text"
+        .Empty => "edge:empty"
+        .MissingImage => "edge:missing-image"
+        .ExtremeNumbers => "edge:extreme-numbers"
+    }
+}
+
+pub fn label_of(preset: EdgePreset) -> str {
+    match preset {
+        .LongText => "Long text"
+        .Empty => "Empty"
+        .MissingImage => "Missing image"
+        .ExtremeNumbers => "Extreme numbers"
+    }
+}
+
+priv fn preset_list() -> Vec<EdgePreset> {
+    [.LongText, .Empty, .MissingImage, .ExtremeNumbers]
+}
+
+priv fn long_text() -> str {
+    let out = ""
+    let repeats = (EDGE_LONG_TEXT_LENGTH.to_f64() / FILLER.len().to_f64()).ceil().to_u64()
+    for _ in 0..repeats {
+        out.push(FILLER.clone())
+    }
+    let units = std.utf16.utf8_to_utf16(out)
+    let kept: Vec<u16> = []
+    let limit = std.num.min(units.len(), EDGE_LONG_TEXT_LENGTH)
+    for i in 0..limit {
+        kept.push(units[i])
+    }
+    std.utf16.utf16_to_utf8_strict(kept) ?? ""
+}
+
+priv fn is_text_kind(kind: str) -> bool {
+    kind == "text" || kind == "children"
+}
+
+priv fn image_name(name: str) -> bool {
+    let low = name.lower()
+    let words = ["image", "img", "src", "url", "avatar", "photo", "picture", "thumbnail", "logo", "cover", "poster"]
+    for word in words {
+        if low.contains(word) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn empty_value(kind: str) -> Option<std.json.Value> {
+    if kind == "text" || kind == "children" {
+        return .Some(std.json.Value.Str { value: "" })
+    }
+    if kind == "array" {
+        return .Some(std.json.Value.List { items: std.buf.new<std.json.Value>() })
+    }
+    .None
+}
+
+priv fn extreme_value(nth: u64) -> std.json.Value {
+    let slot = nth % 3
+    let text = match slot {
+        0 => "0"
+        1 => "-1"
+        _ => "999999"
+    }
+    std.json.Value.Number { value: std.json.Number { text } }
+}
+
+priv fn value_of(preset: EdgePreset, control: canvas_card.Control, nth: u64) -> Option<std.json.Value> {
+    match preset {
+        .LongText => {
+            if is_text_kind(control.kind) {
+                .Some(std.json.Value.Str { value: long_text() })
+            } else {
+                .None
+            }
+        }
+        .Empty => empty_value(control.kind)
+        .MissingImage => {
+            if control.kind == "text" && image_name(control.name) {
+                .Some(std.json.Value.Str { value: MISSING_IMAGE_URL })
+            } else {
+                .None
+            }
+        }
+        .ExtremeNumbers => {
+            if control.kind == "number" {
+                .Some(extreme_value(nth))
+            } else {
+                .None
+            }
+        }
+    }
+}
+
+priv fn props_of(preset: EdgePreset, controls: Option<Vec<canvas_card.Control>>, base: Map<str, std.json.Value>) -> Map<str, std.json.Value> {
+    let props: Map<str, std.json.Value> = Map.new()
+    let list = match controls {
+        .Some(v) => v
+        .None => []
+    }
+    for control in list {
+        let value = value_of(preset, control.clone(), props.len())
+        if value is .Some(v) {
+            let shown = std.json.encode(v.clone())
+            let base_shown: Option<str> = match base.lookup(control.name.clone()) {
+                .Some(b) => .Some(std.json.encode(b))
+                .None => .None
+            }
+            if base_shown != .Some(shown) {
+                props.insert(control.name.clone(), v)
+            }
+        }
+    }
+    props
+}
+
+priv fn js_string(value: std.json.Value) -> str {
+    match value {
+        .Str { value: s } => s.clone()
+        .Number { value: n } => n.text.clone()
+        .Bool { value } => {
+            if value {
+                "true"
+            } else {
+                "false"
+            }
+        }
+        .Null => "null"
+        .List { .. } => "[object Array]"
+        .Object { .. } => "[object Object]"
+    }
+}
+
+priv fn union_presets(controls: Option<Vec<canvas_card.Control>>, base: Map<str, std.json.Value>) -> Vec<EdgeExample> {
+    let out: Vec<EdgeExample> = []
+    let list = match controls {
+        .Some(v) => v
+        .None => []
+    }
+    for control in list {
+        if control.kind != UNION_KIND {
+            continue
+        }
+        let base_value = base.lookup(control.name.clone())
+        let options = match control.options {
+            .Some(v) => v
+            .None => []
+        }
+        for option in options {
+            let same = match base_value {
+                .Some(b) => b == option
+                .None => false
+            }
+            if same {
+                continue
+            }
+            let shown = js_string(option.clone())
+            let props: Map<str, std.json.Value> = Map.new()
+            props.insert(control.name.clone(), option.clone())
+            out.push(EdgeExample {
+                id: "${EDGE_PREFIX}${control.name}=${shown}",
+                label: "${control.name}: ${shown}",
+                props,
+            })
+        }
+    }
+    out
+}
+
+pub fn edge_presets(controls: Option<Vec<canvas_card.Control>>, base: Map<str, std.json.Value>) -> Vec<EdgeExample> {
+    let out: Vec<EdgeExample> = []
+    for preset in preset_list() {
+        let props = props_of(preset, controls.clone(), base.clone())
+        if props.len() > 0 {
+            out.push(EdgeExample { id: key_of(preset), label: label_of(preset), props })
+        }
+    }
+    for one in union_presets(controls, base) {
+        out.push(one.clone())
+    }
+    out
+}
+
+pub fn preset_props_of(chosen: Option<str>, controls: Option<Vec<canvas_card.Control>>, base: Map<str, std.json.Value>) -> Map<str, std.json.Value> {
+    let target = match chosen {
+        .Some(v) => v
+        .None => return Map.new()
+    }
+    for preset in edge_presets(controls, base) {
+        if preset.id == target {
+            return preset.props.clone()
+        }
+    }
+    Map.new()
+}
+
+pub fn is_preset(id: Option<str>) -> bool {
+    match id {
+        .Some(v) => v.starts_with(EDGE_PREFIX)
+        .None => false
+    }
+}

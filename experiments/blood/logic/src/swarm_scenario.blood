@@ -1,0 +1,550 @@
+namespace swarm_scenario
+
+@derive(Copy, Eq)
+pub enum Act { Hover, Click, Scroll, Type }
+
+@derive(Copy, Eq)
+pub enum Screen { Desktop, Phone }
+
+@derive(Copy, Eq)
+pub enum Severity { Friction, Blocker }
+
+@derive(Copy, Eq)
+pub struct Spot {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Eq)
+pub struct Target {
+    pub text: Option<str>
+    pub at: Spot
+}
+
+@derive(Eq)
+pub struct Step {
+    pub act: Act
+    pub route: str
+    pub target: Target
+    pub to: Option<str> = .None
+    pub value: Option<str> = .None
+    pub by: Option<f64> = .None
+}
+
+@derive(Eq)
+pub struct Finding {
+    pub afterStep: u64
+    pub route: str
+    pub at: Spot
+    pub note: str
+    pub severity: Severity
+}
+
+@derive(Eq)
+pub struct Persona {
+    pub id: str
+    pub name: str
+    pub goal: str
+    pub screen: Screen
+    pub color: str
+    pub initial: str
+    pub seed: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct Outcome {
+    pub success: bool
+    pub summary: str
+}
+
+@derive(Eq)
+pub struct Run {
+    pub persona: str
+    pub start_ms: f64
+    pub steps: Vec<Step>
+    pub findings: Vec<Finding>
+    pub outcome: Outcome
+}
+
+@derive(Eq)
+pub struct Scenario {
+    pub personas: Vec<Persona>
+    pub runs: Vec<Run>
+}
+
+priv fn object_get(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    match value {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if keys[i] == key {
+                    return .Some(values[i].clone())
+                }
+            }
+            .None
+        }
+        _ => .None
+    }
+}
+
+priv fn is_object(value: std.json.Value) -> bool {
+    match value {
+        .Object { .. } => true
+        _ => false
+    }
+}
+
+priv fn is_text(value: std.json.Value) -> bool {
+    match value {
+        .Str { value: s } => !s.is_empty()
+        _ => false
+    }
+}
+
+priv fn text_of(value: std.json.Value) -> Option<str> {
+    match value {
+        .Str { value: s } => .Some(s.clone())
+        _ => .None
+    }
+}
+
+priv fn is_string_value(value: std.json.Value) -> bool {
+    match value {
+        .Str { .. } => true
+        _ => false
+    }
+}
+
+priv fn number_of(value: std.json.Value) -> Option<f64> {
+    match value {
+        .Number { value: n } => {
+            let parsed: Option<f64> = try { .Some(std.num.parse_f64(n.text.clone())?) } catch { std.Malformed {} => .None }
+            parsed
+        }
+        _ => .None
+    }
+}
+
+priv fn is_fraction(value: std.json.Value) -> bool {
+    match number_of(value) {
+        .Some(n) => std.f64.is_finite(n)
+        .None => false
+    }
+}
+
+priv fn bool_of(value: std.json.Value) -> Option<bool> {
+    match value {
+        .Bool { value } => .Some(value)
+        _ => .None
+    }
+}
+
+priv fn list_of(value: std.json.Value) -> Option<Vec<std.json.Value>> {
+    match value {
+        .List { items } => {
+            let out: Vec<std.json.Value> = []
+            for i in 0..items.len() {
+                out.push(items[i].clone())
+            }
+            .Some(out)
+        }
+        _ => .None
+    }
+}
+
+priv fn act_of(value: std.json.Value) -> Option<Act> {
+    match text_of(value) {
+        .Some(s) => {
+            if s == "hover" {
+                return .Some(.Hover)
+            }
+            if s == "click" {
+                return .Some(.Click)
+            }
+            if s == "scroll" {
+                return .Some(.Scroll)
+            }
+            if s == "type" {
+                return .Some(.Type)
+            }
+            .None
+        }
+        .None => .None
+    }
+}
+
+priv fn screen_of(value: std.json.Value) -> Option<Screen> {
+    match text_of(value) {
+        .Some(s) => {
+            if s == "desktop" {
+                return .Some(.Desktop)
+            }
+            if s == "phone" {
+                return .Some(.Phone)
+            }
+            .None
+        }
+        .None => .None
+    }
+}
+
+priv fn severity_of(value: std.json.Value) -> Option<Severity> {
+    match text_of(value) {
+        .Some(s) => {
+            if s == "friction" {
+                return .Some(.Friction)
+            }
+            if s == "blocker" {
+                return .Some(.Blocker)
+            }
+            .None
+        }
+        .None => .None
+    }
+}
+
+priv fn spot_of(raw: std.json.Value) -> Option<Spot> {
+    if !is_object(raw.clone()) {
+        return .None
+    }
+    let x_raw = match object_get(raw.clone(), "x") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let y_raw = match object_get(raw, "y") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_fraction(x_raw.clone()) || !is_fraction(y_raw.clone()) {
+        return .None
+    }
+    let x = number_of(x_raw) ?? 0.0
+    let y = number_of(y_raw) ?? 0.0
+    .Some(Spot { x, y })
+}
+
+priv fn step_from_raw(raw: std.json.Value) -> Option<Step> {
+    if !is_object(raw.clone()) {
+        return .None
+    }
+    let target_raw = match object_get(raw.clone(), "target") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_object(target_raw.clone()) {
+        return .None
+    }
+    let act_raw = match object_get(raw.clone(), "act") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let act = match act_of(act_raw) {
+        .Some(a) => a
+        .None => return .None
+    }
+    let at_raw = match object_get(target_raw.clone(), "at") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let at = match spot_of(at_raw) {
+        .Some(s) => s
+        .None => return .None
+    }
+    let route_raw = match object_get(raw.clone(), "route") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_text(route_raw.clone()) {
+        return .None
+    }
+    let route = text_of(route_raw) ?? ""
+    let target_text: Option<str> = match object_get(target_raw, "text") {
+        .Some(v) => {
+            if is_text(v.clone()) {
+                text_of(v)
+            } else {
+                .None
+            }
+        }
+        .None => .None
+    }
+    let to: Option<str> = match object_get(raw.clone(), "to") {
+        .Some(v) => {
+            if is_text(v.clone()) {
+                text_of(v)
+            } else {
+                .None
+            }
+        }
+        .None => .None
+    }
+    let value: Option<str> = match object_get(raw.clone(), "value") {
+        .Some(v) => {
+            if is_string_value(v.clone()) {
+                text_of(v)
+            } else {
+                .None
+            }
+        }
+        .None => .None
+    }
+    let by: Option<f64> = match object_get(raw, "by") {
+        .Some(v) => {
+            if is_fraction(v.clone()) {
+                number_of(v)
+            } else {
+                .None
+            }
+        }
+        .None => .None
+    }
+    .Some(Step { act, route, target: Target { text: target_text, at }, to, value, by })
+}
+
+priv fn finding_of(raw: std.json.Value, steps: u64) -> Option<Finding> {
+    if !is_object(raw.clone()) {
+        return .None
+    }
+    let at = match object_get(raw.clone(), "at") {
+        .Some(v) => match spot_of(v) {
+            .Some(s) => s
+            .None => return .None
+        }
+        .None => return .None
+    }
+    let severity = match object_get(raw.clone(), "severity") {
+        .Some(v) => match severity_of(v) {
+            .Some(s) => s
+            .None => return .None
+        }
+        .None => return .None
+    }
+    let after_raw = match object_get(raw.clone(), "afterStep") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let note_raw = match object_get(raw.clone(), "note") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let route_raw = match object_get(raw, "route") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_text(note_raw.clone()) || !is_text(route_raw.clone()) {
+        return .None
+    }
+    let after = match number_of(after_raw.clone()) {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !std.f64.is_finite(after) || after != std.f64.floor(after) || after < 0.0 || after >= steps.to_f64() {
+        return .None
+    }
+    .Some(Finding {
+        afterStep: after.to_u64(),
+        route: text_of(route_raw) ?? "",
+        at,
+        note: text_of(note_raw) ?? "",
+        severity,
+    })
+}
+
+priv fn initial_of(name: str, raw_initial: Option<std.json.Value>) -> str {
+    match raw_initial {
+        .Some(v) => match v {
+            .Str { value: s } => {
+                if !s.is_empty() {
+                    return s.clone()
+                }
+            }
+            _ => {}
+        }
+        .None => {}
+    }
+    let units = std.utf16.utf8_to_utf16(name)
+    if units.len() == 0 {
+        return ""
+    }
+    let first = units[0]
+    if first >= 97 && first <= 122 {
+        let kept: Vec<u16> = [first - 32]
+        return std.utf16.utf16_to_utf8_strict(kept) ?? ""
+    }
+    let kept: Vec<u16> = [first]
+    std.utf16.utf16_to_utf8_strict(kept) ?? ""
+}
+
+priv fn persona_from_raw(raw: std.json.Value) -> Option<Persona> {
+    if !is_object(raw.clone()) {
+        return .None
+    }
+    let screen_raw = match object_get(raw.clone(), "screen") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let screen = match screen_of(screen_raw) {
+        .Some(s) => s
+        .None => return .None
+    }
+    let id_raw = match object_get(raw.clone(), "id") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let name_raw = match object_get(raw.clone(), "name") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let goal_raw = match object_get(raw.clone(), "goal") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let color_raw = match object_get(raw.clone(), "color") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_text(id_raw.clone()) || !is_text(name_raw.clone()) || !is_text(goal_raw.clone()) || !is_text(color_raw.clone()) {
+        return .None
+    }
+    let id = text_of(id_raw) ?? ""
+    let name = text_of(name_raw) ?? ""
+    let goal = text_of(goal_raw) ?? ""
+    let color = text_of(color_raw) ?? ""
+    let initial = initial_of(name.clone(), object_get(raw, "initial"))
+    .Some(Persona { id, name, goal, screen, color, initial, seed: .None })
+}
+
+priv fn run_from_raw(raw: std.json.Value, known: Set<str>) -> Option<Run> {
+    if !is_object(raw.clone()) {
+        return .None
+    }
+    let persona_raw = match object_get(raw.clone(), "persona") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_text(persona_raw.clone()) {
+        return .None
+    }
+    let persona = text_of(persona_raw) ?? ""
+    if !known.contains(persona.clone()) {
+        return .None
+    }
+    let start_raw = match object_get(raw.clone(), "startMs") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_fraction(start_raw.clone()) {
+        return .None
+    }
+    let start_ms = number_of(start_raw) ?? 0.0
+    let steps_raw = match object_get(raw.clone(), "steps") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let step_list = match list_of(steps_raw) {
+        .Some(l) => l
+        .None => return .None
+    }
+    let outcome_raw = match object_get(raw.clone(), "outcome") {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_object(outcome_raw.clone()) {
+        return .None
+    }
+    let steps: Vec<Step> = []
+    for i in 0..step_list.len() {
+        match step_from_raw(step_list[i].clone()) {
+            .Some(step) => steps.push(step)
+            .None => return .None
+        }
+    }
+    let findings: Vec<Finding> = []
+    match object_get(raw, "findings") {
+        .Some(v) => match list_of(v) {
+            .Some(list) => {
+                for i in 0..list.len() {
+                    match finding_of(list[i].clone(), steps.len()) {
+                        .Some(f) => findings.push(f)
+                        .None => return .None
+                    }
+                }
+            }
+            .None => {}
+        }
+        .None => {}
+    }
+    if steps.len() == 0 {
+        return .None
+    }
+    let success_raw = match object_get(outcome_raw.clone(), "success") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let summary_raw = match object_get(outcome_raw, "summary") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let success = match bool_of(success_raw) {
+        .Some(b) => b
+        .None => return .None
+    }
+    if !is_text(summary_raw.clone()) {
+        return .None
+    }
+    .Some(Run {
+        persona,
+        start_ms,
+        steps,
+        findings,
+        outcome: Outcome { success, summary: text_of(summary_raw) ?? "" },
+    })
+}
+
+pub fn parse_scenario(text: str) -> Option<Scenario> {
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(text)?) } catch { std.json.Bad {} => .None }
+    let raw = match parsed {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !is_object(raw.clone()) {
+        return .None
+    }
+    let personas_raw = match object_get(raw.clone(), "personas") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let runs_raw = match object_get(raw.clone(), "runs") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let persona_list = match list_of(personas_raw) {
+        .Some(l) => l
+        .None => return .None
+    }
+    let run_list = match list_of(runs_raw) {
+        .Some(l) => l
+        .None => return .None
+    }
+    if persona_list.len() == 0 {
+        return .None
+    }
+    let personas: Vec<Persona> = []
+    for i in 0..persona_list.len() {
+        match persona_from_raw(persona_list[i].clone()) {
+            .Some(p) => personas.push(p)
+            .None => return .None
+        }
+    }
+    let known: Set<str> = Set.new<str>()
+    for i in 0..personas.len() {
+        known.insert(personas[i].id.clone())
+    }
+    let runs: Vec<Run> = []
+    for i in 0..run_list.len() {
+        match run_from_raw(run_list[i].clone(), known.clone()) {
+            .Some(r) => runs.push(r)
+            .None => return .None
+        }
+    }
+    .Some(Scenario { personas, runs })
+}

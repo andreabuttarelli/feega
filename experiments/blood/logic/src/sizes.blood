@@ -1,0 +1,287 @@
+namespace sizes
+
+@derive(Copy, Eq)
+pub enum Size {
+    Full
+    Desktop
+    Xl
+    Laptop
+    TabletLandscape
+    Tablet
+    PhoneLarge
+    Phone
+    PhoneSmall
+    Iphone15
+    Iphone15Landscape
+    IphoneSe
+    IphoneSeLandscape
+    Pixel8
+    Pixel8Landscape
+    Ipad
+    IpadLandscape
+    Custom
+}
+
+@derive(Copy, Eq)
+pub enum Notch { None, Island, Punch }
+
+@derive(Copy, Eq)
+pub struct Insets {
+    pub top: f64
+    pub right: f64
+    pub bottom: f64
+    pub left: f64
+}
+
+@derive(Copy, Eq)
+pub struct DeviceFrame {
+    pub bezel: f64
+    pub radius: f64
+    pub notch: Notch
+    pub insets: Insets
+}
+
+@derive(Eq)
+pub struct SizeSpec {
+    pub label: str
+    pub width: Option<f64>
+    pub height: Option<f64>
+    pub key: Option<str>
+    pub frame: Option<DeviceFrame>
+}
+
+@derive(Copy, Eq)
+pub struct Fit {
+    pub width: f64
+    pub height: f64
+    pub scale: f64
+}
+
+@derive(Copy, Eq)
+pub struct PageBox {
+    pub left: f64
+    pub top: f64
+    pub width: f64
+    pub height: f64
+}
+
+@derive(Copy, Eq)
+pub struct Stage {
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Copy, Eq)
+pub enum Snap { Magnet, Coarse }
+
+const DESKTOP_WIDTH: f64 = 1440.0
+const TABLET_WIDTH: f64 = 768.0
+const PHONE_WIDTH: f64 = 390.0
+const SNAP_PX: f64 = 8.0
+const MAX_SCALE: f64 = 1.0
+const COARSE_PX: f64 = 10.0
+const MIN_WIDTH: f64 = 120.0
+const MAX_WIDTH: f64 = 4096.0
+const DEFAULT_WIDTH: f64 = 1440.0
+
+pub fn key_of(size: Size) -> str {
+    match size {
+        .Full => "full"
+        .Desktop => "desktop"
+        .Xl => "xl"
+        .Laptop => "laptop"
+        .TabletLandscape => "tablet-landscape"
+        .Tablet => "tablet"
+        .PhoneLarge => "phone-430"
+        .Phone => "phone"
+        .PhoneSmall => "phone-375"
+        .Iphone15 => "iphone-15"
+        .Iphone15Landscape => "iphone-15-landscape"
+        .IphoneSe => "iphone-se"
+        .IphoneSeLandscape => "iphone-se-landscape"
+        .Pixel8 => "pixel-8"
+        .Pixel8Landscape => "pixel-8-landscape"
+        .Ipad => "ipad"
+        .IpadLandscape => "ipad-landscape"
+        .Custom => "custom"
+    }
+}
+
+pub fn all_sizes() -> Vec<Size> {
+    [.Full, .Desktop, .Xl, .Laptop, .TabletLandscape, .Tablet, .PhoneLarge, .Phone, .PhoneSmall, .Iphone15, .Iphone15Landscape, .IphoneSe, .IphoneSeLandscape, .Pixel8, .Pixel8Landscape, .Ipad, .IpadLandscape, .Custom]
+}
+
+priv fn insets(top: f64, right: f64, bottom: f64, left: f64) -> Insets {
+    Insets { top, right, bottom, left }
+}
+
+priv fn device(label: str, width: f64, height: f64, bezel: f64, radius: f64, notch: Notch, inset: Insets) -> SizeSpec {
+    SizeSpec { label: label.clone(), width: .Some(width), height: .Some(height), key: .None, frame: .Some(DeviceFrame { bezel, radius, notch, insets: inset }) }
+}
+
+priv fn plain(label: str, width: Option<f64>, height: Option<f64>, key: Option<str>) -> SizeSpec {
+    SizeSpec { label: label.clone(), width, height, key: key.clone(), frame: .None }
+}
+
+pub fn spec(size: Size) -> SizeSpec {
+    match size {
+        .Full => plain("Full", .None, .None, .Some("1"))
+        .Desktop => plain("Desktop", .Some(DESKTOP_WIDTH), .Some(900.0), .Some("2"))
+        .Xl => plain("XL", .Some(1920.0), .Some(1080.0), .None)
+        .Laptop => plain("Laptop", .Some(1280.0), .Some(800.0), .None)
+        .TabletLandscape => plain("Tablet landscape", .Some(1024.0), .Some(768.0), .None)
+        .Tablet => plain("Tablet", .Some(TABLET_WIDTH), .Some(1024.0), .Some("3"))
+        .PhoneLarge => plain("Phone 430", .Some(430.0), .Some(932.0), .None)
+        .Phone => plain("Phone", .Some(PHONE_WIDTH), .Some(844.0), .Some("4"))
+        .PhoneSmall => plain("Phone 375", .Some(375.0), .Some(812.0), .None)
+        .Iphone15 => device("iPhone 15", 393.0, 852.0, 12.0, 52.0, .Island, insets(59.0, 0.0, 34.0, 0.0))
+        .Iphone15Landscape => device("iPhone 15 landscape", 852.0, 393.0, 12.0, 52.0, .Island, insets(0.0, 59.0, 21.0, 59.0))
+        .IphoneSe => device("iPhone SE", 375.0, 667.0, 14.0, 32.0, .None, insets(20.0, 0.0, 0.0, 0.0))
+        .IphoneSeLandscape => device("iPhone SE landscape", 667.0, 375.0, 14.0, 32.0, .None, insets(0.0, 0.0, 0.0, 0.0))
+        .Pixel8 => device("Pixel 8", 412.0, 915.0, 10.0, 40.0, .Punch, insets(32.0, 0.0, 24.0, 0.0))
+        .Pixel8Landscape => device("Pixel 8 landscape", 915.0, 412.0, 10.0, 40.0, .Punch, insets(0.0, 0.0, 24.0, 32.0))
+        .Ipad => device("iPad", 820.0, 1180.0, 18.0, 28.0, .None, insets(24.0, 0.0, 20.0, 0.0))
+        .IpadLandscape => device("iPad landscape", 1180.0, 820.0, 18.0, 28.0, .None, insets(24.0, 0.0, 20.0, 0.0))
+        .Custom => plain("Custom", .None, .None, .None)
+    }
+}
+
+pub fn width_of(size: Size) -> Option<f64> {
+    spec(size).width
+}
+
+pub fn height_of(size: Size) -> Option<f64> {
+    spec(size).height
+}
+
+pub fn label_of(size: Size) -> str {
+    spec(size).label
+}
+
+pub fn frame_of(size: Size) -> Option<DeviceFrame> {
+    spec(size).frame
+}
+
+pub fn device_menu() -> Vec<Size> {
+    [.Iphone15, .IphoneSe, .Pixel8, .Ipad]
+}
+
+pub fn device_sizes() -> Vec<Size> {
+    let out: Vec<Size> = []
+    for size in all_sizes() {
+        if spec(size).frame is .Some(_) {
+            out.push(size)
+        }
+    }
+    out
+}
+
+pub fn presets() -> Vec<Size> {
+    let out: Vec<Size> = []
+    for size in all_sizes() {
+        let s = spec(size)
+        if size != .Custom && s.frame is .None {
+            out.push(size)
+        }
+    }
+    out
+}
+
+pub fn page_box_of(frame: Option<DeviceFrame>, fit: Fit) -> PageBox {
+    let inset = match frame {
+        .Some(f) => f.insets
+        .None => insets(0.0, 0.0, 0.0, 0.0)
+    }
+    PageBox { left: inset.left, top: inset.top, width: fit.width - inset.left - inset.right, height: fit.height - inset.top - inset.bottom }
+}
+
+pub fn size_for_key(key: str) -> Option<Size> {
+    for size in presets() {
+        if spec(size).key is .Some(k) && k == key {
+            return .Some(size)
+        }
+    }
+    .None
+}
+
+const TURNS: u64 = 5
+
+priv fn turn_at(index: u64) -> (Size, Size) {
+    match index {
+        0 => (.Tablet, .TabletLandscape)
+        1 => (.Iphone15, .Iphone15Landscape)
+        2 => (.IphoneSe, .IphoneSeLandscape)
+        3 => (.Pixel8, .Pixel8Landscape)
+        _ => (.Ipad, .IpadLandscape)
+    }
+}
+
+pub fn rotated(size: Size) -> Option<Size> {
+    for i in 0..TURNS {
+        let pair = turn_at(i)
+        if pair.0 == size {
+            return .Some(pair.1)
+        }
+        if pair.1 == size {
+            return .Some(pair.0)
+        }
+    }
+    .None
+}
+
+pub fn clamp_width(width: f64) -> f64 {
+    if !std.f64.is_finite(width) {
+        return DEFAULT_WIDTH
+    }
+    std.f64.min(MAX_WIDTH, std.f64.max(MIN_WIDTH, std.f64.round(width)))
+}
+
+pub fn snapped(width: f64, snap: Snap = .Magnet) -> f64 {
+    if snap == .Coarse {
+        return clamp_width(std.f64.round(width / COARSE_PX) * COARSE_PX)
+    }
+    for size in presets() {
+        if spec(size).width is .Some(w) && std.f64.abs(w - width) <= SNAP_PX {
+            return w
+        }
+    }
+    clamp_width(width)
+}
+
+pub fn fit_of(size: Size, custom: Option<f64>, stage: Stage) -> Fit {
+    let width = if size == .Custom {
+        clamp_width(custom ?? stage.w)
+    } else {
+        width_of(size) ?? stage.w
+    }
+    let height = height_of(size) ?? stage.h
+    let bezel = match frame_of(size) {
+        .Some(f) => f.bezel
+        .None => 0.0
+    }
+    let room_w = stage.w - 2.0 * bezel
+    let room_h = stage.h - 2.0 * bezel
+    let fit_w = std.f64.max(room_w, 1.0) / width
+    let fit_h = std.f64.max(room_h, 1.0) / height
+    let scale = std.f64.min(fit_w, fit_h)
+    Fit { width, height, scale: std.f64.min(MAX_SCALE, scale) }
+}
+
+pub fn saved_size(value: Option<str>) -> Size {
+    if value is .Some(key) {
+        for size in presets() {
+            if key_of(size) == key {
+                return size
+            }
+        }
+        for size in device_sizes() {
+            if key_of(size) == key {
+                return size
+            }
+        }
+        if key == "custom" {
+            return .Custom
+        }
+    }
+    .Full
+}

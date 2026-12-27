@@ -1,0 +1,161 @@
+namespace canvas_card
+
+@derive(Copy, Eq)
+pub enum CardState { Loading, Waiting, Failed, Unanswered }
+
+@derive(Copy, Eq)
+pub enum Badge { Code, Edited, Edge, Sample }
+
+@derive(Eq)
+pub struct Control {
+    pub name: str
+    pub kind: str
+    pub required: bool = false
+    pub options: Option<Vec<std.json.Value>> = .None
+    pub default: Option<std.json.Value> = .None
+}
+
+pub enum MountStatus {
+    Ready {
+        size: Option<canvas_layout.CellSize>
+        props: Map<str, std.json.Value>
+        controls: Option<Vec<Control>>
+        natural: Option<canvas_layout.CellSize>
+        cells: Option<std.json.Value>
+        rev: Option<str>
+        backdrop: Option<str>
+    }
+    Failed { reason: str }
+    Controls { controls: Option<Vec<Control>> }
+}
+
+pub struct MountData {
+    pub type_field: Option<str> = .None
+    pub status: Option<str> = .None
+    pub reason: Option<str> = .None
+    pub size: Option<canvas_layout.CellSize> = .None
+    pub props: Option<Map<str, std.json.Value>> = .None
+    pub controls: Option<Vec<Control>> = .None
+    pub natural: Option<canvas_layout.CellSize> = .None
+    pub cells: Option<std.json.Value> = .None
+    pub rev: Option<str> = .None
+    pub backdrop: Option<str> = .None
+}
+
+pub const MOUNT_STATUS: str = "feega:mount:status"
+pub const MOUNT_CONTROLS: str = "feega:mount:controls"
+pub const REASON_MAX: u64 = 160
+pub const FAILED_TEXT: str = "Needs props"
+pub const NOTHING_TEXT: str = "Nothing to show"
+pub const RENDERED_NOTHING: str = "It rendered nothing"
+const NO_REASON: str = "The component could not render here"
+const READY: str = "ready"
+const FAILED: str = "failed"
+
+priv fn chars_of(s: str) -> Vec<std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    for c in s.chars() {
+        out.push(c)
+    }
+    out
+}
+
+priv fn utf16_units(s: str) -> Vec<u16> {
+    std.utf16.utf8_to_utf16(s)
+}
+
+priv fn units_str(units: [u16]) -> str {
+    std.utf16.utf16_to_utf8_strict(units) ?? ""
+}
+
+pub fn reason_of(raw: Option<str>) -> str {
+    let text = raw ?? ""
+    let line = first_line(text).trim()
+    if line.is_empty() {
+        return NO_REASON
+    }
+    let units = utf16_units(line)
+    if units.len() > REASON_MAX {
+        let kept: Vec<u16> = []
+        for i in 0..REASON_MAX {
+            kept.push(units[i])
+        }
+        return "${units_str(kept)}…"
+    }
+    line
+}
+
+priv fn first_line(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        if c == '\n' {
+            return out
+        }
+        out.push_char(c)
+    }
+    out
+}
+
+priv fn size_of(size: Option<canvas_layout.CellSize>) -> Option<canvas_layout.CellSize> {
+    match size {
+        .Some(s) => {
+            if s.width != 0.0 && s.height != 0.0 {
+                .Some(s)
+            } else {
+                .None
+            }
+        }
+        .None => .None
+    }
+}
+
+pub fn status_of(data: Option<MountData>) -> Option<MountStatus> {
+    let d = match data {
+        .Some(x) => x
+        .None => return .None
+    }
+    if d.type_field == .Some(MOUNT_CONTROLS) {
+        return .Some(MountStatus.Controls { controls: d.controls.clone() })
+    }
+    if d.type_field != .Some(MOUNT_STATUS) {
+        return .None
+    }
+    if d.status == .Some(READY) {
+        let props = d.props.clone() ?? empty_props()
+        let backdrop: Option<str> = match d.backdrop.clone() {
+            .Some(b) => {
+                if !b.is_empty() {
+                    .Some(b)
+                } else {
+                    .None
+                }
+            }
+            .None => .None
+        }
+        return .Some(MountStatus.Ready {
+            size: size_of(d.size),
+            props,
+            controls: d.controls.clone(),
+            natural: d.natural,
+            cells: d.cells.clone(),
+            rev: d.rev.clone(),
+            backdrop,
+        })
+    }
+    if d.status == .Some(FAILED) {
+        return .Some(MountStatus.Failed { reason: reason_of(d.reason.clone()) })
+    }
+    .None
+}
+
+priv fn empty_props() -> Map<str, std.json.Value> {
+    Map.new()
+}
+
+pub fn failed_text_of(reason: str) -> str {
+    if reason == RENDERED_NOTHING {
+        NOTHING_TEXT
+    } else {
+        FAILED_TEXT
+    }
+}

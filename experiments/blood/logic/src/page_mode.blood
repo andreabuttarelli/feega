@@ -1,0 +1,267 @@
+namespace page_mode
+
+@derive(Copy, Eq)
+pub enum PageMode { Canvas, Single }
+
+@derive(Copy, Eq)
+pub enum Layout { SideBySide, Staged }
+
+@derive(Copy, Eq)
+pub enum ScrollBehaviour { PansCanvas, InsideFrame }
+
+@derive(Copy, Eq)
+pub enum FrameHeight { Page, Stage }
+
+@derive(Copy, Eq)
+pub enum Surface { Canvas, Bare }
+
+@derive(Copy, Eq)
+pub enum BottomBar { Floating, Docked }
+
+@derive(Eq)
+pub struct ModeSpec {
+    pub label: str
+    pub layout: Layout
+    pub scroll: ScrollBehaviour
+    pub frameHeight: FrameHeight
+    pub surface: Surface
+    pub bar: BottomBar
+}
+
+pub struct Saved {
+    pub page_mode: Option<str> = .None
+    pub single_device: Option<str> = .None
+    pub single_width: Option<f64> = .None
+}
+
+@derive(Copy, Eq)
+pub struct Device {
+    pub size: sizes.Size
+    pub custom: Option<f64>
+}
+
+pub struct Placed {
+    pub frames: Vec<canvas_layout.CanvasFrame>
+    pub view: Option<canvas_view.CanvasView>
+}
+
+pub fn mode_spec(mode: PageMode) -> ModeSpec {
+    match mode {
+        .Canvas => ModeSpec { label: "Canvas", layout: .SideBySide, scroll: .PansCanvas, frameHeight: .Page, surface: .Canvas, bar: .Floating }
+        .Single => ModeSpec { label: "Single", layout: .Staged, scroll: .InsideFrame, frameHeight: .Stage, surface: .Bare, bar: .Docked }
+    }
+}
+
+pub fn page_mode_key(mode: PageMode) -> str {
+    match mode {
+        .Canvas => "canvas"
+        .Single => "single"
+    }
+}
+
+priv fn staged(frames: [canvas_layout.CanvasFrame], device: Device, area: sizes.Stage) -> Placed {
+    let template: Option<canvas_layout.CanvasFrame> = .None
+    for frame in frames {
+        if frame.size == .Desktop && frame.variant is .None {
+            template = .Some(frame.clone())
+            break
+        }
+    }
+    if template is .None {
+        for frame in frames {
+            if frame.variant is .None {
+                template = .Some(frame.clone())
+                break
+            }
+        }
+    }
+    let base = match template {
+        .Some(t) => t
+        .None => return Placed { frames: [], view: .None }
+    }
+    let stage = sizes.Stage { w: area.w, h: std.f64.max(area.h, 1.0) }
+    let box = device_stage.stage_of(device.size, device.custom, stage, .Off)
+    let height = stage.h / box.scale
+    let frame = base.clone()
+    frame.key = flow_boxes.frame_key(base.route.clone(), device.size)
+    frame.size = device.size
+    frame.x = 0.0
+    frame.y = 0.0
+    frame.width = box.width
+    frame.height = height
+    frame.pageHeight = height
+    Placed { frames: [frame], view: .Some(canvas_view.CanvasView { scale: box.scale, x: box.left, y: 0.0 }) }
+}
+
+pub fn place_for(mode: PageMode, frames: [canvas_layout.CanvasFrame], device: Device, area: sizes.Stage) -> Placed {
+    if mode_spec(mode).layout == .Staged {
+        return staged(frames, device, area)
+    }
+    let copied: Vec<canvas_layout.CanvasFrame> = []
+    for frame in frames {
+        copied.push(frame.clone())
+    }
+    Placed { frames: copied, view: .None }
+}
+
+pub fn card_of(mode: PageMode, device: sizes.Size, route: str, picked: Option<str>) -> str {
+    if mode_spec(mode).layout == .Staged {
+        return flow_boxes.frame_key(route, device)
+    }
+    match picked {
+        .Some(key) => key.clone()
+        .None => flow_boxes.frame_key(route, .Desktop)
+    }
+}
+
+pub fn mode_from_prefs(saved: Option<Saved>) -> PageMode {
+    let key: Option<str> = match saved {
+        .Some(s) => s.page_mode
+        .None => .None
+    }
+    if key is .Some(value) {
+        if value == "canvas" {
+            return .Canvas
+        }
+        if value == "single" {
+            return .Single
+        }
+    }
+    .Canvas
+}
+
+pub fn single_of(saved: Option<Saved>) -> sizes.Size {
+    let key: Option<str> = match saved {
+        .Some(s) => s.single_device
+        .None => .None
+    }
+    if key is .Some(value) {
+        for size in sizes.all_sizes() {
+            if sizes.key_of(size) == value {
+                return size
+            }
+        }
+    }
+    .Full
+}
+
+pub fn custom_of(saved: Option<Saved>) -> Option<f64> {
+    match saved {
+        .Some(s) => s.single_width
+        .None => .None
+    }
+}
+
+pub fn prefs_of(mode: PageMode, device: sizes.Size, custom: Option<f64>) -> Saved {
+    Saved { page_mode: .Some(page_mode_key(mode)), single_device: .Some(sizes.key_of(device)), single_width: custom }
+}
+
+priv fn frame(size: sizes.Size, x: f64) -> canvas_layout.CanvasFrame {
+    canvas_layout.CanvasFrame {
+        key: "/::${sizes.key_of(size)}",
+        route: "/",
+        size,
+        dynamic: false,
+        target: .Some("/"),
+        x,
+        y: 10.0,
+        width: sizes.width_of(size) ?? 0.0,
+        height: 3000.0,
+        pageHeight: 3000.0,
+    }
+}
+
+priv fn all_frames() -> Vec<canvas_layout.CanvasFrame> {
+    [frame(.Desktop, 0.0), frame(.Phone, 1600.0), frame(.Tablet, 2200.0)]
+}
+
+priv fn area() -> sizes.Stage {
+    sizes.Stage { w: 1200.0, h: 772.0 }
+}
+
+test "declares layout, scroll, frame height and surface of both modes in one table" {
+    let canvas = mode_spec(.Canvas)
+    assert canvas.scroll == .PansCanvas && canvas.frameHeight == .Page && canvas.surface == .Canvas
+    let single = mode_spec(.Single)
+    assert single.scroll == .InsideFrame && single.frameHeight == .Stage && single.surface == .Bare && single.bar == .Docked
+    assert canvas.bar == .Floating
+}
+
+test "keeps every frame, untouched, on the canvas" {
+    let frames = all_frames()
+    let placed = place_for(.Canvas, frames.clone(), Device { size: .Phone, custom: .None }, area())
+    assert placed.view is .None
+    assert placed.frames.len() == 3
+    for i in 0..frames.len() {
+        assert placed.frames[i].key == frames[i].key
+        assert placed.frames[i].x == frames[i].x && placed.frames[i].height == frames[i].height
+    }
+}
+
+test "fills the stage in Full size, at the origin, at 100%" {
+    let placed = place_for(.Single, all_frames(), Device { size: .Full, custom: .None }, area())
+    assert placed.frames.len() == 1
+    let f = placed.frames[0]
+    assert f.key == "/::full" && f.size == .Full && f.x == 0.0 && f.y == 0.0 && f.width == 1200.0 && f.height == 772.0
+    let view = placed.view.clone()
+    assert view.is_some()
+    if view is .Some(v) {
+        assert v.scale == 1.0 && v.x == 0.0 && v.y == 0.0
+    }
+}
+
+test "centres a device at its width, as tall as the stage" {
+    let placed = place_for(.Single, all_frames(), Device { size: .Phone, custom: .None }, area())
+    let f = placed.frames[0]
+    assert f.key == "/::phone" && f.width == 390.0 && f.height == 772.0
+    let view = placed.view.clone()
+    assert view.is_some()
+    if view is .Some(v) {
+        assert v.scale == 1.0 && v.x == 405.0 && v.y == 0.0
+    }
+}
+
+test "scales a device wider than the stage down, and keeps the page filling the stage height" {
+    let placed = place_for(.Single, all_frames(), Device { size: .Desktop, custom: .None }, sizes.Stage { w: 720.0, h: 772.0 })
+    let view = placed.view.clone()
+    assert view.is_some()
+    if view is .Some(v) {
+        assert v.scale == 0.5 && v.x == 0.0 && v.y == 0.0
+    }
+    assert placed.frames[0].width == 1440.0 && placed.frames[0].height == 772.0 / 0.5
+}
+
+test "builds the frame of any device from the menu, not only the canvas ones" {
+    let placed = place_for(.Single, all_frames(), Device { size: .Iphone15, custom: .None }, area())
+    let f = placed.frames[0]
+    assert f.key == "/::iphone-15" && f.route == "/" && f.target == .Some("/") && f.width == 393.0
+}
+
+test "starts on the canvas when nothing is saved or the value is unknown" {
+    assert mode_from_prefs(.None) == .Canvas
+    assert mode_from_prefs(.Some(Saved { page_mode: .Some("carousel") })) == .Canvas
+}
+
+test "restores the saved mode, device and custom width" {
+    let saved = prefs_of(.Single, .Iphone15, .Some(700.0))
+    assert mode_from_prefs(.Some(saved.clone())) == .Single
+    assert single_of(.Some(saved.clone())) == .Iphone15
+    assert custom_of(.Some(saved)) == .Some(700.0)
+}
+
+test "starts in Full size when nothing is saved or the device is unknown" {
+    assert single_of(.Some(Saved { single_device: .Some("toaster") })) == .Full
+    assert single_of(.None) == .Full
+    assert custom_of(.None) is .None
+}
+
+test "names the card the page is on in each mode" {
+    assert card_of(.Canvas, .Full, "/", .None) == "/::desktop"
+    assert card_of(.Canvas, .Full, "/", .Some("/::phone")) == "/::phone"
+    let devices: Vec<sizes.Size> = [.Full, .Phone]
+    for device in devices {
+        let frame = place_for(.Single, all_frames(), Device { size: device, custom: .None }, area()).frames[0]
+        assert card_of(.Single, device, "/", .None) == frame.key
+        assert card_of(.Single, device, "/", .Some("/::desktop")) == frame.key
+    }
+}

@@ -1,0 +1,923 @@
+namespace canvas_layout
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Copy, Eq)
+pub struct Rect {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Copy, Eq)
+pub struct Bounds {
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+@derive(Copy, Eq)
+pub enum NodeKind { State, Branch }
+
+@derive(Eq)
+pub struct TreeNode {
+    pub key: str
+    pub route: str
+    pub kind: NodeKind
+    pub label: str
+    pub parent: str
+    pub height: Option<f64> = .None
+    pub box: Option<Rect> = .None
+    pub src: Option<str> = .None
+    pub url: Option<str> = .None
+    pub capped: bool = false
+}
+
+@derive(Eq)
+pub struct CanvasExample {
+    pub path: str
+    pub label: str
+}
+
+@derive(Eq)
+pub struct CanvasPage {
+    pub route: str
+    pub dynamic: bool
+    pub examples: Option<Vec<CanvasExample>> = .None
+}
+
+@derive(Eq)
+pub struct CanvasFrame {
+    pub key: str
+    pub route: str
+    pub size: sizes.Size
+    pub dynamic: bool
+    pub target: Option<str>
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+    pub pageHeight: f64
+    pub variant: Option<TreeNode> = .None
+}
+
+@derive(Eq)
+pub struct CanvasRow {
+    pub route: str
+    pub dynamic: bool
+    pub example: Option<CanvasExample>
+    pub x: f64
+    pub y: f64
+    pub height: f64
+}
+
+@derive(Eq)
+pub struct CanvasLayout {
+    pub frames: Vec<CanvasFrame>
+    pub rows: Vec<CanvasRow>
+    pub bounds: Bounds
+}
+
+pub fn canvas_columns() -> Vec<sizes.Size> {
+    [.Desktop, .Tablet, .Phone]
+}
+
+pub const COLUMN_GAP: f64 = 400.0
+pub const ROW_GAP: f64 = 400.0
+pub const ROW_HEAD: f64 = 280.0
+pub const GROUP_GAP: f64 = 320.0
+pub const HEIGHT_CAP_FACTOR: f64 = 3.0
+pub const COMPACT_HEIGHT: f64 = 480.0
+pub const ROW_WIDTH: f64 = 2400.0
+pub const FLOW_GAP_X: f64 = 120.0
+pub const FLOW_GAP_Y: f64 = 160.0
+
+@derive(Copy, Eq)
+pub struct CellSize {
+    pub width: f64
+    pub height: f64
+}
+
+pub fn default_cell() -> CellSize {
+    CellSize { width: 320.0, height: 200.0 }
+}
+
+pub fn min_cell() -> CellSize {
+    CellSize { width: 160.0, height: 80.0 }
+}
+
+pub fn max_cell() -> CellSize {
+    CellSize { width: 1200.0, height: 900.0 }
+}
+
+pub struct FlowItem {
+    pub key: str
+    pub name: str
+    pub size: Option<CellSize> = .None
+}
+
+pub struct FlowFrame {
+    pub key: str
+    pub name: str
+    pub target: str
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+pub struct FlowLayout {
+    pub frames: Vec<FlowFrame>
+    pub bounds: Bounds
+}
+
+pub struct ProbePage {
+    pub route: str
+    pub target: Option<str>
+}
+
+pub struct FrameSeed {
+    pub key: str
+    pub size: sizes.Size
+    pub width: f64
+    pub height: f64
+    pub pageHeight: f64
+}
+
+pub struct Group {
+    pub page: CanvasPage
+    pub example: Option<CanvasExample>
+    pub target: Option<str>
+    pub frames: Vec<FrameSeed>
+}
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+pub fn key_of(route: str, size: sizes.Size) -> str {
+    "${route}::${sizes.key_of(size)}"
+}
+
+priv fn dims_of(size: sizes.Size) -> CellSize {
+    CellSize { width: sizes.width_of(size) ?? 0.0, height: sizes.height_of(size) ?? 0.0 }
+}
+
+pub fn group_width(columns: [sizes.Size]) -> f64 {
+    let sum = 0.0
+    for size in columns {
+        sum += dims_of(size).width
+    }
+    sum + COLUMN_GAP * (columns.len().to_f64() - 1.0)
+}
+
+priv fn rows_of(heights: [f64], per_row: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let per = per_row.to_u64()
+    if per == 0 || heights.len() == 0 {
+        return out
+    }
+    let count = (heights.len().to_f64() / per_row).ceil().to_u64()
+    for i in 0..count {
+        let start = i * per
+        let end = std.num.min(start + per, heights.len())
+        let best = -std.f64.INFINITY
+        for j in start..end {
+            if heights[j] > best {
+                best = heights[j]
+            }
+        }
+        out.push(best)
+    }
+    out
+}
+
+priv fn fit_scale(heights: [f64], width: f64, per_row: f64, viewport: canvas_view.Viewport) -> f64 {
+    let rows = rows_of(heights, per_row)
+    let total_width = per_row * width + (per_row - 1.0) * GROUP_GAP
+    let total_height = sum_f64(rows) + (rows.len().to_f64() - 1.0) * ROW_GAP
+    std.f64.min(viewport.w / total_width, viewport.h / total_height)
+}
+
+priv fn sum_f64(xs: [f64]) -> f64 {
+    let sum = 0.0
+    for x in xs {
+        sum += x
+    }
+    sum
+}
+
+pub fn columns_for(group_heights: [f64], width: f64, viewport: Option<canvas_view.Viewport>) -> u64 {
+    if viewport is .None {
+        return 1
+    }
+    let vp = match viewport {
+        .Some(v) => v
+        .None => return 1
+    }
+    if vp.w <= 0.0 || vp.h <= 0.0 || group_heights.len() == 0 {
+        return 1
+    }
+    let best_count = 1
+    let best_scale = fit_scale(group_heights, width, 1.0, vp)
+    for per_row in 2..=group_heights.len() {
+        let scale = fit_scale(group_heights, width, per_row.to_f64(), vp)
+        if scale > best_scale {
+            best_count = per_row
+            best_scale = scale
+        }
+    }
+    best_count
+}
+
+priv fn frames_of(page: CanvasPage, columns: [sizes.Size], heights: Map<str, f64>, target: Option<str>) -> Vec<FrameSeed> {
+    let out: Vec<FrameSeed> = []
+    for size in columns {
+        let key = key_of(page.route, size)
+        let device = dims_of(size)
+        let page_height = std.f64.max(heights.lookup(key) ?? 0.0, device.height)
+        let shown = match target {
+            .None => COMPACT_HEIGHT
+            .Some(_) => std.f64.min(page_height, HEIGHT_CAP_FACTOR * device.height)
+        }
+        out.push(FrameSeed { key, size, width: device.width, height: shown, pageHeight: page_height })
+    }
+    out
+}
+
+priv fn example_of(page: CanvasPage) -> Option<CanvasExample> {
+    if page.dynamic {
+        match page.examples {
+            .Some(list) => {
+                if list.len() > 0 {
+                    return .Some(list[0].clone())
+                }
+                .None
+            }
+            .None => .None
+        }
+    } else {
+        .None
+    }
+}
+
+pub fn target_of(page: CanvasPage) -> Option<str> {
+    if page.dynamic {
+        match example_of(page) {
+            .Some(ex) => .Some(ex.path.clone())
+            .None => .None
+        }
+    } else {
+        .Some(page.route.clone())
+    }
+}
+
+pub fn probe_pages_of(pages: [CanvasPage]) -> Vec<ProbePage> {
+    let out: Vec<ProbePage> = []
+    for page in pages {
+        out.push(ProbePage { route: page.route.clone(), target: target_of(page) })
+    }
+    out
+}
+
+pub fn group_of(page: CanvasPage, columns: [sizes.Size], heights: Map<str, f64>) -> Group {
+    let example = example_of(page)
+    let target = target_of(page)
+    Group { page: page.clone(), example, target: target.clone(), frames: frames_of(page, columns, heights, target) }
+}
+
+pub fn layout_canvas(pages: [CanvasPage], columns: [sizes.Size], heights: Map<str, f64>, viewport: Option<canvas_view.Viewport>) -> CanvasLayout {
+    let groups: Vec<Group> = []
+    for page in pages {
+        groups.push(group_of(page, columns, heights))
+    }
+    let tallest: Vec<f64> = []
+    for g in groups {
+        let m = -std.f64.INFINITY
+        for f in g.frames {
+            if f.height > m {
+                m = f.height
+            }
+        }
+        tallest.push(m)
+    }
+    let with_head: Vec<f64> = []
+    for i in 0..tallest.len() {
+        with_head.push(ROW_HEAD + tallest[i])
+    }
+    let per_row = columns_for(with_head, group_width(columns), viewport)
+    let per = if per_row == 0 { 1 } else { per_row }
+    let frames: Vec<CanvasFrame> = []
+    let rows: Vec<CanvasRow> = []
+    let y = 0.0
+    let start = 0
+    while start < groups.len() {
+        let end = std.num.min(start + per, groups.len())
+        let row_max = -std.f64.INFINITY
+        for i in start..end {
+            if tallest[i] > row_max {
+                row_max = tallest[i]
+            }
+        }
+        let height = ROW_HEAD + row_max
+        for i in start..end {
+            let g = groups[i].clone()
+            let x = (i - start).to_f64() * (group_width(columns) + GROUP_GAP)
+            let left = x
+            for frame in g.frames {
+                let fx = left
+                frames.push(CanvasFrame {
+                    key: frame.key,
+                    route: g.page.route.clone(),
+                    size: frame.size,
+                    dynamic: g.page.dynamic,
+                    target: g.target.clone(),
+                    x: fx,
+                    y: y + ROW_HEAD,
+                    width: frame.width,
+                    height: frame.height,
+                    pageHeight: frame.pageHeight,
+                })
+                left += frame.width + COLUMN_GAP
+            }
+            rows.push(CanvasRow {
+                route: g.page.route.clone(),
+                dynamic: g.page.dynamic,
+                example: g.example.clone(),
+                x,
+                y,
+                height,
+            })
+        }
+        y += height + ROW_GAP
+        start = end
+    }
+
+    let bounds = if frames.len() == 0 {
+        Bounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+    } else {
+        let max_x = -std.f64.INFINITY
+        let max_y = -std.f64.INFINITY
+        for f in frames {
+            if f.x + f.width > max_x {
+                max_x = f.x + f.width
+            }
+            if f.y + f.height > max_y {
+                max_y = f.y + f.height
+            }
+        }
+        Bounds { x: 0.0, y: 0.0, width: max_x, height: max_y }
+    }
+    CanvasLayout { frames, rows, bounds }
+}
+
+priv fn clamp(value: f64, low: f64, high: f64) -> f64 {
+    std.f64.min(high, std.f64.max(low, value))
+}
+
+priv fn cell_of(size: Option<CellSize>) -> CellSize {
+    match size {
+        .None => default_cell()
+        .Some(s) => {
+            let lo = min_cell()
+            let hi = max_cell()
+            CellSize { width: clamp(s.width, lo.width, hi.width), height: clamp(s.height, lo.height, hi.height) }
+        }
+    }
+}
+
+pub fn layout_flow(items: [FlowItem], row_width: f64) -> FlowLayout {
+    let frames: Vec<FlowFrame> = []
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let row_height: f64 = 0.0
+    for item in items {
+        let cell = cell_of(item.size)
+        if x > 0.0 && x + cell.width > row_width {
+            y += row_height + FLOW_GAP_Y
+            x = 0.0
+            row_height = 0.0
+        }
+        frames.push(FlowFrame { key: item.key.clone(), name: item.name.clone(), target: item.key.clone(), x, y, width: cell.width, height: cell.height })
+        x += cell.width + FLOW_GAP_X
+        if cell.height > row_height {
+            row_height = cell.height
+        }
+    }
+    let bounds = if frames.len() == 0 {
+        Bounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+    } else {
+        let max_x = -std.f64.INFINITY
+        let max_y = -std.f64.INFINITY
+        for f in frames {
+            if f.x + f.width > max_x {
+                max_x = f.x + f.width
+            }
+            if f.y + f.height > max_y {
+                max_y = f.y + f.height
+            }
+        }
+        Bounds { x: 0.0, y: 0.0, width: max_x, height: max_y }
+    }
+    FlowLayout { frames, bounds }
+}
+
+pub fn start_bounds_of(all: Bounds, recorded: Option<Bounds>) -> Bounds {
+    recorded ?? all
+}
+
+pub fn union_of(a: Bounds, b: Option<Bounds>) -> Bounds {
+    let other = match b {
+        .Some(x) => x
+        .None => return a
+    }
+    let left = std.f64.min(a.x, other.x)
+    let top = std.f64.min(a.y, other.y)
+    Bounds {
+        x: left,
+        y: top,
+        width: std.f64.max(a.x + a.width, other.x + other.width) - left,
+        height: std.f64.max(a.y + a.height, other.y + other.height) - top,
+    }
+}
+
+priv fn page_of(route: str, dynamic: bool, examples: Option<Vec<CanvasExample>>) -> CanvasPage {
+    CanvasPage { route: route.clone(), dynamic, examples: examples.clone() }
+}
+
+priv fn heights_of(entries: [str], values: [f64]) -> Map<str, f64> {
+    let out: Map<str, f64> = Map.new()
+    for i in 0..entries.len() {
+        out.insert(entries[i].clone(), values[i])
+    }
+    out
+}
+
+priv fn sized(key: str, width: f64, height: f64) -> FlowItem {
+    FlowItem { key: key.clone(), name: key.upper(), size: .Some(CellSize { width, height }) }
+}
+
+priv fn viewport(w: f64, h: f64) -> canvas_view.Viewport {
+    canvas_view.Viewport { w, h }
+}
+
+priv fn xs_of(frames: [CanvasFrame]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for f in frames {
+        out.push(f.x)
+    }
+    out
+}
+
+priv fn all_pages(count: u64) -> Vec<CanvasPage> {
+    let out: Vec<CanvasPage> = []
+    for i in 0..count {
+        out.push(page_of("/p${i}", false, .None))
+    }
+    out
+}
+
+const WIDE_W: f64 = 1480.0
+const WIDE_H: f64 = 900.0
+const TALL_W: f64 = 600.0
+const TALL_H: f64 = 1400.0
+
+priv fn test_pages() -> Vec<CanvasPage> {
+    [page_of("/", false, .None), page_of("/about", false, .None), page_of("/blog/[slug]", true, .None)]
+}
+
+test "layoutFlow puts a frame without a measured size in a default cell" {
+    let lay = layout_flow([FlowItem { key: "a", name: "A" }], ROW_WIDTH)
+    assert lay.frames[0].width == 320.0
+    assert lay.frames[0].height == 200.0
+    assert lay.frames[0].x == 0.0 && lay.frames[0].y == 0.0
+}
+
+test "layoutFlow sizes a frame to its component, clamped to min and max" {
+    let lay = layout_flow([sized("a", 300.0, 120.0), sized("b", 20.0, 10.0), sized("c", 9000.0, 9000.0)], ROW_WIDTH * 10.0)
+    assert lay.frames[0].width == 300.0 && lay.frames[0].height == 120.0
+    assert lay.frames[1].width == 160.0 && lay.frames[1].height == 80.0
+    assert lay.frames[2].width == 1200.0 && lay.frames[2].height == 900.0
+}
+
+test "layoutFlow flows left to right and starts a new row when next does not fit" {
+    let lay = layout_flow([sized("a", 600.0, 200.0), sized("b", 600.0, 100.0), sized("c", 600.0, 100.0)], 1400.0)
+    assert lay.frames[1].x == 600.0 + FLOW_GAP_X
+    assert lay.frames[2].x == 0.0 && lay.frames[2].y == 200.0 + FLOW_GAP_Y
+}
+
+test "layoutFlow lets a row be as tall as its tallest frame" {
+    let lay = layout_flow([sized("a", 600.0, 200.0), sized("b", 600.0, 500.0), sized("c", 600.0, 100.0)], 1400.0)
+    assert lay.frames[2].y == 500.0 + FLOW_GAP_Y
+}
+
+test "layoutFlow puts a frame wider than the row alone on its row" {
+    let lay = layout_flow([sized("a", 200.0, 100.0), sized("b", 1200.0, 100.0)], 800.0)
+    assert lay.frames[1].x == 0.0 && lay.frames[1].y == 100.0 + FLOW_GAP_Y
+}
+
+test "layoutFlow carries the name and opens the frame by its key" {
+    let lay = layout_flow([sized("a", 300.0, 100.0)], ROW_WIDTH)
+    assert lay.frames[0].name == "A"
+    assert lay.frames[0].target == "a"
+}
+
+test "layoutFlow bounds wrap the frames" {
+    let lay = layout_flow([sized("a", 600.0, 200.0), sized("b", 600.0, 100.0), sized("c", 600.0, 100.0)], 1400.0)
+    assert lay.bounds.x == 0.0 && lay.bounds.y == 0.0
+    assert lay.bounds.width == lay.frames[1].x + lay.frames[1].width
+    assert lay.bounds.height == lay.frames[2].y + lay.frames[2].height
+}
+
+test "layoutFlow is empty without items" {
+    let empty = layout_flow([], ROW_WIDTH)
+    assert empty.frames.len() == 0
+    assert empty.bounds.x == 0.0 && empty.bounds.y == 0.0 && empty.bounds.width == 0.0 && empty.bounds.height == 0.0
+}
+
+test "columns go desktop, tablet, phone" {
+    let cols = canvas_columns()
+    assert cols.len() == 3
+    assert cols[0] == .Desktop && cols[1] == .Tablet && cols[2] == .Phone
+}
+
+test "layoutCanvas gives every page one frame per size" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    assert lay.frames.len() == 9
+    let about: Vec<sizes.Size> = []
+    for f in lay.frames {
+        if f.route == "/about" {
+            about.push(f.size)
+        }
+    }
+    assert about.len() == 3
+    assert about[0] == .Desktop && about[1] == .Tablet && about[2] == .Phone
+}
+
+test "layoutCanvas sizes a frame like its device" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    assert lay.frames[0].width == 1440.0 && lay.frames[0].height == 900.0
+    assert lay.frames[1].width == 768.0 && lay.frames[1].height == 1024.0
+    assert lay.frames[2].width == 390.0 && lay.frames[2].height == 844.0
+}
+
+test "layoutCanvas places sizes of a page side by side, tops aligned" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    let row = [lay.frames[0].clone(), lay.frames[1].clone(), lay.frames[2].clone()]
+    assert row[1].x == row[0].x + row[0].width + COLUMN_GAP
+    assert row[2].x == row[1].x + row[1].width + COLUMN_GAP
+    assert row[0].y == row[1].y && row[1].y == row[2].y
+    assert row[0].y == lay.rows[0].y + ROW_HEAD
+}
+
+test "layoutCanvas stacks one row per page, in order, below the tallest frame" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    assert lay.rows.len() == 3
+    assert lay.rows[0].route == "/" && lay.rows[1].route == "/about" && lay.rows[2].route == "/blog/[slug]"
+    assert lay.rows[0].height == ROW_HEAD + 1024.0
+    assert lay.rows[1].y == lay.rows[0].y + lay.rows[0].height + ROW_GAP
+}
+
+test "layoutCanvas marks dynamic routes on the row and on every frame" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    assert lay.rows[2].dynamic
+    assert !lay.rows[0].dynamic
+    let dyn: Vec<str> = []
+    for f in lay.frames {
+        if f.dynamic {
+            dyn.push(f.route.clone())
+        }
+    }
+    assert dyn.len() == 3
+    for r in dyn {
+        assert r == "/blog/[slug]"
+    }
+}
+
+test "layoutCanvas keys each frame by route and size" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    assert lay.frames[1].key == "/::tablet"
+}
+
+test "layoutCanvas shows a dynamic route's first example on every frame and on the row" {
+    let exs: Vec<CanvasExample> = [CanvasExample { path: "/blog/primo-post", label: "primo-post" }, CanvasExample { path: "/blog/b", label: "b" }]
+    let lay = layout_canvas([page_of("/blog/[slug]", true, .Some(exs))], canvas_columns(), Map.new(), .None)
+    for f in lay.frames {
+        assert f.target == .Some("/blog/primo-post")
+    }
+    if lay.rows[0].example is .Some(e) {
+        assert e.path == "/blog/primo-post" && e.label == "primo-post"
+    } else {
+        assert false
+    }
+}
+
+test "layoutCanvas without examples keeps a placeholder" {
+    let lay = layout_canvas([page_of("/blog/[slug]", true, .Some([]))], canvas_columns(), Map.new(), .None)
+    for f in lay.frames {
+        assert f.target is .None
+    }
+    assert lay.rows[0].example is .None
+}
+
+test "layoutCanvas a static page targets its own route" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    assert lay.frames[3].target == .Some("/about")
+}
+
+test "layoutCanvas uses captured height up to cap and falls back to device height" {
+    let heights = heights_of(["/::desktop", "/::tablet", "/::phone", "/about::phone"], [3200.0, 5000.0, 9100.0, 700.0])
+    let lay = layout_canvas(test_pages(), canvas_columns(), heights, .None)
+    let home: Vec<f64> = []
+    for f in lay.frames {
+        if f.route == "/" {
+            home.push(f.height)
+        }
+    }
+    assert home.len() == 3
+    assert home[0] == 2700.0 && home[1] == 3072.0 && home[2] == 2532.0
+    for f in lay.frames {
+        if f.key == "/about::desktop" {
+            assert f.height == 900.0
+        }
+        if f.key == "/about::phone" {
+            assert f.height == 844.0
+        }
+    }
+}
+
+test "layoutCanvas sizes a row to its tallest frame and pushes the next row below it" {
+    let heights = heights_of(["/::desktop", "/::tablet", "/::phone", "/about::phone"], [3200.0, 5000.0, 9100.0, 700.0])
+    let lay = layout_canvas(test_pages(), canvas_columns(), heights, .None)
+    assert lay.rows[0].height == ROW_HEAD + 3072.0
+    assert lay.rows[1].y == lay.rows[0].y + ROW_HEAD + 3072.0 + ROW_GAP
+    assert lay.rows[1].height == ROW_HEAD + 1024.0
+}
+
+test "layoutCanvas bounds follow the rows" {
+    let heights = heights_of(["/::desktop", "/::tablet", "/::phone", "/about::phone"], [3200.0, 5000.0, 9100.0, 700.0])
+    let lay = layout_canvas(test_pages(), canvas_columns(), heights, .None)
+    assert lay.bounds.height == lay.rows[2].y + lay.rows[2].height
+}
+
+test "layoutCanvas keeps x positions when heights arrive" {
+    let heights = heights_of(["/::desktop", "/::tablet", "/::phone", "/about::phone"], [3200.0, 5000.0, 9100.0, 700.0])
+    let with_heights = layout_canvas(test_pages(), canvas_columns(), heights, .None)
+    let plain = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    let xs1 = xs_of(with_heights.frames)
+    let xs2 = xs_of(plain.frames)
+    for i in 0..xs1.len() {
+        assert xs1[i] == xs2[i]
+    }
+}
+
+test "layoutCanvas bounds wrap every frame and row head" {
+    let lay = layout_canvas(test_pages(), canvas_columns(), Map.new(), .None)
+    assert lay.bounds.x == 0.0 && lay.bounds.y == 0.0
+    assert lay.bounds.width == lay.frames[2].x + lay.frames[2].width
+    assert lay.bounds.height == lay.rows[2].y + lay.rows[2].height
+}
+
+test "layoutCanvas bounds are empty without pages" {
+    let empty = layout_canvas([], canvas_columns(), Map.new(), .None)
+    assert empty.bounds.x == 0.0 && empty.bounds.y == 0.0 && empty.bounds.width == 0.0 && empty.bounds.height == 0.0
+}
+
+test "layoutCanvas flows groups left to right and wraps after chosen column count" {
+    let cols = canvas_columns()
+    let lay = layout_canvas(all_pages(7), cols, Map.new(), .Some(viewport(WIDE_W, WIDE_H)))
+    let first: Vec<CanvasRow> = []
+    for r in lay.rows {
+        if r.y == lay.rows[0].y {
+            first.push(r.clone())
+        }
+    }
+    assert first.len() > 1
+    let rows_delays: Vec<f64> = []
+    for r in lay.rows {
+        if !rows_delays.contains(r.y) {
+            rows_delays.push(r.y)
+        }
+    }
+    assert rows_delays.len() == (7.0 / first.len().to_f64()).ceil().to_u64()
+    for i in 0..first.len() {
+        assert first[i].x == i.to_f64() * (group_width(cols) + GROUP_GAP)
+    }
+}
+
+test "layoutCanvas keeps the route order, row by row" {
+    let cols = canvas_columns()
+    let lay = layout_canvas(all_pages(9), cols, Map.new(), .Some(viewport(WIDE_W, WIDE_H)))
+    assert lay.rows.len() == 9
+    for i in 0..9 {
+        assert lay.rows[i].route == "/p${i}"
+    }
+    let ordered: Vec<CanvasRow> = []
+    for r in lay.rows {
+        ordered.push(r.clone())
+    }
+    ordered.sort_by { a, b =>
+        if a.y < b.y {
+            return .Less
+        }
+        if a.y > b.y {
+            return .Greater
+        }
+        if a.x < b.x {
+            return .Less
+        }
+        if a.x > b.x {
+            return .Greater
+        }
+        .Equal
+    }
+    for i in 0..ordered.len() {
+        assert ordered[i].route == lay.rows[i].route
+    }
+}
+
+test "layoutCanvas puts frames of one page side by side under its route label" {
+    let cols = canvas_columns()
+    let lay = layout_canvas(all_pages(5), cols, Map.new(), .Some(viewport(WIDE_W, WIDE_H)))
+    let group: Vec<CanvasFrame> = []
+    for f in lay.frames {
+        if f.route == "/p3" {
+            group.push(f.clone())
+        }
+    }
+    assert group.len() == 3
+    for f in group.clone() {
+        assert f.y == group[0].y
+    }
+    assert group[0].x == lay.rows[3].x
+    assert group[0].y == lay.rows[3].y + ROW_HEAD
+    assert group[1].x == group[0].x + group[0].width + COLUMN_GAP
+}
+
+test "layoutCanvas shows at most three device heights of a long page" {
+    let heights = heights_of(["/p0::desktop", "/p0::phone", "/p0::tablet"], [20000.0, 50000.0, 2000.0])
+    let lay = layout_canvas(all_pages(1), canvas_columns(), heights, .Some(viewport(WIDE_W, WIDE_H)))
+    for f in lay.frames {
+        match f.size {
+            .Desktop => assert f.height == HEIGHT_CAP_FACTOR * 900.0
+            .Phone => assert f.height == HEIGHT_CAP_FACTOR * 844.0
+            .Tablet => assert f.height == 2000.0
+            _ => {}
+        }
+    }
+}
+
+test "layoutCanvas never shows a page shorter than its device" {
+    let heights = heights_of(["/p0::desktop", "/p0::phone"], [500.0, 300.0])
+    let lay = layout_canvas(all_pages(1), canvas_columns(), heights, .Some(viewport(WIDE_W, WIDE_H)))
+    for f in lay.frames {
+        match f.size {
+            .Desktop => assert f.height == 900.0
+            .Phone => assert f.height == 844.0
+            _ => {}
+        }
+    }
+}
+
+test "layoutCanvas keeps the real page height on the frame" {
+    let heights = heights_of(["/p0::desktop"], [20000.0])
+    let lay = layout_canvas(all_pages(1), canvas_columns(), heights, .Some(viewport(WIDE_W, WIDE_H)))
+    assert lay.frames[0].pageHeight == 20000.0
+}
+
+test "layoutCanvas sizes a row to its tallest capped group" {
+    let heights = heights_of(["/p0::desktop", "/p1::phone"], [90000.0, 1500.0])
+    let lay = layout_canvas(all_pages(2), canvas_columns(), heights, .Some(viewport(6000.0, 1000.0)))
+    assert lay.rows[0].y == lay.rows[1].y
+    assert lay.rows[0].height == ROW_HEAD + HEIGHT_CAP_FACTOR * 900.0
+    for f in lay.frames {
+        if f.route == "/p1" {
+            assert f.y == lay.rows[1].y + ROW_HEAD
+        }
+    }
+}
+
+test "layoutCanvas leaves a gutter between rows" {
+    let lay = layout_canvas(all_pages(3), canvas_columns(), Map.new(), .Some(viewport(TALL_W, TALL_H)))
+    for r in lay.rows {
+        assert r.x == 0.0
+    }
+    assert lay.rows[1].y == lay.rows[0].y + lay.rows[0].height + ROW_GAP
+    assert lay.rows[2].y == lay.rows[1].y + lay.rows[1].height + ROW_GAP
+}
+
+test "layoutCanvas keeps a dynamic page without an example compact" {
+    let lay = layout_canvas([page_of("/blog/[slug]", true, .None)], canvas_columns(), Map.new(), .Some(viewport(WIDE_W, WIDE_H)))
+    for f in lay.frames {
+        assert f.height == COMPACT_HEIGHT
+    }
+    assert lay.rows[0].height == ROW_HEAD + COMPACT_HEIGHT
+}
+
+test "layoutCanvas bounds wrap every group" {
+    let lay = layout_canvas(all_pages(6), canvas_columns(), heights_of(["/p2::desktop"], [3000.0]), .Some(viewport(WIDE_W, WIDE_H)))
+    let max_x = -std.f64.INFINITY
+    let max_y = -std.f64.INFINITY
+    for f in lay.frames {
+        if f.x + f.width > max_x {
+            max_x = f.x + f.width
+        }
+        if f.y + f.height > max_y {
+            max_y = f.y + f.height
+        }
+    }
+    assert lay.bounds.width == max_x
+    assert lay.bounds.height == max_y
+}
+
+test "columnsFor uses a single column without a viewport" {
+    let cols = canvas_columns()
+    let heights: Vec<f64> = []
+    for _ in 0..12 {
+        heights.push(ROW_HEAD + 900.0)
+    }
+    assert columns_for(heights, group_width(cols), .None) == 1
+}
+
+test "columnsFor spreads groups wider in a wide window than in a tall one" {
+    let cols = canvas_columns()
+    let gw = group_width(cols)
+    let heights: Vec<f64> = []
+    for _ in 0..12 {
+        heights.push(ROW_HEAD + 900.0)
+    }
+    assert columns_for(heights.clone(), gw, .Some(viewport(WIDE_W, WIDE_H))) > columns_for(heights, gw, .Some(viewport(TALL_W, TALL_H)))
+}
+
+test "columnsFor never uses more columns than groups" {
+    let cols = canvas_columns()
+    assert columns_for([ROW_HEAD + 900.0], group_width(cols), .Some(viewport(WIDE_W, WIDE_H))) == 1
+}
+
+test "columnsFor picks the count with the largest fit zoom" {
+    let cols = canvas_columns()
+    let gw = group_width(cols)
+    let heights: Vec<f64> = []
+    for _ in 0..12 {
+        heights.push(ROW_HEAD + 900.0)
+    }
+    let best = columns_for(heights.clone(), gw, .Some(viewport(WIDE_W, WIDE_H)))
+    for c in 1..=heights.len() {
+        let rows = (heights.len().to_f64() / c.to_f64()).ceil()
+        let width = c.to_f64() * gw + (c.to_f64() - 1.0) * GROUP_GAP
+        let height = rows * (ROW_HEAD + 900.0) + (rows - 1.0) * ROW_GAP
+        let scale = std.f64.min(WIDE_W / width, WIDE_H / height)
+        let best_rows = (heights.len().to_f64() / best.to_f64()).ceil()
+        let best_width = best.to_f64() * gw + (best.to_f64() - 1.0) * GROUP_GAP
+        let best_height = best_rows * (ROW_HEAD + 900.0) + (best_rows - 1.0) * ROW_GAP
+        let best_scale = std.f64.min(WIDE_W / best_width, WIDE_H / best_height)
+        assert best_scale >= scale - 1e-12
+    }
+}
+
+test "unionOf wraps both boxes" {
+    let a = Bounds { x: 0.0, y: 0.0, width: 10.0, height: 10.0 }
+    let b = Bounds { x: 5.0, y: 20.0, width: 10.0, height: 10.0 }
+    let u = union_of(a, .Some(b))
+    assert u.x == 0.0 && u.y == 0.0 && u.width == 15.0 && u.height == 30.0
+}
+
+test "unionOf is the first box when there is no second" {
+    let one = union_of(Bounds { x: 1.0, y: 2.0, width: 3.0, height: 4.0 }, .None)
+    assert one.x == 1.0 && one.y == 2.0 && one.width == 3.0 && one.height == 4.0
+}
+
+test "startBoundsOf opens on the recorded flows when there are some" {
+    let all = Bounds { x: 0.0, y: 0.0, width: 4000.0, height: 9000.0 }
+    let rows = Bounds { x: 0.0, y: 6000.0, width: 2000.0, height: 1000.0 }
+    let rec = start_bounds_of(all, .Some(rows))
+    assert rec.x == 0.0 && rec.y == 6000.0 && rec.width == 2000.0 && rec.height == 1000.0
+}
+
+test "startBoundsOf opens on everything when nothing was recorded" {
+    let all = Bounds { x: 0.0, y: 0.0, width: 4000.0, height: 9000.0 }
+    let whole = start_bounds_of(all, .None)
+    assert whole.width == 4000.0 && whole.height == 9000.0
+}
+
+test "probePagesOf checks every page from the editor too, a dynamic one through its first example" {
+    let rows: Vec<CanvasPage> = [
+        page_of("/", false, .None),
+        page_of("/blog/[slug]", true, .Some([CanvasExample { path: "/blog/hello", label: "hello" }])),
+        page_of("/user/[id]", true, .Some([])),
+    ]
+    let probes = probe_pages_of(rows)
+    assert probes.len() == 3
+    assert probes[0].route == "/" && probes[0].target == .Some("/")
+    assert probes[1].route == "/blog/[slug]" && probes[1].target == .Some("/blog/hello")
+    assert probes[2].route == "/user/[id]" && probes[2].target is .None
+}

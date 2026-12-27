@@ -1,0 +1,718 @@
+namespace page_view
+
+pub const PLAY_KEY: str = "KeyP"
+pub const PAGE_LOADING: f64 = 1.0
+pub const PAGE_GAP: f64 = 80.0
+const OFF_CANVAS: f64 = -1_000_000.0
+
+pub fn lazy_extra() -> Vec<sizes.Size> {
+    [.Tablet, .Xl]
+}
+
+pub fn default_extra() -> Vec<sizes.Size> {
+    [.Phone]
+}
+
+pub fn extra_label(size: sizes.Size) -> Option<str> {
+    match size {
+        .Tablet => .Some("Tablet")
+        .Xl => .Some("Desktop XL")
+        _ => .None
+    }
+}
+
+@derive(Eq)
+pub struct PlaceholderBox {
+    pub size: sizes.Size
+    pub label: str
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+pub struct Listed {
+    pub route: str
+    pub dynamic: bool
+    pub examples: Vec<ListedExample>
+}
+
+pub struct ListedExample {
+    pub path: str
+}
+
+@derive(Eq)
+pub struct Measured {
+    pub target: str
+    pub height: f64
+}
+
+pub struct Snug {
+    pub frames: Vec<canvas_layout.CanvasFrame>
+    pub bounds: canvas_layout.Bounds
+}
+
+pub fn enabled_of(route: str, extra: Map<str, Vec<sizes.Size>>) -> Vec<sizes.Size> {
+    let listed: Vec<sizes.Size> = match extra.lookup(route) {
+        .Some(v) => v.clone(),
+        .None => []
+    }
+    let out: Vec<sizes.Size> = []
+    for size in lazy_extra() {
+        if listed.contains(size) {
+            out.push(size)
+        }
+    }
+    out
+}
+
+priv fn sizes_of(route: str, extra: Map<str, Vec<sizes.Size>>) -> Vec<sizes.Size> {
+    let on = enabled_of(route.clone(), extra)
+    let out: Vec<sizes.Size> = [.Desktop]
+    for size in flow_layout.extra_devices() {
+        if default_extra().contains(size) || on.contains(size) {
+            out.push(size)
+        }
+    }
+    out
+}
+
+priv fn extra_map(extra: Option<Map<str, Vec<sizes.Size>>>) -> Map<str, Vec<sizes.Size>> {
+    match extra {
+        .Some(m) => m.clone()
+        .None => Map.new()
+    }
+}
+
+pub fn page_keys(route: str, extra: Option<Map<str, Vec<sizes.Size>>> = .None) -> Vec<str> {
+    let map = extra_map(extra)
+    let out: Vec<str> = []
+    for size in sizes_of(route.clone(), map) {
+        out.push(flow_boxes.frame_key(route.clone(), size))
+    }
+    out
+}
+
+pub fn load_keys(route: str, extra: Option<Map<str, Vec<sizes.Size>>> = .None) -> Vec<str> {
+    let map = extra_map(extra)
+    let out: Vec<str> = []
+    out.push(flow_boxes.frame_key(route.clone(), .Desktop))
+    out.push(flow_boxes.frame_key(route.clone(), .Phone))
+    for size in enabled_of(route.clone(), map) {
+        out.push(flow_boxes.frame_key(route.clone(), size))
+    }
+    out
+}
+
+pub fn page_devices(route: str, extra: Option<Map<str, Vec<sizes.Size>>> = .None) -> Map<str, Vec<sizes.Size>> {
+    let map = extra_map(extra)
+    let on = enabled_of(route.clone(), map)
+    let out: Vec<sizes.Size> = []
+    for size in flow_layout.extra_devices() {
+        if default_extra().contains(size) || on.contains(size) {
+            out.push(size)
+        }
+    }
+    let devices: Map<str, Vec<sizes.Size>> = Map.new()
+    devices.insert(route.clone(), out)
+    devices
+}
+
+pub fn focused_key(route: str, selected: Option<str>, extra: Option<Map<str, Vec<sizes.Size>>> = .None, lead: sizes.Size = .Desktop) -> str {
+    let keys = page_keys(route.clone(), extra)
+    match selected {
+        .Some(one) => {
+            if keys.contains(one.clone()) {
+                return one.clone()
+            }
+        }
+        .None => {}
+    }
+    flow_boxes.frame_key(route, lead)
+}
+
+pub fn live_keys(route: str, selected: Option<str>, extra: Option<Map<str, Vec<sizes.Size>>> = .None, lead: sizes.Size = .Desktop) -> Vec<str> {
+    [focused_key(route, selected, extra, lead)]
+}
+
+pub fn next_pages(routes: [str], route: str) -> Vec<str> {
+    let at: i64 = -1
+    for i in 0..routes.len() {
+        if routes[i] == route {
+            at = i.to_i64()
+            break
+        }
+    }
+    if at < 0 {
+        return []
+    }
+    let out: Vec<str> = []
+    let idx = at.to_u64()
+    if idx + 1 < routes.len() {
+        out.push(routes[idx + 1].clone())
+    }
+    if idx > 0 {
+        out.push(routes[idx - 1].clone())
+    }
+    out
+}
+
+priv fn target_of(row: Listed) -> Option<str> {
+    if row.dynamic {
+        if row.examples.len() > 0 {
+            return .Some(row.examples[0].path.clone())
+        }
+        return .None
+    }
+    .Some(row.route.clone())
+}
+
+priv fn frames_of(row: Listed, target: str, extra: Map<str, Vec<sizes.Size>>) -> Vec<canvas_layout.CanvasFrame> {
+    let out: Vec<canvas_layout.CanvasFrame> = []
+    for size in sizes_of(row.route.clone(), extra) {
+        let width = sizes.width_of(size) ?? 0.0
+        let height = sizes.height_of(size) ?? 0.0
+        out.push(canvas_layout.CanvasFrame {
+            key: flow_boxes.frame_key(row.route.clone(), size),
+            route: row.route.clone(),
+            size,
+            dynamic: row.dynamic,
+            target: .Some(target.clone()),
+            x: OFF_CANVAS,
+            y: OFF_CANVAS,
+            width,
+            height,
+            pageHeight: height,
+        })
+    }
+    out
+}
+
+pub fn prefetch_frames(rows: [Listed], route: str, extra: Option<Map<str, Vec<sizes.Size>>> = .None) -> Vec<canvas_layout.CanvasFrame> {
+    let map = extra_map(extra)
+    let routes: Vec<str> = []
+    for row in rows {
+        routes.push(row.route.clone())
+    }
+    let near = next_pages(routes, route)
+    let out: Vec<canvas_layout.CanvasFrame> = []
+    for one in near {
+        let found: Option<Listed> = .None
+        for row in rows {
+            if row.route == one {
+                found = .Some(Listed { route: row.route.clone(), dynamic: row.dynamic, examples: clone_examples(row.examples) })
+                break
+            }
+        }
+        if found is .Some(row) {
+            match target_of(row.clone()) {
+                .Some(target) => {
+                    for frame in frames_of(row, target, map.clone()) {
+                        out.push(frame.clone())
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+    out
+}
+
+priv fn clone_examples(examples: [ListedExample]) -> Vec<ListedExample> {
+    let out: Vec<ListedExample> = []
+    for e in examples {
+        out.push(ListedExample { path: e.path.clone() })
+    }
+    out
+}
+
+priv fn contains_size(xs: [sizes.Size], wanted: sizes.Size) -> bool {
+    for x in xs {
+        if x == wanted {
+            return true
+        }
+    }
+    false
+}
+
+pub fn placeholder_boxes(frames: [canvas_layout.CanvasFrame], focus: Option<str>, enabled: [sizes.Size]) -> Vec<PlaceholderBox> {
+    let focus_key = match focus {
+        .Some(f) => f
+        .None => return []
+    }
+    let own: Vec<canvas_layout.CanvasFrame> = []
+    for frame in frames {
+        if frame.route == focus_key && frame.variant is .None {
+            own.push(frame.clone())
+        }
+    }
+    if own.len() == 0 {
+        return []
+    }
+    let missing: Vec<sizes.Size> = []
+    for size in lazy_extra() {
+        if contains_size(enabled, size) {
+            continue
+        }
+        let present = false
+        for frame in own {
+            if frame.size == size {
+                present = true
+            }
+        }
+        if !present {
+            missing.push(size)
+        }
+    }
+    let right: f64 = -std.f64.INFINITY
+    let top: f64 = std.f64.INFINITY
+    for frame in own {
+        if frame.x + frame.width > right {
+            right = frame.x + frame.width
+        }
+        if frame.y < top {
+            top = frame.y
+        }
+    }
+    let left: f64 = right + PAGE_GAP
+    let out: Vec<PlaceholderBox> = []
+    for size in missing {
+        let width = sizes.width_of(size) ?? 0.0
+        let height = sizes.height_of(size) ?? 0.0
+        let label = extra_label(size) ?? sizes.label_of(size)
+        out.push(PlaceholderBox { size, label, x: left, y: top, width, height })
+        left += width + PAGE_GAP
+    }
+    out
+}
+
+pub fn snug_columns(frames: Vec<canvas_layout.CanvasFrame>, gap: f64 = PAGE_GAP) -> Vec<canvas_layout.CanvasFrame> {
+    if frames.len() == 0 {
+        return frames.clone()
+    }
+    let order: Vec<u64> = []
+    for i in 0..frames.len() {
+        order.push(i)
+    }
+    order.sort_by { a, b =>
+        if frames[a].x < frames[b].x {
+            return .Less
+        }
+        if frames[a].x > frames[b].x {
+            return .Greater
+        }
+        .Equal
+    }
+    let placed: Vec<f64> = []
+    for _ in 0..frames.len() {
+        placed.push(0.0)
+    }
+    let left: f64 = frames[order[0]].x
+    for at in order {
+        placed[at] = left
+        left += frames[at].width + gap
+    }
+    let out: Vec<canvas_layout.CanvasFrame> = []
+    for i in 0..frames.len() {
+        let next = frames[i].clone()
+        next.x = placed[i]
+        out.push(next)
+    }
+    out
+}
+
+pub fn snug_page(placed: flow_layout.Layout) -> Snug {
+    let frames = snug_columns(placed.frames.clone())
+    let right: f64 = placed.bounds.x
+    for frame in frames {
+        if frame.x + frame.width > right {
+            right = frame.x + frame.width
+        }
+    }
+    let bounds = canvas_layout.Bounds { x: placed.bounds.x, y: placed.bounds.y, width: right - placed.bounds.x, height: placed.bounds.height }
+    Snug { frames, bounds }
+}
+
+pub fn path_of_target(target: str) -> str {
+    let end = target.len()
+    for i in 0..target.len() {
+        let b = target.byte(i)
+        if b == '?' || b == '#' {
+            end = i
+            break
+        }
+    }
+    target[0..end].clone()
+}
+
+pub fn reports_target(path: Option<str>, target: Option<str>) -> bool {
+    if path is .None || target is .None {
+        return true
+    }
+    let p = match path {
+        .Some(v) => v
+        .None => return true
+    }
+    let t = match target {
+        .Some(v) => v
+        .None => return true
+    }
+    path_of_target(t) == p
+}
+
+pub fn with_report(live: Map<str, Measured>, key: str, height: f64, path: Option<str>, target: Option<str>) -> Map<str, Measured> {
+    if !reports_target(path.clone(), target.clone()) {
+        return live.clone()
+    }
+    let route = match path {
+        .Some(p) => p.clone()
+        .None => match target {
+            .Some(t) => t.clone()
+            .None => ""
+        }
+    }
+    if live.lookup(key.clone()) is .Some(m) {
+        if m.target == route && m.height == height {
+            return live.clone()
+        }
+    }
+    let out: Map<str, Measured> = Map.new()
+    live.for_each({ k, v => out.insert(k.clone(), v.clone()) })
+    out.insert(key.clone(), Measured { target: route, height })
+    out
+}
+
+pub fn page_heights(snaps: Map<str, Measured>, live: Map<str, Measured>, target_of: str -> Option<str>) -> Map<str, f64> {
+    let heights: Map<str, f64> = Map.new()
+    for key in snaps.keys_view() {
+        if snaps.lookup(key.clone()) is .Some(measured) {
+            absorb_measured(mut heights, key.clone(), measured.clone(), target_of)
+        }
+    }
+    for key in live.keys_view() {
+        if live.lookup(key.clone()) is .Some(measured) {
+            absorb_measured(mut heights, key.clone(), measured.clone(), target_of)
+        }
+    }
+    heights
+}
+
+priv fn absorb_measured(mut heights: Map<str, f64>, key: str, measured: Measured, target_of: str -> Option<str>) {
+    let target = target_of(key.clone())
+    let matches = match target {
+        .None => true
+        .Some(t) => path_of_target(measured.target.clone()) == path_of_target(t)
+    }
+    if measured.height > 0.0 && matches {
+        heights.insert(key.clone(), measured.height)
+    }
+}
+
+pub fn woken_key(woken: Option<str>, hovered: Option<str>, moving: bool, focused: str) -> Option<str> {
+    if moving || hovered is .None || hovered == .Some(focused.clone()) {
+        return woken.clone()
+    }
+    match hovered {
+        .Some(v) => .Some(v.clone())
+        .None => .None
+    }
+}
+
+pub fn live_with(keys: [str], woken: Option<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for key in keys {
+        out.push(key.clone())
+    }
+    let target: Option<str> = woken.clone()
+    if target is .None {
+        return out
+    }
+    let w = match target {
+        .Some(v) => v
+        .None => return out
+    }
+    if !out.contains(w.clone()) {
+        out.push(w)
+    }
+    out
+}
+
+priv fn extra_one(route: str, list: [sizes.Size]) -> Map<str, Vec<sizes.Size>> {
+    let out: Map<str, Vec<sizes.Size>> = Map.new()
+    let values: Vec<sizes.Size> = []
+    for s in list {
+        values.push(s)
+    }
+    out.insert(route.clone(), values)
+    out
+}
+
+priv fn measured_map(entries: [str], heights: [f64]) -> Map<str, Measured> {
+    let out: Map<str, Measured> = Map.new()
+    for i in 0..entries.len() {
+        out.insert(entries[i].clone(), Measured { target: entries[i].clone(), height: heights[i] })
+    }
+    out
+}
+
+priv fn target_known(key: str) -> Option<str> {
+    if key.starts_with("/blog/[slug]") {
+        return .Some("/blog/b")
+    }
+    let parts = key.split("::")
+    .Some(parts[0].clone())
+}
+
+priv fn base_frame(route: str, size: sizes.Size, x: f64) -> canvas_layout.CanvasFrame {
+    canvas_layout.CanvasFrame {
+        key: flow_boxes.frame_key(route.clone(), size),
+        route: route.clone(),
+        size,
+        dynamic: false,
+        target: .Some(route.clone()),
+        x,
+        y: 100.0,
+        width: sizes.width_of(size) ?? 0.0,
+        height: 900.0,
+        pageHeight: 900.0,
+    }
+}
+
+test "page heights ignore the picture of another example" {
+    let snaps = measured_map(["/blog/[slug]::desktop"], [9000.0])
+    let heights = page_heights(snaps, Map.new(), { key => target_known(key) })
+    assert heights.len() == 0
+}
+
+test "page heights use the picture of the example on show" {
+    let key = "/blog/[slug]::desktop"
+    let snaps: Map<str, Measured> = Map.new()
+    snaps.insert(key.clone(), Measured { target: "/blog/b", height: 3000.0 })
+    let heights = page_heights(snaps, Map.new(), { key => target_known(key) })
+    assert heights.lookup(key) == .Some(3000.0)
+}
+
+test "page heights follow the live height once it loads taller or shorter" {
+    let key = "/blog/[slug]::desktop"
+    let snaps: Map<str, Measured> = Map.new()
+    snaps.insert(key.clone(), Measured { target: "/blog/b", height: 3000.0 })
+    let live: Map<str, Measured> = Map.new()
+    live.insert(key.clone(), Measured { target: "/blog/b", height: 1200.0 })
+    let heights = page_heights(snaps, live, { key => target_known(key) })
+    assert heights.lookup(key) == .Some(1200.0)
+}
+
+test "page heights drop a live height measured on another example" {
+    let key = "/blog/[slug]::desktop"
+    let live: Map<str, Measured> = Map.new()
+    live.insert(key, Measured { target: "/blog/a", height: 8000.0 })
+    let heights = page_heights(Map.new(), live, { key => target_known(key) })
+    assert heights.len() == 0
+}
+
+test "page view shows only desktop and phone by default and enables tablet or xl per route" {
+    let one = page_keys("/pricing", .None)
+    assert one.len() == 2 && one[0] == "/pricing::desktop" && one[1] == "/pricing::phone"
+    let tablet = page_keys("/pricing", .Some(extra_one("/pricing", [.Tablet])))
+    assert tablet.len() == 3 && tablet[0] == "/pricing::desktop" && tablet[1] == "/pricing::tablet" && tablet[2] == "/pricing::phone"
+    let xl = page_keys("/pricing", .Some(extra_one("/pricing", [.Xl])))
+    assert xl.len() == 3 && xl[0] == "/pricing::desktop" && xl[1] == "/pricing::xl" && xl[2] == "/pricing::phone"
+    let both = page_keys("/pricing", .Some(extra_one("/pricing", [.Tablet, .Xl])))
+    assert both.len() == 4 && both[0] == "/pricing::desktop" && both[1] == "/pricing::xl" && both[2] == "/pricing::tablet" && both[3] == "/pricing::phone"
+    let other = page_keys("/other", .Some(extra_one("/pricing", [.Tablet, .Xl])))
+    assert other.len() == 2 && other[0] == "/other::desktop" && other[1] == "/other::phone"
+    assert page_devices("/pricing", .None).lookup("/pricing") == .Some([.Phone])
+    assert page_devices("/pricing", .Some(extra_one("/pricing", [.Tablet]))).lookup("/pricing") == .Some([.Tablet, .Phone])
+    assert page_devices("/pricing", .Some(extra_one("/pricing", [.Xl]))).lookup("/pricing") == .Some([.Xl, .Phone])
+    assert page_devices("/pricing", .Some(extra_one("/pricing", [.Tablet, .Xl]))).lookup("/pricing") == .Some([.Xl, .Tablet, .Phone])
+    assert page_devices("/other", .Some(extra_one("/pricing", [.Tablet, .Xl]))).lookup("/other") == .Some([.Phone])
+}
+
+test "focusedKey focuses desktop until an enabled device is selected" {
+    assert focused_key("/pricing", .None) == "/pricing::desktop"
+    assert focused_key("/pricing", .Some("/pricing::phone")) == "/pricing::phone"
+    assert focused_key("/pricing", .Some("/other::phone")) == "/pricing::desktop"
+    assert focused_key("/pricing", .Some("/pricing::tablet")) == "/pricing::desktop"
+    assert focused_key("/pricing", .Some("/pricing::tablet"), .Some(extra_one("/pricing", [.Tablet]))) == "/pricing::tablet"
+    assert focused_key("/pricing", .Some("/pricing::xl")) == "/pricing::desktop"
+    assert focused_key("/pricing", .Some("/pricing::xl"), .Some(extra_one("/pricing", [.Xl]))) == "/pricing::xl"
+}
+
+test "focusedKey focuses the phone frame first when the app opens on a phone" {
+    assert focused_key("/pricing", .None, .None, .Phone) == "/pricing::phone"
+    assert focused_key("/pricing", .Some("/pricing::tablet"), .Some(extra_one("/pricing", [.Tablet])), .Phone) == "/pricing::tablet"
+    assert live_keys("/pricing", .None, .None, .Phone) == ["/pricing::phone"]
+}
+
+test "liveKeys keeps only the focused device live" {
+    assert live_keys("/pricing", .None) == ["/pricing::desktop"]
+    assert live_keys("/pricing", .Some("/pricing::phone")) == ["/pricing::phone"]
+    assert live_keys("/pricing", .None, .Some(extra_one("/pricing", [.Tablet]))) == ["/pricing::desktop"]
+}
+
+test "loadKeys loads enabled extra frames after desktop and phone" {
+    assert load_keys("/pricing") == ["/pricing::desktop", "/pricing::phone"]
+    assert load_keys("/pricing", .Some(extra_one("/pricing", [.Tablet]))) == ["/pricing::desktop", "/pricing::phone", "/pricing::tablet"]
+    assert load_keys("/pricing", .Some(extra_one("/pricing", [.Xl]))) == ["/pricing::desktop", "/pricing::phone", "/pricing::xl"]
+    assert load_keys("/pricing", .Some(extra_one("/pricing", [.Xl, .Tablet]))) == ["/pricing::desktop", "/pricing::phone", "/pricing::tablet", "/pricing::xl"]
+    assert load_keys("/other", .Some(extra_one("/pricing", [.Tablet, .Xl]))) == ["/other::desktop", "/other::phone"]
+}
+
+test "liveKeys keeps a focused extra frame as the only live one" {
+    assert live_keys("/pricing", .Some("/pricing::xl"), .Some(extra_one("/pricing", [.Tablet, .Xl]))) == ["/pricing::xl"]
+    assert live_keys("/pricing", .Some("/pricing::tablet"), .Some(extra_one("/pricing", [.Tablet]))) == ["/pricing::tablet"]
+}
+
+test "nextPages prefetches the pages next to the open one, the following first" {
+    let routes = ["/", "/about", "/pricing", "/download"]
+    assert next_pages(routes, "/about") == ["/pricing", "/"]
+    assert next_pages(routes, "/") == ["/about"]
+    assert next_pages(routes, "/download") == ["/pricing"]
+    assert next_pages(routes, "/gone").len() == 0
+}
+
+test "prefetchFrames prefetches each enabled device of a neighbour at its address" {
+    let rows = [
+        Listed { route: "/", dynamic: false, examples: [] },
+        Listed { route: "/blog/[slug]", dynamic: true, examples: [ListedExample { path: "/blog/hello" }] },
+        Listed { route: "/docs/[...rest]", dynamic: true, examples: [] },
+    ]
+    let frames = prefetch_frames(rows.clone(), "/", .None)
+    assert frames.len() == 2
+    assert frames[0].key == "/blog/[slug]::desktop" && frames[0].target == .Some("/blog/hello")
+    assert frames[1].key == "/blog/[slug]::phone" && frames[1].target == .Some("/blog/hello")
+    assert frames[0].width == 1440.0 && frames[0].height == 900.0
+    assert frames[1].width == 390.0 && frames[1].height == 844.0
+    let extra = prefetch_frames(rows.clone(), "/", .Some(extra_one("/blog/[slug]", [.Tablet, .Xl])))
+    assert extra.len() == 4
+    assert extra[0].key == "/blog/[slug]::desktop" && extra[1].key == "/blog/[slug]::xl" && extra[2].key == "/blog/[slug]::tablet" && extra[3].key == "/blog/[slug]::phone"
+    let back = prefetch_frames(rows, "/blog/[slug]", .None)
+    assert back.len() == 2 && back[0].key == "/::desktop" && back[1].key == "/::phone"
+}
+
+test "placeholderBoxes places placeholders for disabled Tablet and XL next to the focused page" {
+    let frames = [base_frame("/pricing", .Desktop, 0.0), canvas_layout.CanvasFrame { key: "/pricing::phone", route: "/pricing", size: .Phone, dynamic: false, target: .Some("/pricing"), x: 1520.0, y: 100.0, width: 390.0, height: 900.0, pageHeight: 900.0 }]
+    assert placeholder_boxes(frames.clone(), .None, []).len() == 0
+    assert placeholder_boxes(frames.clone(), .Some("/other"), []).len() == 0
+    let boxes = placeholder_boxes(frames.clone(), .Some("/pricing"), [])
+    assert boxes.len() == 2
+    assert boxes[0].size == .Tablet && boxes[0].label == "Tablet" && boxes[0].x == 1990.0 && boxes[0].y == 100.0 && boxes[0].width == 768.0 && boxes[0].height == 1024.0
+    assert boxes[1].size == .Xl && boxes[1].label == "Desktop XL" && boxes[1].x == 2838.0 && boxes[1].y == 100.0 && boxes[1].width == 1920.0 && boxes[1].height == 1080.0
+    let tablet_enabled = placeholder_boxes(frames.clone(), .Some("/pricing"), [.Tablet])
+    assert tablet_enabled.len() == 1 && tablet_enabled[0].size == .Xl && tablet_enabled[0].x == 1990.0
+    let xl_enabled = placeholder_boxes(frames.clone(), .Some("/pricing"), [.Xl])
+    assert xl_enabled.len() == 1 && xl_enabled[0].size == .Tablet && xl_enabled[0].x == 1990.0
+    assert placeholder_boxes(frames, .Some("/pricing"), [.Tablet, .Xl]).len() == 0
+}
+
+priv fn rows_keep(heights: Map<str, f64>) {
+    let pages = [canvas_layout.CanvasPage { route: "/a", dynamic: false }]
+    let columns = flow_layout.columns_of_pages(["/a"])
+    let devices = extra_one("/a", [.Xl, .Tablet, .Phone])
+    let roomy = flow_layout.layout_flows(pages, columns, devices, heights)
+    let snug = snug_page(roomy)
+    let keys = page_keys("/a", .Some(extra_one("/a", [.Tablet, .Xl])))
+    let frames = flow_boxes.placed_frames(snug.frames, Map.new(), [], .None, .Some(keys), .None, PAGE_GAP)
+    let order: Vec<sizes.Size> = [.Desktop, .Xl, .Tablet, .Phone]
+    let found: Vec<canvas_layout.CanvasFrame> = []
+    for size in order {
+        let match_frame: Option<canvas_layout.CanvasFrame> = .None
+        for frame in frames {
+            if frame.size == size {
+                match_frame = .Some(frame.clone())
+                break
+            }
+        }
+        if match_frame is .Some(f) {
+            found.push(f)
+        }
+    }
+    assert found.len() == 4
+    for frame in found {
+        assert frame.y == found[0].y
+    }
+    for i in 1..found.len() {
+        assert found[i].x > found[i - 1].x
+        assert found[i].x - (found[i - 1].x + found[i - 1].width) == PAGE_GAP
+    }
+}
+
+priv fn keep_heights(tablet: f64, phone: f64) -> Map<str, f64> {
+    let out: Map<str, f64> = Map.new()
+    out.insert("/a::desktop", 900.0)
+    out.insert("/a::xl", 900.0)
+    out.insert("/a::tablet", tablet)
+    out.insert("/a::phone", phone)
+    out
+}
+
+test "devices row: 6000 tablet and 900 phone keep every device in one row" {
+    rows_keep(keep_heights(6000.0, 900.0))
+}
+
+test "devices row: 3000 tablet and 8000 phone keep every device in one row" {
+    rows_keep(keep_heights(3000.0, 8000.0))
+}
+
+test "devices row: 2400 tablet and 1200 phone keep every device in one row" {
+    rows_keep(keep_heights(2400.0, 1200.0))
+}
+
+test "devices row: 20000 tablet and 20000 phone keep every device in one row" {
+    rows_keep(keep_heights(20000.0, 20000.0))
+}
+
+test "wokenKey wakes a resting device the pointer dwells on, never while moving" {
+    assert woken_key(.None, .Some("/p::phone"), false, "/p::desktop") == .Some("/p::phone")
+    assert woken_key(.None, .Some("/p::phone"), true, "/p::desktop") is .None
+    assert woken_key(.Some("/p::phone"), .None, false, "/p::desktop") == .Some("/p::phone")
+    assert woken_key(.None, .Some("/p::desktop"), false, "/p::desktop") is .None
+}
+
+test "liveWith adds the woken device to the live ones once" {
+    assert live_with(["/p::desktop"], .Some("/p::phone")) == ["/p::desktop", "/p::phone"]
+    assert live_with(["/p::desktop"], .Some("/p::desktop")) == ["/p::desktop"]
+    assert live_with(["/p::desktop"], .None) == ["/p::desktop"]
+}
+
+test "reportsTarget is taken from the page the frame shows" {
+    assert reports_target(.Some("/plugins"), .Some("/plugins"))
+    assert reports_target(.Some("/plugins"), .Some("/plugins?tab=a#top"))
+}
+
+test "reportsTarget is refused from another route" {
+    assert !reports_target(.Some("/"), .Some("/plugins"))
+}
+
+test "reportsTarget is taken when the page did not say which route it measured" {
+    assert reports_target(.None, .Some("/plugins"))
+    assert reports_target(.Some("/plugins"), .None)
+}
+
+test "withReport is kept and used once the route resolves" {
+    let key = "/plugins::desktop"
+    let live = with_report(Map.new(), key, 4000.0, .Some("/plugins"), .None)
+    let unresolved = page_heights(Map.new(), live.clone(), { key => .None })
+    assert unresolved.lookup(key) == .Some(4000.0)
+    let known = page_heights(Map.new(), live, { key => .Some("/plugins") })
+    assert known.lookup(key) == .Some(4000.0)
+}
+
+test "withReport is ignored once the route resolves to another page" {
+    let key = "/plugins::desktop"
+    let live = with_report(Map.new(), key, 4000.0, .Some("/pricing"), .None)
+    let known = page_heights(Map.new(), live, { key => .Some("/plugins") })
+    assert known.len() == 0
+}
+
+test "withReport does not replace a good height with a report from another route" {
+    let key = "/plugins::desktop"
+    let good = with_report(Map.new(), key, 4000.0, .Some("/plugins"), .Some("/plugins"))
+    let next = with_report(good.clone(), key, 900.0, .Some("/"), .Some("/plugins"))
+    let kept = next.lookup(key)
+    if kept is .Some(m) {
+        assert m.height == 4000.0
+    } else {
+        assert false
+    }
+}

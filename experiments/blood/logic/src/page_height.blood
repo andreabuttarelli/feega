@@ -1,0 +1,303 @@
+namespace page_height
+
+@derive(Copy, Eq)
+pub enum PageHeight { Full, Classic, Device }
+
+pub struct Saved {
+    pub page_height: Option<str> = .None
+    pub page_height_notice_done: bool = false
+}
+
+@derive(Copy, Eq)
+struct Ratio {
+    w: f64
+    h: f64
+}
+
+pub const PAGE_HEIGHT_NOTICE: str = "Full‑height pages use a lot of memory. Fixed‑size pages are lighter."
+pub const RECOMMENDED: PageHeight = .Device
+pub const NOTICE_BYTES: f64 = 268_435_456.0
+const BYTES_PER_PIXEL: f64 = 4.0
+
+pub fn key_of(choice: PageHeight) -> str {
+    match choice {
+        .Full => "full"
+        .Classic => "classic"
+        .Device => "device"
+    }
+}
+
+pub fn label_of(choice: PageHeight) -> str {
+    match choice {
+        .Full => "Full page"
+        .Classic => "Classic"
+        .Device => "Device screen"
+    }
+}
+
+priv fn wide() -> Ratio {
+    Ratio { w: 16.0, h: 9.0 }
+}
+
+priv fn tablet_ratio() -> Ratio {
+    Ratio { w: 3.0, h: 4.0 }
+}
+
+priv fn tablet_landscape() -> Ratio {
+    Ratio { w: 4.0, h: 3.0 }
+}
+
+priv fn phone_ratio() -> Ratio {
+    Ratio { w: 9.0, h: 16.0 }
+}
+
+priv fn phone_landscape() -> Ratio {
+    Ratio { w: 16.0, h: 9.0 }
+}
+
+priv fn classic_ratio(size: sizes.Size) -> Option<Ratio> {
+    match size {
+        .Desktop => .Some(wide())
+        .Xl => .Some(wide())
+        .Laptop => .Some(wide())
+        .TabletLandscape => .Some(tablet_landscape())
+        .Tablet => .Some(tablet_ratio())
+        .Ipad => .Some(tablet_ratio())
+        .IpadLandscape => .Some(tablet_landscape())
+        .PhoneLarge => .Some(phone_ratio())
+        .Phone => .Some(phone_ratio())
+        .PhoneSmall => .Some(phone_ratio())
+        .Iphone15 => .Some(phone_ratio())
+        .IphoneSe => .Some(phone_ratio())
+        .Pixel8 => .Some(phone_ratio())
+        .Iphone15Landscape => .Some(phone_landscape())
+        .IphoneSeLandscape => .Some(phone_landscape())
+        .Pixel8Landscape => .Some(phone_landscape())
+        _ => .None
+    }
+}
+
+pub fn height_for(size: sizes.Size, choice: PageHeight) -> Option<f64> {
+    let width = sizes.width_of(size)
+    let height = sizes.height_of(size)
+    if choice == .Device {
+        return match width {
+            .Some(_) => height,
+            .None => .None
+        }
+    }
+    if choice == .Classic {
+        if width is .Some(w) && classic_ratio(size) is .Some(ratio) {
+            return .Some(std.f64.round((w * ratio.h) / ratio.w))
+        }
+    }
+    .None
+}
+
+pub fn shown_height(frame: canvas_layout.CanvasFrame, nominal: Option<f64>, choice: PageHeight) -> f64 {
+    if height_for(frame.size, choice) is .None {
+        return nominal ?? frame.height
+    }
+    frame.height
+}
+
+pub fn with_page_height(frames: Vec<canvas_layout.CanvasFrame>, choice: PageHeight) -> Vec<canvas_layout.CanvasFrame> {
+    if choice == .Full {
+        return frames.clone()
+    }
+    let out: Vec<canvas_layout.CanvasFrame> = []
+    for frame in frames {
+        let height: Option<f64> = if frame.variant is .Some(_) {
+            .None
+        } else {
+            height_for(frame.size, choice)
+        }
+        match height {
+            .None => out.push(frame.clone()),
+            .Some(h) => {
+                let next = frame.clone()
+                next.height = h
+                next.pageHeight = h
+                out.push(next)
+            }
+        }
+    }
+    out
+}
+
+pub fn height_choice_of(saved: Option<Saved>) -> PageHeight {
+    let found: Option<str> = match saved {
+        .Some(s) => s.page_height
+        .None => .None
+    }
+    match found {
+        .Some(key) => {
+            if key == "full" {
+                return .Full
+            }
+            if key == "classic" {
+                return .Classic
+            }
+            if key == "device" {
+                return .Device
+            }
+            .Full
+        }
+        .None => .Full
+    }
+}
+
+pub fn height_notice_done(saved: Option<Saved>) -> bool {
+    match saved {
+        .Some(s) => s.page_height_notice_done == true
+        .None => false
+    }
+}
+
+pub fn height_prefs(choice: PageHeight, notice_done: bool) -> Saved {
+    Saved { page_height: .Some(key_of(choice)), page_height_notice_done: notice_done }
+}
+
+pub fn pages_bytes(frames: [canvas_layout.CanvasFrame], dpr: f64) -> f64 {
+    let sum = 0.0
+    for frame in frames {
+        sum += frame.width * frame.height * dpr * dpr * BYTES_PER_PIXEL
+    }
+    sum
+}
+
+pub fn notice_due(choice: PageHeight, bytes: f64, done: bool) -> bool {
+    choice == .Full && !done && bytes >= NOTICE_BYTES
+}
+
+pub fn frames_bounds(frames: [canvas_layout.CanvasFrame], origin: canvas_layout.Bounds) -> canvas_layout.Bounds {
+    let right = origin.x
+    let bottom = origin.y
+    for frame in frames {
+        if frame.x + frame.width > right {
+            right = frame.x + frame.width
+        }
+        if frame.y + frame.height > bottom {
+            bottom = frame.y + frame.height
+        }
+    }
+    canvas_layout.Bounds { x: origin.x, y: origin.y, width: right - origin.x, height: bottom - origin.y }
+}
+
+priv fn card(size: sizes.Size, x: f64, height: f64) -> canvas_layout.CanvasFrame {
+    let width = sizes.width_of(size) ?? 0.0
+    canvas_layout.CanvasFrame {
+        key: "/::${sizes.key_of(size)}",
+        route: "/",
+        size,
+        dynamic: false,
+        target: .Some("/"),
+        x,
+        y: 10.0,
+        width,
+        height,
+        pageHeight: height,
+    }
+}
+
+priv fn heights_of(frames: [canvas_layout.CanvasFrame]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for f in frames {
+        out.push(f.height)
+    }
+    out
+}
+
+priv fn saved_with(key: str) -> Saved {
+    Saved { page_height: .Some(key.clone()), page_height_notice_done: false }
+}
+
+test "keeps the page height in Full page" {
+    assert height_for(.Desktop, .Full) is .None
+}
+
+test "gives desktop, laptop and XL a 16:9 card" {
+    assert height_for(.Desktop, .Classic) == .Some(810.0)
+    assert height_for(.Laptop, .Classic) == .Some(720.0)
+    assert height_for(.Xl, .Classic) == .Some(1080.0)
+}
+
+test "gives tablets 3:4 and turns landscape into 4:3" {
+    assert height_for(.Tablet, .Classic) == .Some(1024.0)
+    assert height_for(.TabletLandscape, .Classic) == .Some(768.0)
+}
+
+test "gives phones 9:16 and turns landscape into 16:9" {
+    assert height_for(.Phone, .Classic) == .Some(693.0)
+    assert height_for(.Iphone15Landscape, .Classic) == .Some(479.0)
+}
+
+test "uses the real device heights in Device screen" {
+    assert height_for(.Desktop, .Device) == sizes.height_of(.Desktop)
+    assert height_for(.Phone, .Device) == .Some(844.0)
+    assert height_for(.Iphone15, .Device) == .Some(852.0)
+}
+
+test "leaves a size with no width on the page height" {
+    assert height_for(.Custom, .Classic) is .None
+    assert height_for(.Full, .Device) is .None
+}
+
+test "fixes the height of every card and leaves Full page alone" {
+    let cards: Vec<canvas_layout.CanvasFrame> = [card(.Desktop, 0.0, 3000.0), card(.Phone, 1600.0, 3000.0)]
+    let same = with_page_height(cards.clone(), .Full)
+    assert same.len() == 2
+    assert same[0].height == 3000.0 && same[1].height == 3000.0
+    let fixed = with_page_height(cards, .Classic)
+    assert fixed[0].height == 810.0 && fixed[0].pageHeight == 810.0
+    assert fixed[1].height == 693.0 && fixed[1].pageHeight == 693.0
+}
+
+test "keeps the position and width of the cards" {
+    let fixed = with_page_height([card(.Desktop, 40.0, 3000.0)], .Device)
+    assert fixed[0].x == 40.0 && fixed[0].y == 10.0 && fixed[0].width == 1440.0
+}
+
+test "saves the choice and reads it back" {
+    assert height_choice_of(.Some(height_prefs(.Full, false))) == .Full
+    assert height_choice_of(.Some(height_prefs(.Classic, false))) == .Classic
+    assert height_choice_of(.Some(height_prefs(.Device, false))) == .Device
+}
+
+test "falls back to Full page when nothing or nonsense was saved" {
+    assert height_choice_of(.None) == .Full
+    assert height_choice_of(.Some(saved_with("tall"))) == .Full
+}
+
+test "bounds the fixed cards from the same origin as the page" {
+    let cards = with_page_height([card(.Desktop, 0.0, 3000.0), card(.Phone, 1600.0, 3000.0)], .Classic)
+    let bounds = frames_bounds(cards, canvas_layout.Bounds { x: 0.0, y: 0.0, width: 9.0, height: 9.0 })
+    assert bounds.x == 0.0 && bounds.y == 0.0 && bounds.width == 1990.0 && bounds.height == 820.0
+}
+
+test "weighs the cards as width x height x dpr squared x 4 bytes" {
+    let cards = [card(.Desktop, 0.0, 1000.0), card(.Phone, 1600.0, 1000.0)]
+    assert pages_bytes(cards, 2.0) == (1440.0 * 1000.0 + 390.0 * 1000.0) * 4.0 * 4.0
+}
+
+test "asks once, only in Full page, when the cards weigh enough" {
+    let heavy = NOTICE_BYTES
+    let light = NOTICE_BYTES - 1.0
+    assert notice_due(.Full, heavy, false)
+    assert !notice_due(.Full, light, false)
+    assert !notice_due(.Classic, heavy, false)
+    assert !notice_due(.Full, heavy, true)
+}
+
+test "remembers that the notice was answered" {
+    let prefs = Saved { page_height: .Some("full"), page_height_notice_done: true }
+    assert height_notice_done(.Some(prefs))
+    assert !height_notice_done(.None)
+}
+
+test "labels a fixed card with its real height and a Full page card with the device height" {
+    let fixed = with_page_height([card(.Desktop, 0.0, 3000.0)], .Classic)
+    assert shown_height(fixed[0], .Some(900.0), .Classic) == 810.0
+    assert shown_height(card(.Desktop, 0.0, 3000.0), .Some(900.0), .Full) == 900.0
+    assert shown_height(card(.Custom, 0.0, 700.0), .None, .Classic) == 700.0
+}
