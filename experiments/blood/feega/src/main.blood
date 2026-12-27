@@ -40,7 +40,7 @@ const LAYERS: u64 = 3
     ServerArea(ServerAreaMsg)
     CollabArea(CollabAreaMsg), CrewArea(CrewAreaMsg)
     PagesArea(PagesAreaMsg), TabsArea(TabsAreaMsg), ChatPlaceArea(ChatPlaceAreaMsg)
-    PlusArea(PlusAreaMsg), BoardsArea(BoardsAreaMsg), CommentsArea(CommentsAreaMsg), ChangesArea(ChangesAreaMsg), SystemArea(SystemAreaMsg), DataArea(DataAreaMsg), ImportsArea(ImportsAreaMsg)
+    PlusArea(PlusAreaMsg), BoardsArea(BoardsAreaMsg), CommentsArea(CommentsAreaMsg), ChangesArea(ChangesAreaMsg), SystemArea(SystemAreaMsg), DataArea(DataAreaMsg), ImportsArea(ImportsAreaMsg), SwarmArea(SwarmAreaMsg)
     Probe { slot: u64, x: f32, y: f32 }, Fit, Set { prop: str, value: str }, Remove, Grow
 }
 
@@ -95,6 +95,7 @@ const LAYERS: u64 = 3
     data: DataArea = DataArea {}
     imports: ImportsArea = ImportsArea {}
     checks: ChecksArea = ChecksArea {}
+    swarm: SwarmArea = SwarmArea {}
 }
 
 const NAMES: [str; 4] = ["Desktop", "Phone", "Tablet", "Desktop XL"]
@@ -145,6 +146,10 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "data" { s.data.hear(rows) }
     if head[0] == "imports" { s.imports.hear(rows) }
     if head[0] == "checks" { s.checks.hear(rows) }
+    if head[0] == "swarm" {
+        s.swarm.hear(rows)
+        if s.swarm.ask.len() > 0 { let text = s.swarm.ask.clone(); s.swarm.ask = ""; let _ = s.talk.update(.Draft(move text)) }
+    }
     if head[0] == "pan" && head.len() >= 3 { s.pan_x += number(head[1]); s.pan_y += number(head[2]) }
     if head[0] == "fit" { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
     if head[0] == "layers" {
@@ -202,6 +207,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .DataArea(m) => { s.send(s.data.update(move m)) }
         .ImportsArea(m) => { s.send(s.imports.update(move m)) }
         .ChecksArea(m) => { s.send(s.checks.update(move m)) }
+        .SwarmArea(m) => {
+            let out = s.swarm.update(move m)
+            if s.swarm.open { s.folded.retain { x => x != "__page_menu" } }
+            s.send(out)
+        }
         .Mode(m) => {
             // The chat gets narrower beside the element sheet; the devices stay where they are on screen.
             let before = s.width()

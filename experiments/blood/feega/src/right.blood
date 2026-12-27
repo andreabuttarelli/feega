@@ -215,6 +215,11 @@ priv fn right_menu(s: State, mut v: ui.View<Msg>) {
                     }
                 }
             }
+            kit.col(mut v, "sep", kit.Style { w: .Fill, h: .Px(1.0), bg: LINE, mt: 5.0, mb: 5.0 }) { _v => }
+            kit.tap(mut v, "agenttests", kit.Style { w: .Fill, h: .Px(MENU_ROW_H), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: ROW_PAD, align: .Center, hover_bg: HOVER_BG }, true, .SwarmArea(.Open)) { mut v =>
+                right_icon(mut v, "i", .Play, ICON_S, TEXT_2)
+                kit.text(mut v, "t", "agent tests", kit.Style { w: .Fill, size: TEXT_BASE, fg: TEXT_2 })
+            }
         }
     }
 }
