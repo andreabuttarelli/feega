@@ -27,8 +27,8 @@
   {#if apps}{@render apps()}{:else}<h1 class="name" data-testid="project-name">{project}</h1>{/if}
   {@render branch?.()}
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
-  {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   <span class="grow"></span>
+  {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   {@render update?.()}
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if floatBar.on}
@@ -70,6 +70,12 @@
 
   .head > .name {
     flex-shrink: 1;
+  }
+
+  .head > :global(.avatars) {
+    --topbar-control-h: min(var(--sh-stack), var(--sh-h28));
+    --avatar-text: 9px;
+    --avatar-over: 4px;
   }
 
   .head :global(.project-trigger) {
