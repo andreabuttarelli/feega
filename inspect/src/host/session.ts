@@ -83,8 +83,12 @@ import { previewQueue } from './icon-previews';
 import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
+import { AppPresence } from '../app-presence';
+import { appArrival } from './app-arrival';
+import { folderServer } from './folder-server';
+import { bringBoards, isPlainFolder } from './plain-folder';
 import { startRouteOf, statusOf } from './start-route';
-import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, startDev, type Refused, type Running } from './dev-server';
+import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, servesFiles, startDev, type Refused, type Running } from './dev-server';
 import { treesHost } from './parallel/trees-host';
 import { gitRefs } from './git-refs/git-refs';
 import { previews } from './parallel/previews';
@@ -453,6 +457,9 @@ const guessedRefusal = (server: Running | null): string | null => {
 };
 
 const EDIT_ID_CHARS = 4;
+const FEEGA_FILES = '.feega/';
+const NO_APP_YET = 'there is no app in this folder yet.';
+const APP_BEING_MADE = 'a new app is being made here. its pages show when it answers.';
 const SETTING_UP = [WelcomePhase.New, WelcomePhase.Working];
 
 const NO_RUNS = 'Agent worktrees are not available in this editor.';
@@ -503,6 +510,9 @@ const START_FAILURES: Record<StartCause, UsageKind> = {
 export function inspectSession(platform: Platform, project: string, startApp: string | null = null, startRoute?: string, kept: KeptServers<Running> | null = null) {
   let workspace = project;
   let running: Running | null = null;
+  let folder: Running | null = null;
+  let arrival: ReturnType<typeof appArrival> | null = null;
+  let presence = AppPresence.Down;
   let tagsGuessed = false;
   let app = startApp;
   const rootOf = () => (app === null ? workspace : join(workspace, app));
@@ -1470,7 +1480,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const componentsListed = versioned<Awaited<ReturnType<typeof listComponents>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
   const componentsNow = () => componentsListed(() => listComponents(appRootNow(), usersOfFile));
   let componentScans = 0;
-  const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => void runtime.touched(files).catch(() => undefined) });
+  const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => (void runtime.touched(files).catch(() => undefined), files.some((file) => !file.startsWith(FEEGA_FILES)) && arrival?.heard()) });
   projectVersion = live.version;
 
   async function routesShown(): Promise<void> {
@@ -1853,7 +1863,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const forgetOauth = onOauthReady(() => (usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Page }), void post({ kind: ToView.Reload })));
   const phoneShown = (view: PhoneView) => post({ kind: ToView.Pair, ...view });
   platform.phone?.changed(() => void platform.phone?.list().then(phoneShown));
-  const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
+  const sharing = shareSession({ platform, workspace, appUrl: () => (running ?? folder)?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
 
   let accountEpoch = 0;
   let accountShown = '';
@@ -2458,7 +2468,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  const projectShown = () => basename(app === null || madeHere ? project : join(project, app));
+
+  const showPresence = (line: string | null = null) => post({ kind: ToView.Presence, presence, line });
+
+  async function showFolder(opened: Running) {
+    await post({ kind: ToView.App, generation: serverStarts, url: opened.url, project: projectShown(), styling: await stylingOf(root, stylingChoice()), prefs: platform.stored<Prefs>(Stored.Prefs) ?? null, route: HOME_ROUTE, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.Server, state: ServerState.Running });
+    await postSettings();
+  }
+
   async function showApp() {
+    await showPresence();
+    if (folder) {
+      return showFolder(folder);
+    }
+
     const shown = running;
     if (!shown) {
       return;
@@ -2473,7 +2498,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
 
     route = start.route;
-    await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(app === null ? project : join(project, app)), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: projectShown(), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
@@ -2655,6 +2680,61 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return picked;
   }
 
+  let madeHere = false;
+
+  const leaving = new AbortController();
+
+  async function startQuietly(): Promise<Running | Refused> {
+    if ((await isPlainFolder(workspace)) || (running && !appsIn(await factsOf(workspace)).length)) {
+      return { refused: NO_APP_YET, cause: StartCause.NoPackage };
+    }
+    const hooks = { log: logLine, installing: () => undefined, waiting: () => undefined, spawned: (pid: number) => remember(pids, pid, root), declined: () => undefined, install: InstallPolicy.Skip, signal: leaving.signal };
+    const start = (path: string | null) => startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, path);
+    const started = await start(app);
+
+    return 'refused' in started && started.apps?.length ? start(rememberedApp(started.apps) ?? started.apps[0]) : started;
+  }
+
+  async function appArrived(started: Running) {
+    const owner = appSwitch(app, started.plan.appDir);
+    if (owner !== null) {
+      await bringBoards(workspace, join(workspace, owner));
+      await useApp(owner);
+    }
+    const mine = ++starts;
+    running?.stop();
+    folder?.stop();
+    folder = null;
+    workspaceRead = null;
+    startedAt = Date.now();
+    presence = AppPresence.Running;
+    adopt(started, () => starts === mine);
+    arrival = servesFiles(started) ? watchForApp() : null;
+    await showProjects();
+    await showApp();
+    await boardsMoved();
+    await Promise.all([routesShown(), componentsShown(), flowsNow.show(), personasNow.show()]);
+  }
+
+  const watchForApp = () => appArrival({ start: startQuietly, statusOf: (url) => statusOf(url, HOME_ROUTE).catch(() => null), arrived: appArrived, making: () => void (running || showPresence(APP_BEING_MADE)) });
+
+  async function openFolder(): Promise<Running> {
+    folder ??= await folderServer(workspace, platform.launcher);
+    presence = AppPresence.None;
+    madeHere = true;
+    live.watch();
+    arrival ??= watchForApp();
+    arrival.heard();
+    await showApp();
+
+    return folder;
+  }
+
+  async function lookAgain() {
+    const why = await arrival?.again();
+    why && (await showPresence(why));
+  }
+
   let serverStarts = 0;
   const restarts = new RestartWatch();
 
@@ -2715,6 +2795,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await showApp();
       return warmed;
     }
+    if (folder || (presence === AppPresence.Down && !running && (await isPlainFolder(workspace)))) {
+      return openFolder();
+    }
     const restarting = running !== null;
     running?.stop();
     running = null;
@@ -2723,6 +2806,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     lastError = '';
     lastOutput = '';
     phases.begin();
+    await showPresence();
     post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
       log: logLine,
@@ -2859,6 +2943,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function close() {
+    leaving.abort();
+    arrival?.stop();
+    folder?.stop();
     void checkpointsNow.close();
     void warm.stopAll();
     parked.stopAll();
@@ -2934,7 +3021,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ServerAction.ChangeCommand]: () => platform.openSettings(SettingKey.DevCommand),
     [ServerAction.RestartUnderFeega]: () => startServer(Attach.Never),
     [ServerAction.Cancel]: () => (cancel?.abort(), post({ kind: ToView.Server, state: ServerState.Stopped, reason: 'install cancelled' })),
-    [ServerAction.ChooseApp]: offerApps
+    [ServerAction.ChooseApp]: offerApps,
+    [ServerAction.LookAgain]: lookAgain
   };
 
   const answeredByCloudPage = () => undefined;

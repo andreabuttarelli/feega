@@ -20,6 +20,7 @@ import { appErrorReport, isServerError } from './app-error';
 import { elapsedOf, failureReport, installingLine, managerOfArgv, missingReport, skippedReport } from './install-report';
 import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
 import { Failure, FailureAction, INSTALL_FAILURES, failureOf, localUrlOf, type Failed } from './dev-output';
+import { isCrowded } from './crowded';
 import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
@@ -69,11 +70,14 @@ const WARMUPS: Partial<Record<Framework, (url: string) => Promise<void>>> = {
 
 export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: (path: string) => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
 
+export const servesFiles = ({ command, pid, attached }: Running): boolean => pid === null && !attached && command.startsWith(STATIC_SITE);
+
 export enum Attach {
   IfRunning = 'if-running',
   Never = 'never'
 }
 
+const STATIC_SITE = 'static site';
 const HOST = '127.0.0.1';
 export const LAUNCHER_DIR = 'node_modules/.feega-inspect';
 const LAUNCHER = 'launch.mjs';
@@ -87,7 +91,7 @@ const ATTACH_PROBE_MS = 10_000;
 const READY_POLL_MS = 100;
 
 async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> {
-  if (depth > MAX_DEPTH) {
+  if (depth > (isCrowded(root) ? 0 : MAX_DEPTH)) {
     return [];
   }
   const entries = await readdir(join(root, dir), { withFileTypes: true }).catch(() => []);
@@ -295,7 +299,7 @@ async function staticSite(root: string, folder: string, launcherSource: string, 
   const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, why: '', notice: null, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
   hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
 
-  return { url: proxy.url, upstream: site.url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
+  return { url: proxy.url, upstream: site.url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: Launch.Script, attached: false, pid: null, command: `${STATIC_SITE}${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
 }
 
 async function generatePrisma(appRoot: string, workspace: string, exec: string[], installedNow: boolean, hooks: StartHooks): Promise<void> {
