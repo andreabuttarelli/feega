@@ -15,6 +15,12 @@ So a screen never assumes a local engine: it sends and receives engine messages,
 
 The page on the stage is on another origin than the UI, so the UI cannot read its DOM: selection and layers must go through the engine's page bridge.
 
+## Which original
+
+The target is the chat-first shell the engine shows at 1024x720 (`ref/real-engine.png`): the chat always stays on the left, and layers, properties and other panels float over the stage. The older column panels are not the target.
+
+`tasks/LINES.md` keeps the count of lines ported. Add a row with each piece.
+
 ## Where it stands
 
 One screen exists: rail, chat with the agent list, top bar, stage with one device, tool dock. It is close to the real app at 1024x720 (`ref/real-app.png`).

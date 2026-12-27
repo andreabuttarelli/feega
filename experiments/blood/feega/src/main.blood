@@ -480,9 +480,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             if s.start.open {
                 start_pane(s, mut v)
             } else {
-                if s.chat {
-                    if s.mode == EDIT { inspector_pane(s, mut v) } else if s.mode == LAYERS { tree_pane(s, mut v) } else { talk_pane(s, mut v) }
-                }
+                if s.chat { talk_pane(s, mut v) }
                 right_pane(s, mut v)
             }
         }
