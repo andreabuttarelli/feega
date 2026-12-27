@@ -22,7 +22,7 @@ priv fn right_knob(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, icon_size: 
 }
 
 priv fn right_pill(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, hover: kit.Color, fg: kit.Color, weight: kit.Weight, move msg: Msg) {
-    kit.button(mut v, key, label, kit.Style { h: .Px(KNOB), size: TEXT_BASE, weight, radius: KNOB / 2.0, pl: 13.0, pr: 13.0, bg, fg, hover_bg: hover }, move msg)
+    kit.button(mut v, key, label, kit.Style { h: .Px(KNOB), size: TEXT_BASE, weight, radius: 16.0, pl: 14.0, pr: 14.0, bg, fg, hover_bg: hover }, move msg)
 }
 
 priv fn right_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
@@ -45,26 +45,44 @@ priv fn route_title(route: str) -> str {
 }
 
 priv fn right_top(s: State, mut v: ui.View<Msg>) {
-    kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, gap: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
+    kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Start, gap: 0.0 }) { mut v =>
         if !s.project.connected {
-            kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3, pl: 8.0 })
-        } else {
-            let title = route_title(s.project.route)
-            let open = s.folded.contains(PAGE_MENU)
-            kit.tap(mut v, "tab_home", kit.Style { min_w: 92.0, h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 8.0, gap: 7.0, bg: HOVER_BG, hover_bg: HOVER_BG, align: .Center }, true, .Fold(PAGE_MENU.clone())) { mut v =>
-                right_icon(mut v, "ico", .File, ICON_S, TEXT_1)
-                kit.text(mut v, "name", title, kit.Style { size: TEXT_BASE, fg: TEXT_1 })
-                kit.row(mut v, "chev", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
-                    right_icon(mut v, "c", .ChevronDown, 12.0, if open { TEXT_1 } else { TEXT_3 })
-                }
+            kit.row(mut v, "offrow", kit.Style { h: .Px(KNOB), align: .Center, pl: 8.0 }) { mut v =>
+                kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
             }
-            right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, .Nothing)
+        } else {
+            let title = plus_route_title(s.project.route)
+            let flows = s.flows.open
+            let flows_tab = flows || s.plus.flows_tab
+            kit.row(mut v, "tabs", kit.Style { w: .Hug, h: .Px(KNOB), gap: PLUS_TAB_GAP, align: .Center }) { mut v =>
+                kit.tap(mut v, "tab_home", kit.Style { w: .Px(plus_chip_w(title)), h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, bg: if flows { kit.NONE } else { HOVER_BG }, hover_bg: if flows { CARD } else { HOVER_BG }, align: .Center }, true, if flows { .FlowsArea(.Close) } else { plus_chip_msg(s) }) { mut v =>
+                    kit.col(mut v, "lead", kit.Style { w: .Px(20.0), h: .Px(20.0), align: .Center, justify: .Center }) { mut v =>
+                        right_icon(mut v, "ico", .File, ICON_S, if flows { TEXT_2 } else { TEXT_1 })
+                    }
+                    kit.text(mut v, "name", title, kit.Style { w: .Fill, size: TEXT_BASE, fg: if flows { TEXT_2 } else { TEXT_1 } })
+                    kit.col(mut v, "chev", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                        right_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3)
+                    }
+                }
+                if flows_tab {
+                    kit.tap(mut v, "tab_flows", kit.Style { w: .Px(plus_flows_w()), h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, bg: if flows { HOVER_BG } else { kit.NONE }, hover_bg: if flows { HOVER_BG } else { CARD }, align: .Center }, true, if flows { .FlowsArea(.Idle) } else { .FlowsArea(.Toggle) }) { mut v =>
+                        kit.col(mut v, "lead", kit.Style { w: .Px(20.0), h: .Px(20.0), align: .Center, justify: .Center }) { mut v =>
+                            right_icon(mut v, "ico", .Workflow, ICON_S, if flows { TEXT_1 } else { TEXT_2 })
+                        }
+                        kit.text(mut v, "name", "app flows", kit.Style { w: .Fill, size: TEXT_BASE, fg: if flows { TEXT_1 } else { TEXT_2 } })
+                    }
+                }
+                right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))
+            }
         }
         kit.grow(mut v, "g")
-        // Right actions: share, orange publish, widen/fullscreen
-        right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .ShareArea(.ToggleShare))
-        right_pill(mut v, "pu", "publish", WARM, RAISED_BG, kit.rgb(0xFFFFFF), .Medium, .ShareArea(.TogglePublish))
-        right_knob(mut v, "wide", .Maximize2, ICON, kit.NONE, CARD, TEXT_2, .ToggleChat)
+        kit.row(mut v, "acts", kit.Style { w: .Hug, h: .Px(KNOB), gap: 6.0, align: .Center }) { mut v =>
+            right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .ShareArea(.ToggleShare))
+            right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Medium, .ShareArea(.TogglePublish))
+            kit.col(mut v, "widebox", kit.Style { w: .Hug, h: .Px(KNOB), pl: 6.0, align: .Center }) { mut v =>
+                right_knob(mut v, "wide", .Maximize2, ICON, kit.NONE, CARD, TEXT_2, .ToggleChat)
+            }
+        }
     }
 }
 
@@ -227,7 +245,7 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                     if s.pick is .Some(p) { right_select(s, p, mut v) }
                 }
             }
-            if s.project.connected && s.folded.contains(PAGE_MENU) && !s.page_area.playing { right_menu(s, mut v) }
+            if s.project.connected && !s.flows.open && s.folded.contains(PAGE_MENU) && !s.page_area.playing { right_menu(s, mut v) }
             stage_panels(s, mut v)
             if !s.checks.open && !s.flows.open { right_dock(s, mut v) }
         }
