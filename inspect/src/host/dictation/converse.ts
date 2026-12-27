@@ -357,6 +357,8 @@ export function converse(port: ConversePort) {
     }
   }
 
+  const isIdle = () => mode === Mode.Idle;
+
   async function begin(next: Mode.Hold | Mode.Locked) {
     if (mode !== Mode.Idle) {
       return;
@@ -369,7 +371,7 @@ export function converse(port: ConversePort) {
       say(VoiceTalkState.NeedsSetup);
       return;
     }
-    if (mode === Mode.Idle) {
+    if (isIdle()) {
       return;
     }
     const model = await port.model?.();
@@ -378,7 +380,7 @@ export function converse(port: ConversePort) {
       say(VoiceTalkState.NeedsModel, { notice: model.offer });
       return;
     }
-    if (mode === Mode.Idle) {
+    if (isIdle()) {
       return;
     }
     lastTickAt = port.clock();

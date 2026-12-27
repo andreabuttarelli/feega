@@ -3,16 +3,13 @@ import { gapToCentre, touches, type Placed } from './canvas-live';
 import type { Geometry } from './canvas-geometry';
 import type { CanvasView, Viewport } from './canvas-view';
 import type { Context } from './flow-context';
+import { StateWay } from '../host/route-state-types';
 
 export const SNAP_CONCURRENCY = 2;
 const OFF_SCREEN_PENALTY = 1e9;
 const NO_MARGIN = 0;
 
-export enum StateWay {
-  Force = 'force',
-  Visit = 'visit',
-  Data = 'data'
-}
+export { StateWay };
 
 export type SnapJob = Placed & { target: string; device: Viewport; scale?: number; maxHeight?: number; all?: boolean; context?: Context; sources?: string[]; paths?: string[]; branches?: boolean; state?: { way: StateWay; kind: string } };
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AiState, ToHost } from '../messages';
+import { AcpId } from '../host/ai/acp-agents';
 import { ConfigCategory } from '../host/ai/agent-session';
 import { autoPickAgent, homeAgentsFromView, knownModels, matchEffort, modelWakeRequest, plainEfforts, rememberChoice, rememberModels } from './feego-pages';
 
@@ -45,8 +46,8 @@ describe('homeAgentsFromView and autoPickAgent', () => {
 
   it('auto-picks preferred installed agent on Home screen (quiet=true), but skips inside a desktop project (quiet=false)', () => {
     const agents = [
-      { id: 'claude', label: 'Claude Code', installed: true, adapter: false, install: '' },
-      { id: 'opencode', label: 'OpenCode', installed: true, adapter: false, install: '' }
+      { id: AcpId.Claude, label: 'Claude Code', installed: true, adapter: false, install: '' },
+      { id: AcpId.OpenCode, label: 'OpenCode', installed: true, adapter: false, install: '' }
     ];
 
     expect(autoPickAgent({ hasHome: true, homeQuiet: true, autoPicked: false, listed: true, current: null, agents, chats: [], preferred: 'opencode' })).toBe('opencode');

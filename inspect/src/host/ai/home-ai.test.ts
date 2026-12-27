@@ -9,7 +9,9 @@ const TEST_ENV = () => ({
   home: '/home/test',
   path: ['/bin'],
   exists: (p: string) => p.endsWith('/opencode') || p.endsWith('/claude'),
-  vars: {}
+  vars: {},
+  appName: '',
+  extensions: []
 });
 
 function fakeTransport() {
@@ -69,7 +71,7 @@ describe('homeAi', () => {
     expect(chatMsg?.agent).toBe(AcpId.OpenCode);
     expect(chatMsg?.state).toBe(AiState.Ready);
 
-    await home.hear({ kind: ToHost.AiWake, chat: chatMsg!.chat });
+    await home.hear({ kind: ToHost.AiWake, chat: chatMsg?.chat ?? undefined });
     await vi.waitFor(() => {
       expect(sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config)).toBe(true);
     });
@@ -83,7 +85,7 @@ describe('homeAi', () => {
     const stopped = vi.fn(async () => undefined);
     const wrapped = waitTransport(transport, {
       handles: (m) => m.kind === ToHost.AiList,
-      hear: (m) => handled.push(m),
+      hear: (m) => void handled.push(m),
       stop: stopped
     });
 

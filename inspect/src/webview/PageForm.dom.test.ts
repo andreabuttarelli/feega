@@ -112,7 +112,7 @@ describe('image preview object URLs', () => {
     choices,
     lock: Lock.Open,
     locked: false,
-    patch: Patch.Src
+    patch: Patch.None
   });
 
   function uploadFile(name: string) {

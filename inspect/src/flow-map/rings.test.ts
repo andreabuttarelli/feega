@@ -4,7 +4,7 @@ import { Goes, ringsOf, type Aim, type Way } from './rings';
 const SCALE = 425 / 1440;
 const ORIGIN = { x: 100, y: 200 };
 const STAYS: Aim = { goes: Goes.Stays, edge: null, to: null };
-const way = (y: number, extra: Partial<Way> = {}): Way => ({ x: 120, y, w: 160, h: 40, tag: 'a', href: '/x', ...extra });
+const way = (y: number, extra: Partial<Way> = {}): Way => ({ x: 120, y, w: 160, h: 40, tag: 'a', href: '/x', src: '', ...extra });
 
 describe('rings on a whole page', () => {
   const ways = [way(20, { fixed: true }), way(400), way(4100, { w: 300, h: 60 })];

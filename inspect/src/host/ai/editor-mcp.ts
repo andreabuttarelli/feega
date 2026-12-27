@@ -7,7 +7,7 @@ export const PROJECT_VAR = 'FEEGA_PROJECT';
 export const CHAT_VAR = 'FEEGA_CHAT';
 export const PROJECTS_VAR = 'FEEGA_PROJECTS';
 
-export const editorMcp = (launcher: string, root: string, chat: string, projects: string[] = [root]): McpServerSpec => ({
+export const editorMcp = (launcher: string, root: string, chat: string, projects: string[] = [root]): Extract<McpServerSpec, { command: string }> => ({
   name: 'feega',
   command: process.execPath,
   args: [join(launcher, MCP_BUNDLE)],

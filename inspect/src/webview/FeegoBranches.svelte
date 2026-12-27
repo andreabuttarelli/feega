@@ -16,7 +16,7 @@
   let apart = $state(false);
   let wish = $state('');
 
-  const agent = $derived(ai.agent ?? ai.agents.find((each) => each.installed)?.id ?? null);
+  const agent = $derived((ai.agents.find((each) => each.id === ai.agent) ?? ai.agents.find((each) => each.installed))?.id ?? null);
   const others = $derived(othersOf(trees.view));
   const bring = $derived(bringOf(trees.view));
   const loose = $derived((branch.view?.branches ?? []).filter((row) => !row.current && !trees.view?.trees.some((tree) => tree.branch === row.name)));
