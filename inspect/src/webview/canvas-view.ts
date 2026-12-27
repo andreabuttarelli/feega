@@ -49,15 +49,30 @@ export function pinchView(view: CanvasView, from: Fingers, to: Fingers): CanvasV
   return { scale, x: now.x - ((held.x - view.x) / view.scale) * scale, y: now.y - ((held.y - view.y) / view.scale) * scale };
 }
 
+export type CanvasBox = { left: number; top: number; w: number; h: number };
+
+const slid = (was: number, now: number, wasSize: number, nowSize: number) => (was - now) * (was + wasSize - now - nowSize) > 0;
+
+export const heldStill = (view: CanvasView, was: CanvasBox, now: CanvasBox): CanvasView =>
+  slid(was.left, now.left, was.w, now.w) || slid(was.top, now.top, was.h, now.h) ? view : panBy(view, was.left - now.left, was.top - now.top);
+
 export const panBy = (view: CanvasView, dx: number, dy: number): CanvasView => ({ ...view, x: view.x + dx, y: view.y + dy });
 
 export type Insets = { top: number; right: number; bottom: number; left: number };
 
-const PADDED: Insets = { top: FIT_PADDING, right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING };
+const NARROW_PX = 640;
+const NARROW_SHARE = 0.05;
+const NARROW_EDGE = 14;
+
+const padded = ({ w }: Viewport): Insets => {
+  const side = w < NARROW_PX ? w * NARROW_SHARE + NARROW_EDGE : FIT_PADDING;
+
+  return { top: FIT_PADDING, right: side, bottom: FIT_PADDING, left: side };
+};
 
 const measured = (viewport: Viewport): boolean => viewport.w > 0 && viewport.h > 0;
 
-export function fitView(bounds: Bounds, viewport: Viewport, insets: Insets = PADDED): CanvasView {
+export function fitView(bounds: Bounds, viewport: Viewport, insets: Insets = padded(viewport)): CanvasView {
   if (bounds.width === 0 || bounds.height === 0 || !measured(viewport)) {
     return { scale: 1, x: 0, y: 0 };
   }
@@ -76,7 +91,7 @@ export const isWhole = (view: CanvasView, viewport: Viewport, box: Bounds, inset
 
 export const WORKABLE_ZOOM = 0.25;
 
-export function revealView(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets = PADDED, floor = 0): CanvasView {
+export function revealView(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets = padded(viewport), floor = 0): CanvasView {
   if (!measured(viewport) || (isWhole(view, viewport, box, insets) && view.scale >= floor)) {
     return view;
   }

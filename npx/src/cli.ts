@@ -10,7 +10,10 @@ import { readyLine, upLine } from './ready-line';
 import { folderFrom } from './folder-line';
 import { hostHealth } from './host-health';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
-import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
+import { diskFolder, diskTree, projectRootAt } from '../../inspect/src/host/disk-tree';
+import { AppPresence } from '../../inspect/src/app-presence';
+import { isPlainFolder } from '../../inspect/src/host/plain-folder';
+import { isCrowded } from '../../inspect/src/host/crowded';
 import { friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import type { Platform } from '../../inspect/src/host/platform';
@@ -24,6 +27,7 @@ import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
 import { npmLatest } from '../../inspect/src/host/whats-new';
 import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
+import { dropLeftApp } from '../../inspect/src/host/left-app';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
 import { keysSend } from './keys-send-cli';
@@ -59,6 +63,7 @@ import { accountStoreOf, callerTokenOf, cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
+import { Asker, askingLine, deniedLine, FolderAccess, folderAccess } from '../../inspect/src/host/folder-access';
 import { StartCause, factsOf, stopSpawned } from '../../inspect/src/host/dev-server';
 import { LAYOUT_ENV, settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
@@ -84,6 +89,7 @@ import { Challenges } from '../../inspect/src/host/phone/proof';
 import { PHONE_QR_SWITCH, phoneQrOn } from '../../packages/share-protocol/src/phone-link';
 import { terminalCode } from './host/terminal-code';
 import { presenceTo } from './host/presence';
+import { whenParentGone } from './parent-gone';
 import { attachLimitsOf } from '../../inspect/src/host/share/attach-limits';
 import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
 import { hostNotifier } from './host/host-notifier';
@@ -153,10 +159,11 @@ async function look(dir: string): Promise<Look> {
     return { outcome: Outcome.Blocked, reason: `${dir} does not exist` };
   }
 
-  const found = await chosenApp(dir, dir, diskTree);
-  if (!found) {
+  if (isCrowded(dir) && !(await chosenApp(dir, dir, diskTree))) {
     return { outcome: Outcome.Nothing };
   }
+
+  const found = await projectRootAt(dir);
 
   const blocked = await blockerAt(diskFolder(found));
 
@@ -193,6 +200,16 @@ async function openable(dir: string): Promise<Opened> {
 
 type EditorArgs = Extract<Args, { run: Run.Editor }>;
 
+async function mayRead(dir: string): Promise<boolean> {
+  const who = process.env[STOP_ON_STDIN_END] ? Asker.Feega : Asker.Terminal;
+  const access = await folderAccess(dir, () => say(`feega: ${askingLine(who)}`));
+  if (access === FolderAccess.Denied) {
+    say(deniedLine(who));
+  }
+
+  return access === FolderAccess.Open;
+}
+
 async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | NoProject.Home | NoProject.Dashboard | null> {
   const route = routeOf({ entry: entry ?? Entry.Ask, interactive: interactive() });
   if (route === Route.Dashboard) {
@@ -228,7 +245,10 @@ async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | No
 }
 
 const KEEP_RUNNING = -1;
+const NO_APP_LINE = 'feega: no app here yet. boards and chat are ready, and an app shows when it answers';
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
+const STARTED_BY_NPM = 'npm_command';
+const STOP_WITHIN_MS = 10_000;
 
 const say = markingPrint({ print: (line: string) => console.log(line), file: process.env.FEEGA_MARKS_FILE });
 
@@ -426,6 +446,7 @@ async function main(): Promise<number> {
   if (args.run === Run.DeviceId) {
     return printDeviceId({ deviceId: nodeDeviceId, say });
   }
+  void dropLeftApp(feegaHome());
   if (args.run === Run.Mcp) {
     await serveMcp({ cli: __filename, version: FEEGA_VERSION, cwd: process.cwd(), env: process.env, share: shareHost({ api: cloudApiOf(process.env, accountStoreOf(process.env)), relayUrl: relayUrlOf(process.env), send: fetch }) });
     return KEEP_RUNNING;
@@ -479,7 +500,12 @@ async function main(): Promise<number> {
   await offerCommand();
   args.layout && (process.env[LAYOUT_ENV] = args.layout);
 
-  const found = args.url || args.waits ? args.dir : await appRoot(args);
+  const given = args.url || args.waits;
+  if (!given && !(await mayRead(args.dir))) {
+    return 1;
+  }
+
+  const found = given ? args.dir : await appRoot(args);
   if (!found) {
     return 1;
   }
@@ -512,10 +538,16 @@ async function main(): Promise<number> {
     say(upLine(editor.url));
     const siteOf = async () => {
       await orphans;
-      say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
+      args.url && say(`feega: attaching to ${args.url}`);
+      args.url || (await isPlainFolder(root)) || say('feega: starting its dev server…');
       const result = await (args.url ? editing.attachUrl(args.url) : editing.start());
       if ('refused' in result && !result.attachRefused) {
         say(`feega: ${friendlyReason(result)}`);
+      }
+      if (editing.presence() === AppPresence.None) {
+        say(NO_APP_LINE);
+
+        return result;
       }
       if (!('refused' in result)) {
         say(result.attached ? `feega: attached to a dev server Feega did not start (${result.command}); app on ${result.url}` : `feega: started the dev server (${result.command}); app on ${result.url}`);
@@ -552,15 +584,13 @@ async function main(): Promise<number> {
   }
 
   async function editFolder(dir: string): Promise<EditResult> {
-    const root = await chosenApp(dir, dir, diskTree, async () => null);
-    if (!root) {
-      return { ok: false, reason: `No web app found in ${dir}.` };
-    }
+    const root = await projectRootAt(dir);
 
     return (await edit(root)) ? { ok: true } : { ok: false, reason: `Could not open ${root}.` };
   }
 
   const stop = async () => {
+    setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     await waitingAi?.stop();
     await session?.stop();
     await editor.close();
@@ -570,6 +600,9 @@ async function main(): Promise<number> {
   process.once('SIGTERM', stop);
   process.once('SIGHUP', stop);
   process.once('exit', stopSpawned);
+  if (process.env[STARTED_BY_NPM]) {
+    whenParentGone(stop);
+  }
   if (process.env[STOP_ON_STDIN_END]) {
     process.stdin.once('end', stop).resume();
   }

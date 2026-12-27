@@ -23,35 +23,35 @@ const heard = () => {
 };
 
 describe('links from outside', () => {
-  it('opens the local folder of a repo link', () => {
+  it('opens the local folder of a repo link', async () => {
     const { life, calls } = heard();
-    life.link('feega://open?repo=acme/shop');
+    await life.link('feega://open?repo=acme/shop');
     expect(calls).toEqual(['focus', `open ${shop}`]);
   });
 
-  it('says so when the repo is not on this computer', () => {
+  it('says so when the repo is not on this computer', async () => {
     const { life, calls } = heard();
-    life.link('feega://open?repo=acme/other');
+    await life.link('feega://open?repo=acme/other');
     expect(calls).toEqual(['focus', expect.stringContaining('say acme/other')]);
   });
 
-  it('clones it instead when the home screen can', () => {
+  it('clones it instead when the home screen can', async () => {
     const cloned: string[] = [];
-    lifecycle({ open: () => undefined, focus: () => undefined, say: () => undefined, recents: () => [], clone: (repo) => void cloned.push(repo) }).link('feega://open?repo=acme/other');
+    await lifecycle({ open: () => undefined, focus: () => undefined, say: () => undefined, recents: async () => [], clone: (repo) => void cloned.push(repo) }).link('feega://open?repo=acme/other');
 
     expect(cloned).toEqual(['acme/other']);
   });
 
-  it('opens the folder of a proposal link', () => {
+  it('opens the folder of a proposal link', async () => {
     const { life, calls } = heard();
-    life.link(`feega://proposal?${new URLSearchParams({ dir: shop, id: 'p-1' })}`);
+    await life.link(`feega://proposal?${new URLSearchParams({ dir: shop, id: 'p-1' })}`);
     expect(calls).toEqual(['focus', `open ${shop}`]);
   });
 
-  it('ignores every link Electron would reject', () => {
+  it('ignores every link Electron would reject', async () => {
     const { life, calls } = heard();
     for (const url of ['https://open?repo=acme/shop', 'feega://open?repo=a/b/c', 'feega://proposal?dir=relative&id=1', `feega://proposal?dir=${shop}&id=../x`, 'feega://signin?state=nobody&access_token=a', 'feega://other', 'file:///etc', 'junk']) {
-      life.link(url);
+      await life.link(url);
     }
     expect(calls).toEqual([]);
   });
@@ -70,10 +70,10 @@ describe('a second launch', () => {
     expect(calls).toEqual([]);
   });
 
-  it('follows a link in the arguments', () => {
+  it('follows a link in the arguments', async () => {
     const { life, calls } = heard();
     life.launched(['/feega', 'feega://open?repo=acme/shop'], root);
-    expect(calls).toEqual(['focus', `open ${shop}`]);
+    await expect.poll(() => calls).toEqual(['focus', `open ${shop}`]);
   });
 });
 

@@ -5,8 +5,7 @@ import { basename, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import { Problem, type EditAsk } from '../messages';
 import { urlOf } from './attach-url';
-import { chosenApp } from './app-root';
-import { diskTree } from './disk-tree';
+import { projectRootAt } from './disk-tree';
 import { NO_APP_MESSAGE } from './first-run';
 import { Command, HOME_VIEW } from './commands';
 import { HOME_STYLES } from './home/home-html';
@@ -23,6 +22,7 @@ import { layoutFrom } from './boot-layout';
 import { panelHtml } from './panel-html';
 import { routeOfFile } from './page-route';
 import { keptServers } from './kept-servers';
+import { dropLeftApp } from './left-app';
 import { killOrphans } from './orphans';
 import type { Running } from './dev-server';
 import { appOf, inspectSession, type Session } from './session';
@@ -96,7 +96,7 @@ async function chosenRoot(target?: vscode.Uri): Promise<string | null> {
     return null;
   }
   const workspace = folder.uri.fsPath;
-  return chosenApp(target?.fsPath ?? workspace, workspace, diskTree);
+  return projectRootAt(target?.fsPath ?? workspace, workspace);
 }
 
 async function open(context: vscode.ExtensionContext, target?: vscode.Uri) {
@@ -166,11 +166,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
   });
 
   const edit = async (dir: string): Promise<EditResult> => {
-    const root = await chosenApp(dir, dir, diskTree);
-    if (!root) {
-      return { ok: false, reason: `No web app found in ${dir}.` };
-    }
-    await openRoot(context, root, dir);
+    await openRoot(context, await projectRootAt(dir), dir);
     panel.dispose();
 
     return { ok: true };
@@ -193,12 +189,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
 }
 
 async function openDir(context: vscode.ExtensionContext, dir: string) {
-  const root = await chosenApp(dir, dir, diskTree);
-  if (!root) {
-    vscode.window.showWarningMessage(`Feega: ${NO_APP_MESSAGE}`);
-    return;
-  }
-  await openRoot(context, root, dir);
+  await openRoot(context, await projectRootAt(dir), dir);
 }
 
 async function openFromUrl(context: vscode.ExtensionContext) {
@@ -261,6 +252,7 @@ function settingsChanged(e: vscode.ConfigurationChangeEvent) {
 
 export function activate(context: vscode.ExtensionContext) {
   const home = homedir();
+  void dropLeftApp(home);
   const keys = new Map<string, string>();
   let browser: Awaited<ReturnType<typeof defaultBrowser>> | undefined;
   let cookiesStopped = false;

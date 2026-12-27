@@ -124,6 +124,19 @@ Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoo
 
 `host/build.sh` compiles the editor process with Bun into one file inside the app. Where the editor used to start `node`, `npm` or `npx`, it now finds a stand-in in `host/bin`, which comes last on the path: a Node installed on the computer is used first. npm is not in the app. It is downloaded once, and checked, the first time something needs it on a computer without npm.
 
+The stand-in is Bun, and Bun answers `import 'undici'` with its own copy: a site whose server code needs undici 7 or later (`@vercel/sandbox`, for one) stops with "Export named 'Dispatcher1Wrapper' not found". It needs a real Node.
+
+So on a Mac with no Node 20 or newer the app gets one by itself, in the background, and never delays a window for it (`host/own-node.ts`, `inspect/src/host/own-node.ts`):
+
+- it waits for the login shell, then looks on the path, then in the folders of nvm, fnm, volta, asdf, mise and nodenv
+- it downloads one fixed version from nodejs.org, checks its SHA-256 before unpacking, and puts it in `node/` in the app's data folder. A proxy in `HTTPS_PROXY` is used
+- order on the path: the person's Node, this one, the stand-in. One that is too old comes after this one
+- a site that failed on the stand-in starts again once Node is there. The editor shows "Getting Node ready…" only for a site that Bun cannot run
+- offline it tries again every 30 seconds, after a cut download every 5 minutes, and a download with the wrong sum only when the person asks
+- below macOS 13.5 this Node does not run, so nothing is downloaded and a site that needs it says so
+
+To change the version, edit `VERSION`, `RUNS_ON` and the two rows in `inspect/src/host/own-node.ts`, with the sums from the signed `SHASUMS256.txt`. The old version is removed at the next start, unless something runs from it.
+
 Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. Windows has its own stand-ins: `host/node.rs` and `host/npm-windows.cjs`.
 
 ## Start time

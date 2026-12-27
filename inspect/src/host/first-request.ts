@@ -1,9 +1,11 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Prefs } from '../messages';
+import type { Attached } from '../attachments';
 import type { AcpId } from './ai/acp-agents';
+import type { Picture } from './ai/agent-session';
 
-export type FirstRequest = { agent: AcpId; request: string; prompt: string };
+export type FirstRequest = { agent: AcpId; request: string; prompt: string; images?: Picture[]; files?: Attached[] };
 
 export const FIRST_REQUEST_FILE = join('.feega', 'first-request.json');
 
@@ -18,18 +20,13 @@ export const readFirstRequest = (root: string): FirstRequest | null => {
   try {
     const found = JSON.parse(readFileSync(pathIn(root), 'utf8')) as Partial<FirstRequest>;
 
-    return typeof found.agent === 'string' && typeof found.request === 'string' && typeof found.prompt === 'string' ? { agent: found.agent, request: found.request, prompt: found.prompt } : null;
+    return typeof found.agent === 'string' && typeof found.request === 'string' && typeof found.prompt === 'string' ? { agent: found.agent, request: found.request, prompt: found.prompt, images: found.images ?? [], files: found.files ?? [] } : null;
   } catch {
     return null;
   }
 };
 
-export const takeFirstRequest = (root: string): FirstRequest | null => {
-  const found = readFirstRequest(root);
-  rmSync(pathIn(root), { force: true });
-
-  return found;
-};
+export const dropFirstRequest = (root: string): void => rmSync(pathIn(root), { force: true });
 
 const DESIGN_PREFS = { size: 'full', custom: null, barClosed: false, editorMode: 'design', pageMode: 'canvas' } as const;
 

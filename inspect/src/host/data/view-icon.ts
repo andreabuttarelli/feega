@@ -6,7 +6,19 @@ export enum TabIcon {
   Calculator = 'calculator',
   People = 'people',
   Money = 'money',
-  Calendar = 'calendar'
+  Calendar = 'calendar',
+  Page = 'page',
+  Board = 'board',
+  Flow = 'flow',
+  Globe = 'globe',
+  Phone = 'phone',
+  Palette = 'palette',
+  Chat = 'chat',
+  Sparkles = 'sparkles',
+  Rocket = 'rocket',
+  Star = 'star',
+  Layout = 'layout',
+  More = 'more'
 }
 
 export const DEFAULT_TAB_ICON = TabIcon.Chart;

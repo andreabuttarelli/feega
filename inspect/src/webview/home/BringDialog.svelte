@@ -7,16 +7,16 @@
   import Dialog from '../Dialog.svelte';
   import { DialogSize } from '../dialog';
   import { desktopShell } from '../host';
-  import { BringKind, type BringAsk } from './bring';
+  import { BringKind, type AskedBring, type BringAsk } from './bring';
   import { closeBring } from './bring.svelte';
   import type { HomeView } from './home-bridge';
   import { hostPorts } from './product/new-project-ports';
 
   const HOME_PATH = /^\/Users\/[^/]+/;
-  const TITLE: Record<BringKind, string> = { [BringKind.Clone]: 'clone a repository', [BringKind.Template]: 'start from a template' };
-  const VERB: Record<BringKind, string> = { [BringKind.Clone]: 'clone', [BringKind.Template]: 'create' };
+  const TITLE: Record<AskedBring, string> = { [BringKind.Clone]: 'clone a repository', [BringKind.Template]: 'start from a template' };
+  const VERB: Record<AskedBring, string> = { [BringKind.Clone]: 'clone', [BringKind.Template]: 'create' };
 
-  let { kind, url }: { kind: BringKind; url: string } = $props();
+  let { kind, url }: { kind: AskedBring; url: string } = $props();
 
   const bridge = desktopShell!.home!;
   let view = $state<HomeView | null>(null);

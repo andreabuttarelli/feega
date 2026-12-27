@@ -6,13 +6,16 @@ import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nodePorts } from '../../../cli/lib/scaffold/node-ports';
 import { Template } from '../../../cli/lib/scaffold/templates';
-import { BringKind, type BringAsk } from '../../../inspect/src/webview/home/bring';
+import { readFirstRequest } from '../../../inspect/src/host/first-request';
+import { AcpId } from '../../../inspect/src/host/ai/acp-agents';
+import { BringKind, Taken, type BringAsk, type FirstMessage } from '../../../inspect/src/webview/home/bring';
 import { Framework } from '../../../packages/home-ui/src/new-project/model';
 import type { Catalog } from '../../../packages/library/src/catalog';
 import { bringProject, type BringDeps } from './bring';
 import { runGit } from './clone';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const ADDRESS = 'https://repos.test/you/shop.git';
 const catalog = { items: [], tokens: [] } as unknown as Catalog;
 
 let root: string;
@@ -25,14 +28,18 @@ const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd,
 
 const deps = (over: Partial<BringDeps> = {}): BringDeps => ({
   documents: folder,
-  git: runGit,
+  git: overHttps,
   ports: nodePorts,
   catalog: async () => catalog,
   open: (dir) => (opened.push(dir), { ok: true }),
   ...over
 });
 
-const clone = (url = bare): BringAsk => ({ kind: BringKind.Clone, url, parent: folder });
+const clone = (url = ADDRESS): BringAsk => ({ kind: BringKind.Clone, url, parent: folder });
+const overHttps: BringDeps['git'] = (args, ...rest) => runGit(args.map((arg) => (arg === ADDRESS ? bare : arg.replace('protocol.https.allow', 'protocol.file.allow'))), ...rest);
+
+const message = (text: string): FirstMessage => ({ agent: AcpId.Claude, text, images: [{ mimeType: 'image/png', data: 'cGlj' }], files: [{ name: 'brief.txt', data: 'Ymx1ZQ==' }] });
+
 const template = (): BringAsk => ({ kind: BringKind.Template, template: Template.Blank, framework: Framework.ReactVite, name: 'My Shop', parent: folder });
 
 const fakeNpm = (script: string) => {
@@ -102,9 +109,9 @@ describe('cloning a repository', () => {
       control.abort();
     });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/slow.git`;
+    const url = `https://127.0.0.1:${(server.address() as AddressInfo).port}/slow.git`;
 
-    const answer = await bringProject(clone(url), deps(), () => undefined, control.signal);
+    const answer = await bringProject(clone(url), deps({ git: runGit }), () => undefined, control.signal);
     await hung;
     server.close();
 
@@ -123,14 +130,17 @@ describe('cloning a repository', () => {
   });
 
   it('says why git failed and leaves nothing behind', async () => {
-    const answer = await bringProject(clone(join(root, 'absent.git')), deps(), () => undefined, new AbortController().signal);
+    const answer = await bringProject(clone(), deps({ git: (args, ...rest) => runGit(args.map((arg) => (arg === ADDRESS ? join(root, 'absent.git') : arg.replace('protocol.https.allow', 'protocol.file.allow'))), ...rest) }), () => undefined, new AbortController().signal);
 
     expect(answer).toMatchObject({ ok: false, reason: expect.stringContaining('does not exist') });
     expect(readdirSync(folder)).toEqual([]);
   });
 
-  it.each(['not an address', 'ext::sh -c id', '-u/tmp/x', 'https://host/..'])('refuses %s', async (url) => {
-    expect(await bringProject(clone(url), deps(), () => undefined, new AbortController().signal)).toEqual({ ok: false, reason: 'that is not a repository address' });
+  it.each(['not an address', 'ext::sh -c id', 'ext::sh', '-u/tmp/x', '--upload-pack=id', 'https://host/..', '/etc', '../here', 'file:///etc', 'http://host/a.git', 'git://host/a.git', 'ssh://-oProxyCommand=id/a', 'ssh://-l@host/a', '-oProxyCommand=id@host:a', 'git@-oProxyCommand=id:a', 'git@host:-a', 'fd::3', 'https://you:secret@host/a.git', 'https://token@host/a.git', 'https://host/a\n--config'])('refuses %s', async (url) => {
+    const git = vi.fn();
+
+    expect(await bringProject(clone(url), deps({ git }), () => undefined, new AbortController().signal)).toMatchObject({ ok: false, reason: expect.not.stringContaining('secret') });
+    expect(git).not.toHaveBeenCalled();
     expect(readdirSync(folder)).toEqual([]);
   });
 
@@ -138,6 +148,58 @@ describe('cloning a repository', () => {
     const answer = await bringProject(clone(), deps({ open: () => ({ ok: false, reason: 'no web app' }) }), () => undefined, new AbortController().signal);
 
     expect(answer).toEqual({ ok: false, reason: `${join(folder, 'shop')}: no web app` });
+  });
+});
+
+describe('a project started from a message', () => {
+  const start = (ask: BringAsk, over: Partial<BringDeps> = {}) => bringProject(ask, deps(over), () => undefined, new AbortController().signal);
+
+  it('makes a folder named after the request and leaves the message in it, attachments included', async () => {
+    const dir = join(folder, 'site-for-pottery-studio');
+
+    expect(await start({ kind: BringKind.Fresh, parent: folder, first: message('a site for pottery studio') })).toEqual({ ok: true, dir });
+    expect(readFirstRequest(dir)).toMatchObject({ request: 'a site for pottery studio', images: [{ data: 'cGlj' }], files: [{ name: 'brief.txt' }] });
+    expect(opened).toEqual([dir]);
+  });
+
+  it('takes a new name instead of a folder that is there', async () => {
+    mkdirSync(join(folder, 'shop'));
+    const both = await Promise.all([1, 2].map(() => start({ kind: BringKind.Fresh, parent: folder, first: message('shop') })));
+
+    expect(both.map((one) => one.ok && one.dir).sort()).toEqual([join(folder, 'shop-2'), join(folder, 'shop-3')]);
+    expect(readdirSync(join(folder, 'shop'))).toEqual([]);
+  });
+
+  it('says why when the folder cannot be made', async () => {
+    writeFileSync(join(folder, 'file'), '');
+
+    expect(await start({ kind: BringKind.Fresh, parent: join(folder, 'file'), first: message('shop') })).toMatchObject({ ok: false });
+    expect(opened).toEqual([]);
+  });
+
+  it('leaves no folder when it does not open', async () => {
+    await start({ kind: BringKind.Fresh, parent: folder, first: message('shop') }, { open: () => ({ ok: false, reason: 'gone' }) });
+
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it('clones a repository with the message in it, and refuses a folder that is there', async () => {
+    const ask: BringAsk = { ...clone(), first: message('make it blue'), taken: Taken.Refuse } as BringAsk;
+    const dir = join(folder, 'shop');
+
+    expect(await start(ask)).toEqual({ ok: true, dir });
+    expect(readFirstRequest(dir)?.request).toBe('make it blue');
+    expect(await start(ask)).toMatchObject({ ok: false, reason: expect.stringContaining('already a folder') });
+    expect(existsSync(join(dir, 'package.json'))).toBe(true);
+  });
+
+  it('opens a repository that is here as it is, and refuses a folder that is not one', async () => {
+    const source = join(root, 'source');
+
+    expect(await start({ kind: BringKind.Local, dir: source, first: null })).toEqual({ ok: true, dir: source });
+    expect(await start({ kind: BringKind.Local, dir: source, first: message('hi') }, { isOpen: () => true })).toMatchObject({ ok: false, reason: expect.stringContaining('open already') });
+    expect(readFirstRequest(source)).toBeNull();
+    expect(await start({ kind: BringKind.Local, dir: folder, first: message('hi') })).toMatchObject({ ok: false, reason: expect.stringContaining('not a repository') });
   });
 });
 

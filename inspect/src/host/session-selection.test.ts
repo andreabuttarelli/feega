@@ -17,6 +17,7 @@ function setup(sync: boolean) {
   const platform = { account: memoryAccountStore(),
     send: () => undefined,
     stored: () => undefined,
+    store: async () => undefined,
     receive: (h: typeof handle) => void (handle = h),
     settings: () => ({ [SettingKey.SyncSelection]: sync }),
     revealSource: async (root: string, source: Source) => void revealed.push({ root, at: source })

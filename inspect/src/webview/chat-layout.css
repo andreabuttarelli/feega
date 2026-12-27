@@ -28,7 +28,6 @@
   font-family: 'Feega Layout', var(--vscode-font-family, system-ui, sans-serif);
 }
 
-.chat-stage > .agents-main,
 .chat-stage > .cms-main {
   position: absolute;
   inset: 0;
@@ -804,6 +803,7 @@
 }
 
 .shell.chat-layout .chat-stage button svg,
+.shell.chat-layout .view-body button svg,
 .shell.chat-layout [data-testid='tab-bar'] button svg,
 .shell.chat-layout .sheet.column svg {
   max-width: var(--sh-icon);
@@ -820,6 +820,10 @@
 
 .shell.chat-layout .sheet.column .name {
   border-radius: var(--sh-r-row);
+}
+
+[data-home-start] .chat-shell :is(.chat-column, .chat-stage, .chat-divider) {
+  visibility: hidden;
 }
 
 .shell.chat-layout .pillbar {
@@ -848,11 +852,11 @@
   --header-fade: 12px;
 }
 
-.chat-stage > .over-pill {
+.view-area > .frames > .over-pill {
   position: absolute;
-  bottom: calc(var(--sh-h52) + 28px);
-  left: var(--pill-x, 50%);
-  z-index: 100;
+  bottom: calc(var(--over-y) * 100% + var(--sh-h52) + 28px + var(--pad));
+  left: calc(var(--over-x) * 100%);
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;

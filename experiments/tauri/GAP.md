@@ -31,7 +31,7 @@ One arm64 release build, ad-hoc signed, under a test name and identifier, on a l
 |18|Not checked|Needs a screen|
 |19|Works|Settings, Wake, Check for Updates and Cloud fired as menu items in the test build. Shortcuts need a screen|
 |20|Works|Not needed: the editor draws its own menu|
-|21|Works|Chat layout only|
+|21|Works|Chat by default, Classic from the settings|
 |22|Works|Settings window; a preference was saved|
 |23|Works|Fixed: reopened projects showed the home without tabs, share and publish|
 |24|Works|From a fake Electron folder: preferences and open folders moved, source untouched. Browser sign-ins do not move|

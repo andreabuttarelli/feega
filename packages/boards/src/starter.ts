@@ -124,14 +124,15 @@ const valueOf = (name: string, value: string | number): string | number => (type
 
 const objectOf = (style: Style): string => `{ ${Object.entries(style).map(([name, value]) => `${camel(name)}: ${JSON.stringify(valueOf(name, value))}`).join(', ')} }`;
 
-const styleOf: Record<FrameFlavor, (style: Style) => string> = { [FrameFlavor.React]: (style) => `style={${objectOf(style)}}`, [FrameFlavor.Svelte]: (style) => `style="${cssOf(style)}"`, [FrameFlavor.Vue]: (style) => `style="${cssOf(style)}"` };
+const styleOf: Record<FrameFlavor, (style: Style) => string> = { [FrameFlavor.React]: (style) => `style={${objectOf(style)}}`, [FrameFlavor.Svelte]: (style) => `style="${cssOf(style)}"`, [FrameFlavor.Vue]: (style) => `style="${cssOf(style)}"`, [FrameFlavor.Html]: (style) => `style="${cssOf(style)}"` };
 
 const LOCAL = 'AppComponent';
 
 const COMPONENT_TAG: Record<FrameFlavor, (one: StarterComponent, plain: string, indent: string) => string> = {
   [FrameFlavor.React]: ({ props }, plain, indent) => `${indent}<Safe fallback={\n${plain}\n${indent}}>\n${indent}  <${LOCAL} {...${JSON.stringify(props)}} />\n${indent}</Safe>`,
   [FrameFlavor.Svelte]: ({ props }, _plain, indent) => `${indent}<${LOCAL} {...${JSON.stringify(props).replace(/</g, '\\u003c')}} />`,
-  [FrameFlavor.Vue]: (_one, _plain, indent) => `${indent}<${LOCAL} v-bind="props" />`
+  [FrameFlavor.Vue]: (_one, _plain, indent) => `${indent}<${LOCAL} v-bind="props" />`,
+  [FrameFlavor.Html]: (_one, plain) => plain
 };
 
 function markup(node: Node, flavor: FrameFlavor, depth: number): string {
@@ -166,7 +167,8 @@ const SAFE = `class Safe extends Component {
 const FILE: Record<FrameFlavor, (tree: Node, used: StarterComponent | undefined) => string> = {
   [FrameFlavor.React]: (tree, used) => `${used ? `import { Component } from 'react';\n${importOf(used)}\n\n${SAFE}` : ''}export default function Sheet() {\n  return (\n${markup(tree, FrameFlavor.React, 2)}\n  );\n}\n`,
   [FrameFlavor.Svelte]: (tree, used) => `${used ? `<script>\n  ${importOf(used)}\n</script>\n\n` : ''}${markup(tree, FrameFlavor.Svelte, 0)}\n`,
-  [FrameFlavor.Vue]: (tree, used) => `${used ? `<script setup>\n${importOf(used)}\n\nconst props = ${JSON.stringify(used.props)};\n</script>\n\n` : ''}<template>\n${markup(tree, FrameFlavor.Vue, 1)}\n</template>\n`
+  [FrameFlavor.Vue]: (tree, used) => `${used ? `<script setup>\n${importOf(used)}\n\nconst props = ${JSON.stringify(used.props)};\n</script>\n\n` : ''}<template>\n${markup(tree, FrameFlavor.Vue, 1)}\n</template>\n`,
+  [FrameFlavor.Html]: (tree) => `${markup(tree, FrameFlavor.Html, 0)}\n`
 };
 
 const sourceOf = (tree: Node, flavor: FrameFlavor): string => FILE[flavor](tree, componentIn(tree));

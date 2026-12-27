@@ -24,7 +24,7 @@ export const emptyDraft = (): Draft => ({ stack: Stack.ReactVite, template: Temp
 
 const STAGGER_MS = 50;
 const PUSH_NOTE = 'Not online yet';
-const OPEN_HINT = 'open a web app folder. feega starts its dev server and opens the editor.';
+const OPEN_HINT = 'open any folder. with an app in it, feega starts its dev server.';
 const OPEN_HINT_SHORT = 'pick a web app on your machine';
 const TYPED_HINT = 'type the path of a web app. feega starts its dev server and opens the editor.';
 const PATH_PLACEHOLDER = '~/code/my-app';

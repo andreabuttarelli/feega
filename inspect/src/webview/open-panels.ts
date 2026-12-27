@@ -10,6 +10,9 @@ export type OpenPanel = {
 type Held = { panel: OpenPanel; focus: Element | null };
 
 let held: Held[] = [];
+let told: (count: number) => void = () => undefined;
+
+export const watchPanels = (heard: (count: number) => void) => void (told = heard);
 
 function escape(event: KeyboardEvent) {
   const top = held.at(-1);
@@ -52,6 +55,7 @@ function unlisten() {
 function release(one: Held) {
   held = held.filter((each) => each !== one);
   held.length === 0 && unlisten();
+  told(held.length);
 }
 
 export function closeAllPanels() {
@@ -66,6 +70,7 @@ export function holdOpen(panel: OpenPanel): () => void {
   const one: Held = { panel, focus: document.activeElement };
   held.length === 0 && listen();
   held = [...held, one];
+  told(held.length);
 
   return () => held.includes(one) && release(one);
 }

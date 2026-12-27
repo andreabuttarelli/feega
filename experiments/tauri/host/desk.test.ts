@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
+import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
 import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
 import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
@@ -105,9 +106,9 @@ describe('the desk', () => {
     await up(0, 4100);
     desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
 
-    desk.hear({ say: 'drop', dirs: [shop] });
+    desk.hear({ say: 'drop', dirs: [`${shop}-moved`] });
 
-    await expect.poll(() => last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
+    await expect.poll(() => last(Order.Say)).toMatchObject({ why: expect.stringContaining('not there') });
   });
 
   it('shows the empty state on a first launch and starts no editor', () => {
@@ -405,12 +406,11 @@ describe('the home screen', () => {
     expect(arrivals()).toEqual([expect.objectContaining({ label })]);
   });
 
-  it('stays, and says why, when the folder has no web app', async () => {
+  it('opens a folder that has no web app as itself', async () => {
     const { desk } = await atHome();
 
-    expect(await desk.open(blog)).toMatchObject({ ok: false });
-    expect(hosts[0].given).toEqual([]);
-    expect(saved().recents ?? []).toEqual([]);
+    expect(await desk.open(blog)).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(hosts[0].given).toEqual([blog]));
   });
 
   it('falls back to the empty page when it cannot start', async () => {
@@ -534,5 +534,97 @@ describe('login path cache', () => {
     finish();
     await vi.waitFor(() => expect(readFileSync(join(data, 'login-path.txt'), 'utf8')).toBe('/fresh/bin:/usr/bin'));
     expect(env.PATH).toContain('/fresh/bin');
+  });
+});
+
+describe('a folder macOS protects', () => {
+  const doorOf = (guarded = shop) => {
+    const answer = Promise.withResolvers<FolderAccess>();
+    const access: FolderDoor = (dir, asking) => {
+      asking();
+
+      return dir === guarded ? answer.promise : Promise.resolve(FolderAccess.Open);
+    };
+
+    return { access, answer: answer.resolve };
+  };
+
+  it('starts no editor before the answer, says who is asking, then opens', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access });
+
+    desk.hear({ say: 'open', dir: shop });
+    await settled();
+    expect(hosts).toHaveLength(0);
+    expect(last(Order.Launch)).toMatchObject({ why: askingLine(Asker.Feega), waits: true });
+    expect(desk.current()).toBe(LAUNCH);
+
+    answer(FolderAccess.Open);
+    await settled();
+    await up(0, 4100);
+    desk.hear({ say: 'loaded', label: desk.projects()[0].label });
+    expect(desk.current()).toBe(desk.projects()[0].label);
+  });
+
+  it('says how to allow it after a no, and asks again on retry', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access });
+
+    desk.hear({ say: 'open', dir: shop });
+    answer(FolderAccess.Denied);
+    await settled();
+
+    const [{ label }] = desk.projects();
+    expect(hosts).toHaveLength(0);
+    expect(last(Order.Launch)).toMatchObject({ why: deniedLine(Asker.Feega), retry: label });
+  });
+
+  it.each(['an app', 'only pictures'])('comes back to the home screen with the reason when a folder with %s was opened from there', async (holds) => {
+    const pictures = join(data, 'pictures');
+    mkdirSync(pictures, { recursive: true });
+    const dir = holds === 'an app' ? shop : pictures;
+    const { access, answer } = doorOf(dir);
+    const desk = service({ access, home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4100);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+
+    const opening = desk.open(dir);
+    await settled();
+    expect(desk.current()).toBe(LAUNCH);
+
+    answer(FolderAccess.Denied);
+    expect(await opening).toEqual({ ok: false, reason: deniedLine(Asker.Feega) });
+    expect(desk.current()).toBe(label);
+  });
+
+  it('says the reason when the folder came from the menu, with the home screen in front', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access, home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4100);
+    desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
+
+    desk.hear({ say: 'open', dir: shop });
+    answer(FolderAccess.Denied);
+    await settled();
+
+    expect(last(Order.Say)).toMatchObject({ why: deniedLine(Asker.Feega) });
+  });
+
+  it('forgets a folder closed while macOS was asking', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access });
+    desk.hear({ say: 'open', dir: shop });
+    await settled();
+
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.CloseProject, key: desk.projects()[0].label });
+    answer(FolderAccess.Open);
+    await settled();
+
+    expect(hosts).toHaveLength(0);
   });
 });
