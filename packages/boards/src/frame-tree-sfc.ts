@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { parseFragment } from 'parse5';
 import { rowAt, type Facts, type Row, type Tree } from './frame-tree';
 
 type Node = { type?: string | number; [key: string]: any };
@@ -124,6 +125,25 @@ export function readVueTree(code: string, file: string, compiler: VueCompiler | 
     return failure(error);
   }
 }
+
+const HTML_TEXT = '#text';
+const HTML_SILENT = new Set(['style', 'script']);
+
+function htmlRows(children: Node[], file: string): Row[] {
+  return children.flatMap((node) => {
+    const at = node.sourceCodeLocation;
+    if (!node.tagName || HTML_SILENT.has(node.tagName) || !at) {
+      return [];
+    }
+    const nested: Node[] = node.childNodes ?? [];
+    const texts = nested.flatMap((child) => (child.nodeName === HTML_TEXT ? [child.value as string] : []));
+    const attributes = (node.attrs as { name: string; value: string }[]).map(({ name, value }): [string, string] => [name, value]);
+
+    return [rowAt(factsOf(node.tagName, attributes, texts), { line: at.startLine, col: at.startCol }, htmlRows(nested, file), file)];
+  });
+}
+
+export const readHtmlTree = (code: string, file: string): Tree => ({ ok: true, rows: htmlRows(parseFragment(code, { sourceCodeLocationInfo: true }).childNodes, file) });
 
 export function compilerOf<T>(root: string, id: string): T | null {
   try {

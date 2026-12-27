@@ -27,6 +27,7 @@ const CHANNEL_METHODS: Partial<Record<Channel, string>> = {
   [Channel.NewProjectMake]: 'make',
   [Channel.NewProjectChange]: 'change',
   [Channel.NewProjectBuild]: 'build',
+  [Channel.NewProjectFolder]: 'freeFolder',
   [Channel.NewProjectCancel]: 'cancel',
   [Channel.DesignRead]: 'designRead',
   [Channel.DesignConnect]: 'designConnect'
@@ -73,6 +74,7 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     open: screen.openNew,
     documents,
     reveal: screen.reveal,
+    isOpen: (dir) => desk().projects().some((project) => project.dir === dir),
     handle,
     push: (message) => screen.push(reporting, 'new-project', message)
   });

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import type { AgentEnv } from './agents';
 
 const FAKE = fileURLToPath(new URL('./ai/fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
+const NOT_SIGNED_IN = 'not signed in';
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter.js'] };
 
 const eventually = async (check: () => boolean) => {
@@ -45,7 +46,14 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags:
   const launched: Launch[] = [];
   const present = new Set<AcpId>();
   const adapters = { ready: (id: AcpId) => present.has(id), install: async (id: AcpId) => void (installs.push(id), present.add(id)), launch: () => ADAPTER_LAUNCH };
-  const open: OpenAgent = (launch, deps) => (launched.push(launch), openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps));
+  const open: OpenAgent = async (launch, deps) => {
+    launched.push(launch);
+    if (flags.includes(NOT_SIGNED_IN)) {
+      throw new Error(NOT_SIGNED_IN);
+    }
+
+    return openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
+  };
   const platform = {
     version: '1',
     adapterDir,
@@ -130,6 +138,33 @@ describe('the AI panel in the session', () => {
     expect(sent.some((m) => m.kind === ToView.ShowChat)).toBe(true);
     const snaps = sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : []));
     expect(snaps.at(-1)?.items.map((item) => item.kind)).toEqual(['user', 'agent']);
+    await session.stop();
+  });
+
+  it('keeps a first request with its attachments when the agent cannot start, and sends it once when it can', async () => {
+    const flags = [NOT_SIGNED_IN, 'images'];
+    const { send, dir, imagesDir, events, exists, sent, session } = setup(['/bin/opencode'], true, flags);
+    const data = Buffer.from('picture').toString('base64');
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: '', images: [{ mimeType: 'image/png', data }], files: [{ name: 'brief.txt', data: Buffer.from('blue').toString('base64') }] });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Failed));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(exists('.feega/first-request.json')).toBe(true);
+
+    flags.shift();
+    await send({ kind: ToHost.AiRetry });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    await send({ kind: ToHost.AiRetry });
+    await send({ kind: ToHost.ChatReady });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const asked = sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1)!.items.filter((item) => item.kind === 'user');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ text: expect.stringContaining('brief.txt') });
+    expect(readdirSync(imagesDir)).toHaveLength(1);
+    expect(exists('.feega/first-request.json')).toBe(false);
     await session.stop();
   });
 

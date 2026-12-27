@@ -92,7 +92,6 @@ const CROSS = '<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-w
 
 
 const FRIENDLY: [RegExp, string][] = [
-  [/no web app/i, 'no web app (package.json) found in this folder.'],
   [/EADDRINUSE/i, 'a port needed by the dev server is already in use.'],
   [/not found|ENOENT/i, 'something the dev server needs was not found.']
 ];
