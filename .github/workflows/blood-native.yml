@@ -35,17 +35,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/blood" && cd "$RUNNER_TEMP/blood"
           gh release download v0.0.23 --repo anomalyco/blood -p "$ASSET" -p SHA256SUMS.txt
           grep " $ASSET\$\| \*$ASSET\$" SHA256SUMS.txt | sha256sum -c -
-          case "$ASSET" in *.zip) unzip -q "$ASSET" ;; *) tar -xzf "$ASSET" ;; esac
+          case "$ASSET" in *.zip) 7z x -bd "$ASSET" >/dev/null ;; *) tar -xzf "$ASSET" ;; esac
           dirname "$(find "$PWD" -type f \( -name blood -o -name blood.exe \) | head -1)" >> "$GITHUB_PATH"
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q clang libvulkan-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libfontconfig-dev libfreetype-dev libharfbuzz-dev libdbus-1-dev wayland-protocols
+          sudo apt-get install -y -q clang-19 lld-19 libvulkan-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libfontconfig-dev libfreetype-dev libharfbuzz-dev libdbus-1-dev wayland-protocols
       - name: Build
         shell: bash
         working-directory: experiments/blood
         run: |
+          if [ "$RUNNER_OS" = Linux ]; then export BLOOD_CC=clang-19; fi
           blood --version || blood -V
           node svelte-blood/src/stage.mjs build feega desktop
       - uses: actions/upload-artifact@v4
