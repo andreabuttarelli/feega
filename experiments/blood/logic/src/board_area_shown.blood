@@ -1,0 +1,121 @@
+namespace board_area_shown
+
+@derive(Copy, Eq)
+pub struct Box {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Eq)
+pub struct ShownBoard {
+    pub board: str
+    pub box: Box
+}
+
+pub struct Pointed {
+    pub id: Option<str>
+    pub item: Option<str>
+    pub area: Option<str>
+}
+
+priv fn digits_value(s: str, from: u64, to: u64) -> f64 {
+    let value = 0.0
+    for i in from..to {
+        let digit = s.byte(i) - '0'
+        value = value * 10.0 + digit.to_f64()
+    }
+    value
+}
+
+priv fn parse_sides(s: str) -> Option<(f64, f64)> {
+    if s.len() < 3 {
+        return .None
+    }
+    let x_at: Option<u64> = .None
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 'x' {
+            if x_at is .Some(_) {
+                return .None
+            }
+            x_at = .Some(i)
+        } else if b < '0' || b > '9' {
+            return .None
+        }
+    }
+    if x_at is .Some(at) {
+        if at == 0 || at + 1 >= s.len() {
+            return .None
+        }
+        let w = digits_value(s, 0, at)
+        let h = digits_value(s, at + 1, s.len())
+        return .Some((w, h))
+    }
+    .None
+}
+
+pub fn area_of(text: Option<str>) -> Option<Box> {
+    let sides = parse_sides(text ?? "")
+    if sides is .Some(pair) {
+        .Some(Box { x: 0.0, y: 0.0, w: pair.0, h: pair.1 })
+    } else {
+        .None
+    }
+}
+
+pub fn shown_after(now: Option<ShownBoard>, pointed: Pointed) -> Option<ShownBoard> {
+    let box = area_of(pointed.area)
+    if pointed.id is .Some(id) {
+        if !id.is_empty() {
+            if box is .Some(b) {
+                return .Some(ShownBoard { board: id.clone(), box: b })
+            }
+        }
+    }
+    if pointed.item is .Some(item) {
+        if !item.is_empty() {
+            if now is .Some(current) {
+                if pointed.id is .Some(id) && current.board == id {
+                    return .Some(current.clone())
+                }
+            }
+        }
+    }
+    .None
+}
+
+pub fn is_shown(shown: Option<ShownBoard>, board: str, item: Option<Box>) -> bool {
+    if shown is .Some(s) && s.board == board {
+        if item is .Some(it) {
+            return it.x >= s.box.x && it.y >= s.box.y && it.x + it.w <= s.box.x + s.box.w && it.y + it.h <= s.box.y + s.box.h
+        }
+    }
+    false
+}
+
+priv fn same(now: Option<ShownBoard>, was: Option<ShownBoard>) -> bool {
+    if now is .Some(a) && was is .Some(b) {
+        return a.board == b.board && a.box.x == b.box.x && a.box.y == b.box.y && a.box.w == b.box.w && a.box.h == b.box.h
+    }
+    now is .None && was is .None
+}
+
+priv fn box(x: f64, y: f64, w: f64, h: f64) -> Box {
+    Box { x, y, w, h }
+}
+
+test "stays wide for what lands inside the area, and follows what lands outside" {
+    let area = shown_after(.None, Pointed { id: .Some("start-here"), item: .None, area: .Some("1800x2400") })
+    assert is_shown(area, "start-here", .Some(box(0.0, 0.0, 1080.0, 1350.0))) == true
+    assert is_shown(area, "start-here", .Some(box(1700.0, 0.0, 400.0, 400.0))) == false
+    assert is_shown(area, "other", .Some(box(0.0, 0.0, 10.0, 10.0))) == false
+}
+
+test "keeps the area while items are pointed at, and drops it when the agent is done" {
+    let area = shown_after(.None, Pointed { id: .Some("start-here"), item: .None, area: .Some("1800x2400") })
+    assert same(shown_after(area, Pointed { id: .Some("start-here"), item: .Some("a"), area: .None }), area)
+    assert shown_after(area, Pointed { id: .Some("start-here"), item: .None, area: .None }) is .None
+    assert shown_after(area, Pointed { id: .Some("other"), item: .Some("a"), area: .None }) is .None
+}

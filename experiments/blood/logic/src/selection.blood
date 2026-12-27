@@ -1,0 +1,498 @@
+namespace selection
+
+pub struct Source {
+    pub file: str
+    pub line: u64
+    pub col: u64
+}
+
+pub struct Ref {
+    pub source: Source
+    pub instance: u64
+}
+
+pub struct Selection {
+    pub refs: Vec<Ref>
+    pub anchor: Option<Ref>
+}
+
+pub struct LayerNode {
+    pub name: str
+    pub source: Option<Source>
+    pub instance: u64
+    pub children: Vec<LayerNode>
+}
+
+pub fn none_selection() -> Selection {
+    Selection { refs: [], anchor: .None }
+}
+
+pub fn ref_of(source: Source, instance: u64) -> Ref {
+    Ref { source: source.clone(), instance }
+}
+
+priv fn source_key(s: Source) -> str {
+    "${s.file}:${s.line}:${s.col}"
+}
+
+pub fn key_of(r: Ref) -> str {
+    "${source_key(r.source)}#${r.instance}"
+}
+
+pub fn primary(sel: Selection) -> Option<Ref> {
+    if sel.refs.len() == 0 {
+        return .None
+    }
+    .Some(sel.refs[sel.refs.len() - 1].clone())
+}
+
+pub fn contains(sel: Selection, r: Ref) -> bool {
+    let target = key_of(r)
+    for item in sel.refs {
+        if key_of(item) == target {
+            return true
+        }
+    }
+    false
+}
+
+pub fn only(r: Ref) -> Selection {
+    Selection { refs: [r.clone()], anchor: .Some(r.clone()) }
+}
+
+pub fn selection_from(refs: Vec<Ref>) -> Selection {
+    let sel = none_selection()
+    for item in refs {
+        if !contains(sel, item) {
+            sel = toggle(sel, item)
+        }
+    }
+    sel
+}
+
+priv fn id_of(sel: Selection) -> str {
+    let out = ""
+    for i in 0..sel.refs.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        out.push(key_of(sel.refs[i]))
+    }
+    out
+}
+
+pub fn keep_anchor(next: Selection, was: Selection) -> Selection {
+    if id_of(next) == id_of(was) {
+        return Selection { refs: next.refs.clone(), anchor: was.anchor.clone() }
+    }
+    next.clone()
+}
+
+pub fn toggle(sel: Selection, r: Ref) -> Selection {
+    if !contains(sel, r) {
+        let refs = sel.refs.clone()
+        refs.push(r.clone())
+        return Selection { refs, anchor: .Some(r.clone()) }
+    }
+    let target = key_of(r)
+    let refs: Vec<Ref> = []
+    for item in sel.refs {
+        if key_of(item) != target {
+            refs.push(item.clone())
+        }
+    }
+    if refs.len() == 0 {
+        return none_selection()
+    }
+    let last = refs[refs.len() - 1].clone()
+    Selection { refs, anchor: .Some(last) }
+}
+
+priv fn find_key(keys: [str], wanted: str) -> Option<u64> {
+    for i in 0..keys.len() {
+        if keys[i] == wanted {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn extend(sel: Selection, r: Ref, rows: [Ref]) -> Selection {
+    let keys: Vec<str> = []
+    for item in rows {
+        keys.push(key_of(item))
+    }
+    let wanted = key_of(r)
+    let to = find_key(keys, wanted)
+    let from: Option<u64> = if sel.anchor is .Some(a) { find_key(keys, key_of(a)) } else { .None }
+    if from is .None || to is .None {
+        return only(r)
+    }
+    let f = from ?? 0
+    let t = to ?? 0
+    let lo = std.num.min(f, t)
+    let hi = std.num.max(f, t)
+    let span: Vec<Ref> = []
+    for i in lo..hi + 1 {
+        span.push(rows[i].clone())
+    }
+    if f > t {
+        span.reverse()
+    }
+    Selection { refs: span, anchor: sel.anchor.clone() }
+}
+
+priv fn row_key(node: LayerNode) -> str {
+    if node.source is .Some(s) {
+        source_key(s)
+    } else {
+        "group:${node.name}"
+    }
+}
+
+priv fn is_open(node: LayerNode, open: Map<str, bool>) -> bool {
+    let key = row_key(node)
+    open.lookup(key) ?? false
+}
+
+pub fn visible_rows(nodes: [LayerNode], open: Map<str, bool>) -> Vec<Ref> {
+    let out: Vec<Ref> = []
+    for node in nodes {
+        if node.source is .Some(s) {
+            out.push(ref_of(s, node.instance))
+        }
+        if is_open(node, open) {
+            let below = visible_rows(node.children, open)
+            for item in below {
+                out.push(item.clone())
+            }
+        }
+    }
+    out
+}
+
+pub fn rows_above(nodes: [LayerNode], wanted: str) -> Option<Vec<str>> {
+    for node in nodes {
+        if row_key(node) == wanted {
+            return .Some([])
+        }
+        let below = rows_above(node.children, wanted)
+        if below is .Some(rest) {
+            let out: Vec<str> = []
+            out.push(row_key(node))
+            for item in rest {
+                out.push(item.clone())
+            }
+            return .Some(out)
+        }
+    }
+    .None
+}
+
+priv fn refs_of(nodes: [LayerNode]) -> Vec<Ref> {
+    let out: Vec<Ref> = []
+    for node in nodes {
+        if node.source is .Some(s) {
+            out.push(ref_of(s, node.instance))
+        }
+    }
+    out
+}
+
+priv fn level_of(nodes: [LayerNode], r: Ref) -> Option<Vec<Ref>> {
+    let target = key_of(r)
+    for node in nodes {
+        if node.source is .Some(s) && key_of(ref_of(s, node.instance)) == target {
+            return .Some(refs_of(nodes))
+        }
+    }
+    for node in nodes {
+        let found = level_of(node.children, r)
+        if found is .Some(v) {
+            return .Some(v)
+        }
+    }
+    .None
+}
+
+pub fn siblings_of(tree: [LayerNode], r: Ref) -> Vec<Ref> {
+    let out: Vec<Ref> = []
+    let level = level_of(tree, r)
+    if level is .Some(items) {
+        let target = key_of(r)
+        for item in items {
+            if key_of(item) != target {
+                out.push(item.clone())
+            }
+        }
+        out.push(r.clone())
+        return out
+    }
+    out.push(r.clone())
+    out
+}
+
+@derive(Copy, Eq)
+pub enum Click { Single, Toggle, Range }
+
+@derive(Copy, Eq)
+pub enum Surface { Layers, Preview }
+
+@derive(Copy)
+pub struct Modifiers {
+    pub shift_key: bool
+    pub meta_key: bool
+    pub ctrl_key: bool
+}
+
+pub fn click_of(e: Modifiers, mac: bool, surface: Surface) -> Click {
+    let mod_key = if mac { e.meta_key } else { e.ctrl_key }
+    if mod_key {
+        return .Toggle
+    }
+    if !e.shift_key {
+        return .Single
+    }
+    if surface == .Layers {
+        .Range
+    } else {
+        .Toggle
+    }
+}
+
+priv fn oh(line: u64) -> Source {
+    Source { file: "a.svelte", line, col: 1 }
+}
+
+priv fn r_at(line: u64, instance: u64) -> Ref {
+    ref_of(oh(line), instance)
+}
+
+priv fn r_line(line: u64) -> Ref {
+    r_at(line, 0)
+}
+
+priv fn lines_of(refs: Vec<Ref>) -> str {
+    let out = ""
+    for i in 0..refs.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        out.push_u64(refs[i].source.line)
+    }
+    out
+}
+
+priv fn joined(items: Vec<str>) -> str {
+    let out = ""
+    for i in 0..items.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        out.push(items[i].clone())
+    }
+    out
+}
+
+priv fn node(line: Option<u64>, children: Vec<LayerNode>, name: str) -> LayerNode {
+    let source: Option<Source> = if line is .Some(l) { .Some(oh(l)) } else { .None }
+    LayerNode { name: name.clone(), source, instance: 0, children: children.clone() }
+}
+
+priv fn n(line: u64) -> LayerNode {
+    let name = "n${line}"
+    node(.Some(line), [], name)
+}
+
+priv fn tree() -> Vec<LayerNode> {
+    let n3 = node(.Some(3), [n(4), n(5)], "n3")
+    let n1 = node(.Some(1), [n(2), n3, n(6)], "n1")
+    [n1, n(7)]
+}
+
+priv fn open_root() -> Map<str, bool> {
+    let map: Map<str, bool> = Map.new()
+    map.insert("a.svelte:1:1", true)
+    map
+}
+
+priv fn opens(keys: Vec<str>) -> Map<str, bool> {
+    let map: Map<str, bool> = Map.new()
+    for key in keys {
+        map.insert(key.clone(), true)
+    }
+    map
+}
+
+priv fn anchor_is(sel: Selection, expected: Ref) -> bool {
+    if sel.anchor is .Some(a) {
+        key_of(a) == key_of(expected)
+    } else {
+        false
+    }
+}
+
+priv fn primary_is(sel: Selection, expected: Ref) -> bool {
+    if primary(sel) is .Some(a) {
+        key_of(a) == key_of(expected)
+    } else {
+        false
+    }
+}
+
+priv fn is_none(sel: Selection) -> bool {
+    sel.refs.len() == 0 && sel.anchor is .None
+}
+
+test "names the closed rows above an element, so the tree can open down to it" {
+    let above = rows_above(tree(), "a.svelte:5:1")
+    if above is .Some(v) {
+        assert joined(v) == "a.svelte:1:1 a.svelte:3:1"
+    } else {
+        assert false
+    }
+    assert rows_above(tree(), "a.svelte:9:1") is .None
+}
+
+test "a plain pick selects one node and anchors on it" {
+    let sel = only(r_line(2))
+    assert lines_of(sel.refs) == "2"
+    assert anchor_is(sel, r_line(2))
+    assert primary_is(sel, r_line(2))
+}
+
+test "toggling adds a node and makes it the primary and the anchor" {
+    let sel = toggle(only(r_line(2)), r_line(6))
+    assert lines_of(sel.refs) == "2 6"
+    assert primary_is(sel, r_line(6))
+    assert anchor_is(sel, r_line(6))
+}
+
+test "toggling a selected node removes it and the last remaining becomes primary" {
+    let sel = toggle(toggle(toggle(only(r_line(2)), r_line(3)), r_line(6)), r_line(6))
+    assert lines_of(sel.refs) == "2 3"
+    assert primary_is(sel, r_line(3))
+}
+
+test "toggling the only node leaves nothing selected" {
+    assert is_none(toggle(only(r_line(2)), r_line(2)))
+}
+
+test "the same source with another loop instance is another node" {
+    let sel = toggle(only(r_at(4, 0)), r_at(4, 1))
+    assert sel.refs.len() == 2
+    assert contains(sel, r_at(4, 1))
+    assert !contains(sel, r_at(4, 2))
+    assert key_of(r_at(4, 1)) != key_of(r_at(4, 0))
+}
+
+test "extending selects every visible row between the anchor and the clicked row" {
+    let rows = visible_rows(tree(), open_root())
+    let sel = extend(only(r_line(2)), r_line(6), rows)
+    assert lines_of(sel.refs) == "2 3 6"
+    assert primary_is(sel, r_line(6))
+    assert anchor_is(sel, r_line(2))
+}
+
+test "extending upwards ends on the clicked row and keeps the anchor" {
+    let rows = visible_rows(tree(), open_root())
+    let sel = extend(only(r_line(6)), r_line(2), rows)
+    assert lines_of(rows) == "1 2 3 6 7"
+    assert lines_of(sel.refs) == "6 3 2"
+    assert primary_is(sel, r_line(2))
+    assert anchor_is(sel, r_line(6))
+}
+
+test "extending twice re-ranges from the same anchor" {
+    let rows = visible_rows(tree(), open_root())
+    let first = extend(only(r_line(2)), r_line(6), rows)
+    let second = extend(first, r_line(3), rows)
+    assert lines_of(second.refs) == "2 3"
+}
+
+test "extending replaces whatever was selected before" {
+    let rows = visible_rows(tree(), open_root())
+    let sel = extend(toggle(only(r_line(2)), r_line(7)), r_line(3), rows)
+    assert lines_of(sel.refs) == "7 6 3"
+}
+
+test "extending without an anchor, or from a collapsed row, falls back to a single pick" {
+    let rows = visible_rows(tree(), opens([]))
+    let first = extend(none_selection(), r_line(7), rows)
+    assert lines_of(first.refs) == "7"
+    assert anchor_is(first, r_line(7))
+    let second = extend(only(r_line(2)), r_line(7), rows)
+    assert lines_of(second.refs) == "7"
+    assert anchor_is(second, r_line(7))
+}
+
+test "visible rows skip collapsed children and group nodes but go through open groups" {
+    let group = node(.None, [n(3)], "group")
+    let t = [node(.Some(1), [n(2)], "n1"), group, n(4)]
+    let closed = visible_rows(t, opens([]))
+    assert lines_of(closed) == "1 4"
+    let opened = visible_rows(t, opens(["a.svelte:1:1", "group:group"]))
+    assert lines_of(opened) == "1 2 3 4"
+}
+
+test "the siblings of a node are every node of its level, with the node itself last" {
+    let siblings = siblings_of(tree(), r_line(3))
+    assert lines_of(siblings) == "2 6 3"
+}
+
+test "the siblings of a root node are the roots" {
+    let siblings = siblings_of(tree(), r_line(7))
+    assert lines_of(siblings) == "1 7"
+}
+
+test "a node that is not in the tree has no siblings but itself" {
+    let siblings = siblings_of(tree(), r_line(99))
+    assert lines_of(siblings) == "99"
+}
+
+test "a plain click selects one node, in Layers and in the preview" {
+    let plain = Modifiers { shift_key: false, meta_key: false, ctrl_key: false }
+    assert click_of(plain, true, .Layers) == .Single
+    assert click_of(plain, true, .Preview) == .Single
+}
+
+test "cmdclick toggles, and Ctrl+click does on other systems" {
+    let meta = Modifiers { shift_key: false, meta_key: true, ctrl_key: false }
+    let ctrl = Modifiers { shift_key: false, meta_key: false, ctrl_key: true }
+    assert click_of(meta, true, .Layers) == .Toggle
+    assert click_of(ctrl, false, .Layers) == .Toggle
+    assert click_of(ctrl, true, .Layers) == .Single
+}
+
+test "shift-click is a range in Layers and a toggle in the preview" {
+    let shift = Modifiers { shift_key: true, meta_key: false, ctrl_key: false }
+    assert click_of(shift, true, .Layers) == .Range
+    assert click_of(shift, true, .Preview) == .Toggle
+}
+
+test "several picks make one selection, in the order they were picked, without repeats" {
+    let sel = selection_from([r_line(2), r_line(5), r_line(2), r_line(3)])
+    assert lines_of(sel.refs) == "2 5 3"
+    assert anchor_is(sel, r_line(3))
+}
+
+test "no picks make no selection" {
+    assert is_none(selection_from([]))
+}
+
+test "keeps where the range started, so the next shift click extends from there" {
+    let a = r_line(2)
+    let b = r_line(3)
+    let c = r_line(5)
+    let range = Selection { refs: [a.clone(), b.clone(), c.clone()], anchor: .Some(a.clone()) }
+    let kept = keep_anchor(selection_from([a, b, c]), range)
+    assert anchor_is(kept, r_line(2))
+}
+
+test "starts from the element just added when the canvas changes it" {
+    let a = r_line(2)
+    let b = r_line(3)
+    let was = Selection { refs: [a.clone()], anchor: .Some(a.clone()) }
+    let kept = keep_anchor(selection_from([a, b]), was)
+    assert anchor_is(kept, r_line(3))
+}

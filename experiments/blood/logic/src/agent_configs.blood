@@ -1,0 +1,100 @@
+namespace agent_configs
+
+@derive(Copy, Eq)
+pub enum ConfigCategory { Model }
+
+pub struct ConfigValue {
+    pub id: str
+    pub name: str
+    pub description: str
+}
+
+pub struct ConfigView {
+    pub id: str
+    pub name: str
+    pub category: ConfigCategory
+    pub current: str
+    pub values: Vec<ConfigValue>
+}
+
+pub struct ConfigSwitch {
+    pub was: Option<str>
+    pub now: Option<str>
+    pub held: Vec<ConfigView>
+}
+
+pub struct ConfigHeard {
+    pub shown: Option<str>
+    pub from: Option<str>
+    pub held: Vec<ConfigView>
+    pub options: Vec<ConfigView>
+}
+
+priv fn same_opt(a: Option<str>, b: Option<str>) -> bool {
+    if a is .Some(x) && b is .Some(y) {
+        return x == y
+    }
+    a is .None && b is .None
+}
+
+pub fn configs_after_switch(switch: ConfigSwitch) -> Vec<ConfigView> {
+    if same_opt(switch.was, switch.now) {
+        switch.held.clone()
+    } else {
+        []
+    }
+}
+
+pub fn configs_after_event(heard: ConfigHeard) -> Vec<ConfigView> {
+    let take = if heard.from is .None {
+        true
+    } else {
+        same_opt(heard.from, heard.shown)
+    }
+    if take {
+        heard.options.clone()
+    } else {
+        heard.held.clone()
+    }
+}
+
+priv fn model(name: str) -> ConfigView {
+    let values: Vec<ConfigValue> = [ConfigValue { id: name.clone(), name: name.clone(), description: "" }]
+    ConfigView { id: "model", name: "model", category: .Model, current: name.clone(), values }
+}
+
+priv fn currents(views: Vec<ConfigView>) -> str {
+    let out = ""
+    for i in 0..views.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        out.push(views[i].current.clone())
+    }
+    out
+}
+
+test "forgets the old provider models at once" {
+    let list = configs_after_switch(ConfigSwitch { was: .Some("claude"), now: .Some("codex"), held: [model("opus")] })
+    assert list.len() == 0
+}
+
+test "keeps the list when the provider is the same" {
+    let list = configs_after_switch(ConfigSwitch { was: .Some("claude"), now: .Some("claude"), held: [model("opus")] })
+    assert currents(list) == "opus"
+}
+
+test "throws away a late answer from the previous provider" {
+    let list = configs_after_event(ConfigHeard { shown: .Some("codex"), from: .Some("claude"), held: [], options: [model("opus")] })
+    assert list.len() == 0
+}
+
+test "takes the answer of the chosen provider" {
+    let list = configs_after_event(ConfigHeard { shown: .Some("codex"), from: .Some("codex"), held: [], options: [model("gpt-5")] })
+    assert currents(list) == "gpt-5"
+}
+
+test "takes an answer that names no provider" {
+    let list = configs_after_event(ConfigHeard { shown: .Some("codex"), from: .None, held: [], options: [model("gpt-5")] })
+    assert currents(list) == "gpt-5"
+}

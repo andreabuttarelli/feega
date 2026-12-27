@@ -1,0 +1,30 @@
+namespace design_wrote
+
+pub struct Applied {
+    pub count: i64
+    pub kinds: Vec<str>
+    pub skipped: Vec<str>
+    pub pages: Option<Vec<str>> = .None
+    pub arrived: Option<Vec<str>> = .None
+}
+
+pub fn wrote_files(applied: Applied) -> bool {
+    if applied.count > 0 {
+        return true
+    }
+    if applied.pages is .Some(pages) && pages.len() > 0 {
+        return true
+    }
+    if applied.arrived is .Some(arrived) && arrived.len() > 0 {
+        return true
+    }
+    false
+}
+
+test "is not in your code when the import wrote nothing" {
+    assert wrote_files(Applied { count: 0, kinds: [], skipped: [] }) == false
+}
+
+test "is in your code when the import wrote tokens" {
+    assert wrote_files(Applied { count: 3, kinds: [], skipped: [] }) == true
+}

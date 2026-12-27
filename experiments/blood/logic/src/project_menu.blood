@@ -1,0 +1,235 @@
+namespace project_menu
+
+@derive(Copy, Eq)
+pub enum ProjectStatus { Starting, Ready, Failed }
+
+@derive(Copy, Eq)
+pub enum ProjectKind { Open, Recent }
+
+pub struct MenuProject {
+    pub key: str
+    pub kind: ProjectKind
+    pub name: str
+    pub status: ProjectStatus
+    pub working: bool
+    pub waiting: u64
+    pub current: bool
+    pub at: i64
+    pub icon: Option<str>
+}
+
+pub struct CloudProject {
+    pub id: str
+    pub name: str
+}
+
+pub struct DeskState {
+    pub projects: Vec<MenuProject>
+    pub cloud: Vec<CloudProject>
+    pub signed_in: bool
+    pub full_screen: bool
+    pub platform: str
+    pub update_ready: bool
+}
+
+@derive(Copy, Eq)
+pub enum DeskAct {
+    Switch
+    PickFolder
+    OpenCloud
+    CloudHome
+    Store
+    NewProduct
+    Back
+    CancelSignIn
+    SignOut
+    InstallUpdate
+    CheckUpdates
+    CloseProject
+    OpenBrowser
+    ShowFolder
+}
+
+@derive(Copy, Eq)
+pub enum DropPage { Root, Cloud }
+
+@derive(Copy)
+pub struct DeskSummary {
+    pub working: bool
+    pub waiting: u64
+    pub editing: Option<bool>
+}
+
+pub struct DeskBridge {
+    pub shell: Option<str>
+    pub folders_only: bool
+    pub state: fn() -> DeskState
+    pub on_state: fn(fn(DeskState) -> ()) -> ()
+    pub act: fn(DeskAct, Option<str>) -> ()
+    pub summary: fn(DeskSummary) -> ()
+    pub take_asks: Option<fn() -> Vec<str>>
+    pub on_ask: Option<fn(fn(str) -> ()) -> ()>
+}
+
+pub const SEARCH_ABOVE: u64 = 6
+
+pub fn state_words(project: MenuProject) -> str {
+    if project.kind == .Recent {
+        return "recent"
+    }
+    if project.status == .Failed {
+        return "did not start"
+    }
+    if project.status == .Starting {
+        return "starting"
+    }
+    if project.working {
+        return "Feego is working"
+    }
+    if project.waiting > 0 {
+        return "${project.waiting} to decide"
+    }
+    "open"
+}
+
+pub fn matching(projects: Vec<MenuProject>, query: str) -> Vec<MenuProject> {
+    let needle = query.trim().lower()
+    if needle.is_empty() {
+        return projects.clone()
+    }
+    let out: Vec<MenuProject> = []
+    for project in projects {
+        if project.name.lower().contains(needle) {
+            out.push(project.clone())
+        }
+    }
+    out
+}
+
+pub fn in_rail(projects: Vec<MenuProject>) -> Vec<MenuProject> {
+    let out: Vec<MenuProject> = []
+    for project in projects {
+        if project.kind == .Open {
+            out.push(project.clone())
+        }
+    }
+    out
+}
+
+@derive(Copy, Eq)
+pub enum TileDot { None, Working, Decide, Failed }
+
+pub fn dot_of(project: MenuProject) -> TileDot {
+    if project.status == .Failed {
+        return .Failed
+    }
+    if project.working {
+        return .Working
+    }
+    if project.waiting > 0 {
+        return .Decide
+    }
+    .None
+}
+
+priv fn char_str(c: std.text.Char) -> str {
+    let out = ""
+    out.push_char(c)
+    out
+}
+
+priv fn lower_chars(s: str) -> Vec<std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    let low = s.trim().lower()
+    for c in low.chars() {
+        out.push(c)
+    }
+    out
+}
+
+pub fn abbreviations(names: Vec<str>) -> Vec<str> {
+    let taken: Set<str> = Set.new()
+    let out: Vec<str> = []
+    for name in names {
+        let letters = lower_chars(name)
+        let first = if letters.len() == 0 { "?" } else { char_str(letters[0]) }
+        let candidates: Vec<str> = []
+        for i in 1..letters.len() {
+            let next = char_str(letters[i])
+            candidates.push("${first}${next}")
+        }
+        let pick = loop (found: Option<str> = .None, i: u64 = 0) {
+            if found is .Some(_) {
+                break found
+            }
+            if i >= candidates.len() {
+                break .None
+            }
+            if taken.contains(candidates[i]) {
+                continue(.None, i + 1)
+            }
+            continue(.Some(candidates[i].clone()), i + 1)
+        }
+        let chosen = if pick is .Some(c) {
+            c
+        } else if candidates.len() > 0 {
+            candidates[0].clone()
+        } else {
+            first.clone()
+        }
+        taken.insert(chosen.clone())
+        out.push(chosen)
+    }
+    out
+}
+
+priv fn js_number(x: f64) -> str {
+    if std.f64.is_nan(x) {
+        return "NaN"
+    }
+    if std.f64.is_infinite(x) {
+        return if x < 0.0 { "-Infinity" } else { "Infinity" }
+    }
+    if x == 0.0 {
+        return "0"
+    }
+    if x == std.f64.trunc(x) && std.f64.abs(x) < 1_000_000_000_000_000_000.0 {
+        let out = ""
+        if x < 0.0 {
+            out.push_i64(x.to_i64())
+        } else {
+            out.push_u64(x.to_u64())
+        }
+        return out
+    }
+    "$x"
+}
+
+const RING_FULL: u64 = 100
+
+pub fn ring_arc(percent: Option<f64>) -> str {
+    let filled = std.f64.min(100.0, std.f64.max(0.0, percent ?? 0.0))
+    "${js_number(filled)} ${js_number(100.0 - filled)}"
+}
+
+priv fn project(name: str, kind: ProjectKind, status: ProjectStatus) -> MenuProject {
+    MenuProject { key: name.clone(), kind, name: name.clone(), status, working: false, waiting: 0, current: false, at: 0, icon: .None }
+}
+
+test "shows an open project when it is the only one, from the moment it starts" {
+    let listed = in_rail([project("leads", .Open, .Starting), project("old", .Recent, .Ready)])
+    assert listed.len() == 1
+    assert listed[0].name == "leads"
+}
+
+test "shows none when nothing is open" {
+    let listed = in_rail([project("old", .Recent, .Ready)])
+    assert listed.len() == 0
+}
+
+test "draws no arc without usage, a part of the circle with it, and caps at full" {
+    assert ring_arc(.None) == "0 100"
+    assert ring_arc(.Some(50.0)) == "50 50"
+    assert ring_arc(.Some(140.0)) == "100 0"
+    assert ring_arc(.Some(-5.0)) == "0 100"
+}

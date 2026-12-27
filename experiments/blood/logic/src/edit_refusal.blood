@@ -1,0 +1,58 @@
+namespace edit_refusal
+
+@derive(Copy, Eq)
+pub enum Restore { Text, Page }
+
+pub fn restore_key(restore: Restore) -> str {
+    match restore {
+        .Text => "text"
+        .Page => "page"
+    }
+}
+
+pub fn restore_for(unsaved_text: Option<str>) -> Restore {
+    if unsaved_text is .Some(text) && !text.is_empty() {
+        .Text
+    } else {
+        .Page
+    }
+}
+
+pub fn refusal_note(restore: Restore) -> str {
+    match restore {
+        .Text => "This text could not be saved, so it went back"
+        .Page => "This change could not be saved, so the page went back"
+    }
+}
+
+pub fn refusal_text(restore: Restore, reason: Option<str>) -> str {
+    let note = refusal_note(restore)
+    if reason is .Some(r) && !r.is_empty() {
+        "${note}. ${r}"
+    } else {
+        note
+    }
+}
+
+pub const NO_ANSWER_NOTE: str = "This text got no answer, so it went back"
+
+test "a refused text edit puts the typed text back" {
+    assert restore_for(.Some("Hello")) == .Text
+}
+
+test "a refused style edit reloads the page so the screen matches the source" {
+    assert restore_for(.None) == .Page
+}
+
+test "says in plain words that the page went back, without file names" {
+    assert refusal_note(.Page) == "This change could not be saved, so the page went back"
+    assert refusal_note(.Text) == "This text could not be saved, so it went back"
+}
+
+test "adds why and where the text lives when the host says it" {
+    assert refusal_text(.Text, .Some("This text comes from data: `LINKS` (nav.ts:3).")) == "This text could not be saved, so it went back. This text comes from data: `LINKS` (nav.ts:3)."
+}
+
+test "is only the note when the host gave no reason" {
+    assert refusal_text(.Text, .None) == "This text could not be saved, so it went back"
+}

@@ -1,0 +1,177 @@
+namespace layer_state
+
+pub struct Source {
+    pub file: str
+    pub line: u64
+    pub col: u64
+}
+
+pub struct LayerNode {
+    pub display: str
+    pub source: Option<Source>
+    pub children: Vec<LayerNode>
+}
+
+@derive(Copy, Eq)
+pub enum LayerFlag { Hidden, Locked }
+
+pub struct SavedFlags {
+    pub hidden: Vec<str>
+    pub locked: Vec<str>
+}
+
+pub struct RouteLayers {
+    pub hidden: Set<str>
+    pub locked: Set<str>
+}
+
+pub struct LayerState {
+    priv routes: Map<str, RouteLayers>
+}
+
+pub struct PickAncestor {
+    pub source: Source
+}
+
+pub struct Pick {
+    pub source: Source
+    pub ancestors: Vec<PickAncestor>
+}
+
+const HIDDEN_DISPLAY: str = "none"
+
+pub fn hidden_here(node: LayerNode) -> bool {
+    node.display == HIDDEN_DISPLAY
+}
+
+priv fn key_of(s: Source) -> str {
+    "${s.file}:${s.line}:${s.col}"
+}
+
+priv fn node_at(nodes: [LayerNode], key: str) -> Option<LayerNode> {
+    for node in nodes {
+        if node.source is .Some(s) && key_of(s) == key {
+            return .Some(node.clone())
+        }
+        let found = node_at(node.children, key)
+        if found is .Some(n) {
+            return .Some(n)
+        }
+    }
+    .None
+}
+
+pub fn hidden_after_toggle(nodes: [LayerNode], source: str, flagged: bool) -> bool {
+    let node = node_at(nodes, source)
+    if node is .Some(n) {
+        !hidden_here(n)
+    } else {
+        !flagged
+    }
+}
+
+pub fn pass_through(pick: Pick, locked: Set<str>) -> Option<Source> {
+    let chain: Vec<Source> = [pick.source.clone()]
+    for i in 0..pick.ancestors.len() {
+        chain.push(pick.ancestors[pick.ancestors.len() - 1 - i].source.clone())
+    }
+    for s in chain {
+        let key = key_of(s)
+        if !locked.contains_str(key) {
+            return .Some(s.clone())
+        }
+    }
+    .None
+}
+
+priv fn set_of(items: Vec<str>) -> Set<str> {
+    let set: Set<str> = Set.new()
+    for item in items {
+        set.insert(item.clone())
+    }
+    set
+}
+
+pub fn layer_state(saved: Map<str, SavedFlags>) -> LayerState {
+    let routes: Map<str, RouteLayers> = Map.new()
+    for route in saved.keys() {
+        if saved.lookup(route.clone()) is .Some(flags) {
+            routes.insert(route.clone(), RouteLayers { hidden: set_of(flags.hidden), locked: set_of(flags.locked) })
+        }
+    }
+    LayerState { routes }
+}
+
+priv fn take_layers(mut s: LayerState, route: str) -> RouteLayers {
+    let fallback = RouteLayers { hidden: Set.new(), locked: Set.new() }
+    s.routes.take_or(route, fallback)
+}
+
+priv fn toggle_set(mut set: Set<str>, source: str) -> bool {
+    let on = !set.contains_str(source)
+    if on {
+        set.insert(source.clone())
+    } else {
+        let _ = set.remove(source)
+    }
+    on
+}
+
+pub fn LayerState.toggle(mut s: LayerState, flag: LayerFlag, route: str, source: str) -> bool {
+    let layers = take_layers(mut s, route)
+    let on = if flag is .Hidden {
+        toggle_set(mut layers.hidden, source)
+    } else {
+        toggle_set(mut layers.locked, source)
+    }
+    s.routes.insert(route.clone(), layers)
+    on
+}
+
+pub fn LayerState.set(mut s: LayerState, flag: LayerFlag, route: str, source: str, on: bool) {
+    let layers = take_layers(mut s, route)
+    if flag is .Hidden {
+        if on {
+            layers.hidden.insert(source.clone())
+        } else {
+            let _ = layers.hidden.remove(source)
+        }
+    } else {
+        if on {
+            layers.locked.insert(source.clone())
+        } else {
+            let _ = layers.locked.remove(source)
+        }
+    }
+    s.routes.insert(route.clone(), layers)
+}
+
+pub fn LayerState.saved(s: LayerState) -> Map<str, SavedFlags> {
+    let out: Map<str, SavedFlags> = Map.new()
+    for route in s.routes.keys() {
+        if s.routes.lookup(route.clone()) is .Some(layers) {
+            out.insert(route.clone(), SavedFlags { hidden: layers.hidden.items(), locked: layers.locked.items() })
+        }
+    }
+    out
+}
+
+priv fn node(display: str, line: u64, children: Vec<LayerNode>) -> LayerNode {
+    LayerNode { display: display.clone(), source: .Some(Source { file: "a.svelte", line, col: 3 }), children: children.clone() }
+}
+
+test "hides again an element the page shows, even when the flag still says hidden" {
+    assert hidden_after_toggle([node("block", 4, [])], "a.svelte:4:3", true) == true
+}
+
+test "shows an element the page hides" {
+    assert hidden_after_toggle([node("none", 4, [])], "a.svelte:4:3", false) == false
+}
+
+test "finds the element inside the tree" {
+    assert hidden_after_toggle([node("block", 1, [node("block", 4, [])])], "a.svelte:4:3", true) == true
+}
+
+test "follows the flag when the page does not list the element" {
+    assert hidden_after_toggle([], "a.svelte:4:3", false) == true
+}

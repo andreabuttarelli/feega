@@ -1,0 +1,209 @@
+namespace changes_log
+
+pub struct CheckpointRow {
+    pub ref: str
+    pub title: str
+    pub line: str
+    pub reason: str
+    pub at: i64
+    pub pages: Vec<str>
+    pub files: u64
+}
+
+pub struct ChangeEntryRow {
+    pub id: str
+    pub title: str
+    pub line: Option<str>
+    pub who: str
+    pub pages: Vec<str>
+    pub files: Vec<str>
+    pub at: i64
+    pub undo: bool
+    pub shot_ids: Vec<str>
+}
+
+pub struct Section {
+    pub key: str
+    pub checkpoint: Option<CheckpointRow>
+    pub entries: Vec<ChangeEntryRow>
+}
+
+priv fn by_time_asc(a: CheckpointRow, b: CheckpointRow) -> std.Ordering {
+    a.at.cmp(b.at)
+}
+
+priv fn by_time_newest(a: ChangeEntryRow, b: ChangeEntryRow) -> std.Ordering {
+    b.at.cmp(a.at)
+}
+
+pub fn sections_of(checkpoints: Vec<CheckpointRow>, entries: Vec<ChangeEntryRow>) -> Vec<Section> {
+    let points = checkpoints.clone()
+    points.sort_by { a, b => by_time_asc(a, b) }
+    let last_at: i64 = if points.len() > 0 { points[points.len() - 1].at } else { std.i64.MIN }
+    let pending: Vec<ChangeEntryRow> = []
+    for entry in entries {
+        if entry.at > last_at {
+            pending.push(entry.clone())
+        }
+    }
+    let head: Vec<Section> = []
+    if pending.len() > 0 {
+        pending.sort_by { a, b => by_time_newest(a, b) }
+        head.push(Section { key: "pending", checkpoint: .None, entries: pending.clone() })
+    }
+    let kept: Vec<Section> = []
+    for at in 0..points.len() {
+        let point = points[at]
+        let from: i64 = if at > 0 { points[at - 1].at } else { std.i64.MIN }
+        let inside: Vec<ChangeEntryRow> = []
+        for entry in entries {
+            if entry.at > from && entry.at <= point.at {
+                inside.push(entry.clone())
+            }
+        }
+        inside.sort_by { a, b => by_time_newest(a, b) }
+        kept.push(Section { key: point.ref.clone(), checkpoint: .Some(point.clone()), entries: inside })
+    }
+    kept.reverse()
+    let out: Vec<Section> = []
+    for section in head {
+        out.push(section.clone())
+    }
+    for section in kept {
+        out.push(section.clone())
+    }
+    out
+}
+
+const HOME_NAME: str = "home"
+
+priv fn page_name(route: str) -> str {
+    let parts: Vec<str> = []
+    for part in route.split("/") {
+        if !part.is_empty() {
+            parts.push(part.clone())
+        }
+    }
+    if parts.len() == 0 {
+        return HOME_NAME
+    }
+    let last = parts[parts.len() - 1]
+    let out = ""
+    for c in last.chars() {
+        if c == '-' || c == '_' {
+            out.push(" ")
+        } else {
+            out.push_char(c)
+        }
+    }
+    out
+}
+
+priv fn joined(names: [str]) -> str {
+    if names.len() < 2 {
+        return if names.len() == 1 { names[0].clone() } else { "" }
+    }
+    let out = ""
+    for i in 0..names.len() - 1 {
+        if i > 0 {
+            out.push(", ")
+        }
+        out.push(names[i].clone())
+    }
+    out.push(" and ")
+    out.push(names[names.len() - 1].clone())
+    out
+}
+
+pub fn by_line(entry: ChangeEntryRow) -> str {
+    let unique: Vec<str> = []
+    for page in entry.pages {
+        let name = page_name(page)
+        let seen = false
+        for known in unique {
+            if known == name {
+                seen = true
+            }
+        }
+        if !seen {
+            unique.push(name)
+        }
+    }
+    let pages = joined(unique)
+    if pages.is_empty() {
+        entry.who.clone()
+    } else {
+        "${entry.who}, ${pages}"
+    }
+}
+
+priv fn point(name: str, at: i64) -> CheckpointRow {
+    CheckpointRow { ref: name.clone(), title: name.clone(), line: "", reason: "pause", at, pages: [], files: 0 }
+}
+
+priv fn entry(id: str, at: i64) -> ChangeEntryRow {
+    ChangeEntryRow { id: id.clone(), title: id.clone(), line: .None, who: "you", pages: [], files: [], at, undo: true, shot_ids: [] }
+}
+
+priv fn entry_pages(id: str, at: i64, who: str, pages: Vec<str>) -> ChangeEntryRow {
+    ChangeEntryRow { id: id.clone(), title: id.clone(), line: .None, who: who.clone(), pages: pages.clone(), files: [], at, undo: true, shot_ids: [] }
+}
+
+priv fn ids(entries: Vec<ChangeEntryRow>) -> str {
+    let out = ""
+    for i in 0..entries.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        out.push(entries[i].id.clone())
+    }
+    out
+}
+
+priv fn section_ref(section: Section) -> str {
+    if section.checkpoint is .Some(cp) {
+        cp.ref.clone()
+    } else {
+        ""
+    }
+}
+
+test "puts a change under the first checkpoint taken after it" {
+    let sections = sections_of([point("a", 100), point("b", 200)], [entry("x", 50), entry("y", 150)])
+    assert sections.len() == 2
+    assert section_ref(sections[0]) == "b"
+    assert ids(sections[0].entries) == "y"
+    assert section_ref(sections[1]) == "a"
+    assert ids(sections[1].entries) == "x"
+}
+
+test "keeps changes made since the last checkpoint on top, without a checkpoint" {
+    let sections = sections_of([point("a", 100)], [entry("x", 50), entry("late", 300)])
+    assert sections[0].checkpoint is .None
+    assert ids(sections[0].entries) == "late"
+}
+
+test "lists the newest change first inside a section" {
+    let sections = sections_of([point("a", 100)], [entry("x", 10), entry("y", 90)])
+    assert sections.len() == 1
+    assert ids(sections[0].entries) == "y x"
+}
+
+test "shows a checkpoint with no change under it" {
+    let sections = sections_of([point("a", 100)], [])
+    assert sections.len() == 1
+    assert section_ref(sections[0]) == "a"
+}
+
+test "shows nothing when there is nothing" {
+    assert sections_of([], []).len() == 0
+}
+
+test "says who and the pages, in plain words" {
+    let line = by_line(entry_pages("x", 1, "Feego", ["/sources", "/"]))
+    assert line == "Feego, sources and home"
+}
+
+test "says only who when no page is known" {
+    assert by_line(entry_pages("x", 1, "you", [])) == "you"
+}

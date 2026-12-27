@@ -1,0 +1,265 @@
+namespace cms
+
+@derive(Copy, Eq)
+pub enum CollectionKind { Pages, Data, Entries }
+
+@derive(Copy, Eq)
+pub enum DataSection { Shown, Hidden }
+
+@derive(Eq)
+pub enum CmsSelection {
+    Pages(str)
+    Data(str)
+    Entries(str)
+}
+
+@derive(Copy, Eq)
+pub struct PreviewChoice {
+    pub pages: Option<bool> = .None
+    pub data: Option<bool> = .None
+    pub entries: Option<bool> = .None
+}
+
+@derive(Eq)
+pub struct PageEntry {
+    pub route: str
+    pub title: str
+    pub current: bool
+    pub open: str
+}
+
+@derive(Copy)
+pub struct PreviewFitInput {
+    pub width: f64
+    pub left: f64
+}
+
+pub fn collection_of(selection: CmsSelection) -> CollectionKind {
+    match selection {
+        .Pages(_) => .Pages
+        .Data(_) => .Data
+        .Entries(_) => .Entries
+    }
+}
+
+priv fn preview_default(kind: CollectionKind) -> bool {
+    match kind {
+        .Pages => true
+        .Data => false
+        .Entries => false
+    }
+}
+
+priv fn preview_chosen(selection: CmsSelection, choice: PreviewChoice) -> Option<bool> {
+    match selection {
+        .Pages(_) => choice.pages
+        .Data(_) => choice.data
+        .Entries(_) => choice.entries
+    }
+}
+
+pub fn preview_of(selection: CmsSelection, choice: PreviewChoice) -> bool {
+    let chosen = preview_chosen(selection, choice)
+    chosen ?? preview_default(collection_of(selection))
+}
+
+pub fn selection_after_views(selection: CmsSelection, view_ids: [str], route: str) -> CmsSelection {
+    if selection is .Data(id) {
+        let exists = false
+        for view in view_ids {
+            if view == id {
+                exists = true
+            }
+        }
+        if !exists {
+            return .Pages(route.clone())
+        }
+    }
+    selection.clone()
+}
+
+pub fn pages_matching(pages: Vec<PageEntry>, query: str) -> Vec<PageEntry> {
+    let needle = query.trim().lower()
+    if needle.is_empty() {
+        return pages.clone()
+    }
+    let out: Vec<PageEntry> = []
+    for p in pages {
+        let line = "${p.title} ${p.route}".lower()
+        if line.contains(needle) {
+            out.push(p.clone())
+        }
+    }
+    out
+}
+
+pub fn can_toggle_preview(selection: CmsSelection) -> bool {
+    selection is .Pages(_)
+}
+
+pub fn toggle_preview(selection: CmsSelection, choice: PreviewChoice) -> PreviewChoice {
+    if !can_toggle_preview(selection) {
+        return choice
+    }
+    let next = !preview_of(selection, choice)
+    PreviewChoice { pages: .Some(next), ..choice }
+}
+
+priv fn is_word_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn all_word(s: str) -> bool {
+    if s.len() == 0 {
+        return false
+    }
+    for i in 0..s.len() {
+        if !is_word_byte(s.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn followed_by_word(lower: str, needle: str) -> bool {
+    loop (from: u64 = 0) {
+        let found: Option<u64> = try { .Some(lower.find_from(needle, from)?) } catch { std.NotFound {} => .None }
+        if found is .None {
+            return false
+        }
+        let at = found ?? 0
+        let start = at + needle.len()
+        let rest = lower[start..]
+        if all_word(rest) {
+            return true
+        }
+        continue(start)
+    }
+}
+
+pub fn touches_entries(file: str) -> bool {
+    let lower = file.ascii_lower_str()
+    if lower.ends_with(".md") || lower.ends_with(".mdx") || lower.ends_with(".markdown") {
+        return true
+    }
+    if followed_by_word(lower, "content.config.") || followed_by_word(lower, "contentlayer.config.") || followed_by_word(lower, "velite.config.") {
+        return true
+    }
+    followed_by_word(lower, "content/config.")
+}
+
+pub const FORM_MIN_PX: f64 = 480.0
+pub const PREVIEW_MIN_PX: f64 = 320.0
+
+pub fn preview_fits(input: PreviewFitInput) -> bool {
+    input.width - input.left - FORM_MIN_PX >= PREVIEW_MIN_PX
+}
+
+priv fn page_entry(route: str, title: str, current: bool) -> PageEntry {
+    PageEntry { route: route.clone(), title: title.clone(), current, open: route.clone() }
+}
+
+test "is on for a page and off for a data view until chosen otherwise" {
+    let page: CmsSelection = .Pages("/about.html")
+    let view: CmsSelection = .Data("waitlist")
+    assert preview_of(page, PreviewChoice {}) == true
+    assert preview_of(view, PreviewChoice {}) == false
+}
+
+test "follows a choice made for that kind of collection" {
+    let page: CmsSelection = .Pages("/about.html")
+    let view: CmsSelection = .Data("waitlist")
+    assert preview_of(page, PreviewChoice { pages: .Some(false) }) == false
+    assert preview_of(view, PreviewChoice { data: .Some(true) }) == true
+}
+
+test "names the collection of a selection" {
+    let page: CmsSelection = .Pages("/about.html")
+    let view: CmsSelection = .Data("waitlist")
+    assert collection_of(page) == .Pages
+    assert collection_of(view) == .Data
+}
+
+test "keeps an open view that still exists" {
+    let view: CmsSelection = .Data("waitlist")
+    assert selection_after_views(view, ["waitlist", "posts"], "/") == view
+}
+
+test "falls back to the current page when the open view is gone" {
+    let view: CmsSelection = .Data("waitlist")
+    assert selection_after_views(view, ["posts"], "/about.html") == .Pages("/about.html")
+}
+
+test "keeps a page selection whatever the views say" {
+    let page: CmsSelection = .Pages("/about.html")
+    assert selection_after_views(page, [], "/") == page
+}
+
+test "keeps every page for an empty search" {
+    let pages: Vec<PageEntry> = [page_entry("/", "Home", true), page_entry("/about.html", "About", false)]
+    let found = pages_matching(pages, "  ")
+    assert found.len() == 2
+    assert found[0].title == "Home"
+    assert found[0].route == "/"
+    assert found[1].title == "About"
+    assert found[1].route == "/about.html"
+}
+
+test "matches the title or the address, ignoring case" {
+    let pages: Vec<PageEntry> = [page_entry("/", "Home", true), page_entry("/about.html", "About", false)]
+    let by_title = pages_matching(pages, "abo")
+    assert by_title.len() == 1
+    assert by_title[0].title == "About"
+    let by_address = pages_matching(pages, "HOME")
+    assert by_address.len() == 1
+    assert by_address[0].title == "Home"
+}
+
+test "flips the preview of a page" {
+    let page: CmsSelection = .Pages("/")
+    let closed = toggle_preview(page, PreviewChoice {})
+    assert preview_of(page, closed) == false
+    assert preview_of(page, toggle_preview(page, closed)) == true
+}
+
+test "keeps the choice of pages apart from data views" {
+    let page: CmsSelection = .Pages("/")
+    let view: CmsSelection = .Data("waitlist")
+    assert preview_of(view, toggle_preview(page, PreviewChoice {})) == false
+}
+
+test "is disabled for a data view" {
+    let page: CmsSelection = .Pages("/")
+    let view: CmsSelection = .Data("waitlist")
+    assert can_toggle_preview(page) == true
+    assert can_toggle_preview(view) == false
+}
+
+test "leaves the choice alone when disabled" {
+    let view: CmsSelection = .Data("waitlist")
+    let choice = PreviewChoice { pages: .Some(false) }
+    assert toggle_preview(view, choice) == choice
+}
+
+test "keeps a collection of entries selected when the data views change" {
+    let entries: CmsSelection = .Entries("src/content/blog")
+    assert selection_after_views(entries, [], "/") == entries
+    assert can_toggle_preview(entries) == false
+    assert preview_of(entries, PreviewChoice {}) == false
+}
+
+test "knows which changed files can alter a collection" {
+    assert touches_entries("src/content/blog/a.md") == true
+    assert touches_entries("src/content.config.ts") == true
+    assert touches_entries("src/pages/index.astro") == false
+}
+
+test "la preview non toglie spazio al form in un pannello stretto" {
+    assert preview_fits(PreviewFitInput { width: 760.0, left: 232.0 }) == false
+    assert preview_fits(PreviewFitInput { width: 1000.0, left: 232.0 }) == false
+}
+
+test "la preview resta quando il form ha il suo spazio" {
+    assert preview_fits(PreviewFitInput { width: 1440.0, left: 232.0 }) == true
+    assert preview_fits(PreviewFitInput { width: 1000.0, left: 0.0 }) == true
+}
