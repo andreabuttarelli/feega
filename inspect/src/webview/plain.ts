@@ -1,3 +1,1 @@
-import type { HostMessage } from '../messages';
-
-export const plain = (message: HostMessage): HostMessage => JSON.parse(JSON.stringify(message));
+export const plain = <T>(message: T): T => JSON.parse(JSON.stringify(message));

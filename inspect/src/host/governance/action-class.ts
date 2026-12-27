@@ -17,6 +17,7 @@ type FeegaTool = { actionClass: ActionClass; says: string; doing: string };
 
 export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_show: { actionClass: ActionClass.Show, says: 'wants to show you something in the editor', doing: 'Showing you something' },
+  feega_top_bar: { actionClass: ActionClass.Show, says: 'wants to change the buttons of the top bar', doing: 'Changing the top bar' },
   feega_point: { actionClass: ActionClass.Show, says: 'wants to point at an element on the page', doing: 'Pointing at the page' },
   feega_screenshot: { actionClass: ActionClass.Show, says: 'wants to look at the page', doing: 'Looking at the page' },
   feega_context: { actionClass: ActionClass.Show, says: 'wants to read what you selected in the editor', doing: 'Reading what you selected' },

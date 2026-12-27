@@ -3,7 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Palette, Pick } from '../messages';
 import PhoneElement from './PhoneElement.svelte';
-import { writeInSheet } from './phone-element';
+import { Place as ElementPlace, writeInSheet } from './phone-element';
 
 const PICK: Pick = { source: { file: 'a.svelte', line: 1, col: 1 }, component: null, tag: 'h1', rect: { x: 0, y: 0, width: 100, height: 40 }, styles: {}, classes: '', rem: 16, viewport: 390, ownText: true, inlineText: true, elements: 0, name: 'h1', parentWidth: 390, instances: 1, instanceIndex: 0, usage: { index: 0, count: 1 }, classCount: 0, ancestors: [], rendered: 'Title' };
 const PALETTE = { colors: [] } as unknown as Palette;
@@ -30,10 +30,19 @@ afterEach(() => {
 
 const writing = (onlift: () => void) => shownAs(true, onlift);
 
-const shownAs = (editing: boolean, onlift: () => void) => {
-  mounted = mount(PhoneElement, { target: document.body, props: { pick: PICK, palette: PALETTE, editing, advanced: undefined as never, images: [], previews: {}, onpreview: noop, onchange: noop, canUndo: false, canRedo: false, onundo: noop, onredo: noop, ontext: noop, onask: noop, onclose: noop, ondone: noop, onheight: noop, onlift, onfont: noop, onstructure: noop } });
+const shownAs = (editing: boolean, onlift: () => void, extra = {}) => {
+  mounted = mount(PhoneElement, { target: document.body, props: { pick: PICK, palette: PALETTE, editing, advanced: undefined as never, images: [], previews: {}, onpreview: noop, onchange: noop, canUndo: false, canRedo: false, onundo: noop, onredo: noop, ontext: noop, onask: noop, onclose: noop, ondone: noop, onheight: noop, onlift, onfont: noop, onstructure: noop, ...extra } });
   flushSync();
 };
+
+describe('the element column beside the chat', () => {
+  it('leaves the chat its only place to write while a text is written', () => {
+    shownAs(true, noop, { place: ElementPlace.Column });
+
+    expect(document.querySelector('[data-testid="phone-done"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="phone-ask-send"]')).toBeNull();
+  });
+});
 
 describe('the phone sheet while a text is written', () => {
   it('lifts the element once, not again each time the page reports where it is', () => {

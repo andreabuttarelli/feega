@@ -27,7 +27,7 @@
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
-  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, revealView, stepView, WORKABLE_ZOOM, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
+  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, heldStill, isTyping, panBy, percentOf, revealView, stepView, WORKABLE_ZOOM, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
   import { escapeHeldByLayer } from './escape-layer';
   import { Crossing, ScrollPhase, Wheel, isCrossing, isScrollKey, replayOn, type PageInput } from './page-input';
   import AgentFlash, { type CanvasFlash } from './AgentFlash.svelte';
@@ -405,7 +405,7 @@
       fitStart();
       return;
     }
-    untrack(() => (view = { ...view, x: view.x + was.left - now.left, y: view.y + was.top - now.top }));
+    untrack(() => (view = heldStill(view, was, now)));
   });
 
   const taken: Record<string, Shot> = {};

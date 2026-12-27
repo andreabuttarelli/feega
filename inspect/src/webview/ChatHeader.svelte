@@ -8,14 +8,20 @@
   import { onMount } from 'svelte';
   import PeerAvatars from './PeerAvatars.svelte';
   import { presence } from './header-presence.svelte';
-  import { floatBar } from './float-bar.svelte';
+  import { chatDock, floatBar } from './float-bar.svelte';
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import PanelRight from '@lucide/svelte/icons/panel-right';
+  import { ChatSide } from '../view-places';
 
   type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet; update?: Snippet };
 
   let { project, folders, logo, branch, apps, update }: Props = $props();
   onMount(start);
+
+  const Dock = $derived(chatDock.side === ChatSide.Left ? PanelLeft : PanelRight);
+  const Flip = $derived(chatDock.side === ChatSide.Left ? PanelRight : PanelLeft);
+  const flipLabel = $derived(chatDock.side === ChatSide.Left ? 'Move the chat to the right' : 'Move the chat to the left');
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
 
@@ -33,7 +39,9 @@
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if floatBar.on}
     <button type="button" class="bar-button" aria-label="Shrink chat" data-testid="float-shrink" onclick={floatBar.onshrink}><Minus size={14} /></button>
-    <button type="button" class="bar-button" aria-label="Back to the side" data-testid="float-back" onclick={floatBar.onback}><PanelLeft size={14} /></button>
+    <button type="button" class="bar-button" aria-label="Back to the side" data-testid="float-back" onclick={floatBar.onback}><Dock size={14} /></button>
+  {:else if chatDock.onflip}
+    <button type="button" class="bar-button" title="{flipLabel}. Drag to move it" aria-label={flipLabel} data-chat-grip data-testid="chat-flip" onclick={chatDock.onflip}><Flip size={14} /></button>
   {/if}
 </header>
 

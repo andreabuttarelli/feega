@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, panBy, revealView, WORKABLE_ZOOM, percentOf, stepView, viewChanged, wheelOf, pinchView, zoomAround } from './canvas-view';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, heldStill, panBy, revealView, WORKABLE_ZOOM, percentOf, stepView, viewChanged, wheelOf, pinchView, zoomAround } from './canvas-view';
 
 const press = (over: Partial<Parameters<typeof canvasKeyOf>[0]> = {}) => ({ key: '', code: '', shiftKey: false, metaKey: false, ctrlKey: false, ...over });
 const wheel = (over: Partial<Parameters<typeof wheelOf>[0]> = {}) => ({ deltaX: 0, deltaY: 0, ctrlKey: false, metaKey: false, ...over });
@@ -61,6 +61,15 @@ describe('fitView', () => {
     expect(fitView({ x: 0, y: 0, width: 0, height: 0 }, viewport)).toEqual({ scale: 1, x: 0, y: 0 });
   });
 });
+
+it('fits the page alone, nearly edge to edge, in a narrow pane', () => {
+  const page = { x: 0, y: 0, width: 1440 * 0.9, height: 900 };
+  const wide = 1440 * fitView(page, { w: 425, h: 776 }).scale;
+
+  expect(wide).toBeGreaterThan(380);
+  expect(wide).toBeLessThan(400);
+});
+
 
 describe('fitView with bars over the canvas', () => {
   const viewport = { w: 1000, h: 600 };
@@ -315,5 +324,17 @@ describe('pinchView', () => {
 
   it('leaves the view alone when the fingers start on one point', () => {
     expect(pinchView(view, [{ x: 5, y: 5 }, { x: 5, y: 5 }], [{ x: 0, y: 0 }, { x: 90, y: 90 }])).toEqual(view);
+  });
+});
+
+describe('heldStill', () => {
+  const was = { left: 500, top: 40, w: 800, h: 800 };
+
+  it('keeps the page still on the screen when one edge moves', () => {
+    expect(heldStill({ scale: 1, x: 100, y: 0 }, was, { ...was, left: 600, w: 700 })).toEqual({ scale: 1, x: 0, y: 0 });
+  });
+
+  it('carries the page along when the whole frame moves', () => {
+    expect(heldStill({ scale: 1, x: 100, y: 0 }, was, { ...was, left: 50, w: 808 })).toEqual({ scale: 1, x: 100, y: 0 });
   });
 });

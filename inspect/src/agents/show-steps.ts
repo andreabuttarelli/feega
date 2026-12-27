@@ -1,3 +1,5 @@
+import type { ChatSide, Drop } from '../view-places';
+
 export enum ShowAction {
   Open = 'open',
   Focus = 'focus',
@@ -9,6 +11,10 @@ export enum ShowAction {
   Play = 'play',
   Stop = 'stop',
   Panel = 'panel',
+  Chat = 'chat',
+  Place = 'place',
+  Separate = 'separate',
+  Bar = 'bar',
   Close = 'close',
   Now = 'now'
 }
@@ -47,6 +53,10 @@ export type ShowStep = {
   value?: string;
   on?: boolean;
   label?: string;
+  where?: Drop;
+  beside?: string;
+  share?: number;
+  bar?: unknown;
 };
 
 export enum Seen {
@@ -68,10 +78,17 @@ export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: 
 
 export type Who = { source: ShowSource; askedAgoMs: number | null };
 
+export type SeenView = { tab: string; share: number; live: boolean };
+
+export type SeenGroup = { id: string; columns: { share: number; views: SeenView[] }[] };
+
+export type SeenLayout = { chat: ChatSide; open: string; groups: SeenGroup[]; oneAtATime: boolean };
+
 export type Seeing = {
   tabs: { id: string; kind: string; title: string; mine: boolean }[];
   active: string;
-  beside: string | null;
+  layout: SeenLayout;
+  bar: { id: string }[];
   page: string | null;
   device: string | null;
   theme: string | null;
