@@ -51,7 +51,8 @@
   };
 
   const api = $derived(boardTools.api);
-  const split = $derived(splitTools(room));
+  let stage = $state<number | null>(null);
+  const split = $derived(splitTools(stage ?? room));
   let open = $state<Open>(null);
   let shownTool = $state<BoardTool | null>(null);
   let anchor = $state<HTMLElement | null>(null);
@@ -61,6 +62,17 @@
   let route = $state('/');
   let device = $state<Size>(Size.Phone);
   let group = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    const around = group?.closest('[data-testid=action-pill]')?.closest<HTMLElement>('[data-testid=chat-stage]');
+    if (!around) {
+      return;
+    }
+    const watch = new ResizeObserver(() => (stage = around.clientWidth - 2 * EDGE_PX));
+    watch.observe(around);
+
+    return () => watch.disconnect();
+  });
 
   const frameBlocked = $derived(boards.frames?.ok === false ? boards.frames.reason : null);
   const needsPopover = (tool: BoardTool) => [BoardTool.Link, BoardTool.View, BoardTool.Frame, BoardTool.Component].includes(tool);

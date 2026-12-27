@@ -39,6 +39,13 @@ describe('a frame in a folder without an app', () => {
     expect(page).toContain('/__feega/mount-runtime.js');
   });
 
+  it('is drawn even when asked for just before it is written', async () => {
+    const asked = fetch(`${base}${mount(FRAME.replace('one', 'two'))}`);
+    setTimeout(() => writeFileSync(join(root, FRAME.replace('one', 'two')), '<h1>Late</h1>'), 300);
+
+    expect(await (await asked).text()).toContain('Late');
+  });
+
   it('shows the pictures of the folder', async () => {
     expect(await (await fetch(`${base}/__feega/folder/cat.png`)).text()).toBe('png');
   });

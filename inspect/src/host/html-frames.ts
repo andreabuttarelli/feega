@@ -1,6 +1,7 @@
 import { readFile, realpath } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { BOARDS_DIR, isSafeId } from '../../../packages/boards/src/model';
 import { MOUNT_ROUTE, NESTED_HOST } from '../../../packages/source-map/src/mount-page';
 import { FeegaServer, feegaHeaders } from './feega-server';
@@ -11,6 +12,8 @@ const FOLDER_ROUTE = '/__feega/folder/';
 const HTML_EXT = '.html';
 const MEDIA = new Set(['.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.ico', '.woff', '.woff2', '.ttf', '.mp4', '.webm', '.css']);
 const NO_ENTRY = '';
+const WRITE_WAIT_MS = 3000;
+const WRITE_POLL_MS = 100;
 const OK = 200;
 const NOT_FOUND = 404;
 
@@ -19,6 +22,7 @@ const pageOf = (frame: string, file: string, live: boolean): string => `<!doctyp
 <head>
 <meta charset="utf-8">
 <base href="${FOLDER_ROUTE}">
+<style>body { font-family: system-ui, sans-serif; }</style>
 ${live ? '' : `<script>window[${NESTED_HOST}] = true;</script>`}
 </head>
 <body>
@@ -31,15 +35,31 @@ runMount({ Target: true, name: '', file: ${JSON.stringify(file)}, props: {}, con
 </html>
 `;
 
-async function frameAt(root: string, file: string): Promise<string | null> {
+function isFrameFile(file: string): boolean {
   const [board, name, ...rest] = file.startsWith(`${BOARDS_DIR}/`) ? file.slice(BOARDS_DIR.length + 1).split('/') : [];
-  if (!name || rest.length > 0 || !isSafeId(board) || !isSafeId(name.slice(0, -HTML_EXT.length))) {
+
+  return Boolean(name) && rest.length === 0 && isSafeId(board) && isSafeId(name.slice(0, -HTML_EXT.length));
+}
+
+async function frameAt(root: string, file: string): Promise<string | null> {
+  if (!isFrameFile(file)) {
     return null;
   }
 
   const real = await realpath(join(root, file)).catch(() => null);
 
   return real?.startsWith((await realpath(root)) + sep) ? readFile(real, 'utf8') : null;
+}
+
+async function frameSoon(root: string, file: string): Promise<string | null> {
+  const end = Date.now() + WRITE_WAIT_MS;
+  let frame = await frameAt(root, file);
+  while (frame === null && isFrameFile(file) && Date.now() < end) {
+    await sleep(WRITE_POLL_MS);
+    frame = await frameAt(root, file);
+  }
+
+  return frame;
 }
 
 async function mediaAt(root: string, path: string): Promise<string | null> {
@@ -61,7 +81,7 @@ export async function answerFolder(root: string, req: IncomingMessage, res: Serv
   const send = (status: number, type: string, body: Buffer | string) => void res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
   if (drawsHtmlFrame(url)) {
     const file = url.searchParams.get('file')!;
-    const frame = await frameAt(root, file);
+    const frame = await frameSoon(root, file);
     frame === null ? send(NOT_FOUND, MIME['.txt'], 'Not found') : send(OK, MIME[HTML_EXT], bridged(pageOf(stampFile(frame, file), file, url.searchParams.has('live'))));
 
     return true;

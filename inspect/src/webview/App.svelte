@@ -3209,7 +3209,7 @@ import { canvasSurface } from './canvas-surface';
   const stripRoom = $derived(viewW - leftPx - barPx);
   const narrowBar = $derived(stripRoom < NARROW_BAR_PX);
   const tinyBar = $derived(stripRoom < TINY_BAR_PX);
-  const boardRoom = $derived((chatLayout ? viewW : stripRoom) - 2 * STRIP_EDGE_PX);
+  const boardRoom = $derived(stripRoom - 2 * STRIP_EDGE_PX);
   const STRIP_CLEARANCE_PX = 56;
   let pageHeightShown = $state(false);
   const hasMore = $derived(inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs) || compareInMore || pageHeightShown);
