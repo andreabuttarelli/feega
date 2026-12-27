@@ -1,5 +1,5 @@
 html.chat-frame {
-  --surface: #0e0e0e;
+  --surface: #080808;
   --strip: 0px;
   --overlay: 0px;
 }
@@ -19,7 +19,7 @@ html.chat-frame.full-screen {
 
 html.chat-frame body {
   grid-template-rows: 1fr;
-  background: #0e0e0e;
+  background: #080808;
 }
 
 html.chat-frame body::before {
@@ -82,7 +82,7 @@ html.chat-frame #main.with-strip {
   height: 100%;
   box-sizing: border-box;
   padding: var(--strip) 0 0;
-  background: #0e0e0e;
+  background: #080808;
   color: #f1efe9;
   font-family: 'BDO Grotesk', system-ui, sans-serif;
 }
@@ -255,7 +255,7 @@ html.chat-frame #main.with-strip {
   width: 8px;
   height: 8px;
   box-sizing: content-box;
-  border: 2px solid #0e0e0e;
+  border: 2px solid #080808;
   border-radius: 50%;
   background: #ff3b30;
 }
