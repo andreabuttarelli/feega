@@ -1,0 +1,155 @@
+namespace canvas_room
+
+pub const COMFORTABLE_CANVAS_PX: f64 = 640.0
+
+@derive(Copy, Eq)
+pub enum RoomPlan { Keep, CloseLeft, OpenLeft }
+
+@derive(Copy, Eq)
+pub struct Room {
+    pub viewport: f64
+    pub rail: f64
+    pub left: f64
+    pub right: f64
+    pub chat: f64
+    pub left_open: bool
+    pub auto_closed: bool
+}
+
+priv fn canvas_with(room: Room, left: f64) -> f64 {
+    room.viewport - room.rail - left - room.right - room.chat
+}
+
+priv fn comfortable_beside(room: Room) -> bool {
+    room.chat > 0.0 && canvas_with(room, room.left) < COMFORTABLE_CANVAS_PX
+}
+
+pub fn room_plan(room: Room) -> RoomPlan {
+    if room.left_open {
+        return if comfortable_beside(room) { .CloseLeft } else { .Keep }
+    }
+    let roomy = room.chat == 0.0 || canvas_with(room, room.left) >= COMFORTABLE_CANVAS_PX
+    if room.auto_closed && roomy { .OpenLeft } else { .Keep }
+}
+
+pub fn right_yields(room: Room) -> bool {
+    comfortable_beside(room)
+}
+
+@derive(Copy, Eq)
+pub struct RightState {
+    pub yielding: bool
+    pub held: bool
+    pub closed: bool
+}
+
+@derive(Copy, Eq)
+pub struct RightToggle {
+    pub held: bool
+    pub closed: bool
+}
+
+pub fn right_toggled(state: RightState) -> RightToggle {
+    if state.yielding {
+        return RightToggle { held: true, closed: false }
+    }
+    let now_closed = if state.held { true } else { !state.closed }
+    RightToggle { held: state.held && !now_closed, closed: now_closed }
+}
+
+@derive(Copy, Eq)
+pub struct RightIdle {
+    pub place: editor_mode.EditorMode
+    pub selected: bool
+    pub opened: bool
+}
+
+pub fn right_idle(idle: RightIdle) -> bool {
+    let without_idle = match idle.place {
+        .Flows | .Boards => true
+        _ => false
+    }
+    without_idle && !idle.selected && !idle.opened
+}
+
+priv fn room(viewport: f64, chat: f64, left_open: bool, auto_closed: bool) -> Room {
+    Room { viewport, rail: 48.0, left: 288.0, right: 288.0, chat, left_open, auto_closed }
+}
+
+test "keeps the panels when the canvas stays comfortable beside the chat" {
+    assert room_plan(room(1920.0, 420.0, true, false)) == RoomPlan.Keep
+}
+
+test "closes the left panel when the chat would squeeze the canvas" {
+    assert 1100.0 - 48.0 - 288.0 - 288.0 - 420.0 < COMFORTABLE_CANVAS_PX
+    assert room_plan(room(1100.0, 420.0, true, false)) == RoomPlan.CloseLeft
+}
+
+test "opens it again when the chat goes away, but only if the chat closed it" {
+    assert room_plan(room(1100.0, 0.0, false, true)) == RoomPlan.OpenLeft
+    assert room_plan(room(1100.0, 0.0, false, false)) == RoomPlan.Keep
+}
+
+test "keeps the panel closed while the chat would still squeeze the canvas" {
+    assert room_plan(room(1100.0, 420.0, false, true)) == RoomPlan.Keep
+}
+
+test "opens it again when the chat gets narrower and there is room" {
+    assert room_plan(room(1700.0, 300.0, false, true)) == RoomPlan.OpenLeft
+}
+
+test "does nothing when the chat is an overlay and takes no room" {
+    assert room_plan(room(800.0, 0.0, true, false)) == RoomPlan.Keep
+}
+
+priv fn docked(viewport: f64, chat: f64) -> Room {
+    Room { viewport, rail: 48.0, left: 0.0, right: 320.0, chat, left_open: true, auto_closed: false }
+}
+
+test "closes when the docked chat leaves the canvas narrower than comfortable" {
+    assert right_yields(docked(1000.0, 420.0))
+}
+
+test "stays when the canvas is comfortable" {
+    assert !right_yields(docked(1920.0, 420.0))
+}
+
+test "stays when the chat takes no room" {
+    assert !right_yields(docked(1000.0, 0.0))
+}
+
+test "opens when the person asks while it gives way" {
+    assert right_toggled(RightState { yielding: true, held: false, closed: false }) == RightToggle { held: true, closed: false }
+    assert right_toggled(RightState { yielding: true, held: false, closed: true }) == RightToggle { held: true, closed: false }
+}
+
+test "closes again on the next ask" {
+    assert right_toggled(RightState { yielding: false, held: true, closed: false }) == RightToggle { held: false, closed: true }
+}
+
+test "toggles like before when nothing gives way" {
+    assert right_toggled(RightState { yielding: false, held: false, closed: false }) == RightToggle { held: false, closed: true }
+    assert right_toggled(RightState { yielding: false, held: false, closed: true }) == RightToggle { held: false, closed: false }
+}
+
+test "closes itself in Flows and Boards with nothing selected" {
+    for place in [editor_mode.EditorMode.Flows, editor_mode.EditorMode.Boards] {
+        assert right_idle(RightIdle { place, selected: false, opened: false })
+    }
+}
+
+test "comes back in Flows and Boards when something is selected" {
+    for place in [editor_mode.EditorMode.Flows, editor_mode.EditorMode.Boards] {
+        assert !right_idle(RightIdle { place, selected: true, opened: false })
+    }
+}
+
+test "stays open when the person opened it" {
+    assert !right_idle(RightIdle { place: .Flows, selected: false, opened: true })
+}
+
+test "never closes itself in Design, DesignSystem and Data" {
+    for place in [editor_mode.EditorMode.Design, editor_mode.EditorMode.DesignSystem, editor_mode.EditorMode.Data] {
+        assert !right_idle(RightIdle { place, selected: false, opened: false })
+    }
+}

@@ -1,0 +1,136 @@
+namespace carry_phone
+
+@derive(Copy, Eq)
+pub enum CarryPlace { Hidden, Sheet, Note }
+
+@derive(Copy, Eq)
+pub enum ToHost { CarryLater, CarryDismiss }
+
+@derive(Eq)
+pub struct NotNow {
+    pub kind: ToHost
+}
+
+pub struct OfferView {}
+
+pub struct Notice {}
+
+pub struct Clash {
+    pub name: str
+}
+
+pub struct Brought {
+    pub clashes: Vec<Clash>
+}
+
+pub struct CarryView {
+    pub ask: Option<str> = .None
+    pub offer: Option<OfferView> = .None
+    pub brought: Option<Brought> = .None
+    pub notice: Option<Notice> = .None
+}
+
+const TITLE_ASK: str = "keep a copy"
+const TITLE_OFFER: str = "carry on"
+const TITLE_CLASH: str = "a file"
+
+priv fn asks_sheet(view: CarryView) -> bool {
+    if view.ask is .Some(ask) && !ask.is_empty() {
+        return true
+    }
+    if view.offer.is_some() {
+        return true
+    }
+    match view.brought {
+        .Some(brought) => brought.clashes.len() > 0
+        .None => false
+    }
+}
+
+priv fn asks_note(view: CarryView) -> bool {
+    if view.notice.is_some() {
+        return true
+    }
+    match view.brought {
+        .Some(brought) => brought.clashes.len() == 0
+        .None => false
+    }
+}
+
+pub fn carry_place_of(view: Option<CarryView>, busy: bool) -> CarryPlace {
+    if busy {
+        return .Hidden
+    }
+    match view {
+        .None => .Hidden
+        .Some(one) => {
+            if asks_sheet(one) {
+                return .Sheet
+            }
+            if asks_note(one) {
+                .Note
+            } else {
+                .Hidden
+            }
+        }
+    }
+}
+
+pub fn carry_title(view: CarryView) -> str {
+    match view.brought {
+        .Some(brought) => {
+            if brought.clashes.len() > 0 {
+                "${brought.clashes[0].name} changed in both places"
+            } else {
+                "${TITLE_CLASH} changed in both places"
+            }
+        }
+        .None => if view.offer.is_some() { TITLE_OFFER } else { TITLE_ASK }
+    }
+}
+
+pub fn not_now_of(view: CarryView) -> NotNow {
+    if view.offer.is_some() {
+        NotNow { kind: .CarryLater }
+    } else {
+        NotNow { kind: .CarryDismiss }
+    }
+}
+
+priv fn none_view() -> CarryView {
+    CarryView {}
+}
+
+priv fn offer_view() -> CarryView {
+    CarryView { offer: .Some(OfferView {}) }
+}
+
+priv fn clash() -> Clash {
+    Clash { name: "home" }
+}
+
+test "asks, offers and clashes in a sheet, and says the rest in a note" {
+    assert carry_place_of(.Some(CarryView { ask: .Some("x") }), false) == .Sheet
+    assert carry_place_of(.Some(offer_view()), false) == .Sheet
+    assert carry_place_of(.Some(CarryView { brought: .Some(Brought { clashes: [clash()] }) }), false) == .Sheet
+    assert carry_place_of(.Some(CarryView { brought: .Some(Brought { clashes: [] }) }), false) == .Note
+    assert carry_place_of(.Some(CarryView { notice: .Some(Notice {}) }), false) == .Note
+    assert carry_place_of(.Some(none_view()), false) == .Hidden
+}
+
+test "waits while another sheet is open or the person is editing" {
+    assert carry_place_of(.Some(offer_view()), true) == .Hidden
+    assert carry_place_of(.Some(CarryView { brought: .Some(Brought { clashes: [] }) }), true) == .Hidden
+}
+
+test "titles the sheet like the other sheets, in lower case" {
+    assert carry_title(CarryView { ask: .Some("x") }) == "keep a copy"
+    assert carry_title(offer_view()) == "carry on"
+    assert carry_title(CarryView { brought: .Some(Brought { clashes: [clash()] }) }) == "home changed in both places"
+}
+
+test "reads the back gesture as not now" {
+    assert not_now_of(offer_view()).kind == ToHost.CarryLater
+    assert not_now_of(CarryView { ask: .Some("x") }).kind == ToHost.CarryDismiss
+    assert not_now_of(CarryView { brought: .Some(Brought { clashes: [clash()] }) }).kind == ToHost.CarryDismiss
+}

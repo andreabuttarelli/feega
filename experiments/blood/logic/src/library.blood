@@ -1,0 +1,464 @@
+namespace library
+
+@derive(Copy, Eq)
+pub enum Collection { Feega, RetroDesktop, Glitch }
+
+pub fn collection_key(collection: Collection) -> str {
+    match collection {
+        .Feega => "feega"
+        .RetroDesktop => "retro-desktop"
+        .Glitch => "glitch"
+    }
+}
+
+pub const ANY_COLLECTION: str = "all"
+
+pub const LIBRARY_DRAG_TYPE: str = "application/x-feega-library"
+pub const PAGE_WIDTH_PX: u64 = 1280
+pub const PAGE_HEIGHT_PX: u64 = 800
+pub const PREVIEW_RATIO: str = "1280 / 800"
+
+@derive(Copy, Eq)
+pub enum LibraryTab { Sections, Components, App, Pages }
+
+pub fn library_tab_key(tab: LibraryTab) -> str {
+    match tab {
+        .Sections => "section"
+        .Components => "component"
+        .App => "app"
+        .Pages => "page"
+    }
+}
+
+@derive(Copy, Eq)
+pub enum LibraryTheme { Light, Dark }
+
+pub fn theme_key(theme: LibraryTheme) -> str {
+    match theme {
+        .Light => "light"
+        .Dark => "dark"
+    }
+}
+
+pub struct LibraryEntry {
+    pub id: str
+    pub name: str
+    pub description: str
+    pub category: str
+    pub tags: Vec<str>
+    pub tier: str
+    pub collection: str
+    pub page: str
+    pub parts: Vec<str>
+}
+
+pub struct TabChoice {
+    pub id: LibraryTab
+    pub label: str
+}
+
+pub fn tabs() -> Vec<TabChoice> {
+    [
+        TabChoice { id: .Sections, label: "Sections" },
+        TabChoice { id: .Components, label: "Components" },
+        TabChoice { id: .App, label: "App" },
+        TabChoice { id: .Pages, label: "Pages" }
+    ]
+}
+
+@derive(Copy, Eq)
+pub enum Tier { All, Free, Pro }
+
+pub fn tier_key(tier: Tier) -> str {
+    match tier {
+        .All => "all"
+        .Free => "free"
+        .Pro => "pro"
+    }
+}
+
+pub struct TierChoice {
+    pub id: Tier
+    pub label: str
+}
+
+pub fn tiers() -> Vec<TierChoice> {
+    [
+        TierChoice { id: .All, label: "All" },
+        TierChoice { id: .Free, label: "Free" },
+        TierChoice { id: .Pro, label: "Pro" }
+    ]
+}
+
+pub struct LibraryFilter {
+    pub kind: LibraryTab
+    pub query: str
+    pub collection: str
+    pub tier: Tier
+}
+
+priv fn joined_tags(tags: [str]) -> str {
+    let out = ""
+    for i in 0..tags.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        out.push(tags[i].clone())
+    }
+    out
+}
+
+priv fn haystack(item: LibraryEntry) -> str {
+    let joined = joined_tags(item.tags)
+    std.text.lower("${item.name} ${item.description} ${joined}")
+}
+
+priv fn needle_of(filter: LibraryFilter) -> str {
+    std.text.lower(std.text.trim(filter.query))
+}
+
+priv fn in_collection(item: LibraryEntry, choice: str) -> bool {
+    choice == ANY_COLLECTION || item.collection == choice
+}
+
+pub fn pickable(items: [LibraryEntry], query: str) -> Vec<LibraryEntry> {
+    let needle = std.text.lower(std.text.trim(query))
+    let out: Vec<LibraryEntry> = []
+    for item in items {
+        if item.category != "page" && haystack(item).contains(needle) {
+            out.push(item.clone())
+        }
+    }
+    out
+}
+
+pub fn visible(items: [LibraryEntry], filter: LibraryFilter) -> Vec<LibraryEntry> {
+    let needle = needle_of(filter)
+    let out: Vec<LibraryEntry> = []
+    for item in items {
+        let keeps_tab = needle.len() > 0 || item.category == library_tab_key(filter.kind)
+        let keeps_query = haystack(item).contains(needle)
+        let keeps_collection = in_collection(item, filter.collection)
+        let keeps_tier = filter.tier == .All || item.tier == tier_key(filter.tier)
+        if keeps_tab && keeps_query && keeps_collection && keeps_tier {
+            out.push(item.clone())
+        }
+    }
+    out
+}
+
+priv fn collection_present(items: [LibraryEntry], collection: Collection) -> bool {
+    let key = collection_key(collection)
+    for item in items {
+        if item.collection == key {
+            return true
+        }
+    }
+    false
+}
+
+priv fn collection_label(collection: Collection) -> str {
+    match collection {
+        .Feega => "Feega"
+        .RetroDesktop => "Retro desktop"
+        .Glitch => "Glitch"
+    }
+}
+
+priv fn count_in(items: [LibraryEntry], collection: Collection) -> u64 {
+    let key = collection_key(collection)
+    let total: u64 = 0
+    for item in items {
+        if item.collection == key {
+            total += 1
+        }
+    }
+    total
+}
+
+pub struct CollectionOption {
+    pub id: str
+    pub label: str
+    pub count: u64
+}
+
+pub fn collection_options(items: [LibraryEntry], filter: LibraryFilter) -> Vec<CollectionOption> {
+    let any_filter = LibraryFilter { kind: filter.kind, query: filter.query.clone(), collection: ANY_COLLECTION, tier: filter.tier }
+    let matching = visible(items, any_filter)
+    let out: Vec<CollectionOption> = []
+    out.push(CollectionOption { id: ANY_COLLECTION, label: "All", count: matching.len() })
+    for collection in [Collection.Feega, Collection.RetroDesktop, Collection.Glitch] {
+        if collection_present(items, collection) {
+            out.push(CollectionOption {
+                id: collection_key(collection)
+                label: collection_label(collection)
+                count: count_in(matching, collection)
+            })
+        }
+    }
+    out
+}
+
+priv fn replace_first(text: str, from: str, to: str) -> str {
+    let found: Option<u64> = try { .Some(text.find_from(from.clone(), 0)?) } catch { std.NotFound {} => .None }
+    match found {
+        .None => text.clone()
+        .Some(at) => {
+            let out = ""
+            if at > 0 {
+                out.push(text[0..at].clone())
+            }
+            out.push(to.clone())
+            let after = at + from.len()
+            if after < text.len() {
+                out.push(text[after..].clone())
+            }
+            out
+        }
+    }
+}
+
+pub fn framed_page(item: LibraryEntry, theme: LibraryTheme) -> str {
+    replace_first(item.page, "<html>", "<html data-theme=\"${theme_key(theme)}\">")
+}
+
+priv const PRO_TIER: str = "pro"
+priv const PRO_PREVIEW_ORIGIN: str = "https://oh.feega.app"
+
+pub fn pro_preview_url(id: str) -> str {
+    "${PRO_PREVIEW_ORIGIN}/api/v1/library/pro/${id}/preview"
+}
+
+pub struct LiveFrame {
+    pub src: Option<str>
+    pub srcdoc: Option<str>
+    pub sandbox: str
+}
+
+pub fn live_frame(item: LibraryEntry, theme: LibraryTheme) -> LiveFrame {
+    if item.tier == PRO_TIER {
+        LiveFrame { src: .Some("${pro_preview_url(item.id)}#${theme_key(theme)}"), srcdoc: .None, sandbox: "allow-scripts" }
+    } else {
+        LiveFrame { src: .None, srcdoc: .Some(framed_page(item, theme)), sandbox: "allow-same-origin" }
+    }
+}
+
+pub struct PreviewSize {
+    pub height: f64
+    pub background: str
+}
+
+@derive(Copy, Eq)
+pub struct GridFrame {
+    pub height: f64
+    pub top: f64
+}
+
+pub fn grid_frame(size: Option<PreviewSize>) -> GridFrame {
+    let reported = match size {
+        .Some(given) => given.height
+        .None => 800.0
+    }
+    let height = std.num.min(reported, 800.0)
+    GridFrame { height, top: (800.0 - height) / 2.0 }
+}
+
+pub fn scale_for(card_width: f64) -> f64 {
+    card_width / 1280.0
+}
+
+pub struct ViewportChoice {
+    pub label: str
+    pub width: u64
+}
+
+pub fn viewports() -> Vec<ViewportChoice> {
+    [
+        ViewportChoice { label: "Desktop", width: PAGE_WIDTH_PX },
+        ViewportChoice { label: "Tablet", width: 768 },
+        ViewportChoice { label: "Mobile", width: 390 }
+    ]
+}
+
+priv const TEMPLATES_URL: str = "https://www.feega.app/templates/"
+
+pub fn template_url(id: str) -> str {
+    "${TEMPLATES_URL}${id}"
+}
+
+priv fn entry(id: str, category: str, tags: [str], description: str, collection: Collection) -> LibraryEntry {
+    let name = replace_first(id, "-", " ")
+    let parts: Vec<str> = if category == "page" { ["Navbar", "Footer"] } else { [] }
+    LibraryEntry {
+        id: id.clone()
+        name
+        description: description.clone()
+        category: category.clone()
+        tags: owned_tags(tags)
+        tier: if id == "pricing" { "pro" } else { "free" }
+        collection: collection_key(collection)
+        page: "<!doctype html><html><head></head><body></body></html>"
+        parts
+    }
+}
+
+priv fn owned_tags(tags: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for tag in tags {
+        out.push(tag.clone())
+    }
+    out
+}
+
+priv fn items() -> Vec<LibraryEntry> {
+    let out: Vec<LibraryEntry> = []
+    out.push(entry("hero-split", "section", ["hero"], "", .Feega))
+    out.push(entry("pricing", "section", ["plans"], "Three tiers", .Feega))
+    out.push(entry("badge-set", "component", ["label"], "", .Feega))
+    out.push(entry("settings-page", "app", ["form"], "", .Feega))
+    out.push(entry("window", "component", ["label"], "", .RetroDesktop))
+    out.push(entry("landing", "page", ["marketing"], "", .Feega))
+    out
+}
+
+priv fn ids_of(items: [LibraryEntry]) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in items {
+        out.push(item.id.clone())
+    }
+    out
+}
+
+priv fn filter(kind: LibraryTab, query: str, collection: str, tier: Tier) -> LibraryFilter {
+    LibraryFilter { kind, query: query.clone(), collection: collection.clone(), tier }
+}
+
+test "keeps the items of the tab" {
+    let all = items()
+    assert ids_of(visible(all, filter(.Sections, "", ANY_COLLECTION, .All))) == ["hero-split", "pricing"]
+    assert ids_of(visible(all, filter(.Components, "", collection_key(.Feega), .All))) == ["badge-set"]
+    assert ids_of(visible(all, filter(.App, "", ANY_COLLECTION, .All))) == ["settings-page"]
+}
+
+test "keeps composed pages in the Pages tab" {
+    let all = items()
+    assert ids_of(visible(all, filter(.Pages, "", ANY_COLLECTION, .All))) == ["landing"]
+    let labels: Vec<str> = []
+    for tab in tabs() {
+        labels.push(tab.label.clone())
+    }
+    assert labels.contains("Pages")
+}
+
+test "searches name, tags and description across every tab" {
+    let all = items()
+    assert ids_of(visible(all, filter(.Sections, "hero", ANY_COLLECTION, .All))) == ["hero-split"]
+    assert ids_of(visible(all, filter(.Sections, "PLANS", ANY_COLLECTION, .All))) == ["pricing"]
+    assert ids_of(visible(all, filter(.Sections, "tiers", ANY_COLLECTION, .All))) == ["pricing"]
+    assert ids_of(visible(all, filter(.Sections, "form", ANY_COLLECTION, .All))) == ["settings-page"]
+}
+
+test "keeps the items of the chosen collection, in search too" {
+    let all = items()
+    assert ids_of(visible(all, filter(.Components, "", ANY_COLLECTION, .All))) == ["badge-set", "window"]
+    assert ids_of(visible(all, filter(.Components, "", collection_key(.RetroDesktop), .All))) == ["window"]
+    assert ids_of(visible(all, filter(.Sections, "label", collection_key(.Feega), .All))) == ["badge-set"]
+}
+
+test "ignores surrounding spaces in the query" {
+    let all = items()
+    assert ids_of(visible(all, filter(.Sections, "  pricing ", ANY_COLLECTION, .All))) == ["pricing"]
+}
+
+test "counts each collection among the items the other filters keep" {
+    let options = collection_options(items(), filter(.Components, "", collection_key(.RetroDesktop), .All))
+    let counts: Vec<(str, u64)> = []
+    for option in options {
+        counts.push((option.id.clone(), option.count))
+    }
+    assert counts == [(ANY_COLLECTION, 2), ("feega", 1), ("retro-desktop", 1)]
+}
+
+test "keeps offering a collection the other filters empty" {
+    let options = collection_options(items(), filter(.Pages, "", ANY_COLLECTION, .All))
+    let counts: Vec<(str, u64)> = []
+    for option in options {
+        counts.push((option.id.clone(), option.count))
+    }
+    assert counts == [(ANY_COLLECTION, 1), ("feega", 1), ("retro-desktop", 0)]
+}
+
+test "keeps only pro items" {
+    assert ids_of(visible(items(), filter(.Sections, "", ANY_COLLECTION, .Pro))) == ["pricing"]
+}
+
+test "keeps only free items" {
+    assert ids_of(visible(items(), filter(.Sections, "", ANY_COLLECTION, .Free))) == ["hero-split"]
+}
+
+test "combines with search and collection" {
+    assert ids_of(visible(items(), filter(.Sections, "label", collection_key(.RetroDesktop), .Free))) == ["window"]
+}
+
+test "labels every choice" {
+    let labels: Vec<str> = []
+    for tier in tiers() {
+        labels.push(tier.label.clone())
+    }
+    assert labels == ["All", "Free", "Pro"]
+}
+
+test "forces the theme on the page root" {
+    let all = items()
+    assert framed_page(all[0], .Dark).contains("<html data-theme=\"dark\">")
+    assert framed_page(all[0], .Light).contains("<html data-theme=\"light\">")
+}
+
+test "shrinks the desktop page to the card width" {
+    assert scale_for(320.0) == 0.25
+    assert scale_for(0.0) == 0.0
+}
+
+test "lists desktop, tablet and mobile widths" {
+    let rows: Vec<(str, u64)> = []
+    for viewport in viewports() {
+        rows.push((viewport.label.clone(), viewport.width))
+    }
+    assert rows == [("Desktop", 1280), ("Tablet", 768), ("Mobile", 390)]
+}
+
+test "points at the template page on the site" {
+    assert template_url("pricing") == "https://www.feega.app/templates/pricing"
+}
+
+test "centres a short item in the fixed preview area" {
+    let frame = grid_frame(.Some(PreviewSize { height: 300.0, background: "" }))
+    assert frame == GridFrame { height: 300.0, top: 250.0 }
+}
+
+test "clips a tall item to the preview area from the top" {
+    let frame = grid_frame(.Some(PreviewSize { height: 3000.0, background: "" }))
+    assert frame == GridFrame { height: 800.0, top: 0.0 }
+}
+
+test "fills the preview area until the item reports its size" {
+    assert grid_frame(.None) == GridFrame { height: 800.0, top: 0.0 }
+}
+
+test "renders a free item from its own page" {
+    let all = items()
+    let frame = live_frame(all[0], .Dark)
+    assert frame.src.is_none()
+    assert frame.srcdoc == .Some(framed_page(all[0], .Dark))
+    assert frame.sandbox == "allow-same-origin"
+}
+
+test "renders a pro item live from the public preview, in the chosen theme" {
+    let all = items()
+    let light = live_frame(all[1], .Light)
+    assert light.src == .Some("https://oh.feega.app/api/v1/library/pro/pricing/preview#light")
+    assert light.sandbox == "allow-scripts"
+    let dark = live_frame(all[1], .Dark)
+    assert dark.src == .Some("https://oh.feega.app/api/v1/library/pro/pricing/preview#dark")
+    assert dark.sandbox == "allow-scripts"
+}
