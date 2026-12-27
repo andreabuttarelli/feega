@@ -23,6 +23,63 @@ const CHANGELOG_URL: str = "https://feega.app/changelog"
 const DOCS_URL: str = "https://docs.feega.app/integrations/inspect/"
 const PHONE_URL: str = "https://www.feega.app/download/mobile/apple"
 const RAIL_MAX_H: f32 = 504.0
+const ACCOUNT_PROFILE_URL: str = "https://oh.feega.app/app/settings/profile"
+const ACCOUNT_BILLING_URL: str = "https://oh.feega.app/app/settings/billing"
+const ACCOUNT_GITHUB_URL: str = "https://oh.feega.app/app/settings/github"
+const ACCOUNT_TEAM_URL: str = "https://oh.feega.app/app/team"
+const ACCOUNT_HOSTS_URL: str = "https://oh.feega.app/app/hosts"
+const ACCOUNT_STUDIOS_URL: str = "https://oh.feega.app/app/studios"
+const ACCOUNT_LINKS_URL: str = "https://oh.feega.app/app/links"
+const ACCOUNT_EXPORT_URL: str = "https://oh.feega.app/account/export"
+const ACCOUNT_DOWNLOAD_URL: str = "https://www.feega.app/download"
+const ACCOUNT_STAR_URL: str = "https://github.com/andreabuttarelli/feega"
+const ACCOUNT_DOCS_URL: str = "https://docs.feega.app/more/invite-client/"
+const ACCOUNT_AUTH_LOGIN_URL: str = "https://oh.feega.app/login"
+const ACCOUNT_SIDEBAR_W: f32 = 232.0
+const ACCOUNT_PAD: f32 = 32.0
+const ACCOUNT_BG: kit.Color = kit.rgb(0x121212)
+const ACCOUNT_CARD: kit.Color = kit.rgb(0x1F1F1F)
+const ACCOUNT_CARD_2: kit.Color = kit.rgb(0x161616)
+const ACCOUNT_INPUT: kit.Color = kit.rgb(0x2A2A2A)
+const ACCOUNT_LINE: kit.Color = kit.rgb(0x2A2A2A)
+const ACCOUNT_HOVER: kit.Color = kit.rgb(0x3D3D3D)
+const ACCOUNT_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const ACCOUNT_GREEN: kit.Color = kit.rgb(0x3ECF6E)
+const ACCOUNT_RED: kit.Color = kit.rgb(0xFF453A)
+const ACCOUNT_WARN: kit.Color = kit.rgb(0xFFB199)
+
+const ACCOUNT_HUB_PROFILE: u64 = 0
+const ACCOUNT_HUB_BILLING: u64 = 1
+const ACCOUNT_HUB_TEAM: u64 = 2
+const ACCOUNT_HUB_GITHUB: u64 = 3
+const ACCOUNT_HUB_NOTIFY: u64 = 4
+const ACCOUNT_HUB_HOSTS: u64 = 5
+const ACCOUNT_HUB_STUDIOS: u64 = 6
+const ACCOUNT_HUB_LINKS: u64 = 7
+const ACCOUNT_HUB_ENV: u64 = 8
+const ACCOUNT_HUB_SANDBOX: u64 = 9
+const ACCOUNT_HUB_SUPPORT: u64 = 10
+const ACCOUNT_HUB_AUTH: u64 = 11
+const ACCOUNT_HUB_OVERVIEW: u64 = 12
+const ACCOUNT_HUB_PROJECTS: u64 = 13
+
+const ACCOUNT_AUTH_LOGIN: u64 = 0
+const ACCOUNT_AUTH_DEVICE: u64 = 1
+const ACCOUNT_AUTH_CALLBACK: u64 = 2
+const ACCOUNT_AUTH_CONSENT: u64 = 3
+const ACCOUNT_AUTH_RESET: u64 = 4
+const ACCOUNT_AUTH_FORGOT: u64 = 5
+const ACCOUNT_AUTH_SIGNUP: u64 = 6
+const ACCOUNT_AUTH_EXPORT: u64 = 7
+const ACCOUNT_AUTH_OAUTH: u64 = 8
+
+const ACCOUNT_SUPPORT_IDS: [str; 5] = ["star", "follow_x", "discord", "coffee", "share"]
+const ACCOUNT_SUPPORT_LABELS: [str; 5] = ["Star the repository", "Follow Feega on X", "Join the Discord", "Support with a coffee", "Share Feega (copies a text)"]
+const ACCOUNT_SUPPORT_KARMA: [u64; 5] = [10, 5, 5, 20, 10]
+const ACCOUNT_ROLE_LABELS: [str; 4] = ["viewer", "content_editor", "developer", "admin"]
+const ACCOUNT_ROLE_NAMES: [str; 4] = ["Viewer", "Content editor", "Developer", "Admin"]
+const ACCOUNT_PROVIDERS: [str; 3] = ["google", "github", "email"]
+const ACCOUNT_PROVIDER_LABELS: [str; 3] = ["Continue with Google", "Continue with GitHub", "Continue with email"]
 
 const PAGE_ROOT: u64 = 0
 const PAGE_SETTINGS: u64 = 1
@@ -39,12 +96,18 @@ const PAGE_SIGNIN: u64 = 7
     External, Copy, X, Smartphone, Bug, BookOpen, UserCog, CircleUser, GitBranch, Cloud,
 }
 
-@derive(Eq, std.Json) pub struct RailTeam { id: str, name: str, active: bool }
+@derive(Eq, std.Json) pub struct RailTeam { id: str, name: str, active: bool, role: str }
 @derive(Eq, std.Json) pub struct RailSign { id: str, name: str, is_default: bool, busy: bool, synced: bool }
 @derive(Eq, std.Json) pub struct RailRow { group: str, key: str, label: str, full: str, kind: u64, raw: str, display: str }
 @derive(Eq, std.Json) pub struct RailChoice { key: str, value: str, label: str, label_on: str, disp: str }
 @derive(Eq, std.Json) pub struct RailShortcut { name: str, keys: str }
 @derive(Eq, std.Json) pub struct RailHelp { label: str, url: str, icon: str }
+@derive(Eq, std.Json) pub struct AccountPhone { id: str, name: str, last_used: str }
+@derive(Eq, std.Json) pub struct AccountCloudRow { action: str, label: str }
+@derive(Eq, std.Json) pub struct AccountInvited { email: str, line: str, ok: bool }
+@derive(Eq, std.Json) pub struct AccountCarryName { kind: str, label: str, path: str }
+@derive(Eq, std.Json) pub struct AccountClash { path: str, copy: str, name: str, here_at: str, there_at: str }
+@derive(Eq, std.Json) pub struct AccountLine { side: u64, path: str, text: str }
 
 @derive(Eq, std.Json) pub struct RailArea {
     open: bool = false,
@@ -58,8 +121,13 @@ const PAGE_SIGNIN: u64 = 7
     acct_state: str = "signed-out",
     acct_email: str = "",
     acct_role: str = "",
+    acct_visitor: bool = false,
+    acct_kind: str = "",
+    acct_url: str = "",
+    acct_host: str = "",
     teams: Vec<RailTeam> = [],
     team_fit: str = "",
+    team_url: str = "",
     sign_status: str = "",
     sign_count: u64 = 0,
     sign_synced: bool = false,
@@ -67,15 +135,98 @@ const PAGE_SIGNIN: u64 = 7
     sign_forget: bool = false,
     sign_problem: str = "",
     sign_access: bool = false,
+    sign_info: bool = false,
+    sign_synced_browser: str = "",
+    sign_default_browser: str = "",
+    sign_busy_browser: str = "",
+    sign_chosen: str = "",
+    sign_asked: bool = false,
+    sign_login: bool = false,
+    sign_problem_code: str = "",
+    sign_problem_text: str = "",
+    sign_access_flag: bool = false,
+    sign_retry_browser: str = "",
+    sign_retry_origin: str = "",
+    sign_dialog: bool = false,
+    sign_from_menu: bool = false,
+    sign_dismissed: bool = false,
     facts_version: str = "",
     shell: str = "none",
     github_row: str = "",
+    github_link: str = "",
+    github_login: str = "",
+    github_url: str = "",
     groups: Vec<str> = [],
     srows: Vec<RailRow> = [],
     choices: Vec<RailChoice> = [],
     shortcuts: Vec<RailShortcut> = [],
     helps: Vec<RailHelp> = [],
     qr: Vec<str> = [],
+    cloud_sign_in: str = "",
+    cloud_login: str = "",
+    cloud_ready: bool = false,
+    cloud_refused: str = "",
+    cloud_pr: str = "",
+    cloud_draft: bool = false,
+    cloud_env_project: str = "",
+    cloud_standalone: bool = false,
+    cloud_rows: Vec<AccountCloudRow> = [],
+    cloud_hint: str = "",
+    support_done: Vec<str> = [],
+    star_allowed: bool = false,
+    star_edited: bool = false,
+    star_done: bool = false,
+    carry_consent: str = "unasked",
+    carry_ask: str = "",
+    carry_offer: bool = false,
+    carry_offer_from: str = "",
+    carry_offer_when: str = "",
+    carry_offer_summary: str = "",
+    carry_offer_others: u64 = 0,
+    carry_has_brought: bool = false,
+    carry_brought_from: str = "",
+    carry_brought_undo: bool = false,
+    carry_has_notice: bool = false,
+    carry_notice_msg: str = "",
+    carry_notice_fix: str = "",
+    carry_names: Vec<AccountCarryName> = [],
+    carry_clashes: Vec<AccountClash> = [],
+    carry_lines: Vec<AccountLine> = [],
+    pair_state: str = "closed",
+    pair_link: str = "",
+    pair_phones: Vec<AccountPhone> = [],
+    pair_qr: Vec<str> = [],
+    pair_loaded: bool = false,
+    credits_enabled: bool = false,
+    credits_balance: str = "",
+    credits_monthly: str = "",
+    credits_plan: bool = false,
+    credits_buy_url: str = "",
+    credits_plan_url: str = "",
+    credits_machines_stop: str = "",
+    profile_can_invite: bool = false,
+    profile_roles: Vec<str> = [],
+    profile_org: str = "",
+    invited: Vec<AccountInvited> = [],
+    hub_open: bool = false,
+    hub_page: u64 = 0,
+    hub_auth_page: u64 = 0,
+    hub_auth_mode: u64 = 0,
+    hub_auth_email: str = "",
+    hub_auth_password: str = "",
+    hub_auth_code: str = "",
+    hub_first: str = "",
+    hub_last: str = "",
+    hub_delete_confirm: str = "",
+    hub_invite_email: str = "",
+    hub_invite_role: str = "viewer",
+    hub_notice: str = "",
+    hub_host_code: str = "",
+    hub_host_remote: bool = false,
+    hub_cookie_open: bool = false,
+    hub_cookie_analytics: bool = false,
+    hub_cookie_marketing: bool = false,
+    hub_account_menu: bool = false,
 }
 
 @derive(Eq) pub enum RailAreaMsg {
@@ -88,6 +239,16 @@ const PAGE_SIGNIN: u64 = 7
     SignIn, CancelSignIn, SignOut, Invite,
     Sync(str), Forget, Access,
     Tab(u64), PhoneLink, PhoneCopy, CopyOff,
+    HubOpen(u64), HubPage(u64), HubClose, HubAccountMenu, AuthPage(u64), AuthMode(u64),
+    AuthEmail(str), AuthPassword(str), AuthCode(str),
+    SignInWith(str), SignDialogOpen, SignDialogClose, SignSkip, SignOpenApp(str),
+    Cloud(str), Support(str), Star(bool),
+    CarryAnswer(str), CarryBring, CarryLater, CarryUndo, CarryDismiss, CarryKeep(str, str, bool), CarryLink(str),
+    PairShow, PairRemove(str), PairBrowsersOff, PairSignIn,
+    Link(str), ProfFirst(str), ProfLast(str), ProfDeleteConfirm(str), ProfDelete,
+    InviteEmail(str), InviteRole(str), InviteSend,
+    HostCode(str), HostRemote, HostPair, Notice(str),
+    CookieToggle(u64), CookieClose, CookieSave,
 }
 
 @derive(Eq, std.Json) priv struct AskOne { kind: str }
@@ -98,6 +259,16 @@ const PAGE_SIGNIN: u64 = 7
 @derive(Eq, std.Json) priv struct AskBrowser { kind: str, browser: str }
 @derive(Eq, std.Json) priv struct AskText { kind: str, text: str }
 @derive(Eq, std.Json) priv struct AskCmd { kind: str, veil: bool, send: str }
+@derive(Eq, std.Json) priv struct AskProvider { kind: str, provider: str }
+@derive(Eq, std.Json) priv struct AskUsage { kind: str, event: str }
+@derive(Eq, std.Json) priv struct AskSupport { kind: str, item: str }
+@derive(Eq, std.Json) priv struct AskCloud { kind: str, action: str }
+@derive(Eq, std.Json) priv struct AskCarryConsent { kind: str, consent: str }
+@derive(Eq, std.Json) priv struct AskCarryKeep { kind: str, path: str, copy: str, keep: str }
+@derive(Eq, std.Json) priv struct AskPairRemove { kind: str, id: str }
+@derive(Eq, std.Json) priv struct AskInvite { kind: str, emails: str, role: str }
+@derive(Eq, std.Json) priv struct AskStar { kind: str, clicked: bool }
+@derive(Eq, std.Json) priv struct AskRailLink { kind: str, url: str }
 
 priv fn rail_num(t: str) -> u64 {
     let x = kit.parse(t)
@@ -119,8 +290,13 @@ fn RailArea.forget(mut a: RailArea) {
     a.acct_state = "signed-out"
     a.acct_email = ""
     a.acct_role = ""
+    a.acct_visitor = false
+    a.acct_kind = ""
+    a.acct_url = ""
+    a.acct_host = ""
     a.teams = []
     a.team_fit = ""
+    a.team_url = ""
     a.sign_status = ""
     a.sign_count = 0u64
     a.sign_synced = false
@@ -128,15 +304,76 @@ fn RailArea.forget(mut a: RailArea) {
     a.sign_forget = false
     a.sign_problem = ""
     a.sign_access = false
+    a.sign_info = false
+    a.sign_synced_browser = ""
+    a.sign_default_browser = ""
+    a.sign_busy_browser = ""
+    a.sign_chosen = ""
+    a.sign_asked = false
+    a.sign_login = false
+    a.sign_problem_code = ""
+    a.sign_problem_text = ""
+    a.sign_access_flag = false
+    a.sign_retry_browser = ""
+    a.sign_retry_origin = ""
     a.facts_version = ""
     a.shell = "none"
     a.github_row = ""
+    a.github_link = ""
+    a.github_login = ""
+    a.github_url = ""
     a.groups = []
     a.srows = []
     a.choices = []
     a.shortcuts = []
     a.helps = []
     a.qr = []
+    a.cloud_sign_in = ""
+    a.cloud_login = ""
+    a.cloud_ready = false
+    a.cloud_refused = ""
+    a.cloud_pr = ""
+    a.cloud_draft = false
+    a.cloud_env_project = ""
+    a.cloud_standalone = false
+    a.cloud_rows = []
+    a.cloud_hint = ""
+    a.support_done = []
+    a.star_allowed = false
+    a.star_edited = false
+    a.star_done = false
+    a.carry_consent = "unasked"
+    a.carry_ask = ""
+    a.carry_offer = false
+    a.carry_offer_from = ""
+    a.carry_offer_when = ""
+    a.carry_offer_summary = ""
+    a.carry_offer_others = 0u64
+    a.carry_has_brought = false
+    a.carry_brought_from = ""
+    a.carry_brought_undo = false
+    a.carry_has_notice = false
+    a.carry_notice_msg = ""
+    a.carry_notice_fix = ""
+    a.carry_names = []
+    a.carry_clashes = []
+    a.carry_lines = []
+    a.pair_state = "closed"
+    a.pair_link = ""
+    a.pair_phones = []
+    a.pair_qr = []
+    a.pair_loaded = false
+    a.credits_enabled = false
+    a.credits_balance = ""
+    a.credits_monthly = ""
+    a.credits_plan = false
+    a.credits_buy_url = ""
+    a.credits_plan_url = ""
+    a.credits_machines_stop = ""
+    a.profile_can_invite = false
+    a.profile_roles = []
+    a.profile_org = ""
+    a.invited = []
 }
 
 fn RailArea.hear(mut a: RailArea, rows: Vec<str>) {
@@ -149,10 +386,17 @@ fn RailArea.hear(mut a: RailArea, rows: Vec<str>) {
             a.acct_state = f[1].clone()
             a.acct_email = f[2].clone()
             a.acct_role = if f.len() > 3 { f[3].clone() } else { "" }
+            a.acct_visitor = if f.len() > 4 { f[4] == "1" } else { false }
+            a.acct_kind = if f.len() > 5 { f[5].clone() } else { "" }
+            a.acct_url = if f.len() > 6 { f[6].clone() } else { "" }
+            a.acct_host = if f.len() > 7 { f[7].clone() } else { "" }
         } else if f[0] == "team" && f.len() >= 4 {
-            a.teams.push(RailTeam { id: f[1].clone(), name: f[2].clone(), active: f[3] == "1" })
+            let role = if f.len() > 4 { f[4].clone() } else { "" }
+            a.teams.push(RailTeam { id: f[1].clone(), name: f[2].clone(), active: f[3] == "1", role })
         } else if f[0] == "teamfit" && f.len() >= 2 {
             a.team_fit = f[1].clone()
+        } else if f[0] == "teamurl" && f.len() >= 2 {
+            a.team_url = f[1].clone()
         } else if f[0] == "signstat" && f.len() >= 4 {
             a.sign_status = f[1].clone()
             a.sign_synced = f[2] == "1"
@@ -163,11 +407,100 @@ fn RailArea.hear(mut a: RailArea, rows: Vec<str>) {
             a.sign_forget = f[1] == "1"
             a.sign_problem = f[2].clone()
             a.sign_access = f[3] == "1"
+        } else if f[0] == "signinfo" && f.len() >= 15 {
+            a.sign_info = f[1] == "1"
+            a.sign_synced_browser = f[2].clone()
+            a.sign_default_browser = f[3].clone()
+            a.sign_busy_browser = f[4].clone()
+            a.sign_chosen = f[5].clone()
+            a.sign_asked = f[6] == "1"
+            a.sign_login = f[7] == "1"
+            a.sign_problem_code = f[8].clone()
+            a.sign_problem_text = f[9].clone()
+            a.sign_access_flag = f[10] == "1"
+            a.sign_retry_browser = f[11].clone()
+            a.sign_retry_origin = f[12].clone()
+            a.sign_synced = f[13] == "1"
+            if a.sign_login && !a.sign_asked && a.sign_count > 0u64 && !a.sign_dismissed {
+                a.sign_dialog = true
+                a.sign_from_menu = false
+            }
         } else if f[0] == "fact" && f.len() >= 4 {
             if f[1] == "version" { a.facts_version = f[2].clone() }
             if f[1] == "shell" { a.shell = f[3].clone() }
         } else if f[0] == "github" && f.len() >= 2 {
             a.github_row = f[1].clone()
+        } else if f[0] == "githubstate" && f.len() >= 4 {
+            a.github_link = f[1].clone()
+            a.github_login = f[2].clone()
+            a.github_url = f[3].clone()
+        } else if f[0] == "cloud" && f.len() >= 9 {
+            a.cloud_sign_in = f[1].clone()
+            a.cloud_login = f[2].clone()
+            a.cloud_ready = f[3] == "1"
+            a.cloud_refused = f[4].clone()
+            a.cloud_pr = f[5].clone()
+            a.cloud_draft = f[6] == "1"
+            a.cloud_env_project = f[7].clone()
+            a.cloud_standalone = f[8] == "1"
+        } else if f[0] == "cloudrow" && f.len() >= 3 {
+            a.cloud_rows.push(AccountCloudRow { action: f[1].clone(), label: f[2].clone() })
+        } else if f[0] == "cloudhint" && f.len() >= 2 {
+            a.cloud_hint = f[1].clone()
+        } else if f[0] == "support" && f.len() >= 2 {
+            a.support_done = []
+            for id in std.text.split(f[1], ",") {
+                if id.len() > 0 { a.support_done.push(id.clone()) }
+            }
+        } else if f[0] == "star" && f.len() >= 4 {
+            a.star_allowed = f[1] == "1"
+            a.star_edited = f[2] == "1"
+            a.star_done = f[3] == "1"
+        } else if f[0] == "carry" && f.len() >= 14 {
+            a.carry_consent = f[1].clone()
+            a.carry_ask = f[2].clone()
+            a.carry_offer_from = f[3].clone()
+            a.carry_offer_when = f[4].clone()
+            a.carry_offer_summary = f[5].clone()
+            a.carry_offer_others = rail_num(f[6])
+            a.carry_has_brought = f[7] == "1"
+            a.carry_brought_from = f[8].clone()
+            a.carry_brought_undo = f[9] == "1"
+            a.carry_has_notice = f[10] == "1"
+            a.carry_notice_msg = f[11].clone()
+            a.carry_notice_fix = f[12].clone()
+            a.carry_offer = f[13] == "1"
+        } else if f[0] == "carryname" && f.len() >= 4 {
+            a.carry_names.push(AccountCarryName { kind: f[1].clone(), label: f[2].clone(), path: f[3].clone() })
+        } else if f[0] == "carryclash" && f.len() >= 6 {
+            a.carry_clashes.push(AccountClash { path: f[1].clone(), copy: f[2].clone(), name: f[3].clone(), here_at: f[4].clone(), there_at: f[5].clone() })
+        } else if f[0] == "carryline" && f.len() >= 4 {
+            a.carry_lines.push(AccountLine { side: rail_num(f[1]), path: f[2].clone(), text: f[3].clone() })
+        } else if f[0] == "pair" && f.len() >= 3 {
+            a.pair_loaded = f.len() > 3 && f[3] == "1"
+            a.pair_state = f[1].clone()
+            a.pair_link = f[2].clone()
+        } else if f[0] == "pairphone" && f.len() >= 4 {
+            a.pair_phones.push(AccountPhone { id: f[1].clone(), name: f[2].clone(), last_used: f[3].clone() })
+        } else if f[0] == "pqr" && f.len() >= 2 {
+            a.pair_qr.push(f[1].clone())
+        } else if f[0] == "profile" && f.len() >= 4 {
+            a.profile_can_invite = f[1] == "1"
+            a.profile_roles = []
+            for role in std.text.split(f[2], "|") {
+                if role.len() > 0 { a.profile_roles.push(role.clone()) }
+            }
+            a.profile_org = f[3].clone()
+        } else if f[0] == "invited" && f.len() >= 4 {
+            a.invited.push(AccountInvited { email: f[1].clone(), line: f[2].clone(), ok: f[3] == "1" })
+        } else if f[0] == "credits" && f.len() >= 8 {
+            a.credits_enabled = f[1] == "1"
+            a.credits_balance = f[2].clone()
+            a.credits_monthly = f[3].clone()
+            a.credits_plan = f[4] == "1"
+            a.credits_buy_url = f[5].clone()
+            a.credits_plan_url = f[6].clone()
+            a.credits_machines_stop = f[7].clone()
         } else if f[0] == "sgroup" && f.len() >= 2 {
             a.groups.push(f[1].clone())
         } else if f[0] == "srow" && f.len() >= 7 {
@@ -220,7 +553,14 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
         }
         .Close => { a.unanchor(); a.face = false; a.phone = false }
         .Esc => {
-            if a.open {
+            if a.hub_cookie_open { a.hub_cookie_open = false }
+            else if a.hub_account_menu { a.hub_account_menu = false }
+            else if a.hub_open { a.hub_open = false; a.hub_notice = "" }
+            else if a.sign_dialog {
+                if !a.sign_from_menu && !a.sign_asked { out = std.json.encode(AskOne { kind: "sign-in-skip" }) }
+                a.sign_dismissed = true
+                a.sign_dialog = false
+            } else if a.open {
                 if a.page == PAGE_CHOICE { a.page = PAGE_GROUP; a.choice_key = "" }
                 else if a.page == PAGE_GROUP { a.page = PAGE_SETTINGS; a.group = "" }
                 else if a.page != PAGE_ROOT { a.page = PAGE_ROOT; a.group = ""; a.choice_key = "" }
@@ -270,7 +610,12 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
         .ConnectAgent => { a.unanchor() }
         .AppSignIn => {
             if a.sign_synced { a.page = PAGE_SIGNIN }
-            else { a.unanchor() }
+            else {
+                a.unanchor()
+                a.sign_dialog = true
+                a.sign_from_menu = true
+                a.sign_dismissed = false
+            }
         }
         .Plugins => { a.page = PAGE_PLUGINS; a.group = ""; a.choice_key = "" }
         .Memory => { a.unanchor() }
@@ -290,8 +635,20 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
         }
         .BrowsePlugins => { a.unanchor() }
         .SignIn => { out = std.json.encode(AskOne { kind: "sign-in" }) }
-        .CancelSignIn => { out = std.json.encode(AskOne { kind: "cancel-sign-in" }) }
-        .SignOut => { a.face = false; out = std.json.encode(AskOne { kind: "sign-out" }) }
+        .CancelSignIn => {
+            a.face = false
+            a.sign_dialog = false
+            out = std.json.encode(AskOne { kind: "cancel-sign-in" })
+        }
+        .SignOut => {
+            a.face = false
+            a.hub_account_menu = false
+            if a.acct_visitor && a.acct_url.len() > 0 {
+                out = std.json.encode(AskUrl { kind: "external", url: a.acct_url.clone() })
+            } else {
+                out = std.json.encode(AskOne { kind: "sign-out" })
+            }
+        }
         .Invite => { a.face = false; out = std.json.encode(AskOne { kind: "manage-team" }) }
         .Sync(browser) => { out = std.json.encode(AskBrowser { kind: "sign-in-sync", browser: browser.clone() }) }
         .Forget => { out = std.json.encode(AskOne { kind: "sign-in-forget" }) }
@@ -303,8 +660,113 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
             out = std.json.encode(AskText { kind: "rail-copy", text: PHONE_URL.clone() })
         }
         .CopyOff => { a.copied = false }
+        .HubOpen(p) => {
+            a.hub_open = true
+            a.hub_page = p
+            a.hub_account_menu = false
+            a.hub_notice = ""
+            a.face = false
+            a.phone = false
+            a.sign_dialog = false
+            a.unanchor()
+            if p == ACCOUNT_HUB_HOSTS { out = std.json.encode(AskOne { kind: "pair-show" }) }
+        }
+        .HubPage(p) => {
+            a.hub_page = p
+            a.hub_account_menu = false
+            a.hub_notice = ""
+            if p == ACCOUNT_HUB_HOSTS { out = std.json.encode(AskOne { kind: "pair-show" }) }
+        }
+        .HubClose => { a.hub_open = false; a.hub_account_menu = false; a.hub_cookie_open = false; a.hub_notice = "" }
+        .HubAccountMenu => { a.hub_account_menu = !a.hub_account_menu }
+        .AuthPage(p) => { a.hub_page = ACCOUNT_HUB_AUTH; a.hub_auth_page = p; a.hub_notice = "" }
+        .AuthMode(m) => { a.hub_auth_mode = m; a.hub_notice = "" }
+        .AuthEmail(t) => { a.hub_auth_email = move t }
+        .AuthPassword(t) => { a.hub_auth_password = move t }
+        .AuthCode(t) => { a.hub_auth_code = move t }
+        .SignInWith(provider) => { out = std.json.encode(AskProvider { kind: "sign-in", provider: provider.clone() }) }
+        .SignDialogOpen => {
+            a.unanchor()
+            a.face = false
+            a.phone = false
+            a.sign_dialog = true
+            a.sign_from_menu = true
+            a.sign_dismissed = false
+        }
+        .SignDialogClose => {
+            if !a.sign_from_menu && !a.sign_asked { out = std.json.encode(AskOne { kind: "sign-in-skip" }) }
+            a.sign_dismissed = true
+            a.sign_dialog = false
+        }
+        .SignSkip => {
+            out = std.json.encode(AskOne { kind: "sign-in-skip" })
+            a.sign_dismissed = true
+            a.sign_dialog = false
+        }
+        .SignOpenApp(browser) => { out = std.json.encode(AskBrowser { kind: "sign-in-open-app", browser: browser.clone() }) }
+        .Cloud(action) => {
+            if action == "env-vars" && a.cloud_env_project.len() > 0 {
+                let url = "https://oh.feega.app/app/env/${a.cloud_env_project.clone()}"
+                out = std.json.encode(AskUrl { kind: "external", url })
+            } else {
+                out = std.json.encode(AskCloud { kind: "cloud-action", action: action.clone() })
+            }
+        }
+        .Support(item) => { out = std.json.encode(AskSupport { kind: "support", item: item.clone() }) }
+        .Star(clicked) => { a.star_done = true; out = std.json.encode(AskStar { kind: "star-done", clicked }) }
+        .CarryAnswer(consent) => { out = std.json.encode(AskCarryConsent { kind: "carry-answer", consent: consent.clone() }) }
+        .CarryBring => { out = std.json.encode(AskOne { kind: "carry-bring" }) }
+        .CarryLater => { out = std.json.encode(AskOne { kind: "carry-later" }) }
+        .CarryUndo => { out = std.json.encode(AskOne { kind: "carry-undo" }) }
+        .CarryDismiss => { out = std.json.encode(AskOne { kind: "carry-dismiss" }) }
+        .CarryKeep(path, copy, here) => {
+            let keep = if here { "here".clone() } else { "there".clone() }
+            out = std.json.encode(AskCarryKeep { kind: "carry-keep", path: path.clone(), copy: copy.clone(), keep })
+        }
+        .CarryLink(url) => { out = std.json.encode(AskUrl { kind: "external", url: url.clone() }) }
+        .PairShow => { out = std.json.encode(AskOne { kind: "pair-show" }) }
+        .PairRemove(id) => { out = std.json.encode(AskPairRemove { kind: "pair-remove", id: id.clone() }) }
+        .PairBrowsersOff => { out = std.json.encode(AskOne { kind: "pair-browsers-off" }) }
+        .PairSignIn => { out = std.json.encode(AskOne { kind: "sign-in" }) }
+        .Link(url) => { out = std.json.encode(AskUrl { kind: "external", url: url.clone() }) }
+        .ProfFirst(t) => { a.hub_first = move t }
+        .ProfLast(t) => { a.hub_last = move t }
+        .ProfDeleteConfirm(t) => { a.hub_delete_confirm = move t }
+        .ProfDelete => {
+            let typed = a.hub_delete_confirm.trim()
+            if typed == "DELETE" || (a.acct_email.len() > 0 && typed == a.acct_email) {
+                a.hub_notice = "delete account needs the account server: not connected"
+            } else {
+                a.hub_notice = "Type DELETE or your email exactly."
+            }
+        }
+        .InviteEmail(t) => { a.hub_invite_email = move t }
+        .InviteRole(role) => { a.hub_invite_role = role.clone() }
+        .InviteSend => {
+            let emails = a.hub_invite_email.trim()
+            if emails.len() == 0 {
+                a.hub_notice = "type one or more email addresses"
+            } else if !a.profile_can_invite {
+                a.hub_notice = "you need an owner or admin role to invite people"
+            } else if a.profile_roles.len() == 0 {
+                a.hub_notice = "team roles are not connected: invite on oh.feega.app"
+            } else {
+                out = std.json.encode(AskInvite { kind: "team-invite", emails, role: a.hub_invite_role.clone() })
+                a.hub_notice = ""
+            }
+        }
+        .HostCode(t) => { a.hub_host_code = move t }
+        .HostRemote => { a.hub_host_remote = !a.hub_host_remote }
+        .HostPair => { a.hub_notice = "adding a computer needs the account server: not connected" }
+        .Notice(t) => { a.hub_notice = move t }
+        .CookieToggle(which) => {
+            if which == 0u64 { a.hub_cookie_analytics = !a.hub_cookie_analytics }
+            else { a.hub_cookie_marketing = !a.hub_cookie_marketing }
+        }
+        .CookieClose => { a.hub_cookie_open = false }
+        .CookieSave => { a.hub_cookie_open = false }
     }
-    std.json.encode(AskCmd { kind: "rail-cmd", veil: a.face || a.phone, send: out })
+    std.json.encode(AskCmd { kind: "rail-cmd", veil: a.face || a.phone || a.sign_dialog, send: out })
 }
 
 priv fn rail_icon(mut v: ui.View<Msg>, key: str, i: RI, size: f32, c: kit.Color) {
@@ -377,7 +839,7 @@ priv fn rail_face_circle(mut v: ui.View<Msg>, name: str, size: f32, font_size: f
 }
 
 priv fn rail_face_intro(mut v: ui.View<Msg>, title: str, note: str) {
-    kit.col(mut v, "rintro", kit.Style { w: .Fill, gap: 2.0, pt: 6.0, pb: 4.0, pl: 10.0, pr: 10.0 }) { mut v =>
+    kit.tap(mut v, "rintro", kit.Style { w: .Fill, gap: 2.0, pt: 6.0, pb: 4.0, pl: 10.0, pr: 10.0 }, false, .RailArea(.HubOpen(ACCOUNT_HUB_OVERVIEW))) { mut v =>
         if title.len() > 0 {
             kit.text(mut v, "rt", title, kit.Style { w: .Fill, h: .Px(17.0), size: 13.0, weight: .Medium, fg: TEXT_1 })
         }
@@ -432,6 +894,17 @@ priv fn rail_logo_root(a: RailArea, mut v: ui.View<Msg>) {
                 rail_item(mut v, "team${i}", .RailArea(.Team(t.id.clone())), true, .Users, t.name, "", if t.active { 2 } else { 0 })
             }
             rail_item(mut v, "manageteam", .RailArea(.ManageTeam), true, .UserCog, "manage team", "", 0)
+        }
+    }
+    if a.cloud_rows.len() > 0u64 || a.cloud_hint.len() > 0u64 {
+        rail_group(mut v, "gcloud", false) { mut v =>
+            if a.cloud_hint.len() > 0u64 {
+                kit.text(mut v, "chint", a.cloud_hint, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_3, pt: 4.0, pb: 4.0, pl: 10.0, pr: 10.0 })
+            }
+            for i in 0..a.cloud_rows.len() {
+                let r = a.cloud_rows[i]
+                rail_item(mut v, "crow${i}", .RailArea(.Cloud(r.action.clone())), true, .Cloud, r.label, "", 0)
+            }
         }
     }
     rail_group(mut v, "g4", false) { mut v =>
@@ -583,12 +1056,12 @@ priv fn rail_face_wait(mut v: ui.View<Msg>) {
 }
 
 priv fn rail_face_in(a: RailArea, mut v: ui.View<Msg>) {
-    kit.row(mut v, "racct", kit.Style { w: .Fill, pt: 6.0, pb: 6.0, pl: 10.0, pr: 10.0, gap: 10.0, align: .Center }) { mut v =>
+    kit.tap(mut v, "racct", kit.Style { w: .Fill, pt: 6.0, pb: 6.0, pl: 10.0, pr: 10.0, gap: 10.0, align: .Center }, true, .RailArea(.HubOpen(ACCOUNT_HUB_PROFILE))) { mut v =>
         rail_face_circle(mut v, a.acct_email, 26.0, 12.0)
         kit.text(mut v, "rname", a.acct_email, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
     }
     if a.team_fit.len() > 0 {
-        kit.row(mut v, "rteam", kit.Style { w: .Fill, h: .Px(RAIL_ROW_H), radius: RAIL_R_ROW, pl: RAIL_ROW_PAD, pr: RAIL_ROW_PAD, gap: 10.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "rteam", kit.Style { w: .Fill, h: .Px(RAIL_ROW_H), radius: RAIL_R_ROW, pl: RAIL_ROW_PAD, pr: RAIL_ROW_PAD, gap: 10.0, align: .Center, hover_bg: RAIL_HOVER }, true, .RailArea(.HubOpen(ACCOUNT_HUB_TEAM))) { mut v =>
             rail_icon(mut v, "ri", .Users, 14.0, TEXT_2)
             kit.text(mut v, "rn", "team", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
             kit.text(mut v, "rv", a.team_fit, kit.Style { size: 13.0, fg: TEXT_3 })
@@ -696,6 +1169,1134 @@ priv fn rail_hit(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, 
     }
 }
 
+priv fn account_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, rail_ink(c))
+}
+
+priv fn account_browser_label(id: str) -> str {
+    if id == "chrome" { return "Chrome".clone() }
+    if id == "safari" { return "Safari".clone() }
+    if id == "firefox" { return "Firefox".clone() }
+    if id == "brave" { return "Brave".clone() }
+    if id == "edge" { return "Edge".clone() }
+    if id == "arc" { return "Arc".clone() }
+    if id == "opera" { return "Opera".clone() }
+    if id == "vivaldi" { return "Vivaldi".clone() }
+    if id == "chromium" { return "Chromium".clone() }
+    id.clone()
+}
+
+priv fn account_btn(mut v: ui.View<Msg>, key: str, label: str, kind: u64, move msg: Msg) {
+    let bg = if kind == 0u64 { ACCOUNT_BLUE } else if kind == 1u64 { ACCOUNT_INPUT } else if kind == 3u64 { ACCOUNT_INPUT } else { kit.NONE }
+    let hover = if kind == 0u64 { kit.rgb(0x3A73FF) } else if kind == 1u64 || kind == 3u64 { ACCOUNT_HOVER } else { ACCOUNT_HOVER }
+    let fg = if kind == 0u64 { RAIL_WHITE } else if kind == 3u64 { ACCOUNT_RED } else if kind == 2u64 { TEXT_2 } else { TEXT_1 }
+    kit.tap(mut v, key, kit.Style { h: .Px(32.0), radius: 16.0, pl: 14.0, pr: 14.0, gap: 6.0, bg, hover_bg: hover, align: .Center, justify: .Center }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, weight: .Medium, fg })
+    }
+}
+
+priv fn account_icon_btn(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 16.0, align: .Center, justify: .Center, hover_bg: ACCOUNT_HOVER }, true, msg) { mut v =>
+        account_icon(mut v, "i", ic, 16.0, c)
+    }
+}
+
+priv fn account_modal(mut v: ui.View<Msg>, key: str, w: f32, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.45) }, false, move close) { _v => () }
+        v.col("wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            kit.col(mut v, "card", kit.Style { w: .Px(w), max_h: 600.0, bg: ACCOUNT_CARD, radius: 12.0, border: ACCOUNT_LINE, border_w: 1.0 }) { mut v =>
+                body(mut v)
+            }
+        }
+    }
+}
+
+priv fn account_sign_heading(a: RailArea) -> str {
+    if a.sign_problem_code.len() > 0 {
+        if a.sign_retry_origin.len() > 0 && a.sign_retry_browser.len() > 0 {
+            let browser = account_browser_label(a.sign_retry_browser.clone())
+            return "Sign in to ${a.sign_retry_origin} in ${browser} first"
+        }
+        return "Your browser sign-in needs attention".clone()
+    }
+    if a.sign_login { return "This page asks you to sign in".clone() }
+    "Use your browser sign-in?".clone()
+}
+
+priv fn account_sign_rows(a: RailArea, mut v: ui.View<Msg>) {
+    for i in 0..a.sign_rows.len() {
+        let r = a.sign_rows[i]
+        kit.tap(mut v, "sr${i}", kit.Style { w: .Fill, h: .Px(48.0), radius: 8.0, pl: 6.0, pr: 6.0, gap: 10.0, align: .Center, hover_bg: ACCOUNT_HOVER }, true, .RailArea(.Sync(r.id.clone()))) { mut v =>
+            kit.col(mut v, "bi", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: ACCOUNT_INPUT, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "l", rail_initial(r.name.clone()), kit.Style { size: 12.0, weight: .Semibold, fg: TEXT_1 })
+            }
+            kit.text(mut v, "n", r.name, kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: TEXT_1 })
+            if r.is_default {
+                kit.text(mut v, "d", "Default", kit.Style { size: 11.0, fg: TEXT_2, bg: ACCOUNT_INPUT, radius: 10.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
+            }
+            if r.busy {
+                kit.text(mut v, "b", "Reading", kit.Style { size: 11.0, fg: TEXT_2, bg: ACCOUNT_INPUT, radius: 10.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
+            }
+            if r.synced { rail_icon(mut v, "ok", .Check, 16.0, RAIL_OK) }
+            rail_icon(mut v, "go", .ChevR, 16.0, TEXT_3)
+        }
+    }
+}
+
+priv fn account_sign_dialog(a: RailArea, mut v: ui.View<Msg>) {
+    if !a.sign_dialog { return }
+    account_modal(mut v, "signdlg", 440.0, .RailArea(.SignDialogClose)) { mut v =>
+        kit.col(mut v, "in", kit.Style { w: .Fill, gap: 12.0, pt: 20.0, pb: 20.0, pl: 20.0, pr: 20.0 }) { mut v =>
+            kit.text(mut v, "h", account_sign_heading(a), kit.Style { w: .Fill, size: 16.0, weight: .Semibold, fg: TEXT_1 })
+            kit.text(mut v, "p", "Feega copies only this app's cookies, keeps them in memory and sends them to the app. Nothing leaves your machine.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            account_sign_rows(a, mut v)
+            if a.sign_problem_text.len() > 0 {
+                kit.text(mut v, "prob", a.sign_problem_text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_1 })
+                if a.sign_access_flag {
+                    account_btn(mut v, "access", "Open Full Disk Access settings", 1, .RailArea(.Access))
+                }
+            }
+            if a.sign_retry_browser.len() > 0 {
+                rail_group(mut v, "retry", false) { mut v =>
+                    let browser = account_browser_label(a.sign_retry_browser.clone())
+                    let origin = if a.sign_retry_origin.len() > 0 {
+                        std.text.replace(std.text.replace(a.sign_retry_origin.clone(), "https://", ""), "http://", "")
+                    } else {
+                        "your app".clone()
+                    }
+                    account_btn(mut v, "openretry", "Open ${origin} in ${browser}", 1, .RailArea(.SignOpenApp(a.sign_retry_browser.clone())))
+                    account_btn(mut v, "syncagain", "I signed in, sync", 1, .RailArea(.Sync(a.sign_retry_browser.clone())))
+                }
+            }
+            kit.row(mut v, "foot", kit.Style { w: .Fill, align: .Center, gap: 8.0, pt: 4.0 }) { mut v =>
+                rail_icon(mut v, "lock", .KeyRound, 14.0, TEXT_3)
+                kit.text(mut v, "note", "If macOS asks for your Keychain, choose Always Allow so it asks only once.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_3 })
+                account_btn(mut v, "later", "Not now", 2, .RailArea(.SignDialogClose))
+            }
+        }
+    }
+}
+
+priv fn account_support_done(a: RailArea, id: str) -> bool {
+    if a.support_done.len() == 0u64 { return false }
+    a.support_done.contains(id.clone())
+}
+
+priv fn account_support_karma(a: RailArea) -> u64 {
+    let total = 0u64
+    for i in 0..5u64 {
+        if account_support_done(a, ACCOUNT_SUPPORT_IDS[i]) { total += ACCOUNT_SUPPORT_KARMA[i] }
+    }
+    total
+}
+
+priv fn account_support_list(a: RailArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "suplist", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+        for i in 0..5u64 {
+            let id = ACCOUNT_SUPPORT_IDS[i]
+            let done = account_support_done(a, id.clone())
+            kit.tap(mut v, "sup${i}", kit.Style { w: .Fill, h: .Px(34.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: ACCOUNT_HOVER }, true, .RailArea(.Support(id.clone()))) { mut v =>
+                let ic: RI = if i == 0u64 { .Sparkles } else if i == 1u64 { .External } else if i == 2u64 { .Users } else if i == 3u64 { .CreditCard } else { .Copy }
+                rail_icon(mut v, "ic", ic, 14.0, TEXT_2)
+                kit.text(mut v, "l", ACCOUNT_SUPPORT_LABELS[i], kit.Style { w: .Fill, size: 13.0, fg: if done { TEXT_2 } else { TEXT_1 } })
+                if done { rail_icon(mut v, "ok", .Check, 13.0, ACCOUNT_GREEN) }
+                else { kit.text(mut v, "k", "+${ACCOUNT_SUPPORT_KARMA[i]}", kit.Style { size: 11.0, fg: TEXT_3 }) }
+            }
+        }
+        let karma = account_support_karma(a)
+        if karma > 0u64 {
+            kit.text(mut v, "total", "karma ${karma}", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2, mt: 2.0 })
+        }
+        if a.support_done.len() >= 5u64 {
+            kit.text(mut v, "thanks", "Thank you. Feega stays free because of you.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1, mt: 2.0 })
+        }
+        kit.text(mut v, "hint", "We can't check these. Tick what you did.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, mt: 2.0 })
+    }
+}
+
+priv fn account_star_prompt(a: RailArea, mut v: ui.View<Msg>) {
+    if !(a.star_allowed && a.star_edited && !a.star_done) { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("starprompt", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 12.0 } }) { mut v =>
+        kit.row(mut v, "card", kit.Style { w: .Hug, max_w: 720.0, h: .Px(36.0), radius: 14.0, bg: ACCOUNT_CARD, border: RAIL_DIV, border_w: 1.0, pl: 12.0, pr: 6.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", "Feega is free and open source. A star on GitHub helps a lot.", kit.Style { size: 12.0, fg: TEXT_1 })
+            kit.tap(mut v, "star", kit.Style { h: .Px(24.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: ACCOUNT_INPUT, border: ACCOUNT_LINE, border_w: 1.0 }, true, .RailArea(.Star(true))) { mut v =>
+                kit.text(mut v, "st", "Star on GitHub", kit.Style { size: 12.0, fg: TEXT_1 })
+            }
+            kit.tap(mut v, "x", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: ACCOUNT_HOVER }, true, .RailArea(.Star(false))) { mut v =>
+                rail_icon(mut v, "xi", .X, 12.0, TEXT_2)
+            }
+        }
+    }
+}
+
+priv fn account_carry_close(mut v: ui.View<Msg>) {
+    kit.tap(mut v, "cclose", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, align: .Center, justify: .Center, hover_bg: ACCOUNT_HOVER }, true, .RailArea(.CarryDismiss)) { mut v =>
+        rail_icon(mut v, "i", .X, 12.0, TEXT_2)
+    }
+}
+
+priv fn account_carry_card(a: RailArea, mut v: ui.View<Msg>) {
+    let shown = a.carry_ask.len() > 0 || a.carry_offer || a.carry_has_brought || a.carry_has_notice
+    if !shown { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("carrywrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 72.0 } }) { mut v =>
+        kit.col(mut v, "card", kit.Style { w: .Px(420.0), bg: ACCOUNT_CARD, radius: 14.0, border: RAIL_DIV, border_w: 1.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 10.0 }) { mut v =>
+            if a.carry_ask.len() > 0 {
+                kit.text(mut v, "ask", a.carry_ask, kit.Style { w: .Fill, size: 14.0, line: 20.0, fg: TEXT_1 })
+                kit.row(mut v, "row", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.tap(mut v, "keepcopy", kit.Style { h: .Px(28.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCOUNT_BLUE }, true, .RailArea(.CarryAnswer("on".clone()))) { mut v =>
+                        kit.text(mut v, "t", "Keep a copy", kit.Style { size: 13.0, fg: RAIL_WHITE })
+                    }
+                    kit.tap(mut v, "notnow", kit.Style { h: .Px(28.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCOUNT_INPUT }, true, .RailArea(.CarryDismiss)) { mut v =>
+                        kit.text(mut v, "t", "Not now", kit.Style { size: 13.0, fg: TEXT_1 })
+                    }
+                }
+            } else if a.carry_offer {
+                kit.text(mut v, "offer", "You worked in ${a.carry_offer_from} on ${a.carry_offer_when}: ${a.carry_offer_summary}. Bring it here?", kit.Style { w: .Fill, size: 14.0, line: 20.0, fg: TEXT_1 })
+                kit.row(mut v, "row", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.tap(mut v, "bring", kit.Style { h: .Px(28.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCOUNT_BLUE }, true, .RailArea(.CarryBring)) { mut v =>
+                        kit.text(mut v, "t", "Bring it here", kit.Style { size: 13.0, fg: RAIL_WHITE })
+                    }
+                    kit.tap(mut v, "later", kit.Style { h: .Px(28.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCOUNT_INPUT }, true, .RailArea(.CarryLater)) { mut v =>
+                        kit.text(mut v, "t", "Not now", kit.Style { size: 13.0, fg: TEXT_1 })
+                    }
+                }
+                if a.carry_names.len() > 0u64 || a.carry_offer_others > 0u64 {
+                    kit.text(mut v, "look", "Look inside", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                    for i in 0..a.carry_names.len() {
+                        let one = a.carry_names[i]
+                        kit.text(mut v, "nm${i}", one.label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2, pl: 4.0 })
+                    }
+                    if a.carry_offer_others > 0u64 {
+                        kit.text(mut v, "others", "and ${a.carry_offer_others} other files", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2, pl: 4.0 })
+                    }
+                }
+            } else if a.carry_has_brought {
+                if a.carry_clashes.len() == 0u64 {
+                    kit.row(mut v, "done", kit.Style { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                        kit.text(mut v, "t", "Brought from ${a.carry_brought_from}.", kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+                        if a.carry_brought_undo {
+                            kit.tap(mut v, "undo", kit.Style { h: .Px(28.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCOUNT_INPUT }, true, .RailArea(.CarryUndo)) { mut v =>
+                                kit.text(mut v, "u", "Undo", kit.Style { size: 13.0, fg: TEXT_1 })
+                            }
+                        }
+                        account_carry_close(mut v)
+                    }
+                } else {
+                    for c in 0..a.carry_clashes.len() {
+                        let clash = a.carry_clashes[c]
+                        kit.text(mut v, "ct${c}", "${clash.name} changed in both places. Which one do you want?", kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+                        kit.row(mut v, "cs${c}", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                            kit.col(mut v, "here${c}", kit.Style { w: .Fill, gap: 4.0, bg: ACCOUNT_CARD_2, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                                kit.text(mut v, "hd", "This computer, ${clash.here_at}", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                                for j in 0..a.carry_lines.len() {
+                                    let line = a.carry_lines[j]
+                                    if line.path == clash.path && line.side == 0u64 {
+                                        kit.text(mut v, "l${j}", line.text, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_2 })
+                                    }
+                                }
+                                kit.tap(mut v, "kh", kit.Style { h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, bg: ACCOUNT_BLUE }, true, .RailArea(.CarryKeep(clash.path.clone(), clash.copy.clone(), true))) { mut v =>
+                                    kit.text(mut v, "t", "Keep this one", kit.Style { size: 12.0, fg: RAIL_WHITE })
+                                }
+                            }
+                            kit.col(mut v, "there${c}", kit.Style { w: .Fill, gap: 4.0, bg: ACCOUNT_CARD_2, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                                kit.text(mut v, "hd", "${a.carry_brought_from}, ${clash.there_at}", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                                for j in 0..a.carry_lines.len() {
+                                    let line = a.carry_lines[j]
+                                    if line.path == clash.path && line.side == 1u64 {
+                                        kit.text(mut v, "l${j}", line.text, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_2 })
+                                    }
+                                }
+                                kit.tap(mut v, "kt", kit.Style { h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, bg: ACCOUNT_INPUT }, true, .RailArea(.CarryKeep(clash.path.clone(), clash.copy.clone(), false))) { mut v =>
+                                    kit.text(mut v, "t", "Keep this one", kit.Style { size: 12.0, fg: TEXT_1 })
+                                }
+                            }
+                        }
+                    }
+                    kit.tap(mut v, "keepboth", kit.Style { h: .Px(28.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCOUNT_INPUT }, true, .RailArea(.CarryDismiss)) { mut v =>
+                        kit.text(mut v, "t", "Keep both for now", kit.Style { size: 13.0, fg: TEXT_1 })
+                    }
+                }
+            } else if a.carry_has_notice {
+                kit.row(mut v, "head", kit.Style { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "t", a.carry_notice_msg, kit.Style { w: .Fill, size: 14.0, line: 20.0, fg: TEXT_1 })
+                    account_carry_close(mut v)
+                }
+                if a.carry_notice_fix.len() > 0 {
+                    kit.tap(mut v, "fix", kit.Style { h: .Px(28.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCOUNT_BLUE }, true, .RailArea(.CarryLink(a.carry_notice_fix.clone()))) { mut v =>
+                        kit.text(mut v, "t", "Fix it on GitHub", kit.Style { size: 13.0, fg: RAIL_WHITE })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn account_side_item(a: RailArea, mut v: ui.View<Msg>, key: str, label: str, ic: RI, page: u64) {
+    let on = a.hub_page == page
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(36.0), radius: 10.0, pl: 12.0, pr: 10.0, gap: 10.0, align: .Center, bg: if on { ACCOUNT_INPUT } else { kit.NONE }, hover_bg: ACCOUNT_INPUT }, true, .RailArea(.HubPage(page))) { mut v =>
+        rail_icon(mut v, "i", ic, 16.0, if on { TEXT_1 } else { TEXT_2 })
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 13.5, weight: if on { .Medium } else { .Regular }, fg: if on { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+priv fn account_side_item_app(a: RailArea, mut v: ui.View<Msg>, key: str, label: str, ic: app.icons.Icon, page: u64) {
+    let on = a.hub_page == page
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(36.0), radius: 10.0, pl: 12.0, pr: 10.0, gap: 10.0, align: .Center, bg: if on { ACCOUNT_INPUT } else { kit.NONE }, hover_bg: ACCOUNT_INPUT }, true, .RailArea(.HubPage(page))) { mut v =>
+        account_icon(mut v, "i", ic, 16.0, if on { TEXT_1 } else { TEXT_2 })
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 13.5, weight: if on { .Medium } else { .Regular }, fg: if on { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+priv fn account_brand(mut v: ui.View<Msg>) {
+    kit.row(mut v, "brand", kit.Style { w: .Fill, h: .Px(34.0), mt: 16.0, mb: 12.0, pl: 20.0, pr: 20.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.col(mut v, "mark", kit.Style { w: .Px(18.0), h: .Px(18.0), gap: 2.0, align: .Center, justify: .Center }) { mut v =>
+            for r in 0..2u64 {
+                v.row_ix(r, ui.Box { gap: 2.0 }) { mut v =>
+                    for c in 0..2u64 {
+                        kit.col(mut v, "d${c}", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: if r == 0 { WARM } else { kit.rgb(0xFF8A3D) } }) { _v => () }
+                    }
+                }
+            }
+        }
+        kit.text(mut v, "w", "feega", kit.Style { size: 22.0, weight: .Medium, fg: TEXT_1 })
+    }
+}
+
+priv fn account_hub_side(a: RailArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "acctside", kit.Style { w: .Px(ACCOUNT_SIDEBAR_W), h: .Fill, bg: ACCOUNT_BG, pr: 12.0, pb: 12.0, gap: 4.0 }) { mut v =>
+        account_brand(mut v)
+        kit.tap(mut v, "teamsw", kit.Style { w: .Fill, h: .Px(34.0), radius: 17.0, pl: 10.0, pr: 10.0, ml: 12.0, mb: 18.0, gap: 8.0, align: .Center, hover_bg: ACCOUNT_INPUT }, true, .RailArea(.HubPage(ACCOUNT_HUB_TEAM))) { mut v =>
+            let team_name = if a.team_fit.len() > 0 { a.team_fit.trim() } else { "No team" }
+            rail_face_circle(mut v, team_name, 22.0, 10.0)
+            kit.text(mut v, "tn", team_name, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            rail_icon(mut v, "ch", .ChevR, 12.0, TEXT_3)
+        }
+        kit.col(mut v, "nav", kit.Style { w: .Fill, gap: 2.0, pl: 8.0 }) { mut v =>
+            account_side_item_app(a, mut v, "n_projects", "Projects", .File, ACCOUNT_HUB_PROJECTS)
+            account_side_item(a, mut v, "n_links", "Links", .External, ACCOUNT_HUB_LINKS)
+            account_side_item(a, mut v, "n_studios", "Studios", .Sparkles, ACCOUNT_HUB_STUDIOS)
+            account_side_item(a, mut v, "n_team", "Team", .Users, ACCOUNT_HUB_TEAM)
+            account_side_item(a, mut v, "n_settings", "Settings", .Settings, ACCOUNT_HUB_OVERVIEW)
+            account_side_item(a, mut v, "n_hosts", "Advanced", .Cloud, ACCOUNT_HUB_HOSTS)
+            account_side_item(a, mut v, "n_support", "Support", .Help, ACCOUNT_HUB_SUPPORT)
+            account_side_item(a, mut v, "n_auth", "Sign in pages", .KeyRound, ACCOUNT_HUB_AUTH)
+        }
+        kit.grow(mut v, "g")
+        if a.hub_account_menu {
+            kit.col(mut v, "acctmenu", kit.Style { w: .Fill, bg: ACCOUNT_CARD, radius: 10.0, border: ACCOUNT_LINE, border_w: 1.0, pt: 6.0, pb: 6.0, pl: 4.0, pr: 4.0, ml: 8.0, mb: 6.0 }) { mut v =>
+                kit.text(mut v, "em", if a.acct_email.len() > 0 { a.acct_email.clone() } else { "not signed in".clone() }, kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, pl: 8.0, pr: 8.0, pt: 4.0, pb: 6.0 })
+                rail_item(mut v, "am_profile", .RailArea(.HubPage(ACCOUNT_HUB_PROFILE)), false, .CircleUser, "account", "", 0)
+                rail_item(mut v, "am_team", .RailArea(.HubPage(ACCOUNT_HUB_TEAM)), false, .Users, "team", "", 0)
+                rail_item(mut v, "am_bill", .RailArea(.HubPage(ACCOUNT_HUB_BILLING)), false, .CreditCard, "billing", "", 0)
+                rail_item(mut v, "am_auth", .RailArea(.HubPage(ACCOUNT_HUB_AUTH)), false, .KeyRound, "sign in pages", "", 0)
+                if a.acct_state == "signed-in" {
+                    rail_item(mut v, "am_out", .RailArea(.SignOut), false, .LogOut, "sign out", "", 0)
+                }
+            }
+        }
+        kit.tap(mut v, "acctbtn", kit.Style { w: .Fill, h: .Px(40.0), radius: 10.0, pl: 10.0, pr: 10.0, ml: 8.0, gap: 8.0, align: .Center, hover_bg: ACCOUNT_INPUT }, true, .RailArea(.HubAccountMenu)) { mut v =>
+            let who = if a.acct_email.len() > 0 { a.acct_email.clone() } else { "Account".clone() }
+            rail_face_circle(mut v, who, 26.0, 11.0)
+            kit.text(mut v, "who", who, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            rail_icon(mut v, "dots", .ChevR, 12.0, TEXT_3)
+        }
+    }
+}
+
+priv fn account_head(mut v: ui.View<Msg>, title: str, lead: str) {
+    kit.col(mut v, "accthead", kit.Style { w: .Fill, gap: 6.0, mb: 22.0 }) { mut v =>
+        kit.text(mut v, "kick", "feega cloud", kit.Style { w: .Fill, size: 12.0, mono: true, fg: TEXT_3 })
+        kit.text(mut v, "title", title, kit.Style { w: .Fill, size: 30.0, weight: .Medium, line: 34.0, fg: TEXT_1 })
+        if lead.len() > 0 {
+            kit.text(mut v, "lead", lead, kit.Style { w: .Fill, max_w: 640.0, size: 15.0, line: 22.0, fg: TEXT_2, pt: 4.0 })
+        }
+    }
+}
+
+priv fn account_tab(mut v: ui.View<Msg>, key: str, label: str, on: bool, page: u64) {
+    kit.tap(mut v, key, kit.Style { h: .Px(36.0), radius: 18.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: if on { ACCOUNT_INPUT } else { kit.NONE }, hover_bg: ACCOUNT_INPUT }, true, .RailArea(.HubPage(page))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.5, fg: if on { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+priv fn account_settings_tabs(a: RailArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "accttabs", kit.Style { w: .Fill, gap: 4.0, mb: 22.0 }) { mut v =>
+        account_tab(mut v, "t_profile", "profile", a.hub_page == ACCOUNT_HUB_PROFILE, ACCOUNT_HUB_PROFILE)
+        account_tab(mut v, "t_github", "github", a.hub_page == ACCOUNT_HUB_GITHUB, ACCOUNT_HUB_GITHUB)
+        account_tab(mut v, "t_billing", "billing", a.hub_page == ACCOUNT_HUB_BILLING, ACCOUNT_HUB_BILLING)
+        account_tab(mut v, "t_advanced", "advanced", a.hub_page == ACCOUNT_HUB_HOSTS, ACCOUNT_HUB_HOSTS)
+    }
+}
+
+priv fn account_panel(mut v: ui.View<Msg>, key: str, title: str, desc: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, mb: 14.0, bg: ACCOUNT_CARD, border: ACCOUNT_LINE, border_w: 1.0, radius: 14.0, pt: 16.0, pb: 16.0, pl: 18.0, pr: 18.0, gap: 10.0 }) { mut v =>
+        if title.len() > 0 {
+            kit.col(mut v, "ph", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "pt", title, kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+                if desc.len() > 0 {
+                    kit.text(mut v, "pd", desc, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_3 })
+                }
+            }
+        }
+        body(mut v)
+    }
+}
+
+priv fn account_notice(mut v: ui.View<Msg>, key: str, text: str, tone: u64) {
+    let bg = if tone == 1u64 { kit.rgba(0x3ECF6E, 0.12) } else if tone == 2u64 { kit.rgba(0xFF453A, 0.12) } else { ACCOUNT_CARD }
+    let fg = if tone == 1u64 { ACCOUNT_GREEN } else if tone == 2u64 { ACCOUNT_RED } else { TEXT_1 }
+    kit.text(mut v, key, text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg, bg, radius: 8.0, pt: 9.0, pb: 9.0, pl: 12.0, pr: 12.0, mb: 12.0 })
+}
+
+priv fn account_row(mut v: ui.View<Msg>, key: str, label: str, hint: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.row(mut v, key, kit.Style { w: .Fill, gap: 12.0, align: .Center, pt: 8.0, pb: 8.0 }) { mut v =>
+        kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+            if hint.len() > 0 { kit.text(mut v, "h", hint, kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 }) }
+        }
+        body(mut v)
+    }
+}
+
+priv fn account_field(mut v: ui.View<Msg>, key: str, hint: str, value: str, send: |move str| -> RailAreaMsg) {
+    kit.field(mut v, key, hint, value, kit.Style { w: .Fill, h: .Px(36.0), size: 13.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 8.0, pl: 12.0, pr: 12.0 }, { move t => Msg.RailArea(send(move t)) })
+}
+
+priv fn account_avatar(mut v: ui.View<Msg>, name: str, size: f32, font_size: f32) {
+    kit.col(mut v, "avatar", kit.Style { w: .Px(size), h: .Px(size), radius: 16.0, bg: ACCOUNT_INPUT, border: ACCOUNT_LINE, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+        kit.text(mut v, "i", rail_initial(name), kit.Style { size: font_size, weight: .Bold, fg: TEXT_2 })
+    }
+}
+
+priv fn account_hub_overview(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Settings", "Your account, plan and team.")
+    account_settings_tabs(a, mut v)
+    kit.grid(mut v, "ovgrid", kit.Style { w: .Fill, gap: 14.0 }, 2u64, 6u64) { mut v, i =>
+        let active_team = if a.team_fit.len() > 0 { a.team_fit.trim() } else { "No team" }
+        if i == 0u64 {
+            account_panel(mut v, "ov0", "Account", "", { mut v =>
+                kit.row(mut v, "ar", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    account_avatar(mut v, if a.acct_email.len() > 0 { a.acct_email.clone() } else { "?" }, 44.0, 15.0)
+                    kit.col(mut v, "aw", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "ae", if a.acct_email.len() > 0 { a.acct_email.clone() } else { "Not signed in".clone() }, kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: TEXT_1 })
+                        let role = if a.acct_role.len() > 0 { a.acct_role.clone() } else { a.acct_state.clone() }
+                        kit.text(mut v, "ar2", role, kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                    }
+                }
+                kit.row(mut v, "ab", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    account_btn(mut v, "p_btn", "profile", 1, .RailArea(.HubPage(ACCOUNT_HUB_PROFILE)))
+                    if a.acct_state != "signed-in" {
+                        account_btn(mut v, "s_btn", "sign in", 0, .RailArea(.SignIn))
+                    } else {
+                        account_btn(mut v, "o_btn", "sign out", 1, .RailArea(.SignOut))
+                    }
+                }
+            })
+        } else if i == 1u64 {
+            account_panel(mut v, "ov1", "Plan and credits", "", { mut v =>
+                let balance = if a.credits_enabled && a.credits_balance.len() > 0 { "${a.credits_balance} credits left".clone() } else { "not connected".clone() }
+                kit.text(mut v, "bal", balance, kit.Style { w: .Fill, size: 18.0, weight: .Medium, fg: TEXT_1 })
+                if a.credits_monthly.len() > 0 {
+                    kit.text(mut v, "mon", "${a.credits_monthly} credits a month", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                }
+                kit.row(mut v, "bb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    account_btn(mut v, "bill_btn", "billing", 1, .RailArea(.HubPage(ACCOUNT_HUB_BILLING)))
+                    if a.credits_buy_url.len() > 0 { account_btn(mut v, "top_btn", "top up", 0, .RailArea(.Link(a.credits_buy_url.clone()))) }
+                }
+            })
+        } else if i == 2u64 {
+            account_panel(mut v, "ov2", "Team", "", { mut v =>
+                kit.text(mut v, "team", active_team, kit.Style { w: .Fill, size: 18.0, weight: .Medium, fg: TEXT_1 })
+                let role = if a.teams.len() > 0u64 { a.teams[0].role.clone() } else { "".clone() }
+                kit.text(mut v, "tr", if role.len() > 0 { role } else { "not signed in".clone() }, kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                kit.row(mut v, "tb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    account_btn(mut v, "team_btn", "team settings", 1, .RailArea(.HubPage(ACCOUNT_HUB_TEAM)))
+                }
+            })
+        } else if i == 3u64 {
+            account_panel(mut v, "ov3", "GitHub", "", { mut v =>
+                let row = if a.github_link == "connected" { "Connected as @${a.github_login}".clone() } else if a.github_link == "disconnected" { "Not connected".clone() } else { "not connected".clone() }
+                kit.text(mut v, "gh", row, kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 })
+                kit.row(mut v, "gb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    account_btn(mut v, "gh_btn", "github settings", 1, .RailArea(.HubPage(ACCOUNT_HUB_GITHUB)))
+                }
+            })
+        } else if i == 4u64 {
+            account_panel(mut v, "ov4", "Notifications", "", { mut v =>
+                let on_count = 0u64
+                for row in a.srows {
+                    if row.group == "notifications" && row.kind == 0u64 && row.raw == "1" { on_count += 1u64 }
+                }
+                kit.text(mut v, "nc", if a.srows.len() == 0u64 { "not connected".clone() } else { "${on_count} on".clone() }, kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 })
+                kit.row(mut v, "nb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    account_btn(mut v, "nb_btn", "notifications", 1, .RailArea(.HubPage(ACCOUNT_HUB_NOTIFY)))
+                }
+            })
+        } else {
+            account_panel(mut v, "ov5", "More", "", { mut v =>
+                kit.row(mut v, "mb1", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    account_btn(mut v, "st_btn", "studios", 1, .RailArea(.HubPage(ACCOUNT_HUB_STUDIOS)))
+                    account_btn(mut v, "ln_btn", "links", 1, .RailArea(.HubPage(ACCOUNT_HUB_LINKS)))
+                }
+                kit.row(mut v, "mb2", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    account_btn(mut v, "host_btn", "computers", 1, .RailArea(.HubPage(ACCOUNT_HUB_HOSTS)))
+                    account_btn(mut v, "sup_btn", "support", 1, .RailArea(.HubPage(ACCOUNT_HUB_SUPPORT)))
+                }
+            })
+        }
+    }
+}
+
+priv fn account_hub_profile(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Profile", "Your name, photo and session.")
+    account_settings_tabs(a, mut v)
+    if a.hub_notice.len() > 0 { account_notice(mut v, "pnotice", a.hub_notice, if a.hub_notice.contains("not connected") { 2u64 } else { 0u64 }) }
+    account_panel(mut v, "p_photo", "Profile", "", { mut v =>
+        kit.row(mut v, "ph", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+            let who = if a.hub_first.len() > 0 || a.hub_last.len() > 0 { "${a.hub_first} ${a.hub_last}".clone() } else if a.acct_email.len() > 0 { a.acct_email.clone() } else { "?".clone() }
+            account_avatar(mut v, who, 64.0, 18.0)
+            kit.col(mut v, "pw", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.text(mut v, "pt", "Profile photo", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+                kit.text(mut v, "pd", "PNG, JPG or WebP. Shown in the sidebar, teams and shared sessions.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+                kit.row(mut v, "pb", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    account_btn(mut v, "up_photo", "Upload photo", 1, .RailArea(.Notice("photo upload is not connected here: edit your profile on oh.feega.app".clone())))
+                    account_btn(mut v, "open_profile", "Open on oh.feega.app", 2, .RailArea(.Link(ACCOUNT_PROFILE_URL.clone())))
+                }
+            }
+        }
+        kit.col(mut v, "name", kit.Style { w: .Fill, gap: 6.0, pt: 6.0 }) { mut v =>
+            kit.text(mut v, "nl", "Your name", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "nd", "How you appear in the workspace.", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+            kit.row(mut v, "nf", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                account_field(mut v, "first", "First name", a.hub_first, { move t => .ProfFirst(move t) })
+                account_field(mut v, "last", "Last name", a.hub_last, { move t => .ProfLast(move t) })
+            }
+            kit.row(mut v, "ns", kit.Style { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                kit.text(mut v, "em", if a.acct_email.len() > 0 { a.acct_email.clone() } else { "not signed in".clone() }, kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                account_btn(mut v, "save_profile", "Save", 0, .RailArea(.Notice("saving the profile needs the account server: not connected".clone())))
+            }
+        }
+    })
+    account_panel(mut v, "p_push", "Notifications", "Push notifications are not connected in this app.", { mut v =>
+        kit.row(mut v, "pb", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            account_btn(mut v, "open_notify", "Open notifications", 1, .RailArea(.HubPage(ACCOUNT_HUB_NOTIFY)))
+        }
+    })
+    account_panel(mut v, "p_tg", "Telegram", "Chat with your agents and apply proposals from Telegram. Telegram is not connected in this app.", { mut v =>
+        kit.row(mut v, "tb", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            account_btn(mut v, "tg_btn", "Connect Telegram", 1, .RailArea(.Notice("Telegram is not connected here: connect it on oh.feega.app".clone())))
+        }
+    })
+    account_panel(mut v, "p_session", "Session", "", { mut v =>
+        account_row(mut v, "srow", "Sign out", "Sign out of feega on this device.", { mut v =>
+            account_btn(mut v, "signout", "Sign out", 1, .RailArea(.SignOut))
+        })
+    })
+    account_panel(mut v, "p_apps", "Connected apps", "Apps you let act on your Feega projects, such as Claude through the Feega connector. Revoke one and it loses access at once.", { mut v =>
+        kit.text(mut v, "na", "Connected apps are not connected here.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+    })
+    account_panel(mut v, "p_privacy", "Privacy", "", { mut v =>
+        account_row(mut v, "cookie", "Cookie settings", "Choose which analytics and marketing cookies feega may use.", { mut v =>
+            account_btn(mut v, "cookie_btn", "Cookie settings", 1, .RailArea(.Notice("cookie settings are not connected here".clone())))
+        })
+        account_row(mut v, "export", "Download my data", "A JSON file with your profile, workspaces, projects, messages you wrote and the credit history of workspaces you own.", { mut v =>
+            account_btn(mut v, "export_btn", "Download my data", 1, .RailArea(.Link(ACCOUNT_EXPORT_URL.clone())))
+        })
+    })
+    account_panel(mut v, "p_delete", "Delete account", "Deletes your login, profile, API keys and chats you started. Workspaces where you are the only member are deleted with their files, and their plan is cancelled at period end. Workspaces shared with others keep their work. This cannot be undone.", { mut v =>
+        kit.field(mut v, "del_confirm", "Type DELETE or your email to confirm", a.hub_delete_confirm, kit.Style { w: .Fill, h: .Px(36.0), size: 13.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 8.0, pl: 12.0, pr: 12.0 }, { move t => .RailArea(.ProfDeleteConfirm(move t)) })
+        kit.row(mut v, "db", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            account_btn(mut v, "delete", "Delete account", 3, .RailArea(.ProfDelete))
+        }
+    })
+}
+
+priv fn account_hub_billing(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Billing", "Your plan and invoices.")
+    account_settings_tabs(a, mut v)
+    if a.credits_enabled {
+        account_panel(mut v, "b_credits", "Feega credits", "Credits pay for models that run on Feega. Pick Feega as the provider in the editor.", { mut v =>
+            kit.text(mut v, "bal", if a.credits_balance.len() > 0 { "${a.credits_balance} credits left".clone() } else { "not connected".clone() }, kit.Style { w: .Fill, size: 24.0, weight: .Medium, fg: TEXT_1 })
+            if a.credits_monthly.len() > 0 {
+                kit.text(mut v, "mon", "${a.credits_monthly} left this month", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+            }
+            kit.row(mut v, "cb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                if a.credits_buy_url.len() > 0 { account_btn(mut v, "topup", "Top up", 0, .RailArea(.Link(a.credits_buy_url.clone()))) }
+                if a.credits_plan_url.len() > 0 { account_btn(mut v, "plans", "Change plan", 1, .RailArea(.Link(a.credits_plan_url.clone()))) }
+                account_btn(mut v, "manage_b", "Manage billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            }
+        })
+    } else {
+        account_notice(mut v, "bcredits_off", "Feega credits are not connected here.", 0)
+    }
+    account_panel(mut v, "b_free", "Free editor", "The local editor is free, for everyone, forever.", { mut v =>
+        kit.text(mut v, "fl", "VS Code, npx feega or desktop", kit.Style { w: .Fill, size: 13.5, fg: TEXT_1 })
+        kit.text(mut v, "fl2", "Unlimited edits, written to your source", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.text(mut v, "fl3", "No account needed to edit", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.text(mut v, "fl4", "free for everyone", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+    })
+    account_panel(mut v, "b_cloud", "Feega Cloud", "Billed per editor seat. Viewers are always free.", { mut v =>
+        kit.text(mut v, "bc_state", "The plan and invoices are not connected here. Manage them on oh.feega.app.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+        kit.row(mut v, "bc_actions", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            account_btn(mut v, "upgrade", "Upgrade to Cloud", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            account_btn(mut v, "manage", "Manage billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            account_btn(mut v, "invoices", "Invoices", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+        }
+        kit.text(mut v, "bhint", "Invoices, card and cancel, on Stripe.", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+    })
+    account_panel(mut v, "b_faq", "Questions", "", { mut v =>
+        for i in 0..4u64 {
+            let q = if i == 0u64 { "Who pays?" } else if i == 1u64 { "Are viewers free?" } else if i == 2u64 { "Is the editor on my computer free?" } else { "Can I cancel?" }
+            let a1 = if i == 0u64 { "Editors. Every owner, admin and member takes a seat." } else if i == 1u64 { "Yes. Invite as many viewers as you want, they never take a seat." } else if i == 2u64 { "Yes. The VS Code extension and npx feega stay free." } else { "Anytime, in manage billing. Cloud stays on until the end of the period you paid." }
+            kit.col(mut v, "fq${i}", kit.Style { w: .Fill, gap: 2.0, pt: 4.0, pb: 4.0 }) { mut v =>
+                kit.text(mut v, "q", q, kit.Style { w: .Fill, size: 13.5, weight: .Medium, fg: TEXT_1 })
+                kit.text(mut v, "ans", a1, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2 })
+            }
+        }
+    })
+}
+
+priv fn account_role_label(role: str) -> str {
+    if role == "viewer" { return "Viewer".clone() }
+    if role == "content_editor" { return "Content editor".clone() }
+    if role == "developer" { return "Developer".clone() }
+    if role == "admin" { return "Admin".clone() }
+    if role == "owner" { return "Owner".clone() }
+    role.clone()
+}
+
+priv fn account_team_index(a: RailArea) -> u64 {
+    for i in 0..a.teams.len() {
+        if a.teams[i].active { return i }
+    }
+    0u64
+}
+
+priv fn account_hub_team(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Team", "The people in this team and what they can do.")
+    if a.hub_notice.len() > 0 { account_notice(mut v, "tnotice", a.hub_notice, if a.hub_notice.contains("not connected") || a.hub_notice.contains("role") { 2u64 } else { 0u64 }) }
+    if a.teams.len() > 1u64 {
+        kit.col(mut v, "tswitch", kit.Style { w: .Fill, mb: 14.0, gap: 6.0 }) { mut v =>
+            kit.text(mut v, "l", "Switch team", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            for i in 0..a.teams.len() {
+                let t = a.teams[i]
+                kit.tap(mut v, "ti${i}", kit.Style { w: .Fill, h: .Px(36.0), radius: 8.0, pl: 10.0, pr: 10.0, gap: 10.0, align: .Center, bg: if t.active { ACCOUNT_INPUT } else { kit.NONE }, hover_bg: ACCOUNT_INPUT }, true, .RailArea(.Team(t.id.clone()))) { mut v =>
+                    rail_face_circle(mut v, t.name, 24.0, 10.0)
+                    kit.text(mut v, "n", t.name, kit.Style { w: .Fill, size: 13.5, fg: TEXT_1 })
+                    kit.text(mut v, "r", account_role_label(t.role), kit.Style { size: 12.5, fg: TEXT_3 })
+                    if t.active { rail_icon(mut v, "ok", .Check, 15.0, TEXT_1) }
+                }
+            }
+        }
+    }
+    account_panel(mut v, "t_plan", "Team plan", "", { mut v =>
+        kit.text(mut v, "p", "The plan banner is not connected here. Members, seats and the Team plan live on oh.feega.app.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            account_btn(mut v, "start", "Start Team plan", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            account_btn(mut v, "manage_plan", "Open billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+        }
+    })
+    if a.teams.len() > 0u64 {
+        let t = a.teams[account_team_index(a)]
+        account_panel(mut v, "t_name", "Team name", "Shown to everyone in the team and in invite emails.", { mut v =>
+            kit.row(mut v, "rn", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "nm", t.name, kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 })
+                kit.text(mut v, "role", account_role_label(t.role), kit.Style { size: 12.5, fg: TEXT_3 })
+                account_btn(mut v, "mng", "Manage team", 1, .RailArea(.ManageTeam))
+            }
+            kit.text(mut v, "hint", "Renaming the team is not connected here.", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+        })
+    } else {
+        account_panel(mut v, "t_none", "Team name", "", { mut v =>
+            kit.text(mut v, "n", if a.acct_state == "signed-in" { "You are not in a team yet." } else { "Sign in to see your team." }, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+            kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "open_team", "Open team on oh.feega.app", 1, .RailArea(.Link(ACCOUNT_TEAM_URL.clone())))
+            }
+        })
+    }
+    account_panel(mut v, "t_view", "Team visibility", "", { mut v =>
+        kit.text(mut v, "v", "You can see the team but not change it. Ask an owner or admin to invite people or change roles.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+    })
+    account_panel(mut v, "t_members", "Members", "", { mut v =>
+        if a.acct_state == "signed-in" {
+            let team_role = if a.teams.len() > 0u64 { account_role_label(a.teams[account_team_index(a)].role.clone()) } else { "".clone() }
+            let mine = if a.acct_email.len() > 0u64 { "${a.acct_email} · ${team_role}".clone() } else { "signed in".clone() }
+            kit.text(mut v, "me", mine, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+        }
+        kit.text(mut v, "na", "The member list is not connected here. See every member and role on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_3 })
+    })
+    account_panel(mut v, "t_invite", "Invite by email", "Viewers and content editors are free. Admins and developers are paid editors on the Team plan. A content editor can only change the content of your sites in Studio.", { mut v =>
+        if a.acct_state != "signed-in" {
+            kit.text(mut v, "signedout", "Sign in to invite people.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            account_btn(mut v, "signin", "sign in", 0, .RailArea(.SignIn))
+        } else if a.profile_can_invite && a.profile_roles.len() > 0u64 {
+            kit.row(mut v, "if", kit.Style { w: .Fill, gap: 10.0, align: .End }) { mut v =>
+                kit.col(mut v, "em", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    kit.text(mut v, "l", "Email", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                    account_field(mut v, "inv_email", "name@company.com", a.hub_invite_email, { move t => .InviteEmail(move t) })
+                }
+                account_btn(mut v, "send", "Send invite", 0, .RailArea(.InviteSend))
+            }
+            kit.row(mut v, "roles", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "rl", "Role", kit.Style { size: 12.5, fg: TEXT_2 })
+                for i in 0..a.profile_roles.len() {
+                    let role = a.profile_roles[i]
+                    let on = a.hub_invite_role == role
+                    kit.tap(mut v, "rr${i}", kit.Style { h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: if on { ACCOUNT_BLUE } else { ACCOUNT_INPUT } }, true, .RailArea(.InviteRole(role.clone()))) { mut v =>
+                        kit.text(mut v, "t", account_role_label(role), kit.Style { size: 12.5, fg: if on { RAIL_WHITE } else { TEXT_1 } })
+                    }
+                }
+            }
+        } else if a.profile_can_invite {
+            kit.text(mut v, "noroles", "Team roles are not connected here. Invite people on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+            account_btn(mut v, "open_inv", "Open team on oh.feega.app", 1, .RailArea(.Link(ACCOUNT_TEAM_URL.clone())))
+        } else {
+            kit.text(mut v, "noinv", "Only owners and admins of your team can invite.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+        }
+        if a.invited.len() > 0u64 {
+            kit.col(mut v, "ires", kit.Style { w: .Fill, gap: 4.0, pt: 6.0 }) { mut v =>
+                for i in 0..a.invited.len() {
+                    let r = a.invited[i]
+                    kit.text(mut v, "ir${i}", "${r.email} ${r.line}", kit.Style { w: .Fill, size: 12.5, fg: if r.ok { ACCOUNT_GREEN } else { ACCOUNT_WARN } })
+                }
+            }
+        }
+    })
+    account_panel(mut v, "t_pending", "Pending invites", "No pending invites.", { mut v =>
+        kit.text(mut v, "np", "Pending invites are not connected here.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+    })
+    account_panel(mut v, "t_link", "Invite link", "Anyone with the link joins as a viewer, free. The link is shown once, when you create it.", { mut v =>
+        kit.text(mut v, "nl", "The invite link is not connected here. Create it on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+    })
+}
+
+priv fn account_hub_github(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "GitHub", "Connect GitHub once. Everything in Feega uses it.")
+    account_settings_tabs(a, mut v)
+    if a.github_link == "unavailable" || a.github_link.len() == 0u64 {
+        account_notice(mut v, "gh_unavail", "GitHub sign-in is not set up on this server.", 2)
+    } else {
+        account_panel(mut v, "gh_conn", "Team connection", "", { mut v =>
+            let connected = a.github_link == "connected"
+            let line = if connected { "Connected as @${a.github_login}".clone() } else { "Not connected".clone() }
+            kit.text(mut v, "l", line, kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 })
+            kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "gh_manage", if connected { "Refresh from GitHub".clone() } else { "Connect GitHub".clone() }, if connected { 1u64 } else { 0u64 }, .RailArea(.Github))
+                if connected {
+                    account_btn(mut v, "gh_open", "Manage on oh.feega.app", 1, .RailArea(.Link(if a.github_url.len() > 0 { a.github_url.clone() } else { ACCOUNT_GITHUB_URL.clone() })))
+                }
+            }
+        })
+        if a.github_link == "connected" {
+            account_panel(mut v, "gh_repos", "Your projects on GitHub", "", { mut v =>
+                kit.text(mut v, "l", "Repository access is not connected here. Choose which projects Feega can use on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_3 })
+                kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    account_btn(mut v, "gh_projects", "Choose projects", 1, .RailArea(.Link(if a.github_url.len() > 0 { a.github_url.clone() } else { ACCOUNT_GITHUB_URL.clone() })))
+                }
+            })
+        }
+    }
+}
+
+priv fn account_switch_row(a: RailArea, mut v: ui.View<Msg>, key: str, label: str, hint: str, on: bool, move msg: RailAreaMsg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, gap: 12.0, align: .Center, pt: 8.0, pb: 8.0, pl: 2.0, pr: 2.0, radius: 8.0, hover_bg: ACCOUNT_HOVER }, true, Msg.RailArea(move msg)) { mut v =>
+        kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+            if hint.len() > 0 { kit.text(mut v, "h", hint, kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 }) }
+        }
+        kit.row(mut v, "track", kit.Style { w: .Px(30.0), h: .Px(18.0), radius: 9.0, bg: if on { ACCOUNT_BLUE } else { kit.rgb(0x4F4F4F) }, align: .Center, justify: if on { .End } else { .Start }, pl: 2.0, pr: 2.0 }) { mut v =>
+            kit.col(mut v, "thumb", kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, bg: RAIL_WHITE }) { _v => () }
+        }
+    }
+}
+
+priv fn account_hub_notify(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Notifications", "How Feega reaches you.")
+    account_panel(mut v, "n_push", "Notifications", "This browser cannot receive push notifications from Feega here; push notifications are not connected in this app.", { mut v =>
+        kit.text(mut v, "np", "not connected", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+    })
+    account_panel(mut v, "n_tg", "Telegram", "Chat with your agents and apply proposals from Telegram.", { mut v =>
+        kit.text(mut v, "nt", "Telegram is not connected in this app.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            account_btn(mut v, "tg", "Connect Telegram", 1, .RailArea(.Notice("Telegram is not connected here: connect it on oh.feega.app".clone())))
+        }
+    })
+    let found = false
+    for i in 0..a.srows.len() {
+        if a.srows[i].group == "notifications" && a.srows[i].kind == 0u64 { found = true }
+    }
+    if found {
+        account_panel(mut v, "n_desk", "On this computer", "", { mut v =>
+            for i in 0..a.srows.len() {
+                let r = a.srows[i]
+                if r.group != "notifications" || r.kind != 0u64 { continue }
+                let key = r.key.clone()
+                account_switch_row(a, mut v, "nt${i}", r.full, "", r.raw == "1", .Toggle(key))
+            }
+        })
+    } else {
+        account_notice(mut v, "n_off", "Notification settings are not connected here.", 0)
+    }
+}
+
+priv fn account_phone_words(state: str) -> str {
+    if state == "closed" { return "Getting your code…".clone() }
+    if state == "ready" { return "Point your iPhone's camera at this. Use the same Feega account on the phone.".clone() }
+    if state == "signin" { return "Sign in to Feega, then connect your phone with the same account.".clone() }
+    if state == "off" { return "Phone access is off for this computer. Turn it on to show a new code.".clone() }
+    "Feega could not change phone access just now. Try again in a minute.".clone()
+}
+
+priv fn account_qr_paint(a: RailArea, mut c: ui.canvas.Ctx) {
+    let n = a.pair_qr.len()
+    if n == 0u64 { return }
+    let side = 204.0
+    let cell = side / n.to_f32()
+    let st = ui.canvas.StrokeStyle { width: cell, ink: rail_ink(kit.rgb(0x111111)) }
+    for r in 0..n {
+        let row = a.pair_qr[r]
+        let x = 0u64
+        while x < row.len() {
+            if row.byte(x) != '1' { x += 1u64; continue }
+            let start = x
+            while x < row.len() && row.byte(x) == '1' { x += 1u64 }
+            let y = r.to_f32() * cell + cell / 2.0
+            c.line(ui.canvas.Pt { x: start.to_f32() * cell, y }, ui.canvas.Pt { x: x.to_f32() * cell, y }, st)
+        }
+    }
+}
+
+priv fn account_hub_hosts(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Advanced: computers", "The computers your team shares, and who is using them.")
+    account_settings_tabs(a, mut v)
+    if a.hub_notice.len() > 0 { account_notice(mut v, "hnotice", a.hub_notice, 2) }
+    account_panel(mut v, "h_add", "Add a computer", "On the other computer run npx feega host, then type the code it shows.", { mut v =>
+        kit.row(mut v, "ar", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            account_field(mut v, "code", "ABCD-2345", a.hub_host_code, { move t => .HostCode(move t) })
+            kit.tap(mut v, "remote", kit.Style { h: .Px(30.0), gap: 8.0, align: .Center, pl: 8.0, pr: 8.0, radius: 6.0 }, true, .RailArea(.HostRemote)) { mut v =>
+                kit.col(mut v, "box", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, border: ACCOUNT_LINE, border_w: 1.0, bg: if a.hub_host_remote { ACCOUNT_BLUE } else { kit.NONE }, align: .Center, justify: .Center }) { mut v =>
+                    if a.hub_host_remote { rail_icon(mut v, "c", .Check, 12.0, RAIL_WHITE) }
+                }
+                kit.text(mut v, "t", "Allow remote access", kit.Style { size: 12.5, fg: TEXT_1 })
+            }
+            account_btn(mut v, "add_host", "Add", 0, .RailArea(.HostPair))
+        }
+        kit.text(mut v, "rh", "Use your own server: run npx feega relay token on the relay you host, then paste the link it prints.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+    })
+    account_panel(mut v, "h_phones", "Your phone", "", { mut v =>
+        if !a.pair_loaded {
+            kit.text(mut v, "pnone", "Phone pairing is not connected here.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        } else if a.pair_state == "ready" && a.pair_link.len() > 0u64 {
+            kit.text(mut v, "rwords", account_phone_words(a.pair_state.clone()), kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            kit.col(mut v, "qrfig", kit.Style { w: .Fill, gap: 8.0, align: .Center, pt: 6.0, pb: 6.0 }) { mut v =>
+                if a.pair_qr.len() > 0u64 {
+                    kit.col(mut v, "qrbox", kit.Style { w: .Px(244.0), h: .Px(244.0), bg: RAIL_WHITE, radius: 24.0, pt: 20.0, pl: 20.0, align: .Start, justify: .Start }) { mut v =>
+                        v.stack("qr", ui.Box { w: ui.Sizing.Fixed { pt: 204.0 }, h: ui.Sizing.Fixed { pt: 204.0 } }) { mut v =>
+                            v.canvas_static("pqr", ui.Size { w: 204.0, h: 204.0 }) { mut c => account_qr_paint(a, mut c) }
+                        }
+                    }
+                }
+                kit.text(mut v, "code", "works once · ${a.pair_link}", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2, text: .Center })
+            }
+        } else {
+            kit.text(mut v, "words", account_phone_words(a.pair_state.clone()), kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            kit.row(mut v, "pb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                if a.pair_state == "signin" { account_btn(mut v, "psignin", "sign in", 0, .RailArea(.PairSignIn)) }
+                else if a.pair_state == "off" || a.pair_state == "unavailable" { account_btn(mut v, "pon", "turn on", 0, .RailArea(.PairShow)) }
+                else if a.pair_state.len() == 0u64 || a.pair_state == "closed" { account_btn(mut v, "pon2", "turn on", 0, .RailArea(.PairShow)) }
+            }
+        }
+        if a.pair_loaded {
+        kit.text(mut v, "devh", "Your devices", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_3, pt: 6.0 })
+        if a.pair_phones.len() == 0u64 {
+            kit.text(mut v, "nodev", "No phone paired yet", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+        } else {
+            for i in 0..a.pair_phones.len() {
+                let p = a.pair_phones[i]
+                kit.row(mut v, "ph${i}", kit.Style { w: .Fill, h: .Px(34.0), gap: 10.0, align: .Center }) { mut v =>
+                    rail_face_circle(mut v, p.name, 24.0, 10.0)
+                    kit.col(mut v, "pw", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                        kit.text(mut v, "nm", p.name, kit.Style { w: .Fill, size: 13.5, fg: TEXT_1 })
+                        kit.text(mut v, "seen", p.last_used, kit.Style { w: .Fill, size: 11.5, fg: TEXT_3 })
+                    }
+                    account_btn(mut v, "rm${i}", "remove", 1, .RailArea(.PairRemove(p.id.clone())))
+                }
+            }
+        }
+        if a.pair_state != "off" && a.pair_state != "unavailable" {
+            kit.row(mut v, "br", kit.Style { w: .Fill, h: .Px(36.0), gap: 10.0, align: .Center, pt: 4.0 }) { mut v =>
+                kit.col(mut v, "bw", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                    kit.text(mut v, "bn", "phone browsers", kit.Style { w: .Fill, size: 13.5, fg: TEXT_1 })
+                    kit.text(mut v, "bh", "signs every browser out at once", kit.Style { w: .Fill, size: 11.5, fg: TEXT_3 })
+                }
+                account_btn(mut v, "boff", "sign out", 1, .RailArea(.PairBrowsersOff))
+            }
+        }
+        }
+    })
+    account_panel(mut v, "h_machines", "Shared computers", "", { mut v =>
+        kit.text(mut v, "m", "No shared computers yet. Add one above and your team can open your app from it. The machines list is not connected here.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2 })
+        kit.row(mut v, "mb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            account_btn(mut v, "open_hosts", "Open computers on oh.feega.app", 1, .RailArea(.Link(ACCOUNT_HOSTS_URL.clone())))
+        }
+    })
+    account_panel(mut v, "h_other", "Other cloud pages", "", { mut v =>
+        kit.row(mut v, "ob", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            account_btn(mut v, "to_env", "Environment variables", 1, .RailArea(.HubPage(ACCOUNT_HUB_ENV)))
+            account_btn(mut v, "to_sandbox", "Sandbox controls", 1, .RailArea(.HubPage(ACCOUNT_HUB_SANDBOX)))
+        }
+    })
+}
+
+priv fn account_hub_studios(mut v: ui.View<Msg>) {
+    account_head(mut v, "Studios", "Sites your clients edit without touching code.")
+    account_notice(mut v, "st_off", "Studios are not connected here. Open them on oh.feega.app.", 0)
+    account_panel(mut v, "st_empty", "No studios yet", "Hand a site off to a client and it shows up here.", { mut v =>
+        kit.text(mut v, "s1", "1. Open the project in the Feega editor.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.text(mut v, "s2", "2. Press Handoff in the top bar.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.text(mut v, "s3", "3. Add your client's email. Feega sets the site up and sends the invite.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            account_btn(mut v, "open_studios", "Open Studios on oh.feega.app", 1, .RailArea(.Link(ACCOUNT_STUDIOS_URL.clone())))
+            account_btn(mut v, "st_docs", "How to hand off a site", 2, .RailArea(.Link(ACCOUNT_DOCS_URL.clone())))
+        }
+    })
+}
+
+priv fn account_hub_links(mut v: ui.View<Msg>) {
+    account_head(mut v, "Links", "")
+    account_notice(mut v, "ln_off", "Links are not connected here. Open them on oh.feega.app.", 0)
+    account_panel(mut v, "ln_empty", "No links yet", "Open a project and press Share to make one.", { mut v =>
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            account_btn(mut v, "open_links", "Open Links on oh.feega.app", 1, .RailArea(.Link(ACCOUNT_LINKS_URL.clone())))
+        }
+    })
+}
+
+priv fn account_hub_env(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Environment variables", "What this site needs to connect to its services.")
+    if a.cloud_env_project.len() > 0u64 {
+        kit.text(mut v, "proj", "Project: ${a.cloud_env_project}", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2, mb: 12.0 })
+    }
+    account_notice(mut v, "env_off", "Editing environment variables is not connected here. Use the cloud page on oh.feega.app.", 0)
+    account_panel(mut v, "env_p", "Keys", "", { mut v =>
+        kit.text(mut v, "t", "Only owners and admins can see this site's keys.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            let url = if a.cloud_env_project.len() > 0u64 { "https://oh.feega.app/app/env/${a.cloud_env_project}" } else { "https://oh.feega.app/app".clone() }
+            account_btn(mut v, "open_env", "Open environment variables", 1, .RailArea(.Link(url)))
+            account_btn(mut v, "back_hosts", "Back to computers", 2, .RailArea(.HubPage(ACCOUNT_HUB_HOSTS)))
+        }
+    })
+}
+
+priv fn account_hub_sandbox(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Sandbox controls", "Start, stop and check the cloud sandbox of a project.")
+    account_notice(mut v, "sb_off", "Sandbox controls are not connected here. Use the cloud page on oh.feega.app.", 0)
+    account_panel(mut v, "sb_p", "Cloud project", "", { mut v =>
+        kit.text(mut v, "t", if a.cloud_env_project.len() > 0u64 { "Project: ${a.cloud_env_project}".clone() } else { "No cloud project is open.".clone() }, kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            account_btn(mut v, "open_sb", "Open Feega Cloud", 1, .RailArea(.Link("https://oh.feega.app/app".clone())))
+            account_btn(mut v, "back_hosts", "Back to computers", 2, .RailArea(.HubPage(ACCOUNT_HUB_HOSTS)))
+        }
+    })
+}
+
+priv fn account_hub_support(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Support Feega", "Feega is free and open source. Optional ways to help.")
+    account_panel(mut v, "sup_list", "Support Feega", "", { mut v =>
+        account_support_list(a, mut v)
+    })
+    account_panel(mut v, "sup_star", "Star prompt", "", { mut v =>
+        kit.text(mut v, "t", if a.star_allowed { if a.star_done { "The star prompt is done." } else { "The star prompt is allowed." } } else { "The star prompt is off right now." }, kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            account_btn(mut v, "open_star", "Star on GitHub", 0, .RailArea(.Link(ACCOUNT_STAR_URL.clone())))
+        }
+    })
+    account_panel(mut v, "sup_help", "Help", "", { mut v =>
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            account_btn(mut v, "docs", "Documentation", 1, .RailArea(.Link(DOCS_URL.clone())))
+            account_btn(mut v, "changelog", "What's new", 1, .RailArea(.Link(CHANGELOG_URL.clone())))
+            account_btn(mut v, "issues", "Report a problem", 1, .RailArea(.Link("https://github.com/andreabuttarelli/feega/issues/new".clone())))
+        }
+    })
+}
+
+priv fn account_auth_nav(a: RailArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "authnav", kit.Style { w: .Fill, gap: 4.0, mb: 18.0 }) { mut v =>
+        kit.row(mut v, "ar1", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+            account_tab(mut v, "ap0", "login", a.hub_auth_page == ACCOUNT_AUTH_LOGIN, ACCOUNT_AUTH_LOGIN)
+            account_tab(mut v, "ap1", "sign up", a.hub_auth_page == ACCOUNT_AUTH_SIGNUP, ACCOUNT_AUTH_SIGNUP)
+            account_tab(mut v, "ap2", "forgot", a.hub_auth_page == ACCOUNT_AUTH_FORGOT, ACCOUNT_AUTH_FORGOT)
+            account_tab(mut v, "ap3", "reset", a.hub_auth_page == ACCOUNT_AUTH_RESET, ACCOUNT_AUTH_RESET)
+            account_tab(mut v, "ap8", "export", a.hub_auth_page == ACCOUNT_AUTH_EXPORT, ACCOUNT_AUTH_EXPORT)
+        }
+        kit.row(mut v, "ar2", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+            account_tab(mut v, "ap4", "cli device", a.hub_auth_page == ACCOUNT_AUTH_DEVICE, ACCOUNT_AUTH_DEVICE)
+            account_tab(mut v, "ap5", "cli callback", a.hub_auth_page == ACCOUNT_AUTH_CALLBACK, ACCOUNT_AUTH_CALLBACK)
+            account_tab(mut v, "ap6", "oauth callback", a.hub_auth_page == ACCOUNT_AUTH_OAUTH, ACCOUNT_AUTH_OAUTH)
+            account_tab(mut v, "ap7", "oauth consent", a.hub_auth_page == ACCOUNT_AUTH_CONSENT, ACCOUNT_AUTH_CONSENT)
+        }
+    }
+}
+
+priv fn account_auth_card(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, "authwrap", kit.Style { w: .Fill, align: .Center, pt: 10.0 }) { mut v =>
+        kit.col(mut v, "authcard", kit.Style { w: .Px(420.0), bg: ACCOUNT_CARD, border: ACCOUNT_LINE, border_w: 1.0, radius: 16.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "brand", "feega", kit.Style { size: 22.0, weight: .Medium, fg: TEXT_1 })
+            body(mut v)
+        }
+    }
+}
+
+priv fn account_hub_auth(a: RailArea, mut v: ui.View<Msg>) {
+    account_head(mut v, "Sign in pages", "The auth pages of oh.feega.app.")
+    account_auth_nav(a, mut v)
+    if a.hub_notice.len() > 0 { account_notice(mut v, "anotice", a.hub_notice, 0) }
+    if a.hub_auth_page == ACCOUNT_AUTH_LOGIN {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "h", "Sign in", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "Sign in to continue to Feega.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+            for i in 0..3u64 {
+                let label = ACCOUNT_PROVIDER_LABELS[i]
+                let ic: app.icons.Icon = if i == 1u64 { .ClaudeCode } else if i == 2u64 { .MessageCircle } else { .CircleUserRound }
+                kit.tap(mut v, "prov${i}", kit.Style { w: .Fill, h: .Px(42.0), radius: 21.0, gap: 8.0, align: .Center, justify: .Center, bg: ACCOUNT_INPUT, hover_bg: ACCOUNT_HOVER }, true, .RailArea(.SignInWith(ACCOUNT_PROVIDERS[i].clone()))) { mut v =>
+                    account_icon(mut v, "i", ic, 16.0, TEXT_1)
+                    kit.text(mut v, "t", label, kit.Style { size: 13.5, weight: .Medium, fg: TEXT_1 })
+                }
+            }
+            kit.text(mut v, "or", "or", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, text: .Center })
+            account_field(mut v, "email", "you@company.com", a.hub_auth_email, { move t => .AuthEmail(move t) })
+            kit.field(mut v, "password", "Password", a.hub_auth_password, kit.Style { w: .Fill, h: .Px(42.0), size: 13.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 10.0, pl: 14.0, pr: 14.0 }, { move t => .RailArea(.AuthPassword(move t)) })
+            account_btn(mut v, "signin_email", "Sign in", 0, .RailArea(.Notice("password sign-in needs the account server: not connected here".clone())))
+            kit.row(mut v, "links", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                kit.tap(mut v, "forgot", kit.Style { h: .Px(26.0), pl: 4.0, pr: 4.0, align: .Center }, true, .RailArea(.AuthPage(ACCOUNT_AUTH_FORGOT))) { mut v =>
+                    kit.text(mut v, "t", "Forgot password?", kit.Style { size: 12.5, fg: TEXT_2 })
+                }
+                kit.grow(mut v, "g")
+                kit.tap(mut v, "signup", kit.Style { h: .Px(26.0), pl: 4.0, pr: 4.0, align: .Center }, true, .RailArea(.AuthPage(ACCOUNT_AUTH_SIGNUP))) { mut v =>
+                    kit.text(mut v, "t", "Create one", kit.Style { size: 12.5, fg: TEXT_2 })
+                }
+            }
+        })
+    } else if a.hub_auth_page == ACCOUNT_AUTH_SIGNUP {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "h", "Create your account", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "Enter your email and choose a password to get started.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            account_field(mut v, "email", "you@company.com", a.hub_auth_email, { move t => .AuthEmail(move t) })
+            kit.field(mut v, "password", "Password", a.hub_auth_password, kit.Style { w: .Fill, h: .Px(42.0), size: 13.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 10.0, pl: 14.0, pr: 14.0 }, { move t => .RailArea(.AuthPassword(move t)) })
+            account_btn(mut v, "create", "Create account", 0, .RailArea(.Notice("creating an account needs the account server: not connected here".clone())))
+            kit.tap(mut v, "to_signin", kit.Style { h: .Px(26.0), align: .Center, justify: .Center }, true, .RailArea(.AuthPage(ACCOUNT_AUTH_LOGIN))) { mut v =>
+                kit.text(mut v, "t", "Already have an account? Sign in", kit.Style { size: 12.5, fg: TEXT_2 })
+            }
+        })
+    } else if a.hub_auth_page == ACCOUNT_AUTH_FORGOT {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "h", "Reset your password", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "Enter your email and we'll send you a link to set a new password.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            account_field(mut v, "email", "you@company.com", a.hub_auth_email, { move t => .AuthEmail(move t) })
+            account_btn(mut v, "send_reset", "Send reset link", 0, .RailArea(.Notice("sending a reset link needs the account server: not connected here".clone())))
+            kit.tap(mut v, "back", kit.Style { h: .Px(26.0), align: .Center, justify: .Center }, true, .RailArea(.AuthPage(ACCOUNT_AUTH_LOGIN))) { mut v =>
+                kit.text(mut v, "t", "Back to sign in", kit.Style { size: 12.5, fg: TEXT_2 })
+            }
+        })
+    } else if a.hub_auth_page == ACCOUNT_AUTH_RESET {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "h", "Set a new password", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "Choose a new password for your account.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+            kit.field(mut v, "pw1", "New password", a.hub_auth_password, kit.Style { w: .Fill, h: .Px(42.0), size: 13.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 10.0, pl: 14.0, pr: 14.0 }, { move t => .RailArea(.AuthPassword(move t)) })
+            kit.field(mut v, "pw2", "Confirm new password", "", kit.Style { w: .Fill, h: .Px(42.0), size: 13.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 10.0, pl: 14.0, pr: 14.0 }, { move t => .RailArea(.AuthPassword(move t)) })
+            account_btn(mut v, "update_pw", "Update password", 0, .RailArea(.Notice("updating a password needs the account server: not connected here".clone())))
+        })
+    } else if a.hub_auth_page == ACCOUNT_AUTH_DEVICE {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "who", if a.acct_email.len() > 0 { a.acct_email.clone() } else { "not signed in".clone() }, kit.Style { size: 12.0, fg: TEXT_2, bg: ACCOUNT_INPUT, radius: 999.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 })
+            kit.text(mut v, "h", "Sign in your terminal", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "Type the code shown in your terminal. It will act as you, with the same permissions as your account.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            kit.field(mut v, "code", "XXXX-XXXX", a.hub_auth_code, kit.Style { w: .Fill, h: .Px(52.0), size: 20.0, fg: TEXT_1, bg: ACCOUNT_CARD_2, radius: 10.0, pl: 16.0, pr: 16.0, mono: true }, { move t => .RailArea(.AuthCode(move t)) })
+            account_btn(mut v, "approve", "approve", 0, .RailArea(.Notice("signing in your terminal needs the account server: not connected here".clone())))
+            account_btn(mut v, "cancel_dev", "cancel", 2, .RailArea(.HubPage(ACCOUNT_HUB_OVERVIEW)))
+        })
+    } else if a.hub_auth_page == ACCOUNT_AUTH_CALLBACK {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "who", if a.acct_email.len() > 0 { a.acct_email.clone() } else { "not signed in".clone() }, kit.Style { size: 12.0, fg: TEXT_2, bg: ACCOUNT_INPUT, radius: 999.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 })
+            kit.text(mut v, "h", "Sign in the Feega desktop app", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "Your browser signed in. Authorize the app to finish signing in.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            account_btn(mut v, "authorize", "authorize", 0, .RailArea(.Notice("authorizing the app needs the account server: not connected here".clone())))
+            account_btn(mut v, "cancel_cb", "cancel", 2, .RailArea(.HubPage(ACCOUNT_HUB_OVERVIEW)))
+        })
+    } else if a.hub_auth_page == ACCOUNT_AUTH_OAUTH {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "h", "OAuth callback", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "The OAuth callback finishes signing in and returns to Feega. It needs the account server: not connected here.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            account_btn(mut v, "to_login", "Back to sign in", 1, .RailArea(.AuthPage(ACCOUNT_AUTH_LOGIN)))
+        })
+    } else if a.hub_auth_page == ACCOUNT_AUTH_CONSENT {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "who", if a.acct_email.len() > 0 { a.acct_email.clone() } else { "not signed in".clone() }, kit.Style { size: 12.0, fg: TEXT_2, bg: ACCOUNT_INPUT, radius: 999.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 })
+            kit.text(mut v, "h", "Connect an app to Feega", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "The app will act as you, with the same access as your account.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            kit.text(mut v, "g1", "See the projects of your teams", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            kit.text(mut v, "g2", "Read files from their GitHub repos", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            kit.text(mut v, "g3", "Commit edits to the project's branch", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            kit.text(mut v, "g4", "See the selection and changes of a session you have open", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "allow", "allow", 0, .RailArea(.Notice("allowing a connection needs the account server: not connected here".clone())))
+                account_btn(mut v, "deny", "cancel", 2, .RailArea(.HubPage(ACCOUNT_HUB_OVERVIEW)))
+            }
+        })
+    } else {
+        account_auth_card(mut v, { mut v =>
+            kit.text(mut v, "h", "Download my data", kit.Style { w: .Fill, size: 26.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", "A JSON file with your profile, workspaces, projects, messages you wrote and the credit history of workspaces you own.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            account_btn(mut v, "export", "Open export on oh.feega.app", 0, .RailArea(.Link(ACCOUNT_EXPORT_URL.clone())))
+        })
+    }
+}
+
+priv fn account_hub_projects(mut v: ui.View<Msg>) {
+    account_head(mut v, "Projects", "Your projects on this computer and in Feega Cloud.")
+    account_notice(mut v, "prj_off", "The cloud project list is not connected here. Open a project from the editor or on oh.feega.app.", 0)
+    account_panel(mut v, "prj_p", "Feega Cloud", "", { mut v =>
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            account_btn(mut v, "open_app", "Open Feega Cloud", 1, .RailArea(.Link("https://oh.feega.app/app".clone())))
+        }
+    })
+}
+
+priv fn account_hub_page(a: RailArea, mut v: ui.View<Msg>) {
+    if a.hub_page == ACCOUNT_HUB_OVERVIEW { account_hub_overview(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_PROJECTS { account_hub_projects(mut v) }
+    else if a.hub_page == ACCOUNT_HUB_PROFILE { account_hub_profile(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_BILLING { account_hub_billing(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_TEAM { account_hub_team(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_GITHUB { account_hub_github(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_NOTIFY { account_hub_notify(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_HOSTS { account_hub_hosts(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_STUDIOS { account_hub_studios(mut v) }
+    else if a.hub_page == ACCOUNT_HUB_LINKS { account_hub_links(mut v) }
+    else if a.hub_page == ACCOUNT_HUB_ENV { account_hub_env(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_SANDBOX { account_hub_sandbox(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_SUPPORT { account_hub_support(a, mut v) }
+    else if a.hub_page == ACCOUNT_HUB_AUTH { account_hub_auth(a, mut v) }
+    else { account_hub_overview(a, mut v) }
+}
+
+priv fn account_hub(a: RailArea, mut v: ui.View<Msg>) {
+    if !a.hub_open { return }
+    kit.row(mut v, "accthub", kit.Style { w: .Fill, h: .Fill, bg: ACCOUNT_BG }) { mut v =>
+        account_hub_side(a, mut v)
+        kit.col(mut v, "acctmain", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            kit.scroll(mut v, "acctscroll", kit.Style { w: .Fill, h: .Fill, pt: 28.0, pb: 40.0, pl: 40.0, pr: 40.0 }, { mut v =>
+                kit.col(mut v, "acctinner", kit.Style { w: .Fill, max_w: 760.0, gap: 0.0 }) { mut v =>
+                    account_hub_page(a, mut v)
+                }
+            })
+        }
+    }
+}
+
 pub fn rail_pane(s: State, mut v: ui.View<Msg>) {
     let a = s.rail
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
@@ -711,6 +2312,10 @@ pub fn rail_pane(s: State, mut v: ui.View<Msg>) {
         if a.open { rail_logo_menu(a, mut v) }
         if a.face { rail_face_menu(a, mut v) }
         if a.phone { rail_phone_menu(a, mut v) }
+        account_sign_dialog(a, mut v)
+        account_carry_card(a, mut v)
+        account_star_prompt(a, mut v)
+        account_hub(a, mut v)
     }
     v.key(.Escape, ui.Mods {}, .RailArea(.Esc))
 }

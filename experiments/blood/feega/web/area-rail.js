@@ -3,6 +3,7 @@ export {}
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const plain = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ')
 const say = (rows) => { globalThis.feegaSay?.('rail', rows) }
+const sendHost = (message) => { globalThis.feegaSend?.(JSON.stringify(message)) }
 
 const ROW_CONTENT = 230
 const ROW_GAP = 10
@@ -70,6 +71,212 @@ function fit(text, max, size = 13, weight = 400) {
   return `${out.trimEnd()}…`
 }
 
+
+const QR_ECC_M = [
+  null,
+  { total: 26, ecc: 10, blocks: 1 },
+  { total: 44, ecc: 16, blocks: 1 },
+  { total: 70, ecc: 26, blocks: 1 },
+  { total: 100, ecc: 18, blocks: 2 },
+  { total: 134, ecc: 24, blocks: 2 },
+  { total: 172, ecc: 16, blocks: 4 },
+  { total: 196, ecc: 18, blocks: 4 },
+  { total: 242, ecc: 22, blocks: 4 },
+  { total: 292, ecc: 22, blocks: 5 },
+  { total: 346, ecc: 26, blocks: 5 },
+]
+const QR_ALIGN = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]]
+
+function qrGfMul(x, y) {
+  let z = 0
+  for (let i = 7; i >= 0; i -= 1) {
+    z = (z << 1) ^ ((z >>> 7) * 0x11d)
+    z ^= ((y >>> i) & 1) * x
+  }
+  return z
+}
+
+function qrDivisor(degree) {
+  const result = new Array(degree).fill(0)
+  result[degree - 1] = 1
+  let root = 1
+  for (let i = 0; i < degree; i += 1) {
+    for (let j = 0; j < degree; j += 1) {
+      result[j] = qrGfMul(result[j], root)
+      if (j + 1 < degree) result[j] ^= result[j + 1]
+    }
+    root = qrGfMul(root, 0x02)
+  }
+  return result
+}
+
+function qrRemainder(data, divisor) {
+  const result = new Array(divisor.length).fill(0)
+  for (const b of data) {
+    const factor = b ^ result.shift()
+    result.push(0)
+    for (let i = 0; i < divisor.length; i += 1) result[i] ^= qrGfMul(divisor[i], factor)
+  }
+  return result
+}
+
+function qrBch(value, poly, bits) {
+  let d = value << bits
+  const top = bits + 5
+  for (let i = top - 1; i >= bits; i -= 1) {
+    if ((d >>> i) & 1) d ^= poly << (i - bits)
+  }
+  return (value << bits) | (d & ((1 << bits) - 1))
+}
+
+function qrFormatBits() {
+  return qrBch(0, 0x537, 10) ^ 0x5412
+}
+
+function qrVersionBits(version) {
+  return qrBch(version, 0x1f25, 12)
+}
+
+function qrEncode(text) {
+  const bytes = [...new TextEncoder().encode(String(text ?? ''))]
+  let version = 1
+  let spec = null
+  for (let v = 1; v <= 10; v += 1) {
+    const info = QR_ECC_M[v]
+    const dataCw = info.total - info.ecc * info.blocks
+    const countBits = v <= 9 ? 8 : 16
+    const needBits = 4 + countBits + bytes.length * 8
+    if (needBits <= dataCw * 8) {
+      version = v
+      spec = { ...info, dataCw, countBits }
+      break
+    }
+  }
+  if (!spec) return []
+  const bits = []
+  const pushBits = (value, n) => { for (let i = n - 1; i >= 0; i -= 1) bits.push((value >>> i) & 1) }
+  pushBits(0b0100, 4)
+  pushBits(bytes.length, spec.countBits)
+  for (const b of bytes) pushBits(b, 8)
+  pushBits(0, Math.min(4, spec.dataCw * 8 - bits.length))
+  while (bits.length % 8 !== 0) bits.push(0)
+  const data = []
+  for (let i = 0; i < bits.length; i += 8) {
+    let v = 0
+    for (let j = 0; j < 8; j += 1) v = (v << 1) | bits[i + j]
+    data.push(v)
+  }
+  let pad = 0xec
+  while (data.length < spec.dataCw) {
+    data.push(pad)
+    pad = pad === 0xec ? 0x11 : 0xec
+  }
+  const shortLen = Math.floor(spec.dataCw / spec.blocks)
+  const longBlocks = spec.dataCw % spec.blocks
+  const shortBlocks = spec.blocks - longBlocks
+  const blocks = []
+  let at = 0
+  for (let b = 0; b < spec.blocks; b += 1) {
+    const len = shortLen + (b >= shortBlocks ? 1 : 0)
+    blocks.push(data.slice(at, at + len))
+    at += len
+  }
+  const divisor = qrDivisor(spec.ecc)
+  const eccs = blocks.map((block) => qrRemainder(block, divisor))
+  const codewords = []
+  const maxLen = shortLen + (longBlocks > 0 ? 1 : 0)
+  for (let i = 0; i < maxLen; i += 1) {
+    for (let b = 0; b < blocks.length; b += 1) {
+      if (i < blocks[b].length) codewords.push(blocks[b][i])
+    }
+  }
+  for (let i = 0; i < spec.ecc; i += 1) {
+    for (let b = 0; b < eccs.length; b += 1) codewords.push(eccs[b][i])
+  }
+  const size = version * 4 + 17
+  const modules = Array.from({ length: size }, () => new Array(size).fill(false))
+  const func = Array.from({ length: size }, () => new Array(size).fill(false))
+  const setFunc = (x, y, dark) => {
+    if (x >= 0 && x < size && y >= 0 && y < size) {
+      modules[y][x] = Boolean(dark)
+      func[y][x] = true
+    }
+  }
+  for (let i = 0; i < size; i += 1) {
+    setFunc(6, i, i % 2 === 0)
+    setFunc(i, 6, i % 2 === 0)
+  }
+  const drawFinder = (cx, cy) => {
+    for (let dy = -4; dy <= 4; dy += 1) {
+      for (let dx = -4; dx <= 4; dx += 1) {
+        const dist = Math.max(Math.abs(dx), Math.abs(dy))
+        setFunc(cx + dx, cy + dy, dist !== 2 && dist !== 4)
+      }
+    }
+  }
+  drawFinder(3, 3)
+  drawFinder(size - 4, 3)
+  drawFinder(3, size - 4)
+  const align = QR_ALIGN[version]
+  for (let i = 0; i < align.length; i += 1) {
+    for (let j = 0; j < align.length; j += 1) {
+      if ((i === 0 && j === 0) || (i === 0 && j === align.length - 1) || (i === align.length - 1 && j === 0)) continue
+      const cx = align[i]
+      const cy = align[j]
+      for (let dy = -2; dy <= 2; dy += 1) {
+        for (let dx = -2; dx <= 2; dx += 1) setFunc(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1)
+      }
+    }
+  }
+  const fmt = qrFormatBits()
+  for (let i = 0; i <= 5; i += 1) setFunc(8, i, (fmt >>> i) & 1)
+  setFunc(8, 7, (fmt >>> 6) & 1)
+  setFunc(8, 8, (fmt >>> 7) & 1)
+  setFunc(7, 8, (fmt >>> 8) & 1)
+  for (let i = 9; i < 15; i += 1) setFunc(14 - i, 8, (fmt >>> i) & 1)
+  for (let i = 0; i < 8; i += 1) setFunc(size - 1 - i, 8, (fmt >>> i) & 1)
+  for (let i = 8; i < 15; i += 1) setFunc(8, size - 15 + i, (fmt >>> i) & 1)
+  setFunc(8, size - 8, true)
+  if (version >= 7) {
+    const ver = qrVersionBits(version)
+    for (let i = 0; i < 18; i += 1) {
+      const bit = (ver >>> i) & 1
+      const a = size - 11 + (i % 3)
+      const b = Math.floor(i / 3)
+      setFunc(a, b, bit)
+      setFunc(b, a, bit)
+    }
+  }
+  let bitIndex = 0
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5
+    for (let vert = 0; vert < size; vert += 1) {
+      for (let j = 0; j < 2; j += 1) {
+        const x = right - j
+        const upward = ((right + 1) & 2) === 0
+        const y = upward ? size - 1 - vert : vert
+        if (!func[y][x]) {
+          const bit = bitIndex < codewords.length * 8 ? (codewords[bitIndex >>> 3] >>> (7 - (bitIndex & 7))) & 1 : 0
+          const mask = (x + y) % 2 === 0
+          modules[y][x] = Boolean(bit ^ (mask ? 1 : 0))
+          bitIndex += 1
+        }
+      }
+    }
+  }
+  return modules.map((row) => row.map((v) => (v ? '1' : '0')).join(''))
+}
+
+const pairQrCache = { text: '', rows: [] }
+
+function pairQrRows(link) {
+  if (!link) return []
+  if (pairQrCache.text === link) return pairQrCache.rows
+  pairQrCache.text = link
+  pairQrCache.rows = qrEncode(link)
+  return pairQrCache.rows
+}
+
 const QR_LINK = 'https://www.feega.app/download/mobile/apple'
 const QR_BITS = [
   '111111100001100010110101001111111',
@@ -125,7 +332,6 @@ const LINKS = {
   discord: 'https://discord.gg/PUp37DG6vr',
 }
 
-
 const BROWSER_LABEL = { chrome: 'Chrome', safari: 'Safari', firefox: 'Firefox', brave: 'Brave', edge: 'Edge', arc: 'Arc', opera: 'Opera', vivaldi: 'Vivaldi', chromium: 'Chromium' }
 
 const PROBLEM_TEXT = {
@@ -171,13 +377,48 @@ const SETTINGS = [
 
 const GROUPS = ['general', 'dev server', 'ai agents', 'notifications']
 
+const CLOUD_ENTRIES = [
+  { action: 'save-to-github', label: () => 'Save to GitHub', shown: (s) => s.ready && Boolean(s.draft) },
+  { action: 'connect-github', label: (s) => (s.refused ? 'Connect GitHub to join this session' : 'Connect GitHub'), shown: (s) => s.signIn === 'signed-out' && !s.draft },
+  { action: 'local-agent', label: () => 'Use with local agent', shown: (s) => s.ready && !s.draft },
+  { action: 'download-patch', label: () => 'Download patch', shown: (s) => s.ready },
+  { action: 'open-pull-request', label: () => 'Open pull request', shown: (s) => s.ready && s.signIn === 'signed-in' && !s.draft },
+  { action: 'view-pull-request', label: () => 'View pull request', shown: (s) => s.pullRequest !== undefined },
+  { action: 'disconnect-github', label: () => 'Disconnect GitHub', shown: (s) => s.signIn === 'signed-in' },
+  { action: 'reboot-vm', label: () => 'Reboot VM', shown: (s) => s.ready },
+  { action: 'env-vars', label: () => 'Environment variables', shown: (s) => s.envProject !== undefined },
+  { action: 'projects', label: () => 'Back to projects', shown: (s) => !s.standalone },
+]
+
+const SUPPORT_LABELS = {
+  star: 'Star the repository',
+  follow_x: 'Follow Feega on X',
+  discord: 'Join the Discord',
+  coffee: 'Support with a coffee',
+  share: 'Share Feega (copies a text)',
+}
+
+const PROBLEM_PRODUCT = (shell) => (shell === 'tauri' ? 'Feega' : 'VS Code')
+
 const model = {
   account: { state: 'signed-out', email: '', visitor: null },
   teams: [],
+  teamUrl: '',
   sign: null,
   settings: { loaded: false, values: {}, facts: null, shell: 'none' },
   github: null,
+  cloud: null,
+  pair: { state: 'closed', link: '', phones: [], loaded: false },
+  support: [],
+  star: { allowed: false, edited: false, done: false },
+  carry: null,
+  credits: null,
+  profile: null,
+  invited: [],
+  prefs: null,
 }
+
+let starShownSent = false
 
 function roleOf(account) {
   if (!account.visitor) return ''
@@ -207,8 +448,7 @@ function signStatus(sign) {
 
 function problemText(problem, shell) {
   if (!problem) return ''
-  const product = shell === 'tauri' ? 'Feega' : 'VS Code'
-  return (PROBLEM_TEXT[problem] ?? '').replaceAll('{product}', product)
+  return (PROBLEM_TEXT[problem] ?? '').replaceAll('{product}', PROBLEM_PRODUCT(shell))
 }
 
 function issueUrl(facts) {
@@ -229,18 +469,122 @@ function helpLinks(facts) {
   ]
 }
 
+function cloudRows() {
+  if (!model.cloud) return []
+  return CLOUD_ENTRIES.filter((entry) => entry.shown(model.cloud)).map((entry) => ({ action: entry.action, label: entry.label(model.cloud).toLowerCase() }))
+}
+
+function cloudHint() {
+  if (!model.cloud) return ''
+  const hasConnect = CLOUD_ENTRIES.some((entry) => entry.action === 'connect-github' && entry.shown(model.cloud))
+  return hasConnect ? '' : String(model.cloud.refused ?? '')
+}
+
+function retryOf(sign) {
+  if (!sign) return null
+  if (sign.tried) return sign.tried
+  if (sign.synced !== null && sign.synced !== undefined && Array.isArray(sign.bounced) && sign.bounced.length > 0) {
+    return { browser: sign.synced, origin: null }
+  }
+  return null
+}
+
+const STAR_URL = 'https://github.com/andreabuttarelli/feega'
+const DASHBOARD = 'https://oh.feega.app/app'
+const PROFILE_URL = `${DASHBOARD}/settings/profile`
+const BILLING_URL = `${DASHBOARD}/settings/billing`
+const GITHUB_URL = `${DASHBOARD}/settings/github`
+const TEAM_URL = `${DASHBOARD}/team`
+const HOSTS_URL = `${DASHBOARD}/hosts`
+const STUDIOS_URL = `${DASHBOARD}/studios`
+const LINKS_URL = `${DASHBOARD}/links`
+const EXPORT_URL = 'https://oh.feega.app/account/export'
+const SITE_URL = 'https://www.feega.app'
+const DOWNLOAD_URL = 'https://www.feega.app/download'
+
+function maybeStar() {
+  const visible = model.star.allowed && model.star.edited && !model.star.done
+  if (visible && !starShownSent) {
+    starShownSent = true
+    sendHost({ kind: 'usage', event: 'star_prompt_shown' })
+  }
+}
+
+function starClick(clicked) {
+  model.star.done = true
+  model.prefs = { ...(model.prefs ?? {}), starPromptDone: true }
+  if (clicked) {
+    sendHost({ kind: 'usage', event: 'star_prompt_clicked' })
+    sendHost({ kind: 'external', url: STAR_URL })
+  }
+  if (model.prefs) {
+    sendHost({ kind: 'prefs', prefs: model.prefs })
+  }
+  send()
+}
+
+function seenLine(lastUsedAt, now) {
+  if (lastUsedAt === null || lastUsedAt === undefined) return 'added, not used yet'
+  const ago = now - Number(lastUsedAt)
+  if (ago <= 120000) return 'connected now'
+  if (ago < 3600000) return `seen ${Math.round(ago / 60000)} min ago`
+  return `seen ${Math.round(ago / 3600000)} h ago`
+}
+
+function emitCarryRows(rows) {
+  const carry = model.carry
+  if (!carry) {
+    rows.push(['carry', 'unasked', '', '', '', '', '0', '0', '', '0', '0', '', ''].join('\t'))
+    return
+  }
+  const ask = clean(carry.ask ?? '')
+  const offer = carry.offer ?? null
+  const brought = carry.brought ?? null
+  const notice = carry.notice ?? null
+  rows.push([
+    'carry',
+    clean(carry.consent ?? 'unasked'),
+    ask,
+    clean(offer?.from ?? ''),
+    clean(offer?.when ?? ''),
+    clean(offer?.summary ?? ''),
+    String(offer?.others ?? 0),
+    brought ? '1' : '0',
+    clean(brought?.from ?? ''),
+    brought?.undoRef ? '1' : '0',
+    notice ? '1' : '0',
+    clean(notice?.message ?? ''),
+    clean(notice?.fixUrl ?? ''),
+    offer ? '1' : '0',
+  ].join('\t'))
+  if (offer) {
+    for (const one of Array.isArray(offer.names) ? offer.names : []) {
+      rows.push(['carryname', clean(one.kind), clean(one.label), clean(one.path)].join('\t'))
+    }
+  }
+  if (brought) {
+    for (const clash of Array.isArray(brought.clashes) ? brought.clashes : []) {
+      rows.push(['carryclash', clean(clash.path), clean(clash.copy), clean(clash.name), clean(clash.here?.at ?? ''), clean(clash.there?.at ?? '')].join('\t'))
+      for (const line of Array.isArray(clash.here?.lines) ? clash.here.lines : []) rows.push(['carryline', '0', clean(clash.path), clean(line)].join('\t'))
+      for (const line of Array.isArray(clash.there?.lines) ? clash.there.lines : []) rows.push(['carryline', '1', clean(clash.path), clean(line)].join('\t'))
+    }
+  }
+}
+
 function snapshot() {
   const rows = ['snap']
   const account = model.account
-  rows.push(['acct', account.state, fit(clean(account.email), EMAIL_MAX, 13, 500), roleOf(account)].join('\t'))
+  const visitor = account.visitor
+  rows.push(['acct', account.state, fit(clean(account.email), EMAIL_MAX, 13, 500), roleOf(account), visitor ? '1' : '0', clean(visitor?.kind ?? ''), clean(visitor?.url ?? ''), clean(visitor?.host ?? '')].join('\t'))
 
   const team = teamMenu(model.teams)
   for (const one of model.teams) {
     const active = Boolean(one.active)
     const avail = ROW_CONTENT - ICON - ROW_GAP - (active ? ROW_GAP + CHECK_W : 0)
-    rows.push(['team', clean(one.id), fit(clean(one.name), avail), active ? '1' : '0'].join('\t'))
+    rows.push(['team', clean(one.id), fit(clean(one.name), avail), active ? '1' : '0', clean(one.role ?? '')].join('\t'))
   }
   rows.push(['teamfit', team ? padBox(fit(clean(team.current.name), TEAM_VALUE_MAX)) : ''].join('\t'))
+  rows.push(['teamurl', clean(model.teamUrl)].join('\t'))
 
   const sign = model.sign
   const installed = sign && Array.isArray(sign.installed) ? sign.installed : []
@@ -250,12 +594,35 @@ function snapshot() {
   }
   const hasSign = Boolean(sign)
   rows.push(['signextra', hasSign && sign.synced !== null && sign.synced !== undefined ? '1' : '0', hasSign ? clean(problemText(sign.problem, model.settings.shell)) : '', hasSign && sign.problem === 'full-disk-access' ? '1' : '0'].join('\t'))
+  const retry = retryOf(sign)
+  rows.push([
+    'signinfo',
+    hasSign ? '1' : '0',
+    clean(sign?.synced ?? ''),
+    clean(sign?.defaultBrowser ?? ''),
+    clean(sign?.busy ?? ''),
+    clean(sign?.chosen ?? ''),
+    sign?.asked ? '1' : '0',
+    sign?.login ? '1' : '0',
+    clean(sign?.problem ?? ''),
+    hasSign ? clean(problemText(sign.problem, model.settings.shell)) : '',
+    sign?.problem === 'full-disk-access' ? '1' : '0',
+    clean(retry?.browser ?? ''),
+    clean(retry?.origin ?? ''),
+    sign?.synced !== null && sign?.synced !== undefined ? '1' : '0',
+  ].join('\t'))
 
   const facts = model.settings.facts
   rows.push(['fact', 'version', clean(facts?.version ?? ''), clean(model.settings.shell ?? 'none')].join('\t'))
 
   const github = githubRow(model.github)
   rows.push(['github', github ? clean(github.toLowerCase()) : ''].join('\t'))
+  rows.push(['githubstate', clean(model.github?.menu?.link ?? ''), clean(model.github?.menu?.login ?? ''), clean(model.github?.menu?.settingsUrl ?? '')].join('\t'))
+
+  const cloud = model.cloud
+  rows.push(['cloud', clean(cloud?.signIn ?? ''), clean(cloud?.login ?? ''), cloud?.ready ? '1' : '0', clean(cloud?.refused ?? ''), clean(cloud?.pullRequest ?? ''), cloud?.draft ? '1' : '0', clean(cloud?.envProject ?? ''), cloud?.standalone ? '1' : '0'].join('\t'))
+  for (const row of cloudRows()) rows.push(['cloudrow', row.action, clean(row.label)].join('\t'))
+  rows.push(['cloudhint', clean(cloudHint())].join('\t'))
 
   if (model.settings.loaded) {
     for (const name of GROUPS) rows.push(['sgroup', name].join('\t'))
@@ -294,6 +661,25 @@ function snapshot() {
     rows.push(['help', fit(label.toLowerCase(), ROW_CONTENT - ICON - ROW_GAP), url, icon].join('\t'))
   }
 
+  rows.push(['support', model.support.map(clean).join(',')].join('\t'))
+  rows.push(['star', model.star.allowed ? '1' : '0', model.star.edited ? '1' : '0', model.star.done ? '1' : '0'].join('\t'))
+
+  emitCarryRows(rows)
+
+  rows.push(['pair', clean(model.pair.state), clean(model.pair.link), model.pair.loaded ? '1' : '0'].join('\t'))
+  for (const phone of model.pair.phones) {
+    rows.push(['pairphone', clean(phone.id), clean(phone.name), clean(seenLine(phone.lastUsedAt, Date.now()))].join('\t'))
+  }
+  if (model.pair.loaded && model.pair.state === 'ready' && model.pair.link) {
+    for (const bits of pairQrRows(model.pair.link)) rows.push(['pqr', bits].join('\t'))
+  }
+
+  rows.push(['profile', model.profile?.canInvite ? '1' : '0', (Array.isArray(model.profile?.roles) ? model.profile.roles : []).map(clean).join('|'), clean(model.profile?.orgId ?? '')].join('\t'))
+  for (const one of model.invited) rows.push(['invited', clean(one.email), clean(one.message ?? (one.ok ? 'invited' : 'not sent')), one.ok ? '1' : '0'].join('\t'))
+
+  const credits = model.credits
+  rows.push(['credits', credits?.enabled ? '1' : '0', clean(credits?.balance ?? ''), clean(credits?.monthly ?? ''), credits?.plan ? '1' : '0', clean(credits?.buyUrl ?? ''), clean(credits?.planUrl ?? ''), clean(credits?.machinesStopAt ?? '')].join('\t'))
+
   for (const bits of QR_BITS) rows.push(['qr', bits].join('\t'))
   return rows
 }
@@ -309,9 +695,7 @@ function boot() {
 }
 setTimeout(boot, 30)
 
-addEventListener('feega-message', (event) => {
-  const message = event.detail
-  if (!message || typeof message !== 'object') return
+function hear(message) {
   switch (message.kind) {
     case 'account':
       model.account = { state: message.state ?? 'signed-out', email: message.email ?? '', visitor: message.visitor ?? null }
@@ -319,6 +703,7 @@ addEventListener('feega-message', (event) => {
       break
     case 'teams':
       model.teams = Array.isArray(message.teams) ? message.teams : []
+      model.teamUrl = message.manageUrl ?? ''
       send()
       break
     case 'browser-sign-in':
@@ -333,7 +718,66 @@ addEventListener('feega-message', (event) => {
       model.github = { menu: message.menu ?? null }
       send()
       break
+    case 'profile':
+      model.profile = message.profile ?? null
+      send()
+      break
+    case 'team-invited':
+      model.invited = Array.isArray(message.results) ? message.results : []
+      send()
+      break
+    case 'support':
+      model.support = Array.isArray(message.done) ? message.done : []
+      send()
+      break
+    case 'star-prompt':
+      model.star.allowed = Boolean(message.allowed)
+      maybeStar()
+      send()
+      break
+    case 'carry':
+      model.carry = message.view ?? null
+      send()
+      break
+    case 'pair':
+      model.pair = {
+        state: message.state ?? 'closed',
+        link: message.link ?? '',
+        phones: Array.isArray(message.phones) ? message.phones : [],
+        loaded: true,
+      }
+      send()
+      break
+    case 'cloud-state':
+      model.cloud = message.state ?? null
+      send()
+      break
+    case 'ai-credits':
+      model.credits = message.credits ?? null
+      send()
+      break
+    case 'history':
+      model.star.edited = Array.isArray(message.changes) && message.changes.length > 0
+      maybeStar()
+      send()
+      break
+    case 'app':
+      if (message.prefs && typeof message.prefs === 'object') {
+        model.prefs = message.prefs
+        model.star.done = Boolean(message.prefs.starPromptDone)
+      }
+      send()
+      break
   }
+}
+
+addEventListener('feega-message', (event) => {
+  let message = event.detail
+  if (typeof message === 'string') {
+    try { message = JSON.parse(message) } catch { return }
+  }
+  if (!message || typeof message !== 'object') return
+  hear(message)
 })
 
 const veilStyle = document.createElement('style')
@@ -358,6 +802,15 @@ function forward(json, next) {
       try { navigator.clipboard?.writeText(text) } catch {}
       clearTimeout(copyTimer)
       copyTimer = setTimeout(() => say(['copyoff']), 1500)
+      return
+    }
+    if (message && message.kind === 'star-done') {
+      starClick(Boolean(message.clicked))
+      return
+    }
+    if (message && message.kind === 'rail-link') {
+      const url = String(message.url ?? '')
+      if (url) globalThis.feegaSend?.(JSON.stringify({ kind: 'external', url }))
       return
     }
   } catch {}
