@@ -2749,3 +2749,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## The Mac app updates once and never again
 **Signal:** "The update failed. Try again later." on a Mac that already updated once, and `ENOTDIR` on `app.asar` (2026-12-27). **Cause:** Electron's `fs` shows an `.asar` file as a folder, so `rmSync` cannot delete an app, and the update keeps the previous one in `updates/old`. Plain Node does not do this, so ordinary tests stay green. **Move:** delete an app with `removeTree` in `darwin-io.ts`, and test the updater with Electron's own binary. The fault is in the installed app: those Macs need the `.dmg` or the install command once.
+
+## A login shell with a time limit runs past it
+**Signal:** `execFile('/bin/zsh', ['-ilc', ...], { timeout })` returns when the shell ends by itself, not at the limit, and the desktop app waits with it (2026-12-27). **Cause:** an interactive shell ignores `SIGTERM`, which is what `timeout` sends. **Move:** pass `killSignal: 'SIGKILL'`.
