@@ -4,7 +4,7 @@ const areas = fs.readdirSync(import.meta.dirname).filter((f) => f.startsWith('ar
 const edit = (f, fn) => { const p = D + '/' + f; fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))) }
 edit('window.js', s => s.replace("  if (!handle) throw Error('Failed to open window')", m => m + "\n  globalThis.blood = { e, handle, wake: () => globalThis.bloodWake?.() }"))
 edit('host.js', s => s.replace(/^      paint\(frame\)$/m, `      const ink_ = frame.imageCount ? null : [frameDigest(frame), width, height, scale, frame.pointerFocus, showShapes, showLabels].join()
-      if (ink_ === null || ink_ !== globalThis.bloodInk) { paint(frame); globalThis.bloodInk = ink_ }
+      if (ink_ === null || ink_ !== globalThis.bloodInk || location.search.includes('full')) { paint(frame); globalThis.bloodInk = ink_ }
       globalThis.placeSurfaces?.(frame.surfaces); globalThis.bloodWake = () => send(); globalThis.lastF = frame`))
 edit('render.js', s => s.replaceAll('system-ui,sans-serif', '"Feega Layout",system-ui,sans-serif'))
 edit('index.html', s => s.replace('<title>App</title>', '<title>Feega in Blood</title>')
