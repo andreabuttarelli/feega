@@ -65,6 +65,20 @@
     color: var(--ui-text);
   }
 
+  @media (max-width: 280px) {
+    .nav {
+      grid-template-columns: 1fr 1fr 64px 1fr 1fr;
+    }
+
+    .tab {
+      min-width: 0;
+    }
+
+    .tab span {
+      display: none;
+    }
+  }
+
   .feego {
     display: grid;
     place-items: center;
