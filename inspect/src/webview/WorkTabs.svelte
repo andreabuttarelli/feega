@@ -727,9 +727,7 @@
     color: var(--ui-text-3);
   }
   .fresh {
-    position: absolute;
-    top: 9px;
-    left: 9px;
+    flex: none;
     width: 7px;
     height: 7px;
     border-radius: 50%;
