@@ -1,0 +1,108 @@
+namespace app
+
+fn webapp_cli_check(mut v: ui.View<Msg>, size: f32) {
+    kit.col(mut v, "check", kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: kit.rgba(0xFF5100, 0.16), align: .Center, justify: .Center }) { mut v =>
+        v.canvas_static("mark", ui.Size { w: size * 0.5, h: size * 0.5 }) { mut cv =>
+            let st = ui.canvas.StrokeStyle { width: 2.4, ink: webapp_ink(WA_ORANGE) }
+            cv.line(ui.canvas.Pt { x: 2.0, y: 8.0 }, ui.canvas.Pt { x: 6.0, y: 12.0 }, st)
+            cv.line(ui.canvas.Pt { x: 6.0, y: 12.0 }, ui.canvas.Pt { x: 13.0, y: 4.0 }, st)
+        }
+    }
+}
+
+fn webapp_cli_links(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.cli_status != "unreachable" { return }
+    if a.cli_client == "app" {
+        let labels: [str; 4] = ["vscode", "cursor", "windsurf", "vscodium"]
+        let names: [str; 4] = ["VS Code", "Cursor", "Windsurf", "VSCodium"]
+        for i in 0..4u64 {
+            webapp_btn_w(mut v, "ed${i}", "open in ${std.text.lower(names[i].clone())}", 1, .WebappArea(.CliOpen(labels[i].clone())))
+        }
+    } else if a.cli_client == "desktop" {
+        webapp_btn_w(mut v, "desktop", "open in feega", 1, .WebappArea(.CliOpen("desktop".clone())))
+    }
+}
+
+fn webapp_cli_card(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+        if a.cli_screen == "device" {
+            if a.cli_approved {
+                webapp_cli_check(mut v, 44.0)
+                kit.text(mut v, "h", "signed in", kit.Style { w: .Fill, size: 28.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "lead", "Your terminal is signed in as ${a.cli_email}. You can close this tab.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            } else if !a.cli_signed {
+                kit.text(mut v, "h", "Sign in first", kit.Style { w: .Fill, size: 26.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "lead", "Sign in to Feega, then approve the code for your terminal.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                webapp_btn_w(mut v, "signin", "Sign in", 0, .WebappArea(.CliSignIn))
+            } else {
+                let who = if a.cli_email.len() > 0 { a.cli_email.clone() } else { "not signed in".clone() }
+                webapp_email_pill(mut v, who)
+                kit.text(mut v, "h", "Sign in your terminal", kit.Style { w: .Fill, size: 28.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "lead", "Type the code shown in your terminal. It will act as ${a.cli_email}, with the same permissions as your account.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                webapp_notice(mut v, "err", a.cli_error, 2)
+                webapp_field(mut v, "code", "XXXX-XXXX", a.cli_code, { move t => .WebappArea(.CliCode(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .WebappArea(.CliDeviceApprove))
+                webapp_btn_w(mut v, "approve", if a.cli_busy { "authorizing…" } else { "approve" }, 0, .WebappArea(.CliDeviceApprove))
+                webapp_btn_w(mut v, "cancel", "cancel", 1, .WebappArea(.CliCancel))
+            }
+        } else {
+            if a.cli_status == "done" {
+                webapp_cli_check(mut v, 44.0)
+                kit.text(mut v, "h", "signed in", kit.Style { w: .Fill, size: 28.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "lead", if a.cli_done.len() > 0 { a.cli_done.clone() } else { "You can go back.".clone() }, kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                webapp_btn_w(mut v, "continue", "Continue to projects", 1, .WebappArea(.Navigate("/app".clone())))
+            } else if !a.cli_signed {
+                kit.text(mut v, "h", "Sign in first", kit.Style { w: .Fill, size: 26.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "lead", "The editor sign-in needs your Feega account.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                webapp_btn_w(mut v, "signin", "Sign in", 0, .WebappArea(.CliSignIn))
+            } else {
+                if a.cli_email.len() > 0 { webapp_email_pill(mut v, a.cli_email) }
+                kit.text(mut v, "h", if a.cli_heading.len() > 0 { a.cli_heading.clone() } else { "Authorize".clone() }, kit.Style { w: .Fill, size: 28.0, weight: .Semibold, fg: WA_TEXT })
+                if a.cli_status == "rejected" {
+                    webapp_notice(mut v, "rej", if a.cli_reject.len() > 0 { a.cli_reject.clone() } else { "Your editor refused this sign-in, or it expired. Start the sign-in again from your editor.".clone() }, 2)
+                } else if a.cli_status == "unreachable" {
+                    webapp_notice(mut v, "unr", if a.cli_unreach.len() > 0 { a.cli_unreach.clone() } else { "Your browser could not reach your editor." }, 2)
+                } else {
+                    kit.text(mut v, "lead", if a.cli_desc.len() > 0 { a.cli_desc.clone() } else { "The app will be signed in with the same permissions as your account.".clone() }, kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                }
+                if a.cli_status == "unreachable" { webapp_cli_links(a, mut v) }
+                let label = if a.cli_status == "sending" { "authorizing…".clone() } else if a.cli_status == "rejected" || a.cli_status == "unreachable" { "try again".clone() } else { "authorize".clone() }
+                if a.cli_status == "unreachable" && a.cli_client != "terminal" && a.cli_client != "extension" {
+                    webapp_btn_w(mut v, "auth", label, 1, .WebappArea(.CliAuthorize))
+                } else {
+                    webapp_btn_w(mut v, "auth", label, 0, .WebappArea(.CliAuthorize))
+                }
+                webapp_btn_w(mut v, "cancel", "cancel", 1, .WebappArea(.CliCancel))
+            }
+        }
+    }
+}
+
+pub fn webapp_cli_view(a: WebappArea, mut v: ui.View<Msg>) {
+    webapp_centered(mut v, "wa_cli", 440.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        webapp_cli_card(a, mut v)
+    })
+}
+
+pub fn webapp_export_view(a: WebappArea, mut v: ui.View<Msg>) {
+    webapp_centered(mut v, "wa_export", 440.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "h", "Download my data", kit.Style { w: .Fill, size: 26.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "s", "A JSON file with your profile, workspaces, projects, messages you wrote and the credit history of workspaces you own.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            if a.signed == 2u64 {
+                kit.text(mut v, "signin", "Sign in to download your data.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_AMBER })
+                webapp_btn_w(mut v, "to_login", "Sign in", 0, .WebappArea(.Navigate("/login".clone())))
+            } else {
+                webapp_notice(mut v, "err", a.export_error, 2)
+                if a.export_done {
+                    webapp_notice(mut v, "done", "Download ready. Check your downloads.", 1)
+                }
+                let label = if a.export_state == "loading" { "Preparing your file…".clone() } else if a.export_done { "Download again".clone() } else { "Download my data".clone() }
+                webapp_btn_w(mut v, "dl", label, 0, .WebappArea(.ExportDownload))
+                webapp_link(mut v, "back", "Back to profile", .WebappArea(.Navigate("/app/settings/profile".clone())))
+            }
+        }
+    })
+}

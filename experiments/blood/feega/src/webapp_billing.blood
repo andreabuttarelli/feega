@@ -1,0 +1,517 @@
+namespace app
+
+const WA_INCLUDES: [str; 4] = [
+    "Shared sessions, one link to review live",
+    "Comments on elements, from your phone",
+    "Works with your AI agents",
+    "Unlimited viewers, free"
+]
+const WA_EDITOR_LINES: [str; 3] = [
+    "VS Code, npx feega or desktop",
+    "Unlimited edits, written to your source",
+    "No account needed to edit"
+]
+const WA_FAQ_Q: [str; 4] = [
+    "Who pays?",
+    "Are viewers free?",
+    "Is the editor on my computer free?",
+    "Can I cancel?"
+]
+const WA_FAQ_A: [str; 4] = [
+    "Editors. Every owner, admin and member takes a seat.",
+    "Yes. Invite as many viewers as you want, they never take a seat.",
+    "Yes. The VS Code extension and npx feega stay free.",
+    "Anytime, in manage billing. Cloud stays on until the end of the period you paid."
+]
+
+fn webapp_bill_failure_text(code: str) -> str {
+    if code == "not_owner" { return "Only the workspace owner can do this.".clone() }
+    if code == "not_configured" { return "Cloud checkout is not open yet.".clone() }
+    if code == "already_subscribed" { return "This workspace is already on Cloud. Use manage billing.".clone() }
+    if code == "no_customer" { return "There is nothing to manage yet.".clone() }
+    if code == "currency_changed" { return "Your team is already billed in another currency. Prices updated: check them, then upgrade.".clone() }
+    if code == "payment_failed" { return "The last payment failed. Update your card to keep the plan.".clone() }
+    if code == "stripe_unavailable" || code == "unavailable" || code == "no_subscription" || code == "no_price" { return "Stripe is unavailable. Try again in a minute.".clone() }
+    if code == "bad_change" || code == "invalid_input" { return "That did not work. Try again.".clone() }
+    if code == "cp_failed" { return "That did not work. Try again.".clone() }
+    if code == "purchases_not_ready" { return "Cloud checkout is not open yet.".clone() }
+    "That did not work. Try again.".clone()
+}
+
+fn webapp_price(a: WebappArea, currency: str, interval: str) -> WebappPrice {
+    for p in a.prices {
+        if p.currency == currency && p.interval == interval { return p.clone() }
+    }
+    WebappPrice { currency: currency.clone(), interval: interval.clone(), per_month: "—".clone(), per_year: "—".clone() }
+}
+
+fn webapp_credits_squares(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.squares.len() == 0 { return }
+    let cols = if a.cr_cols == 0u64 { 20u64 } else { a.cr_cols }
+    let rows_n = (a.squares.len() + cols - 1u64) / cols
+    kit.col(mut v, "sqgrid", kit.Style { w: .Fill, gap: 4.0, mt: 18.0, mb: 10.0 }) { mut v =>
+        for r in 0..rows_n {
+            v.row_ix(r, ui.Box { gap: 4.0 }) { mut v =>
+                for c in 0..cols {
+                    let idx = r * cols + c
+                    if idx >= a.squares.len() {
+                        kit.col(mut v, "pad${c}", kit.Style { w: .Px(10.0), h: .Px(10.0) }) { _v => () }
+                    } else {
+                        let sq = a.squares[idx]
+                        let bg = if sq.kind == 0u64 { kit.rgb(0x2F2F2F) } else if sq.kind == 1u64 { kit.rgb(0x6E6E6E) } else if sq.kind == 2u64 { kit.rgb(0x474747) } else if sq.kind == 4u64 { kit.rgba(0xFF5100, 0.5) } else { WA_ORANGE }
+                        kit.col(mut v, "q${idx}", kit.Style { w: .Px(10.0), h: .Px(10.0), radius: 1.5, bg }) { _v => () }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn webapp_legend_item(mut v: ui.View<Msg>, key: str, c: kit.Color, label: str) {
+    kit.row(mut v, key, kit.Style { h: .Px(20.0), gap: 7.0, align: .Center }) { mut v =>
+        kit.col(mut v, "c", kit.Style { w: .Px(10.0), h: .Px(10.0), radius: 1.5, bg: c }) { _v => () }
+        kit.text(mut v, "t", label, kit.Style { size: 12.5, fg: WA_TEXT3 })
+    }
+}
+
+fn webapp_plan_field(count: u64, mut v: ui.View<Msg>) {
+    let lit = std.num.min(count, 100u64)
+    kit.col(mut v, "pf", kit.Style { w: .Fill, gap: 2.0, mb: 10.0 }) { mut v =>
+        for r in 0..5u64 {
+            v.row_ix(r, ui.Box { gap: 2.0 }) { mut v =>
+                for c in 0..20u64 {
+                    let idx = r * 20u64 + c
+                    let on = idx >= 100u64 - lit
+                    kit.col(mut v, "s${idx}", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 1.0, bg: if on { WA_ORANGE } else { kit.rgb(0x262626) } }) { _v => () }
+                }
+            }
+        }
+    }
+}
+
+fn webapp_credits_plans(a: WebappArea, here: bool, mut v: ui.View<Msg>) {
+    kit.row(mut v, "cplans", kit.Style { w: .Fill, gap: 0.0, align: .Start, pt: 8.0 }) { mut v =>
+        for i in 0..a.plans.len() {
+            let p = a.plans[i]
+            let rec = p.recommended
+            kit.col(mut v, "plan${i}", kit.Style { w: .Fill, bg: if rec { WA_PANEL } else { WA_BG }, radius: 14.0, pt: 18.0, pb: 18.0, pl: 14.0, pr: 14.0, gap: 5.0 }) { mut v =>
+                webapp_plan_field(p.squares, mut v)
+                kit.row(mut v, "price", kit.Style { w: .Fill, align: .End, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "n", p.price, kit.Style { size: 34.0, weight: .Medium, fg: WA_TEXT })
+                    kit.text(mut v, "m", "a month", kit.Style { size: 12.5, fg: WA_TEXT3, pb: 5.0 })
+                }
+                if rec { kit.text(mut v, "tag", "recommended", kit.Style { size: 11.5, fg: WA_ORANGE, bg: kit.rgba(0xFF5100, 0.12), radius: 8.0, pl: 8.0, pr: 8.0, pt: 3.0, pb: 3.0 }) }
+                kit.text(mut v, "c", p.credits, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT })
+                kit.text(mut v, "n", "renewed every month", kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT3 })
+                if p.here {
+                    kit.text(mut v, "here", "Your plan", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2, pt: 8.0 })
+                } else if a.bill_can_manage {
+                    let label = if here { "Switch to ${p.credits}".clone() } else { "Start with ${p.credits}".clone() }
+                    let disabled = a.bill_busy != "idle" || a.cr_past_due
+                    let step = if here { "change".clone() } else { "subscribe".clone() }
+                    kit.col(mut v, "act", kit.Style { w: .Fill, pt: 8.0, opacity: if disabled { 0.5 } else { 1.0 } }) { mut v =>
+                        webapp_btn_w(mut v, "choose", label, if rec { 0 } else { 1 }, .WebappArea(.CreditsPlan(i, step.clone())))
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn webapp_bill_line(a: WebappArea, key: str, label: str, value: str, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    kit.row(mut v, key, kit.Style { w: .Fill, gap: 14.0, align: .Center, pt: 8.0, pb: 8.0 }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Px(160.0), size: 14.0, fg: WA_TEXT })
+        kit.text(mut v, "v", value, kit.Style { w: .Fill, size: 13.5, line: 18.0, fg: WA_TEXT2 })
+        body(mut v)
+    }
+}
+
+fn webapp_credits_hero(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.bill_confirming {
+        kit.col(mut v, "cloading", kit.Style { w: .Fill, gap: 10.0, mt: 28.0 }) { mut v =>
+            kit.text(mut v, "t", "Loading your credits", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+            kit.col(mut v, "blk", kit.Style { w: .Px(220.0), h: .Px(90.0), bg: kit.rgb(0x262626), radius: 10.0 }) { _v => () }
+        }
+        return
+    }
+    if !a.cr_access.is_empty() && a.cr_access != "full" {
+        let text = if a.cr_access == "read_and_export" { "Your projects stay readable and you can export them. Editing and cloud machines resume when the plan is paid.".clone() } else { "More editors than paid seats: the projects are read only. Nobody was removed. Add seats to edit again.".clone() }
+        webapp_notice(mut v, "access", text, 0)
+    }
+    if a.has_plan {
+        kit.col(mut v, "hero", kit.Style { w: .Fill, gap: 8.0, mt: 24.0 }) { mut v =>
+            kit.row(mut v, "top", kit.Style { w: .Fill, gap: 24.0, align: .End }) { mut v =>
+                kit.col(mut v, "left", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    kit.row(mut v, "balrow", kit.Style { w: .Fill, gap: 14.0, align: .End }) { mut v =>
+                        kit.text(mut v, "big", a.cr_monthly, kit.Style { size: 92.0, weight: .Medium, fg: if a.cr_almost { WA_ORANGE } else { WA_TEXT } })
+                        kit.col(mut v, "after", kit.Style { w: .Hug, gap: 2.0, pb: 8.0 }) { mut v =>
+                            kit.text(mut v, "a", "credits left", kit.Style { size: 16.0, fg: WA_TEXT2 })
+                            kit.text(mut v, "b", "of ${a.cr_plan_credits} this month", kit.Style { size: 16.0, fg: WA_TEXT2 })
+                        }
+                    }
+                }
+                kit.text(mut v, "right", if a.cr_ending_on { "Your plan ends on ${a.cr_plan_ends}. Credits left stay until then.".clone() } else { "Renews ${a.cr_renews}".clone() }, kit.Style { size: 13.5, fg: WA_TEXT3, text: .End })
+            }
+            webapp_credits_squares(a, mut v)
+            kit.row(mut v, "legend", kit.Style { w: .Fill, gap: 18.0, align: .Center }) { mut v =>
+                kit.text(mut v, "sq", "One square is 100 credits", kit.Style { size: 12.5, fg: WA_TEXT3 })
+                kit.grow(mut v, "g")
+                webapp_legend_item(mut v, "l1", WA_ORANGE, if a.cr_legend_left.len() > 0 { a.cr_legend_left.clone() } else { "Left".clone() })
+                webapp_legend_item(mut v, "l2", kit.rgb(0x6E6E6E), if a.cr_legend_ai.len() > 0 { a.cr_legend_ai.clone() } else { "AI".clone() })
+                webapp_legend_item(mut v, "l3", kit.rgb(0x474747), if a.cr_legend_machines.len() > 0 { a.cr_legend_machines.clone() } else { "Machines".clone() })
+            }
+            if a.cr_out {
+                kit.text(mut v, "out", if a.cr_stop.len() > 0 { "Your credits are out. Your machines stay on until ${a.cr_stop}, then sleep once your work is safe. You can keep working on your own computer for free. Top up or change plan to carry on here.".clone() } else { "Your credits are out. Your machines sleep once your work is safe. You can keep working on your own computer for free. Top up or change plan to carry on here.".clone() }, kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT2, pt: 6.0 })
+            } else if a.cr_almost && !a.cr_ending_on {
+                kit.text(mut v, "almost", "Almost out. The plan renews on ${a.cr_renews}.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2, pt: 6.0 })
+            }
+        }
+        kit.col(mut v, "yours", kit.Style { w: .Fill, gap: 4.0, mt: 34.0 }) { mut v =>
+            kit.text(mut v, "h", "Your credits", kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: WA_TEXT, pb: 6.0 })
+            webapp_bill_line(a, "plan", "Plan", "${a.cr_plan_credits} credits a month for ${a.cr_plan_price}, VAT excluded", mut v, { mut v =>
+                if a.bill_can_manage {
+                    kit.row(mut v, "acts", kit.Style { w: .Hug, gap: 10.0 }) { mut v =>
+                        if a.cr_ending_on {
+                            webapp_link(mut v, "resume", "Keep plan", .WebappArea(.CreditsPlan(0, "resume".clone())))
+                        } else {
+                            webapp_link(mut v, "cancel", "Cancel", .WebappArea(.CreditsPlan(0, "cancel".clone())))
+                            if a.bill_credits_open && !a.cr_past_due {
+                                webapp_link(mut v, "change", if a.cr_change { "Close" } else { "Change plan" }, .WebappArea(.CreditsChangePlan))
+                            }
+                        }
+                    }
+                }
+            })
+            webapp_bill_line(a, "extra", "Extra credits", "${a.cr_extra} left, used after the plan’s. They never expire", mut v, { mut v =>
+                if a.bill_can_manage {
+                    webapp_link(mut v, "topup", if a.cr_topup { "Close" } else { "Top up" }, .WebappArea(.CreditsTopUp))
+                }
+            })
+            if a.cr_topup && a.bill_can_manage {
+                kit.row(mut v, "packs", kit.Style { w: .Fill, gap: 14.0, pt: 4.0, pb: 4.0, align: .Center }) { mut v =>
+                    for i in 0..a.packs.len() {
+                        let pk = a.packs[i]
+                        webapp_link(mut v, "buy${i}", "${pk.credits} for ${pk.price}", .WebappArea(.CreditsBuy(i)))
+                    }
+                }
+            }
+            if a.cr_change && a.bill_can_manage {
+                kit.col(mut v, "changebox", kit.Style { w: .Fill, pt: 14.0 }) { mut v =>
+                    webapp_credits_plans(a, true, mut v)
+                }
+            }
+        }
+    } else if a.bill_credits_open {
+        kit.col(mut v, "none", kit.Style { w: .Fill, gap: 8.0, mt: 28.0 }) { mut v =>
+            kit.row(mut v, "h", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Run agents and machines on Feega credits", kit.Style { w: .Fill, size: 24.0, weight: .Medium, fg: WA_TEXT })
+                kit.text(mut v, "vat", "Prices exclude VAT. Cancel any time", kit.Style { size: 12.5, fg: WA_TEXT3 })
+            }
+            kit.text(mut v, "sub", "Claude Opus, Sonnet and Haiku with no key, and cloud machines with no setup. Your own computer or server stays free. One square is 100 credits.", kit.Style { w: .Fill, max_w: 620.0, size: 13.5, line: 19.0, fg: WA_TEXT2 })
+            webapp_credits_plans(a, false, mut v)
+        }
+    }
+    kit.col(mut v, "team", kit.Style { w: .Fill, gap: 4.0, mt: 34.0 }) { mut v =>
+        kit.text(mut v, "h", "Team", kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: WA_TEXT, pb: 6.0 })
+        webapp_bill_line(a, "cloud", "Pro", a.bill_seats_text, mut v, { mut v =>
+            webapp_link(mut v, "plans", "See plans", .WebappArea(.BillingSeePlans))
+        })
+        webapp_bill_line(a, "editors", "Editors", "${a.bill_editors} people can edit. Viewers and clients are free", mut v, { mut v =>
+            webapp_link(mut v, "manage", "Manage", .WebappArea(.Navigate("/app/team".clone())))
+        })
+        webapp_bill_line(a, "cost", "What things cost", "A running machine uses 20 credits an hour, nothing while it sleeps", mut v, { mut v =>
+            kit.text(mut v, "edit", "A small edit uses about 2.5", kit.Style { size: 12.5, fg: WA_TEXT3 })
+        })
+    }
+    kit.col(mut v, "invoices", kit.Style { w: .Fill, gap: 4.0, mt: 34.0 }) { mut v =>
+        kit.text(mut v, "h", "Invoices", kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: WA_TEXT, pb: 6.0 })
+        webapp_bill_line(a, "inv", "Invoices", "Receipts, invoices and your card", mut v, { mut v =>
+            if a.bill_can_manage { webapp_link(mut v, "open", "Open", .WebappArea(.BillingManage)) }
+        })
+    }
+}
+
+fn webapp_cloud_note(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.sub_state == "past_due" {
+        kit.text(mut v, "note", "Your last payment failed. Paid features stay on until ${a.sub_grace}. Update your card in manage billing to keep them.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT })
+    } else if a.sub_state == "locked" {
+        kit.text(mut v, "note", "Payment failed and the grace period ended. Paid features are locked. The free editor still works. Update your card in manage billing.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT })
+    } else if a.sub_state == "canceled" {
+        kit.text(mut v, "note", "Your plan ended on ${a.bill_ends}. The free editor still works.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT })
+    } else if a.bill_past_due {
+        kit.text(mut v, "note", "Your last payment failed. Update your card in manage billing to keep Cloud.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT })
+    } else if a.bill_ends.len() > 0 {
+        kit.text(mut v, "note", "Cloud is canceled and stays on until the end of the period.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT })
+    }
+}
+
+fn webapp_cloud_facts(a: WebappArea, mut v: ui.View<Msg>, currency: str, interval: str) {
+    let price = webapp_price(a, currency.clone(), interval.clone())
+    kit.row(mut v, "price", kit.Style { w: .Fill, align: .End, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "amount", price.per_month, kit.Style { size: 46.0, weight: .Medium, fg: WA_TEXT })
+        let unit_text = if interval == "annual" { "per editor / month, billed yearly" } else { "per editor / month, billed monthly" }
+        kit.text(mut v, "unit", "${unit_text} · ${a.bill_billed_in}", kit.Style { size: 15.0, fg: WA_TEXT3, pb: 6.0 })
+    }
+    kit.row(mut v, "facts", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+        kit.col(mut v, "f1", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+            kit.text(mut v, "dt", "seats paid / editors", kit.Style { size: 12.5, fg: WA_TEXT3 })
+            kit.text(mut v, "dd", "${a.bill_seats} / ${a.bill_editors}", kit.Style { size: 18.0, weight: .Medium, fg: WA_TEXT })
+        }
+        kit.col(mut v, "f2", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+            kit.text(mut v, "dt", if a.bill_ends.len() > 0 { "ends" } else { "renews" }, kit.Style { size: 12.5, fg: WA_TEXT3 })
+            kit.text(mut v, "dd", if a.bill_ends.len() > 0 { a.bill_ends.clone() } else if a.bill_renews.len() > 0 { a.bill_renews.clone() } else { "no renewal".clone() }, kit.Style { size: 18.0, weight: .Medium, fg: WA_TEXT })
+        }
+    }
+}
+
+fn webapp_plans_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let cur = if a.bill_pick_cur.len() > 0 { a.bill_pick_cur.clone() } else { a.bill_currency.clone() }
+    let interval = if a.bill_pick_int.len() > 0 { a.bill_pick_int.clone() } else { "annual".clone() }
+    if a.bill_has_credits {
+        webapp_link(mut v, "cpback", "Back to billing", .WebappArea(.BillingBackPlans))
+    }
+    if a.bill_plan == "cloud" {
+        kit.col(mut v, "current", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_ORANGE, border_w: 1.0, radius: 16.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 14.0 }) { mut v =>
+            kit.row(mut v, "strip", kit.Style { w: .Fill, h: .Px(70.0), bg: kit.rgb(0x111111), radius: 10.0, gap: 4.0, align: .Center, justify: .Center }) { mut v =>
+                for i in 0..12u64 { kit.col(mut v, "p${i}", kit.Style { w: .Px(10.0), h: .Px(10.0), radius: 1.5, bg: if i % 3u64 == 0u64 { WA_ORANGE } else { kit.rgb(0x3A3A3A) } }) { _v => () } }
+            }
+            kit.row(mut v, "title", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                kit.text(mut v, "h", "Feega Cloud", kit.Style { size: 26.0, weight: .Medium, fg: WA_TEXT })
+                kit.text(mut v, "b", a.bill_status, kit.Style { size: 12.5, fg: if a.bill_status_warn { WA_AMBER } else { WA_ORANGE }, bg: if a.bill_status_warn { kit.rgba(0xFFB020, 0.12) } else { kit.rgba(0xFF5100, 0.12) }, radius: 12.0, pl: 10.0, pr: 10.0, pt: 4.0, pb: 4.0 })
+            }
+            if a.bill_interval.len() > 0 && !a.sub_present {
+                webapp_cloud_facts(a, mut v, cur, a.bill_interval.clone())
+            }
+            webapp_cloud_note(a, mut v)
+            if a.sub_present {
+                kit.row(mut v, "sfacts", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                    kit.col(mut v, "n", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "dt", "next invoice", kit.Style { size: 12.5, fg: WA_TEXT3 })
+                        kit.text(mut v, "dd", a.sub_next, kit.Style { size: 16.0, fg: WA_TEXT })
+                    }
+                    kit.col(mut v, "e", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "dt", "editors billed", kit.Style { size: 12.5, fg: WA_TEXT3 })
+                        kit.text(mut v, "dd", "${a.sub_editors_billed}", kit.Style { size: 16.0, fg: WA_TEXT })
+                    }
+                    if a.sub_pending.len() > 0 {
+                        kit.col(mut v, "p", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            kit.text(mut v, "dt", "switching to", kit.Style { size: 12.5, fg: WA_TEXT3 })
+                            kit.text(mut v, "dd", a.sub_pending, kit.Style { size: 16.0, fg: WA_TEXT })
+                        }
+                    }
+                }
+                if a.bands.len() > 0 {
+                    kit.col(mut v, "bands", kit.Style { w: .Fill, max_w: 480.0, gap: 6.0 }) { mut v =>
+                        for i in 0..a.bands.len() {
+                            let b = a.bands[i]
+                            kit.row(mut v, "b${i}", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                                kit.text(mut v, "l", b.label, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                                kit.text(mut v, "a", b.amount, kit.Style { size: 13.0, fg: WA_TEXT })
+                            }
+                        }
+                    }
+                }
+                kit.col(mut v, "editors", kit.Style { w: .Fill, max_w: 480.0, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "h", "editors", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+                    for i in 0..a.editors.len() {
+                        let ed = a.editors[i]
+                        kit.row(mut v, "e${i}", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                            kit.text(mut v, "n", ed.name, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT })
+                            kit.text(mut v, "r", ed.role, kit.Style { size: 12.5, fg: WA_TEXT3 })
+                        }
+                    }
+                    webapp_link(mut v, "team", "manage team", .WebappArea(.Navigate("/app/team".clone())))
+                }
+            }
+            if a.bill_can_manage {
+                webapp_btn(mut v, "manage", if a.bill_busy == "portal" { "opening Stripe…" } else { "manage billing" }, 0, .WebappArea(.BillingManage))
+            } else {
+                kit.text(mut v, "hint", "ask the owner to manage billing", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+            }
+            if a.bill_asked {
+                kit.col(mut v, "confirm", kit.Style { w: .Fill, bg: WA_CARD, border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+                    let eff_text = if a.bill_ask_eff.len() > 0 { " Takes effect on ${a.bill_ask_eff}." } else { "" }
+                    kit.text(mut v, "note", "Your next invoice goes from ${a.bill_ask_from} to ${a.bill_ask_to}.${eff_text}", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT })
+                    kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        webapp_btn(mut v, "ok", if a.bill_busy == "change" { "…" } else { "confirm" }, 0, .WebappArea(.BillingApply))
+                        webapp_btn(mut v, "no", "not now", 2, .WebappArea(.BillingDismissAsk))
+                    }
+                }
+            }
+            if a.bill_failure.len() > 0 {
+                webapp_notice(mut v, "fail", webapp_bill_failure_text(a.bill_failure), 2)
+            }
+            if a.bill_can_manage && a.sub_present {
+                let ending = a.sub_ends.len() > 0 && a.sub_state != "canceled"
+                kit.row(mut v, "subacts", kit.Style { w: .Fill, gap: 20.0, align: .Center }) { mut v =>
+                    if a.sub_interval == "monthly" || a.sub_interval == "annual" {
+                        webapp_link(mut v, "switch", if a.sub_interval == "monthly" { "switch to annual" } else { "switch to monthly" }, .WebappArea(.BillingSwitch))
+                    }
+                    if ending {
+                        webapp_link(mut v, "resume", "resume plan", .WebappArea(.BillingResume))
+                    } else if a.sub_state != "canceled" {
+                        webapp_link(mut v, "cancel", "cancel plan", .WebappArea(.BillingCancel))
+                    }
+                }
+            }
+            kit.col(mut v, "includes", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                for i in 0..4u64 {
+                    kit.row(mut v, "inc${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.col(mut v, "d", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 2.5, bg: WA_ORANGE }) { _v => () }
+                        kit.text(mut v, "t", WA_INCLUDES[i], kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                    }
+                }
+            }
+            if a.bill_can_manage && !a.sub_present {
+                kit.col(mut v, "down", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    webapp_link(mut v, "dg", "downgrade to free", .WebappArea(.BillingManage))
+                    kit.text(mut v, "h", "Opens Stripe. Cancel there and Cloud stays on until the end of the period.", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+                }
+            }
+        }
+        return
+    }
+    let pm = webapp_price(a, cur.clone(), interval.clone())
+    let monthly = webapp_price(a, cur.clone(), "monthly".clone())
+    kit.col(mut v, "controls", kit.Style { w: .Fill, gap: 10.0, pb: 8.0 }) { mut v =>
+        if a.bill_can_switch && a.bill_currencies.len() > 1 {
+            kit.row(mut v, "cur", kit.Style { w: .Hug, h: .Px(38.0), radius: 19.0, bg: WA_INPUT, pl: 4.0, pr: 4.0, gap: 2.0, align: .Center }) { mut v =>
+                for i in 0..a.bill_currencies.len() {
+                    let c = a.bill_currencies[i]
+                    let on = c == cur
+                    kit.tap(mut v, "c${i}", kit.Style { h: .Px(30.0), radius: 15.0, pl: 16.0, pr: 16.0, align: .Center, justify: .Center, bg: if on { WA_TEXT } else { kit.NONE } }, true, .WebappArea(.BillingCurrency(c.clone()))) { mut v =>
+                        kit.text(mut v, "t", c, kit.Style { size: 13.0, fg: if on { WA_BG } else { WA_TEXT } })
+                    }
+                }
+            }
+        }
+        kit.row(mut v, "int", kit.Style { w: .Hug, h: .Px(38.0), radius: 19.0, bg: WA_INPUT, pl: 4.0, pr: 4.0, gap: 2.0, align: .Center }) { mut v =>
+            let monthly_on = interval == "monthly"
+            kit.tap(mut v, "m", kit.Style { h: .Px(30.0), radius: 15.0, pl: 16.0, pr: 16.0, gap: 6.0, align: .Center, justify: .Center, bg: if monthly_on { WA_TEXT } else { kit.NONE } }, true, .WebappArea(.BillingInterval("monthly".clone()))) { mut v =>
+                kit.text(mut v, "t", "monthly", kit.Style { size: 13.0, fg: if monthly_on { WA_BG } else { WA_TEXT } })
+            }
+            let annual_on = interval == "annual"
+            kit.tap(mut v, "a", kit.Style { h: .Px(30.0), radius: 15.0, pl: 16.0, pr: 16.0, gap: 6.0, align: .Center, justify: .Center, bg: if annual_on { WA_TEXT } else { kit.NONE } }, true, .WebappArea(.BillingInterval("annual".clone()))) { mut v =>
+                kit.text(mut v, "t", "annual", kit.Style { size: 13.0, fg: if annual_on { WA_BG } else { WA_TEXT } })
+                kit.text(mut v, "s", "save 20%", kit.Style { size: 12.0, fg: WA_ORANGE })
+            }
+        }
+    }
+    kit.row(mut v, "plans", kit.Style { w: .Fill, gap: 14.0, align: .Start, pt: 6.0 }) { mut v =>
+        kit.col(mut v, "free", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 24.0, pb: 24.0, pl: 22.0, pr: 22.0, gap: 10.0 }) { mut v =>
+            kit.row(mut v, "strip", kit.Style { w: .Fill, h: .Px(80.0), bg: kit.rgb(0x111111), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                webapp_icon(mut v, "i", .File, 34.0, WA_TEXT2)
+            }
+            kit.row(mut v, "title", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "h", "Free editor", kit.Style { size: 24.0, weight: .Medium, fg: WA_TEXT })
+                kit.text(mut v, "b", "current", kit.Style { size: 12.0, fg: WA_ORANGE, bg: kit.rgba(0xFF5100, 0.12), radius: 12.0, pl: 10.0, pr: 10.0, pt: 4.0, pb: 4.0 })
+            }
+            kit.text(mut v, "for", "The editor on your computer.", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+            kit.row(mut v, "price", kit.Style { w: .Fill, gap: 8.0, align: .End }) { mut v =>
+                kit.text(mut v, "amount", if cur == "USD" { "$0".clone() } else { "€0".clone() }, kit.Style { size: 44.0, weight: .Medium, fg: WA_TEXT })
+                kit.text(mut v, "unit", "forever", kit.Style { size: 15.0, fg: WA_TEXT3, pb: 6.0 })
+            }
+            kit.text(mut v, "cta", "free for everyone", kit.Style { w: .Hug, size: 14.0, fg: WA_TEXT2, border: WA_LINE, border_w: 1.0, radius: 10.0, pl: 14.0, pr: 14.0, pt: 9.0, pb: 9.0 })
+            kit.text(mut v, "start", "The local editor is free, for everyone, forever.", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+            kit.col(mut v, "lines", kit.Style { w: .Fill, gap: 5.0 }) { mut v =>
+                for i in 0..3u64 {
+                    kit.row(mut v, "l${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.col(mut v, "d", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 2.5, bg: WA_TEXT3 }) { _v => () }
+                        kit.text(mut v, "t", WA_EDITOR_LINES[i], kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                    }
+                }
+            }
+        }
+        kit.col(mut v, "cloud", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 24.0, pb: 24.0, pl: 22.0, pr: 22.0, gap: 10.0 }) { mut v =>
+            kit.row(mut v, "strip", kit.Style { w: .Fill, h: .Px(80.0), bg: kit.rgb(0x111111), radius: 10.0, gap: 4.0, align: .Center, justify: .Center }) { mut v =>
+                for i in 0..14u64 { kit.col(mut v, "p${i}", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 1.5, bg: if i % 2u64 == 0u64 { WA_ORANGE } else { kit.rgb(0x555555) } }) { _v => () } }
+            }
+            kit.row(mut v, "title", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                kit.text(mut v, "h", "Feega Cloud", kit.Style { size: 24.0, weight: .Medium, fg: WA_TEXT })
+            }
+            kit.text(mut v, "for", "For teams that design together.", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+            kit.row(mut v, "price", kit.Style { w: .Fill, gap: 8.0, align: .End }) { mut v =>
+                kit.text(mut v, "amount", pm.per_month, kit.Style { size: 44.0, weight: .Medium, fg: WA_TEXT })
+                kit.text(mut v, "unit", "per editor / month", kit.Style { size: 15.0, fg: WA_TEXT3, pb: 6.0 })
+            }
+            let disabled = !a.bill_can_manage || a.bill_busy != "idle"
+            kit.col(mut v, "act", kit.Style { w: .Fill, opacity: if disabled { 0.5 } else { 1.0 } }) { mut v =>
+                webapp_btn_w(mut v, "upgrade", if a.bill_busy == "checkout" { "opening Stripe…" } else { "upgrade to Cloud" }, 0, .WebappArea(.BillingUpgrade))
+            }
+            kit.text(mut v, "start", if interval == "annual" { "billed ${pm.per_year} per editor, yearly".clone() } else { "billed monthly".clone() }, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+            kit.text(mut v, "cur", "Billed in ${cur}.", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+            kit.col(mut v, "lines", kit.Style { w: .Fill, gap: 5.0 }) { mut v =>
+                for i in 0..4u64 {
+                    kit.row(mut v, "l${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.col(mut v, "d", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 2.5, bg: WA_ORANGE }) { _v => () }
+                        kit.text(mut v, "t", WA_INCLUDES[i], kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                    }
+                }
+            }
+        }
+    }
+    kit.row(mut v, "summary", kit.Style { w: .Fill, gap: 16.0, pt: 12.0 }) { mut v =>
+        kit.col(mut v, "s1", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+            kit.text(mut v, "dt", "editors in your team", kit.Style { size: 12.5, fg: WA_TEXT3 })
+            kit.text(mut v, "dd", "${a.bill_editors}", kit.Style { size: 17.0, fg: WA_TEXT })
+        }
+        kit.col(mut v, "s2", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+            kit.text(mut v, "dt", "seats paid", kit.Style { size: 12.5, fg: WA_TEXT3 })
+            kit.text(mut v, "dd", "${a.bill_seats}", kit.Style { size: 17.0, fg: WA_TEXT })
+        }
+        kit.col(mut v, "s3", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+            kit.text(mut v, "dt", "renews", kit.Style { size: 12.5, fg: WA_TEXT3 })
+            kit.text(mut v, "dd", "no renewal", kit.Style { size: 17.0, fg: WA_TEXT })
+        }
+    }
+}
+
+fn webapp_faq(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "faq", kit.Style { w: .Fill, gap: 0.0, pt: 34.0 }) { mut v =>
+        kit.text(mut v, "h", "questions", kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: WA_TEXT, pb: 10.0 })
+        for i in 0..4u64 {
+            let open = false
+            if a.bill_faq is .Some(x) { open = x == i }
+            kit.col(mut v, "f${i}", kit.Style { w: .Fill, border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 14.0, pr: 14.0, gap: 6.0, mb: 8.0 }) { mut v =>
+                kit.tap(mut v, "sum", kit.Style { w: .Fill, align: .Center, gap: 8.0 }, true, .WebappArea(.Faq(i))) { mut v =>
+                    kit.text(mut v, "q", WA_FAQ_Q[i], kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+                    kit.text(mut v, "p", if open { "−" } else { "+" }, kit.Style { size: 16.0, fg: WA_TEXT2 })
+                }
+                if open { kit.text(mut v, "a", WA_FAQ_A[i], kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 }) }
+            }
+        }
+    }
+}
+
+pub fn webapp_billing_body(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.bill_state == "loading" || a.bill_state == "idle" {
+        kit.col(mut v, "bload", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "t", "Loading billing…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+            kit.col(mut v, "s", kit.Style { w: .Fill, h: .Px(190.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0 }) { _v => () }
+        }
+        return
+    }
+    if a.bill_state == "error" || a.bill_state == "signedout" {
+        kit.col(mut v, "berr", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            webapp_notice(mut v, "e", if a.bill_error.len() > 0 { a.bill_error.clone() } else if a.bill_state == "signedout" { "Sign in to see your billing.".clone() } else { "Could not load billing.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+            if a.bill_state == "signedout" || a.signed == 2u64 { webapp_btn(mut v, "login", "Sign in", 0, .WebappArea(.Navigate("/login".clone()))) }
+        }
+        return
+    }
+    kit.col(mut v, "billstack", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+        if a.notice.len() > 0 { webapp_notice(mut v, "gnotice", a.notice, a.notice_tone) }
+        if a.bill_outcome == "paid" { webapp_notice(mut v, "paid", "Payment received. Cloud turns on in a moment.", 1) }
+        else if a.bill_outcome == "canceled" { webapp_notice(mut v, "cancel", "Checkout canceled. Nothing was charged.", 0) }
+        if a.bill_failure.len() > 0 { webapp_notice(mut v, "fail", webapp_bill_failure_text(a.bill_failure), 2) }
+        if !a.bill_can_manage && (!a.bill_has_credits || a.bill_show_pro) {
+            webapp_notice(mut v, "owner", "Only the workspace owner can change billing. You can see the plan here.", 0)
+        }
+        if a.bill_has_credits && !a.bill_show_pro {
+            webapp_credits_hero(a, mut v)
+        } else {
+            webapp_plans_view(a, mut v)
+        }
+        webapp_faq(a, mut v)
+    }
+}

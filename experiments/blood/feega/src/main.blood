@@ -41,6 +41,7 @@ const LAYERS: u64 = 3
     CollabArea(CollabAreaMsg), CrewArea(CrewAreaMsg)
     PagesArea(PagesAreaMsg), TabsArea(TabsAreaMsg), ChatPlaceArea(ChatPlaceAreaMsg)
     PlusArea(PlusAreaMsg), BoardsArea(BoardsAreaMsg), CommentsArea(CommentsAreaMsg), ChangesArea(ChangesAreaMsg), SystemArea(SystemAreaMsg), DataArea(DataAreaMsg), ImportsArea(ImportsAreaMsg)
+    WebappArea(WebappAreaMsg)
     Probe { slot: u64, x: f32, y: f32 }, Fit, Set { prop: str, value: str }, Remove, Grow
 }
 
@@ -71,6 +72,7 @@ const LAYERS: u64 = 3
     tree: Tree = Tree {}
     start: Start = Start {}
     page_area: PageArea = PageArea {}
+    webapp: WebappArea = WebappArea {}
     sheet: SheetArea = SheetArea {}
     add: AddArea = AddArea {}
     share: ShareArea = ShareArea {}
@@ -145,6 +147,7 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "data" { s.data.hear(rows) }
     if head[0] == "imports" { s.imports.hear(rows) }
     if head[0] == "checks" { s.checks.hear(rows) }
+    if head[0] == "webapp" { s.webapp.hear(rows) }
     if head[0] == "pan" && head.len() >= 3 { s.pan_x += number(head[1]); s.pan_y += number(head[2]) }
     if head[0] == "fit" { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
     if head[0] == "layers" {
@@ -192,6 +195,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .CollabArea(m) => { s.send(s.collab.update(move m)) }
         .CrewArea(m) => { s.send(s.crew.update(move m)) }
         .PagesArea(m) => { s.send(s.pagelist.update(move m)) }
+        .WebappArea(m) => { s.send(s.webapp.update(move m)) }
         .TabsArea(m) => { s.send(s.tabs.update(move m)) }
         .ChatPlaceArea(m) => { s.send(s.chatwin.update(move m)) }
         .PlusArea(m) => { s.send(s.plus.update(move m)) }
@@ -557,6 +561,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
     app_body(s, mut v)
     app_panels(s, mut v)
+    webapp_pane(s, mut v)
     }
     let escape: Msg = if s.git.switcher || s.git.panel || s.git.branch_open { .GitArea(.Escape) } else { .DropPick }
     v.key(.Escape, ui.Mods {}, escape)

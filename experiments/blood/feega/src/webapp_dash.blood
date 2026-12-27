@@ -1,0 +1,381 @@
+namespace app
+
+const WA_SIDEBAR_W: f32 = 232.0
+const WA_SIDE_BG: kit.Color = kit.rgb(0x0D0D0D)
+const WA_MAX_W: f32 = 1040.0
+const WA_NPX: str = "npx feega"
+const WA_MAC_URL: str = "https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/Feega-mac-arm64.dmg"
+const WA_WIN_URL: str = "https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/Feega-win-x64.exe"
+const WA_LINUX_URL: str = "https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/Feega-linux-x64.AppImage"
+const WA_DOWNLOAD_URL: str = "https://www.feega.app/download"
+const WA_CONNECT_URL: str = "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Feega&connectorUrl=https%3A%2F%2Foh.feega.app%2Fmcp"
+const WA_CLAUDE_CMD: str = "claude mcp add --transport http feega https://oh.feega.app/mcp"
+const WA_PLUGIN_CMD: str = "/plugin marketplace add andreabuttarelli/feega"
+const WA_PLUGIN_INSTALL: str = "/plugin install feega@feega"
+const WA_AGENT_PROMPT: str = "set up feega — https://www.feega.app/llms.txt"
+
+fn webapp_side_brand(mut v: ui.View<Msg>) {
+    kit.tap(mut v, "brand", kit.Style { w: .Fill, h: .Px(36.0), pl: 10.0, pr: 10.0, align: .Center, hover_bg: WA_INPUT, radius: 10.0 }, true, .WebappArea(.Navigate("/app".clone()))) { mut v =>
+        webapp_brand(mut v, 20.0, true)
+    }
+}
+
+fn webapp_side_nav_item(on: bool, key: str, label: str, ic: app.icons.Icon, item_route: str, mut v: ui.View<Msg>) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(34.0), radius: 17.0, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate(item_route.clone()))) { mut v =>
+        webapp_icon(mut v, "i", ic, 16.0, if on { WA_TEXT } else { WA_TEXT2 })
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 13.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+    }
+}
+
+fn webapp_team_menu(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "teammenu", kit.Style { w: .Fill, bg: WA_CARD, border: WA_LINE, border_w: 1.0, radius: 12.0, pt: 6.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 2.0 }) { mut v =>
+        kit.text(mut v, "lbl", "Switch team", kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3, pl: 8.0, pt: 4.0, pb: 4.0 })
+        for i in 0..a.workspaces.len() {
+            let w = a.workspaces[i]
+            kit.tap(mut v, "ws${i}", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.PickWorkspace(w.id.clone()))) { mut v =>
+                kit.text(mut v, "n", w.name, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT, weight: if w.active { .Medium } else { .Regular } })
+                if w.active { kit.text(mut v, "c", "current", kit.Style { size: 11.0, fg: WA_TEXT3 }) }
+            }
+        }
+        webapp_rule(mut v, "r")
+        kit.tap(mut v, "new", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.NewTeamOpen)) { mut v =>
+            webapp_icon(mut v, "i", .Plus, 14.0, WA_TEXT2)
+            kit.text(mut v, "t", "New team", kit.Style { size: 13.0, fg: WA_TEXT })
+        }
+        kit.tap(mut v, "tset", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/app/team".clone()))) { mut v =>
+            kit.text(mut v, "t", "Team settings", kit.Style { size: 13.0, fg: WA_TEXT })
+        }
+    }
+}
+
+fn webapp_account_menu(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "acctmenu", kit.Style { w: .Fill, bg: WA_CARD, border: WA_LINE, border_w: 1.0, radius: 12.0, pt: 6.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 2.0 }) { mut v =>
+        kit.col(mut v, "who", kit.Style { w: .Fill, gap: 1.0, pl: 8.0, pr: 8.0, pt: 4.0, pb: 6.0 }) { mut v =>
+            if a.name.len() > 0 { kit.text(mut v, "n", a.name, kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT }) }
+            kit.text(mut v, "e", if a.email.len() > 0 { a.email.clone() } else { "not signed in".clone() }, kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3 })
+        }
+        webapp_rule(mut v, "r")
+        kit.tap(mut v, "profile", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/app/settings/profile".clone()))) { mut v =>
+            kit.text(mut v, "t", "Account", kit.Style { size: 13.0, fg: WA_TEXT })
+        }
+        kit.tap(mut v, "team", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/app/team".clone()))) { mut v =>
+            kit.text(mut v, "t", "Team", kit.Style { size: 13.0, fg: WA_TEXT })
+        }
+        kit.tap(mut v, "billing", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/app/settings/billing".clone()))) { mut v =>
+            kit.text(mut v, "t", "Billing", kit.Style { size: 13.0, fg: WA_TEXT })
+        }
+        kit.tap(mut v, "tour", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/app/tour".clone()))) { mut v =>
+            kit.text(mut v, "t", "Product tour", kit.Style { size: 13.0, fg: WA_TEXT })
+        }
+        kit.tap(mut v, "out", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.SignOut)) { mut v =>
+            kit.text(mut v, "t", "Sign out", kit.Style { size: 13.0, fg: WA_TEXT })
+        }
+    }
+}
+
+fn webapp_sidebar(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "sidebar", kit.Style { w: .Px(WA_SIDEBAR_W), h: .Fill, bg: WA_SIDE_BG, pt: 16.0, pb: 16.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
+        webapp_side_brand(mut v)
+        kit.tap(mut v, "teamsw", kit.Style { w: .Fill, h: .Px(36.0), radius: 18.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.TeamMenu)) { mut v =>
+            webapp_avatar(mut v, "face", if a.org_name.len() > 0 { a.org_name.clone() } else { "?".clone() }, 22.0)
+            kit.text(mut v, "tn", if a.org_name.len() > 0 { a.org_name.clone() } else { "No team".clone() }, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT })
+            webapp_icon(mut v, "ch", .ChevronDown, 13.0, WA_TEXT3)
+        }
+        if a.team_menu { webapp_team_menu(a, mut v) }
+        kit.col(mut v, "nav", kit.Style { w: .Fill, gap: 2.0, pt: 8.0 }) { mut v =>
+            let r = a.route.clone()
+            let projects_on = r == "/app" || r == "/app/" || webapp_starts(r.clone(), "/app/p") || webapp_starts(r.clone(), "/app/new")
+            webapp_side_nav_item(projects_on, "nav_projects", "Projects", .LayoutDashboard, "/app".clone(), mut v)
+            webapp_side_nav_item(webapp_starts(r.clone(), "/app/links"), "nav_links", "Links", .ExternalLink, "/app/links".clone(), mut v)
+            webapp_side_nav_item(webapp_starts(r.clone(), "/app/studios"), "nav_studios", "Studios", .Shapes, "/app/studios".clone(), mut v)
+            webapp_side_nav_item(webapp_starts(r.clone(), "/app/team"), "nav_team", "Team", .CircleUserRound, "/app/team".clone(), mut v)
+            webapp_side_nav_item(webapp_starts(r.clone(), "/app/settings") || webapp_starts(r.clone(), "/app/hosts"), "nav_settings", "Settings", .ListChecks, "/app/settings/profile".clone(), mut v)
+            kit.tap(mut v, "nav_dl", kit.Style { w: .Fill, h: .Px(34.0), radius: 17.0, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.OpenUrl(WA_DOWNLOAD_URL.clone()))) { mut v =>
+                webapp_icon(mut v, "i", .Download, 16.0, WA_TEXT2)
+                kit.text(mut v, "t", "Download", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+            }
+        }
+        kit.grow(mut v, "g")
+        kit.tap(mut v, "acctbtn", kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, pl: 5.0, pr: 12.0, gap: 8.0, align: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.AccountMenu)) { mut v =>
+            let label = if a.name.len() > 0 { a.name.clone() } else if a.email.len() > 0 { a.email.clone() } else { "Account".clone() }
+            webapp_avatar(mut v, "face", label.clone(), 28.0)
+            kit.text(mut v, "nm", label, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+        }
+        if a.account_menu { webapp_account_menu(a, mut v) }
+    }
+}
+
+fn webapp_dash_head(title: str, lead: str, mut v: ui.View<Msg>) {
+    kit.col(mut v, "head", kit.Style { w: .Fill, gap: 6.0, mb: 34.0 }) { mut v =>
+        kit.text(mut v, "kick", "feega cloud", kit.Style { w: .Fill, size: 11.5, mono: true, fg: WA_TEXT3 })
+        kit.text(mut v, "title", title, kit.Style { w: .Fill, size: 44.0, weight: .Semibold, line: 48.0, fg: WA_TEXT })
+        if lead.len() > 0 { kit.text(mut v, "lead", lead, kit.Style { w: .Fill, max_w: 640.0, size: 16.0, line: 23.0, fg: WA_TEXT2, pt: 4.0 }) }
+    }
+}
+
+fn webapp_download_card(mut v: ui.View<Msg>) {
+    kit.col(mut v, "download", kit.Style { w: .Fill, bg: kit.rgba(0xFF5100, 0.10), border: kit.rgba(0xFF5100, 0.45), border_w: 1.0, radius: 16.0, pt: 22.0, pb: 22.0, pl: 22.0, pr: 22.0, gap: 12.0, mb: 14.0 }) { mut v =>
+        kit.text(mut v, "h", "Feega runs on your computer", kit.Style { w: .Fill, size: 28.0, weight: .Medium, fg: WA_TEXT })
+        kit.text(mut v, "em", "We emailed you the download link", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+        kit.row(mut v, "os", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            kit.button(mut v, "mac", "Mac", kit.Style { w: .Fill, h: .Px(42.0), radius: 21.0, size: 14.0, weight: .Semibold, bg: WA_TEXT, fg: WA_BG, hover_bg: kit.rgb(0xFFFFFF) }, .WebappArea(.OpenUrl(WA_MAC_URL.clone())))
+            kit.button(mut v, "win", "Windows", kit.Style { w: .Fill, h: .Px(42.0), radius: 21.0, size: 14.0, weight: .Semibold, bg: WA_TEXT, fg: WA_BG, hover_bg: kit.rgb(0xFFFFFF) }, .WebappArea(.OpenUrl(WA_WIN_URL.clone())))
+            kit.button(mut v, "lin", "Linux", kit.Style { w: .Fill, h: .Px(42.0), radius: 21.0, size: 14.0, weight: .Semibold, bg: WA_TEXT, fg: WA_BG, hover_bg: kit.rgb(0xFFFFFF) }, .WebappArea(.OpenUrl(WA_LINUX_URL.clone())))
+        }
+        kit.row(mut v, "code", kit.Style { w: .Fill, h: .Px(42.0), bg: kit.rgba(0x000000, 0.35), border: WA_LINE, border_w: 1.0, radius: 10.0, pl: 14.0, pr: 6.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "c", WA_NPX, kit.Style { w: .Fill, size: 14.0, mono: true, fg: WA_TEXT })
+            kit.tap(mut v, "copy", kit.Style { w: .Px(30.0), h: .Px(30.0), radius: 8.0, bg: WA_INPUT, align: .Center, justify: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Copy(WA_NPX.clone()))) { mut v =>
+                webapp_icon(mut v, "i", .Copy, 14.0, WA_TEXT)
+            }
+        }
+    }
+}
+
+fn webapp_start_card(mut v: ui.View<Msg>, key: str, title: str, hint: str, route: str) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 4.0, hover_bg: WA_HOVER }, false, .WebappArea(.Navigate(route.clone()))) { mut v =>
+        kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 15.5, weight: .Semibold, fg: WA_TEXT })
+        kit.text(mut v, "h", hint, kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: WA_TEXT3 })
+    }
+}
+
+fn webapp_project_card(a: WebappArea, i: u64, mut v: ui.View<Msg>) {
+    let p = a.projects[i]
+    kit.col(mut v, "pc${i}", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, clip: true }) { mut v =>
+        kit.tap(mut v, "pic", kit.Style { w: .Fill, h: .Px(150.0), bg: WA_CARD2, align: .Center, justify: .Center }, true, .WebappArea(.OpenUrl(if p.open_url.len() > 0 { p.open_url.clone() } else { p.desktop_url.clone() }))) { mut v =>
+            kit.text(mut v, "init", webapp_initial(p.name.clone()), kit.Style { size: 54.0, weight: .Regular, fg: if i % 2u64 == 0 { WA_ORANGE } else { WA_BLUE } })
+        }
+        kit.col(mut v, "body", kit.Style { w: .Fill, pt: 16.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 6.0 }) { mut v =>
+            kit.row(mut v, "top", kit.Style { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                kit.tap(mut v, "nm", kit.Style { w: .Fill, align: .Center }, true, .WebappArea(.OpenUrl(if p.open_url.len() > 0 { p.open_url.clone() } else { p.desktop_url.clone() }))) { mut v =>
+                    kit.text(mut v, "t", p.name, kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: WA_TEXT })
+                }
+                kit.tap(mut v, "more", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.ProjectMenu(i))) { mut v =>
+                    webapp_icon(mut v, "i", .Ellipsis, 16.0, WA_TEXT2)
+                }
+            }
+            kit.row(mut v, "pres", kit.Style { w: .Fill, align: .Center, gap: 7.0 }) { mut v =>
+                kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: if p.lit { WA_GREEN } else { WA_DIM } }) { _v => () }
+                kit.text(mut v, "t", if p.presence.len() > 0 { p.presence.clone() } else if p.desktop_only { "Opens on your computer".clone() } else { "Not edited yet".clone() }, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+            }
+            if p.ready.len() > 0 {
+                kit.text(mut v, "ready", p.ready, kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT3 })
+            }
+            if (p.repo.len() > 0 || p.branch.len() > 0) && a.project_menu is .Some(i) {
+                kit.col(mut v, "menu", kit.Style { w: .Fill, bg: WA_CARD, border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 4.0, mt: 6.0 }) { mut v =>
+                    let where = if p.repo.len() > 0 && p.branch.len() > 0 { "${p.repo} · ${p.branch}".clone() } else if p.repo.len() > 0 { p.repo.clone() } else { p.branch.clone() }
+                    kit.text(mut v, "d", where, kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3, pb: 2.0 })
+                    webapp_rule(mut v, "r")
+                    kit.tap(mut v, "o_desk", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 6.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.ProjectAct(i, "desktop".clone()))) { mut v =>
+                        kit.text(mut v, "t", "Open on your computer", kit.Style { size: 12.5, fg: WA_TEXT })
+                    }
+                    kit.tap(mut v, "o_env", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 6.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.ProjectAct(i, "env".clone()))) { mut v =>
+                        kit.text(mut v, "t", "Keys", kit.Style { size: 12.5, fg: WA_TEXT })
+                    }
+                    if p.live.len() > 0 {
+                        kit.tap(mut v, "o_live", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 6.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.ProjectAct(i, "copy".clone()))) { mut v =>
+                            kit.text(mut v, "t", "Copy share link", kit.Style { size: 12.5, fg: WA_TEXT })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn webapp_shown_phone(a: WebappArea) -> bool {
+    for p in a.projects {
+        if !p.desktop_only || p.lit { return true }
+    }
+    false
+}
+
+fn webapp_phone_empty(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "phoneempty", kit.Style { w: .Fill, align: .Center, gap: 12.0, pt: 40.0, pb: 20.0 }) { mut v =>
+        kit.text(mut v, "h", if a.subscribed { "nothing here yet" } else { "your projects, on your phone" }, kit.Style { w: .Fill, size: 32.0, weight: .Medium, fg: WA_TEXT, text: .Center })
+        kit.text(mut v, "p", if a.subscribed { "Say what you want to make. Feego starts it for you." } else { "Feega Cloud keeps them on, even with your computer closed." }, kit.Style { w: .Fill, max_w: 300.0, size: 16.0, line: 22.0, fg: WA_TEXT2, text: .Center })
+        if a.subscribed {
+            kit.button(mut v, "make", "make something", kit.Style { w: .Px(300.0), h: .Px(54.0), radius: 27.0, size: 17.0, weight: .Medium, bg: WA_ORANGE, fg: kit.rgb(0xFFFFFF), hover_bg: WA_ORANGE_H }, .WebappArea(.Navigate("/app/new".clone())))
+        } else {
+            kit.button(mut v, "cloud", "get Feega Cloud", kit.Style { w: .Px(300.0), h: .Px(54.0), radius: 27.0, size: 17.0, weight: .Medium, bg: WA_ORANGE, fg: kit.rgb(0xFFFFFF), hover_bg: WA_ORANGE_H }, .WebappArea(.Navigate("/app/settings/billing".clone())))
+        }
+        kit.button(mut v, "own", "use your own device", kit.Style { w: .Px(300.0), h: .Px(50.0), radius: 25.0, size: 16.0, weight: .Regular, bg: WA_INPUT, fg: WA_TEXT, hover_bg: WA_HOVER }, .WebappArea(.Navigate("/app/hosts".clone())))
+    }
+}
+
+fn webapp_code_box(mut v: ui.View<Msg>, key: str, label: str, hint: str, lines: Vec<str>) {
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT, weight: .Medium })
+        kit.text(mut v, "h", hint, kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT3 })
+        kit.row(mut v, "code", kit.Style { w: .Fill, bg: kit.rgba(0x000000, 0.3), border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.col(mut v, "lines", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                for i in 0..lines.len() {
+                    kit.text(mut v, "c${i}", lines[i], kit.Style { w: .Fill, size: 12.5, mono: true, line: 18.0, fg: WA_TEXT })
+                }
+            }
+            let joined = std.text.join(lines.clone(), "\n")
+            kit.tap(mut v, "cp", kit.Style { w: .Px(30.0), h: .Px(30.0), radius: 8.0, bg: WA_INPUT, align: .Center, justify: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Copy(joined))) { mut v =>
+                webapp_icon(mut v, "i", .Copy, 14.0, WA_TEXT)
+            }
+        }
+    }
+}
+
+fn webapp_connect_card(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "connect", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 22.0, pb: 22.0, pl: 22.0, pr: 22.0, gap: 12.0, mt: 22.0 }) { mut v =>
+        kit.row(mut v, "logos", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            kit.col(mut v, "fm", kit.Style { w: .Px(44.0), h: .Px(44.0), radius: 12.0, bg: kit.rgba(0xFF5100, 0.15), border: kit.rgba(0xFF5100, 0.35), border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+                webapp_brand(mut v, 18.0, false)
+            }
+            webapp_icon(mut v, "plus", .Plus, 16.0, WA_TEXT3)
+            kit.col(mut v, "cm", kit.Style { w: .Px(44.0), h: .Px(44.0), radius: 12.0, bg: kit.rgba(0xD97757, 0.12), border: kit.rgba(0xD97757, 0.35), border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "c", "AI", kit.Style { size: 15.0, weight: .Semibold, fg: kit.rgb(0xD97757) })
+            }
+        }
+        kit.text(mut v, "h", "Use Feega from Claude", kit.Style { w: .Fill, size: 24.0, weight: .Medium, fg: WA_TEXT })
+        kit.text(mut v, "lead", "Work on your projects from Claude, on desktop or phone. You sign in to Feega when you connect, nothing to paste.", kit.Style { w: .Fill, max_w: 640.0, size: 14.0, line: 20.0, fg: WA_TEXT2 })
+        kit.row(mut v, "tabs", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+            let labels: [str; 3] = ["Claude.ai", "Claude Code", "Other agents"]
+            for i in 0..3u64 {
+                let on = a.connect_tab == i
+                kit.tap(mut v, "tab${i}", kit.Style { h: .Px(32.0), radius: 16.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_INPUT }, true, .WebappArea(.ConnectTab(i))) { mut v =>
+                    kit.text(mut v, "t", labels[i], kit.Style { size: 13.0, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+                }
+            }
+        }
+        if a.connect_tab == 0u64 {
+            kit.text(mut v, "note", "Opens Claude.ai with the Feega connector filled in. Works on desktop and phone.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 })
+            webapp_btn(mut v, "add", "Add to Claude.ai", 1, .WebappArea(.OpenUrl(WA_CONNECT_URL.clone())))
+        } else if a.connect_tab == 1u64 {
+            let one: Vec<str> = [WA_CLAUDE_CMD.clone()]
+            webapp_code_box(mut v, "box1", "Add the connector", "Run in your terminal.", one)
+            let two: Vec<str> = [WA_PLUGIN_CMD.clone(), WA_PLUGIN_INSTALL.clone()]
+            webapp_code_box(mut v, "box2", "Or install the plugin", "Run in Claude Code. Adds the connector and the Feega skill.", two)
+        } else {
+            let one: Vec<str> = [WA_AGENT_PROMPT.clone()]
+            webapp_code_box(mut v, "box3", "Paste into your agent", "It reads the Feega setup guide and does the rest.", one)
+        }
+    }
+}
+
+fn webapp_dashboard_body(a: WebappArea, mut v: ui.View<Msg>) {
+    webapp_dash_head("Projects", "", mut v)
+    if a.dash_state == "loading" {
+        kit.col(mut v, "loading", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "t", "Loading your projects…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+            kit.row(mut v, "sk", kit.Style { w: .Fill, gap: 14.0 }) { mut v =>
+                for i in 0..2u64 { kit.col(mut v, "s${i}", kit.Style { w: .Fill, h: .Px(220.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0 }) { _v => () } }
+            }
+        }
+        return
+    }
+    if a.dash_state == "signedout" {
+        kit.col(mut v, "signin", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "t", "Sign in to see your projects", kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: WA_TEXT })
+            kit.text(mut v, "s", "Your projects live in your Feega account.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+            webapp_btn(mut v, "go", "Sign in", 0, .WebappArea(.Navigate("/login".clone())))
+        }
+        return
+    }
+    if a.dash_state == "error" {
+        kit.col(mut v, "errbox", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            webapp_notice(mut v, "e", if a.dash_error.len() > 0 { a.dash_error.clone() } else { "Could not load your projects.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+            if a.signed == 2u64 { webapp_btn(mut v, "login", "Sign in", 0, .WebappArea(.Navigate("/login".clone()))) }
+        }
+        return
+    }
+    if a.unproven {
+        webapp_notice(mut v, "confirm", "Confirm your email. We sent you a link. Open it to keep your account safe.", 3)
+    }
+    if a.projects.len() == 0 {
+        webapp_download_card(mut v)
+    }
+    kit.row(mut v, "starts", kit.Style { w: .Fill, gap: 14.0, mb: 14.0 }) { mut v =>
+        webapp_start_card(mut v, "new", "New project", "Pick a starting point. Feega sets it up here, nothing to install.", "/app/new".clone())
+        webapp_start_card(mut v, "open", "Open from GitHub", "Pick a project from your GitHub account and edit it here.", "/app/new".clone())
+    }
+    if a.projects.len() == 0 {
+        kit.text(mut v, "empty", "No projects yet. Start with new project.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2, pb: 14.0 })
+        kit.col(mut v, "tour", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 6.0, mb: 14.0 }) { mut v =>
+            kit.text(mut v, "t", "New here? See how Feega works", kit.Style { w: .Fill, size: 16.0, weight: .Medium, fg: WA_TEXT })
+            kit.text(mut v, "b", "A short walkthrough. See how to change your page and share it with others.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 })
+            webapp_btn(mut v, "w", "Watch the tour", 1, .WebappArea(.Navigate("/app/tour".clone())))
+        }
+    } else {
+        let rows_n = (a.projects.len() + 1u64) / 2u64
+        kit.col(mut v, "grid", kit.Style { w: .Fill, gap: 14.0, mb: 14.0 }) { mut v =>
+            for r in 0..rows_n {
+                let i = r * 2u64
+                kit.row(mut v, "row${r}", kit.Style { w: .Fill, gap: 14.0, align: .Start }) { mut v =>
+                    webapp_project_card(a, i, mut v)
+                    if i + 1u64 < a.projects.len() { webapp_project_card(a, i + 1u64, mut v) }
+                    else { kit.col(mut v, "pad", kit.Style { w: .Fill, h: .Px(1.0) }) { _v => () } }
+                }
+            }
+        }
+    }
+    if v.width() < 768.0 && !webapp_shown_phone(a) { webapp_phone_empty(a, mut v) }
+    webapp_connect_card(a, mut v)
+}
+
+fn webapp_not_ported(a: WebappArea, mut v: ui.View<Msg>) {
+    let last = ""
+    for part in std.text.split(a.route.clone(), "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    let title = if last.len() > 0 { std.text.upper(last.clone()) } else { "Page".clone() }
+    webapp_dash_head(title, "", mut v)
+    kit.col(mut v, "np", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 10.0 }) { mut v =>
+        kit.text(mut v, "t", "This page is not in this port", kit.Style { w: .Fill, size: 19.0, weight: .Medium, fg: WA_TEXT })
+        kit.text(mut v, "s", "${a.route} lives on oh.feega.app. The Blood port covers login, editor sign-in, projects, settings profile and billing.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            webapp_btn(mut v, "back", "Back to projects", 1, .WebappArea(.Navigate("/app".clone())))
+            webapp_btn(mut v, "open", "Open on oh.feega.app", 0, .WebappArea(.OpenUrl("https://oh.feega.app${a.route}".clone())))
+        }
+    }
+}
+
+pub fn webapp_shell_view(a: WebappArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "shell", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+        webapp_sidebar(a, mut v)
+        kit.col(mut v, "main", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+            kit.scroll(mut v, "mainscroll", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+                kit.col(mut v, "pad", kit.Style { w: .Fill, pt: 42.0, pb: 80.0, pl: 40.0, pr: 40.0 }, { mut v =>
+                    kit.col(mut v, "inner", kit.Style { w: .Fill, max_w: WA_MAX_W, center: true, gap: 0.0 }, { mut v =>
+                        if webapp_starts(a.route.clone(), "/app/settings") { webapp_settings_view(a, mut v) }
+                        else if a.route == "/app" || a.route == "/app/" { webapp_dashboard_body(a, mut v) }
+                        else { webapp_not_ported(a, mut v) }
+                    })
+                })
+            })
+        }
+    }
+    if a.new_team { webapp_new_team_dialog(a, mut v) }
+}
+
+fn webapp_new_team_dialog(a: WebappArea, mut v: ui.View<Msg>) {
+    v.stack("wa_newteam", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.55) }, true, .WebappArea(.NewTeamClose)) { _v => () }
+        kit.col(mut v, "wrap", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 24.0, pr: 24.0 }) { mut v =>
+            kit.col(mut v, "card", kit.Style { w: .Px(420.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 22.0, pb: 22.0, pl: 22.0, pr: 22.0, gap: 12.0 }) { mut v =>
+                kit.row(mut v, "h", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                    kit.col(mut v, "w", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+                        kit.text(mut v, "t", "New team", kit.Style { size: 18.0, weight: .Semibold, fg: WA_TEXT })
+                        kit.text(mut v, "d", "A team has its own projects, members and plan.", kit.Style { size: 12.5, fg: WA_TEXT3 })
+                    }
+                    kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.NewTeamClose)) { mut v =>
+                        webapp_icon(mut v, "i", .X, 14.0, WA_TEXT2)
+                    }
+                }
+                kit.text(mut v, "lbl", "Team name", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT })
+                webapp_field(mut v, "name", "Team name", a.new_team_name, { move t => .WebappArea(.NewTeamName(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .WebappArea(.NewTeamCreate))
+                webapp_notice(mut v, "err", a.new_team_error, 2)
+                kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, justify: .End }) { mut v =>
+                    webapp_btn(mut v, "cancel", "Cancel", 1, .WebappArea(.NewTeamClose))
+                    webapp_btn(mut v, "create", if a.new_team_busy { "Creating…" } else { "Create team" }, 0, .WebappArea(.NewTeamCreate))
+                }
+            }
+        }
+    }
+}

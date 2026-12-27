@@ -1,0 +1,1051 @@
+namespace app
+
+pub const WA_BG: kit.Color = kit.rgb(0x080808)
+pub const WA_PANEL: kit.Color = kit.rgb(0x141414)
+pub const WA_CARD: kit.Color = kit.rgb(0x1C1C1C)
+pub const WA_CARD2: kit.Color = kit.rgb(0x202020)
+pub const WA_INPUT: kit.Color = kit.rgb(0x262626)
+pub const WA_HOVER: kit.Color = kit.rgb(0x2E2E2E)
+pub const WA_LINE: kit.Color = kit.rgb(0x2E2E2E)
+pub const WA_TEXT: kit.Color = kit.rgb(0xF1EFE9)
+pub const WA_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
+pub const WA_TEXT3: kit.Color = kit.rgb(0x8B877F)
+pub const WA_ORANGE: kit.Color = kit.rgb(0xFF5100)
+pub const WA_ORANGE_H: kit.Color = kit.rgb(0xFF6A26)
+pub const WA_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+pub const WA_GREEN: kit.Color = kit.rgb(0x30D158)
+pub const WA_RED: kit.Color = kit.rgb(0xE5484D)
+pub const WA_AMBER: kit.Color = kit.rgb(0xFFB020)
+pub const WA_DIM: kit.Color = kit.rgb(0x5A5752)
+
+@derive(Eq, std.Json) pub struct WebappApp { client_id: str = "", name: str = "", since: str = "" }
+@derive(Eq, std.Json) pub struct WebappWorkspace { id: str = "", name: str = "", active: bool = false }
+@derive(Eq, std.Json) pub struct WebappProject {
+    id: str = "", name: str = "", repo: str = "", branch: str = ""
+    presence: str = "", lit: bool = false, live: str = "", ready: str = ""
+    picture: str = "", open_url: str = "", desktop_url: str = "", env_path: str = ""
+    desktop_only: bool = false
+}
+@derive(Eq, std.Json) pub struct WebappPrice { currency: str = "", interval: str = "", per_month: str = "", per_year: str = "" }
+@derive(Eq, std.Json) pub struct WebappBand { label: str = "", amount: str = "" }
+@derive(Eq, std.Json) pub struct WebappEditor { name: str = "", role: str = "" }
+@derive(Eq, std.Json) pub struct WebappPack { credits: str = "", price: str = "" }
+@derive(Eq, std.Json) pub struct WebappPlan { id: str = "", price: str = "", credits: str = "", recommended: bool = false, here: bool = false, squares: u64 = 0 }
+@derive(Eq, std.Json) pub struct WebappSquare { kind: u64 = 0, pct: f32 = 0.0 }
+
+@derive(Eq) pub enum WebappAreaMsg {
+    Idle, Navigate(str), Reload, OpenUrl(str), Copy(str), Link(str)
+    Email(str), Password(str), SubmitAuth, Forgot, ShowSignIn, ShowSignUp, ShowForgot
+    Resend, OAuth(str), ResetPassword(str), ResetConfirm(str), SubmitReset, AuthCbRetry
+    SignOut, ExportDownload
+    TeamMenu, AccountMenu, PickWorkspace(str), NewTeamOpen, NewTeamClose, NewTeamName(str), NewTeamCreate
+    ProjectMenu(u64), ProjectAct(u64, str)
+    ProfileFirst(str), ProfileLast(str), ProfileSave, AvatarPick, AvatarRemove, RevokeApp(str)
+    TelegramConnect, TelegramDisconnect, PushToggle
+    DeleteConfirm(str), DeleteAccount, CookieOpen, CookieClose, CookieToggle(u64), CookieSave
+    GithubLoad, GithubDisconnect
+    BillingCurrency(str), BillingInterval(str), BillingManage, BillingUpgrade
+    BillingSwitch, BillingCancel, BillingResume, BillingApply, BillingDismissAsk
+    BillingSeePlans, BillingBackPlans, CreditsTopUp, CreditsBuy(u64), CreditsPlan(u64, str), CreditsChangePlan
+    CliAuthorize, CliCancel, CliSignIn, CliOpen(str), CliCode(str), CliDeviceApprove
+    ConnectTab(u64), Faq(u64)
+    Escape
+}
+
+@derive(Eq, std.Json) pub struct WebappArea {
+    open: bool = false,
+    route: str = "/login",
+    cli_port: str = "",
+    cli_state: str = "",
+    next: str = "",
+    invite: str = "",
+    signed: u64 = 0,
+    email: str = "",
+    name: str = "",
+    avatar: str = "",
+    loading: bool = false,
+    busy: str = "",
+    error: str = "",
+    notice: str = "",
+    notice_tone: u64 = 0,
+
+    auth_mode: str = "signin",
+    auth_email: str = "",
+    auth_password: str = "",
+    auth_busy: bool = false,
+    auth_error: str = "",
+    auth_code: str = "",
+    auth_sent: u64 = 0,
+    auth_sent_email: str = "",
+    reset_password: str = "",
+    reset_confirm: str = "",
+    reset_busy: bool = false,
+    reset_error: str = "",
+    auth_cb_state: str = "loading",
+    auth_cb_error: str = "",
+    auth_cb_next: str = "",
+
+    dash_state: str = "loading",
+    dash_error: str = "",
+    subscribed: bool = false,
+    balance: str = "0",
+    unproven: bool = false,
+    org_id: str = "",
+    org_name: str = "",
+    org_role: str = "",
+    workspaces: Vec<WebappWorkspace> = [],
+    projects: Vec<WebappProject> = [],
+    team_menu: bool = false,
+    account_menu: bool = false,
+    project_menu: Option<u64> = .None,
+    new_team: bool = false,
+    new_team_name: str = "",
+    new_team_error: str = "",
+    new_team_busy: bool = false,
+
+    profile_state: str = "idle",
+    profile_error: str = "",
+    first_name: str = "",
+    last_name: str = "",
+    profile_email: str = "",
+    has_avatar: bool = false,
+    profile_notice: str = "",
+    profile_tone: u64 = 0,
+    profile_busy: str = "",
+    apps: Vec<WebappApp> = [],
+    telegram_state: str = "idle",
+    telegram_connected: bool = false,
+    telegram_configured: bool = false,
+    telegram_link: str = "",
+    telegram_busy: bool = false,
+    push_state: str = "",
+    push_busy: bool = false,
+    delete_confirm: str = "",
+    delete_error: str = "",
+    delete_busy: bool = false,
+    cookie_open: bool = false,
+    cookie_analytics: bool = false,
+    cookie_marketing: bool = false,
+
+    gh_state: str = "idle",
+    gh_error: str = "",
+    gh_login: str = "",
+    gh_installs: u64 = 0,
+    gh_manage: str = "",
+    gh_connect: str = "",
+    gh_add: str = "",
+    gh_can_manage: bool = false,
+    gh_disconnected: bool = false,
+    gh_busy: bool = false,
+
+    bill_state: str = "idle",
+    bill_error: str = "",
+    bill_plan: str = "free",
+    bill_can_manage: bool = false,
+    bill_editors: u64 = 0,
+    bill_seats: u64 = 0,
+    bill_currency: str = "EUR",
+    bill_currencies: Vec<str> = [],
+    bill_interval: str = "annual",
+    bill_pick_cur: str = "",
+    bill_pick_int: str = "",
+    bill_past_due: bool = false,
+    bill_outcome: str = "",
+    bill_failure: str = "",
+    bill_confirming: bool = false,
+    bill_has_credits: bool = false,
+    bill_can_switch: bool = false,
+    bill_status: str = "",
+    bill_status_warn: bool = false,
+    bill_renews: str = "",
+    bill_ends: str = "",
+    bill_billed_in: str = "",
+    bill_owner_only: bool = false,
+    bill_credits_open: bool = false,
+    bill_seats_text: str = "",
+    bill_faq: Option<u64> = .Some(0),
+    bill_stop_label: str = "",
+    bill_busy: str = "idle",
+    bill_show_pro: bool = false,
+    bill_asked: bool = false,
+    bill_ask_from: str = "",
+    bill_ask_to: str = "",
+    bill_ask_cur: str = "",
+    bill_ask_eff: str = "",
+    bill_ask_change: str = "",
+    bill_ask_interval: str = "",
+    prices: Vec<WebappPrice> = [],
+    bands: Vec<WebappBand> = [],
+    editors: Vec<WebappEditor> = [],
+    sub_present: bool = false,
+    sub_state: str = "",
+    sub_trial: str = "",
+    sub_grace: str = "",
+    sub_ends: str = "",
+    sub_next: str = "",
+    sub_editors_billed: u64 = 0,
+    sub_currency: str = "",
+    sub_interval: str = "",
+    sub_pending: str = "",
+    has_plan: bool = false,
+    cr_monthly: str = "",
+    cr_extra: str = "",
+    cr_ai: str = "",
+    cr_machine: str = "",
+    cr_balance: str = "",
+    cr_plan_credits: str = "",
+    cr_renews: str = "",
+    cr_ending: str = "",
+    cr_ending_on: bool = false,
+    cr_past_due: bool = false,
+    cr_almost: bool = false,
+    cr_out: bool = false,
+    cr_stop: str = "",
+    cr_access: str = "full",
+    cr_owner_only: bool = false,
+    cr_plan_id: str = "",
+    cr_plan_price: str = "",
+    cr_plan_state: str = "",
+    cr_plan_ends: str = "",
+    cr_plan_renews: str = "",
+    cr_legend_left: str = "",
+    cr_legend_ai: str = "",
+    cr_legend_machines: str = "",
+    cr_cols: u64 = 20,
+    cr_topup: bool = false,
+    cr_change: bool = false,
+    packs: Vec<WebappPack> = [],
+    plans: Vec<WebappPlan> = [],
+    squares: Vec<WebappSquare> = [],
+
+    cli_screen: str = "",
+    cli_signed: bool = false,
+    cli_client: str = "terminal",
+    cli_title: str = "",
+    cli_heading: str = "",
+    cli_desc: str = "",
+    cli_done: str = "",
+    cli_unreach: str = "",
+    cli_reject: str = "",
+    cli_handoff: bool = false,
+    cli_status: str = "ready",
+    cli_email: str = "",
+    cli_code: str = "",
+    cli_approved: bool = false,
+    cli_error: str = "",
+    cli_busy: bool = false,
+
+    connect_tab: u64 = 0,
+    export_state: str = "idle",
+    export_error: str = "",
+    export_done: bool = false,
+}
+
+@derive(Eq, std.Json) priv struct WaKind { kind: str }
+@derive(Eq, std.Json) priv struct WaNav { kind: str, path: str }
+@derive(Eq, std.Json) priv struct WaUrl { kind: str, url: str }
+@derive(Eq, std.Json) priv struct WaText { kind: str, text: str }
+@derive(Eq, std.Json) priv struct WaAuthAsk { kind: str, mode: str, email: str, password: str, cli_port: str, cli_state: str, next: str, invite: str }
+@derive(Eq, std.Json) priv struct WaProvider { kind: str, provider: str, cli_port: str, cli_state: str, next: str, invite: str }
+@derive(Eq, std.Json) priv struct WaEmailAsk { kind: str, email: str }
+@derive(Eq, std.Json) priv struct WaResetAsk { kind: str, password: str, confirm: str }
+@derive(Eq, std.Json) priv struct WaOrg { kind: str, org_id: str }
+@derive(Eq, std.Json) priv struct WaTeam { kind: str, name: str }
+@derive(Eq, std.Json) priv struct WaNameAsk { kind: str, first: str, last: str }
+@derive(Eq, std.Json) priv struct WaId { kind: str, id: str }
+@derive(Eq, std.Json) priv struct WaConfirm { kind: str, confirm: str }
+@derive(Eq, std.Json) priv struct WaCookies { kind: str, analytics: bool, marketing: bool }
+@derive(Eq, std.Json) priv struct WaPick { kind: str, currency: str, interval: str }
+@derive(Eq, std.Json) priv struct WaChange { kind: str, change: str, interval: str }
+@derive(Eq, std.Json) priv struct WaPlanStep { kind: str, step: str, plan: str }
+@derive(Eq, std.Json) priv struct WaCredits { kind: str, index: u64 }
+@derive(Eq, std.Json) priv struct WaCliCode { kind: str, code: str }
+@derive(Eq, std.Json) priv struct WaProjAct { kind: str, id: str, act: str }
+
+pub fn webapp_f(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { f[i].clone() } else { "" }
+}
+
+pub fn webapp_u(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+pub fn webapp_ff(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+pub fn webapp_b(t: str) -> bool { t == "1" }
+
+pub fn webapp_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+pub fn webapp_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, webapp_ink(c))
+}
+
+pub fn webapp_starts(t: str, pre: str) -> bool {
+    if t == pre { return true }
+    if pre == "/" { return false }
+    if t.starts_with(pre) && t.len() > pre.len() {
+        let rest = t[pre.len()..t.len()].clone()
+        if rest.starts_with("/") { return true }
+    }
+    false
+}
+
+pub fn webapp_initial(t: str) -> str {
+    let s = t.trim()
+    if s.len() == 0 { return "?" }
+    let cut = s.floor_char_boundary(1u64)
+    if cut == 0 { return "?" }
+    std.text.upper(s[0..cut].clone())
+}
+
+pub fn webapp_jesc(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+pub fn webapp_brand(mut v: ui.View<Msg>, size: f32, with_word: bool) {
+    kit.row(mut v, "wa_brand", kit.Style { h: .Px(size + 6.0), gap: 8.0, align: .Center }) { mut v =>
+        kit.col(mut v, "mark", kit.Style { w: .Px(size), h: .Px(size), gap: 2.0, align: .Center, justify: .Center }) { mut v =>
+            for r in 0..2u64 {
+                v.row_ix(r, ui.Box { gap: 2.0 }) { mut v =>
+                    for c in 0..2u64 {
+                        let side = size * 0.34
+                        kit.col(mut v, "d${c}", kit.Style { w: .Px(side), h: .Px(side), radius: side / 2.0, bg: if r == 0 { WA_ORANGE } else { kit.rgb(0xFF8A3D) } }) { _v => () }
+                    }
+                }
+            }
+        }
+        if with_word { kit.text(mut v, "w", "feega", kit.Style { size: size + 2.0, weight: .Medium, fg: WA_TEXT }) }
+    }
+}
+
+pub fn webapp_btn(mut v: ui.View<Msg>, key: str, label: str, kind: u64, move msg: Msg) {
+    let bg = if kind == 0u64 { WA_ORANGE } else if kind == 1u64 { WA_INPUT } else if kind == 3u64 { kit.rgba(0xE5484D, 0.16) } else { kit.NONE }
+    let hover = if kind == 0u64 { WA_ORANGE_H } else if kind == 1u64 { WA_HOVER } else if kind == 3u64 { kit.rgba(0xE5484D, 0.28) } else { WA_INPUT }
+    let fg = if kind == 0u64 { kit.rgb(0xFFFFFF) } else if kind == 3u64 { WA_RED } else if kind == 4u64 { WA_ORANGE } else { WA_TEXT }
+    let border = if kind == 1u64 || kind == 2u64 { WA_LINE } else { kit.NONE }
+    let bw: f32 = if kind == 1u64 || kind == 2u64 { 1.0 } else { 0.0 }
+    kit.button(mut v, key, label, kit.Style { h: .Px(38.0), radius: 10.0, size: 13.5, weight: .Medium, bg, hover_bg: hover, fg, border, border_w: bw, pl: 16.0, pr: 16.0 }, move msg)
+}
+
+pub fn webapp_btn_w(mut v: ui.View<Msg>, key: str, label: str, kind: u64, move msg: Msg) {
+    let bg = if kind == 0u64 { WA_ORANGE } else if kind == 1u64 { WA_INPUT } else if kind == 3u64 { kit.rgba(0xE5484D, 0.16) } else { kit.NONE }
+    let hover = if kind == 0u64 { WA_ORANGE_H } else if kind == 1u64 { WA_HOVER } else if kind == 3u64 { kit.rgba(0xE5484D, 0.28) } else { WA_INPUT }
+    let fg = if kind == 0u64 { kit.rgb(0xFFFFFF) } else if kind == 3u64 { WA_RED } else if kind == 4u64 { WA_ORANGE } else { WA_TEXT }
+    let border = if kind == 1u64 || kind == 2u64 { WA_LINE } else { kit.NONE }
+    let bw: f32 = if kind == 1u64 || kind == 2u64 { 1.0 } else { 0.0 }
+    kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(40.0), radius: 10.0, size: 14.0, weight: .Medium, bg, hover_bg: hover, fg, border, border_w: bw, pl: 16.0, pr: 16.0 }, move msg)
+}
+
+pub fn webapp_link(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(26.0), pl: 4.0, pr: 4.0, align: .Center, hover_bg: WA_INPUT, radius: 6.0 }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: WA_TEXT2 })
+    }
+}
+
+pub fn webapp_field(mut v: ui.View<Msg>, key: str, hint: str, value: str, send: |move str| -> Msg) {
+    kit.field(mut v, key, hint, value, kit.Style { w: .Fill, h: .Px(42.0), size: 14.0, fg: WA_TEXT, bg: WA_INPUT, border: WA_LINE, border_w: 1.0, radius: 10.0, pl: 12.0, pr: 12.0 }, send)
+}
+
+pub fn webapp_notice(mut v: ui.View<Msg>, key: str, text: str, tone: u64) {
+    if text.len() == 0 { return }
+    let bg = if tone == 1u64 { kit.rgba(0x30D158, 0.12) } else if tone == 2u64 { kit.rgba(0xE5484D, 0.12) } else if tone == 3u64 { kit.rgba(0xFFB020, 0.12) } else { WA_INPUT }
+    let fg = if tone == 1u64 { WA_GREEN } else if tone == 2u64 { WA_RED } else if tone == 3u64 { WA_AMBER } else { WA_TEXT }
+    kit.text(mut v, key, text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg, bg, radius: 8.0, pt: 9.0, pb: 9.0, pl: 12.0, pr: 12.0 })
+}
+
+pub fn webapp_rule(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: WA_LINE }) { _v => () }
+}
+
+pub fn webapp_avatar(mut v: ui.View<Msg>, key: str, name: str, size: f32) {
+    kit.col(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: WA_INPUT, border: WA_LINE, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+        kit.text(mut v, "i", webapp_initial(name), kit.Style { size: size * 0.4, weight: .Semibold, fg: WA_TEXT2 })
+    }
+}
+
+pub fn webapp_centered(mut v: ui.View<Msg>, key: str, w: f32, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+        kit.scroll(mut v, "sc", kit.Style { w: .Fill, h: .Fill, pt: 32.0, pb: 32.0, pl: 24.0, pr: 24.0 }, { mut v =>
+            kit.col(mut v, "inner", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }, { mut v =>
+                kit.col(mut v, "col", kit.Style { w: .Px(w), gap: 20.0 }, { mut v => body(mut v) })
+            })
+        })
+    }
+}
+
+pub fn webapp_panel(mut v: ui.View<Msg>, key: str, title: str, desc: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0, pt: 18.0, pb: 18.0, pl: 20.0, pr: 20.0, gap: 12.0 }) { mut v =>
+        if title.len() > 0 {
+            kit.col(mut v, "ph", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+                kit.text(mut v, "pt", title, kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: WA_TEXT })
+                if desc.len() > 0 { kit.text(mut v, "pd", desc, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT3 }) }
+            }
+        }
+        body(mut v)
+    }
+}
+
+pub fn webapp_email_pill(mut v: ui.View<Msg>, email: str) {
+    if email.len() == 0 { return }
+    kit.row(mut v, "who", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, bg: WA_INPUT, pl: 12.0, pr: 12.0, align: .Center }) { mut v =>
+        kit.text(mut v, "e", email, kit.Style { size: 12.0, mono: true, fg: WA_TEXT2 })
+    }
+}
+
+pub fn webapp_spinner(mut v: ui.View<Msg>, key: str, label: str) {
+    kit.text(mut v, key, label, kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2, text: .Center })
+}
+
+fn WebappArea.reset_route(mut a: WebappArea, path: str) {
+    a.route = path.clone()
+    a.error = ""
+    a.notice = ""
+    a.notice_tone = 0
+    a.team_menu = false
+    a.account_menu = false
+    a.project_menu = .None
+    a.new_team = false
+    a.new_team_error = ""
+    a.auth_error = ""
+    a.auth_code = ""
+    a.auth_busy = false
+    a.auth_sent = 0
+    a.reset_error = ""
+    a.reset_busy = false
+    a.profile_notice = ""
+    a.profile_tone = 0
+    a.delete_error = ""
+    a.cookie_open = false
+    a.bill_failure = ""
+    a.bill_asked = false
+    a.bill_show_pro = false
+    a.bill_busy = "idle"
+    a.cr_topup = false
+    a.cr_change = false
+    a.gh_disconnected = false
+    a.gh_error = ""
+    a.cli_error = ""
+    a.cli_busy = false
+    a.export_error = ""
+    a.export_done = false
+    if path == "/login" { a.auth_mode = "signin"; a.auth_password = "" }
+    if path == "/auth/reset-password" { a.reset_password = ""; a.reset_confirm = "" }
+    if path == "/app" { a.dash_state = "loading"; a.workspaces = []; a.projects = [] }
+    if path == "/app/settings/profile" { a.profile_state = "loading"; a.profile_notice = ""; a.apps = []; a.telegram_state = "idle"; a.push_state = "" }
+    if path == "/app/settings/github" { a.gh_state = "loading" }
+    if path == "/app/settings/billing" { a.bill_state = "loading"; a.prices = []; a.bands = []; a.editors = []; a.packs = []; a.plans = []; a.squares = [] }
+    if path == "/account/export" { a.export_state = "idle" }
+    if path == "/auth/callback" || path == "/auth/confirm" { a.auth_cb_state = "loading"; a.auth_cb_error = "" }
+    if path == "/cli/callback" || path == "/cli/device" { a.cli_busy = false; a.cli_error = "" }
+}
+
+fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let tag = webapp_f(f, 0)
+        if tag == "route" {
+            a.reset_route(webapp_f(f, 1))
+            a.open = true
+            a.cli_port = webapp_f(f, 2)
+            a.cli_state = webapp_f(f, 3)
+            a.next = webapp_f(f, 4)
+            a.invite = webapp_f(f, 5)
+        } else if tag == "session" {
+            let st = webapp_f(f, 1)
+            a.signed = if st == "in" { 1u64 } else if st == "out" { 2u64 } else { 0u64 }
+            a.email = webapp_f(f, 2)
+            a.name = webapp_f(f, 3)
+            a.avatar = webapp_f(f, 4)
+        } else if tag == "login" {
+            let mode = webapp_f(f, 1)
+            if mode.len() > 0 { a.auth_mode = mode }
+            a.auth_error = webapp_f(f, 2)
+            a.auth_code = webapp_f(f, 3)
+            a.invite = webapp_f(f, 4)
+            a.cli_port = webapp_f(f, 5)
+            a.cli_state = webapp_f(f, 6)
+            a.next = webapp_f(f, 7)
+            let em = webapp_f(f, 8)
+            if em.len() > 0 && a.auth_email.len() == 0 { a.auth_email = em }
+        } else if tag == "authout" {
+            a.auth_busy = false
+            a.auth_error = webapp_f(f, 3)
+            a.auth_code = webapp_f(f, 4)
+            a.auth_sent = webapp_u(webapp_f(f, 5))
+            a.auth_sent_email = webapp_f(f, 6)
+            let mode = webapp_f(f, 2)
+            if mode.len() > 0 { a.auth_mode = mode }
+        } else if tag == "resetout" {
+            a.reset_busy = false
+            a.reset_error = webapp_f(f, 1)
+        } else if tag == "authcb" {
+            a.auth_cb_state = webapp_f(f, 1)
+            a.auth_cb_error = webapp_f(f, 2)
+            a.auth_cb_next = webapp_f(f, 3)
+        } else if tag == "dash" {
+            a.dash_state = webapp_f(f, 1)
+            a.dash_error = webapp_f(f, 2)
+            a.name = webapp_f(f, 3)
+            a.email = webapp_f(f, 4)
+            a.avatar = webapp_f(f, 5)
+            a.org_id = webapp_f(f, 6)
+            a.org_name = webapp_f(f, 7)
+            a.org_role = webapp_f(f, 9)
+            a.balance = webapp_f(f, 10)
+            a.subscribed = webapp_b(webapp_f(f, 11))
+            a.unproven = webapp_b(webapp_f(f, 12))
+            a.workspaces = []
+            a.projects = []
+        } else if tag == "workspace" {
+            a.workspaces.push(WebappWorkspace { id: webapp_f(f, 1), name: webapp_f(f, 2), active: webapp_b(webapp_f(f, 3)) })
+        } else if tag == "project" {
+            a.projects.push(WebappProject {
+                id: webapp_f(f, 1), name: webapp_f(f, 2), repo: webapp_f(f, 3), branch: webapp_f(f, 4),
+                presence: webapp_f(f, 5), lit: webapp_b(webapp_f(f, 6)), live: webapp_f(f, 7), ready: webapp_f(f, 8),
+                picture: webapp_f(f, 9), open_url: webapp_f(f, 10), desktop_url: webapp_f(f, 11), env_path: webapp_f(f, 12),
+                desktop_only: webapp_b(webapp_f(f, 13))
+            })
+        } else if tag == "dashnotice" {
+            a.new_team_busy = false
+            a.new_team_error = ""
+            let text = webapp_f(f, 1)
+            if webapp_f(f, 2) == "team" { a.new_team_error = text } else { a.error = text }
+        } else if tag == "teamcreated" {
+            a.new_team_busy = false
+            a.new_team = false
+            a.new_team_name = ""
+            a.new_team_error = ""
+        } else if tag == "profile" {
+            a.profile_state = webapp_f(f, 1)
+            a.profile_error = webapp_f(f, 2)
+            let first = webapp_f(f, 3)
+            let last = webapp_f(f, 4)
+            if a.profile_busy != "name" { a.first_name = first; a.last_name = last }
+            a.profile_email = webapp_f(f, 5)
+            a.has_avatar = webapp_b(webapp_f(f, 7))
+            if webapp_f(f, 8).len() > 0 { a.profile_notice = webapp_f(f, 8); a.profile_tone = webapp_u(webapp_f(f, 9)) }
+            a.profile_busy = ""
+            a.apps = []
+        } else if tag == "app" {
+            a.apps.push(WebappApp { client_id: webapp_f(f, 1), name: webapp_f(f, 2), since: webapp_f(f, 3) })
+        } else if tag == "telegram" {
+            a.telegram_state = webapp_f(f, 1)
+            a.telegram_connected = webapp_b(webapp_f(f, 2))
+            a.telegram_configured = webapp_b(webapp_f(f, 3))
+            a.telegram_link = webapp_f(f, 4)
+            a.telegram_busy = false
+        } else if tag == "push" {
+            a.push_state = webapp_f(f, 1)
+            a.push_busy = false
+        } else if tag == "deleteerr" {
+            a.delete_busy = false
+            a.delete_error = webapp_f(f, 1)
+        } else if tag == "profilenotice" {
+            a.profile_busy = ""
+            a.profile_notice = webapp_f(f, 1)
+            a.profile_tone = webapp_u(webapp_f(f, 2))
+        } else if tag == "github" {
+            a.gh_state = webapp_f(f, 1)
+            a.gh_error = webapp_f(f, 2)
+            a.gh_login = webapp_f(f, 3)
+            a.gh_installs = webapp_u(webapp_f(f, 4))
+            a.gh_manage = webapp_f(f, 5)
+            a.gh_connect = webapp_f(f, 6)
+            a.gh_add = webapp_f(f, 7)
+            a.gh_can_manage = webapp_b(webapp_f(f, 8))
+            a.gh_disconnected = webapp_b(webapp_f(f, 9))
+            a.gh_busy = false
+        } else if tag == "billing" {
+            a.bill_state = webapp_f(f, 1)
+            a.bill_error = webapp_f(f, 2)
+            a.bill_plan = webapp_f(f, 3)
+            a.bill_can_manage = webapp_b(webapp_f(f, 4))
+            a.bill_editors = webapp_u(webapp_f(f, 5))
+            a.bill_seats = webapp_u(webapp_f(f, 6))
+            a.bill_currency = webapp_f(f, 7)
+            a.bill_currencies = []
+            for part in std.text.split(webapp_f(f, 8), ",") {
+                if part.len() > 0 { a.bill_currencies.push(part.clone()) }
+            }
+            a.bill_interval = webapp_f(f, 9)
+            a.bill_past_due = webapp_b(webapp_f(f, 10))
+            a.bill_outcome = webapp_f(f, 11)
+            a.bill_failure = webapp_f(f, 12)
+            a.bill_confirming = webapp_b(webapp_f(f, 13))
+            a.bill_has_credits = webapp_b(webapp_f(f, 14))
+            a.bill_can_switch = webapp_b(webapp_f(f, 15))
+            a.bill_status = webapp_f(f, 16)
+            a.bill_status_warn = webapp_b(webapp_f(f, 17))
+            a.bill_renews = webapp_f(f, 18)
+            a.bill_ends = webapp_f(f, 19)
+            a.bill_billed_in = webapp_f(f, 20)
+            a.bill_owner_only = webapp_b(webapp_f(f, 21))
+            a.bill_credits_open = webapp_b(webapp_f(f, 22))
+            a.bill_stop_label = webapp_f(f, 23)
+            a.bill_seats_text = webapp_f(f, 24)
+            a.bill_busy = "idle"
+            a.bill_asked = false
+            a.prices = []
+            a.bands = []
+            a.editors = []
+            a.packs = []
+            a.plans = []
+            a.squares = []
+            a.has_plan = false
+            if a.bill_pick_cur.len() == 0 { a.bill_pick_cur = a.bill_currency.clone() }
+            if a.bill_pick_int.len() == 0 { a.bill_pick_int = if a.bill_interval.len() > 0 { a.bill_interval.clone() } else { "annual".clone() } }
+        } else if tag == "billprice" {
+            a.prices.push(WebappPrice { currency: webapp_f(f, 1), interval: webapp_f(f, 2), per_month: webapp_f(f, 3), per_year: webapp_f(f, 4) })
+        } else if tag == "band" {
+            a.bands.push(WebappBand { label: webapp_f(f, 1), amount: webapp_f(f, 2) })
+        } else if tag == "editor" {
+            a.editors.push(WebappEditor { name: webapp_f(f, 1), role: webapp_f(f, 2) })
+        } else if tag == "sub" {
+            a.sub_present = webapp_b(webapp_f(f, 1))
+            a.sub_state = webapp_f(f, 2)
+            a.sub_trial = webapp_f(f, 3)
+            a.sub_grace = webapp_f(f, 4)
+            a.sub_ends = webapp_f(f, 5)
+            a.sub_next = webapp_f(f, 6)
+            a.sub_editors_billed = webapp_u(webapp_f(f, 7))
+            a.sub_currency = webapp_f(f, 8)
+            a.sub_interval = webapp_f(f, 9)
+            a.sub_pending = webapp_f(f, 10)
+        } else if tag == "credit" {
+            a.has_plan = webapp_b(webapp_f(f, 1))
+            a.cr_monthly = webapp_f(f, 2)
+            a.cr_extra = webapp_f(f, 3)
+            a.cr_ai = webapp_f(f, 4)
+            a.cr_machine = webapp_f(f, 5)
+            a.cr_balance = webapp_f(f, 6)
+            a.cr_plan_credits = webapp_f(f, 7)
+            a.cr_renews = webapp_f(f, 8)
+            a.cr_ending = webapp_f(f, 9)
+            a.cr_ending_on = webapp_b(webapp_f(f, 10))
+            a.cr_past_due = webapp_b(webapp_f(f, 11))
+            a.cr_almost = webapp_b(webapp_f(f, 12))
+            a.cr_out = webapp_b(webapp_f(f, 13))
+            a.cr_stop = webapp_f(f, 14)
+            a.cr_access = webapp_f(f, 15)
+            a.cr_owner_only = webapp_b(webapp_f(f, 16))
+            a.cr_plan_id = webapp_f(f, 17)
+            a.cr_plan_price = webapp_f(f, 18)
+            a.cr_plan_state = webapp_f(f, 19)
+            a.cr_plan_ends = webapp_f(f, 20)
+            a.cr_plan_renews = webapp_f(f, 21)
+            a.cr_cols = webapp_u(webapp_f(f, 22))
+            if a.cr_cols == 0u64 { a.cr_cols = 20u64 }
+            a.cr_legend_left = webapp_f(f, 23)
+            a.cr_legend_ai = webapp_f(f, 24)
+            a.cr_legend_machines = webapp_f(f, 25)
+            a.squares = []
+        } else if tag == "cpack" {
+            a.packs.push(WebappPack { credits: webapp_f(f, 1), price: webapp_f(f, 2) })
+        } else if tag == "cplan" {
+            a.plans.push(WebappPlan { id: webapp_f(f, 1), price: webapp_f(f, 2), credits: webapp_f(f, 3), recommended: webapp_b(webapp_f(f, 4)), here: webapp_b(webapp_f(f, 5)), squares: webapp_u(webapp_f(f, 6)) })
+        } else if tag == "square" {
+            a.squares.push(WebappSquare { kind: webapp_u(webapp_f(f, 1)), pct: webapp_ff(webapp_f(f, 2)) })
+        } else if tag == "billask" {
+            a.bill_busy = "idle"
+            let present = webapp_b(webapp_f(f, 1))
+            a.bill_asked = present
+            a.bill_ask_from = webapp_f(f, 3)
+            a.bill_ask_to = webapp_f(f, 4)
+            a.bill_ask_cur = webapp_f(f, 5)
+            a.bill_ask_eff = webapp_f(f, 6)
+            a.bill_ask_change = webapp_f(f, 2)
+            a.bill_ask_interval = webapp_f(f, 7)
+            if !present { a.bill_failure = "" }
+        } else if tag == "billfail" {
+            a.bill_busy = "idle"
+            a.bill_failure = webapp_f(f, 1)
+        } else if tag == "cli" {
+            a.cli_screen = webapp_f(f, 1)
+            a.cli_signed = webapp_b(webapp_f(f, 2))
+            a.cli_email = webapp_f(f, 3)
+            a.cli_client = webapp_f(f, 4)
+            a.cli_title = webapp_f(f, 5)
+            a.cli_heading = webapp_f(f, 6)
+            a.cli_desc = webapp_f(f, 7)
+            a.cli_done = webapp_f(f, 8)
+            a.cli_unreach = webapp_f(f, 9)
+            a.cli_reject = webapp_f(f, 10)
+            a.cli_handoff = webapp_b(webapp_f(f, 11))
+            a.cli_status = webapp_f(f, 12)
+            let code = webapp_f(f, 13)
+            if code.len() > 0 && a.cli_code.len() == 0 && a.cli_screen == "device" { a.cli_code = code }
+            a.cli_approved = webapp_b(webapp_f(f, 14))
+            a.cli_error = webapp_f(f, 15)
+            a.cli_busy = webapp_b(webapp_f(f, 16))
+        } else if tag == "export" {
+            a.export_state = webapp_f(f, 1)
+            a.export_error = webapp_f(f, 2)
+            a.export_done = webapp_b(webapp_f(f, 3))
+        }
+    }
+}
+
+fn WebappArea.cookie_state(mut a: WebappArea) {
+    a.cookie_open = false
+    a.notice = "Cookie choices saved."
+    a.notice_tone = 0
+}
+
+fn WebappArea.close_menus(mut a: WebappArea) {
+    a.team_menu = false
+    a.account_menu = false
+    a.project_menu = .None
+}
+
+fn WebappArea.login_props(mut a: WebappArea, provider: str) -> str {
+    std.json.encode(WaProvider { kind: "webapp-oauth", provider: provider.clone(), cli_port: a.cli_port.clone(), cli_state: a.cli_state.clone(), next: a.next.clone(), invite: a.invite.clone() })
+}
+
+fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Escape => { a.close_menus(); if a.cookie_open { a.cookie_open = false } else { a.notice = "" } }
+        .Navigate(path) => { a.close_menus(); out = std.json.encode(WaNav { kind: "webapp-nav", path: path.clone() }) }
+        .Reload => { out = std.json.encode(WaNav { kind: "webapp-nav", path: a.route.clone() }) }
+        .OpenUrl(url) => { out = std.json.encode(WaUrl { kind: "webapp-open", url: url.clone() }) }
+        .Link(url) => { out = std.json.encode(WaUrl { kind: "webapp-open", url: url.clone() }) }
+        .Copy(text) => { out = std.json.encode(WaText { kind: "webapp-copy", text: text.clone() }) }
+        .Email(t) => { a.auth_email = move t; if a.auth_error.len() > 0 { a.auth_error = "" } }
+        .Password(t) => { a.auth_password = move t; if a.auth_error.len() > 0 { a.auth_error = "" } }
+        .SubmitAuth => {
+            if a.auth_busy { return "" }
+            a.auth_busy = true
+            a.auth_error = ""
+            a.auth_code = ""
+            out = std.json.encode(WaAuthAsk { kind: "webapp-auth", mode: a.auth_mode.clone(), email: a.auth_email.clone(), password: a.auth_password.clone(), cli_port: a.cli_port.clone(), cli_state: a.cli_state.clone(), next: a.next.clone(), invite: a.invite.clone() })
+        }
+        .Forgot => { a.auth_mode = "forgot".clone(); a.auth_error = ""; a.auth_code = ""; a.auth_sent = 0 }
+        .ShowSignIn => { a.auth_mode = "signin".clone(); a.auth_error = ""; a.auth_code = ""; a.auth_sent = 0 }
+        .ShowSignUp => { a.auth_mode = "signup".clone(); a.auth_error = ""; a.auth_code = ""; a.auth_sent = 0 }
+        .ShowForgot => { a.auth_mode = "forgot".clone(); a.auth_error = ""; a.auth_code = "" }
+        .Resend => {
+            a.auth_busy = true
+            out = std.json.encode(WaEmailAsk { kind: "webapp-resend", email: if a.auth_sent_email.len() > 0 { a.auth_sent_email.clone() } else { a.auth_email.clone() } })
+        }
+        .OAuth(provider) => {
+            a.auth_busy = true
+            a.auth_error = ""
+            out = a.login_props(provider)
+        }
+        .ResetPassword(t) => { a.reset_password = move t; a.reset_error = "" }
+        .ResetConfirm(t) => { a.reset_confirm = move t; a.reset_error = "" }
+        .SubmitReset => {
+            if a.reset_busy { return "" }
+            a.reset_busy = true
+            a.reset_error = ""
+            out = std.json.encode(WaResetAsk { kind: "webapp-reset", password: a.reset_password.clone(), confirm: a.reset_confirm.clone() })
+        }
+        .AuthCbRetry => {
+            a.auth_cb_state = "loading".clone()
+            a.auth_cb_error = ""
+            out = std.json.encode(WaKind { kind: "webapp-authcb-retry" })
+        }
+        .SignOut => { a.close_menus(); out = std.json.encode(WaKind { kind: "webapp-signout" }) }
+        .ExportDownload => {
+            a.export_state = "loading".clone()
+            a.export_error = ""
+            a.export_done = false
+            out = std.json.encode(WaKind { kind: "webapp-export-download" })
+        }
+        .TeamMenu => { a.account_menu = false; a.team_menu = !a.team_menu }
+        .AccountMenu => { a.team_menu = false; a.account_menu = !a.account_menu }
+        .PickWorkspace(id) => {
+            a.team_menu = false
+            if id != a.org_id { a.dash_state = "loading".clone(); a.projects = [] }
+            out = std.json.encode(WaOrg { kind: "webapp-workspace", org_id: id })
+        }
+        .NewTeamOpen => { a.team_menu = false; a.new_team = true; a.new_team_name = ""; a.new_team_error = "" }
+        .NewTeamClose => { a.new_team = false; a.new_team_error = "" }
+        .NewTeamName(t) => { a.new_team_name = move t; a.new_team_error = "" }
+        .NewTeamCreate => {
+            let n = a.new_team_name.trim().clone()
+            if n.len() == 0 { a.new_team_error = "Give the team a name of up to 80 characters.".clone() }
+            else { a.new_team_busy = true; a.new_team_error = ""; out = std.json.encode(WaTeam { kind: "webapp-team-new", name: n }) }
+        }
+        .ProjectMenu(i) => { a.account_menu = false; a.team_menu = false; if a.project_menu is .Some(x) { if x == i { a.project_menu = .None } else { a.project_menu = .Some(i) } } else { a.project_menu = .Some(i) } }
+        .ProjectAct(i, act) => {
+            a.project_menu = .None
+            if i < a.projects.len() {
+                let id = a.projects[i].id.clone()
+                out = std.json.encode(WaProjAct { kind: "webapp-project", id: id.clone(), act: act.clone() })
+            }
+        }
+        .ProfileFirst(t) => { a.first_name = move t }
+        .ProfileLast(t) => { a.last_name = move t }
+        .ProfileSave => {
+            a.profile_busy = "name".clone()
+            a.profile_notice = ""
+            out = std.json.encode(WaNameAsk { kind: "webapp-profile-save", first: a.first_name.clone(), last: a.last_name.clone() })
+        }
+        .AvatarPick => { a.profile_busy = "avatar".clone(); out = std.json.encode(WaKind { kind: "webapp-avatar-pick" }) }
+        .AvatarRemove => { a.profile_busy = "avatar".clone(); out = std.json.encode(WaKind { kind: "webapp-avatar-remove" }) }
+        .RevokeApp(id) => { a.profile_busy = "app".clone(); out = std.json.encode(WaId { kind: "webapp-app-revoke", id: id.clone() }) }
+        .TelegramConnect => { a.telegram_busy = true; out = std.json.encode(WaKind { kind: "webapp-telegram-connect" }) }
+        .TelegramDisconnect => { a.telegram_busy = true; out = std.json.encode(WaKind { kind: "webapp-telegram-disconnect" }) }
+        .PushToggle => { a.push_busy = true; out = std.json.encode(WaKind { kind: "webapp-push-toggle" }) }
+        .DeleteConfirm(t) => { a.delete_confirm = move t; a.delete_error = "" }
+        .DeleteAccount => {
+            let typed = a.delete_confirm.trim().clone()
+            if typed.len() == 0 || (typed != "DELETE" && typed != a.profile_email && typed != a.email) {
+                a.delete_error = "Type DELETE or your email exactly.".clone()
+            } else {
+                a.delete_busy = true
+                a.delete_error = ""
+                out = std.json.encode(WaConfirm { kind: "webapp-delete", confirm: typed })
+            }
+        }
+        .CookieOpen => { a.cookie_open = true }
+        .CookieClose => { a.cookie_open = false }
+        .CookieToggle(which) => {
+            if which == 0u64 { a.cookie_analytics = !a.cookie_analytics }
+            else { a.cookie_marketing = !a.cookie_marketing }
+        }
+        .CookieSave => {
+            a.cookie_state()
+            out = std.json.encode(WaCookies { kind: "webapp-cookie-save", analytics: a.cookie_analytics, marketing: a.cookie_marketing })
+        }
+        .GithubLoad => { a.gh_state = "loading".clone(); out = std.json.encode(WaKind { kind: "webapp-github-load" }) }
+        .GithubDisconnect => { a.gh_busy = true; out = std.json.encode(WaKind { kind: "webapp-github-disconnect" }) }
+        .BillingCurrency(c) => { a.bill_pick_cur = move c }
+        .BillingInterval(i) => { a.bill_pick_int = move i }
+        .BillingManage => { a.bill_busy = "portal".clone(); a.bill_failure = ""; out = std.json.encode(WaKind { kind: "webapp-billing-portal" }) }
+        .BillingUpgrade => { a.bill_busy = "checkout".clone(); a.bill_failure = ""; out = std.json.encode(WaPick { kind: "webapp-billing-checkout", currency: a.bill_pick_cur.clone(), interval: a.bill_pick_int.clone() }) }
+        .BillingSwitch => {
+            let other = if a.sub_interval == "annual" { "monthly".clone() } else { "annual".clone() }
+            a.bill_busy = "change".clone()
+            out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "interval".clone(), interval: other })
+        }
+        .BillingCancel => { a.bill_busy = "change".clone(); out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "cancel".clone(), interval: "".clone() }) }
+        .BillingResume => { a.bill_busy = "change".clone(); out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "resume".clone(), interval: "".clone() }) }
+        .BillingApply => {
+            a.bill_busy = "change".clone()
+            out = std.json.encode(WaChange { kind: "webapp-billing-apply", change: a.bill_ask_change.clone(), interval: a.bill_ask_interval.clone() })
+        }
+        .BillingDismissAsk => { a.bill_asked = false; a.bill_ask_from = ""; a.bill_ask_to = ""; a.bill_ask_cur = ""; a.bill_ask_eff = ""; a.bill_ask_change = ""; a.bill_ask_interval = "" }
+        .BillingSeePlans => { a.bill_show_pro = true }
+        .BillingBackPlans => { a.bill_show_pro = false }
+        .CreditsTopUp => { a.cr_topup = !a.cr_topup }
+        .CreditsBuy(n) => { a.bill_busy = "checkout".clone(); out = std.json.encode(WaCredits { kind: "webapp-credits-buy", index: n }) }
+        .CreditsPlan(i, step) => {
+            a.bill_busy = "change".clone()
+            let pid = if i < a.plans.len() { a.plans[i].id.clone() } else { "".clone() }
+            out = std.json.encode(WaPlanStep { kind: "webapp-billing-plan", step: step.clone(), plan: pid })
+        }
+        .CreditsChangePlan => { a.cr_change = !a.cr_change }
+        .CliAuthorize => {
+            if a.cli_busy { return "" }
+            a.cli_busy = true
+            a.cli_status = "sending".clone()
+            out = std.json.encode(WaKind { kind: "webapp-cli-authorize" })
+        }
+        .CliCancel => { out = std.json.encode(WaNav { kind: "webapp-nav", path: "/app".clone() }) }
+        .CliSignIn => { out = std.json.encode(WaKind { kind: "webapp-cli-signin" }) }
+        .ConnectTab(i) => { a.connect_tab = i }
+        .Faq(i) => { if a.bill_faq is .Some(x) { if x == i { a.bill_faq = .None } else { a.bill_faq = .Some(i) } } else { a.bill_faq = .Some(i) } }
+        .CliOpen(client) => { out = std.json.encode(WaText { kind: "webapp-cli-link", text: client.clone() }) }
+        .CliCode(t) => { a.cli_code = move t; a.cli_error = "" }
+        .CliDeviceApprove => {
+            if a.cli_busy { return "" }
+            a.cli_busy = true
+            a.cli_error = ""
+            out = std.json.encode(WaCliCode { kind: "webapp-cli-approve", code: a.cli_code.trim().clone() })
+        }
+    }
+    out
+}
+
+pub fn webapp_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.webapp
+    if !a.open { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("webapp_layer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.tap(mut v, "wa_guard", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }, true, .WebappArea(.Idle)) { _v => () }
+        if a.route == "/login" { webapp_auth_view(a, mut v) }
+        else if a.route == "/auth/reset-password" { webapp_reset_view(a, mut v) }
+        else if a.route == "/auth/callback" || a.route == "/auth/confirm" { webapp_authcb_view(a, mut v) }
+        else if a.route == "/cli/callback" || a.route == "/cli/device" { webapp_cli_view(a, mut v) }
+        else if a.route == "/account/export" { webapp_export_view(a, mut v) }
+        else if webapp_starts(a.route, "/app") { webapp_shell_view(a, mut v) }
+        else { webapp_missing_view(a, mut v) }
+        if a.cookie_open { webapp_cookie_dialog(a, mut v) }
+    }
+    v.key(.Escape, ui.Mods {}, .WebappArea(.Escape))
+}
+
+pub fn webapp_auth_view(a: WebappArea, mut v: ui.View<Msg>) {
+    webapp_centered(mut v, "wa_login", 400.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 12.0 }) { mut v =>
+            if a.cli_port.len() > 0 {
+                webapp_notice(mut v, "cli_notice", "The feega CLI is asking to sign in to your account.", 0)
+            }
+            if a.invite.len() > 0 && a.auth_sent == 0 && a.auth_error.len() == 0 {
+                kit.text(mut v, "invite", "You've been invited to a workspace. Sign in or create an account with the invited email to join.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 })
+            }
+            if a.auth_sent == 1u64 {
+                kit.text(mut v, "h", "Check your inbox", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "s", "If an account exists for ${a.auth_sent_email}, we sent a link to reset your password. It expires in 1 hour.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                webapp_link(mut v, "back", "Back to sign in", .WebappArea(.ShowSignIn))
+            } else if a.auth_sent == 2u64 {
+                kit.text(mut v, "h", "Check your inbox", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "s", "We sent a link to ${a.auth_sent_email}. Open it to confirm your address and continue. It expires in 1 hour.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                if a.auth_code == "emailNotConfirmed" {
+                    webapp_btn_w(mut v, "resend", if a.auth_busy { "Please wait…" } else { "Send the link again" }, 1, .WebappArea(.Resend))
+                }
+                webapp_link(mut v, "back", "Back to sign in", .WebappArea(.ShowSignIn))
+            } else {
+                if a.auth_mode == "forgot" {
+                    kit.text(mut v, "h", "Reset your password", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+                    kit.text(mut v, "s", "Enter your email and we'll send you a link to set a new password.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                } else if a.auth_mode == "signup" {
+                    kit.text(mut v, "h", "Create your account", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+                    kit.text(mut v, "s", "Enter your email and choose a password to get started.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                } else {
+                    kit.text(mut v, "h", "Sign in", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+                    kit.text(mut v, "s", "Sign in to continue to Feega.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+                }
+                if a.auth_mode != "forgot" {
+                    webapp_btn_w(mut v, "google", "Continue with Google", 1, .WebappArea(.OAuth("google".clone())))
+                    webapp_btn_w(mut v, "github", "Continue with GitHub", 1, .WebappArea(.OAuth("github".clone())))
+                    kit.row(mut v, "or", kit.Style { w: .Fill, gap: 12.0, align: .Center, pt: 2.0, pb: 2.0 }) { mut v =>
+                        kit.col(mut v, "l", kit.Style { w: .Fill, h: .Px(1.0), bg: WA_LINE }) { _v => () }
+                        kit.text(mut v, "t", "or", kit.Style { size: 12.0, fg: WA_TEXT3 })
+                        kit.col(mut v, "r", kit.Style { w: .Fill, h: .Px(1.0), bg: WA_LINE }) { _v => () }
+                    }
+                }
+                webapp_field(mut v, "email", "you@company.com", a.auth_email, { move t => .WebappArea(.Email(move t)) })
+                if a.auth_mode != "forgot" {
+                    webapp_field(mut v, "password", "Password", a.auth_password, { move t => .WebappArea(.Password(move t)) })
+                    v.on_key(.Enter, ui.Mods {}, .WebappArea(.SubmitAuth))
+                } else {
+                    v.on_key(.Enter, ui.Mods {}, .WebappArea(.SubmitAuth))
+                }
+                if a.auth_mode == "signin" {
+                    kit.row(mut v, "forgotrow", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                        webapp_link(mut v, "forgot", "Forgot password?", .WebappArea(.Forgot))
+                    }
+                }
+                let cta = if a.auth_busy { "Please wait…".clone() } else if a.auth_mode == "forgot" { "Send reset link".clone() } else if a.auth_mode == "signup" { "Create account".clone() } else { "Sign in".clone() }
+                webapp_btn_w(mut v, "cta", cta, 0, .WebappArea(.SubmitAuth))
+                webapp_notice(mut v, "err", a.auth_error, 2)
+                kit.row(mut v, "toggle", kit.Style { w: .Fill, align: .Center, justify: .Center, gap: 4.0, pt: 2.0 }) { mut v =>
+                    if a.auth_mode == "signin" {
+                        kit.text(mut v, "q", "Don't have an account?", kit.Style { size: 12.5, fg: WA_TEXT3 })
+                        webapp_link(mut v, "a", "Create one", .WebappArea(.ShowSignUp))
+                    } else if a.auth_mode == "signup" {
+                        kit.text(mut v, "q", "Already have an account?", kit.Style { size: 12.5, fg: WA_TEXT3 })
+                        webapp_link(mut v, "a", "Sign in", .WebappArea(.ShowSignIn))
+                    } else {
+                        webapp_link(mut v, "a", "Back to sign in", .WebappArea(.ShowSignIn))
+                    }
+                }
+                if a.auth_mode != "forgot" {
+                    kit.text(mut v, "legal", "By continuing, you agree to feega's Terms of Service and acknowledge the Privacy Policy and Cookie Policy.", kit.Style { w: .Fill, size: 11.5, line: 16.0, fg: WA_TEXT3, text: .Center })
+                }
+            }
+        }
+    })
+}
+
+pub fn webapp_reset_view(a: WebappArea, mut v: ui.View<Msg>) {
+    webapp_centered(mut v, "wa_reset", 400.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "h", "Set a new password", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "s", "Choose a new password for your account.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            webapp_field(mut v, "pw1", "New password", a.reset_password, { move t => .WebappArea(.ResetPassword(move t)) })
+            webapp_field(mut v, "pw2", "Confirm new password", a.reset_confirm, { move t => .WebappArea(.ResetConfirm(move t)) })
+            v.on_key(.Enter, ui.Mods {}, .WebappArea(.SubmitReset))
+            webapp_btn_w(mut v, "cta", if a.reset_busy { "Saving…" } else { "Update password" }, 0, .WebappArea(.SubmitReset))
+            webapp_notice(mut v, "err", a.reset_error, 2)
+        }
+    })
+}
+
+pub fn webapp_authcb_view(a: WebappArea, mut v: ui.View<Msg>) {
+    webapp_centered(mut v, "wa_authcb", 400.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 12.0 }) { mut v =>
+            if a.auth_cb_state == "loading" {
+                kit.text(mut v, "h", "Signing you in…", kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "s", "Checking your link with the account server.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            } else if a.auth_cb_state == "done" {
+                kit.text(mut v, "h", "Signed in", kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "s", "Taking you to your account.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            } else {
+                kit.text(mut v, "h", "Sign in", kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT })
+                webapp_notice(mut v, "err", if a.auth_cb_error.len() > 0 { a.auth_cb_error.clone() } else { "This link is invalid or expired. Sign in again.".clone() }, 2)
+                webapp_btn_w(mut v, "retry", "Try again", 1, .WebappArea(.AuthCbRetry))
+                webapp_btn_w(mut v, "login", "Back to sign in", 0, .WebappArea(.Navigate("/login".clone())))
+            }
+        }
+    })
+}
+
+pub fn webapp_missing_view(a: WebappArea, mut v: ui.View<Msg>) {
+    webapp_centered(mut v, "wa_missing", 420.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "h", "Page not found", kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "s", "${a.route} is not part of this port.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                webapp_btn(mut v, "app", "Open projects", 0, .WebappArea(.Navigate("/app".clone())))
+                webapp_btn(mut v, "login", "Sign in", 1, .WebappArea(.Navigate("/login".clone())))
+            }
+        }
+    })
+}
+
+pub fn webapp_cookie_dialog(a: WebappArea, mut v: ui.View<Msg>) {
+    v.stack("wa_cookie", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.55) }, true, .WebappArea(.CookieClose)) { _v => () }
+        kit.col(mut v, "wrap", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 24.0, pr: 24.0 }) { mut v =>
+            kit.col(mut v, "card", kit.Style { w: .Px(440.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 22.0, pb: 22.0, pl: 22.0, pr: 22.0, gap: 12.0 }) { mut v =>
+                kit.row(mut v, "h", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", "Cookies on feega", kit.Style { w: .Fill, size: 18.0, weight: .Semibold, fg: WA_TEXT })
+                    kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.CookieClose)) { mut v =>
+                        webapp_icon(mut v, "i", .X, 14.0, WA_TEXT2)
+                    }
+                }
+                kit.text(mut v, "body", "We use strictly necessary cookies to sign you in and keep feega secure. With your consent we also use analytics to improve the product and marketing tags to measure our ads.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 })
+                kit.row(mut v, "n", kit.Style { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+                    kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "t", "Strictly necessary", kit.Style { size: 13.5, fg: WA_TEXT })
+                        kit.text(mut v, "h", "Sign-in, session and security. Always on.", kit.Style { size: 12.0, fg: WA_TEXT3 })
+                    }
+                    kit.text(mut v, "on", "on", kit.Style { size: 12.5, fg: WA_GREEN })
+                }
+                kit.row(mut v, "a", kit.Style { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+                    kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "t", "Analytics", kit.Style { size: 13.5, fg: WA_TEXT })
+                        kit.text(mut v, "h", "PostHog, Microsoft Clarity, Seline, error replays.", kit.Style { size: 12.0, fg: WA_TEXT3 })
+                    }
+                    kit.check(mut v, "sw", "", "Analytics", a.cookie_analytics, kit.Style { bg: WA_ORANGE }, { _on => .WebappArea(.CookieToggle(0)) })
+                }
+                kit.row(mut v, "m", kit.Style { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+                    kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "t", "Marketing", kit.Style { size: 13.5, fg: WA_TEXT })
+                        kit.text(mut v, "h", "Meta Pixel and the Google gtag.js conversion tag.", kit.Style { size: 12.0, fg: WA_TEXT3 })
+                    }
+                    kit.check(mut v, "sw", "", "Marketing", a.cookie_marketing, kit.Style { bg: WA_ORANGE }, { _on => .WebappArea(.CookieToggle(1)) })
+                }
+                kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, justify: .End }) { mut v =>
+                    webapp_btn(mut v, "save", "Save choices", 0, .WebappArea(.CookieSave))
+                }
+            }
+        }
+    }
+}
