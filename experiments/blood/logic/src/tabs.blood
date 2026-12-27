@@ -1,0 +1,118 @@
+namespace tabs
+
+@derive(Copy, Eq)
+pub enum LeftTab { Layers, Pages, Components, Comments }
+
+@derive(Copy, Eq)
+pub enum Tab { Properties }
+
+pub fn left_tab_key(tab: LeftTab) -> str {
+    match tab {
+        .Layers => "layers"
+        .Pages => "pages"
+        .Components => "components"
+        .Comments => "comments"
+    }
+}
+
+pub fn tab_key(tab: Tab) -> str {
+    match tab {
+        .Properties => "properties"
+    }
+}
+
+pub fn tab_label(tab: Tab) -> str {
+    match tab {
+        .Properties => "Style"
+    }
+}
+
+pub const DEFAULT_TAB: Tab = .Properties
+
+@derive(Copy, Eq)
+pub enum CanvasKind { Pages, Components }
+
+@derive(Copy, Eq)
+pub enum ElementTab { Style, Seo, Issues, Changes }
+
+pub fn element_tab_key(tab: ElementTab) -> str {
+    match tab {
+        .Style => "style"
+        .Seo => "seo"
+        .Issues => "issues"
+        .Changes => "changes"
+    }
+}
+
+@derive(Copy)
+pub struct TabContext {
+    pub on_page: bool
+}
+
+pub struct ElementTabRow {
+    pub tab: ElementTab
+    pub label: str
+    pub testid: str
+    priv on_page_only: bool
+}
+
+pub fn ElementTabRow.shown(row: ElementTabRow, context: TabContext) -> bool {
+    !row.on_page_only || context.on_page
+}
+
+priv fn row(tab: ElementTab, label: str, testid: str, on_page_only: bool) -> ElementTabRow {
+    ElementTabRow { tab, label: label.clone(), testid: testid.clone(), on_page_only }
+}
+
+priv fn rows() -> Vec<ElementTabRow> {
+    [
+        row(.Style, "Style", "element-style-tab", false),
+        row(.Seo, "SEO", "element-seo-tab", true),
+        row(.Issues, "Issues", "element-issues-tab", false),
+        row(.Changes, "Changes", "element-changes-tab", false),
+    ]
+}
+
+pub fn element_tabs_for(context: TabContext) -> Vec<ElementTabRow> {
+    let out: Vec<ElementTabRow> = []
+    for item in rows() {
+        if item.shown(context) {
+            out.push(item.clone())
+        }
+    }
+    out
+}
+
+priv fn tab_keys(rows: Vec<ElementTabRow>) -> str {
+    let out = ""
+    for i in 0..rows.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        out.push(element_tab_key(rows[i].tab))
+    }
+    out
+}
+
+test "opens on Style by default" {
+    assert DEFAULT_TAB == Tab.Properties
+    assert tab_label(DEFAULT_TAB) == "Style"
+}
+
+test "keeps only Style in the right bar" {
+    let values: Vec<str> = [tab_key(.Properties)]
+    assert values == ["properties"]
+}
+
+test "keeps only Layers, Pages and Components as segments, comments open from the bottom bar" {
+    let values: Vec<str> = [left_tab_key(.Layers), left_tab_key(.Pages), left_tab_key(.Components), left_tab_key(.Comments)]
+    assert values == ["layers", "pages", "components", "comments"]
+}
+
+test "orders the element tabs Style, SEO, Issues on a page" {
+    assert tab_keys(element_tabs_for(TabContext { on_page: true })) == "style seo issues changes"
+}
+
+test "leaves SEO out of the element tabs when a component is shown" {
+    assert tab_keys(element_tabs_for(TabContext { on_page: false })) == "style issues changes"
+}

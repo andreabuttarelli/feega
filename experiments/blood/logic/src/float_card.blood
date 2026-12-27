@@ -1,0 +1,203 @@
+namespace float_card
+
+@derive(Copy)
+pub struct Box {
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+@derive(Copy)
+pub struct CardSize {
+    pub width: f64
+    pub height: f64
+}
+
+@derive(Copy, Eq)
+pub enum CardSide { Below, Above }
+
+@derive(Copy)
+pub struct CardSpot {
+    pub left: f64
+    pub top: f64
+    pub max_width: f64
+    pub max_height: f64
+    pub side: CardSide
+}
+
+pub struct FloatInput {
+    pub anchor: Box
+    pub card: CardSize
+    pub view: Box
+}
+
+pub const CARD_MARGIN_PX: f64 = 8.0
+pub const CARD_GAP_PX: f64 = 6.0
+
+pub fn anchor_of(dot: Box, element: CardSize, scale: f64) -> Box {
+    let half = dot.width / 2.0
+    let height = element.height * scale
+    Box {
+        x: dot.x
+        y: dot.y + half - height
+        width: std.f64.max(dot.width, half + element.width * scale)
+        height: height + half
+    }
+}
+
+pub fn is_visible(anchor: Box, view: Box) -> bool {
+    anchor.x <= view.x + view.width && anchor.x + anchor.width >= view.x && anchor.y <= view.y + view.height && anchor.y + anchor.height >= view.y
+}
+
+priv fn clamp(value: f64, min: f64, max: f64) -> f64 {
+    std.f64.max(min, std.f64.min(value, max))
+}
+
+priv fn horizontal(input: FloatInput, width: f64) -> f64 {
+    let anchor = input.anchor
+    let view = input.view
+    let min = view.x + CARD_MARGIN_PX
+    let max = view.x + view.width - CARD_MARGIN_PX - width
+    let flips = anchor.x + width > view.x + view.width - CARD_MARGIN_PX
+    let wanted = if flips { anchor.x + anchor.width - width } else { anchor.x }
+    clamp(wanted, min, std.f64.max(min, max))
+}
+
+pub fn place_card(input: FloatInput) -> CardSpot {
+    let anchor = input.anchor
+    let card = input.card
+    let view = input.view
+    let max_width = view.width - 2.0 * CARD_MARGIN_PX
+    let width = std.f64.min(card.width, max_width)
+    let below = view.y + view.height - CARD_MARGIN_PX - (anchor.y + anchor.height + CARD_GAP_PX)
+    let above = anchor.y - CARD_GAP_PX - (view.y + CARD_MARGIN_PX)
+    let side = if card.height > below && above > below { CardSide.Above } else { CardSide.Below }
+    let room = if side is .Below { below } else { above }
+    let max_height = std.f64.max(0.0, std.f64.min(card.height, room))
+    let wanted = if side is .Below {
+        anchor.y + anchor.height + CARD_GAP_PX
+    } else {
+        anchor.y - CARD_GAP_PX - max_height
+    }
+    let top = clamp(wanted, view.y + CARD_MARGIN_PX, std.f64.max(view.y + CARD_MARGIN_PX, view.y + view.height - CARD_MARGIN_PX - max_height))
+    CardSpot { left: horizontal(input, width), top, max_width, max_height, side }
+}
+
+
+priv fn view() -> Box {
+    Box { x: 0.0, y: 0.0, width: 1000.0, height: 800.0 }
+}
+
+priv fn card() -> CardSize {
+    CardSize { width: 230.0, height: 200.0 }
+}
+
+priv fn dot(x: f64, y: f64) -> Box {
+    Box { x, y, width: 18.0, height: 18.0 }
+}
+
+priv fn place(anchor: Box) -> CardSpot {
+    place_card(FloatInput { anchor, card: card(), view: view() })
+}
+
+test "opens below the badge, aligned to its left edge" {
+    let spot = place(dot(100.0, 100.0))
+    assert spot.left == 100.0
+    assert spot.top == 100.0 + 18.0 + CARD_GAP_PX
+    assert spot.side == .Below
+    assert spot.max_height == 200.0
+}
+
+test "flips left when the right edge has no room" {
+    let spot = place(dot(960.0, 100.0))
+    assert spot.left == 960.0 + 18.0 - 230.0
+    assert spot.left + card().width <= view().width - CARD_MARGIN_PX
+}
+
+test "flips above when the bottom edge has no room" {
+    let spot = place(dot(100.0, 700.0))
+    assert spot.side == .Above
+    assert spot.top == 700.0 - CARD_GAP_PX - 200.0
+}
+
+test "flips both ways in the bottom right corner" {
+    let spot = place(dot(980.0, 780.0))
+    assert spot.side == .Above
+    assert spot.left == view().width - CARD_MARGIN_PX - 230.0
+    assert spot.left + card().width <= view().width - CARD_MARGIN_PX
+}
+
+test "clamps to the margin when the badge sits past the view" {
+    let spot = place(dot(-40.0, 100.0))
+    assert spot.left == CARD_MARGIN_PX
+}
+
+test "caps a card taller than the view and scrolls inside it" {
+    let spot = place_card(FloatInput { anchor: dot(100.0, 300.0), card: CardSize { width: 230.0, height: 2000.0 }, view: view() })
+    assert spot.max_height <= view().height - 2.0 * CARD_MARGIN_PX
+    assert spot.top >= CARD_MARGIN_PX
+    assert spot.top + spot.max_height <= view().height - CARD_MARGIN_PX
+}
+
+test "caps a card wider than the view" {
+    let spot = place_card(FloatInput { anchor: dot(100.0, 100.0), card: CardSize { width: 2000.0, height: 100.0 }, view: view() })
+    assert spot.left == CARD_MARGIN_PX
+    assert spot.max_width == view().width - 2.0 * CARD_MARGIN_PX
+}
+
+test "lets the card leave a narrow frame as long as it stays in the view" {
+    let frame = Box { x: 300.0, y: 0.0, width: 375.0, height: 800.0 }
+    let anchor = dot(frame.x + frame.width - 30.0, 100.0)
+    let spot = place(anchor)
+    assert spot.left + card().width > frame.x + frame.width
+    assert spot.left + card().width <= view().width - CARD_MARGIN_PX
+}
+
+test "keeps the margin when the badge is scrolled above the view" {
+    let spot = place(dot(100.0, -60.0))
+    assert spot.top >= CARD_MARGIN_PX
+    assert spot.top + spot.max_height <= view().height - CARD_MARGIN_PX
+}
+
+test "respects a view that does not start at the origin" {
+    let other = Box { x: 200.0, y: 50.0, width: 600.0, height: 500.0 }
+    let spot = place_card(FloatInput { anchor: dot(300.0, 55.0), card: card(), view: other })
+    assert spot.left == 300.0
+    assert spot.top == 55.0 + 18.0 + CARD_GAP_PX
+}
+
+test "spans the element and its badge, which sits on the bottom left corner" {
+    let anchor = anchor_of(dot(91.0, 131.0), CardSize { width: 100.0, height: 40.0 }, 1.0)
+    assert anchor.x == 91.0
+    assert anchor.y == 100.0
+    assert anchor.width == 109.0
+    assert anchor.height == 49.0
+}
+
+test "follows the preview scale" {
+    let anchor = anchor_of(dot(91.0, 131.0), CardSize { width: 100.0, height: 40.0 }, 0.5)
+    assert anchor.x == 91.0
+    assert anchor.y == 120.0
+    assert anchor.width == 59.0
+    assert anchor.height == 29.0
+}
+
+test "keeps a card flipped above off the element it belongs to" {
+    let anchor = anchor_of(dot(91.0, 731.0), CardSize { width: 100.0, height: 40.0 }, 1.0)
+    let spot = place_card(FloatInput { anchor, card: CardSize { width: 230.0, height: 100.0 }, view: view() })
+    assert spot.side == .Above
+    assert spot.top + spot.max_height <= anchor.y - CARD_GAP_PX
+}
+
+test "is true while any part of the anchor is inside the view" {
+    assert is_visible(dot(100.0, 100.0), view()) == true
+    assert is_visible(dot(-10.0, 100.0), view()) == true
+    assert is_visible(dot(990.0, 790.0), view()) == true
+}
+
+test "is false once the anchor has left the view" {
+    assert is_visible(dot(100.0, -40.0), view()) == false
+    assert is_visible(dot(100.0, 900.0), view()) == false
+    assert is_visible(dot(1100.0, 100.0), view()) == false
+}

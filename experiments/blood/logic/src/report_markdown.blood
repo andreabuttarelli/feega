@@ -1,0 +1,243 @@
+namespace report_markdown
+
+priv fn chars_of(s: str) -> Vec<std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    for c in s.chars() {
+        out.push(c)
+    }
+    out
+}
+
+priv fn code_of(c: std.text.Char) -> u32 {
+    c
+}
+
+priv fn str_range(cs: [std.text.Char], from: u64, to: u64) -> str {
+    let out = ""
+    for i in from..to {
+        out.push_char(cs[i])
+    }
+    out
+}
+
+priv fn str_from(s: str, from: u64) -> str {
+    let cs = chars_of(s)
+    if from >= cs.len() {
+        return ""
+    }
+    str_range(cs, from, cs.len())
+}
+
+priv fn is_digit(c: std.text.Char) -> bool {
+    let v = code_of(c)
+    v >= '0' && v <= '9'
+}
+
+priv fn is_alpha(c: std.text.Char) -> bool {
+    let v = code_of(c)
+    (v >= 'a' && v <= 'z') || (v >= 'A' && v <= 'Z')
+}
+
+priv fn is_scheme_char(c: std.text.Char) -> bool {
+    let v = code_of(c)
+    is_alpha(c) || (v >= '0' && v <= '9') || v == '+' || v == '.' || v == '-'
+}
+
+priv fn is_word_dash(c: std.text.Char) -> bool {
+    let v = code_of(c)
+    is_alpha(c) || (v >= '0' && v <= '9') || v == '_' || v == '/' || v == '-'
+}
+
+priv fn is_js_space(c: std.text.Char) -> bool {
+    let v = code_of(c)
+    v == ' ' || (v >= '\t' && v <= '\r') || v == 0x00a0 || v == 0x1680 || (v >= 0x2000 && v <= 0x200a) || v == 0x2028 || v == 0x2029 || v == 0x202f || v == 0x205f || v == 0x3000 || v == 0xfeff
+}
+
+priv fn is_web_or_scheme(path: str) -> bool {
+    let cs = chars_of(path)
+    if cs.len() >= 2 && code_of(cs[0]) == '/' && code_of(cs[1]) == '/' {
+        return true
+    }
+    if cs.len() == 0 || !is_alpha(cs[0]) {
+        return false
+    }
+    let i: u64 = 1
+    while i < cs.len() && is_scheme_char(cs[i]) {
+        i += 1
+    }
+    i < cs.len() && code_of(cs[i]) == ':'
+}
+
+priv fn picture_of(base: str, path: str) -> str {
+    if is_web_or_scheme(path) {
+        return path.clone()
+    }
+    let rest = path.clone()
+    if rest.starts_with("/") {
+        rest = str_from(rest, 1)
+    }
+    if rest.starts_with("public/") {
+        rest = str_from(rest, 7)
+    }
+    "${base}/${rest}"
+}
+
+priv fn replace_pictures(text: str, base: str) -> str {
+    let cs = chars_of(text)
+    let out = ""
+    let i: u64 = 0
+    while i < cs.len() {
+        if code_of(cs[i]) == '!' && i + 1 < cs.len() && code_of(cs[i + 1]) == '[' {
+            let j: u64 = i + 2
+            while j < cs.len() && code_of(cs[j]) != ']' {
+                j += 1
+            }
+            if j < cs.len() && j + 1 < cs.len() && code_of(cs[j + 1]) == '(' {
+                let k: u64 = j + 2
+                while k < cs.len() && !is_js_space(cs[k]) && code_of(cs[k]) != ')' {
+                    k += 1
+                }
+                if k > j + 2 && k < cs.len() && code_of(cs[k]) == ')' {
+                    let alt = str_range(cs, i + 2, j)
+                    let path = str_range(cs, j + 2, k)
+                    out.push("![")
+                    out.push(alt)
+                    out.push("](")
+                    out.push(picture_of(base, path))
+                    out.push(")")
+                    i = k + 1
+                    continue
+                }
+            }
+        }
+        out.push_char(cs[i])
+        i += 1
+    }
+    out
+}
+
+priv fn replace_page_links(text: str) -> str {
+    let cs = chars_of(text)
+    let out = ""
+    let i: u64 = 0
+    while i < cs.len() {
+        let bang = code_of(cs[i]) == '!'
+        let start = if bang { i + 1 } else { i }
+        if start < cs.len() && code_of(cs[start]) == '[' {
+            let label_start = start + 1
+            let j: u64 = label_start
+            while j < cs.len() && code_of(cs[j]) != ']' {
+                j += 1
+            }
+            if j > label_start && j < cs.len() && code_of(cs[j]) == ']' && j + 1 < cs.len() && code_of(cs[j + 1]) == '(' {
+                let path_start = j + 2
+                if path_start < cs.len() && code_of(cs[path_start]) == '/' {
+                    let d: u64 = path_start + 1
+                    while d < cs.len() && is_word_dash(cs[d]) {
+                        d += 1
+                    }
+                    if d > path_start + 1 && d < cs.len() && code_of(cs[d]) == ')' {
+                        if bang {
+                            out.push(str_range(cs, i, d + 1))
+                        } else {
+                            let label = str_range(cs, label_start, j)
+                            let path = str_range(cs, path_start, d)
+                            out.push("[")
+                            out.push(label)
+                            out.push("](feega:page")
+                            out.push(path)
+                            out.push(")")
+                        }
+                        i = d + 1
+                        continue
+                    }
+                }
+            }
+        }
+        out.push_char(cs[i])
+        i += 1
+    }
+    out
+}
+
+priv fn plain(text: str, base: Option<str>) -> str {
+    let pictured = if base is .Some(b) { replace_pictures(text, b) } else { text.clone() }
+    replace_page_links(pictured)
+}
+
+priv fn code_end(cs: [std.text.Char], i: u64) -> Option<u64> {
+    if i + 3 <= cs.len() && code_of(cs[i]) == '`' && code_of(cs[i + 1]) == '`' && code_of(cs[i + 2]) == '`' {
+        let j: u64 = i + 3
+        while j + 3 <= cs.len() {
+            if code_of(cs[j]) == '`' && code_of(cs[j + 1]) == '`' && code_of(cs[j + 2]) == '`' {
+                return .Some(j + 3)
+            }
+            j += 1
+        }
+        return .None
+    }
+    if code_of(cs[i]) == '`' {
+        let j: u64 = i + 1
+        while j < cs.len() && code_of(cs[j]) != '`' && code_of(cs[j]) != '\n' {
+            j += 1
+        }
+        if j > i + 1 && j < cs.len() && code_of(cs[j]) == '`' {
+            return .Some(j + 1)
+        }
+    }
+    .None
+}
+
+pub fn report_text(text: str, base: Option<str>) -> str {
+    let cs = chars_of(text)
+    let out = ""
+    let pos: u64 = 0
+    let i: u64 = 0
+    loop {
+        if i >= cs.len() {
+            break
+        }
+        let end = code_end(cs, i)
+        if end is .Some(e) {
+            out.push(plain(str_range(cs, pos, i), base))
+            out.push(str_range(cs, i, e))
+            pos = e
+            i = e
+        } else {
+            i += 1
+        }
+    }
+    out.push(plain(str_range(cs, pos, cs.len()), base))
+    out
+}
+
+const BASE: str = "http://localhost:5173"
+
+test "turns a link to a page of the site into a link that opens it in its tab" {
+    assert report_text("See [pricing](/pricing) and [a post](/blog/hello-world).", .None) == "See [pricing](feega:page/pricing) and [a post](feega:page/blog/hello-world)."
+}
+
+test "leaves links to the web, and links that already say where, alone" {
+    let text = "[docs](https://example.com/a) and [leads](feega:view/leads) and [mail](mailto:a@b.c)"
+    assert report_text(text, .None) == text
+}
+
+test "shows a picture of the project from the running site" {
+    assert report_text("![hero](/images/hero.png)", .Some(BASE)) == "![hero](${BASE}/images/hero.png)"
+    assert report_text("![hero](images/hero.png)", .Some(BASE)) == "![hero](${BASE}/images/hero.png)"
+    assert report_text("![hero](public/images/hero.png)", .Some(BASE)) == "![hero](${BASE}/images/hero.png)"
+}
+
+test "does not take a picture for a page link" {
+    assert report_text("![x](/a.png) [x](/a)", .Some(BASE)) == "![x](${BASE}/a.png) [x](feega:page/a)"
+}
+
+test "keeps a web picture and has nothing to say without a running site" {
+    assert report_text("![x](https://cdn.test/a.png)", .Some(BASE)) == "![x](https://cdn.test/a.png)"
+    assert report_text("![x](/a.png)", .None) == "![x](/a.png)"
+}
+
+test "does not touch code" {
+    let text = "```\n[x](/a)\n```\n`[y](/b)`"
+    assert report_text(text, .Some(BASE)) == text
+}

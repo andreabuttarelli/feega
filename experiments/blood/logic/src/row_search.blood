@@ -1,0 +1,154 @@
+namespace row_search
+
+pub enum CellValue {
+    Text(str)
+    Number(f64)
+    Flag(bool)
+    Empty
+}
+
+pub struct Row {
+    pub cells: Map<str, CellValue>
+}
+
+priv fn js_number(x: f64) -> str {
+    if std.f64.is_nan(x) {
+        return "NaN"
+    }
+    if std.f64.is_infinite(x) {
+        return if x < 0.0 { "-Infinity" } else { "Infinity" }
+    }
+    if x == 0.0 {
+        return "0"
+    }
+    if x == std.f64.trunc(x) && std.f64.abs(x) < 1_000_000_000_000_000_000.0 {
+        let out = ""
+        if x < 0.0 {
+            out.push_i64(x.to_i64())
+        } else {
+            out.push_u64(x.to_u64())
+        }
+        return out
+    }
+    "$x"
+}
+
+priv fn cell_text(value: CellValue) -> str {
+    match value {
+        .Text(text) => text.clone()
+        .Number(number) => js_number(number)
+        .Flag(flag) => if flag { "true" } else { "false" }
+        .Empty => ""
+    }
+}
+
+priv fn code_of(c: std.text.Char) -> u32 {
+    c
+}
+
+priv fn is_js_space(c: std.text.Char) -> bool {
+    let v = code_of(c)
+    v == ' ' || (v >= '\t' && v <= '\r') || v == 0x00a0 || v == 0x1680 || (v >= 0x2000 && v <= 0x200a) || v == 0x2028 || v == 0x2029 || v == 0x202f || v == 0x205f || v == 0x3000 || v == 0xfeff
+}
+
+priv fn words_of(query: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let current = ""
+    let lower = query.lower()
+    for c in lower.chars() {
+        if is_js_space(c) {
+            if !current.is_empty() {
+                out.push(current.clone())
+                current = ""
+            }
+        } else {
+            current.push_char(c)
+        }
+    }
+    if !current.is_empty() {
+        out.push(current.clone())
+    }
+    out
+}
+
+pub fn matching_rows(rows: Vec<Row>, columns: [str], query: str) -> Vec<Row> {
+    let words = words_of(query)
+    if words.len() == 0 {
+        return rows.clone()
+    }
+    let out: Vec<Row> = []
+    for row in rows {
+        let line = ""
+        for i in 0..columns.len() {
+            if i > 0 {
+                line.push(" ")
+            }
+            if row.cells.lookup(columns[i]) is .Some(value) {
+                line.push(cell_text(value))
+            }
+        }
+        let lower = line.lower()
+        let matched = true
+        for word in words {
+            if !lower.contains(word) {
+                matched = false
+            }
+        }
+        if matched {
+            out.push(row.clone())
+        }
+    }
+    out
+}
+
+priv fn cell_text_value(text: str) -> CellValue {
+    CellValue.Text(text.clone())
+}
+
+priv fn row_of(name: str, source: str, value: f64) -> Row {
+    let cells: Map<str, CellValue> = Map.new()
+    cells.insert("name", cell_text_value(name))
+    cells.insert("source", cell_text_value(source))
+    cells.insert("value", CellValue.Number(value))
+    Row { cells }
+}
+
+priv fn sample() -> Vec<Row> {
+    [row_of("Ada", "organic", 40.0), row_of("Bruno", "ads", 55.0), row_of("Chiara", "organic", 70.0)]
+}
+
+priv fn columns() -> Vec<str> {
+    ["name", "source", "value"]
+}
+
+priv fn names_of(rows: Vec<Row>) -> str {
+    let out = ""
+    for i in 0..rows.len() {
+        if i > 0 {
+            out.push(" ")
+        }
+        if rows[i].cells.lookup("name") is .Some(value) {
+            out.push(cell_text(value))
+        }
+    }
+    out
+}
+
+test "keeps every row for an empty query" {
+    assert matching_rows(sample(), columns(), "  ").len() == 3
+}
+
+test "matches any shown column, ignoring case" {
+    let found = matching_rows(sample(), columns(), "ORGANIC")
+    assert names_of(found) == "Ada Chiara"
+}
+
+test "needs every word to match" {
+    let found = matching_rows(sample(), columns(), "organic 70")
+    assert names_of(found) == "Chiara"
+}
+
+test "finds numbers" {
+    let found = matching_rows(sample(), columns(), "55")
+    assert names_of(found) == "Bruno"
+}

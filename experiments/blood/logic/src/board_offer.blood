@@ -1,0 +1,221 @@
+namespace board_offer
+
+pub struct BoardItem {
+    pub content: str
+}
+
+pub struct Board {
+    pub title: str
+    pub items: Vec<BoardItem>
+}
+
+pub struct Offer {
+    pub line: str
+    pub asks: Vec<str>
+}
+
+pub const MOVING_PICTURE: str = "data-feega-shader"
+
+priv fn is_value_byte(b: u8) -> bool {
+    b != '"' && b != '<' && b != '>' && b != ';' && b != '{' && b != '}'
+}
+
+priv fn matches_at(s: str, at: u64, needle: str) -> bool {
+    if at + needle.len() > s.len() {
+        return false
+    }
+    std.text.matches_at(s, at, needle)
+}
+
+priv fn parse_colours(content: str) -> Vec<(u8, u64, str)> {
+    let out: Vec<(u8, u64, str)> = []
+    let prefix = "data-colour-"
+    loop (from: u64 = 0, seq: u64 = 0) {
+        let found: Option<u64> = try { .Some(content.find_from(prefix, from)?) } catch { std.NotFound {} => .None }
+        if found is .None {
+            break
+        }
+        let at = found ?? 0
+        let key_at = at + prefix.len()
+        let seq_next = seq + 1
+        if key_at + 3 <= content.len() {
+            let k = content.byte(key_at)
+            if (k == '1' || k == '2') && content.byte(key_at + 1) == '=' && content.byte(key_at + 2) == '"' {
+                let start = key_at + 3
+                let j = start
+                while j < content.len() && is_value_byte(content.byte(j)) {
+                    j += 1
+                }
+                if j > start && j < content.len() && content.byte(j) == '"' {
+                    let value: str = content[start..j].clone()
+                    out.push((k - '0', seq, value))
+                    continue(j + 1, seq_next)
+                }
+            }
+        }
+        let next = at + 1
+        continue(next, seq_next)
+    }
+    out
+}
+
+priv fn colour_less(a: (u8, u64, str), b: (u8, u64, str)) -> std.Ordering {
+    let by_key = a.0.cmp(b.0)
+    if by_key is .Equal {
+        return a.1.cmp(b.1)
+    }
+    by_key
+}
+
+pub fn sheet_of(content: str) -> Option<str> {
+    let colours = parse_colours(content)
+    colours.sort_by { a, b => colour_less(a, b) }
+    if colours.len() < 2 || !content.contains(MOVING_PICTURE) {
+        return .None
+    }
+    let ground = colours[0].2
+    let main = colours[1].2
+    if ground.is_empty() || main.is_empty() {
+        return .None
+    }
+    .Some("radial-gradient(circle at 50% 38%, color-mix(in srgb, ${main} 45%, ${ground}), ${ground} 58%)")
+}
+
+const PRICING: str = "/pricing"
+
+priv fn is_legal(route: str) -> bool {
+    let lower = route.ascii_lower_str()
+    lower.contains("privacy") || lower.contains("terms") || lower.contains("cookie") || lower.contains("legal") || lower.contains("login") || lower.contains("sign")
+}
+
+priv fn is_plain(route: str) -> bool {
+    if route.len() < 2 || route.byte(0) != '/' {
+        return false
+    }
+    let first = route.byte(1)
+    if !((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')) {
+        return false
+    }
+    for i in 2..route.len() {
+        let b = route.byte(i)
+        let ok = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '-'
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+priv fn page_words(route: str) -> str {
+    let out = ""
+    let first = true
+    for c in route.chars() {
+        if first {
+            first = false
+        } else if c == '-' {
+            out.push(" ")
+        } else {
+            out.push_char(c)
+        }
+    }
+    out
+}
+
+priv fn page_for(routes: [str]) -> Option<str> {
+    let plain: Vec<str> = []
+    for route in routes {
+        if is_plain(route) && !is_legal(route) {
+            plain.push(route.clone())
+        }
+    }
+    let chosen = loop (pick: Option<str> = .None, i: u64 = 0) {
+        if pick is .Some(_) || i >= plain.len() {
+            break pick
+        }
+        if plain[i] == PRICING {
+            continue(.Some(plain[i].clone()), i + 1)
+        }
+        continue(.None, i + 1)
+    }
+    let first: Option<str> = if plain.len() > 0 { .Some(plain[0].clone()) } else { .None }
+    let picked = if chosen is .Some(_) { chosen } else { first }
+    if picked is .Some(route) {
+        .Some(page_words(route))
+    } else {
+        .None
+    }
+}
+
+pub fn post_asks(routes: [str]) -> Vec<str> {
+    let page = page_for(routes)
+    let asks: Vec<str> = []
+    asks.push("Try other colours on the posts")
+    if page is .Some(words) {
+        asks.push("Make a post for the ${words} page")
+    } else {
+        asks.push("Make one more post")
+    }
+    asks
+}
+
+pub fn board_offer(board: Option<Board>, routes: [str]) -> Option<Offer> {
+    if board is .Some(b) {
+        let posts: u64 = 0
+        for item in b.items {
+            if item.content.contains(MOVING_PICTURE) {
+                posts += 1
+            }
+        }
+        if posts == 0 {
+            return .None
+        }
+        let count = if posts == 1 { "one post" } else { "${posts} posts" }
+        let line = "${b.title} has $count in your words and colours. Double click a title to rewrite it, or ask me."
+        return .Some(Offer { line, asks: post_asks(routes) })
+    }
+    .None
+}
+
+priv fn board_of(contents: Vec<str>) -> Board {
+    let items: Vec<BoardItem> = []
+    for content in contents {
+        items.push(BoardItem { content: content.clone() })
+    }
+    Board { title: "Start here", items }
+}
+
+priv fn post_text() -> str {
+    "<canvas data-feega-shader=\"orb\" />"
+}
+
+test "lands as a sheet in its own colours" {
+    let html = "<canvas data-feega-shader=\"orb\" data-colour-1=\"#101010\" data-colour-2=\"#ff5100\" />"
+    assert sheet_of(html) == .Some("radial-gradient(circle at 50% 38%, color-mix(in srgb, #ff5100 45%, #101010), #101010 58%)")
+    assert sheet_of("<div />") is .None
+}
+
+test "says what was made and offers two things about it" {
+    let board = board_of([post_text(), post_text(), "<div />"])
+    let offer = board_offer(.Some(board), ["/", "/about", "/pricing"])
+    if offer is .Some(o) {
+        assert o.line == "Start here has 2 posts in your words and colours. Double click a title to rewrite it, or ask me."
+        assert o.asks.len() == 2
+        assert o.asks[0] == "Try other colours on the posts"
+        assert o.asks[1] == "Make a post for the pricing page"
+    } else {
+        assert false
+    }
+}
+
+test "names a page the app really has" {
+    let first = post_asks(["/", "/privacy", "/blog/[slug]", "/how-it-works"])
+    assert first[1] == "Make a post for the how it works page"
+    let second = post_asks(["/"])
+    assert second[1] == "Make one more post"
+}
+
+test "stays quiet on other boards" {
+    let quiet = board_offer(.Some(board_of(["<div />"])), ["/pricing"])
+    assert quiet is .None
+    assert board_offer(.None, []) is .None
+}
