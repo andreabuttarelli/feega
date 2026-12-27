@@ -1,4 +1,4 @@
-import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reached, type Seeing, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
+import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reached, type Seeing, type SeenLayout, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
 import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
 import { nameOf } from './artifact-view';
@@ -10,6 +10,7 @@ import { light } from './flow-light.svelte';
 import { fromHost, toHost } from './host';
 import { showStrip } from './layers-strip.svelte';
 import { viewKey } from './own-views';
+import { ChatSide, Drop, fits, folded, hasRoom, isSplit, narrowed, paneOf, placed, sideSpot, sizedTo, withChat, type Layout, type Room, type Spot } from './pane-layout';
 import { playNav } from './play-nav.svelte';
 import type { Entry, Tab } from './tab-bar';
 import { decide, MoveSetting, Say, tabRoom, TabRoom, type Moment } from './view-manners';
@@ -17,10 +18,12 @@ import { decide, MoveSetting, Say, tabRoom, TabRoom, type Moment } from './view-
 export type ViewDriver = {
   tabs: () => Tab[];
   active: () => string;
-  beside: () => string | null;
-  open: (kind: SideTab, entry: Entry | null) => Promise<void>;
+  layout: () => Layout;
+  room: () => Room;
+  live: (id: string) => boolean;
+  arrange: (next: Layout) => void;
+  open: (kind: SideTab, entry: Entry | null, spot?: Spot) => Promise<void>;
   activate: (id: string) => void;
-  split: (id: string | null) => void;
   close: (id: string) => void;
   device: (size: string) => void;
   theme: (name: string) => void;
@@ -33,7 +36,7 @@ export type ViewDriver = {
   facts: () => { page: string | null; device: string | null; theme: string | null; language: string | null; selection: string | null };
 };
 
-type Before = { active: string; beside: string | null; device: string | null; theme: string | null; language: string | null; camera: (() => void) | null };
+type Before = { active: string; layout: Layout; device: string | null; theme: string | null; language: string | null; camera: (() => void) | null };
 
 export const view = $state<{ offer: { text: string; request: ShowRequest } | null; back: string | null; fresh: string[]; setting: MoveSetting; live: boolean }>({ offer: null, back: null, fresh: [], setting: MoveSetting.Asked, live: false });
 
@@ -127,6 +130,18 @@ export function chooseSetting(next: MoveSetting) {
   }
 }
 
+const percent = (share: number): number => Math.round(share * 100);
+
+function layoutSeen({ layout, room, live }: ViewDriver): SeenLayout {
+  const now = layout();
+
+  return {
+    chat: now.chat,
+    columns: now.columns.map((column) => ({ share: percent(column.size), views: column.panes.map((pane) => ({ tabs: pane.tabs, shown: pane.shown, share: percent(pane.size), live: live(pane.shown) })) })),
+    oneAtATime: isSplit(now) && !fits(now, room())
+  };
+}
+
 export function seeing(): Seeing | null {
   if (!driver) {
     return null;
@@ -136,7 +151,7 @@ export function seeing(): Seeing | null {
   return {
     tabs: driver.tabs().map((tab) => ({ id: tab.id, kind: tab.kind, title: tab.title, mine: mine.includes(tab.id) })),
     active: driver.active(),
-    beside: driver.beside(),
+    layout: layoutSeen(driver),
     ...driver.facts(),
     busy
   };
@@ -148,9 +163,6 @@ async function boardProblem(step: ShowStep): Promise<string | null> {
   const key = boardKeyOf(step);
   if (step.frame && !key) {
     return 'give the board id in target, with frame';
-  }
-  if (step.frame && step.action === ShowAction.Side) {
-    return 'one frame of a board does not go beside another tab, use open';
   }
   if (key === null || (await whenRead(() => boardTitleOf(boards.list, key))) !== null) {
     return null;
@@ -177,15 +189,15 @@ function entryOf(step: ShowStep): Entry | null {
   return { key: own ? viewKey(own, target) : target, label: target };
 }
 
-async function openStep(step: ShowStep): Promise<string | null> {
+async function openStep(step: ShowStep, spot?: Spot): Promise<string | null> {
   const kind = step.kind ? KIND_TAB[step.kind] : null;
   if (!driver || !kind) {
     return null;
   }
   const had = driver.tabs().map((tab) => tab.id);
   const reusable = mine.filter((id) => driver!.tabs().some((tab) => tab.id === id)).at(-1);
-  tabRoom(openedThisTurn) === TabRoom.Reuse && reusable && driver.close(reusable);
-  await driver.open(kind, entryOf(step));
+  !spot && tabRoom(openedThisTurn) === TabRoom.Reuse && reusable && driver.close(reusable);
+  await driver.open(kind, entryOf(step), spot);
   const added = driver.tabs().filter((tab) => !had.includes(tab.id));
   added.forEach((tab) => {
     mine = [...mine, tab.id];
@@ -200,6 +212,59 @@ async function openStep(step: ShowStep): Promise<string | null> {
 const done = (action: ShowAction, note?: string): StepResult => ({ action, outcome: Outcome.Done, ...(note && { note }) });
 const no = (action: ShowAction, note: string): StepResult => ({ action, outcome: Outcome.NotPossible, note });
 
+const CHAT_SIDES: string[] = Object.values(ChatSide);
+const LONE_CANVAS = 'it is placed, but only one page or board is live at a time: the other shows a button to bring it back';
+
+function moveChat({ action, value }: ShowStep, driver: ViewDriver): StepResult {
+  if (!value || !CHAT_SIDES.includes(value)) {
+    return no(action, `give left or right in value`);
+  }
+  driver.arrange(withChat(driver.layout(), value as ChatSide));
+
+  return done(action);
+}
+
+function foldViews({ action, target }: ShowStep, driver: ViewDriver): StepResult {
+  const now = driver.layout();
+  if (!isSplit(now)) {
+    return no(action, 'there is only one view');
+  }
+  if (target && !paneOf(now, target)) {
+    return no(action, `no tab ${target}: give a tab id from now`);
+  }
+  driver.arrange(target ? folded(now, target) : narrowed(now, driver.tabs().map((tab) => tab.id), driver.active()));
+
+  return done(action);
+}
+
+async function placeView(step: ShowStep, driver: ViewDriver): Promise<StepResult> {
+  const { action, kind, target, where = Drop.Right, share } = step;
+  const now = driver.layout();
+  const beside = step.beside ?? driver.active();
+  if (!paneOf(now, beside)) {
+    return no(action, `no tab ${beside}: give a tab id from now in beside`);
+  }
+  if (!kind && (!target || !paneOf(now, target))) {
+    return no(action, 'give the id of an open tab in target, or a kind to open');
+  }
+  const spot: Spot = { beside, drop: where };
+  if (!hasRoom(now, spot, driver.room(), kind ? undefined : target)) {
+    return no(action, 'the window has no room for one more view there');
+  }
+  const id = kind ? await openStep(step, spot) : target!;
+  if (!kind) {
+    const next = placed(now, target!, paneOf(now, beside)!.id, where);
+    if (next === now) {
+      return no(action, 'it is already there, or it is the only tab of that view');
+    }
+    driver.arrange(next);
+  }
+  share && id && driver.arrange(sizedTo(driver.layout(), id, share / 100));
+  const waiting = driver.layout().columns.some((column) => column.panes.some((pane) => !driver.live(pane.shown)));
+
+  return done(action, waiting ? LONE_CANVAS : undefined);
+}
+
 const PANELS: Record<string, (on: boolean) => void> = { layers: showStrip };
 
 async function run(step: ShowStep): Promise<StepResult> {
@@ -208,7 +273,7 @@ async function run(step: ShowStep): Promise<StepResult> {
     return no(action, 'the editor is not ready');
   }
   const opens = step.kind ? KIND_TAB[step.kind] : null;
-  const missing = action === ShowAction.Open || action === ShowAction.Focus || action === ShowAction.Side;
+  const missing = action === ShowAction.Open || action === ShowAction.Focus || action === ShowAction.Side || (action === ShowAction.Place && step.kind !== undefined);
   if (missing && step.kind === ShowKind.Compare) {
     return driver.compare && (await driver.compare()) ? done(action) : no(action, 'there is nothing to compare: the page has no earlier version in this editor');
   }
@@ -235,9 +300,7 @@ async function run(step: ShowStep): Promise<StepResult> {
     [ShowAction.Focus]: async () => ((await openStep(step)), done(action)),
     [ShowAction.Side]: async () => {
       const keep = driver!.active();
-      const id = await openStep(step);
-      driver!.activate(keep);
-      id && id !== keep && driver!.split(id);
+      const id = await openStep(step, sideSpot(driver!.layout(), keep));
 
       return id && id !== keep ? done(action) : no(action, 'it is the tab already shown, so there is nothing to put beside');
     },
@@ -267,6 +330,9 @@ async function run(step: ShowStep): Promise<StepResult> {
 
       return toggle ? (toggle(step.on ?? true), done(action)) : no(action, `unknown panel, use one of: ${Object.keys(PANELS).join(', ')}`);
     },
+    [ShowAction.Chat]: () => moveChat(step, driver!),
+    [ShowAction.Place]: () => placeView(step, driver!),
+    [ShowAction.Fold]: () => foldViews(step, driver!),
     [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab Feego opened can be closed')),
     [ShowAction.Now]: () => done(action)
   };
@@ -279,7 +345,7 @@ async function apply(request: ShowRequest): Promise<StepResult[]> {
     return [];
   }
   const now = driver.facts();
-  before = { active: driver.active(), beside: driver.beside(), device: now.device, theme: now.theme, language: now.language, camera: null };
+  before = { active: driver.active(), layout: driver.layout(), device: now.device, theme: now.theme, language: now.language, camera: null };
   const stamp = request.askedAgoMs === null ? 0 : Date.now() - request.askedAgoMs;
   Math.abs(stamp - turnAt) > SAME_TURN_MS && ((turnAt = stamp), (openedThisTurn = 0));
   const results: StepResult[] = [];
@@ -300,8 +366,8 @@ export function goBack() {
   const back = before;
   before = null;
   view.back = null;
+  driver.arrange(back.layout);
   driver.tabs().some((tab) => tab.id === back.active) && driver.activate(back.active);
-  driver.split(back.beside);
   const now = driver.facts();
   back.device && back.device !== now.device && driver.device(back.device);
   back.theme && back.theme !== now.theme && driver.theme(back.theme);
@@ -342,12 +408,25 @@ async function heard(request: ShowRequest) {
   }
   const say = decide({ source: request.source, setting: view.setting, moment: moment(request.askedAgoMs) });
   if (say === Say.Move) {
-    toHost({ kind: ToHost.ShowResult, id: request.id, results: await apply(request) });
+    const results = await apply(request);
+    tell();
+    toHost({ kind: ToHost.ShowResult, id: request.id, results });
     return;
   }
   const results = await Promise.all(request.steps.map(offerOf));
   results.some((one) => one.outcome === Outcome.Offered) && (view.offer = { text: wordsOf(request), request });
   toHost({ kind: ToHost.ShowResult, id: request.id, results });
+}
+
+let sent = '';
+
+function tell() {
+  const now = seeing();
+  const text = JSON.stringify(now);
+  if (now && text !== sent) {
+    sent = text;
+    toHost({ kind: ToHost.Seeing, seeing: now });
+  }
 }
 
 export function mountShow(next: ViewDriver) {
@@ -360,15 +439,7 @@ export function mountShow(next: ViewDriver) {
   readSetting();
   listen();
   fromHost((message) => message.kind === ToView.Show && void heard(message.request));
-  let sent = '';
   $effect.root(() => {
-    $effect(() => {
-      const now = seeing();
-      const text = JSON.stringify(now);
-      if (now && text !== sent) {
-        sent = text;
-        toHost({ kind: ToHost.Seeing, seeing: now });
-      }
-    });
+    $effect(tell);
   });
 }

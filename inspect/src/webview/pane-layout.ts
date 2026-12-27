@@ -1,23 +1,15 @@
+import { ChatSide, Drop } from '../view-places';
+
+export { ChatSide, Drop };
+
 export const LAYOUT_VERSION = 1;
-
-export enum ChatSide {
-  Left = 'left',
-  Right = 'right'
-}
-
-export enum Drop {
-  Left = 'left',
-  Right = 'right',
-  Above = 'above',
-  Below = 'below',
-  Middle = 'middle'
-}
 
 export type Pane = { id: string; size: number; tabs: string[]; shown: string };
 export type Column = { id: string; size: number; panes: Pane[] };
 export type Layout = { v: typeof LAYOUT_VERSION; chat: ChatSide; focus: string; columns: Column[] };
 export type PaneRect = { pane: Pane; x: number; y: number; w: number; h: number };
 export type Room = { w: number; h: number };
+export type Spot = { beside: string; drop: Drop };
 
 export const MIN_VIEW: Room = { w: 240, h: 160 };
 export const MAX_COLUMNS = 4;
@@ -131,9 +123,8 @@ export function placed(layout: Layout, tab: string, target: string, drop: Drop, 
   const columns = stacks
     ? left.columns.map((one) => (one.id === column.id ? { ...one, panes: splitAt(one.panes, target, pane, drop === Drop.Below) } : one))
     : splitAt(left.columns, column.id, { id: freshId(layout, 'c'), size: 1, panes: [pane] }, drop === Drop.Right);
-  const next = pruned({ ...left, columns, focus: pane.id });
 
-  return next.columns.length > MAX_COLUMNS || next.columns.some((one) => one.panes.length > MAX_STACK) ? layout : next;
+  return pruned({ ...left, columns, focus: pane.id });
 }
 
 export function folded(layout: Layout, tab: string): Layout {
@@ -206,6 +197,30 @@ export function rectsOf(layout: Layout): PaneRect[] {
 
     return rects;
   });
+}
+
+export function sideSpot(layout: Layout, tab: string): Spot {
+  const at = layout.columns.findIndex((column) => column.panes.some((pane) => pane.tabs.includes(tab)));
+  const next = layout.columns[at + 1]?.panes[0];
+
+  return next ? { beside: next.shown, drop: Drop.Middle } : { beside: tab, drop: Drop.Right };
+}
+
+export function hasRoom(layout: Layout, { beside, drop }: Spot, room: Room, tab?: string): boolean {
+  const column = layout.columns.find((one) => one.panes.some((pane) => pane.tabs.includes(beside)));
+  if (!column || drop === Drop.Middle) {
+    return column !== undefined;
+  }
+  const from = tab === undefined ? null : paneOf(layout, tab);
+  const leaving = from?.tabs.length === 1 ? from : null;
+  if (drop === Drop.Above || drop === Drop.Below) {
+    const count = column.panes.filter((pane) => pane !== leaving).length + 1;
+
+    return count <= MAX_STACK && count * MIN_VIEW.h <= room.h;
+  }
+  const count = layout.columns.filter((one) => one.panes.some((pane) => pane !== leaving)).length + 1;
+
+  return count <= MAX_COLUMNS && count * MIN_VIEW.w <= room.w;
 }
 
 export const fits = (layout: Layout, room: Room): boolean => layout.columns.length * MIN_VIEW.w <= room.w && Math.max(...layout.columns.map((column) => column.panes.length)) * MIN_VIEW.h <= room.h;

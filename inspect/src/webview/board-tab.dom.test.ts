@@ -13,6 +13,7 @@ import { boards, connectBoards, heardBoards } from './boards-state.svelte';
 import { SideTab } from './chat-layout';
 import { liveProps } from './live-props.svelte';
 import { newTab, type Entry } from './tab-bar';
+import { ChatSide, oneView } from './pane-layout';
 import { mountShow, type ViewDriver } from './view-actions.svelte';
 import WorkTabs from './WorkTabs.svelte';
 
@@ -45,15 +46,17 @@ afterEach(() => {
 
 const at = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid=${id}]`)];
 
+const still = { layout: () => oneView(ChatSide.Left, ['home'], 'home'), room: () => ({ w: 1000, h: 800 }), live: () => true, arrange: () => undefined };
+
 it('lets the agent open one frame of a board, and says so when the frame does not exist', async () => {
   const open = vi.fn(async () => undefined);
-  mountShow({ tabs: () => [], active: () => 'home', beside: () => null, open, facts: () => ({ page: '/', device: null, theme: null, language: null, selection: null }) } as unknown as ViewDriver);
+  mountShow({ tabs: () => [], active: () => 'home', ...still, open, facts: () => ({ page: '/', device: null, theme: null, language: null, selection: null }) } as unknown as ViewDriver);
 
   const steps = ['sale', 'lost', 'note'].map((one) => ({ action: ShowAction.Open, kind: ShowKind.Board, target: 'posters', frame: one }));
   host.hear({ kind: ToView.Show, request: { id: 'one', steps, why: '', source: ShowSource.Feego, askedAgoMs: 0 } } as ViewMessage);
   await vi.waitFor(() => expect(host.toHost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.ShowResult })), { timeout: 8000 });
 
-  expect(open.mock.calls).toEqual([[SideTab.Boards, { key: 'posters/sale', label: 'Sale' }]]);
+  expect(open.mock.calls.map((call: unknown[]) => call.slice(0, 2))).toEqual([[SideTab.Boards, { key: 'posters/sale', label: 'Sale' }]]);
   const { results } = host.toHost.mock.calls.map(([message]) => message).find((message) => message.kind === ToHost.ShowResult);
   expect(results.map((one: { outcome: Outcome }) => one.outcome)).toEqual([Outcome.Done, Outcome.NotPossible, Outcome.NotPossible]);
 }, 10_000);

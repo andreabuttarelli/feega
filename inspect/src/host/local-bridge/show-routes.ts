@@ -7,7 +7,7 @@ export type ShowState = {
   seeing: () => Seeing | null;
 };
 
-const NO_STEPS = 'Give at least one step: open, focus, side, element, device, theme, language, play, stop, panel, close or now.';
+const NO_STEPS = 'Give at least one step: open, focus, side, element, device, theme, language, play, stop, panel, chat, place, fold, close or now.';
 const NOT_HERE = 'This editor does not take view moves: only the chat layout does. Describe it in words instead.';
 const NO_ANSWER = 'Sent to the editor, which did not say what it did. Do not tell the user it was shown.';
 

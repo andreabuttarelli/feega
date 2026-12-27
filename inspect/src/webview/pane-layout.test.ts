@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChatSide, Drop, closedTab, evened, folded, fits, fromSplit, layoutOf, leadOf, narrowed, oneView, paneOf, placed, pulled, rectsOf, settled, shownTab, withChat, type Layout } from './pane-layout';
+import { ChatSide, Drop, closedTab, evened, folded, fits, fromSplit, hasRoom, layoutOf, leadOf, narrowed, oneView, paneOf, placed, pulled, rectsOf, settled, shownTab, withChat, type Layout } from './pane-layout';
 
 const TABS = ['page', 'map', 'data', 'doc'];
 const shape = (layout: Layout) => layout.columns.map((column) => column.panes.map((pane) => pane.tabs.join('+')));
@@ -69,6 +69,17 @@ describe('narrow windows', () => {
     expect(fits(stacked(), { w: 900, h: 800 })).toBe(true);
     expect(shape(narrowed(stacked(), TABS, 'data'))).toEqual([['page+map+data+doc']]);
     expect(narrowed(stacked(), TABS, 'data').columns[0].panes[0].shown).toBe('data');
+  });
+});
+
+describe('room for one more view', () => {
+  const room = { w: 500, h: 400 };
+
+  it('counts the views there would be, without the one that moves away', () => {
+    expect(hasRoom(start(), { beside: 'page', drop: Drop.Right }, room)).toBe(true);
+    expect(hasRoom(beside(), { beside: 'page', drop: Drop.Right }, room, 'doc')).toBe(false);
+    expect(hasRoom(beside(), { beside: 'page', drop: Drop.Left }, room, 'map')).toBe(true);
+    expect(hasRoom(stacked(), { beside: 'map', drop: Drop.Below }, room, 'doc')).toBe(false);
   });
 });
 
