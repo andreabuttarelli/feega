@@ -2480,6 +2480,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(app === null ? project : join(project, app)), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     };
     await showAt(early ?? { route: asked, moved: false });
+    if (running !== shown) {
+      return;
+    }
+
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
@@ -2686,6 +2690,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     pageVariantsNow.stop();
     externalsFront.stop();
     running = started;
+    const [dir, path] = [root, app ?? ''];
+    void started.verdict?.then((refused) => refused && refuseLate(started, refused, dir, path));
     void browserSession.attach();
     started.onLogin?.((path) => void browserSession.loginSeen(path));
     projects.start();
@@ -2775,7 +2781,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     adopt(started, current);
     phases.show(COMPILING_FIRST_PAGE);
-    void started.verdict?.then((refused) => refused && current() && running === started && notWeb(started, refused));
     await showApp();
     return started;
   }
@@ -2787,10 +2792,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
   }
 
-  function notWeb(started: Running, refused: Refused) {
-    started.stop();
-    running = null;
-    showRefusal(refused);
+  function refuseLate(started: Running, refused: Refused, dir: string, path: string) {
+    if (running === started) {
+      started.stop();
+      running = null;
+      showRefusal(refused);
+      return;
+    }
+
+    if (parked.drop(dir, started)) {
+      served.delete(path);
+      started.stop();
+    }
   }
 
   const RECOVERIES: Record<Recovery, (refused: Refused) => Promise<Recovered>> = {
