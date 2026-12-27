@@ -1,8 +1,6 @@
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Mutex;
 
-use ignore::{WalkBuilder, WalkState};
+use ignore::WalkBuilder;
 use napi_derive::napi;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{JSXElementName, JSXOpeningElement};
@@ -37,37 +35,13 @@ fn is_skipped_dir(path: &Path) -> bool {
     SKIPPED_DIRS.contains(&name)
 }
 
-struct Flush<'a> {
-    local: Vec<String>,
-    target: &'a Mutex<Vec<String>>,
-}
-
-impl Drop for Flush<'_> {
-    fn drop(&mut self) {
-        if self.local.is_empty() {
-            return;
-        }
-        if let Ok(mut guard) = self.target.lock() {
-            guard.append(&mut self.local);
-        }
-    }
-}
-
 #[napi]
-pub fn scan_project(root: String, max_files: u32) -> Vec<String> {
+pub fn scan_project(root: String) -> Vec<String> {
     let root_path = Path::new(&root);
-    let limit = if max_files == 0 {
-        usize::MAX
-    } else {
-        max_files as usize
-    };
-    let count = AtomicUsize::new(0);
-    let done = AtomicBool::new(false);
-    let results = Mutex::new(Vec::new());
 
-    let walker = WalkBuilder::new(root_path)
-        .hidden(false)
-        .standard_filters(true)
+    WalkBuilder::new(root_path)
+        .standard_filters(false)
+        .sort_by_file_name(|a, b| a.cmp(b))
         .filter_entry(|entry| {
             if entry.depth() == 0 {
                 return true;
@@ -77,48 +51,14 @@ pub fn scan_project(root: String, max_files: u32) -> Vec<String> {
             }
             true
         })
-        .build_parallel();
-
-    walker.run(|| {
-        let count = &count;
-        let done = &done;
-        let mut flush = Flush {
-            local: Vec::new(),
-            target: &results,
-        };
-
-        Box::new(move |entry| {
-            if done.load(Ordering::Relaxed) {
-                return WalkState::Quit;
-            }
-            let Ok(entry) = entry else {
-                return WalkState::Continue;
-            };
-            if !entry.file_type().is_some_and(|ft| ft.is_file()) {
-                return WalkState::Continue;
-            }
-            let Ok(rel) = entry.path().strip_prefix(root_path) else {
-                return WalkState::Continue;
-            };
-            let prev = count.fetch_add(1, Ordering::Relaxed);
-            if prev >= limit {
-                done.store(true, Ordering::Relaxed);
-                return WalkState::Quit;
-            }
-            flush.local.push(rel.to_string_lossy().replace('\\', "/"));
-            if flush.local.len() >= 64 {
-                if let Ok(mut guard) = flush.target.lock() {
-                    guard.append(&mut flush.local);
-                }
-            }
-            WalkState::Continue
+        .build()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_some_and(|ft| ft.is_file()))
+        .filter_map(|entry| {
+            let rel = entry.path().strip_prefix(root_path).ok()?;
+            Some(rel.to_string_lossy().replace('\\', "/"))
         })
-    });
-
-    if let Ok(mut guard) = results.lock() {
-        return std::mem::take(&mut *guard);
-    }
-    Vec::new()
+        .collect()
 }
 
 struct RawTag {
