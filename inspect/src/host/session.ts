@@ -11,6 +11,7 @@ import { langOf } from './checkpoints/language';
 import { loadFlows } from './flow-files';
 import { browserTargets, externalShot } from './external-shot';
 import { bundledLauncher } from './bundled-launcher';
+import { draftOf, withDraft, workOf } from '../webview/home/work-memory';
 import { replayVia } from './flow-agent';
 import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
@@ -2459,6 +2460,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  const showDraft = () => post({ kind: ToView.Draft, text: draftOf(workOf(platform.stored(Stored.Work)), null) });
+
   async function showApp() {
     const shown = running;
     if (!shown) {
@@ -2973,7 +2976,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
     [ToHost.ChatReady]: () => void firstRequestHandedOff(),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -3020,6 +3023,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Picked]: (m) => (picks.get(m.id)?.(m.pick), picks.delete(m.id)),
     [ToHost.Restart]: () => startServer(),
     [ToHost.External]: (m) => platform.openExternal(m.url),
+    [ToHost.DraftSave]: (m) => platform.store(Stored.Work, withDraft(platform.stored(Stored.Work), m.text)),
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
     [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
