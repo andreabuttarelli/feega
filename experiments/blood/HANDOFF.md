@@ -51,6 +51,7 @@ node shot.mjs feega/build/web/dist out.png 1024 720
 ## Rules
 
 - Rewrite what is seen. Reuse the TypeScript logic behind a JS bridge, with the same messages the real app uses.
+- Every piece is compared with the original: same behaviour, same picture, no regression. It is not done until `bench/` has measured it (weight, speed, memory, picture difference) and the numbers are in `bench/RESULTS.md`, next to the original's. A worse number is reported, never hidden.
 - No fake data. If something is not connected, it says so.
 - One Blood file per area, so several workers never edit the same file. Only the coordinator edits `main.blood`.
 - The site stays a real iframe under the interface.
