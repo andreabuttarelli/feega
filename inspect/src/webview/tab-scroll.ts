@@ -27,7 +27,9 @@ export function stepTo(tabs: Span[], scrollLeft: number, clientWidth: number, ed
 
 export const dragged = (from: number, to: number): boolean => Math.abs(to - from) > DRAG_PX;
 
-export function revealTab(strip: HTMLElement, tab: HTMLElement): void {
+type Boxed = { getBoundingClientRect: () => Span };
+
+export function revealTab(strip: Boxed & { scrollLeft: number }, tab: Boxed): void {
   const view = strip.getBoundingClientRect();
   const { left, right } = tab.getBoundingClientRect();
 

@@ -2,6 +2,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, watch, 
 import { basename, dirname, join } from 'node:path';
 import { CLOUD_BASE } from './cloud-api';
 import { feegaHome } from './feega-home';
+import { processAlive } from './process-tree';
 
 export type Account = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email: string } };
 
@@ -111,18 +112,6 @@ export function adoptLegacyAccount(legacy: Account | null, sharedPath: string, r
   }
   remove();
 }
-
-const processAlive = (pid: number): boolean => {
-  if (!pid) {
-    return false;
-  }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-};
 
 const lockAbandoned = (lockPath: string): boolean => {
   try {

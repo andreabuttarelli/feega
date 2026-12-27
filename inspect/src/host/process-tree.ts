@@ -22,6 +22,18 @@ export const killTree = (pid: number, signal: NodeJS.Signals, host: TreeHost = S
   }
 };
 
+export const processAlive = (pid: number): boolean => {
+  if (!pid) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
 export const commandLineOf = (pid: number, platform: NodeJS.Platform = process.platform): [string, string[]] =>
   platform === 'win32'
     ? ['powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]]
