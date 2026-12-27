@@ -44,8 +44,12 @@ if [[ ${FEEGA_SLIM_BUNDLE:-0} == 1 ]]; then
   export FEEGA_HOST_SHA256=$(shasum -a 256 $ARTIFACTS/$STANDALONE_ASSET | cut -d ' ' -f 1)
 fi
 
-rm -rf $BUNDLE
-(cd $HERE && $TAURI build --target $TRIPLE --config tauri.release.conf.json ${2:+--config} $2)
+EXTRA=${2:-}
+bundle() {
+  rm -rf $BUNDLE
+  (cd $HERE && $TAURI build --target $TRIPLE --config tauri.release.conf.json ${EXTRA:+--config} $EXTRA)
+}
+bundle || { print "The first bundle failed, trying once more"; bundle }
 
 mkdir -p $ARTIFACTS
 rm -f $ARTIFACTS/Feega-mac-$ARCH.*(N)
