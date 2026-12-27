@@ -1998,6 +1998,7 @@ export const BRANCHED = 'feega:branched';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
+export const TEXT_END = 'feega:text:end';
 export const TEXT_SLASH = 'feega:text:slash';
 export const TEXT_REMOVE = 'feega:text:remove';
 export const TRACK = 'feega:track';

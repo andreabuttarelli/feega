@@ -13,9 +13,9 @@ export const workFlushed = () => {
   told = null;
 };
 
-export type KeepPorts = { ready: () => boolean; now: () => WorkMemory; send: (work: WorkMemory) => void; stage: () => string; bridge: Pick<HomeBridge, 'onFlush' | 'flushed' | 'keepStage'> | undefined };
+export type KeepPorts = { ready: () => boolean; now: () => WorkMemory; send: (work: WorkMemory) => void; stage: () => string; settle: () => Promise<void>; bridge: Pick<HomeBridge, 'onFlush' | 'flushed' | 'keepStage'> | undefined };
 
-export function keepWork({ ready, now, send, stage, bridge }: KeepPorts) {
+export function keepWork({ ready, now, send, stage, settle, bridge }: KeepPorts) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pictureTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -51,13 +51,16 @@ export function keepWork({ ready, now, send, stage, bridge }: KeepPorts) {
 
   bridge?.onFlush(() => {
     pictureTimer !== undefined && picture();
-    if (timer === undefined) {
+    if (!ready()) {
       bridge.flushed();
       return;
     }
-    told = bridge.flushed;
+    const settled = settle();
+    told = () => void settled.then(bridge.flushed);
     save();
   });
+
+  window.addEventListener('pagehide', () => timer !== undefined && save());
 
   bridge && document.addEventListener('scroll', (event) => (event.target as Element | null)?.matches?.('[data-chat-scroller]') && changed(), true);
 

@@ -13,7 +13,7 @@ const said = (state) => {
   before = state?.back ?? null;
   back.hidden = !before;
   pick.hidden = Boolean(state?.starting);
-  empty.hidden = pick.hidden;
+  empty.hidden = pick.hidden || failed !== null;
 };
 
 desk.onState(said);

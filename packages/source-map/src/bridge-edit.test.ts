@@ -46,6 +46,18 @@ describe('text edited in place', () => {
     expect(h1.hasAttribute('contenteditable')).toBe(false);
   });
 
+  it('an end asked by the editor commits the typed text, and does nothing without an edit', () => {
+    const { send, replies, h1 } = bridged();
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:end' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    h1.textContent = 'Half a hea';
+    send({ type: 'feega:text:end' });
+    send({ type: 'feega:text:end' });
+
+    expect(replies.filter((reply) => reply.type === 'feega:text:done')).toEqual([{ type: 'feega:text:done', source: SOURCE, text: 'Half a hea', was: 'Title' }]);
+  });
+
   it('the escape that ends an edit does not leave the view as well', () => {
     const { win, send, h1 } = bridged();
     const toParent = vi.spyOn(win, 'postMessage').mockImplementation(() => undefined);

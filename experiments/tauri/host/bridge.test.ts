@@ -7,10 +7,9 @@ const SOURCE = readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8'
 type Shell = { home: HomeBridge; immersive: (on: boolean) => void; pathOf: (file: { name: string; size: number; lastModified: number }) => string | undefined; opensFolder: (file: { name: string; size: number; lastModified: number }) => boolean };
 type Dropped = { name: string; size: number; modified: number; path: string; folder?: boolean };
 
-const page = (label = 'home-1') => {
+const page = (label = 'home-1', kept = new Map<string, string>()) => {
   const handlers: ((heard: { payload: unknown }) => void)[] = [];
   const events = new Map<string, (payload: unknown) => void>();
-  const kept = new Map<string, string>();
   const sent: [string, unknown][] = [];
   const window = {
     feegaDesktop: undefined as Shell | undefined,
@@ -56,7 +55,7 @@ describe('an editor window before anything arrived', () => {
 });
 
 describe('an arrival sent before the editor is listening', () => {
-  it('is handed over once it listens, and is there after a reload', () => {
+  it('is handed over once it listens', () => {
     const { home, emit } = page('project-1');
     emit('home:arrival', { dir: '/shop' });
     const heard: unknown[] = [];
@@ -64,7 +63,13 @@ describe('an arrival sent before the editor is listening', () => {
     emit('home:arrival', { dir: '/blog' });
 
     expect(heard).toEqual([{ dir: '/shop' }, { dir: '/blog' }]);
-    expect(home.landing().arrival).toEqual({ dir: '/blog' });
+  });
+
+  it('is asked for again after a reload, never shown from an old copy', () => {
+    const kept = new Map<string, string>();
+    page('home-1', kept).emit('home:arrival', { dir: '/shop', work: { draft: 'old' } });
+
+    expect(page('home-1', kept).home.landing()).toEqual({ coming: true, arrival: null });
   });
 });
 

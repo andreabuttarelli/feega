@@ -44,7 +44,7 @@ export enum DropPage {
   Cloud = 'cloud'
 }
 
-export type DeskSummary = { working: boolean; waiting: number };
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean };
 
 export type DeskBridge = {
   shell?: 'tauri';

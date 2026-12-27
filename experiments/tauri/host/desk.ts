@@ -91,10 +91,10 @@ export type HomePorts = {
   openCloud: (id: string | null) => void;
   cancelSignIn: () => void;
   signOut: () => void;
-  flush: (label: string) => Promise<void>;
+  flush: (label: string, limitMs?: number) => Promise<void>;
 };
 
-type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; told: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry };
+type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry };
 
 enum Easing {
   No = 'no',
@@ -107,10 +107,11 @@ const STOPPED = 'The editor stopped.';
 const OWN_WINDOW = 'project-';
 const SYSTEM_TICK_MS = 5000;
 const WEIGH_MS = 5000;
+const EDIT_SAVE_MS = 3000;
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
 const GONE = 'this folder is not there anymore.';
-const USED_TOO_MUCH = 'The editor used too much memory, so Feega restarted it. Your files are saved.';
+const USED_TOO_MUCH = 'Restarted to free memory. Your work is saved.';
 const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
@@ -132,7 +133,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   const byLabel = (label: string) => seated().find((project) => project.label === label);
   const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !seated().includes(project);
 
-  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, told: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries() });
+  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries() });
 
   const add = (dir: string) => {
     const project = blank(`${OWN_WINDOW}${++made}`, dir);
@@ -187,14 +188,12 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
     project.windowed = false;
     project.loaded = false;
-    project.told = false;
   };
 
   const welcome = async (project: Project) => {
-    if (!home || !project.label.startsWith(OWN_WINDOW) || project.told) {
+    if (!home || !project.dir) {
       return;
     }
-    project.told = true;
     const arrival = await home.arrive(project.dir, await projectRootAt(project.dir));
     send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
   };
@@ -236,7 +235,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.turn++;
     if (current === project.label || wanted === project.label) {
       wanted = null;
-      launch(why, project === spare ? null : project.label, other(project.label)?.label ?? null);
+      launch(why, project === spare ? null : project.label, (other(project.label) ?? projects.find((one) => one !== project))?.label ?? null);
     }
     drop(project);
     if (spare === project) {
@@ -255,8 +254,13 @@ export function deskService({ store, platform, send, closed, start, home, access
         }
         project.status = TabStatus.Ready;
         project.url = url;
-        send({ do: Order.Navigate, label: project.label, url });
-        tell();
+        void saveWork(project).then(() => {
+          if (gone(project, turn)) {
+            return;
+          }
+          send({ do: Order.Navigate, label: project.label, url });
+          tell();
+        });
       },
       onExit: (tail, how) => {
         if (gone(project, turn)) {
@@ -389,9 +393,11 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const saveWork = async (project: Project) => {
     if (home && project.loaded && project.dir) {
-      await home.flush(project.label);
+      await home.flush(project.label, project.summary.editing ? EDIT_SAVE_MS : undefined);
     }
   };
+
+  const busy = ({ summary }: Project) => summary.working || summary.editing;
 
   const ease = async (project: Project, weight: Weight) => {
     const { turn } = project;
@@ -400,7 +406,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     if (gone(project, turn)) {
       return;
     }
-    if (weight === Weight.Heavy && project.summary.working) {
+    if (weight === Weight.Heavy && busy(project)) {
       project.easing = Easing.No;
       return;
     }
@@ -414,7 +420,7 @@ export function deskService({ store, platform, send, closed, start, home, access
         continue;
       }
       const weight = weightOf(usedBy(project.pid));
-      if (weight === Weight.TooHeavy || (weight === Weight.Heavy && !project.summary.working)) {
+      if (weight === Weight.TooHeavy || (weight === Weight.Heavy && !busy(project))) {
         void ease(project, weight);
       }
     }
@@ -567,12 +573,12 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
       tell();
     },
-    summary: ({ label, working, waiting }) => {
+    summary: ({ label, working, waiting, editing }) => {
       const project = byLabel(label);
       if (!project) {
         return;
       }
-      project.summary = { working, waiting };
+      project.summary = { working, waiting, editing };
       tell();
     }
   };
