@@ -423,6 +423,7 @@ mod tests {
 
     const EDITOR: &str = "http://127.0.0.1:4100/";
     const USER_SITE: &str = "http://127.0.0.1:5173/";
+    const LAUNCH_ORIGIN: &str = if cfg!(windows) { "http://launch.localhost/" } else { "launch://localhost/" };
     const USER_SITE_BY_NAME: &str = "http://localhost:4100/";
 
     fn app() -> App<MockRuntime> {
@@ -510,7 +511,7 @@ mod tests {
     fn the_empty_state_page_may_open_a_folder() {
         let app = app();
 
-        assert!(allowed(&window(&app, "launch"), "launch://localhost/"));
+        assert!(allowed(&window(&app, "launch"), LAUNCH_ORIGIN));
     }
 
     #[test]
@@ -535,7 +536,7 @@ mod tests {
 
         for _ in 0..2 {
             let body = InvokeBody::Json(json!({ "act": "switch", "key": "host" }));
-            let request = InvokeRequest { cmd: "desk_act".into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse("launch://localhost/").unwrap(), body, headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
+            let request = InvokeRequest { cmd: "desk_act".into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(LAUNCH_ORIGIN).unwrap(), body, headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
             get_ipc_response(&launch, request).unwrap();
         }
 
