@@ -106,9 +106,9 @@ describe('the desk', () => {
     await up(0, 4100);
     desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
 
-    desk.hear({ say: 'drop', dirs: [shop] });
+    desk.hear({ say: 'drop', dirs: [`${shop}-moved`] });
 
-    await expect.poll(() => last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
+    await expect.poll(() => last(Order.Say)).toMatchObject({ why: expect.stringContaining('not there') });
   });
 
   it('shows the empty state on a first launch and starts no editor', () => {
@@ -406,12 +406,11 @@ describe('the home screen', () => {
     expect(arrivals()).toEqual([expect.objectContaining({ label })]);
   });
 
-  it('stays, and says why, when the folder has no web app', async () => {
+  it('opens a folder that has no web app as itself', async () => {
     const { desk } = await atHome();
 
-    expect(await desk.open(blog)).toMatchObject({ ok: false });
-    expect(hosts[0].given).toEqual([]);
-    expect(saved().recents ?? []).toEqual([]);
+    expect(await desk.open(blog)).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(hosts[0].given).toEqual([blog]));
   });
 
   it('falls back to the empty page when it cannot start', async () => {
@@ -539,12 +538,12 @@ describe('login path cache', () => {
 });
 
 describe('a folder macOS protects', () => {
-  const doorOf = () => {
+  const doorOf = (guarded = shop) => {
     const answer = Promise.withResolvers<FolderAccess>();
     const access: FolderDoor = (dir, asking) => {
       asking();
 
-      return dir === shop ? answer.promise : Promise.resolve(FolderAccess.Open);
+      return dir === guarded ? answer.promise : Promise.resolve(FolderAccess.Open);
     };
 
     return { access, answer: answer.resolve };
@@ -580,8 +579,11 @@ describe('a folder macOS protects', () => {
     expect(last(Order.Launch)).toMatchObject({ why: deniedLine(Asker.Feega), retry: label });
   });
 
-  it('comes back to the home screen with the reason when it was opened from there', async () => {
-    const { access, answer } = doorOf();
+  it.each(['an app', 'only pictures'])('comes back to the home screen with the reason when a folder with %s was opened from there', async (holds) => {
+    const pictures = join(data, 'pictures');
+    mkdirSync(pictures, { recursive: true });
+    const dir = holds === 'an app' ? shop : pictures;
+    const { access, answer } = doorOf(dir);
     const desk = service({ access, home });
     desk.hear({ say: 'start', dir: null });
     await settled();
@@ -589,7 +591,7 @@ describe('a folder macOS protects', () => {
     const { label } = last(Order.Navigate) as { label: string };
     desk.hear({ say: 'loaded', label });
 
-    const opening = desk.open(shop);
+    const opening = desk.open(dir);
     await settled();
     expect(desk.current()).toBe(LAUNCH);
 

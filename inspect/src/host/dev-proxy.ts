@@ -13,6 +13,7 @@ import type { OriginCookies } from './origin-cookies';
 import { OPEN_EXTERNAL } from '../messages';
 import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
+import { answerFolder } from './html-frames';
 import { rejectsRequest } from './local-guard';
 import type { OriginPorts } from './preview-origin';
 import { visitorPolicy } from './visitor-policy';
@@ -94,7 +95,7 @@ export enum ProxyRole {
   External = 'external'
 }
 
-export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string; firstCompileMs?: number };
+export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string; folder?: string; firstCompileMs?: number };
 
 let originPorts: OriginPorts | null = null;
 
@@ -804,6 +805,9 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
     if (feegaPath.pathname === OAUTH_WAIT_PATH) {
       await pullSession(carried, gate);
       res.writeHead(gate.next ? 200 : 204, { 'content-type': 'text/plain', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(gate.next ?? '');
+      return;
+    }
+    if (options.folder && (await answerFolder(options.folder, req, res, withBridge))) {
       return;
     }
     forward(origins, jar, carried, gate, logins, stamp, options, req, res);

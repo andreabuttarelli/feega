@@ -43,7 +43,7 @@ export const moved = <T extends Tab>(tabs: T[], dragged: string, onto: string): 
 
 export type Closing = { tabs: Tab[]; active: string; gone: Tab | null; fresh: Tab | null };
 
-export const closed = (tabs: Tab[], id: string, active: string): Closing => {
+export const closed = (tabs: Tab[], id: string, active: string, left: SideTab = SideTab.Page): Closing => {
   const at = tabs.findIndex((tab) => tab.id === id);
   if (at < 0) {
     return { tabs, active, gone: null, fresh: null };
@@ -52,7 +52,7 @@ export const closed = (tabs: Tab[], id: string, active: string): Closing => {
   const gone = tabs[at];
   const rest = tabs.filter((tab) => tab.id !== id);
   if (rest.length === 0) {
-    const fresh = newTab(SideTab.Page, null, 'page');
+    const fresh = newTab(left, null, left);
 
     return { tabs: [fresh], active: fresh.id, gone, fresh };
   }

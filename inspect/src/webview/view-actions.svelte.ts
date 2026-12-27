@@ -2,6 +2,7 @@ import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reac
 import type { BarItem } from '../agents/top-bar';
 import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
+import { NO_PAGES, kindShown } from './app-state.svelte';
 import { nameOf } from './artifact-view';
 import { boardTitleOf, frameKey } from './board-tab';
 import { boards, whenRead } from './boards-state.svelte';
@@ -297,6 +298,9 @@ async function run(step: ShowStep): Promise<StepResult> {
   }
   if (missing && !opens) {
     return no(action, 'give the kind to open');
+  }
+  if (missing && opens && !kindShown(opens)) {
+    return no(action, NO_PAGES);
   }
   if (missing && step.kind === ShowKind.Document && (!step.target || fileKindOf(step.target) !== FileKind.Markdown)) {
     return no(action, 'give the path of a Markdown file in target');

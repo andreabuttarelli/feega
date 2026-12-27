@@ -23,11 +23,12 @@ function hooksWith(install: InstallPolicy) {
   return hooks;
 }
 
-const manifest = (scripts: Record<string, string>) => JSON.stringify({ name: 'app', scripts });
+const manifest = (scripts: Record<string, string>, dependencies = {}) => JSON.stringify({ name: 'app', scripts, dependencies });
+const MISSING = { 'left-pad': 'file:./left-pad' };
 
 describe('installing dependencies is the default', () => {
   it('installs when node_modules is missing, without asking, and says which manager and how long', async () => {
-    const root = app({ 'package.json': manifest({ dev: 'node -e "0"' }) });
+    const root = app({ 'package.json': manifest({ dev: 'node -e "0"' }, MISSING) });
     const hooks = hooksWith(InstallPolicy.Auto);
 
     await startDev(root, LAUNCHER, hooks);
@@ -37,7 +38,7 @@ describe('installing dependencies is the default', () => {
   });
 
   it('does not install when the user opted out, and tells the command to run', async () => {
-    const root = app({ 'package.json': manifest({ dev: 'node -e "0"' }) });
+    const root = app({ 'package.json': manifest({ dev: 'node -e "0"' }, MISSING) });
     const hooks = hooksWith(InstallPolicy.Skip);
 
     const out = (await startDev(root, LAUNCHER, hooks)) as Refused;

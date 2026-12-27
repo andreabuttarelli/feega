@@ -49,5 +49,6 @@ export const ACTION_LABEL: Record<ServerAction, string> = {
   [ServerAction.ChangeCommand]: 'Change command…',
   [ServerAction.RestartUnderFeega]: 'Restart under Feega',
   [ServerAction.Cancel]: 'Cancel',
-  [ServerAction.ChooseApp]: 'Choose app…'
+  [ServerAction.ChooseApp]: 'Choose app…',
+  [ServerAction.LookAgain]: 'My app is ready'
 };

@@ -21,6 +21,7 @@
   import TabRest from './TabRest.svelte';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
+  import { kindShown } from './app-state.svelte';
   import { TABS } from './chat-registry.svelte';
   import { holdOpen } from './open-panels';
   import { isNow, view } from './view-actions.svelte';
@@ -134,7 +135,7 @@
 
   const restRows = $derived(ordered(tabs).filter((tab) => rest.includes(tab.id)).map((tab) => ({ id: tab.id, label: tab.title, kind: RowKind.Action as const, icon: tab.views ? Columns2 : iconOf(tab), run: () => onselect(tab) })));
 
-  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present)));
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present) && kindShown(one)));
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);

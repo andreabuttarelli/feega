@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statSync, watch as nodeWatch } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isCrowded } from './crowded';
 import { DATA_WATCHED, IGNORED, WATCHED, relativeOf } from './file-watch';
 import { scanProject } from './project-scan';
 
@@ -102,7 +103,7 @@ export function watchProject(root: string, onBatch: (batch: Batch) => void, { de
 
   let handle: ReturnType<typeof nodeWatch> | null = null;
   try {
-    handle = nodeWatch(root, { recursive: true, persistent: false }, heard);
+    handle = nodeWatch(root, { recursive: !isCrowded(root), persistent: false }, heard);
     handle.on('error', () => undefined);
   } catch {
     handle = null;

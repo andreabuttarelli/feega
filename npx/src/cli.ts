@@ -10,7 +10,10 @@ import { readyLine, upLine } from './ready-line';
 import { folderFrom } from './folder-line';
 import { hostHealth } from './host-health';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
-import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
+import { diskFolder, diskTree, projectRootAt } from '../../inspect/src/host/disk-tree';
+import { AppPresence } from '../../inspect/src/app-presence';
+import { isPlainFolder } from '../../inspect/src/host/plain-folder';
+import { isCrowded } from '../../inspect/src/host/crowded';
 import { friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import type { Platform } from '../../inspect/src/host/platform';
@@ -155,10 +158,11 @@ async function look(dir: string): Promise<Look> {
     return { outcome: Outcome.Blocked, reason: `${dir} does not exist` };
   }
 
-  const found = await chosenApp(dir, dir, diskTree);
-  if (!found) {
+  if (isCrowded(dir) && !(await chosenApp(dir, dir, diskTree))) {
     return { outcome: Outcome.Nothing };
   }
+
+  const found = await projectRootAt(dir);
 
   const blocked = await blockerAt(diskFolder(found));
 
@@ -240,6 +244,7 @@ async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | No
 }
 
 const KEEP_RUNNING = -1;
+const NO_APP_LINE = 'feega: no app here yet. boards and chat are ready, and an app shows when it answers';
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 const STARTED_BY_NPM = 'npm_command';
 const STOP_WITHIN_MS = 10_000;
@@ -531,10 +536,16 @@ async function main(): Promise<number> {
     say(upLine(editor.url));
     const siteOf = async () => {
       await orphans;
-      say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
+      args.url && say(`feega: attaching to ${args.url}`);
+      args.url || (await isPlainFolder(root)) || say('feega: starting its dev server…');
       const result = await (args.url ? editing.attachUrl(args.url) : editing.start());
       if ('refused' in result && !result.attachRefused) {
         say(`feega: ${friendlyReason(result)}`);
+      }
+      if (editing.presence() === AppPresence.None) {
+        say(NO_APP_LINE);
+
+        return result;
       }
       if (!('refused' in result)) {
         say(result.attached ? `feega: attached to a dev server Feega did not start (${result.command}); app on ${result.url}` : `feega: started the dev server (${result.command}); app on ${result.url}`);
@@ -571,10 +582,7 @@ async function main(): Promise<number> {
   }
 
   async function editFolder(dir: string): Promise<EditResult> {
-    const root = await chosenApp(dir, dir, diskTree, async () => null);
-    if (!root) {
-      return { ok: false, reason: `No web app found in ${dir}.` };
-    }
+    const root = await projectRootAt(dir);
 
     return (await edit(root)) ? { ok: true } : { ok: false, reason: `Could not open ${root}.` };
   }

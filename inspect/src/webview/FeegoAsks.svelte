@@ -1,5 +1,6 @@
 <script lang="ts">
   import BringInRow from './BringInRow.svelte';
+  import { pagesShown } from './app-state.svelte';
   import EmptyState from './EmptyState.svelte';
   import { answerAsk, asks, type Ask } from './feego-asks.svelte';
 
@@ -21,7 +22,7 @@
 {/each}
 
 {#if empty && asks.list.length === 0}
-  <EmptyState line="what are we changing?" testid="chat-empty"><BringInRow /></EmptyState>
+  <EmptyState line={pagesShown() ? 'what are we changing?' : 'what are we making?'} testid="chat-empty"><BringInRow /></EmptyState>
 {/if}
 
 <style>
