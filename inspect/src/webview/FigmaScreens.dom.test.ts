@@ -12,7 +12,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const shot = { size: 'desktop', width: 1200, html: '<p>hi</p>' };
+const shot = { size: 'desktop', width: 1200, html: '<p>hi</p>', css: '' };
 
 const screen: ScreenRow = { id: 's1', name: 'Dash', sizes: ['desktop'], mode: ScreenMode.Page, route: '/dash', saved: '/dash', clash: false, previews: [shot, shot], why: null, warnings: ['"Row" has no auto layout', '"Row" has no auto layout'] };
 

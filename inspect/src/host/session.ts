@@ -2224,7 +2224,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!files.length) {
       return { blocked: false, found };
     }
-    author && remember(askKey(ask, author), author);
+    author && keepAuthor(askKey(ask, author), author);
     await post({ kind: ToView.Preview, ask, reason, files, by: author });
     return { blocked: true, found };
   }
@@ -2237,7 +2237,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!plan.ok || !plan.cautions.length) {
       return false;
     }
-    author && remember(askKey(ask, author), author);
+    author && keepAuthor(askKey(ask, author), author);
     await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change, ...plan.others]), by: author });
     return true;
   }
@@ -3089,6 +3089,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
 
   const answeredByCloudPage = () => undefined;
+  const answeredByLease = () => undefined;
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
@@ -3233,6 +3234,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ClientPreview]: answeredByCloudPage,
     [ToHost.ClientPreviewRevoke]: answeredByCloudPage,
     [ToHost.CloudAction]: answeredByCloudPage,
+    [ToHost.CloudWork]: answeredByLease,
     [ToHost.GitPull]: () => gitChanges.pull(),
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
     [ToHost.GitUpdate]: () => gitChanges.update().then(() => prWatching.refresh()),
@@ -3526,13 +3528,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const approvedAsk = (message: Authored) => ((message.kind === ToHost.Edit || message.kind === ToHost.ApplyProps) && message.gate === Gate.Apply ? message.ask : null);
 
-  function remember(key: string, by: Author) {
+  function keepAuthor(key: string, by: Author) {
     const asked = approvals.get(key) ?? new Map<string, Author>();
     asked.set(by.userId, by);
     approvals.set(key, asked);
   }
 
-  function forget(key: string, by: Author | undefined): Author | undefined {
+  function takeAuthor(key: string, by: Author | undefined): Author | undefined {
     const asked = approvals.get(key);
     const found = by ? asked?.get(by.userId) : [...(asked?.values() ?? [])].at(-1);
     found && asked?.delete(found.userId);
@@ -3544,7 +3546,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const approvesOwn = (message: Authored) => message.by?.approver === Approver.Self;
 
   function approverOf(message: Authored, ask: EditAsk | ApplyAsk): { author: Author | undefined; allowed: boolean } {
-    const found = forget(askKey(ask, message.by), message.by);
+    const found = takeAuthor(askKey(ask, message.by), message.by);
 
     return { author: found, allowed: !message.by || (approvesOwn(message) && found !== undefined) };
   }

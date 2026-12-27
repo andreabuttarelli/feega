@@ -8,6 +8,7 @@ import { Sent, reconnectingLink, type LinkState, type Receipts } from './socket-
 import { EDIT_ANSWERED, isTracked, type Receipt } from '../edit-receipts';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 import { requester } from './host-request';
+import { Copy, PANE_PARAM, paneVoice } from './page-pane';
 import type { ReportSummary } from '../host/report-nudge';
 import { hostIdOf, hostKeyOf } from './host-key';
 import { sealedSocket } from './sealed-socket';
@@ -82,7 +83,9 @@ export const pagesOwnProcess = nativePages !== undefined;
 
 export const frameName = (name?: string) => nativePages?.nameOf(name) ?? name;
 
-export const inCloud = !inVscode && embedderOf(window) !== null;
+export const paneId = new URLSearchParams(location.search).get(PANE_PARAM);
+
+export const inCloud = !inVscode && paneId === null && embedderOf(window) !== null;
 
 export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostKind.Desktop : HostKind.Browser;
 
@@ -90,7 +93,7 @@ export const onLinkState = (handlers: Partial<Record<LinkState, () => void>>) =>
 
 function linkOf(): Link {
   if (!inVscode) {
-    const embedder = embedderOf(window);
+    const embedder = paneId === null ? embedderOf(window) : null;
     return embedder ? embeddedLink(socketLink(), window, embedder) : socketLink();
   }
   const api = acquireVsCodeApi();
@@ -98,6 +101,8 @@ function linkOf(): Link {
 }
 
 export const link = linkOf();
+
+export const voice = paneVoice(paneId === null ? Copy.Main : Copy.Pane, link.send);
 
 const announce = activityAnnouncer({ post: (signal) => window.parent !== window && window.parent.postMessage({ feega: signal }, '*'), now: Date.now });
 
@@ -110,10 +115,10 @@ export const toHost = (message: HostMessage) => {
     writers.forEach((heard) => heard(message.ask.at));
   }
   announce(message);
-  link.send(message);
+  voice.send(message);
 };
 
-export const fromHost = (handle: (message: ViewMessage) => void) => link.listen(handle);
+export const fromHost = (handle: (message: ViewMessage) => void) => link.listen((message) => voice.hears(message) && handle(message));
 
 const asker = requester({ send: toHost });
 

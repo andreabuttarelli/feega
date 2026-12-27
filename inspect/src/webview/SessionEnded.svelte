@@ -1,3 +1,5 @@
+<script lang="ts"></script>
+
 <div class="ended" role="alertdialog" aria-labelledby="ended-title" data-testid="session-ended">
   <div class="card">
     <h2 id="ended-title">This session ended</h2>
