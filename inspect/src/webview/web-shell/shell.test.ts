@@ -33,6 +33,14 @@ describe('web shell', () => {
     expect(went).toEqual([WebPath.Cloud]);
   });
 
+  it('takes the kept message along to the engine page', () => {
+    const went: string[] = [];
+    const { home } = webShell(ports(went));
+
+    home.chooseAgent(StartAct.Cloud, 'make my page faster');
+    expect(went).toEqual([`${WebPath.Cloud}#draft=make%20my%20page%20faster`]);
+  });
+
   it('opens a project at its page', async () => {
     const went: string[] = [];
     const { home } = webShell(ports(went));

@@ -1,4 +1,5 @@
 import type { HomeBridge, HomeView } from '../home/home-bridge';
+import { withDraft } from '../home/hand-draft';
 import { StartAct } from '../home/start-screen';
 import type { DeskBridge, DeskState } from '../project-menu';
 import { deskOf, homeViewOf, type WebState } from './view';
@@ -39,9 +40,9 @@ export function webShell(ports: WebPorts): WebShell {
     switchTo: (key) => void pathOf(key),
     forget: nothing,
     ask: async () => ({ kind: 'none' }),
-    chooseAgent: (id) => {
+    chooseAgent: (id, kept) => {
       const path = ENGINE_PATH[id];
-      path && ports.go(path);
+      path && ports.go(withDraft(path, kept));
     },
     signIn: () => ports.go(WebPath.SignIn),
     cloud: () => ports.go(WebPath.Cloud),

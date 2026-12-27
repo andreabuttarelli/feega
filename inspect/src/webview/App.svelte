@@ -211,6 +211,7 @@
   import { Piece, SHELL, Zone } from './shell-plan';
   import { firstStoreOf, takeFirst } from './first-chat.svelte';
   import { keepDraft } from './home/keep-draft';
+  import { draftOfHash } from './home/hand-draft';
   import { keepWork, workFlushed } from './home/keep-work';
   import { stageKey, stageLive, stageSize } from './home/stage-picture';
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
@@ -2833,6 +2834,11 @@ import { canvasSurface } from './canvas-surface';
   const PRODUCT_TITLE = 'new project';
   const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
+  const handedDraft = draftOfHash(location.hash);
+  $effect(() => {
+    handedDraft && untrack(() => draftKept?.heard(handedDraft));
+  });
+
   const atHome = $derived(home.place === HomePlace.Home);
   const startActs: Record<StartAct, () => void> = { [StartAct.Folder]: () => void greeter.ports.pickFolder(), [StartAct.Project]: () => openStart(), [StartAct.Device]: () => greeter.choose({ id: StartAct.Device, label: '' }), [StartAct.Cloud]: () => greeter.choose({ id: StartAct.Cloud, label: '' }) };
   const startAct = (act: StartAct) => startActs[act]();

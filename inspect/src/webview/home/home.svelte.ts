@@ -189,9 +189,9 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
       bridge?.signIn();
       return;
     }
-    bridge?.chooseAgent(agent.id);
-    say(`${agent.label}. I will use it from now on.`);
     const text = waiting;
+    bridge?.chooseAgent(agent.id, text ?? undefined);
+    say(`${agent.label}. I will use it from now on.`);
     waiting = null;
     text !== null && agent.id !== CREDITS.id && void ask(text, Retry.Allowed);
   };

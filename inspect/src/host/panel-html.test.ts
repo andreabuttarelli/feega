@@ -42,6 +42,14 @@ describe('layout in the served page', () => {
     expect(html).not.toContain('boot-shell');
   });
 
+  it('leaves room for the rail while the browser panel loads, so the page does not jump when the rail arrives', () => {
+    const withRail = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: 'n', layout: LayoutChoice.Chat, rail: true });
+    const without = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: 'n', layout: LayoutChoice.Chat });
+
+    expect(withRail).toContain('--boot-rail:52px');
+    expect(without).not.toContain('--boot-rail:52px');
+  });
+
   it('opens the chat layout unless someone chose classic', () => {
     expect(bootLayout({}, '/nowhere')).toBe(LayoutChoice.Chat);
     expect(bootLayout({ FEEGA_LAYOUT: 'classic' }, '/nowhere')).toBe(LayoutChoice.Classic);

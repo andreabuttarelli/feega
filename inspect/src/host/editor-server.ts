@@ -155,7 +155,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
       response.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Editor)).end();
       return;
     }
-    const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK, layout: bootLayout() });
+    const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK, layout: bootLayout(), rail: true });
     response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', 'origin-agent-cluster': '?1', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
   });
 
