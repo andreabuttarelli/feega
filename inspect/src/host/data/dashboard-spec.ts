@@ -6,6 +6,9 @@ import { FileFormat } from './data-model';
 import { parseAnyAction, parseFnSource, parseFunctions, parseWritable, readsOf, type AnyAction, type FnConfig, type FnSource, type Writable } from './fn-spec';
 import { parseRemote, type Remote } from './remote-spec';
 import { BlockSourceKind, insideRepository } from './spec-kit';
+import { GRID_COLUMNS } from './card-columns';
+import { tabIconOf, type TabIcon } from './view-icon';
+import { INTERACTIVE_HEIGHT, INTERACTIVE_PART_MAX, INTERACTIVE_SOURCES_MAX } from './interactive-limits';
 
 export { BlockSourceKind };
 
@@ -21,7 +24,8 @@ export enum BlockKind {
   List = 'list',
   Markdown = 'markdown',
   Button = 'button',
-  Form = 'form'
+  Form = 'form',
+  Interactive = 'interactive'
 }
 
 export enum Agg {
@@ -80,18 +84,19 @@ export type Block =
   | (Data & { kind: BlockKind.List; label: string; subtitle?: string; limit?: number })
   | (Layout & { kind: BlockKind.Markdown; text?: string; path?: string })
   | (Layout & { kind: BlockKind.Button; label: string; action: AnyAction })
-  | (Layout & { kind: BlockKind.Form; fields: Field[]; submit: string; action: AnyAction });
+  | (Layout & { kind: BlockKind.Form; fields: Field[]; submit: string; action: AnyAction })
+  | (Layout & { kind: BlockKind.Interactive; id?: string; html: string; css?: string; js?: string; sources?: Record<string, BlockSource>; height?: number });
 
 export const PAGE_KIND = 'page';
 
-export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[]; functions?: FnConfig; page?: true; autoUpdate?: boolean };
+export type Dashboard = { title: string; description: string; icon?: TabIcon; controls: ControlsSpec | null; blocks: Block[]; functions?: FnConfig; page?: true; autoUpdate?: boolean };
 
 export type ParsedDashboard = { ok: true; dashboard: Dashboard } | { ok: false; problem: string };
 
 type Raw = Record<string, unknown>;
 type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string };
 
-export const GRID_COLUMNS = 12;
+export { GRID_COLUMNS };
 const SORT = /^[\w ]+( asc| desc)?$/;
 const TABULAR = [FileFormat.Json, FileFormat.Csv];
 const MIN_STEPS = 2;
@@ -199,7 +204,7 @@ type BlockRule = (raw: Raw, at: string) => Parsed<Record<string, unknown>>;
 const done = (value: Record<string, unknown>): Parsed<Record<string, unknown>> => ({ ok: true, value });
 const sortOf = (raw: Raw, at: string): string | null => (text(raw, 'sort') && !SORT.test(text(raw, 'sort')!) ? `${at}.sort must be a column name, optionally followed by asc or desc` : null);
 
-const RULES: Record<Exclude<BlockKind, BlockKind.Markdown | BlockKind.Button | BlockKind.Form>, BlockRule> = {
+const RULES: Record<Exclude<BlockKind, BlockKind.Markdown | BlockKind.Button | BlockKind.Form | BlockKind.Interactive>, BlockRule> = {
   [BlockKind.Metric]: (raw, at) => {
     const aggregate = aggOf(raw, at);
     if (!aggregate.ok) {
@@ -380,6 +385,57 @@ function parseMarkdown(raw: Raw, at: string, layout: Layout): Parsed<Block> {
   return { ok: true, value: { kind: BlockKind.Markdown, ...layout, text: body, path } };
 }
 
+const SOURCE_NAME = /^[A-Za-z_]\w{0,31}$/;
+const FROM_THE_NETWORK = /<script[^>]*\ssrc\s*=|<link\b|@import|<iframe|<object|<embed|url\(\s*["']?(https?:)?\/\//i;
+
+function parseInteractiveSources(raw: unknown, at: string): Parsed<Record<string, BlockSource> | undefined> {
+  if (raw === undefined) {
+    return { ok: true, value: undefined };
+  }
+  const names = isRecord(raw) ? Object.keys(raw) : [];
+  if (!isRecord(raw) || names.length > INTERACTIVE_SOURCES_MAX || !names.every((name) => SOURCE_NAME.test(name))) {
+    return bad(`${at}.sources names must be short words, for example plans`);
+  }
+  const sources: Record<string, BlockSource> = {};
+  for (const name of names) {
+    const one = parseSource({ ...(raw[name] as Raw) }, at);
+    if (!one.ok) {
+      return bad(`${at}.sources.${name}: ${one.problem}`);
+    }
+    sources[name] = one.value;
+  }
+
+  return { ok: true, value: names.length ? sources : undefined };
+}
+
+function parseInteractive(raw: Raw, at: string, layout: Layout): Parsed<Block> {
+  const [html, css, js] = ['html', 'css', 'js'].map((key) => text(raw, key));
+  if (!html) {
+    return bad(`${at}.html must be the markup of the card`);
+  }
+  if ([html, css, js].some((part) => (part?.length ?? 0) > INTERACTIVE_PART_MAX)) {
+    return bad(`${at} html, css and js are each at most ${INTERACTIVE_PART_MAX} characters`);
+  }
+  if ([html, css].some((part) => part && FROM_THE_NETWORK.test(part))) {
+    return bad(`${at} cannot load a script, a stylesheet or a frame from outside. Put it inline, and read data through sources`);
+  }
+  const sources = parseInteractiveSources(raw.sources, at);
+  if (!sources.ok) {
+    return sources;
+  }
+  const height = raw.height;
+  if (height !== undefined && !(Number.isInteger(height) && (height as number) >= INTERACTIVE_HEIGHT.min && (height as number) <= INTERACTIVE_HEIGHT.max)) {
+    return bad(`${at}.height must be a whole number from ${INTERACTIVE_HEIGHT.min} to ${INTERACTIVE_HEIGHT.max}`);
+  }
+
+  const key = text(raw, 'id');
+  if (key && !SOURCE_NAME.test(key)) {
+    return bad(`${at}.id must be a short word, for example calc`);
+  }
+
+  return { ok: true, value: { kind: BlockKind.Interactive, ...layout, ...(key && { id: key }), html, ...(css && { css }), ...(js && { js }), ...(sources.value && { sources: sources.value }), ...(height !== undefined && { height: height as number }) } };
+}
+
 function parseBlock(raw: unknown, index: number): Parsed<Block> {
   const at = `blocks[${index}]`;
   if (!isRecord(raw)) {
@@ -395,6 +451,9 @@ function parseBlock(raw: unknown, index: number): Parsed<Block> {
   }
   if (kind === BlockKind.Markdown) {
     return parseMarkdown(raw, at, layout.value);
+  }
+  if (kind === BlockKind.Interactive) {
+    return parseInteractive(raw, at, layout.value);
   }
   if (kind === BlockKind.Button) {
     return parseButton(raw, at, layout.value);
@@ -469,7 +528,7 @@ export function parseDashboard(textual: string): ParsedDashboard {
     return bad(`blocks[${unread}].source.fn must be list or named in functions.read. Only read functions load data`);
   }
 
-  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', controls: controls.value, blocks, ...(functions.value && { functions: functions.value }), ...(raw.kind === PAGE_KIND && { page: true as const, autoUpdate: raw.autoUpdate === true }) } };
+  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', ...(tabIconOf(raw.icon) && { icon: tabIconOf(raw.icon) }), controls: controls.value, blocks, ...(functions.value && { functions: functions.value }), ...(raw.kind === PAGE_KIND && { page: true as const, autoUpdate: raw.autoUpdate === true }) } };
 }
 
 export const isDashboardText = (textual: string): boolean => {

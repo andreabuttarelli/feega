@@ -34,6 +34,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const SAVE_WAIT_MS = 450;
 const SETTLE_WAIT_MS = 700;
 const INVALIDATE_WAIT_MS = 500;
+const PAINT_WAIT_MS = 1700;
 const PICTURE = 'data:image/png;base64,CACHED';
 
 const rows: PageRow[] = [
@@ -91,6 +92,30 @@ describe('a picture that may be out of date', () => {
     expect(frame('/::desktop').querySelector('img.shot.refreshing')).not.toBeNull();
     expect(badge()).not.toBeNull();
     expect(captures()).toBeGreaterThan(before);
+  });
+
+  it('gives way to the open page behind it after a source file changes', async () => {
+    mounted = mount(StaleHarness, { target: document.body });
+    flushSync();
+    await wait(SETTLE_WAIT_MS);
+    flushSync();
+    const page = () => frame('/::desktop').querySelector('iframe')!;
+    page().dispatchEvent(new Event('load'));
+    await wait(PAINT_WAIT_MS);
+    flushSync();
+    frame('/::phone').querySelector<HTMLElement>('[data-testid=canvas-open]')!.click();
+    flushSync();
+    await wait(SETTLE_WAIT_MS);
+    flushSync();
+    expect([page().dataset.ready, page().classList.contains('shown')]).toEqual(['true', false]);
+
+    document.querySelector<HTMLElement>('[data-testid=edit]')!.click();
+    flushSync();
+    await wait(INVALIDATE_WAIT_MS);
+    flushSync();
+
+    expect(page().classList.contains('shown')).toBe(true);
+    expect(document.querySelectorAll(`body > iframe[aria-hidden=true][style*="width: ${SIZES[Size.Desktop].width}px"]`)).toHaveLength(0);
   });
 
   it('is dimmed and retaken when it was taken at another frame size', async () => {

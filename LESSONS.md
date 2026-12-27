@@ -2684,3 +2684,71 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A cancel test waited 30 ms and hung for 120 s on a slow runner
 **Signal:** `builder.test.ts` "cancels during the install" times out at 120 s on windows and on a loaded mac, and blocks the desktop release job (2026-12-24). **Cause:** the test aborted after a fixed 30 ms sleep. When writing the files took longer, the abort came before the fake install attached its listener, which never fires for a signal already aborted, so the install never settled. The product was fine: a real `spawn` with an aborted signal fails at once. **Move:** a test waits for the event it needs (the install has started), never for a clock, and a fake that listens to a signal also settles when the signal is already aborted.
+
+## A mark drawn from a check report stays where the element was
+**Signal:** on the canvas a problem badge or an agent cursor sits off its element after the page grows, and zoom and pan do not bring it back (2026-12-25). **Cause:** the box comes from one measurement, made when the check ran. **Move:** follow the element with `cardRects` (`card-rects.svelte.ts`), which uses the page's own tracker and hears again after a reload. Never draw from a box kept in a report.
+
+## A page behind another tab stays mounted, and hidden with visibility
+**Signal:** coming back to the page tab reloads the page, or keeps it but the scroll is at the top. **Cause:** the canvas unmounted when `shown` left `PagesCanvas`; `display: none` on a parent keeps an iframe but resets its scroll. **Move:** keep it mounted (`canvasStowed`), hide it with `visibility: hidden`, and make its window key handlers and frames rest. Proof: `inspect/test/keep-pages-e2e.mts`.
+
+## A component with long props opens as a snapshot, with a 431
+**Signal:** focus shows the component without its props and `/__feega/mount` answers 431. **Cause:** the props travel in the query, and Node refuses headers over 16 KB; the module request carries the address twice, as path and referer. **Move:** long props go in the hash, which never reaches the server.
+
+### In the panel harness with `DSF=2` a card's page sees half its iframe
+
+**Signal:** `innerWidth` inside a canvas card is 720 while the iframe is 1440 wide, `innerHeight` is half the card, and the right half of the card paints white. **Cause:** the harness context with `deviceScaleFactor: 2` gives subframes a half-size viewport. **Move:** assert layout sizes with `DSF=1`; use `DSF=2` only for pictures that do not depend on the page viewport.
+
+## A real-surface probe never reached the fake agent, and VS Code hung on a keychain prompt
+**Signal:** the desktop probe answers "OpenCode is not signed in", or VS Code opens and `--remote-debugging-port` never answers (2026-12-25). **Cause:** the host puts the login shell PATH before the stub `opencode`, so the real binary ran; VS Code without `--use-mock-keychain --password-store=basic` waits on a macOS keychain window. **Move:** launch with `SHELL` empty so no login PATH is read, pick the provider in the menu, pass the mock keychain flags, and give the `gh` stub the dir of `node` at the end of PATH. The fake agent reads the last line of the prompt, so a pasted block (ending in its marker) needs its own turn.
+
+## A worktree with a linked `node_modules` tests the packages of another copy
+**Signal:** after a merge the type check says a property does not exist, and the package in this worktree has it (2026-12-26). **Cause:** `node_modules/@feega/*` are links relative to the copy that ran `npm install`, so a linked `node_modules` reads that copy's `packages/`. **Move:** give the worktree its own `node_modules` folder with one link per package, and point `@feega/*` and `feega-source-map` at its own `packages/`.
+
+## A test dialog stayed on the owner's screen after the app was killed
+**Signal:** `screencapture` or the window list shows nothing of yours, page scripts stop answering, `sample` shows `CFUserNotificationDisplayAlert` (2026-12-26). **Cause:** an `rfd` message dialog with no parent is a system alert owned by `UserNotificationCenter`; it blocks the main thread and outlives the process. **Move:** `set_parent` the window, so it is a sheet that dies with the app.
+
+## The test app runs an old editor after a merge
+**Signal:** a fixed bug or a new control is missing in a built Tauri app. **Cause:** `host/build.sh` bundles `npx/dist` as it is. **Move:** rebuild `inspect`, then `npx`, before building the app.
+
+## A change to the webview rail does nothing in Electron
+**Signal:** the rail, account panel or "+" menu behaves as before in the desktop app (2026-12-26). **Cause:** Electron sets `ownsRail`, draws its own rail in `desktop/src/renderer`, and reads the chat layout from `editor-settings.json`, not from `FEEGA_LAYOUT` alone. **Move:** change both rails; in a check, seed that file in a throwaway `--user-data-dir`.
+
+## Killing `npm install` leaves its children writing
+**Signal:** a cancelled build takes seconds to return, or files reappear in a removed folder. **Cause:** `spawn` with `signal` kills only `npm`; a child keeps the pipes and `close` waits for it. **Move:** spawn detached, signal the process group, and force it after a grace time.
+
+## A text typed in the panel showed on the page and never reached the file, with no message
+**Signal:** the page shows the new text in 100 ms, the file never changes, nothing says why (2026-12-26). **Cause:** three gaps in a row. The page preview (`previewEdit`) set `textContent`, dropping an inline icon and keeping no copy to restore. The writer read `{#if}` blocks of an element as data and refused. The refusal went to the chat's ask list, which is not mounted while the panel is open. **Move:** a preview keeps what it replaces, a refusal shows where the person is looking (`noticeLine`), and a sent text edit with no answer in 3 s goes back (`textAnswer`). Proof: `bridge-edit.test.ts`, `literal-text.test.ts`, `text-answer.test.ts`.
+## A page opened through the relay stays half drawn and nothing answers a tap
+**Signal:** a project page opens from the Cloud or a shared link, the text is there but windows are empty and buttons do nothing, and the network shows a few 503 among hundreds of 200. **Cause:** a dev server sends every module as its own request, a large site asks for more than 128 together, and the relay refused the ones above the cap. One refused module stops the whole page. **Move:** requests above the cap wait in line (`relay/src/queue.ts`). To reproduce it, put a real site behind `bootRelay` and `shareClient` with 200 ms of delay and open it over HTTP/2: HTTP/1 opens six at a time and hides the defect. Pass `projectRoot`, and never link `node_modules` from outside it, or the share guard refuses files for another reason.
+
+## The phone opens a Cloud project again and again, a few seconds after it is ready
+**Signal:** the loading screen comes back each time the editor is ready, one `mobile_session_codes` row every 4 s, the machine never stops (2026-12-26). **Cause:** the web view calls a frame "top" when its address equals the main page's. In Cloud the editor and the project's home are both `/` of the same host, and `/` was read as the login page on any allowed origin. Being ready also cleared the retry limit. **Move:** only the site's own origin can be a login page, and an editor that reopened less than a minute ago stops with a reason. The simulator hides it, since there editor and site have different ports. Proof: `recover.test.ts`.
+## In the Tauri app a page never hot reloads, and works with `npx feega`
+**Signal:** only the frame being edited shows a change, the dev server logs an hmr update, the page's socket stays pending (2026-12-27). **Cause:** the app's host runs in Bun. Its `node:http` drops, with no error, what is written to a socket after `upgrade`, and `fs.watch` names only the temporary file when a write ends with a rename. **Move:** relay sockets with `ws` (`socket-relay.ts`), never by piping; test host code in Bun too, as `dev-proxy-socket.test.ts` does, and reproduce with `host/build.sh`, not `npx/dist/cli.cjs`.
+
+## A silent helper keeps the engine from exiting
+**Signal:** on a Mac `npx feega` has stopped everything, the process is still there, `sample` shows the main thread in `exit` waiting for a worker thread in `read` (2026-12-27). **Cause:** `createReadStream` on a FIFO parks a thread of Node's file pool until the writer speaks; Node joins the pool at exit, and four silent helpers stop every file read. Bun does not wait, so the desktop app looked fine. **Move:** open a FIFO with `O_NONBLOCK` and read what is there (`pipe-lines.ts`). To reproduce it, put a fake `open` that does nothing first in `PATH`.
+
+## A killed engine leaves the dev server when it is not Vite
+**Signal:** after `kill -9` of the engine, or of the `npx` that started it, `npm run dev` keeps its port; a Vite project looks clean. **Cause:** only the Vite launcher watches its parent, and killing `npx` does not reach its child. **Move:** a group started by the engine gets `endWithEngine`, whose shell waits for the pipe to close and kills the group; the engine under npm watches its parent (`parent-gone.ts`).
+
+## Nothing answers while macOS asks for a folder
+**Signal:** first opening of a project in Documents, the window says "starting your site" or stays closed, no window answers, `sample` shows the main thread in `open` (2026-12-27). **Cause:** a synchronous file call in a protected folder blocks until the person answers, and the home screen read every recent project that way. **Move:** the first touch of a chosen folder goes through `folderAccess`, which lists it off the main thread; a recent folder is read with promises (`folder-repos.ts`). To reproduce it, leave the privacy settings alone: a FIFO in place of a file blocks the same way, or a `DYLD_INSERT_LIBRARIES` library that holds `open`.
+
+## The engine of the Tauri app grows by the size of a body the page does not take
+**Signal:** `feega-host` grows by hundreds of MB with little CPU while a page pauses or cancels a large video, and the same code in Node stays flat (2026-12-27). **Cause:** Bun 1.3.14 has these faults. The `node:http` client and `fetch` read a whole body even when nobody takes it. A response that waits for `drain` never hears that its page is gone. A request that was read to its end gives no `aborted`. An upload of 2 MB or more through its `node:http` client often hangs. `drain` can be missed, so a missed `drain` does not mean that the page is gone: that reading cut 1 body in 500. **Move:** ask the app with `askApp` and forward with `relayBody`; never `http.request(...).pipe(res)`. Import undici by its `lib/` path: Bun replaces the bare name with its own `fetch`. Measure a paused page as well as a cancelled one: a relay that only writes fixes the second and makes the first four times worse. Read `phys_footprint`, not RSS: macOS compresses the leak and RSS goes down while it grows.
+
+## A site in the Tauri app says undici has no export, and works in a terminal
+**Signal:** `Export named 'Dispatcher1Wrapper' not found in module 'undici'` in the site's log (2026-12-27). **Cause:** the site runs in the app's stand-in `node`, which is Bun, because no Node was found. Bun swaps `undici` for its own, a plugin may not override it, and the real undici 7 or 8 does not load in Bun. The login `PATH` was thrown away whole when a folder in it had a space (VS Code, JetBrains Toolbox) and with fish, which prints it with spaces. **Move:** look at the command of the `launch.mjs` process: `feega-host --preload` means no Node. Read the login `PATH` with `printenv PATH`, never `echo $PATH`.
+
+## Something the browser remembers is gone after `npx feega` starts again
+**Signal:** a text, a choice or a panel is kept in the desktop app and across a reload, and lost when the editor starts again (2026-12-27). **Cause:** each start takes a free port, `localStorage` belongs to the port, and the work record was sent only when the desktop bridge was there. **Move:** what must outlive the engine goes in `Stored`, in the project's private state; the chat text uses the record of the desktop app (`keep-draft.ts`, `withDraft`). A new `ToView` message also needs its row in `view-filter.ts`, or a shared viewer could see it.
+
+## A chat stops after a restart and says nothing
+**Signal:** the engine dies during an answer and the chat shows only the question (2026-12-27). **Cause:** only the runs of the background supervisor were surveyed; an agent that ends with the editor left no trace. **Move:** a busy chat is saved with `working`, and `reattach` marks each one that no live or finished run claims. A new way to stop a turn goes through `idle(chat)`, which saves, or the next start calls it interrupted. To reproduce it, kill the engine and the supervisor: with the engine alone the answer goes on by design.
+
+## The Mac app updates once and never again
+**Signal:** "The update failed. Try again later." on a Mac that already updated once, and `ENOTDIR` on `app.asar` (2026-12-27). **Cause:** Electron's `fs` shows an `.asar` file as a folder, so `rmSync` cannot delete an app, and the update keeps the previous one in `updates/old`. Plain Node does not do this, so ordinary tests stay green. **Move:** delete an app with `removeTree` in `darwin-io.ts`, and test the updater with Electron's own binary. The fault is in the installed app: those Macs need the `.dmg` or the install command once, or a run of the 0.11 extension or `npx feega`, which removes the old copy (`dropLeftApp`).
+
+## A login shell with a time limit runs past it
+**Signal:** `execFile('/bin/zsh', ['-ilc', ...], { timeout })` returns when the shell ends by itself, not at the limit, and the desktop app waits with it (2026-12-27). **Cause:** an interactive shell ignores `SIGTERM`, which is what `timeout` sends. **Move:** pass `killSignal: 'SIGKILL'`.

@@ -1,4 +1,4 @@
-import type { LoadedFlow, ReplayReport } from '../host/flow-record';
+import { isHeadlessStep, type LoadedFlow, type ReplayReport } from '../host/flow-record';
 
 export type PictureFillerDeps = {
   flows: () => LoadedFlow[];
@@ -6,7 +6,7 @@ export type PictureFillerDeps = {
   ready: () => boolean;
 };
 
-const lacksPicture = ({ flow, images }: LoadedFlow) => flow.steps.some((step) => !images[step.image]);
+const lacksPicture = ({ flow, images }: LoadedFlow) => flow.steps.some((step) => !isHeadlessStep(step) && !images[step.image]);
 
 const signature = ({ flow }: LoadedFlow) => JSON.stringify({ slug: flow.slug, start: flow.start, viewport: flow.viewport, from: flow.from, steps: flow.steps.map(({ image: _image, ...step }) => step) });
 

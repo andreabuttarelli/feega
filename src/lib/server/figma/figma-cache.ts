@@ -43,6 +43,8 @@ export function cachedFigma(port: FigmaPort, { now = Date.now }: Clock = {}): Fi
     outline: (orgId, fileKey) => remembered(`outline|${orgId}|${fileKey}`, () => port.outline(orgId, fileKey)),
     nodes: (orgId, fileKey, ids) => remembered(`nodes|${orgId}|${fileKey}|${ids.join(',')}`, () => port.nodes(orgId, fileKey, ids)),
     localVariables: (orgId, fileKey) => remembered(`variables|${orgId}|${fileKey}`, () => port.localVariables(orgId, fileKey)),
-    imageUrls: (orgId, fileKey) => remembered(`images|${orgId}|${fileKey}`, () => port.imageUrls(orgId, fileKey))
+    imageUrls: (orgId, fileKey) => remembered(`images|${orgId}|${fileKey}`, () => port.imageUrls(orgId, fileKey)),
+    projectFiles: (orgId, projectId) => remembered(`project|${orgId}|${projectId}`, () => port.projectFiles(orgId, projectId)),
+    framePictures: (orgId, fileKey, ids) => remembered(`pictures|${orgId}|${fileKey}|${ids.join(',')}`, () => port.framePictures(orgId, fileKey, ids))
   };
 }

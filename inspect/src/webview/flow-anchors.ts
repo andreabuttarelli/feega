@@ -12,9 +12,11 @@ type Placed = { anchor: SnapAnchor; line: number; col: number };
 
 const before = (one: Placed, link: LinkSite) => one.line < link.line || (one.line === link.line && one.col <= link.col);
 
+const sameFile = (found: string, wanted: string) => found === wanted || found.endsWith(`/${wanted}`);
+
 function placed(anchor: SnapAnchor, file: string): Placed | null {
   const match = anchor.src.match(SOURCE);
-  if (!match || match[1] !== file || anchor.w <= 0 || anchor.h <= 0) {
+  if (!match || !sameFile(match[1], file) || anchor.w <= 0 || anchor.h <= 0) {
     return null;
   }
 

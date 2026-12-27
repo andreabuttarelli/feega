@@ -13,9 +13,10 @@
     oncopy: (text: string) => void;
     ondocs: (url: string) => void;
     anchor: HTMLElement | null;
+    panel?: boolean;
   };
 
-  let { menu, onshow, onsignin, oninvite, onstudio, onagent, oncopy, ondocs, anchor }: HandoffMenuProps = $props();
+  let { menu, onshow, onsignin, oninvite, onstudio, onagent, oncopy, ondocs, anchor, panel = false }: HandoffMenuProps = $props();
 
   let open = $state(false);
   let typed = $state<string | null>(null);
@@ -29,6 +30,10 @@
   const ready = $derived(menu.items[Item.Invite] === Gate.Open);
   const target = $derived({ site: ready ? (menu.site ?? '') : site, emails });
   const invalid = $derived(parseEmails(emails).invalid);
+
+  const EDGE_PX = 12;
+  const PANEL_TOP_PX = 44;
+  const corner = { getBoundingClientRect: () => new DOMRect(window.innerWidth - EDGE_PX, PANEL_TOP_PX, 0, 0) };
 
   export const reveal = () => {
     open = true;
@@ -68,7 +73,7 @@
 
 <Popover.Root bind:open onOpenChange={(next) => { manual = false; next && onshow(); }}>
   <Popover.Portal>
-    <Popover.Content class="review-popover" side="right" align="end" sideOffset={8} customAnchor={anchor} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
+    <Popover.Content class={panel ? 'review-popover handoff-panel' : 'review-popover'} side={panel ? 'bottom' : 'right'} align="end" sideOffset={8} customAnchor={panel ? corner : anchor} onOpenAutoFocus={focusFirstEmpty} data-testid="handoff-popover">
       <div class="head">
         <h3>Handoff</h3>
         <span class="status" class:on={menu.studio === StudioState.Ready} data-testid="handoff-studio-state">{STUDIO_LABEL[menu.studio]}</span>
@@ -158,6 +163,37 @@
 </Popover.Root>
 
 <style>
+  :global(.review-popover.handoff-panel) {
+    --ui-input: #1f1f1f;
+    --ui-input-hover: var(--sh-raised);
+    --ui-text: #f1efe9;
+    --ui-text-2: #b9b4aa;
+    --ui-text-3: #8b877f;
+    --ui-orange: var(--sh-warm);
+    --ui-divider: transparent;
+    --ui-radius-sm: 18px;
+    box-sizing: border-box;
+    width: 320px;
+    max-height: calc(100vh - 64px);
+    overflow-y: auto;
+    padding: 16px;
+    border: 0;
+    border-radius: var(--sh-r-menu);
+    background: var(--sh-card);
+    box-shadow: var(--sh-shadow);
+    color: var(--ui-text);
+    font-family: 'Feega Layout', system-ui, sans-serif;
+    text-transform: lowercase;
+  }
+
+  :global(.handoff-panel button) {
+    text-transform: lowercase;
+  }
+
+  :global(.handoff-panel input) {
+    text-transform: none;
+  }
+
   .share-link {
     display: flex;
     align-items: center;

@@ -9,7 +9,9 @@ const UNCAUGHT = /^Uncaught/;
 const SVELTE_CODE = /svelte\.dev\/e\/(\w+)/;
 const ERROR_NAME = /\b(\w*(?:Error|Exception))\b/;
 
-const fileOf = (url: string) => url.split(/[?#]/)[0].split('/').pop() ?? '';
+const BUILD_HASH = /-[0-9a-f]{8}(?=\.js$)/;
+
+const fileOf = (url: string) => (url.split(/[?#]/)[0].split('/').pop() ?? '').replace(BUILD_HASH, '');
 
 export function faultOf(message: string, url: string, line: number): EditorFault | null {
   return UNCAUGHT.test(message) ? { what: SVELTE_CODE.exec(message)?.[1] ?? ERROR_NAME.exec(message)?.[1] ?? 'unknown', at: `${fileOf(url)}:${line}` } : null;

@@ -17,7 +17,7 @@ describe('designFactsOf', () => {
   it('counts the words of each main title', () => {
     const win = pageOf('<h1 data-feega-src="src/Hero.tsx:3:5">The all in one platform that helps modern teams ship better products faster than ever</h1>');
 
-    expect(designFactsOf(win).titles).toEqual([{ src: 'src/Hero.tsx:3:5', words: 15, text: 'The all in one platform that helps modern teams ship better…' }]);
+    expect(designFactsOf(win).titles).toMatchObject([{ src: 'src/Hero.tsx:3:5', words: 15, text: 'The all in one platform that helps modern teams ship better…' }]);
   });
 
   it('finds sections where several buttons share the same filled look', () => {

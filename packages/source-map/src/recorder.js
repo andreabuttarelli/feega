@@ -77,7 +77,7 @@ export function recorderOf(win, report) {
   function reportQuiet() {
     quietPending = false;
     settledUrl = urlOf();
-    report({ type: STEP_QUIET, url: settledUrl, viewport: { w: win.innerWidth, h: win.innerHeight } });
+    report({ type: STEP_QUIET, url: settledUrl, viewport: { w: win.innerWidth, h: win.innerHeight }, scroll: Math.round(win.scrollY) });
   }
 
   function awaitQuiet() {
@@ -166,6 +166,13 @@ export function recorderOf(win, report) {
     }, TYPING_PAUSE_MS));
   }
 
+  function onScroll() {
+    if (on && !navigating) {
+      awaitQuiet();
+    }
+  }
+
+  win.addEventListener('scroll', onScroll, { passive: true });
   doc.addEventListener('pointerdown', onPress, true);
   doc.addEventListener('click', onClick, true);
   doc.addEventListener('submit', onSubmit, true);

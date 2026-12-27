@@ -116,6 +116,23 @@ describe('capturing the tab', () => {
     expect(drawnTiny.drawn[0].options).toMatchObject({ scale: 4 });
   });
 
+  it('never draws an element that is hidden', async () => {
+    const win = page();
+    const { render } = renderer();
+    win.document.querySelectorAll<HTMLElement>(`[data-feega-src="${CARD}"]`).forEach((card) => (card.style.display = 'none'));
+
+    await expect(captureTab(win, { selector: `[data-feega-src="${CARD}"]` }, render)).rejects.toThrow('hidden');
+  });
+
+  it('never draws an element with more inside than the asked limit', async () => {
+    const win = page();
+    const { render } = renderer();
+    const ask = { selector: `[data-feega-src="${CARD}"]` };
+
+    await expect(captureTab(win, { ...ask, limit: 0 }, render)).rejects.toThrow('large');
+    await expect(captureTab(win, { ...ask, limit: 1 }, render)).resolves.toBe(PNG);
+  });
+
   it('draws the whole page when the selection is not on it', async () => {
     const win = page();
     const { drawn, render } = renderer();
@@ -147,6 +164,43 @@ describe('capturing the whole document', () => {
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
     expect(drawn[0].options.style).toEqual({ width: '1440px' });
+  });
+
+  const loading = (win: Window, entries: Record<string, { responseEnd?: number; responseStatus?: number }[]>) => Object.defineProperty(win.performance, 'getEntriesByType', { value: (type: string) => entries[type] ?? [], configurable: true });
+
+  it('never takes a picture of a page that answered with a server error', async () => {
+    const win = tall(844);
+    loading(win, { navigation: [{ responseStatus: 500 }] });
+    const { drawn, render } = renderer();
+
+    await expect(captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, render)).rejects.toThrow('500');
+    expect(drawn).toEqual([]);
+  });
+
+  it('still draws an error page when that state is what was asked for', async () => {
+    const win = tall(844);
+    loading(win, { navigation: [{ responseStatus: 500 }] });
+    const { drawn, render } = renderer();
+
+    await captureFull(win, { full: true, scale: 1, maxHeight: 15000, state: true }, render);
+
+    expect(drawn).toHaveLength(1);
+  });
+
+  it('waits for a page that is still loading its files', async () => {
+    const win = tall(844);
+    const files = [{ responseEnd: win.performance.now() }];
+    loading(win, { resource: files });
+    const { drawn, render } = renderer();
+    const late = setTimeout(() => files.push({ responseEnd: win.performance.now() }), 500);
+
+    const shot = captureFull(win, { full: true, scale: 1, maxHeight: 15000 }, render);
+    await new Promise((done) => setTimeout(done, 900));
+    expect(drawn).toEqual([]);
+
+    await shot;
+    clearTimeout(late);
+    expect(drawn).toHaveLength(1);
   });
 
   it('reads the page without drawing it when only the numbers are wanted', async () => {
@@ -323,9 +377,8 @@ describe('the bridge answering a capture', () => {
     const { up, send } = bridged(render);
 
     send({ type: 'feega:capture', id: 6, full: true, scale: 0.5, maxHeight: 15000 });
-    await new Promise((resolve) => setTimeout(resolve, 10));
 
-    expect(up).toContainEqual(expect.objectContaining({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [], hits: 0, geometry: expect.objectContaining({ scheme: 'light' }) }));
+    await vi.waitFor(() => expect(up).toContainEqual(expect.objectContaining({ type: 'feega:captured', id: 6, png: PNG, height: 0, capped: false, anchors: [], hits: 0, geometry: expect.objectContaining({ scheme: 'light' }) })));
   });
 
   it('replies with the branches of the page and the id it was asked for', async () => {

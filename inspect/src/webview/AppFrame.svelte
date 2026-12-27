@@ -7,5 +7,5 @@
 </script>
 
 {#key generation}
-  <iframe {...canvasFrame} bind:this={frame} use:mounted title="App" data-testid="app-frame" onload={loaded} {style}></iframe>
+  <iframe {...canvasFrame} bind:this={frame} use:mounted title="App" data-testid="app-frame" onload={loaded} style={`transform-origin:0 0;${style}`}></iframe>
 {/key}

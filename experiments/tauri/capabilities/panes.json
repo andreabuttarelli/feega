@@ -1,0 +1,5 @@
+{
+  "identifier": "panes",
+  "windows": ["settings", "wake"],
+  "permissions": ["panes:allow-tell", "core:event:allow-listen"]
+}

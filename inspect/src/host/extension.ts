@@ -5,8 +5,7 @@ import { basename, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import { Problem, type EditAsk } from '../messages';
 import { urlOf } from './attach-url';
-import { chosenApp } from './app-root';
-import { diskTree } from './disk-tree';
+import { projectRootAt } from './disk-tree';
 import { NO_APP_MESSAGE } from './first-run';
 import { Command, HOME_VIEW } from './commands';
 import { HOME_STYLES } from './home/home-html';
@@ -19,9 +18,11 @@ import { SCAN } from './home/scan-table';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 import { scaffoldProject } from '../../../cli/lib/scaffold/scaffold';
 import { devReload } from './dev-reload';
+import { layoutFrom } from './boot-layout';
 import { panelHtml } from './panel-html';
 import { routeOfFile } from './page-route';
 import { keptServers } from './kept-servers';
+import { dropLeftApp } from './left-app';
 import { killOrphans } from './orphans';
 import type { Running } from './dev-server';
 import { appOf, inspectSession, type Session } from './session';
@@ -64,7 +65,7 @@ const mediaOf = (context: vscode.ExtensionContext) => vscode.Uri.joinPath(contex
 function render(panel: vscode.WebviewPanel, context: vscode.ExtensionContext) {
   const stamp = Date.now();
   const asset = (name: string) => `${panel.webview.asWebviewUri(vscode.Uri.joinPath(mediaOf(context), name))}?v=${stamp}`;
-  panel.webview.html = panelHtml({ script: asset('panel.js'), style: asset('panel.css'), cspSource: panel.webview.cspSource, nonce: randomBytes(16).toString('base64') });
+  panel.webview.html = panelHtml({ script: asset('panel.js'), style: asset('panel.css'), cspSource: panel.webview.cspSource, nonce: randomBytes(16).toString('base64'), layout: layoutFrom(vscode.workspace.getConfiguration().get<string>(SettingKey.Layout)) });
 }
 
 function panelOf(context: vscode.ExtensionContext): vscode.WebviewPanel {
@@ -95,7 +96,7 @@ async function chosenRoot(target?: vscode.Uri): Promise<string | null> {
     return null;
   }
   const workspace = folder.uri.fsPath;
-  return chosenApp(target?.fsPath ?? workspace, workspace, diskTree);
+  return projectRootAt(target?.fsPath ?? workspace, workspace);
 }
 
 async function open(context: vscode.ExtensionContext, target?: vscode.Uri) {
@@ -165,11 +166,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
   });
 
   const edit = async (dir: string): Promise<EditResult> => {
-    const root = await chosenApp(dir, dir, diskTree);
-    if (!root) {
-      return { ok: false, reason: `No web app found in ${dir}.` };
-    }
-    await openRoot(context, root, dir);
+    await openRoot(context, await projectRootAt(dir), dir);
     panel.dispose();
 
     return { ok: true };
@@ -192,12 +189,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
 }
 
 async function openDir(context: vscode.ExtensionContext, dir: string) {
-  const root = await chosenApp(dir, dir, diskTree);
-  if (!root) {
-    vscode.window.showWarningMessage(`Feega: ${NO_APP_MESSAGE}`);
-    return;
-  }
-  await openRoot(context, root, dir);
+  await openRoot(context, await projectRootAt(dir), dir);
 }
 
 async function openFromUrl(context: vscode.ExtensionContext) {
@@ -260,6 +252,7 @@ function settingsChanged(e: vscode.ConfigurationChangeEvent) {
 
 export function activate(context: vscode.ExtensionContext) {
   const home = homedir();
+  void dropLeftApp(home);
   const keys = new Map<string, string>();
   let browser: Awaited<ReturnType<typeof defaultBrowser>> | undefined;
   let cookiesStopped = false;

@@ -383,6 +383,24 @@ describe('the ACP session', () => {
     });
   });
 
+  it('infers model and effort categories from select option ids when category is omitted', async () => {
+    const { events, session } = await open(Policy.Ask, ['uncategorized']);
+    sessions.push(session);
+
+    expect(configs(events).at(0)).toEqual([
+      { id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'sonnet', values: [{ id: 'sonnet', name: 'Sonnet', description: 'Balanced' }, { id: 'haiku', name: 'Haiku', description: 'Fast' }] },
+      { id: 'reasoning_effort', name: 'Reasoning effort', category: ConfigCategory.Effort, current: 'medium', values: [{ id: 'low', name: 'Low', description: '' }, { id: 'medium', name: 'Medium', description: '' }, { id: 'high', name: 'High', description: '' }] },
+      { id: 'thought_level', name: 'Thought level', category: ConfigCategory.Effort, current: 'medium', values: [{ id: 'low', name: 'Low', description: '' }, { id: 'medium', name: 'Medium', description: '' }, { id: 'high', name: 'High', description: '' }] }
+    ]);
+  });
+
+  it('emits an empty config event when a new session exposes neither models nor config options', async () => {
+    const { events, session } = await open(Policy.Ask, ['no-models']);
+    sessions.push(session);
+
+    expect(configs(events)).toEqual([[]]);
+  });
+
   it('answers a write itself when the policy allows edits', async () => {
     const { dir, events, written, session } = await open(Policy.Edits);
     sessions.push(session);

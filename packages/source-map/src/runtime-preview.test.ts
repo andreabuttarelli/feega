@@ -21,6 +21,36 @@ describe('hidden in the preview only', () => {
     hidePreview(win.document, SOURCE, false);
     expect(win.getComputedStyle(h1).display).not.toBe('none');
   });
+
+  it('shows at once an element its own code hides', () => {
+    const win = domOf();
+    const h1 = win.document.querySelector('h1')!;
+    h1.className = 'big hidden';
+    h1.style.display = 'none';
+    hidePreview(win.document, SOURCE, false);
+
+    expect(h1.className).toBe('big');
+    expect(h1.style.display).toBe('');
+  });
+
+  it('hands over to the code once the code hides it', async () => {
+    const win = domOf();
+    const h1 = win.document.querySelector('h1')!;
+    hidePreview(win.document, SOURCE, true);
+    h1.style.display = 'none';
+    await new Promise((resolve) => setTimeout(resolve));
+    h1.style.display = '';
+
+    expect(win.getComputedStyle(h1).display).not.toBe('none');
+  });
+
+  it('an undo clears it', () => {
+    const win = domOf();
+    hidePreview(win.document, SOURCE, true);
+    clearPreviews(win.document);
+
+    expect(win.getComputedStyle(win.document.querySelector('h1')!).display).not.toBe('none');
+  });
 });
 
 describe('what the element is', () => {

@@ -1,3 +1,4 @@
+const LABEL_STEP_RATIO = 1.2;
 export const LABEL_PX = 12;
 export const LABEL_MAX = 80;
 export const LABEL_PAD_PX = 6;
@@ -26,4 +27,21 @@ export function tagScale(zoom: number): number {
   const eased = t * t * (3 - 2 * t);
 
   return (1 - (1 - floor) * eased) / zoom;
+}
+
+export enum Zooming {
+  Moving = 'moving',
+  Settled = 'settled'
+}
+
+export function steppedZoom(from: number): (zoom: number, state: Zooming) => number {
+  let shown = from;
+
+  return (zoom, state) => {
+    if (state === Zooming.Settled || Math.max(zoom / shown, shown / zoom) > LABEL_STEP_RATIO) {
+      shown = zoom;
+    }
+
+    return shown;
+  };
 }

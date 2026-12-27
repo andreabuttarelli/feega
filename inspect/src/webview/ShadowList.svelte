@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import type { Snippet } from 'svelte';
   import { Popover, DropdownMenu } from 'bits-ui';
   import Eye from '@lucide/svelte/icons/eye';
@@ -66,7 +67,7 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger class="icon-trigger" aria-label="Add effect" title="Add effect"><Plus size={14} /></DropdownMenu.Trigger>
     <DropdownMenu.Portal>
-      <DropdownMenu.Content class="dropdown-menu" sideOffset={4} align="end">
+      <DropdownMenu.Content class="dropdown-menu" {...beside("bottom")} sideOffset={4} align="end">
         <DropdownMenu.Item class="dropdown-item" onSelect={() => commit([...layers, NEW_SHADOW])}>Drop shadow</DropdownMenu.Item>
         <DropdownMenu.Item class="dropdown-item" onSelect={() => commit([...layers, { ...NEW_SHADOW, inset: true }])}>Inner shadow</DropdownMenu.Item>
         {#if text !== null}<DropdownMenu.Item class="dropdown-item" onSelect={() => commitText([...textLayers, { ...NEW_SHADOW, spread: 0 }])}>Text shadow</DropdownMenu.Item>{/if}
@@ -86,7 +87,7 @@
         <span class="swatch" style={`box-shadow: ${layer.inset ? 'inset ' : ''}0 1px 3px ${layer.colour}, inset 0 0 0 1px rgb(0 0 0 / 0.2)`}></span>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content class="shadow-popover" side="left" sideOffset={8} collisionPadding={8}>
+        <Popover.Content class="shadow-popover" {...beside()} sideOffset={8} collisionPadding={8}>
           <header class="pop-head">{layer.inset ? 'Inner shadow' : 'Drop shadow'}</header>
           <div class="fields">
             {#each FIELDS as f (f.key)}
@@ -120,11 +121,18 @@
     flex: 1;
     align-items: center;
     gap: 2px;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    padding: 0 0 0 6px;
-    border-radius: var(--ui-radius-sm);
+    height: 29px;
+    padding: 0 3px 0 5px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .layer:hover {
+    border-color: var(--ui-field-border-hover);
   }
 
   .layer.off .value,
@@ -142,19 +150,19 @@
   }
 
   .swatch {
-    width: 16px;
-    height: 16px;
-    border-radius: var(--ui-radius-xs);
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
     background: var(--ui-panel);
   }
 
   .value {
     flex: 1;
     min-width: 0;
-    margin-left: 6px;
+    margin-left: 7px;
     overflow: hidden;
     color: var(--ui-text);
-    font-size: var(--ui-text-sm);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -169,14 +177,16 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 5px;
     background: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .icon:hover,
   :global(.icon-trigger:hover) {
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     color: var(--ui-text);
   }
 

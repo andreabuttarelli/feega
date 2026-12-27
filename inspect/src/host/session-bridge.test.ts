@@ -19,6 +19,7 @@ async function setup() {
   const platform = { account: memoryAccountStore(),
     send: (message: ViewMessage) => void sent.push(message),
     stored: () => undefined,
+    store: async () => undefined,
     receive: (h: typeof handle) => void (handle = h),
     settings: () => ({ [SettingKey.SyncSelection]: false }),
     localBridge: async (projectRoot: string, state: BridgeState) => (published.push({ projectRoot, state }), { touch: () => void log.push('touch'), stop: async () => void log.push('stop') })

@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron';
+import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { pageShot, pageShotAskOf, pageSnap, pageSnapAskOf } from './page-shot';
@@ -13,7 +13,7 @@ import { changeSettings, discardProposal, wakeView } from './wake-data';
 import { desktopReport, fileNudgeRecords } from './desktop-report';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { SettingKey } from '../../../inspect/src/settings';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, parse, resolve } from 'node:path';
@@ -31,13 +31,18 @@ import { shellUrlAllowed } from './shell-links';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
-import { applyLayerBorders, startDiagnostics } from './diagnostics';
+import { applyLayerBorders, drawWithoutWaiting, startDiagnostics } from './diagnostics';
 import { pidFile } from './pid-file';
 import { frameworkOf } from './project-info';
 import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
-import { tabHost } from './tabs';
+import { CHROME_HEIGHT, tabHost } from './tabs';
+import { chatLayoutOn, deskState, homeView } from './desk';
+import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { arrivalOf } from './arrival';
+import { stageStore } from './stage-store';
+import type { Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
 import { firstLaunchWanted } from './first-project';
@@ -46,20 +51,22 @@ import { diskTree } from './app-tree';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
-import { platformRow } from './platform';
+import { CHAT_LIGHTS, CHAT_RAIL_WIDTH, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
-import { bundledDir } from './cli-process';
+import { bundledDir } from './cli-electron';
 import { httpAccountProjects } from './account-projects';
 import { OpenStep, requestStep } from './open-plan';
 import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
+import { agentChoices, moreAgents } from './new-project/agent-link';
 import { newProjectHost } from './new-project/host';
+import { registerDesignRead } from './new-project/design-read';
 import { cliEnv } from './cli-env';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 
@@ -78,6 +85,7 @@ const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
 app.setName(APP_NAME);
 applyLayerBorders(process.env);
+drawWithoutWaiting();
 const { log, toggleTrace } = startDiagnostics();
 
 const ownsInstance = app.requestSingleInstanceLock();
@@ -115,6 +123,7 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin') {
     app.dock?.setIcon(icon);
   }
+  process.env.FEEGA_DOCUMENTS && app.setPath('documents', process.env.FEEGA_DOCUMENTS);
   const userData = app.getPath('userData');
   const settings = settingsStore(userData);
   const editor = editorSettings(editorSettingsPath(userData));
@@ -129,23 +138,39 @@ app.whenReady().then(() => {
     ...DEFAULT_SIZE,
     ...MIN_SIZE,
     ...platformRow(process.platform).chrome,
+    ...(chatLayoutOn({ editor: editor.get() }) ? chatChrome(process.platform) : {}),
     title: APP_NAME,
     icon,
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true }
   });
 
-  const fullScreen = syncFullScreen(window, () => publish());
+  const fullScreen = syncFullScreen(window, () => (tabs.relayout(), publish()));
   let node: NodeState = { status: NodeStatus.Checking, message: '' };
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
   let teams: Team[] = [];
   let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
+  const summaries = new Map<string, DeskSummary>();
+  const queuedAsks = new Map<string, string[]>();
+  const askingTabs = new Set<string>();
+  const followsByDir = new Map<string, string[]>();
+  const heldForNew: string[] = [];
+  const stages = stageStore(userData);
+  const linesByDir = new Map<string, Line[]>();
+  let threadOfNew: Line[] = [];
+  let runtimeFound: () => void = () => undefined;
+  const runtimeReady = new Promise<void>((resolve) => (runtimeFound = resolve));
+  const chatNow = () => chatLayoutOn({ editor: editor.get() });
+  let lastDesk = '';
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
 
+  let usage: number | null = null;
+
   const state = (): ShellState => ({
+    usage,
     tabs: tabs.list(),
     active: tabs.active(),
     email: account.email(),
@@ -154,7 +179,7 @@ app.whenReady().then(() => {
     github,
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
-    recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
+    recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), exists: existsSync(dir) })),
     home: homeRows({ recents: recentsWithRepo(), projects: accountProjects, now: Date.now() }),
     preferences: settings.get().preferences,
     update: updates.info(),
@@ -163,7 +188,10 @@ app.whenReady().then(() => {
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
     fullScreen: fullScreen.on(),
-    editor: editor.get()
+    editor: editor.get(),
+    agent: settings.get().agent,
+    agents: agentChoices(),
+    moreAgents: moreAgents()
   });
 
   const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
@@ -185,8 +213,23 @@ app.whenReady().then(() => {
   });
   window.webContents.on('render-process-gone', () => window.webContents.reload());
 
+  const pushDesk = (now: ReturnType<typeof state>) => {
+    const desk = deskState(now, summaries, process.platform);
+    const signature = JSON.stringify(desk);
+    if (signature === lastDesk) {
+      return;
+    }
+    lastDesk = signature;
+    for (const tab of now.tabs) {
+      tabs.send(tab.id, Channel.Desk, desk);
+    }
+  };
+
   const publish = () => {
-    window.webContents.send(Channel.State, state());
+    const now = state();
+    window.webContents.send(Channel.State, now);
+    pushDesk(now);
+    tabs.sendHome(Channel.HomeState, homeView(now));
     if (accountMenu.state() === MenuState.Open) {
       menuView.webContents.send(Channel.State, state());
     }
@@ -194,6 +237,7 @@ app.whenReady().then(() => {
   const updates = updateController({
     platform: process.platform,
     arch: process.arch,
+    system: process.getSystemVersion(),
     version: app.getVersion(),
     userData,
     execPath: process.execPath,
@@ -205,10 +249,23 @@ app.whenReady().then(() => {
     quit: () => app.quit()
   });
   const tabs = tabHost(window, publish, pids, {
+    top: () => (chatNow() ? chatTop(process.platform, fullScreen.on()) : CHROME_HEIGHT),
+    left: () => (chatNow() ? CHAT_RAIL_WIDTH : 0),
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
     closed: (id) => (alerts.closed(id), dock.closed(id)),
     log,
+    home: {
+      on: chatNow,
+      arrival: async (dir, root) => {
+        const lines = linesByDir.get(dir) ?? [];
+        linesByDir.delete(dir);
+
+        return arrivalOf({ dir, root, lines, agent: settings.get().agent, env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now(), stage: await stages.read(root) });
+      },
+      runtime: () => runtimeReady,
+      settled: () => stages.settled()
+    },
     reloadWanted: async (signal) => {
       const asked = await dialog.showMessageBox(window, { type: 'warning', message: 'The editor stopped answering', detail: 'Your saved edits are in your files. Reload the editor to go on, or wait for it.', buttons: ['Reload the editor', 'Wait'], defaultId: RELOAD_CHOICE, cancelId: WAIT_CHOICE, signal });
 
@@ -295,10 +352,22 @@ app.whenReady().then(() => {
     }
   });
 
-  const openDir = (dir: string) => {
-    settings.visit(dir);
-    void tabs.open(dir);
+  const openDir = async (dir: string): Promise<OpenAnswer> => {
+    const answer = await tabs.open(dir);
+    answer.ok && settings.visit(dir);
+
+    return answer;
   };
+
+  const openDropped = async (paths: string[]) => {
+    for (const dir of paths.filter((path) => statSync(path, { throwIfNoEntry: false })?.isDirectory())) {
+      const answer = await openDir(dir);
+      if (!answer.ok && !tabs.idOf(dir)) {
+        dialog.showErrorBox(basename(dir), answer.reason);
+      }
+    }
+  };
+  ipcMain.on(Channel.FoldersDropped, (_event, paths: string[]) => void openDropped(paths));
 
   const wakeDirs = () => tabs.list().map((info) => info.dir);
   const showWakeSettings = wakeSettingsWindow(Date.now);
@@ -452,27 +521,117 @@ app.whenReady().then(() => {
     void githubLine.show();
   });
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
-  ipcMain.handle(Channel.SignOut, () => {
+  const signOut = () => {
     account.clear();
     settings.unskip();
     void refreshProjects();
     void showTeams();
     void githubLine.show();
-  });
+  };
+  ipcMain.handle(Channel.SignOut, signOut);
   ipcMain.handle(Channel.Skip, () => {
     settings.skip();
     publish();
   });
-  ipcMain.handle(Channel.PickFolder, async () => {
+  const pickFolder = async (lines: Line[] = []): Promise<OpenAnswer | null> => {
     const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
-    if (!picked.canceled && picked.filePaths[0]) {
-      openDir(picked.filePaths[0]);
-    }
+
+    return picked.canceled || !picked.filePaths[0] ? null : openWithThread(picked.filePaths[0], lines);
+  };
+  ipcMain.handle(Channel.PickFolder, (_event, lines: Line[] = []) => pickFolder(lines));
+  ipcMain.handle(Channel.HomeState, () => homeView(state()));
+  ipcMain.on(Channel.Landing, (event) => (event.returnValue = tabs.landed(event.sender)));
+  ipcMain.on(Channel.KeepStage, (event, key: unknown, spots: unknown) => {
+    const root = tabs.shownRoot(event.sender);
+    root && stages.keep(root, event.sender, key, spots);
   });
-  ipcMain.handle(Channel.OpenDir, (_event, dir: string) => openDir(dir));
+  ipcMain.on(Channel.Arrived, (event) => tabs.arrived(event.sender));
+  ipcMain.on(Channel.FlushWork, (event) => tabs.flushed(event.sender));
+  ipcMain.on(Channel.HomeRoute, (_event, on: boolean) => tabs.homeRoute(on));
+  ipcMain.handle(Channel.Desk, () => deskState(state(), summaries, process.platform));
+  ipcMain.on(Channel.DeskSummary, (event, summary: DeskSummary) => {
+    const id = tabs.tabOf(event.sender);
+    if (!id) {
+      return;
+    }
+    summaries.set(id, summary);
+    publish();
+  });
+  ipcMain.handle(Channel.TakeAsks, (event) => {
+    const id = tabs.tabOf(event.sender);
+    const dir = tabs.list().find((info) => info.id === id)?.dir ?? '';
+    id && askingTabs.add(id);
+    const asks = [...((id && queuedAsks.get(id)) || []), ...(followsByDir.get(dir) ?? [])];
+    id && queuedAsks.delete(id);
+    followsByDir.delete(dir);
+
+    return asks;
+  });
+  ipcMain.handle(Channel.HoldNewAsk, (_event, text: string) => void heldForNew.push(text));
+  ipcMain.handle(Channel.ChooseAgent, (_event, id: string) => {
+    settings.chooseAgent(id);
+    publish();
+  });
+  ipcMain.handle(Channel.ForgetRecent, (_event, dir: string) => {
+    settings.forget(dir);
+    publish();
+  });
+  ipcMain.handle(Channel.QueueAsk, (_event, id: string, text: string) => {
+    if (!text) {
+      return;
+    }
+    if (askingTabs.has(id)) {
+      tabs.send(id, Channel.PushAsk, text);
+      return;
+    }
+    queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
+  });
+  let beforeNew: string | null = null;
+  const DESK_ACTS: Record<DeskAct, (key: string) => unknown> = {
+    [DeskAct.Switch]: (key) => (tabs.list().some((tab) => tab.id === key) ? tabs.activate(key) : openDir(key)),
+    [DeskAct.PickFolder]: () => pickFolder(),
+    [DeskAct.OpenCloud]: (key) => {
+      const found = projectById(key);
+      return found?.repo ? shell.openExternal(`${CLOUD_BASE}/app/p/${found.repo.replace('/', '--')}`) : shell.openExternal(`${CLOUD_BASE}/app`);
+    },
+    [DeskAct.InstallUpdate]: () => updates.install(),
+    [DeskAct.CheckUpdates]: () => updates.check(CheckMode.Manual),
+    [DeskAct.CloseProject]: (key) => tabs.close(key),
+    [DeskAct.OpenBrowser]: (key) => {
+      const url = tabs.list().find((tab) => tab.id === key)?.url;
+      return url ? shell.openExternal(url) : undefined;
+    },
+    [DeskAct.ShowFolder]: (key) => {
+      const dir = tabs.list().find((tab) => tab.id === key)?.dir;
+      return dir ? shell.showItemInFolder(dir) : undefined;
+    },
+    [DeskAct.CloudHome]: () => shell.openExternal(`${CLOUD_BASE}/app`),
+    [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace')),
+    [DeskAct.CancelSignIn]: () => account.cancel(),
+    [DeskAct.SignOut]: () => signOut(),
+    [DeskAct.Back]: () => beforeNew !== null && tabs.list().some((tab) => tab.id === beforeNew) && tabs.activate(beforeNew),
+    [DeskAct.NewProduct]: () => {
+      beforeNew = tabs.active();
+      tabs.activate(null);
+      chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
+    }
+  };
+  ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
+  const openWithThread = (dir: string, lines: Line[]): Promise<OpenAnswer> => {
+    lines.length > 0 && linesByDir.set(dir, lines);
+
+    return openDir(dir);
+  };
+  ipcMain.handle(Channel.OpenDir, (_event, dir: string, follow = '', lines: Line[] = []) => {
+    follow && followsByDir.set(dir, [...(followsByDir.get(dir) ?? []), follow]);
+
+    return openWithThread(dir, lines);
+  });
+  ipcMain.handle(Channel.ThreadNow, (_event, lines: Line[]) => void (threadOfNew = lines));
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
   ipcMain.on(Channel.Immersive, (_event, on: boolean) => tabs.immersive(on));
+  ipcMain.on(Channel.HomeFills, (_event, on: boolean) => tabs.fills(on));
   ipcMain.on(Channel.Playing, (event, on: boolean) => {
     const id = tabs.tabOf(event.sender);
     id && tabs.play(id, on);
@@ -488,8 +647,19 @@ app.whenReady().then(() => {
     publish();
   };
   ipcMain.on(Channel.OpenSettings, () => window.webContents.send(Channel.ShowSettings));
+  const applyFrame = () => {
+    const chat = chatNow();
+    if (process.platform === 'darwin') {
+      window.setWindowButtonPosition(chat ? CHAT_LIGHTS : { x: 12, y: 11 });
+    } else {
+      window.setTitleBarOverlay({ height: chat ? CHAT_ROW_HEIGHT : CHROME_HEIGHT });
+    }
+    tabs.relayout();
+  };
   ipcMain.handle(Channel.SetEditorSetting, (_event, key: SettingKey, value: SettingValue) => {
     editor.set(key, value);
+    applyFrame();
+    key === SettingKey.Layout && tabs.reloadAll();
     publish();
   });
   ipcMain.handle(Channel.SetPreferences, (_event, change: Partial<Preferences>) => {
@@ -517,12 +687,25 @@ app.whenReady().then(() => {
     openDir(out.dir);
   });
   newProjectHost({
+    preferred: () => settings.get().agent,
     env: cliEnv(process.env, { editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }, userData),
     catalog: () => catalogAt(bundledDir()),
-    open: openDir,
+    open: (dir) => {
+      heldForNew.length > 0 && followsByDir.set(dir, heldForNew.splice(0));
+      const lines = threadOfNew;
+      threadOfNew = [];
+      void openWithThread(dir, lines);
+    },
+    documents: app.getPath('documents'),
+    reveal: openDir,
+    isOpen: (dir) => tabs.idOf(dir) !== null,
     handle: (channel, handler) => ipcMain.handle(channel, handler as Parameters<typeof ipcMain.handle>[1]),
-    push: (message) => window.webContents.send(Channel.NewProjectEvent, message)
+    push: (message, from) => {
+      const { sender } = from as IpcMainInvokeEvent;
+      !sender.isDestroyed() && sender.send(Channel.NewProjectEvent, message);
+    }
   });
+  registerDesignRead(ipcMain.handle.bind(ipcMain) as Parameters<typeof registerDesignRead>[0], { api: teamsApi.figma, openExternal: (url) => void (shellUrlAllowed(url) && shell.openExternal(url)) });
   ipcMain.handle(Channel.ClearProject, () => {
     project = null;
     publish();
@@ -537,6 +720,7 @@ app.whenReady().then(() => {
     node = { status: NodeStatus.Checking, message: '' };
     publish();
     await readLoginPath({ platform: process.platform, env: process.env, run: runShell });
+    runtimeFound();
     const found = await checkNode(runTool);
     node = found.ok ? { status: NodeStatus.Ready, message: found.node } : { status: NodeStatus.Problem, message: found.message };
     publish();
@@ -549,6 +733,11 @@ app.whenReady().then(() => {
     accountMenu.show(next);
     publish();
   });
+  ipcMain.on(Channel.Usage, (_event, percent: number | null) => {
+    usage = percent;
+    publish();
+  });
+  ipcMain.handle(Channel.LogoMenu, () => tabs.sendActive(Channel.LogoMenu));
   ipcMain.handle(Channel.CheckUpdates, () => updates.check(CheckMode.Manual));
   ipcMain.handle(Channel.InstallUpdate, () => updates.install());
   ipcMain.handle(Channel.Quit, () => app.quit());
@@ -556,6 +745,29 @@ app.whenReady().then(() => {
   menu();
   updates.start();
 
+  const reopenLast = () => {
+    const wanted = settings.get().preferences.reopenOnLaunch && (chatNow() || account.email() !== null || settings.get().skipped);
+    if (!wanted) {
+      return 0;
+    }
+
+    const plan = reopenPlan(settings.get(), existsSync);
+    if (chatNow()) {
+      plan.dirs.forEach(tabs.doze);
+      tabs.activate(plan.active && tabs.idOf(plan.active));
+
+      return plan.dirs.length;
+    }
+    for (const dir of plan.dirs) {
+      void tabs.open(dir);
+    }
+    tabs.activate(plan.active && tabs.idOf(plan.active));
+
+    return plan.dirs.length;
+  };
+
+  tabs.ready();
+  const reopenedEarly = chatNow() ? reopenLast() : null;
   void window.loadFile(join(__dirname, 'renderer', 'index.html'));
   void menuView.webContents.loadFile(join(__dirname, 'renderer', 'index.html'), { hash: MENU_HASH });
 
@@ -579,29 +791,14 @@ app.whenReady().then(() => {
     deliverLink(url);
   }
 
-  const reopenLast = () => {
-    const wanted = settings.get().preferences.reopenOnLaunch && (account.email() !== null || settings.get().skipped);
-    if (!wanted) {
-      return 0;
-    }
-
-    const plan = reopenPlan(settings.get(), existsSync);
-    for (const dir of plan.dirs) {
-      void tabs.open(dir);
-    }
-    tabs.activate(plan.active && tabs.idOf(plan.active));
-
-    return plan.dirs.length;
-  };
-
   const openFirstProject = async (reopened: number) => {
     const wanted = firstLaunchWanted({ seen: await fileOnboardingStore().read(), reopened });
     if (!wanted) {
       return;
     }
 
-    const candidates = launchCandidates({ argv: process.argv, cwd: process.cwd(), packaged: app.isPackaged, nowhere: [parse(process.cwd()).root, homedir()] });
-    const plan = await launchPlan(candidates, diskTree);
+    const candidates = launchCandidates({ argv: process.argv, cwd: process.cwd(), packaged: app.isPackaged });
+    const plan = await launchPlan(candidates, process.cwd(), [parse(process.cwd()).root, homedir()], diskTree);
     if (plan.step === Launch.Project) {
       openDir(plan.dir);
     }
@@ -611,7 +808,7 @@ app.whenReady().then(() => {
     void showTeams();
     void githubLine.show();
     void checkRuntime()
-      .then((ready) => (ready ? openFirstProject(reopenLast()) : undefined));
+      .then((ready) => (ready ? openFirstProject(reopenedEarly ?? reopenLast()) : undefined));
   });
 
   let closing = false;

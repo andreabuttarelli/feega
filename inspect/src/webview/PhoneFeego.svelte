@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import History from '@lucide/svelte/icons/history';
+  import { offsetTopOf, undoScroll } from './phone-element';
   import { Tooltip } from 'bits-ui';
   import type { ComponentProps } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
@@ -31,19 +32,21 @@
 
   const measure = () => {
     const visual = window.visualViewport;
-    viewport = { layout: window.innerHeight, visual: visual?.height ?? window.innerHeight, offsetTop: visual?.offsetTop ?? 0 };
+    viewport = { layout: document.documentElement.clientHeight, visual: visual?.height ?? window.innerHeight, offsetTop: visual ? offsetTopOf(visual) : 0 };
+    open && undoScroll();
   };
+  const settled = () => (measure(), requestAnimationFrame(measure));
 
   $effect(() => {
     measure();
     const visual = window.visualViewport;
-    visual?.addEventListener('resize', measure);
-    visual?.addEventListener('scroll', measure);
+    visual?.addEventListener('resize', settled);
+    visual?.addEventListener('scroll', settled);
     window.addEventListener('resize', measure);
 
     return () => {
-      visual?.removeEventListener('resize', measure);
-      visual?.removeEventListener('scroll', measure);
+      visual?.removeEventListener('resize', settled);
+      visual?.removeEventListener('scroll', settled);
       window.removeEventListener('resize', measure);
     };
   });

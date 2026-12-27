@@ -26,10 +26,9 @@ export function childEditors(cli: string, spawnChild: Spawn = spawnPiped, timeou
   const launch = (dir: string) =>
     new Promise<Running & { child: ChildProcess }>((resolve, reject) => {
       const child = spawnChild(process.execPath, [cli, dir, '--no-open'], { ...process.env, [STOP_ON_STDIN_END]: '1' });
-      const timer = setTimeout(() => reject(new Error(`the editor for ${dir} did not start`)), timeoutMs);
       let seen = '';
 
-      child.stdout?.on('data', (chunk: Buffer) => {
+      const onData = (chunk: Buffer) => {
         seen += String(chunk);
         const url = editorUrlOf(seen);
         if (!url) {
@@ -38,10 +37,22 @@ export function childEditors(cli: string, spawnChild: Spawn = spawnPiped, timeou
 
         clearTimeout(timer);
         const appUrl = appUrlOf(seen);
+        seen = '';
+        child.stdout?.off('data', onData);
+        child.stdout?.resume?.();
         resolve(appUrl ? { url, appUrl, child } : { url, child });
-      });
+      };
+
+      const timer = setTimeout(() => {
+        child.stdout?.off('data', onData);
+        seen = '';
+        reject(new Error(`the editor for ${dir} did not start`));
+      }, timeoutMs);
+
+      child.stdout?.on('data', onData);
       child.once('exit', () => {
         clearTimeout(timer);
+        child.stdout?.off('data', onData);
         running.delete(dir);
         reject(new Error(`the editor for ${dir} stopped: ${seen.trim().split('\n').pop() ?? ''}`));
       });

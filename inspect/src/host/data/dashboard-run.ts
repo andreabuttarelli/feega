@@ -5,6 +5,8 @@ import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, ty
 import { columnTypeOf } from './column-types';
 import type { Cell, ColumnType, Row } from './data-model';
 import type { FnOp } from './fn-spec';
+import { INTERACTIVE_ROWS_MAX } from './interactive-limits';
+import type { TabIcon } from './view-icon';
 
 export enum ResultKind {
   Metric = 'metric',
@@ -18,6 +20,7 @@ export enum ResultKind {
   Markdown = 'markdown',
   Button = 'button',
   Form = 'form',
+  Interactive = 'interactive',
   Error = 'error'
 }
 
@@ -38,6 +41,7 @@ type Body =
   | { kind: ResultKind.Markdown; title: string; text: string }
   | { kind: ResultKind.Button; title: string; label: string }
   | { kind: ResultKind.Form; title: string; fields: Field[]; submit: string }
+  | { kind: ResultKind.Interactive; key: string; title: string; html: string; css?: string; js?: string; height?: number; data: Record<string, Row[]>; errors: Record<string, string> }
   | { kind: ResultKind.Error; title: string; problem: string };
 
 export type TableWrites = { key: string[]; columns: string[]; ops: FnOp[]; types: Record<string, ColumnType> };
@@ -46,13 +50,13 @@ export type BlockRun = { rows: number | null; ms: number; error?: string };
 
 export type BlockResult = Body & { span: number; section?: string; ran: BlockRun };
 
-export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; functions?: FnView; page?: true; autoUpdate?: boolean; share?: { url: string } };
+export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; cardState?: Record<string, unknown>; icon?: TabIcon; functions?: FnView; page?: true; autoUpdate?: boolean; share?: { url: string } };
 
 export type FnView = { file: string; names: string[]; reads: string[]; key: string; approved: boolean; writes: boolean; problem?: string };
 
 export type RunDeps = { read: (source: BlockSource) => Promise<Row[]>; readText: (path: string) => Promise<string>; now: () => number };
 
-type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText']; clock: () => number };
+type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText']; clock: () => number; read: (source: BlockSource) => Promise<Row[]> };
 
 const DAY_MS = 86_400_000;
 const PERCENT = 100;
@@ -72,7 +76,8 @@ const SPAN: Record<BlockKind, number> = {
   [BlockKind.List]: 6,
   [BlockKind.Markdown]: FULL_ROW,
   [BlockKind.Button]: 3,
-  [BlockKind.Form]: 6
+  [BlockKind.Form]: 6,
+  [BlockKind.Interactive]: 6
 };
 
 const num = (cell: Cell | undefined): number | null => (typeof cell === 'number' && Number.isFinite(cell) ? cell : null);
@@ -93,7 +98,7 @@ function sortedBy(rows: Row[], sort: string): Row[] {
 
 type Scoped = { now: Row[]; before: Row[] | null };
 
-type Sourceless = BlockKind.Markdown | BlockKind.Button | BlockKind.Form;
+type Sourceless = BlockKind.Markdown | BlockKind.Button | BlockKind.Form | BlockKind.Interactive;
 type Data = Exclude<Block, { kind: Sourceless }>;
 
 function scope(block: Data, rows: Row[], { state, spans }: Context): Scoped {
@@ -108,7 +113,7 @@ function scope(block: Data, rows: Row[], { state, spans }: Context): Scoped {
 
 const metricLabel = (metric: Metric) => metric.label ?? (metric.field ? `${metric.agg} ${metric.field}` : 'Count');
 
-type Run<K extends BlockKind> = (block: Extract<Block, { kind: K }>, rows: Row[], ctx: Context) => Body | Promise<Body>;
+type Run<K extends BlockKind> = (block: Extract<Block, { kind: K }>, rows: Row[], ctx: Context, index: number) => Body | Promise<Body>;
 
 const BLOCKS: { [K in BlockKind]: Run<K> } = {
   [BlockKind.Metric]: (block, rows, ctx) => {
@@ -204,7 +209,21 @@ const BLOCKS: { [K in BlockKind]: Run<K> } = {
   }),
   [BlockKind.Markdown]: async (block, _rows, ctx) => ({ kind: ResultKind.Markdown, title: block.title ?? '', text: block.text ?? (await ctx.readText(block.path ?? '')) }),
   [BlockKind.Button]: (block) => ({ kind: ResultKind.Button, title: block.title ?? '', label: block.label }),
-  [BlockKind.Form]: (block) => ({ kind: ResultKind.Form, title: block.title ?? '', fields: block.fields, submit: block.submit })
+  [BlockKind.Form]: (block) => ({ kind: ResultKind.Form, title: block.title ?? '', fields: block.fields, submit: block.submit }),
+  [BlockKind.Interactive]: async (block, _rows, ctx, index) => {
+    const data: Record<string, Row[]> = {};
+    const errors: Record<string, string> = {};
+    for (const [name, source] of Object.entries(block.sources ?? {})) {
+      try {
+        data[name] = (await ctx.read(source)).slice(0, INTERACTIVE_ROWS_MAX);
+      } catch (error) {
+        data[name] = [];
+        errors[name] = (error as Error).message;
+      }
+    }
+
+    return { kind: ResultKind.Interactive, key: block.id ?? `card${index}`, title: block.title ?? '', html: block.html, ...(block.css && { css: block.css }), ...(block.js && { js: block.js }), ...(block.height && { height: block.height }), data, errors };
+  }
 };
 
 function reader(read: RunDeps['read']) {
@@ -221,14 +240,14 @@ function reader(read: RunDeps['read']) {
   };
 }
 
-async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row[]>, ctx: Context): Promise<BlockResult> {
+async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row[]>, ctx: Context, index: number): Promise<BlockResult> {
   const layout = { span: block.span ?? SPAN[block.kind], ...(block.section && { section: block.section }) };
   const started = ctx.clock();
   let rowCount: number | null = null;
   try {
     const rows = 'source' in block ? await read(block.source) : [];
     rowCount = 'source' in block ? rows.length : null;
-    const body = await (BLOCKS[block.kind] as (b: Block, r: Row[], c: Context) => Body | Promise<Body>)(block, rows, ctx);
+    const body = await (BLOCKS[block.kind] as (b: Block, r: Row[], c: Context, i: number) => Body | Promise<Body>)(block, rows, ctx, index);
 
     return { ...body, ...layout, ran: { rows: rowCount, ms: ctx.clock() - started } };
   } catch (error) {
@@ -243,10 +262,10 @@ const optionsOf = (fields: string[], rows: Row[]): Record<string, string[]> => O
 export async function runDashboard(id: string, dashboard: Dashboard, deps: RunDeps, asked?: ControlState): Promise<DashboardResult> {
   const state = asked ?? initialControls(dashboard.controls);
   const now = deps.now();
-  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText, clock: deps.now };
   const source = reader(deps.read);
-  const blocks = await Promise.all(dashboard.blocks.map((block) => runBlock(block, source.read, ctx)));
+  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText, clock: deps.now, read: source.read };
+  const blocks = await Promise.all(dashboard.blocks.map((block, index) => runBlock(block, source.read, ctx, index)));
   const options = optionsOf(dashboard.controls?.filters ?? [], await source.loaded());
 
-  return { id, title: dashboard.title, description: dashboard.description, controls: dashboard.controls, state, options, blocks, at: now, ...(dashboard.page && { page: true as const, autoUpdate: dashboard.autoUpdate === true }) };
+  return { id, title: dashboard.title, description: dashboard.description, ...(dashboard.icon && { icon: dashboard.icon }), controls: dashboard.controls, state, options, blocks, at: now, ...(dashboard.page && { page: true as const, autoUpdate: dashboard.autoUpdate === true }) };
 }

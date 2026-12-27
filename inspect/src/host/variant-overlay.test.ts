@@ -132,4 +132,37 @@ describe('variant overlay', () => {
     expect(existsSync(join(root, 'app/page.tsx'))).toBe(true);
     expect(existsSync(join(root, '.feega/variants/old/manifest.json'))).toBe(true);
   });
+
+  it('keeps node_modules, .next and .gitignore in the overlay without descending into them', async () => {
+    const root = project();
+    const made = await createVariant(root, { name: 'A', routes: ['/'] });
+    const dir = overlayDir(root, made.id);
+    await syncOverlay(root, made.id);
+
+    put(dir, 'node_modules/pkg/index.js', 'dep');
+    put(dir, '.next/static/chunk.js', 'chunk');
+    put(dir, '.gitignore', '*\n');
+    put(dir, 'stale/old.ts', 'old');
+
+    await syncOverlay(root, made.id);
+
+    expect(read(root, made.id, 'node_modules/pkg/index.js')).toBe('dep');
+    expect(read(root, made.id, '.next/static/chunk.js')).toBe('chunk');
+    expect(read(root, made.id, '.gitignore')).toBe('*\n');
+    expect(existsSync(join(dir, 'stale/old.ts'))).toBe(false);
+  });
+
+  it('syncs many files across shared subdirectories under bounded concurrency', async () => {
+    const root = project();
+    const total = 80;
+    for (let i = 0; i < total; i += 1) {
+      put(root, `src/group-${i % 4}/file-${i}.ts`, `export const n = ${i};\n`);
+    }
+    const made = await createVariant(root, { name: 'Bulk', routes: ['/'] });
+
+    await syncOverlay(root, made.id);
+
+    expect(read(root, made.id, 'src/group-0/file-0.ts')).toBe('export const n = 0;\n');
+    expect(read(root, made.id, 'src/group-3/file-79.ts')).toBe('export const n = 79;\n');
+  });
 });

@@ -1,5 +1,6 @@
 import { doingOf } from '../host/governance/action-class';
-import { ItemKind, type Item } from '../host/ai/transcript';
+import { ItemKind, type ConnectAction, type Item } from '../host/ai/transcript';
+import { MessageOrigin } from '../messages';
 import type { DiffView, ToolView } from '../host/ai/agent-session';
 import { ToolStatus } from '../host/ai/agent-session';
 
@@ -71,4 +72,55 @@ export const changesAt = (items: Item[]): Map<number, DiffView[]> => {
   });
 
   return turns;
+};
+
+export const connectsAt = (items: Item[]): Map<number, ConnectAction[][]> => {
+  const cards = new Map<number, ConnectAction[][]>();
+  let waiting: { at: number; connect: ConnectAction[]; byFeega: boolean }[] = [];
+
+  items.forEach((item, at) => {
+    if (item.kind === ItemKind.User && item.connect) {
+      waiting.push({ at, connect: item.connect, byFeega: item.origin === MessageOrigin.Feega });
+    }
+    if (item.kind === ItemKind.Agent && waiting.length) {
+      const answered = waiting.filter((task) => task.byFeega).map((task) => task.connect);
+      answered.length && cards.set(at, answered);
+      waiting = [];
+    }
+  });
+  waiting.forEach((task) => cards.set(task.at, [task.connect]));
+
+  return cards;
+};
+
+const LOOKING = new Set(['read', 'search', 'fetch']);
+
+export type Steps = { looked: number; changed: number; titles: string[] };
+
+export const stepsAt = (items: Item[]): Map<number, Steps> => {
+  const turns = new Map<number, Steps>();
+  const changed = changesAt(items);
+  let tools: ToolView[] = [];
+
+  items.forEach((item, at) => {
+    if (item.kind === ItemKind.User) {
+      tools = [];
+    }
+    if (item.kind === ItemKind.Tool) {
+      tools.push(item.tool);
+    }
+    const next = items[at + 1];
+    const ends = next === undefined || next.kind === ItemKind.User;
+    if (ends && tools.length) {
+      turns.set(at, { looked: tools.filter((tool) => LOOKING.has(tool.kind)).length, changed: changed.get(at)?.length ?? 0, titles: tools.map((tool) => doingOf(tool.title) ?? tool.title) });
+    }
+  });
+
+  return turns;
+};
+
+export const stepsLine = ({ looked, changed }: Steps): string => {
+  const parts = [looked ? `looked at ${looked} ${looked === 1 ? 'file' : 'files'}` : '', changed ? `changed ${changed}` : ''].filter(Boolean);
+
+  return parts.join(', ');
 };

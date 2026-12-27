@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
+import { whenGone } from '../body-relay';
 
 export type GatewayAccess = { url: string; token: string };
 
@@ -99,7 +100,7 @@ export function creditsRelay({ gateway, send = fetch }: RelayDeps): Relay {
     headers.set('authorization', `Bearer ${access.token}`);
 
     const abort = new AbortController();
-    res.on('close', () => !res.writableEnded && abort.abort());
+    whenGone(res, () => abort.abort());
 
     const reply = await send(`${access.url}${path}`, { method: 'POST', headers, body: body as unknown as BodyInit, signal: abort.signal }).catch(() => null);
     if (!reply) {

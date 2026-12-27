@@ -16,6 +16,7 @@ const LOOSE = { top: '0', left: '0', width: 'var(--wider, 0px)', height: 'var(--
 const HOST = { all: 'initial', display: 'block', position: 'fixed', margin: '0', 'pointer-events': 'none' };
 const ROOT_STYLE = 'position:absolute;inset:0;';
 const PRINT_SHEET = '@media print{:host>*{display:none!important}}';
+const WATCHED = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] };
 const STIRS = ['transitionrun', 'transitionend', 'animationstart', 'animationend'];
 
 const anchorName = (number) => `--feega-${number}`;
@@ -220,6 +221,9 @@ export function pageMarks(win, find) {
 
   win.addEventListener('scroll', onScroll, { capture: true, passive: true });
   win.addEventListener('load', schedule);
+  const isMarkHost = (node) => node.nodeType === 1 && node.hasAttribute(MARK_ATTR);
+  const pageChanged = (record) => record.type !== 'childList' || [...record.addedNodes, ...record.removedNodes].some((node) => !isMarkHost(node));
+  new win.MutationObserver((records) => records.some(pageChanged) && schedule()).observe(doc, WATCHED);
   STIRS.forEach((type) => doc.addEventListener(type, schedule, true));
 
   return {

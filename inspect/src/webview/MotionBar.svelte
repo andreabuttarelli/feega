@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { Popover } from 'bits-ui';
   import { MotionOp, TimingField } from '@feega/live-edit/motion-edit';
   import { UseKind } from '@feega/live-edit/motion-model';
@@ -85,7 +86,7 @@
         <Popover.Root bind:open={keyframesOpen}>
           <Popover.Trigger class="anim-button" data-testid="keyframes-button">Keyframes {stops.length}</Popover.Trigger>
           <Popover.Portal>
-            <Popover.Content class="anim-popover" side="left" sideOffset={8} collisionPadding={8} data-testid="keyframes-popover">
+            <Popover.Content class="anim-popover" {...beside()} sideOffset={8} collisionPadding={8} data-testid="keyframes-popover">
               <header class="pop-head"><span>Keyframes</span></header>
               {#if !track.rule}
                 <p class="hint">No @keyframes rule found for {track.name}.</p>
@@ -122,7 +123,7 @@
       <Popover.Root>
         <Popover.Trigger class="anim-button" data-testid="more-button">More</Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content class="anim-popover" side="left" sideOffset={8} collisionPadding={8} data-testid="more-popover">
+          <Popover.Content class="anim-popover" {...beside()} sideOffset={8} collisionPadding={8} data-testid="more-popover">
             <header class="pop-head"><span>More</span></header>
             <div class="line"><span>Iterations</span><span>{iterationsText(track.iterations)}</span></div>
             <div class="line"><span>Type</span><span>{track.kind}</span></div>

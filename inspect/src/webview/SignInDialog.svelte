@@ -5,15 +5,18 @@
   import BrowserIcon from './BrowserIcon.svelte';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
-  import { BROWSER_LABEL, DialogKind, headingOf, needsAccess, problemText } from './sign-in-view';
+  import { BROWSER_LABEL, DialogKind, headingOf, needsAccess, problemText, Product, retryOf } from './sign-in-view';
+  import { desktopShell } from './host';
 
-  type Props = { sign: SignInView; kind: DialogKind; onsync: (browser: Browser) => void; onskip: () => void; onaccess: () => void };
+  type Props = { sign: SignInView; kind: DialogKind; onsync: (browser: Browser) => void; onskip: () => void; onaccess: () => void; onopen: (browser: Browser) => void };
 
   const ICON_SIZE = 28;
 
-  let { sign, kind, onsync, onskip, onaccess }: Props = $props();
+  let { sign, kind, onsync, onskip, onaccess, onopen }: Props = $props();
 
   const heading = $derived(headingOf(sign, kind));
+  const retry = $derived(retryOf(sign));
+  const product = desktopShell ? Product.Desktop : Product.Editor;
 </script>
 
 <Dialog label={heading} testid="sign-in-dialog" size={DialogSize.Small} onescape={onskip} onclose={onskip}>
@@ -34,8 +37,14 @@
   </div>
   {#if sign.problem}
     <div class="issue">
-      <p class="problem" data-testid="sign-in-problem">{problemText(sign.problem)}</p>
+      <p class="problem" data-testid="sign-in-problem">{problemText(sign.problem, product)}</p>
       {#if needsAccess(sign)}<button type="button" class="access" data-testid="sign-in-access" onclick={onaccess}>Open Full Disk Access settings</button>{/if}
+    </div>
+  {/if}
+  {#if retry}
+    <div class="retry">
+      <button type="button" class="access" data-testid="sign-in-open-app" onclick={() => onopen(retry.browser)}>Open {retry.origin?.replace(/^https?:\/\//, '') ?? 'your app'} in {BROWSER_LABEL[retry.browser]}</button>
+      <button type="button" class="access" data-testid="sign-in-retry" disabled={sign.busy !== null} onclick={() => onsync(retry.browser)}>I signed in, sync</button>
     </div>
   {/if}
   <footer>
@@ -124,6 +133,12 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    gap: var(--ui-space-2);
+  }
+
+  .retry {
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--ui-space-2);
   }
 

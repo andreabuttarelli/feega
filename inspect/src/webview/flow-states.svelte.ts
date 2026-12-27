@@ -20,6 +20,7 @@ type Deps = {
   removed: () => string[];
   moving: () => boolean;
   rerun: (keys: string[]) => void;
+  speak?: (path: string) => string;
 };
 
 const known = new Map<string, Gates>();
@@ -36,7 +37,7 @@ export function flowStates(deps: Deps) {
   let signing = false;
 
   const session = $derived(deps.synced() || accountIn);
-  const facts = $derived<Facts>({ base: deps.base(), gates, session });
+  const facts = $derived<Facts>({ base: deps.base(), gates, session, speak: deps.speak });
   const plans = $derived(Object.fromEntries(deps.frames().flatMap((f) => (f.variant ? [[f.key, planOf(f.variant)] as const] : [])).filter((pair): pair is [string, CardPlan] => pair[1] !== null)));
   const planOfFrame = (f: CanvasFrame): CardPlan | null => plans[f.key] ?? null;
 

@@ -7,6 +7,7 @@ export enum HealthEvent {
   Rejected = 'host-rejection',
   Crashed = 'host-crash',
   Stalled = 'host-stalled',
+  Heavy = 'host-heavy',
   SocketClosed = 'host-socket-closed'
 }
 

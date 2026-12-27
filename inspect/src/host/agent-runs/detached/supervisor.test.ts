@@ -154,6 +154,41 @@ describe('the supervisor lifecycle', () => {
     expect(readMeta(files.meta)!.phase).toBe(RunPhase.Idle);
   });
 
+  it('stops at once when the host leaves an agent that never took a turn', async () => {
+    const { files, supervisor } = await start(LINGER_AFTER_END_MS);
+    const first = await attach(files);
+
+    first.socket.destroy();
+
+    expect(await supervisor.closed).toBe(Exit.Stopped);
+  });
+
+  it('lets go at once when the host leaves after seeing the run end', async () => {
+    const { files, supervisor } = await start(LINGER_AFTER_END_MS);
+    const first = await attach(files);
+    send(first.socket, { op: Op.Send, rid: 1, prompt: 'hello', images: [], policy: Policy.Ask });
+    await eventually(() => ended(first.frames));
+
+    first.socket.destroy();
+    const outcome = await Promise.race([supervisor.closed, new Promise((resolve) => setTimeout(() => resolve('open'), WAIT_MS / 2))]);
+
+    expect(outcome).toBe(Exit.Lingered);
+    expect(existsSync(files.log)).toBe(true);
+  });
+
+  it('waits for the host when the run ended with nobody attached', async () => {
+    const { files, supervisor } = await start(LINGER_MS * 4);
+    const first = await attach(files);
+    send(first.socket, { op: Op.Send, rid: 1, prompt: 'slow 100', images: [], policy: Policy.Ask });
+    await eventually(() => textsOf(first.frames).includes('start'));
+    first.socket.destroy();
+    await eventually(() => readMeta(files.meta)?.phase === RunPhase.Idle);
+
+    const outcome = await Promise.race([supervisor.closed, new Promise((resolve) => setTimeout(() => resolve('open'), LINGER_MS))]);
+
+    expect(outcome).toBe('open');
+  });
+
   it('lets go of an idle run within a minute of the host leaving', () => {
     expect(LINGER_AFTER_END_MS).toBeLessThanOrEqual(60_000);
   });
@@ -197,5 +232,29 @@ describe('the supervisor lifecycle', () => {
 
     expect(frames.find((frame) => frame.frame === Frame.Failed)).toMatchObject({ reason: 'no agent here' });
     expect(await supervisor.closed).toBe(Exit.Failed);
+  });
+
+  it('lets go of the run when the host left while the agent was still opening', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sv-'));
+    const files = filesOf(dir, 'c1');
+    let finishOpening: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (finishOpening = resolve));
+    const open: typeof openAcpAgent = async (launch, deps) => {
+      await slow;
+
+      return openAcpAgent(launch, deps);
+    };
+    const supervisor = await runSupervisor({ files, spec: specOf('c1', dir), open, now: Date.now, lingerMs: LINGER_MS });
+    running.push(supervisor);
+    const socket = connect(files.socket);
+    sockets.push(socket);
+    await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
+    send(socket, { op: Op.Attach, from: 0, policy: Policy.Ask, relay: false });
+    socket.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    finishOpening();
+
+    expect(await supervisor.closed).toBe(Exit.Stopped);
   });
 });

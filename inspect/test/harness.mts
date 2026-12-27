@@ -1,5 +1,6 @@
 process.env.FEEGA_NO_AUTO_SETUP = '1';
 import { insideFrame } from '../../npx/test/aim.mjs';
+import { designsFake } from './designs-fake.mts';
 import { shellOf } from '../src/app-shell.ts';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
@@ -11,7 +12,10 @@ import { watchUnder } from '../src/host/variants-watch.ts';
 import { projectLive } from '../src/host/project-live.ts';
 import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
+import { flowMapHost } from '../src/host/flow-map-host.ts';
 import { browserTargets, externalShot } from '../src/host/external-shot.ts';
+import { previews as treePreviews } from '../src/host/parallel/previews.ts';
+import { portAllocator } from '../src/host/parallel/ports.ts';
 import { bundledLauncher } from '../src/host/bundled-launcher.ts';
 import { replayVia } from '../src/host/flow-agent.ts';
 import { viewAsker } from '../src/host/view-ask.ts';
@@ -27,7 +31,6 @@ import { chromium, webkit, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { newPage } from '../src/host/new-page.ts';
 import { answer as answerBoards } from '../../packages/boards/src/files.ts';
-import { reader } from '@feega/live-edit/live-ask';
 import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
@@ -56,6 +59,7 @@ import { artifactFile, referencedFile } from '../src/host/artifact-files.ts';
 import { reviewHost } from '../src/host/visual/review-host.ts';
 import { usageIndex } from '../src/host/usages.ts';
 import { SETTINGS, SettingKey } from '../src/settings.ts';
+import { readRolesCache, rolesCacheFile, writeRolesCache } from '../src/host/design-roles-file.ts';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import { searchIcons } from '../src/host/icon-search.ts';
 import { dataHost } from '../src/host/data/data-host.ts';
@@ -104,6 +108,9 @@ import { agentRuns } from '../src/host/agent-runs/runs.ts';
 import { agentEntry } from '../src/host/agent-runs/entry.ts';
 import { RunStatus } from '../src/host/agent-runs/run-view.ts';
 import { gitWorktrees } from '../src/host/agent-runs/git-worktrees.ts';
+import { gitRefs } from '../src/host/git-refs/git-refs.ts';
+import { treesHost } from '../src/host/parallel/trees-host.ts';
+import { runnerOf } from '../src/host/git-runner.ts';
 import { WorktreeKind } from '../src/host/agent-runs/worktrees.ts';
 import { editDestination, type Saved as SavedDestination } from '../src/host/edit-destination/controller.ts';
 import { EditDestination, type EditEnding } from '../src/host/edit-destination/destination.ts';
@@ -150,7 +157,7 @@ const launcher = fileURLToPath(new URL('../dist/launcher/', import.meta.url));
 const pageHtml = (theme: string, phone: boolean) => `<!doctype html><html><head><meta charset="utf-8">${phone ? `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>body{padding:0}</style>` : '<style>body{padding:0 20px}</style>'}<link rel="stylesheet" href="/panel.css">
 <style>${theme}</style>
 <script>window.acquireVsCodeApi = () => ({ postMessage: (m) => window.toHost(m) });</script>
-</head><body class="vscode-dark"><div id="app"></div><script src="/panel.js"></script></body></html>`;
+</head><body class="vscode-dark"><div id="app"></div><script type="module" src="/panel.js"></script></body></html>`;
 
 export const DARK = ':root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foreground:#1f1f1f;--vscode-sideBar-background:#f8f8f8;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
@@ -159,7 +166,7 @@ export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => 
 
 export type PhoneScreen = { width: number; height: number; engine?: 'chromium' | 'webkit' };
 
-export type PanelOptions = { phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { livePreviews?: boolean; phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -228,6 +235,26 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
   });
   const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
+  const refsHere = gitRefs({ root: () => appRoot, git: runnerOf('git'), gh: runnerOf('gh'), now: Date.now });
+  const gitHere = async (args: string[]) => {
+    const done = await runnerOf('git').run(appRoot, args);
+
+    return { code: done.code, out: done.out.toString('utf8'), err: done.err };
+  };
+  const livePreviews = () => {
+    const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
+
+    return treePreviews({
+      ports: portAllocator({ first: 47900, count: 20, free: async () => true }),
+      post: (list) => void deliver({ kind: ToView.TreePreview, previews: list }),
+      start: async (dir, port) => {
+        const started = await startDev(dir, launcher, hooks, '', Attach.Never, null, port);
+
+        return 'refused' in started ? { reason: String(started.refused) } : { url: started.url, stop: started.stop };
+      }
+    });
+  };
+  const treesHere = treesHost({ git: gitHere, gh: null, here: () => appRoot, chats: () => [], runs: () => [], post: (message) => void deliver(message), task: async () => ({ outcome: 'failed', text: 'no' }) as never, open: async () => undefined, forgotten: async () => undefined, previews: (options.livePreviews ? livePreviews() : { ensure: async () => undefined, release: () => undefined }) as never, peeks: gitWorktrees(appRoot) });
   const profileServer = { signedIn: false, answers: null as AnswerInput | null, skipped: false, sent: [] as AnswerInput[], usage: [] as string[] };
   const profileStore = memoryProfileStore();
   const profileView = (): ProfileView => ({ pending: !profileServer.answers && !profileServer.skipped, answered: profileServer.answers !== null, ask: false, orgId: 'org1', canInvite: true, roles: ['developer'], start: startFor(null), max: 5 });
@@ -256,13 +283,14 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     const seen = viewForVisitor(JSON.stringify(m), running.url.replace(/\/$/, ''), visitor, WEB).text;
     return seen ? deliver(JSON.parse(seen)) : undefined;
   };
+  const designsAsk = process.env.DESIGNS_FAKE ? await designsFake(async (answer) => void reply({ kind: ToView.Designs, answer })) : null;
   const pageRoutes = routeRuntime({
     base: () => running.upstream,
     enabled: () => true,
     files: async () => generatorPages(await listedFiles(appRoot)),
     shown: async (routes) => void reply({ kind: ToView.Routes, routes })
   });
-  const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback]));
+  const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.key === SettingKey.Layout && process.env.LAYOUT_CHAT ? 'chat' : r.fallback]));
   const settingsShown = async () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling }, shell: shellOf(await readFile(join(appRoot, 'package.json'), 'utf8').catch(() => ''), await readdir(appRoot).catch(() => [])) });
   let closed = false;
   void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, { info: undefined, output: '', exit: null, upstream: running.upstream, attached: false }).forEach(reply) });
@@ -308,7 +336,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
   let savedWindows: unknown;
-  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+  let savedHeight: unknown;
+  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows, pageHeight: savedHeight } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
@@ -396,6 +425,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         confirm: async () => true,
         where: (dir) => `project: ${dir}`,
         view: () => null,
+        roles: () => readRolesCache(rolesCacheFile(appRoot)),
         adapters: { ready: (id) => installedAdapters.has(id), install: async (id) => void installedAdapters.add(id), launch: () => ({ command: process.execPath, args: [] }) },
         post: reply,
         policy: { get: () => aiPolicy, set: (next) => (aiPolicy = next) },
@@ -466,6 +496,22 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       reply({ kind: ToView.ProjectImages, urls, previews: await previewsOf(appRoot, urls) });
       return;
     }
+    if (designsAsk && m.kind === ToHost.DesignsFiles) {
+      await designsAsk.files(m.project);
+      return;
+    }
+    if (designsAsk && m.kind === ToHost.DesignsFile) {
+      await designsAsk.file(m.file);
+      return;
+    }
+    if (designsAsk && m.kind === ToHost.DesignsPictures) {
+      await designsAsk.pictures(m.file, m.ids);
+      return;
+    }
+    if (m.kind === ToHost.RolesWrite) {
+      await writeRolesCache(rolesCacheFile(appRoot), m.block);
+      return;
+    }
     if (m.kind === ToHost.Nav || m.kind === ToHost.NavWrite) {
       await nav.handle(m);
       return;
@@ -513,6 +559,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.PageVariantsList) {
       await variantsShown();
     }
+    if (m.kind === ToHost.PageVariantUse) console.log("USE", m.id, new Error().stack?.split("\n").length);
     if (m.kind === ToHost.PageVariantNew || m.kind === ToHost.PageVariantUse) {
       await (m.kind === ToHost.PageVariantNew ? variants.create(m.name as string, m.route as string) : variants.use(m.id as string | null));
       await appShown();
@@ -636,6 +683,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.Prefs) {
       savedWindows = (m as unknown as { prefs: { chatWindows?: unknown } }).prefs.chatWindows;
+      savedHeight = (m as unknown as { prefs: { pageHeight?: unknown } }).prefs.pageHeight;
     }
     if (m.kind === ToHost.Ready) {
       await agentImporting.changed();
@@ -643,13 +691,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await showApp();
       await reply({ kind: ToView.Server, state: ServerState.Running });
       await browserSession?.attach();
-      running.onLogin?.(() => void browserSession?.loginSeen());
+      running.onLogin?.((path) => void browserSession?.loginSeen(path));
       await comments.show();
       await settingsShown();
       await profile.show();
     }
     if (m.kind === ToHost.SignInSync) {
       await browserSession?.sync((m as unknown as { browser: Browser }).browser);
+    }
+    if (m.kind === ToHost.SignInOpenApp) {
+      await browserSession?.open((m as unknown as { browser: Browser }).browser);
     }
     if (m.kind === ToHost.SignInLogin) {
       await browserSession?.loginSeen();
@@ -760,6 +811,26 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AgentRunReject) {
       await runs?.reject(m.id as string);
+    }
+    if (m.kind === ToHost.GitRefs) {
+      reply({ kind: ToView.GitRefs, found: await refsHere.lookup((m as unknown as { tokens: string[] }).tokens) });
+    }
+    if (m.kind === ToHost.GitRefCard) {
+      const token = (m as unknown as { token: string }).token;
+      reply({ kind: ToView.GitRefCard, token, card: await refsHere.card(token) });
+    }
+    if (m.kind === ToHost.GitRefSee) {
+      const asked = m as unknown as { token: string; confirmed: boolean };
+      reply({ kind: ToView.GitRefSee, see: await refsHere.see(asked.token, asked.confirmed) });
+    }
+    if (m.kind === ToHost.Trees) {
+      await treesHere.show();
+    }
+    if (m.kind === ToHost.TreeCompare && options.livePreviews) {
+      treesHere.compare((m as unknown as { paths: string[] }).paths);
+    }
+    if (m.kind === ToHost.TreePeek) {
+      await treesHere.peek((m as unknown as { branch: string }).branch);
     }
     if (m.kind === ToHost.FileRefs) {
       const paths = (m as unknown as { paths: string[] }).paths;
@@ -957,6 +1028,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.FlowsShow) {
       await flows.show();
+    }
+    if (m.kind === ToHost.FlowMapShow) {
+      await flowMapHost({ root: () => appRoot, post: async (view) => void reply(view), cacheDir: undefined }).show();
     }
     if (m.kind === ToHost.AgentAnswer) {
       viewAsks.answer(m as never);

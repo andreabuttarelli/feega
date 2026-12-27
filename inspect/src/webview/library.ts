@@ -52,6 +52,14 @@ const RULES: ((item: LibraryEntry, filter: LibraryFilter) => boolean)[] = [
   (item, filter) => filter.tier === Tier.All || item.tier === filter.tier
 ];
 
+const PAGE_CATEGORY = 'page';
+
+export const pickable = (items: LibraryEntry[], query: string): LibraryEntry[] => {
+  const needle = query.trim().toLowerCase();
+
+  return items.filter((item) => item.category !== PAGE_CATEGORY && haystack(item).includes(needle));
+};
+
 export const visible = (items: LibraryEntry[], filter: LibraryFilter) => items.filter((item) => RULES.every((keeps) => keeps(item, filter)));
 
 export const collectionOptions = (items: LibraryEntry[], filter: LibraryFilter) => collectionChoices(items, visible(items, { ...filter, collection: ANY_COLLECTION }));

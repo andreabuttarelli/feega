@@ -6,7 +6,7 @@ import { TreeFollower } from './tree-patch';
 import { frameIsExternal, routeFromFrame } from './external-pages';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_PATCH, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
+import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, ROOM, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_PATCH, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, TEXT_END, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -22,11 +22,12 @@ export type MountStatus = { status: 'ready' | 'error'; reason?: string; controls
 type Inspected = { source: Source; component: Source | null; html: string; rect: Pick['rect']; styles: Record<string, string>; inherited?: Record<string, string>; classes: string; rem: number; viewport: number; ownText: boolean; inlineText: boolean; elements: number; name: string; parentWidth: number; instances: number; instanceIndex: number; usage: Pick['usage']; classCount: number; ancestors: Pick['ancestors']; inner?: string; rendered?: string; page?: Pick['page']; attributes?: Pick['attributes']; states?: string[] };
 
 export const CAPTURE_TIMEOUT_MS = 10000;
+export const INSPECT_TIMEOUT_MS = 10000;
 
 const TAG = /^<([a-zA-Z][\w-]*)/;
 const SOURCE_ATTR = 'data-feega-src';
 const PAGE_SELECTORS: Record<string, string> = { '(page):0:0': 'body', '(html):0:0': 'html' };
-const selectorOf = (source: Source) => PAGE_SELECTORS[sourceText(source)] ?? `[${SOURCE_ATTR}="${sourceText(source)}"]`;
+export const selectorOf = (source: Source) => PAGE_SELECTORS[sourceText(source)] ?? `[${SOURCE_ATTR}="${sourceText(source)}"]`;
 
 function httpUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !URL.canParse(value)) {
@@ -50,7 +51,7 @@ export type PageEvents = {
   moved: (path: string) => void;
   links: (paths: string[]) => void;
   step?: (step: StepEvent) => void;
-  stepQuiet?: (url: string, viewport: Viewport) => void;
+  stepQuiet?: (url: string, viewport: Viewport, scroll?: number) => void;
   scrolled: (y: number) => void;
   tree: (tree: LayerNode[]) => void;
   head?: (head: Record<string, string>) => void;
@@ -103,7 +104,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   };
   const remembered = new Map<string, Record<string, unknown>>();
 
-  window.addEventListener('message', (event) => {
+  const onMessage = (event: MessageEvent) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
       return;
     }
@@ -115,11 +116,17 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     const mine = frame()?.contentWindow;
-    if (event.data?.type === EXTERNAL_LINK && ((mine && event.source === mine) || siblings().some((other) => other.contentWindow === event.source))) {
+    const fromPage = (mine && event.source === mine) || siblings().some((other) => other.contentWindow === event.source);
+    if (event.data?.type === EXTERNAL_LINK && fromPage) {
       const safe = httpUrl(event.data.url);
       if (safe) {
         on.externalLink?.(safe);
       }
+      return;
+    }
+    if (event.data?.type === KEY && (fromPage || (!mine && hearing === Hearing.Anyone))) {
+      const { key, code, shiftKey, metaKey, ctrlKey } = event.data;
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, code, shiftKey, metaKey, ctrlKey }));
       return;
     }
     if (!mine && hearing === Hearing.ActiveFrameOnly) {
@@ -135,10 +142,6 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     if (data?.type === BRIDGE_READY) {
       lang = data.lang ?? lang;
       data.focus ? on.focusReady() : on.ready(routeFromFrame(event.origin, data.path ?? '/'), Boolean(data.restored));
-      return;
-    }
-    if (data?.type === KEY) {
-      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: data.key, code: data.code, shiftKey: data.shiftKey, metaKey: data.metaKey, ctrlKey: data.ctrlKey }));
       return;
     }
     if (data?.type === OPEN_EXTERNAL) {
@@ -198,7 +201,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     if (data?.type === STEP_QUIET) {
-      on.stepQuiet?.(routeFromFrame(event.origin, data.url), data.viewport);
+      on.stepQuiet?.(routeFromFrame(event.origin, data.url), data.viewport, data.scroll);
       return;
     }
     if (data?.type === LINKS) {
@@ -240,7 +243,9 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     lang = event.data.lang ?? lang;
     waiting.get(event.data.id)?.(pickOf(event.data.result));
     waiting.delete(event.data.id);
-  });
+  };
+
+  window.addEventListener('message', onMessage);
 
   function deliver(target: HTMLIFrameElement | null, message: Record<string, unknown>) {
     const heard = target?.contentWindow ? originsOf.get(target.contentWindow) : undefined;
@@ -264,24 +269,36 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
 
   function inspect(query: { x: number; y: number } | { selector: string; index?: number } | { from: string; move: Move }): Promise<Pick | null> {
     const id = ++next;
+
     return new Promise((resolve) => {
-      waiting.set(id, resolve);
+      const timer = setTimeout(() => (waiting.delete(id), resolve(null)), INSPECT_TIMEOUT_MS);
+      waiting.set(id, (pick) => (clearTimeout(timer), resolve(pick)));
       send({ type: INSPECT, id, ...query });
     });
   }
 
-  function capture(source: Source | null, index = 0, shape: { selector?: string; fit?: { width: number; height: number } } = {}): Promise<string | null> {
+  function capture(source: Source | null, index = 0, shape: { selector?: string; fit?: { width: number; height: number }; limit?: number } = {}): Promise<string | null> {
     const id = ++next;
+
     return new Promise((resolve) => {
       const timer = setTimeout(() => (drawing.delete(id), resolve(null)), CAPTURE_TIMEOUT_MS);
       drawing.set(id, (png) => (clearTimeout(timer), resolve(png)));
-      send({ type: CAPTURE, id, selector: shape.selector ?? (source ? selectorOf(source) : undefined), index, fit: shape.fit });
+      send({ type: CAPTURE, id, selector: shape.selector ?? (source ? selectorOf(source) : undefined), index, fit: shape.fit, limit: shape.limit });
     });
+  }
+
+  function dispose() {
+    window.removeEventListener('message', onMessage);
+    waiting.forEach((resolve) => resolve(null));
+    waiting.clear();
+    drawing.forEach((resolve) => resolve(null));
+    drawing.clear();
   }
 
   return {
     capture,
-    appearance: () => [...remembered.values()],
+    dispose,
+    appearance: () => [...remembered.values()].filter((message) => message.type !== ROOM),
     adopt: (target: HTMLIFrameElement) => {
       const where = new URL(target.dataset.url ?? target.src);
       heardFrom = where.origin;
@@ -308,7 +325,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     openPath: (steps: PathStep[]) => send({ type: OPEN_PATH, steps: steps.map(({ act, ...rest }) => ({ ...rest, kind: act })) }, Target.Page),
     palette: () => send({ type: PALETTE }),
     hide: (source: Source, hidden: boolean) => send({ type: HIDE, source: sourceText(source), hidden }),
-    mode: (mode: Mode) => sticky({ type: MODE, mode }),
+    mode: (mode: Mode) => sticky({ type: MODE, mode: mode === Mode.Interact ? Mode.Navigate : mode }),
     reveal: (source: Source, index = 0) => send({ type: REVEAL, source: sourceText(source), index }),
     focus: (source: Source | null, shown = true, index?: number, alone?: boolean) => send({ type: FOCUS, source: source ? sourceText(source) : null, shown, index, alone }, Target.Page),
     canvas: (scheme: string | null, transparent: boolean, surface: CanvasSurface) => sticky({ type: FOCUS_CANVAS, scheme, transparent, ...surface }, Target.Page),
@@ -316,6 +333,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     mountProps: (props: Record<string, unknown>, variants: Variant[] | null) => send({ type: MOUNT_PROPS, props, variants }, Target.Focus),
     useFocus: (on: boolean) => (inFocus = on),
     scroll: (dx: number, dy: number) => send({ type: SCROLL, dx, dy }),
+    room: (px: number) => sticky({ type: ROOM, px }, Target.Page),
     leave: () => send({ type: LEAVE }),
     track: (slot: string, source: Source | null, index = 0) => send({ type: TRACK, slot, source: source ? sourceText(source) : null, index }),
     motionRead: (source?: string | null) => send({ type: MOTION_READ, source }, Target.Page),
@@ -330,6 +348,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     pageState: (state: string) => send({ type: PAGE_STATE, state }, Target.Page),
     restoreText: (source: string) => send({ type: TEXT_RESTORE, source }),
     editText: (x: number, y: number, blocks = false) => send({ type: TEXT_EDIT, x, y, blocks }),
+    endText: () => send({ type: TEXT_END }),
     editBlock: (source: Source) => send({ type: TEXT_EDIT, selector: selectorOf(source), blocks: true, select: true })
   };
 }

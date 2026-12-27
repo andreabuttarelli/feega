@@ -119,3 +119,9 @@ const WHEEL_SPEED = 0.01;
 export const stepZoom = (zoom: number, direction: 1 | -1): number => Math.min(Math.max(zoom + direction * ZOOM_STEP, MIN_ZOOM), MAX_ZOOM);
 
 export const wheelFactor = (deltaY: number): number => Math.exp(-deltaY * WHEEL_SPEED);
+
+export enum RootPick {
+  Idle = 'idle',
+  Entering = 'entering',
+  Mounted = 'mounted'
+}

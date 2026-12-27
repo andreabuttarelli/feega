@@ -21,6 +21,11 @@ export enum Exit {
   Failed = 'failed'
 }
 
+enum Then {
+  Rest = 'rest',
+  Replaced = 'replaced'
+}
+
 export type Awake = Pick<Keeper, 'turns' | 'release'>;
 
 export type SupervisorOptions = { files: RunFiles; spec: SupervisorSpec; open: OpenAgent; now: () => number; lingerMs: number; awake?: Awake };
@@ -45,6 +50,8 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
   let session: AgentSession | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let finishing = false;
+  let tookTurn = false;
+  let unseenEnd = false;
   let asked = 0;
   let settle: (exit: Exit) => void = () => undefined;
   const closed = new Promise<Exit>((resolve) => (settle = resolve));
@@ -73,6 +80,16 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
       return;
     }
 
+    if (!tookTurn) {
+      void shutdown(Exit.Stopped);
+      return;
+    }
+
+    if (!unseenEnd) {
+      void shutdown(Exit.Lingered);
+      return;
+    }
+
     timer = setTimeout(() => void shutdown(Exit.Lingered), lingerMs);
     timer.unref();
   };
@@ -88,6 +105,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
 
     if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
       asking.clear();
+      unseenEnd = host === null;
       saveMeta({ phase: RunPhase.Idle, endedAt: now() });
       rest();
     }
@@ -120,7 +138,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     write: async (path, content) => void (await viaHost(FileCall.Write, path, { content }))
   };
 
-  const lost = (socket: Socket) => {
+  const lost = (socket: Socket, then: Then = Then.Rest) => {
     sockets.delete(socket);
     if (host?.socket !== socket) {
       return;
@@ -129,7 +147,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     host = null;
     [...waiting.values()].forEach((request) => void answerDirect(request));
     waiting.clear();
-    rest();
+    then === Then.Rest && rest();
   };
 
   async function shutdown(exit: Exit) {
@@ -167,15 +185,21 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
       return;
     }
 
+    if (socket.destroyed) {
+      rest();
+      return;
+    }
+
     if (host) {
       const previous = host.socket;
-      lost(previous);
+      lost(previous, Then.Replaced);
       previous.destroy();
     }
 
     policy = command.policy;
     eventsOf(readRecords(files.log, command.from)).forEach(({ n, event }) => send(socket, { frame: Frame.Record, n, event }));
     host = { socket, relay: command.relay };
+    unseenEnd = false;
     unrest();
     send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, steers: ready.steer !== undefined, working: meta.phase === RunPhase.Working, last });
   };
@@ -190,6 +214,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     [Op.Attach]: (socket, command) => attach(socket, command),
     [Op.Send]: (socket, command) => {
       policy = command.policy;
+      tookTurn = true;
       unrest();
       saveMeta({ phase: RunPhase.Working, endedAt: null });
 

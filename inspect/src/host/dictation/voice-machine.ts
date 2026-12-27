@@ -8,7 +8,7 @@ import { macSupported, type MacPort } from './dictation-macos';
 import { MIC_PACKAGE } from './engine';
 import { captureSpawn, type LiveTakes } from './capture';
 import { bindingOf, engineSourceOf, installArgsOf, isWav, nativeLoader, pcmOfWav, platformPackageOf, prefixOf } from './engine';
-import { macSpawn } from './dictation-macos';
+import { macSpawn, macWarm } from './dictation-macos';
 import { micLoader, nodeMic } from './mic-source';
 import { childEnvOf } from '../child-env';
 import { fetchTo, place, VOICE_MODEL } from './voice-fetch';
@@ -94,6 +94,8 @@ export function machineSpawn(mac: MacPort, whisper: WhisperPort, live: LiveTakes
 
   return captureSpawn({ source: nodeMic(micLoader(prefixOf(modelDirOf(whisper)))), write: (path, data) => writeFile(path, data), live });
 }
+
+export const machineWarm = (mac: MacPort, locale: string) => (mac.platform === 'darwin' ? macWarm(mac, locale) : undefined);
 
 const TOOLS_NOTICE = 'Voice needs Apple command line tools. Run in Terminal: xcode-select --install';
 

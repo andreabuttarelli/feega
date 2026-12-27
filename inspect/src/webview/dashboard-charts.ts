@@ -9,6 +9,7 @@ export const BOX = { w: 720, h: 260, left: 48, right: 12, top: 12, bottom: 28 };
 
 const Y_TICKS = 4;
 const MAX_LABELS = 8;
+const LABEL_WIDTH_PX = 64;
 const BAR_FILL = 0.64;
 const GROUP_FILL = 0.8;
 const THOUSAND = 1000;
@@ -48,17 +49,19 @@ export function compact(value: number): string {
   return Math.abs(value) >= THOUSAND ? `${value >= 10 * THOUSAND ? Math.round(value / THOUSAND) : trimmed(value / THOUSAND)}k` : trimmed(value);
 }
 
-export function frameOf(count: number, top: number): Frame {
+export type ChartSize = { w: number; h: number };
+
+export function frameOf(count: number, top: number, size: ChartSize = BOX): Frame {
   const max = niceMax(top);
-  const plotW = BOX.w - BOX.left - BOX.right;
-  const floor = BOX.h - BOX.bottom;
+  const plotW = size.w - BOX.left - BOX.right;
+  const floor = size.h - BOX.bottom;
   const inner = floor - BOX.top;
   const step = plotW / Math.max(1, count);
   const yOf = (value: number) => BOX.top + (1 - value / max) * inner;
 
   return {
-    w: BOX.w,
-    h: BOX.h,
+    w: size.w,
+    h: size.h,
     left: BOX.left,
     right: BOX.right,
     top: BOX.top,
@@ -139,8 +142,9 @@ export function arcsOf(slices: { label: string; value: number }[], radius: numbe
   });
 }
 
-export function shownTicks(count: number): number[] {
-  const every = Math.ceil(count / MAX_LABELS);
+export function shownTicks(count: number, width?: number): number[] {
+  const fits = width === undefined ? MAX_LABELS : Math.max(2, Math.floor(width / LABEL_WIDTH_PX));
+  const every = Math.ceil(count / fits);
 
   return Array.from({ length: count }, (_, i) => i).filter((i) => i % every === 0);
 }

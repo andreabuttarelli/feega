@@ -74,13 +74,31 @@ const parentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
 
 const CATEGORIES = new Set<string>(Object.values(ConfigCategory));
 
+const CATEGORY_BY_ID: Record<string, ConfigCategory> = {
+  model: ConfigCategory.Model,
+  thought_level: ConfigCategory.Effort,
+  reasoning_effort: ConfigCategory.Effort,
+  effort: ConfigCategory.Effort,
+  reasoning: ConfigCategory.Effort
+};
+
+const categoryOf = (option: SessionConfigOption): ConfigCategory | null => {
+  if (option.category && CATEGORIES.has(option.category)) {
+    return option.category as ConfigCategory;
+  }
+
+  return CATEGORY_BY_ID[option.id.toLowerCase()] ?? null;
+};
+
 const valuesOf = (option: SessionConfigOption & { type: 'select' }) =>
   option.options.flatMap((entry) => ('group' in entry ? entry.options : [entry])).map((v) => ({ id: v.value, name: v.name, description: v.description ?? '' }));
 
 const configsOf = (options: SessionConfigOption[] | null | undefined): ConfigView[] =>
-  (options ?? []).flatMap((o) =>
-    o.type === 'select' && o.category && CATEGORIES.has(o.category) ? [{ id: o.id, name: o.name, category: o.category as ConfigCategory, current: o.currentValue, values: valuesOf(o) }] : []
-  );
+  (options ?? []).flatMap((o) => {
+    const category = o.type === 'select' ? categoryOf(o) : null;
+
+    return o.type === 'select' && category ? [{ id: o.id, name: o.name, category, current: o.currentValue, values: valuesOf(o) }] : [];
+  });
 
 const SESSION_MODEL_ID = 'model';
 const SET_MODEL_METHOD = 'session/set_model';
@@ -175,16 +193,16 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const shown = (): ConfigView[] => (models && !configs.some((c) => c.category === ConfigCategory.Model) ? [models, ...configs] : configs);
 
-  const announceConfig = () => {
+  const announceConfig = (always = false) => {
     const options = shown();
-    if (options.length) {
+    if (options.length || always) {
       deps.emit({ kind: AgentEventKind.Config, options });
     }
   };
 
-  const configChanged = (options: SessionConfigOption[] | null | undefined) => {
+  const configChanged = (options: SessionConfigOption[] | null | undefined, always = false) => {
     configs = configsOf(options);
-    announceConfig();
+    announceConfig(always);
   };
 
   const toolOf = (update: ToolCall | ToolCallUpdate): ToolView => {
@@ -371,7 +389,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     }
   }
   models = modelsOf((created as { models?: SessionModels }).models);
-  configChanged(created.configOptions);
+  configChanged(created.configOptions, true);
 
   const setOption = async (id: string, value: string) => {
     const response = await connection.agent.request(methods.agent.session.setConfigOption, { sessionId, configId: id, value });

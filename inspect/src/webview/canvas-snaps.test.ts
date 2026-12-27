@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { snapFor, snapQueue, type Snap, type SnapJob, type StoredSnap } from './canvas-snaps';
+import { sessionSnaps } from './canvas-session';
 import type { Geometry } from './canvas-geometry';
 
 const job = (key: string, x: number, target = `/${key}`): SnapJob => ({ key, target, device: { w: 100, h: 100 }, x, y: 0, width: 100, height: 100 });
@@ -58,6 +59,24 @@ describe('snapQueue while the hand moves', () => {
     queue.hold(true);
 
     expect(signals[0].aborted).toBe(false);
+  });
+});
+
+describe('a canvas with many large pages', () => {
+  it('keeps every picture and takes each one once', async () => {
+    sessionSnaps.clear();
+    const jobs = Array.from({ length: 90 }, (_, i) => job(`page-${i}`, i));
+    const started: string[] = [];
+    const picture = `data:image/png;base64,${'A'.repeat(600_000)}`;
+    const queue = snapQueue({ max: 2, store: sessionSnaps, capture: async (j) => (started.push(j.key), started.length > jobs.length * 2 ? new Promise<null>(() => undefined) : { url: picture, height: 900, capped: false }), changed: () => undefined });
+
+    queue.want(jobs, VIEW, VIEWPORT);
+    for (let i = 0; i < jobs.length * 3; i++) {
+      await flush();
+    }
+
+    expect([started.length, queue.snaps.size]).toEqual([jobs.length, jobs.length]);
+    sessionSnaps.clear();
   });
 });
 

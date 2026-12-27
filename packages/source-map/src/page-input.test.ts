@@ -45,6 +45,16 @@ describe('the page gives its input to the editor', () => {
     expect(kinds()).toEqual(['wheel', 'wheel']);
   });
 
+  it('forwards a WebKit trackpad pinch and keeps the page from zooming', () => {
+    const { win, sent } = pageWith('<p id="at">hi</p>');
+    const pinch = Object.assign(new win.Event('gesturechange', { bubbles: true, cancelable: true }), { scale: 1.5, clientX: 5, clientY: 6 });
+
+    win.document.querySelector('#at')!.dispatchEvent(pinch);
+
+    expect(sent).toMatchObject([{ kind: 'gesturechange', scale: 1.5, x: 5, y: 6 }]);
+    expect(pinch.defaultPrevented).toBe(true);
+  });
+
   it('keeps clicks away from the page and forwards them', () => {
     const { win, fire, sent } = pageWith('<button id="at">Buy</button>');
     const clicked = vi.fn();

@@ -1,4 +1,5 @@
 import { SOCKET_PATH } from '../../messages';
+import { editorAsset } from '../editor-assets';
 
 export enum Target {
   Editor = 'editor',
@@ -7,14 +8,13 @@ export enum Target {
 
 type Asked = { method: string; path: string; headers: Record<string, string> };
 
-const EDITOR_ASSETS = new Set(['/panel.js', '/panel.css']);
 const FRAMED = 'iframe';
 
 const pathOf = (path: string) => path.split('?')[0];
 
 export function targetOfRequest({ path, headers }: Asked): Target {
   const pathname = pathOf(path);
-  if (EDITOR_ASSETS.has(pathname)) {
+  if (editorAsset(pathname)) {
     return Target.Editor;
   }
   return pathname === '/' && headers['sec-fetch-dest'] !== FRAMED ? Target.Editor : Target.App;

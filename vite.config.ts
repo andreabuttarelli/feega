@@ -69,7 +69,8 @@ export default defineConfig({
       'cli/**/*.{test,spec}.{js,ts}',
       'inspect/src/**/*.test.ts',
       'site-extension/src/**/*.test.ts',
-      'desktop/src/**/*.test.ts'
+      'desktop/src/**/*.test.ts',
+      'experiments/tauri/host/**/*.test.ts'
     ],
     alias: { 'bun:test': 'vitest' },
     exclude: [...configDefaults.exclude, '**/*.dom.test.ts'],

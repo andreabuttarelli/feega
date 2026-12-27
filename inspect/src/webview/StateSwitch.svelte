@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
   import { Select } from 'bits-ui';
@@ -23,7 +24,7 @@
         <span class="caret"><ChevronDown size={12} /></span>
       </Select.Trigger>
       <Select.Portal>
-        <Select.Content class="dropdown-menu" sideOffset={4}>
+        <Select.Content class="dropdown-menu" {...beside("bottom")} sideOffset={4}>
           {#each states as s (s)}
             <Select.Item class="dropdown-item" value={s} label={stateLabel(s)} data-state-item={s}>
               {#snippet children({ selected })}
@@ -40,11 +41,12 @@
 <style>
   .state-row {
     display: grid;
-    grid-template-columns: var(--label-w) minmax(0, 1fr);
+    grid-template-columns: var(--label-w, 88px) minmax(0, 1fr);
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--ui-divider);
+    font-size: var(--ui-text-xs);
   }
 
   .current.forced {

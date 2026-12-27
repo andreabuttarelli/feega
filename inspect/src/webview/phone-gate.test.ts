@@ -8,12 +8,9 @@ describe('phoneGate', () => {
     expect(phoneGate({ where: Where.Computer, noAgent: false, outOfCredits: false })).toBeNull();
   });
 
-  it('asks the computer for a hand when it has no agent', () => {
-    expect(phoneGate({ where: Where.Computer, noAgent: true, outOfCredits: false })).toEqual({
-      title: 'Feego needs a hand from your computer',
-      line: 'Connect Claude or ChatGPT on your computer, then come back.',
-      button: { label: 'how to do it', action: GateAction.Help }
-    });
+  it('leaves a computer with no agent to the list of providers', () => {
+    expect(phoneGate({ where: Where.Computer, noAgent: true, outOfCredits: false })).toBeNull();
+    expect(phoneGate({ where: Where.Computer, noAgent: true, outOfCredits: true })).toBeNull();
   });
 
   it('says the cloud cannot answer yet and points to editing by touch', () => {
@@ -33,15 +30,13 @@ describe('phoneGate', () => {
   });
 
   it('puts the credits before a missing agent', () => {
-    expect(phoneGate({ where: Where.Computer, noAgent: true, outOfCredits: true })?.button.action).toBe(GateAction.Credits);
+    expect(phoneGate({ where: Where.Cloud, noAgent: true, outOfCredits: true })?.button.action).toBe(GateAction.Credits);
   });
 
   it('never uses the old words', () => {
-    for (const where of Object.values(Where)) {
-      for (const [noAgent, outOfCredits] of [[true, false], [false, true]]) {
-        const gate = phoneGate({ where, noAgent, outOfCredits })!;
-        expect(`${gate.title} ${gate.line} ${gate.button.label}`).not.toMatch(FORBIDDEN);
-      }
+    for (const facts of [{ noAgent: true, outOfCredits: false }, { noAgent: false, outOfCredits: true }]) {
+      const gate = phoneGate({ where: Where.Cloud, ...facts })!;
+      expect(`${gate.title} ${gate.line} ${gate.button.label}`).not.toMatch(FORBIDDEN);
     }
   });
 });

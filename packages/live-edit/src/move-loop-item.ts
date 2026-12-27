@@ -21,5 +21,5 @@ export async function moveLoopItem(read: ReadFile, at: LiveAt, move: LoopMove): 
   order.splice(move.to, 0, ...order.splice(move.from, 1));
   const texts = pieces.map((p) => text.slice(p.start, p.end));
   const after = pieces.reduceRight((out, p, i) => out.slice(0, p.start) + texts[order[i]] + out.slice(p.end), text);
-  return { ok: true, changes: [{ path: array.path, before: text, after }] };
+  return { ok: true, changes: [{ path: array.path, before: text, after }], selected: at, instance: move.to };
 }

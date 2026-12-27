@@ -4,7 +4,7 @@ export const SCHEME = 'feega';
 
 const SIGN_IN_HOST = 'signin';
 const OPEN_HOST = 'open';
-const REPO = /^[\w.-]+\/[\w.-]+$/;
+const REPO = /^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/;
 
 export type OpenRequest = { repo: string; branch: string | null };
 

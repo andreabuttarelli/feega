@@ -7,7 +7,7 @@ import type { ProjectFiles } from '@feega/site-text/i18n-files';
 import { messageFiles, localesOf } from '@feega/site-text/i18n-files';
 import { INLANG_SETTINGS } from '@feega/site-text/i18n-library';
 import { RULES, type Route } from '@feega/site-text/i18n-library';
-import { configPaths, detectLocale, routingOf, type PageContext } from '@feega/site-text/i18n-locale';
+import { configPaths, detectLocale, localeClash, routingOf, type PageContext } from '@feega/site-text/i18n-locale';
 import { resolveText, valueAround } from '@feega/site-text/i18n-record';
 import { Outcome, Origin, referenceOf, resolveReference, writeTranslation, type Found, type Resolution } from '@feega/site-text/i18n-resolve';
 import { hasTokens } from '@feega/site-text/i18n-template';
@@ -85,7 +85,15 @@ export async function infoOf(root: string, found: Found): Promise<TranslationInf
   return { key: found.key, locale: found.locale, file: found.file, value: found.value, locales: found.locales, template: hasTokens(found.value), row: row?.id ?? '', siblings };
 }
 
+const languageName = (code: string): string => new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code;
+
+const clashReason = ({ route, lang }: { route: string; lang: string }): string => `The address is ${languageName(route)} but the page shown is ${languageName(lang)}. Reload the page and try again.`;
+
 export async function translatedText(root: string, at: string, value: string, ask: LocaleAsk, was?: string): Promise<LiteralWritten | null> {
+  const clash = localeClash(ask, localesOf(messageFiles(await projectFiles(root))));
+  if (clash) {
+    return { ok: false, reason: clashReason(clash) };
+  }
   const { resolution: found, wrapper } = await locate(root, at, ask, was ?? '');
   if (found.outcome === Outcome.NotTranslated) {
     return null;

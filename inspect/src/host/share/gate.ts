@@ -52,6 +52,7 @@ const seoRoute = (message: Message) => (typeof message.route === 'string' ? `seo
 const RULES: Partial<Record<string, Rule>> = {
   [ToHost.Ready]: READ,
   [ToHost.Active]: MEMBER,
+  [ToHost.FreePages]: MEMBER,
   [ToHost.Stay]: MEMBER,
   [ToHost.Picked]: READ,
   [ToHost.Selected]: READ,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hostKeyPair } from '../../../packages/share-protocol/src/host-proof';
 import { hostAccept, type Channel } from '../../../packages/share-protocol/src/seal';
 import { sealedSocket } from './sealed-socket';
@@ -29,11 +29,12 @@ async function rig(pinnedOther = false) {
   const identity = await hostKeyPair();
   const raw = new Raw();
   const pinned = pinnedOther ? (await hostKeyPair()).publicKey : identity.publicKey;
-  const sealed = sealedSocket(raw, { hostKey: pinned, hostId: HOST });
+  const sealed = sealedSocket(() => raw, { hostKey: pinned, hostId: HOST });
   const opened: string[] = [];
   const heard: string[] = [];
   sealed.addEventListener('open', () => void opened.push('open'));
   sealed.addEventListener('message', (event) => void heard.push(String(event.data)));
+  await vi.waitFor(() => expect(raw.handlers.open).toBeDefined());
   raw.readyState = 1;
   raw.fire('open');
   const accepted = (await hostAccept(identity, HOST, JSON.parse(raw.sent[0])))!;

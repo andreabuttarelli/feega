@@ -14,7 +14,7 @@ import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
-import { ItemKind } from './transcript';
+import { cutOffAsk, ItemKind } from './transcript';
 import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
 import { Policy } from './permission-policy';
 import { basename } from 'node:path';
@@ -186,6 +186,23 @@ describe('switching the provider mid-chat', () => {
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
     expect(reply).toContain('make the title shorter');
     expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
+describe('the model after a provider switch', () => {
+  it('never reaches the new provider session or the saved choice', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.setConfig('model', 'haiku');
+    const before = t.configured.length;
+
+    await t.chat.switchAgent(AcpId.Grok);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.configured.slice(before)).toEqual([]);
+    expect(t.saved()[0].chosen).toEqual({});
     t.chat.close();
   });
 });
@@ -787,7 +804,7 @@ describe('the adapter in the chat', () => {
 
     expect(t.opened).toEqual([]);
     expect(t.rows()).toMatchObject([{ id: 'chat-1', agent: AcpId.Claude }]);
-    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Could not reach npm. Check your connection, then retry.' }]);
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code could not reach the network: check your connection and try again.\nCould not reach npm. Check your connection, then retry.' }]);
 
     t.recover();
     await t.chat.retry();
@@ -1003,7 +1020,7 @@ describe('the AI chats', () => {
 
     await t.chat.start(AcpId.Claude);
 
-    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not signed in. Run `claude`, then /login, then try again.' }]);
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not signed in: run `claude`, then /login, then try again.\nNot authenticated. Please run /login' }]);
     t.chat.close();
   });
 
@@ -1012,7 +1029,7 @@ describe('the AI chats', () => {
 
     await t.chat.start(AcpId.Claude);
 
-    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not installed. Install it with `npm i -g @anthropic-ai/claude-code`, then try again.' }]);
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not installed: install it with `npm i -g @anthropic-ai/claude-code` and try again.\nspawn claude ENOENT' }]);
     t.chat.close();
   });
 
@@ -1263,13 +1280,27 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
-  it('connects the open chat when the panel lists chats, so the first send finds it ready', async () => {
+  it('does not start the agent when the panel lists chats', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);
     first.chat.close();
 
     const t = setup({ saved: first.saved() });
     t.chat.list();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(t.opened).toHaveLength(0);
+    t.chat.close();
+  });
+
+  it('connects the open chat on the first sign of intent, so the first send finds it ready', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    first.chat.close();
+
+    const t = setup({ saved: first.saved() });
+    t.chat.list();
+    t.chat.wake();
     await eventually(() => t.opened.length === 1);
     await eventually(() => t.sent.some((m) => m.kind === ToView.AiState && m.state === AiState.Ready));
 
@@ -1280,7 +1311,21 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
-  it('does not connect on list when the agent is not installed', async () => {
+  it('starts the agent on send when nothing woke it', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    first.chat.close();
+
+    const t = setup({ saved: first.saved() });
+    t.chat.list();
+    await t.chat.send('echo cold', null);
+    await done(t, 1);
+
+    expect(t.opened).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('does not connect on wake when the agent is not installed', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);
     first.chat.close();
@@ -1288,6 +1333,7 @@ describe('connecting in the background', () => {
 
     const t = setup({ saved: records });
     t.chat.list();
+    t.chat.wake();
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     expect(t.opened).toHaveLength(0);
@@ -1314,6 +1360,63 @@ describe('connecting in the background', () => {
     expect(t.closedSessions).toHaveLength(0);
     await t.chat.cancel();
     await sending;
+    t.chat.close();
+  });
+});
+
+describe('a pick made while the agent is warming', () => {
+  const warming = async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo earlier', null);
+    await done(first, 1);
+    first.chat.close();
+
+    const t = setup({ saved: first.saved() });
+    t.chat.list();
+    t.chat.wake();
+
+    return t;
+  };
+
+  it('keeps the model picked before the session is up', async () => {
+    const t = await warming();
+
+    await t.chat.setConfig('model', 'haiku');
+
+    expect(t.saved()[0]!.chosen.model).toBe('haiku');
+    t.chat.close();
+  });
+
+  it('never replaces the transcript with one that lacks the message just sent', async () => {
+    const t = await warming();
+
+    const before = t.sent.length;
+    await t.chat.send('echo now', null);
+
+    const after = t.sent.slice(before).flatMap((m) => (m.kind === ToView.AiChat ? [m.items] : []));
+    expect(after.filter((items) => !items.some((i) => i.kind === ItemKind.User && i.text === 'echo now'))).toEqual([]);
+    t.chat.close();
+  });
+
+  it('keeps the mode picked before the session is up', async () => {
+    const t = await warming();
+
+    await t.chat.setMode('plan');
+
+    expect(t.saved()[0]!.mode).toBe('plan');
+    t.chat.close();
+  });
+
+  it('switches the provider picked before the session is up, and sends to it', async () => {
+    const t = await warming();
+
+    const switching = t.chat.switchAgent(AcpId.Grok);
+    const sending = t.chat.send('echo now', null);
+    await Promise.all([switching, sending]);
+
+    expect(t.saved()[0]!.agent).toBe(AcpId.Grok);
+    expect(t.launched.at(-1)?.command).toBe('grok');
     t.chat.close();
   });
 });
@@ -1521,5 +1624,107 @@ describe('importing a conversation', () => {
     second.chat.list();
 
     expect(second.rows().map((row) => row.title)).toEqual(['Hero']);
+  });
+});
+
+describe('loading models for held and switched providers', () => {
+  it('installs and connects an adapted agent on wake so its models arrive', async () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.Claude);
+
+    t.chat.wake(id);
+    await eventually(() => t.installs.includes(AcpId.Claude));
+    t.finish();
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiEvent && m.chat === id && m.event.kind === AgentEventKind.Config));
+
+    expect(t.opened).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('wakes a specific held chat by id and emits its models', async () => {
+    const t = setup();
+    const first = t.chat.hold(AcpId.OpenCode);
+    t.chat.hold(AcpId.Grok);
+
+    t.chat.wake(first);
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiEvent && m.chat === first && m.event.kind === AgentEventKind.Config));
+
+    expect(t.launched.at(-1)?.command).toBe('opencode');
+    t.chat.close();
+  });
+
+  it('connects the new provider after switchAgent mid-chat so its models load', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo earlier', null);
+    await done(t, 1);
+
+    const before = t.sent.length;
+    await t.chat.switchAgent(AcpId.Grok);
+    await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config));
+
+    expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
+describe('an answer cut off by a restart', () => {
+  const PICTURE = { mimeType: 'image/png', data: 'aGVsbG8=' };
+
+  const cutOff = async (text = 'slow 30000') => {
+    const first = setup({ flags: ['images'] });
+    await first.chat.start(AcpId.OpenCode);
+    void first.chat.send(text, 'the title', [PICTURE]);
+    await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Text));
+    const saved = structuredClone(first.saved());
+    first.chat.close();
+
+    return { saved, imagesDir: first.imagesDir };
+  };
+  const asked = (t: ReturnType<typeof setup>) => t.saved()[0]!.items.filter((item) => item.kind === ItemKind.User);
+  const offers = (t: ReturnType<typeof setup>) => cutOffAsk(t.saved()[0]!.items) !== null;
+
+  it('says so when the agent ended with the editor, and sends nothing by itself', async () => {
+    const t = setup(await cutOff());
+    await t.chat.reattach();
+    t.chat.list();
+
+    expect(t.saved()[0]!.items.at(-1)).toMatchObject({ kind: ItemKind.Note, text: expect.stringMatching(/interrupted/i) });
+    expect(offers(t)).toBe(true);
+    expect(asked(t)).toHaveLength(1);
+    expect(t.opened).toEqual([]);
+    t.chat.close();
+  });
+
+  it('sends the same message once, picture included, when the person asks twice', async () => {
+    const { saved, imagesDir } = await cutOff();
+    saved[0]!.items = saved[0]!.items.map((item) => (item.kind === ItemKind.User ? { ...item, text: 'echo' } : item));
+    const t = setup({ saved, imagesDir, flags: ['images'] });
+    await t.chat.reattach();
+
+    await Promise.all([t.chat.retry(), t.chat.retry()]);
+    await done(t, 1);
+
+    const [before, again, ...more] = asked(t);
+    expect(more).toEqual([]);
+    expect(again).toEqual(before);
+    expect(again).toMatchObject({ context: 'the title', images: [{ mimeType: PICTURE.mimeType }] });
+    expect(offers(t)).toBe(false);
+    t.chat.close();
+  });
+
+  it('says nothing about an answer that had ended', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo', null);
+    await done(first, 1);
+    const saved = structuredClone(first.saved());
+    first.chat.close();
+
+    const t = setup({ saved });
+    await t.chat.reattach();
+
+    expect(t.saved()[0]!.items.some((item) => item.kind === ItemKind.Note)).toBe(false);
+    t.chat.close();
   });
 });

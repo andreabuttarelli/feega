@@ -126,4 +126,15 @@ describe('builder', () => {
     expect(existsSync(join(folder, 'bakery-orders'))).toBe(false);
     expect(opened).toEqual([]);
   });
+
+  it('keeps an empty folder that was already there when the build fails or is cancelled', async () => {
+    for (const install of [async () => Promise.reject(new Error('failed')), installUntilAborted(AbortSignal.abort())]) {
+      const folder = fresh();
+      mkdirSync(join(folder, 'bakery-orders'));
+      const { run } = setup(quiet(install));
+      await run(planOf(folder));
+
+      expect(existsSync(join(folder, 'bakery-orders'))).toBe(true);
+    }
+  });
 });

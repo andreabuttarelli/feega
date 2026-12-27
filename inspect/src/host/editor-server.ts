@@ -3,11 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { SOCKET_PATH, type Authored, type HostMessage, type ViewMessage } from '../messages';
 import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
+import { bootLayout } from './boot-layout';
+import { editorAsset, NEVER_CACHED } from './editor-assets';
 import { panelHtml, type PanelTheme } from './panel-html';
 import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
@@ -20,11 +22,11 @@ import type { Peer } from './phone/phone-session';
 import { phoneSays, VIA_PHONE } from './phone/phone-standing';
 import { computerLabel, lanAddress, lanAddresses, localNames, phoneServer } from './phone/phone-server';
 import { phoneRoutes } from './phone/phone-routes';
+import { MAX_WAITING_BYTES } from './socket-relay';
 
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const ASSETS: Record<string, string> = { '/panel.js': 'text/javascript', '/panel.css': 'text/css' };
 
 const DARK: PanelTheme = {
   bodyClass: 'vscode-dark',
@@ -54,7 +56,7 @@ const ORIGINS: Record<SocketOrigin, (port: number) => (string | undefined)[]> = 
 };
 
 const FRAMING: Record<SocketOrigin, Record<string, string>> = {
-  [SocketOrigin.Own]: { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' },
+  [SocketOrigin.Own]: { 'content-security-policy': "frame-ancestors 'self'", 'x-frame-options': 'SAMEORIGIN' },
   [SocketOrigin.Tunneled]: { 'content-security-policy': "frame-ancestors 'self' https://oh.feega.app" }
 };
 
@@ -98,10 +100,26 @@ export async function editorServer(webview: string, port: number, origin = Socke
     void Promise.all(handlers.map((handle) => answer(handle, message, watch.failed))).then(() => receipt(editIdOf(message)));
   };
 
+  const isOpen = (socket: Peer) => !('readyState' in socket) || (socket as unknown as WebSocket).readyState === WebSocket.OPEN;
+
+  const isStalled = (socket: Peer) => 'bufferedAmount' in socket && (socket as unknown as WebSocket).bufferedAmount > MAX_WAITING_BYTES;
+
+  const broadcast = (text: string) => {
+    for (const socket of sockets) {
+      if (!isOpen(socket)) {
+        continue;
+      }
+      if (isStalled(socket)) {
+        (socket as unknown as WebSocket).terminate();
+        continue;
+      }
+      socket.send(text);
+    }
+  };
+
   const receipt = (editId: string | null) => {
     if (editId !== null) {
-      const text = JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt);
-      sockets.forEach((socket) => socket.send(text));
+      broadcast(JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt));
     }
   };
 
@@ -122,14 +140,14 @@ export async function editorServer(webview: string, port: number, origin = Socke
     if (path.startsWith(PHONE_PATH) && (await phone.handle(request, response, allowed(request)))) {
       return;
     }
-    const type = ASSETS[path];
-    if (type) {
+    const asset = editorAsset(path);
+    if (asset) {
       const bytes = await readFile(join(webview, path)).catch(() => null);
       if (!bytes) {
-        response.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Editor)).end();
+        response.writeHead(HTTP_NOT_FOUND, { 'cache-control': NEVER_CACHED, ...feegaHeaders(FeegaServer.Editor) }).end();
         return;
       }
-      response.writeHead(HTTP_OK, { 'content-type': type, 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Editor) });
+      response.writeHead(HTTP_OK, { 'content-type': asset.type, 'cache-control': asset.cache, ...feegaHeaders(FeegaServer.Editor) });
       response.end(bytes);
       return;
     }
@@ -137,7 +155,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
       response.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Editor)).end();
       return;
     }
-    const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK });
+    const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK, layout: bootLayout() });
     response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', 'origin-agent-cluster': '?1', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
   });
 
@@ -183,10 +201,13 @@ export async function editorServer(webview: string, port: number, origin = Socke
     socket.on('close', watch.socketClosed);
     adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]);
   });
-  await phoneHost.start().catch(() => undefined);
+  const phoneStarting = phoneHost.start().catch((reason) => console.error(`feega: phone host failed: ${errorOf(reason).message}`));
 
   const transport: Transport = {
-    send: (message: ViewMessage) => sockets.forEach((socket) => socket.send(JSON.stringify(message))),
+    send: (message: ViewMessage) => {
+      const text = JSON.stringify(message);
+      broadcast(text);
+    },
     receive: (handle) => {
       handlers.push(handle);
       early.splice(0).forEach(hear);
@@ -194,6 +215,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
   };
 
   const close = async () => {
+    await phoneStarting;
     await phone.close();
     await new Promise<void>((resolve) => {
       sockets.forEach((socket) => socket.terminate());

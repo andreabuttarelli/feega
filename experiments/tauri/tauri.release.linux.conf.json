@@ -1,0 +1,22 @@
+{
+  "productName": "Feega",
+  "version": "../../desktop/package.json",
+  "identifier": "app.feega.desktop",
+  "mainBinaryName": "Feega",
+  "build": { "features": ["updater"] },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "category": "DeveloperTool",
+    "copyright": "Copyright 2026 Feega",
+    "icon": ["../../desktop/build/icons/icon.png", "../../desktop/build/icons/512x512.png"],
+    "resources": { "target/stage/host": "host" }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["feega"] } },
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/latest-tauri.json"]
+    }
+  }
+}

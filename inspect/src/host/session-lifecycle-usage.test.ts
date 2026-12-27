@@ -226,12 +226,12 @@ describe('skill hint in the usage stream', () => {
 describe('why a session never reaches the preview', () => {
   const failure = (t: ReturnType<typeof setup>) => t.sent.filter((e) => ['no_project', 'framework_unsupported', 'dev_server_failed'].includes(e.event)).map((e) => ({ event: e.event, error_class: e.error_class, framework: e.framework }));
 
-  it('reports no_project where no app is found', async () => {
+  it('reports no failure in a folder without an app', async () => {
     const t = setup({ 'README.md': 'hi' });
     await t.session.start();
     await t.session.stop();
 
-    expect(failure(t)).toEqual([{ event: 'no_project', error_class: 'no_package', framework: undefined }]);
+    expect(failure(t)).toEqual([]);
   });
 
   it('reports framework_unsupported with the framework when no dev script runs it', async () => {
@@ -257,6 +257,6 @@ describe('why a session never reaches the preview', () => {
     await t.send({ kind: ToHost.PreviewStalled, cause: StartCause.NoBridge });
     await t.session.stop();
 
-    expect(failure(t).map((f) => f.error_class)).toEqual(['no_package', 'page_not_loaded', 'no_bridge']);
+    expect(failure(t).map((f) => f.error_class)).toEqual(['page_not_loaded', 'no_bridge']);
   });
 });

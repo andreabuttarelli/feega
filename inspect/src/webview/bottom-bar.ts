@@ -23,7 +23,8 @@ const TABLE: Record<EditorMode, BottomItem[]> = {
   [EditorMode.Data]: FLOWS,
   [EditorMode.Cms]: CONTENT,
   [EditorMode.DesignSystem]: EVERY_TOOL,
-  [EditorMode.Changes]: EVERY_TOOL
+  [EditorMode.Changes]: EVERY_TOOL,
+  [EditorMode.Designs]: FLOWS
 };
 
 export const PAGE_VIEW_ITEMS = [BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Compare, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Warnings, BottomItem.Logs];

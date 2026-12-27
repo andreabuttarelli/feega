@@ -6,7 +6,9 @@
   import type { TypeRow } from '@feega/live-edit/type-styles';
   import type { ButtonReport } from '@feega/live-edit/detached-buttons';
   import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
-  import { groupsOf, placesLabel, tokenEditOf, type TokenChange } from './design-groups';
+  import { groupsOf, placesLabel, Section, tokenEditOf, type TokenChange } from './design-groups';
+  import { HAND_PROMPT, behindOf, handLabel, seeThrough, shadesOf } from './design-calm';
+  import PanelMenu from './PanelMenu.svelte';
   import { modeOfTheme, valueIn } from './design-controls';
   import { resolveColour } from './design-colour';
   import { CARD_SWATCH_PX, Layout, layoutOf } from './design-look';
@@ -31,7 +33,10 @@
 
   const KEEPS_OPEN = '[data-testid=design-card], [data-testid=design-editor], [role=dialog], .fill-popover';
 
+  let root = $state<HTMLElement>();
+  const calm = $derived(!!root?.closest('.chat-shell'));
   const mode = $derived(modeOfTheme(theme));
+  const behind = $derived(behindOf(items ?? [], mode, (item) => paintOf(item)));
   const previews = tokenPreview({ show: onpreview, release: (name) => onpreview(name, null), settle: onsettle });
 
   $effect(() => {
@@ -108,10 +113,13 @@
 
 <svelte:window onkeydown={escape} onpointerdown={outside} />
 
-<div class="design" data-testid="design-panel">
+<div class="design" class:calm data-testid="design-panel" bind:this={root}>
   <div class="gallery">
     <div class="hero">
       <h1>design system</h1>
+      {#if calm}
+        <PanelMenu label="Bring in a design" text="bring in a design" rows={[{ id: 'figma-open', label: 'Figma', run: onfigma }, { id: 'penpot-open', label: 'Penpot', run: onpenpot }]} />
+      {/if}
       <div class="imports">
         {#each IMPORTS as entry (entry.tool)}
           <button type="button" class="quiet" data-testid="{entry.tool}-open" onclick={entry.run}><entry.icon size={14} />Import from {entry.label}</button>
@@ -128,7 +136,9 @@
         {/if}
       </div>
     </div>
-    {#if total > 0}
+    {#if total > 0 && calm}
+      <p class="total hand" data-testid="drift-total">{handLabel(total)}<button type="button" class="fix" data-testid="drift-fix" onclick={() => onagent(HAND_PROMPT)}>ask Feego</button></p>
+    {:else if total > 0}
       <p class="total" data-testid="drift-total">{totalLabel(total)}</p>
     {/if}
     {#if items === null}
@@ -138,6 +148,34 @@
     {/if}
     {#each groups as group (group.title)}
       {@const layout = layoutOf(group.kind)}
+      {#if calm && group.title === Section.Colours}
+        {#each shadesOf(group.items, mode) as family (family.family)}
+          <section data-kind={group.kind} data-testid="design-group">
+            <h4>{family.family} <span class="count">{family.shades.length}</span></h4>
+            <div class="grid" data-layout={layout}>
+              {#each family.shades as shade (shade.item.id)}
+                {@const style = driftFor(drift, shade.item.token)}
+                <div class="cell">
+                  <button type="button" class="card" data-testid="design-card" data-id={shade.item.id} data-layout={layout} aria-pressed={shade.item.id === selectedId} onclick={() => select(shade.item.id)}>
+                    <span class="visual"><span class="chip" class:dashed={paintOf(shade.item).startsWith('var(')} style="background: {seeThrough(paintOf(shade.item)) ? `linear-gradient(${paintOf(shade.item)},${paintOf(shade.item)}), ${behind}` : paintOf(shade.item)}"></span></span>
+                    <span class="text">
+                      <span class="name">{shade.name}{#if seeThrough(paintOf(shade.item))} <span class="through">see through</span>{/if}</span>
+                      {#if style}<span class="hand">written by hand {style.occurrences.length} times</span>{/if}
+                      <span class="value vars" title={shade.tokens.join(', ')}>{shade.tokens.join(' · ')}</span>
+                    </span>
+                  </button>
+                  {#if style}
+                    <button type="button" class="use" data-testid="drift-badge" data-token={shade.item.token} aria-expanded={openDrift === shade.item.token} onclick={() => (openDrift = openDrift === shade.item.token ? null : shade.item.token!)}>use this one</button>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+            {#if listed && listedItem && family.shades.some((shade) => shade.item === listedItem)}
+              <DriftList style={listed} paint={paintOf(listedItem)} onlink={(at) => onlink(DriftScope.Colour, listed.token, at)} onexcept={(at) => onexcept(DriftScope.Colour, listed.token, at)} onrestore={(at) => onrestore(DriftScope.Colour, listed.token, at)} {onopen} onclose={() => (openDrift = null)} />
+            {/if}
+          </section>
+        {/each}
+      {:else}
       <section data-kind={group.kind} data-testid="design-group">
         <h4>{group.title} <span class="count">{group.items.length}</span></h4>
         <Paged items={group.items} section={group.title}>
@@ -166,6 +204,7 @@
           <DriftList style={listed} paint={paintOf(listedItem)} onlink={(at) => onlink(DriftScope.Colour, listed.token, at)} onexcept={(at) => onexcept(DriftScope.Colour, listed.token, at)} onrestore={(at) => onrestore(DriftScope.Colour, listed.token, at)} {onopen} onclose={() => (openDrift = null)} />
         {/if}
       </section>
+      {/if}
     {/each}
     <TypographyPreview rows={typography} {palette} {onopen} drift={textDrift} onlink={(token, at) => onlink(DriftScope.Text, token, at)} onexcept={(token, at) => onexcept(DriftScope.Text, token, at)} onrestore={(token, at) => onrestore(DriftScope.Text, token, at)} {onagent} />
     <ComponentsGallery rows={components} {onfocus} previews={componentShots} />
@@ -493,6 +532,135 @@
   .spin {
     display: grid;
     animation: turn 1s linear infinite;
+  }
+
+  .calm .imports {
+    display: none;
+  }
+
+  .calm .gallery {
+    gap: 32px;
+    padding: 56px 24px 32px;
+    overflow: visible;
+  }
+
+  .calm h1 {
+    font-size: 28px;
+    letter-spacing: -0.045em;
+  }
+
+  .calm h4 {
+    margin: 0 0 14px;
+    font-size: 15px;
+    font-weight: 500;
+    text-transform: lowercase;
+  }
+
+  .calm .grid[data-layout='cards'] {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+
+  .calm .card {
+    padding: 12px;
+    border-radius: 18px;
+    background: #1c1c1c;
+  }
+
+  .calm .card:hover {
+    background: #242424;
+  }
+
+  .calm .card[data-layout='cards'] {
+    height: auto;
+    min-height: 150px;
+  }
+
+  .calm .card[data-layout='cards'] .visual {
+    height: 64px;
+    border-radius: 12px;
+    background: none;
+  }
+
+  .calm .text {
+    overflow: visible;
+  }
+
+  .calm .name {
+    font-family: inherit;
+    font-size: 15px;
+    white-space: normal;
+  }
+
+  .calm .vars {
+    flex: none;
+    font-family: var(--ui-mono);
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .calm .hero {
+    align-items: flex-start;
+  }
+
+  .calm .total {
+    margin: -16px 0 0;
+    color: var(--ui-text-2);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .calm .chip {
+    display: block;
+    width: 100%;
+    height: 64px;
+    border-radius: 12px;
+  }
+
+  .calm .chip.dashed {
+    border: 1px dashed #808080;
+  }
+
+  .calm .through {
+    margin-left: 6px;
+  }
+
+  .calm .through,
+  .calm .hand {
+    color: var(--ui-text-3);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .calm .use {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: none;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: #2a2a2a;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .calm .cell:hover .use,
+  .calm .use:focus-visible {
+    display: block;
+  }
+
+  .calm .fix {
+    margin-left: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-orange);
+    font: inherit;
+    cursor: pointer;
   }
 
   @keyframes turn {

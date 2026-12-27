@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { classIndex, plainUses } from './classes';
+import { classesAt, classIndex, plainUses } from './classes';
 
 function project() {
   const root = mkdtempSync(join(tmpdir(), 'feega-uses-'));
@@ -30,5 +30,35 @@ describe('plainUses', () => {
     const slow = { snapshot: () => new Promise<never>(() => undefined) } as unknown as ReturnType<typeof classIndex>;
 
     expect(await plainUses(slow, 'App-link', 20)).toBeNull();
+  });
+});
+
+describe('classesAt and debounced facts', () => {
+  it('returns classes for the element and file from the indexed reverse map', async () => {
+    const root = project();
+    const store = classIndex(root);
+    const index = await store.snapshot();
+
+    const view = await classesAt(root, index, 'src/App.jsx:2:26');
+
+    expect(view.element.map((c) => c.name)).toEqual(['App-link']);
+    expect(view.inFile.map((c) => c.name)).toEqual(['App-link']);
+
+    const otherView = await classesAt(root, index, 'src/Other.jsx:2:28');
+
+    expect(otherView.inFile.map((c) => c.name).sort()).toEqual(['App-link', 'lonely']);
+  });
+
+  it('debounces factsFile writes instead of writing synchronously on snapshot', async () => {
+    const root = project();
+    const factsFile = join(root, 'facts.json');
+    const store = classIndex(root, { factsFile });
+
+    await store.snapshot();
+    expect(existsSync(factsFile)).toBe(false);
+
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    expect(existsSync(factsFile)).toBe(true);
+    store.dispose();
   });
 });

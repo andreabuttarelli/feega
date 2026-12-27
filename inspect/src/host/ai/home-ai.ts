@@ -1,0 +1,154 @@
+import { randomUUID } from 'node:crypto';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ToHost, type HostMessage, type ViewMessage } from '../../messages';
+import { machineEnv, type AgentEnv } from '../agents';
+import type { Transport } from '../platform';
+import { AcpId } from './acp-agents';
+import { openAcpAgent } from './acp-session';
+import { smokeTest } from './adapter-smoke';
+import { adapters, npmBundledCli, npmVersions, runNpm, type Adapters } from './adapters';
+import type { OpenAgent } from './agent-session';
+import { aiChat } from './ai-chat';
+import { codexListed } from './listed-models';
+import { Policy } from './permission-policy';
+
+const IDLE_MS = 10 * 60_000;
+const ADAPTER_DIR = 'feega-adapters';
+
+const HOME_AI_KINDS = new Set<ToHost>([
+  ToHost.AiList,
+  ToHost.AiStart,
+  ToHost.AiWake,
+  ToHost.AiSwitch,
+  ToHost.AiConfig
+]);
+
+export type HomeAiDeps = {
+  root?: string;
+  env?: () => AgentEnv;
+  open?: OpenAgent;
+  adapters?: Adapters;
+  post: (message: ViewMessage) => unknown;
+};
+
+export type HomeAi = {
+  handles: (message: HostMessage) => boolean;
+  hear: (message: HostMessage) => Promise<void> | void;
+  stop: () => Promise<void>;
+};
+
+const NO_IMAGES = {
+  save: async () => [],
+  read: async () => null,
+  release: async () => undefined,
+  trim: async () => undefined
+};
+
+export function homeAi(deps: HomeAiDeps): HomeAi {
+  let stopped = false;
+  let policy = Policy.Auto;
+  const root = deps.root ?? homedir();
+  const env = deps.env ?? (() => machineEnv());
+  const installed = deps.adapters ?? adapters({
+    dir: join(tmpdir(), ADAPTER_DIR),
+    node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } },
+    npm: runNpm,
+    smoke: smokeTest,
+    published: npmVersions,
+    bundledCli: npmBundledCli,
+    updates: () => true
+  });
+
+  const ai = aiChat({
+    idleMs: IDLE_MS,
+    root: () => root,
+    env,
+    open: deps.open ?? openAcpAgent,
+    listed: (agent) => (agent === AcpId.Codex ? codexListed() : null),
+    confirm: async () => false,
+    view: () => null,
+    where: (dir) => `project: ${dir}`,
+    adapters: installed,
+    post: (message) => {
+      if (!stopped) {
+        deps.post(message);
+      }
+    },
+    write: async () => undefined,
+    record: async () => undefined,
+    policy: { get: () => policy, set: (next) => (policy = next) },
+    store: { load: () => [], save: () => undefined },
+    images: NO_IMAGES,
+    now: Date.now,
+    newId: randomUUID,
+    created: () => undefined,
+    configured: () => undefined,
+    mcp: () => [],
+    agents: async () => [],
+    alerts: { raise: async () => undefined, clear: () => undefined }
+  });
+
+  const handles = (message: HostMessage): boolean => HOME_AI_KINDS.has(message.kind);
+
+  const hear = (message: HostMessage): Promise<void> | void => {
+    if (stopped) {
+      return;
+    }
+    if (message.kind === ToHost.AiList) {
+      ai.list();
+      return;
+    }
+    if (message.kind === ToHost.AiStart) {
+      ai.hold(message.agent, null, message.request);
+      return;
+    }
+    if (message.kind === ToHost.AiWake) {
+      return ai.wake(message.chat);
+    }
+    if (message.kind === ToHost.AiSwitch) {
+      return ai.switchAgent(message.agent, message.chat);
+    }
+    if (message.kind === ToHost.AiConfig) {
+      return ai.setConfig(message.id, message.value, message.chat);
+    }
+  };
+
+  const stop = async () => {
+    stopped = true;
+    ai.close();
+  };
+
+  return { handles, hear, stop };
+}
+
+export function waitTransport(transport: Transport, home: HomeAi) {
+  const held: HostMessage[] = [];
+  let waiting = true;
+
+  transport.receive((message) => {
+    if (!waiting) {
+      return;
+    }
+    if (home.handles(message)) {
+      void home.hear(message);
+      return;
+    }
+    held.push(message);
+  });
+
+  const handoff = async (): Promise<Transport> => {
+    waiting = false;
+    await home.stop();
+
+    return {
+      send: (message) => transport.send(message),
+      receive: (handle) => {
+        held.splice(0).forEach(handle);
+        transport.receive(handle);
+      }
+    };
+  };
+
+  return { handoff };
+}

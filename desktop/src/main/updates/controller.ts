@@ -1,9 +1,9 @@
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { UpdateState, type UpdateInfo } from '../types';
-import { bundleIn, downloadTo, extractZip, fetchText, runPlan, signatureIdentifier } from './darwin-io';
+import { bundleIn, downloadTo, extractZip, fetchText, removeTree, runPlan, signatureIdentifier } from './darwin-io';
 import { matchesHash, sha512OfFile } from './hash';
-import { fileFor, parseManifest, urlAllowed } from './manifest';
+import { fileFor, parseManifest, releaseFor, urlAllowed } from './manifest';
 import { Strategy, updaterRow } from './strategy';
 import { darwinSwapPlan } from './swap-plan';
 import { isNewer } from './version';
@@ -21,6 +21,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
 export type UpdateHost = {
   platform: string;
   arch: string;
+  system: string;
   version: string;
   userData: string;
   execPath: string;
@@ -97,7 +98,8 @@ export function updateController(host: UpdateHost) {
 
   const checkDarwin = async (mode: CheckMode) => {
     const url = loopbackOverride(host.env[OVERRIDE_ENV]) ?? MANIFEST_URL;
-    const manifest = parseManifest(JSON.parse(await fetchText(url)));
+    const feed = parseManifest(JSON.parse(await fetchText(url)));
+    const manifest = feed ? releaseFor(feed, host.system) : null;
     const file = manifest ? fileFor(manifest, host.arch) : null;
     if (!manifest || !file || !isNewer(host.version, manifest.version)) {
       set({ state: mode === CheckMode.Manual ? UpdateState.UpToDate : UpdateState.Idle });
@@ -109,11 +111,11 @@ export function updateController(host: UpdateHost) {
     }
     set({ state: UpdateState.Downloading, version: manifest.version, message: `downloading ${manifest.version}` });
     const work = join(host.userData, 'updates', manifest.version);
-    rmSync(work, { recursive: true, force: true });
+    await removeTree(work);
     const zip = join(work, 'update.zip');
     await downloadTo(file.url, zip);
     if (!matchesHash(await sha512OfFile(zip), file.sha512)) {
-      rmSync(work, { recursive: true, force: true });
+      await removeTree(work);
       throw new Error('the download does not match its checksum');
     }
     const out = join(work, 'out');

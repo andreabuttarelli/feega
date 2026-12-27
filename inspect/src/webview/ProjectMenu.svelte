@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
+  import { holdOpen } from './open-panels';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
   import Boxes from '@lucide/svelte/icons/boxes';
@@ -10,6 +11,14 @@
   let { workspace, onpick }: Props = $props();
 
   let open = $state(false);
+
+  $effect(() => {
+    if (!open) {
+      return;
+    }
+
+    return holdOpen({ close: () => (open = false) });
+  });
 
   const current = $derived(workspace?.projects.find((project) => project.path === workspace.current) ?? workspace?.projects[0]);
 

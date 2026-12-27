@@ -1,0 +1,12 @@
+{
+  "name": "feega-native",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "build": "cargo build --release && cp target/release/libfeega_native.dylib feega-native.darwin-arm64.node"
+  }
+}

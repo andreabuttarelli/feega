@@ -29,6 +29,27 @@ let recordPath = recordIndex.flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil 
 let filePath = args.count > 2 && !args[2].hasPrefix("--") ? args[2] : nil
 let checkOnly = args.contains("--check")
 let live = localeId != "-"
+let warm = args.contains("--warm")
+let hostPidIndex = args.firstIndex(of: "--host-pid")
+let hostPid = hostPidIndex.flatMap { $0 + 1 < args.count ? Int32(args[$0 + 1]) : nil }
+var micOpen = false
+
+let hostWatch = DispatchSource.makeTimerSource(queue: .global())
+if let hostPid = hostPid {
+  hostWatch.schedule(deadline: .now() + 2, repeating: 2)
+  hostWatch.setEventHandler {
+    if kill(hostPid, 0) != 0 && errno == ESRCH { exit(0) }
+  }
+}
+hostWatch.resume()
+
+signal(SIGTERM, SIG_IGN)
+let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+terminate.setEventHandler {
+  if !micOpen { exit(0) }
+  DispatchQueue.main.async { finish() }
+}
+terminate.resume()
 
 protocol Listener: AnyObject {
   func feed(_ buffer: AVAudioPCMBuffer)
@@ -125,8 +146,8 @@ final class Analyzer: Listener {
   var converter: AVAudioConverter?
 
   init(_ locale: Locale, partials: Bool) {
-    transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: partials ? [.volatileResults] : [], attributeOptions: [.audioTimeRange])
-    analyzer = SpeechAnalyzer(modules: [transcriber])
+    transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: partials ? [.volatileResults, .fastResults] : [], attributeOptions: [.audioTimeRange])
+    analyzer = SpeechAnalyzer(modules: [transcriber], options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .processLifetime))
     (stream, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
   }
 
@@ -160,6 +181,7 @@ final class Analyzer: Listener {
 
   func prepare() async -> Bool {
     target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+    try? await analyzer.prepareToAnalyze(in: target)
     return target != nil
   }
 
@@ -246,6 +268,47 @@ func listenerFor(_ locale: Locale) -> Listener? {
   }
 }
 
+#if compiler(>=6.2)
+@available(macOS 26.0, *)
+func modelState(_ locale: Locale) async -> String {
+  let wanted = locale.identifier(.bcp47)
+  let supported = await SpeechTranscriber.supportedLocales
+  guard supported.contains(where: { $0.identifier(.bcp47) == wanted }) else { return "unsupported" }
+  let installed = await SpeechTranscriber.installedLocales
+  return installed.contains(where: { $0.identifier(.bcp47) == wanted }) ? "ready" : "missing"
+}
+
+@available(macOS 26.0, *)
+func installModel(_ locale: Locale) async -> String {
+  let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+  guard let request = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else { return "ready" }
+  do {
+    try await request.downloadAndInstall()
+    return "ready"
+  } catch {
+    return "missing"
+  }
+}
+
+func modelWork(_ install: Bool) {
+  guard #available(macOS 26.0, *) else { fail("unavailable") }
+  Task.detached {
+    let state = install ? await installModel(locale) : await modelState(locale)
+    emit(["event": "model", "state": state])
+    quit()
+  }
+  RunLoop.main.run()
+}
+#endif
+
+if args.contains("--model-status") || args.contains("--install-model") {
+#if compiler(>=6.2)
+  modelWork(args.contains("--install-model"))
+#else
+  fail("unavailable")
+#endif
+}
+
 if checkOnly {
   guard let brain = chooseBrain(locale) else { fail("unavailable") }
   emit(["event": "engine", "name": brain == .analyzer ? "analyzer" : "legacy"])
@@ -273,7 +336,7 @@ func startEngine() {
   let format = input.outputFormat(forBus: 0)
   guard format.sampleRate > 0 else { fail("no-input") }
   recording = recordPath.flatMap { try? AVAudioFile(forWriting: URL(fileURLWithPath: $0), settings: format.settings) }
-  listener = live ? listenerFor(locale) : nil
+  listener = live ? (listener ?? listenerFor(locale)) : nil
   input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
     listener?.feed(buffer)
     try? recording?.write(from: buffer)
@@ -285,12 +348,15 @@ func startEngine() {
   }
   engine.prepare()
   do { try engine.start() } catch { fail("no-input") }
+  micOpen = true
   emit(["event": "ready", "live": listener != nil])
 }
 
 func finish() {
-  engine.stop()
-  engine.inputNode.removeTap(onBus: 0)
+  if micOpen {
+    engine.stop()
+    engine.inputNode.removeTap(onBus: 0)
+  }
   listener?.end()
   recording = nil
   if listener == nil { quit() }
@@ -298,29 +364,37 @@ func finish() {
 }
 
 signal(SIGINT, SIG_IGN)
-signal(SIGTERM, SIG_IGN)
 let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
 interrupt.setEventHandler { finish() }
 interrupt.resume()
-let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-terminate.setEventHandler { finish() }
-terminate.resume()
-
-switch AVCaptureDevice.authorizationStatus(for: .audio) {
-case .authorized:
-  startEngine()
-case .notDetermined:
-  AVCaptureDevice.requestAccess(for: .audio) { granted in
-    DispatchQueue.main.async {
-      if granted {
-        startEngine()
-      } else {
-        fail("denied")
+func openMic() {
+  switch AVCaptureDevice.authorizationStatus(for: .audio) {
+  case .authorized:
+    startEngine()
+  case .notDetermined:
+    AVCaptureDevice.requestAccess(for: .audio) { granted in
+      DispatchQueue.main.async {
+        if granted {
+          startEngine()
+        } else {
+          fail("denied")
+        }
       }
     }
+  default:
+    fail("denied")
   }
-default:
-  fail("denied")
+}
+
+if warm {
+  listener = live ? listenerFor(locale) : nil
+  emit(["event": "warm", "live": listener != nil])
+  signal(SIGUSR1, SIG_IGN)
+  let wake = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+  wake.setEventHandler { openMic() }
+  wake.resume()
+} else {
+  openMic()
 }
 
 RunLoop.main.run()

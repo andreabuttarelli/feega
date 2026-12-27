@@ -1,4 +1,4 @@
-import { StepKind, type Step } from '../host/flow-record';
+import { AgentProblemKind, StepKind, type AgentFinding, type Step } from '../host/flow-record';
 import type { ActResult } from './flow-replay';
 
 export enum AgentCheckKind {
@@ -145,4 +145,26 @@ export function evaluateAgentStep(input: AgentStepInput): AgentStepFinding[] {
 export function agentFindingPrompt(flowName: string, finding: AgentStepFinding): string {
   const where = finding.src ? ` (${finding.src})` : '';
   return `Fix ${finding.kind} in flow "${flowName}" at step ${finding.stepIndex + 1} "${finding.label}"${where}: ${finding.detail} ${FIX_HINTS[finding.kind]}`;
+}
+
+const CHECK_KINDS: Record<AgentProblemKind, AgentCheckKind | null> = {
+  [AgentProblemKind.AmbiguousTarget]: AgentCheckKind.AmbiguousTarget,
+  [AgentProblemKind.UnlabelledControl]: AgentCheckKind.UnlabelledControl,
+  [AgentProblemKind.NoFeedback]: AgentCheckKind.NoFeedback,
+  [AgentProblemKind.SilentError]: AgentCheckKind.SilentError,
+  [AgentProblemKind.MissingStructure]: null
+};
+
+export function findingPrompt(flowName: string, finding: AgentFinding): string {
+  const kind = CHECK_KINDS[finding.kind];
+  if (kind === null) {
+    const where = finding.selector ? ` (${finding.selector})` : finding.route ? ` (${finding.route})` : '';
+    const hint = finding.suggestion ?? 'Add clear semantic structure so agents can navigate this step.';
+
+    return `Fix ${finding.kind} in flow "${flowName}" at step ${finding.step + 1}${where}: ${finding.message} ${hint}`;
+  }
+  const detail = finding.suggestion ? `${finding.message} ${finding.suggestion}` : finding.message;
+  const label = finding.route ?? `Step ${finding.step + 1}`;
+
+  return agentFindingPrompt(flowName, { kind, stepIndex: finding.step, label, src: finding.selector ?? null, detail });
 }

@@ -1,11 +1,11 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { createServer, request as httpRequest, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import { createServer, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
-import { connect as tlsConnect } from 'node:tls';
 import { join } from 'node:path';
 import bridgeFiles from './bridge-files.json';
+import { askApp, bodyOf, portOf, type AppReply } from './app-request';
+import { relayBody } from './body-relay';
 import { FeegaServer, SHARE_LANE, feegaHeaders } from './feega-server';
 import { CookieJar } from './chrome-session/jar';
 import { isLoopback, locationInProxy, pageInProxy, sharedOrigins, type ExternalOrigins } from './external-origins';
@@ -13,23 +13,28 @@ import type { OriginCookies } from './origin-cookies';
 import { OPEN_EXTERNAL } from '../messages';
 import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
+import { answerFolder } from './html-frames';
 import { rejectsRequest } from './local-guard';
 import type { OriginPorts } from './preview-origin';
 import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
+import { heldPages } from './page-holds';
+import { relaySocket } from './socket-relay';
 
 export const BRIDGE_PATH = '/__feega/';
 
 const HOST = '127.0.0.1';
+const HTTP_OK = 200;
+const HTTP_NOT_MODIFIED = 304;
 const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const CACHE_REVALIDATE = 'no-cache';
 const HTML = /text\/html|application\/xhtml\+xml/;
 const BRIDGE_FILES = new Set<string>(bridgeFiles);
 const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
 const DROPPED = ['content-length', 'content-encoding', 'transfer-encoding', 'content-security-policy', 'content-security-policy-report-only', 'x-frame-options'];
 const REWRITTEN_PAGE_VALIDATORS = ['etag', 'last-modified', 'expires', 'age'];
 const PAGE_CONDITIONS = ['if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range'];
-const HTTPS_PORT = 443;
-const HTTP_PORT = 80;
 const NOSCRIPT = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 const POLICY_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi;
 
@@ -38,6 +43,45 @@ export type LoginListener = (path: string) => void;
 const DOCUMENT_DESTINATIONS = new Set(['document', 'iframe']);
 
 const isPageLoad = (headers: IncomingMessage['headers']) => DOCUMENT_DESTINATIONS.has(String(headers['sec-fetch-dest'] ?? '')) || String(headers.accept ?? '').includes('text/html');
+
+const STARTING_STATUSES = new Set([502, 503, 504]);
+const NOT_FOUND_STATUS = 404;
+const SERVER_ERROR = 500;
+const NOT_FOUND_PREVIEW_MARK = 'feega-not-found';
+const FIRST_ERROR_STATUS = 400;
+const FIRST_COMPILE_MS = 10_000;
+const HELD_STATUSES = new Set([NOT_FOUND_STATUS, SERVER_ERROR]);
+
+type Warmth = { born: number; answeredWell: boolean };
+
+const warmths = new WeakMap<ProxyOptions, Warmth>();
+
+const warmthOf = (options: ProxyOptions): Warmth => {
+  const known = warmths.get(options) ?? { born: Date.now(), answeredWell: false };
+  warmths.set(options, known);
+
+  return known;
+};
+
+const stillCompiling = (options: ProxyOptions, status: number, path: string): boolean => {
+  const warmth = warmthOf(options);
+  if (status < FIRST_ERROR_STATUS) {
+    warmth.answeredWell = true;
+  }
+  if (status === NOT_FOUND_STATUS && path.includes(NOT_FOUND_PREVIEW_MARK)) {
+    return false;
+  }
+
+  const holdMs = options.firstCompileMs ?? FIRST_COMPILE_MS;
+
+  return HELD_STATUSES.has(status) && !warmth.answeredWell && Date.now() - warmth.born < holdMs;
+};
+const STARTING_RELOAD_MS = 800;
+const STARTING_PAGE = `<!doctype html><meta charset="utf-8"><title>starting</title><style>html{background:#141414;color:#8b877f;font:14px system-ui;display:grid;place-items:center;height:100%}</style><body>compiling the first page...</body><script>setTimeout(function(){location.reload()},${STARTING_RELOAD_MS})</script>`;
+
+function reloadWhenUp(res: ServerResponse) {
+  res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '1', ...feegaHeaders(FeegaServer.Proxy) }).end(STARTING_PAGE);
+}
 
 export type Stamp = (html: string) => Promise<string>;
 
@@ -51,7 +95,7 @@ export enum ProxyRole {
   External = 'external'
 }
 
-export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string };
+export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string; folder?: string; firstCompileMs?: number };
 
 let originPorts: OriginPorts | null = null;
 
@@ -69,6 +113,7 @@ async function listenOn(server: Server, wanted: number | null): Promise<void> {
 }
 
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
+const HOLD_PATH = '/__feega/hold';
 const BROWSER_PAGE_PATH = '/__feega/browser-sign-in';
 const BROWSER_COOKIES_PATH = '/__feega/browser-cookies';
 const POLL_MS = 200;
@@ -84,7 +129,8 @@ const LOOPBACK_PROBES = [
   { probe: 'localhost', browser: 'localhost' }
 ];
 
-type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null; closed: boolean; browsers: Map<string, string> };
+type BrowserWatch = { cookie: string; born: number };
+type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null; closed: boolean; browsers: Map<string, BrowserWatch> };
 
 export const VARIANT_HEADER = 'x-feega-variant';
 
@@ -107,21 +153,47 @@ const bridgeFileOf = (url: string | undefined): string | null => {
   return BRIDGE_FILES.has(name) ? name : null;
 };
 
-async function serveBridge(dir: string, name: string, res: ServerResponse) {
-  const body = await readFile(join(dir, name)).catch(() => null);
-  if (!body) {
-    res.writeHead(404, feegaHeaders(FeegaServer.Proxy)).end();
+type CachedAsset = { mtimeMs: number; size: number; etag: string; body: Buffer };
+
+const bridgeCache = new Map<string, CachedAsset>();
+
+const etagOf = (body: Buffer): string => `"${createHash('sha1').update(body).digest('hex')}"`;
+
+const matchesEtag = (header: string | string[] | undefined, etag: string): boolean => {
+  const value = Array.isArray(header) ? header.join(',') : header;
+  if (!value) {
+    return false;
+  }
+
+  return value.split(',').some((tag) => {
+    const trimmed = tag.trim();
+    return trimmed === etag || trimmed === `W/${etag}` || trimmed === '*';
+  });
+};
+
+async function serveBridge(dir: string, name: string, req: IncomingMessage, res: ServerResponse) {
+  const filePath = join(dir, name);
+  const info = await stat(filePath).catch(() => null);
+  if (!info) {
+    res.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Proxy)).end();
     return;
   }
-  res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
+  let entry = bridgeCache.get(filePath);
+  if (!entry || entry.mtimeMs !== info.mtimeMs || entry.size !== info.size) {
+    const body = await readFile(filePath).catch(() => null);
+    if (!body) {
+      res.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Proxy)).end();
+      return;
+    }
+    entry = { mtimeMs: info.mtimeMs, size: info.size, etag: etagOf(body), body };
+    bridgeCache.set(filePath, entry);
+  }
+  if (matchesEtag(req.headers['if-none-match'], entry.etag)) {
+    res.writeHead(HTTP_NOT_MODIFIED, { etag: entry.etag, 'cache-control': CACHE_REVALIDATE, ...feegaHeaders(FeegaServer.Proxy) }).end();
+    return;
+  }
+  res.writeHead(HTTP_OK, { 'content-type': 'text/javascript', etag: entry.etag, 'cache-control': CACHE_REVALIDATE, ...feegaHeaders(FeegaServer.Proxy) }).end(entry.body);
 }
-
-const portOf = (target: URL) => Number(target.port) || (target.protocol === 'https:' ? HTTPS_PORT : HTTP_PORT);
-
-const requestOf = (target: URL) => (target.protocol === 'https:' ? httpsRequest : httpRequest);
-
-const dial = (target: URL, onOpen: () => void) =>
-  target.protocol === 'https:' ? tlsConnect({ port: portOf(target), host: target.hostname, servername: target.hostname }, onOpen) : connect(portOf(target), target.hostname, onOpen);
 
 const SEEN_ELSEWHERE = ['location', 'content-location'];
 
@@ -230,7 +302,7 @@ function postedSignIn(headers: IncomingMessage['headers'], method: string | unde
   return accept === '' || accept.includes('text/html') || accept.includes('*/*');
 }
 
-function externalDocument(req: IncomingMessage, reply: IncomingMessage, headers: OutgoingHttpHeaders, origins: Origins): string | null {
+function externalDocument(req: IncomingMessage, reply: AppReply, headers: OutgoingHttpHeaders, origins: Origins): string | null {
   const status = reply.statusCode ?? 0;
   const location = headerValue(headers.location);
   const navigation = isPageLoad(req.headers) || String(req.headers['sec-fetch-mode'] ?? '') === 'navigate' || postedSignIn(req.headers, req.method);
@@ -393,15 +465,24 @@ function cookiesOf(header: string): CarriedCookie[] {
   return header.split(';').map((pair) => pair.trim()).filter((pair) => pair.includes('=')).map((pair) => ({ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), path: '/' }));
 }
 
+function pruneBrowsers(gate: ReturnGate, now = Date.now()) {
+  for (const [id, watch] of gate.browsers) {
+    if (now - watch.born > WATCH_FOR_MS) {
+      gate.browsers.delete(id);
+    }
+  }
+}
+
 function tookBrowserSession(carried: Carried[], gate: ReturnGate, page: string, header: string): boolean {
-  const before = gate.browsers.get(page);
-  if (before === undefined) {
+  pruneBrowsers(gate);
+  const watch = gate.browsers.get(page);
+  if (watch === undefined) {
     return false;
   }
 
-  const known = new Set(cookiesOf(before).map((cookie) => `${cookie.name}=${cookie.value}`));
+  const known = new Set(cookiesOf(watch.cookie).map((cookie) => `${cookie.name}=${cookie.value}`));
   const fresh = cookiesOf(header).filter((cookie) => !known.has(`${cookie.name}=${cookie.value}`));
-  gate.browsers.set(page, header);
+  gate.browsers.set(page, { cookie: header, born: watch.born });
   if (fresh.length === 0) {
     return false;
   }
@@ -447,6 +528,7 @@ button { font: inherit; font-weight: 600; padding: 14px 28px; border: 0; border-
 <script nonce="${nonce}">
 const { start, poll } = document.querySelector('main').dataset;
 document.getElementById('go').addEventListener('click', () => window.open(start, '_blank', 'noopener'));
+const until = Date.now() + ${WATCH_FOR_MS};
 const check = async () => {
   const res = await fetch(poll, { cache: 'no-store', credentials: 'include' }).catch(() => null);
   if (res && res.status === 200) {
@@ -454,7 +536,9 @@ const check = async () => {
     document.getElementById('title').textContent = 'All set';
     document.getElementById('lead').textContent = 'Feega has your sign-in. Close this tab once you are back in your app.';
   }
-  setTimeout(check, ${POLL_MS * 5});
+  if (Date.now() < until) {
+    setTimeout(check, ${POLL_MS * 5});
+  }
 };
 check();
 </script>
@@ -538,7 +622,7 @@ function senderOf(options: ProxyOptions, target: URL, url: string | undefined, s
   return { ...rest, ...(sent.origin ? { origin: target.origin } : {}), ...(cookie ? { cookie } : {}) };
 }
 
-function repliedTo(options: ProxyOptions, target: URL, url: string | undefined, reply: IncomingMessage, headers: OutgoingHttpHeaders): OutgoingHttpHeaders {
+function repliedTo(options: ProxyOptions, target: URL, url: string | undefined, reply: AppReply, headers: OutgoingHttpHeaders): OutgoingHttpHeaders {
   if (!keepsCookies(options)) {
     return headers;
   }
@@ -576,7 +660,12 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
   const base = { ...(remote ? inbound : senderOf(options, target, req.url, inbound)), host: target.host, 'accept-encoding': 'identity', ...(options.variant ? { [VARIANT_HEADER]: options.variant } : {}) };
   const cookie = remote || !synced ? undefined : withCarried(carried, jar.header(typeof base.cookie === 'string' ? base.cookie : undefined, requestPath), requestPath);
   const headers = cookie ? { ...base, cookie } : base;
-  const upstream = requestOf(target)({ host: target.hostname, port: portOf(target), path: req.url, method: req.method, headers }, (reply) => {
+  const onReply = (reply: AppReply) => {
+    if (isPageLoad(req.headers) && (STARTING_STATUSES.has(reply.statusCode ?? 0) || stillCompiling(options, reply.statusCode ?? 0, requestPath))) {
+      reply.resume();
+      reloadWhenUp(res);
+      return;
+    }
     if (!remote && synced) {
       jar.yieldTo(reply.headers['set-cookie'] ?? []);
       remember(carried, reply.headers['set-cookie']);
@@ -599,7 +688,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     }
     if (!HTML.test(String(reply.headers['content-type'] ?? ''))) {
       res.writeHead(reply.statusCode ?? 502, { ...replyHeaders, ...feegaHeaders(FeegaServer.Proxy) });
-      reply.pipe(res);
+      relayBody(reply, res);
       return;
     }
     const chunks: Buffer[] = [];
@@ -611,15 +700,21 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
       const stamped = linksInPreview(pageInProxy(await stamp(page).catch(() => page), externals), origins);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });
-  });
-  upstream.on('error', () => {
+  };
+  const onError = () => {
     if (res.headersSent) {
       res.destroy();
       return;
     }
+    if (isPageLoad(req.headers)) {
+      reloadWhenUp(res);
+      return;
+    }
     res.writeHead(502, feegaHeaders(FeegaServer.Proxy)).end();
-  });
-  req.pipe(upstream);
+  };
+  const gone = new AbortController();
+  req.once('aborted', () => gone.abort());
+  askApp({ target, path: req.url ?? '/', method: req.method ?? 'GET', headers, body: bodyOf(req), gone: gone.signal, onReply, onError });
 }
 
 async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHeaders: OutgoingHttpHeaders, away: string, origins: Origins, carried: Carried[], gate: ReturnGate) {
@@ -648,13 +743,24 @@ async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHea
 }
 
 const LINK_ATTRIBUTES = ['action', 'formaction', 'href'];
+const LINK_ATTR_GROUP = LINK_ATTRIBUTES.join('|');
+const LOOPBACK_HOSTS = ['localhost', '127\\.0\\.0\\.1', '\\[::1\\]'].join('|');
+const LINK_PATTERNS = new Map<string, RegExp>();
+
+function linkPattern(port: string): RegExp {
+  const known = LINK_PATTERNS.get(port);
+  if (known) {
+    return known;
+  }
+  const pattern = new RegExp(`\\b(${LINK_ATTR_GROUP})=(["'])https?://(?:${LOOPBACK_HOSTS}):${port}(?=[/"'?#])`, 'g');
+  LINK_PATTERNS.set(port, pattern);
+  return pattern;
+}
 
 function linksInPreview(page: string, origins: Origins): string {
   const port = origins.app.port || (origins.app.protocol === 'https:' ? '443' : '80');
-  const hosts = ['localhost', '127\\.0\\.0\\.1', '\\[::1\\]'].join('|');
-  const app = new RegExp(`\\b(${LINK_ATTRIBUTES.join('|')})=(["'])https?://(?:${hosts}):${port}(?=[/"'?#])`, 'g');
 
-  return page.replace(app, (_match, attribute: string, quote: string) => `${attribute}=${quote}${origins.preview}`);
+  return page.replace(linkPattern(port), (_match, attribute: string, quote: string) => `${attribute}=${quote}${origins.preview}`);
 }
 
 const unstamped: Stamp = async (html) => html;
@@ -674,13 +780,14 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
     }
     const bridgeFile = bridgeFileOf(req.url);
     if (bridgeFile) {
-      serveBridge(bridgeDir, bridgeFile, res);
+      serveBridge(bridgeDir, bridgeFile, req, res);
       return;
     }
     const feegaPath = new URL(req.url ?? '/', 'http://base');
     if (feegaPath.pathname === BROWSER_PAGE_PATH) {
+      pruneBrowsers(gate);
       const id = randomUUID();
-      gate.browsers.set(id, req.headers.cookie ?? '');
+      gate.browsers.set(id, { cookie: req.headers.cookie ?? '', born: Date.now() });
       const nonce = randomBytes(NONCE_BYTES).toString('base64');
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': browserPolicy(nonce), 'referrer-policy': 'no-referrer', ...feegaHeaders(FeegaServer.Proxy) }).end(browserPage(feegaPath.searchParams.get('start') ?? '/', `${BROWSER_COOKIES_PATH}?page=${id}`, nonce));
       return;
@@ -690,9 +797,17 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
       res.writeHead(signedIn ? 200 : 204, { 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end();
       return;
     }
+    if (feegaPath.pathname === HOLD_PATH) {
+      await heldPages.wait(Number(feegaPath.searchParams.get('turn')));
+      res.writeHead(204, { 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end();
+      return;
+    }
     if (feegaPath.pathname === OAUTH_WAIT_PATH) {
       await pullSession(carried, gate);
       res.writeHead(gate.next ? 200 : 204, { 'content-type': 'text/plain', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(gate.next ?? '');
+      return;
+    }
+    if (options.folder && (await answerFolder(options.folder, req, res, withBridge))) {
       return;
     }
     forward(origins, jar, carried, gate, logins, stamp, options, req, res);
@@ -703,23 +818,14 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
       socket.end(`HTTP/1.1 ${HTTP_FORBIDDEN} Forbidden\r\nconnection: close\r\n\r\n`);
       return;
     }
-    const upstream = dial(target, () => {
-      const remote = remoteVisitor(req.headers);
-      const headers = withoutLane(req.headers);
-      const cookie = remote ? undefined : jar.header(typeof headers.cookie === 'string' ? headers.cookie : undefined, new URL(req.url ?? '/', target).pathname);
-      const sent = cookie ? { ...headers, cookie } : headers;
-      const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`, ...Object.entries(sent).map(([k, v]) => `${k}: ${k === 'host' ? target.host : v}`)];
-      upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
-      upstream.write(head);
-      upstream.pipe(socket);
-      socket.pipe(upstream);
-    });
-    upstream.on('error', () => socket.destroy());
-    socket.on('error', () => upstream.destroy());
+    const remote = remoteVisitor(req.headers);
+    const headers = withoutLane(req.headers);
+    const cookie = remote ? undefined : jar.header(typeof headers.cookie === 'string' ? headers.cookie : undefined, new URL(req.url ?? '/', target).pathname);
+    relaySocket(target, cookie ? { ...headers, cookie } : headers, req, socket, head);
   });
 
   await listenOn(server, options.stable && originPorts ? await originPorts.portFor(options.stable) : null);
   const { port } = server.address() as { port: number };
   origins.preview = `http://${HOST}:${port}`;
-  return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => ((gate.closed = true), server.closeAllConnections(), server.close()) };
+  return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => ((gate.closed = true), gate.browsers.clear(), server.closeAllConnections(), server.close()) };
 }

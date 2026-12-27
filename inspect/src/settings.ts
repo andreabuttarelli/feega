@@ -30,7 +30,8 @@ export enum SettingKey {
   KeepAwake = 'feega.agents.keepAwake',
   StayReachable = 'feega.agents.stayReachable',
   AutoUpdateAgents = 'feega.agents.autoUpdate',
-  RelayUrl = 'feegaInspect.relayUrl'
+  RelayUrl = 'feegaInspect.relayUrl',
+  Layout = 'feegaInspect.layout'
 }
 
 export enum StylingChoice {
@@ -39,7 +40,13 @@ export enum StylingChoice {
   Css = 'css'
 }
 
+export enum LayoutChoice {
+  Classic = 'classic',
+  Chat = 'chat'
+}
+
 export const SETTINGS_FILE_ENV = 'FEEGA_SETTINGS_FILE';
+export const LAYOUT_ENV = 'FEEGA_LAYOUT';
 
 export enum SettingGroup {
   General = 'General',
@@ -208,8 +215,24 @@ export const SETTINGS: SettingRow[] = [
     label: 'Penpot import',
     hint: 'Offer Penpot next to Figma when importing a design.',
     fallback: true
+  },
+  {
+    key: SettingKey.Layout, group: SettingGroup.General,
+    label: 'Window layout',
+    hint: 'Chat puts one chat with Feego and the live page side by side. Classic is the editor as it was before. Also npx feega --layout=classic.',
+    fallback: LayoutChoice.Chat,
+    choices: [
+      { value: LayoutChoice.Chat, label: 'Chat' },
+      { value: LayoutChoice.Classic, label: 'Classic' }
+    ]
   }
 ];
+
+export const settingsOverriddenBy = (env: NodeJS.ProcessEnv): Partial<Settings> => {
+  const layout = env[LAYOUT_ENV];
+
+  return Object.values<string>(LayoutChoice).includes(layout ?? '') ? { [SettingKey.Layout]: layout } : {};
+};
 
 export const controlOf = (row: SettingRow): Control => {
   if (typeof row.fallback === 'boolean') {

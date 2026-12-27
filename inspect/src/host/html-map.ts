@@ -24,8 +24,21 @@ const NOT_LITERAL = /[{}]/;
 
 const flat = flatDecoded;
 
+const ATTR_PATTERNS = new Map<string, RegExp>();
+
+const attrPattern = (names: string[]): RegExp => {
+  const key = names.join('|');
+  const known = ATTR_PATTERNS.get(key);
+  if (known) {
+    return known;
+  }
+  const pattern = new RegExp(`(?:^|\\s)(?:${key})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+  ATTR_PATTERNS.set(key, pattern);
+  return pattern;
+};
+
 const attrOf = (attrs: string, names: string[]): string | null => {
-  const found = new RegExp(`(?:^|\\s)(?:${names.join('|')})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(attrs);
+  const found = attrPattern(names).exec(attrs);
 
   return found ? flat(found[1] ?? found[2]) : null;
 };
@@ -46,19 +59,45 @@ function foundIn(code: string): Found[] {
     .map((m) => ({ name: m[1].toLowerCase(), start: m.index!, nameEnd: m.index! + 1 + m[1].length, attrs: m[2], text: flat(/^[^<]*/.exec(code.slice(m.index! + m[0].length))![0]) }));
 }
 
-const placeOf = (code: string, path: string, offset: number): Place => {
-  const before = code.slice(0, offset);
+function lineStartsOf(code: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < code.length; i++) {
+    if (code[i] === '\n') {
+      starts.push(i + 1);
+    }
+  }
+  return starts;
+}
 
-  return { path, line: before.split('\n').length, col: offset - before.lastIndexOf('\n') };
-};
+function placeOf(lineStarts: number[], path: string, offset: number): Place {
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (lineStarts[mid] <= offset) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return { path, line: low + 1, col: offset - lineStarts[low] + 1 };
+}
 
 function indexOf(sources: SourceFile[]): Map<string, Place[]> {
   const index = new Map<string, Place[]>();
   for (const { path, text } of sources) {
+    const lineStarts = lineStartsOf(text);
     for (const tag of foundIn(text)) {
       const key = keyOf(tag);
-      if (key) {
-        index.set(key, [...(index.get(key) ?? []), placeOf(text, path, tag.start)]);
+      if (!key) {
+        continue;
+      }
+      const place = placeOf(lineStarts, path, tag.start);
+      const bucket = index.get(key);
+      if (bucket) {
+        bucket.push(place);
+      } else {
+        index.set(key, [place]);
       }
     }
   }
@@ -68,12 +107,28 @@ function indexOf(sources: SourceFile[]): Map<string, Place[]> {
 
 const masked = (html: string) => html.replace(RAW_BLOCK, (block) => ' '.repeat(block.length));
 
-const withInserts = (html: string, inserts: { at: number; add: string }[]) => inserts.reduceRight((page, { at, add }) => page.slice(0, at) + add + page.slice(at), html);
+function withInserts(html: string, inserts: { at: number; add: string }[]): string {
+  if (inserts.length === 0) {
+    return html;
+  }
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const { at, add } of inserts) {
+    parts.push(html.slice(cursor, at), add);
+    cursor = at;
+  }
+  parts.push(html.slice(cursor));
+  return parts.join('');
+}
 
 export function stampFile(html: string, path: string): string {
   const seen = masked(html);
+  const lineStarts = lineStartsOf(html);
 
-  return withInserts(html, foundIn(seen).map((tag) => ({ at: tag.nameEnd, add: ` ${SOURCE_ATTR}="${path}:${placeOf(html, path, tag.start).line}:${placeOf(html, path, tag.start).col}"` })));
+  return withInserts(html, foundIn(seen).map((tag) => {
+    const place = placeOf(lineStarts, path, tag.start);
+    return { at: tag.nameEnd, add: ` ${SOURCE_ATTR}="${path}:${place.line}:${place.col}"` };
+  }));
 }
 
 function stamped(html: string, index: Map<string, Place[]>): string {

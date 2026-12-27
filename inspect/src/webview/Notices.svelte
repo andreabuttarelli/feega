@@ -1,13 +1,14 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
+  import { PAGE_HEIGHT_NOTICE } from './page-height';
   import CloseButton from './CloseButton.svelte';
   import type { WhatsNew } from '../host/whats-new';
   import type { DevStop, ServerAction } from '../messages';
   import { NoticeKind, closeNotice, openNotices, peekOf, peekTotalPx, testIdOf } from './notice-stack';
 
-  type Props = { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null; askEmail: boolean; devStop: DevStop | null; onserver: (action: ServerAction) => void; onlink: (url: string) => void; onemail: (email: string | null) => void };
+  type Props = { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null; askEmail: boolean; devStop: DevStop | null; heavyPages: boolean; onheight: (fixed: boolean) => void; onserver: (action: ServerAction) => void; onlink: (url: string) => void; onemail: (email: string | null) => void };
 
-  let { whatsNew, update, updateHow, askEmail, devStop, onserver, onlink, onemail }: Props = $props();
+  let { whatsNew, update, updateHow, askEmail, devStop, heavyPages, onheight, onserver, onlink, onemail }: Props = $props();
 
   const LEAVE_MS = 160;
   const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
@@ -17,7 +18,7 @@
   let thanked = $state(false);
   let frontHeight = $state(0);
 
-  const kinds = $derived(openNotices({ whatsNew, update, askEmail, devStop, closed }));
+  const kinds = $derived(openNotices({ whatsNew, update, askEmail, devStop, heavyPages, closed }));
   const stackHeight = $derived(frontHeight + peekTotalPx(kinds.length));
   const leave = () => ({ duration: matchMedia(REDUCED_MOTION).matches ? 0 : LEAVE_MS });
   const close = (kind: NoticeKind) => (closed = closeNotice(closed, kind));
@@ -60,6 +61,9 @@
             {#each whatsNew.highlights as line (line)}<li>{line}</li>{/each}
           </ul>
           <button type="button" class="link" onclick={() => onlink(whatsNew.url)}>Full changelog</button>
+        {:else if kind === NoticeKind.PageHeight}
+          <div class="head"><b>{PAGE_HEIGHT_NOTICE}</b></div>
+          <span class="actions"><button type="button" class="send" data-testid="page-height-fix" onclick={() => onheight(true)}>Use fixed size</button><button type="button" class="link" data-testid="page-height-keep" onclick={() => onheight(false)}>Keep full height</button></span>
         {:else if thanked}
           <div class="head"><span>Thanks. Updates will reach you.</span><CloseButton onclose={() => close(kind)} /></div>
         {:else}
@@ -111,6 +115,16 @@
 
   .card.behind > :global(*) {
     visibility: hidden;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .actions .link {
+    align-self: center;
   }
 
   .output {

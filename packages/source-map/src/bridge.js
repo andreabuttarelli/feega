@@ -27,18 +27,19 @@ import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
 import { REST, restFrame, restable } from './rest.js';
+import { HOLD, holdPage } from './page-hold.js';
+import { ROOM, makeRoom } from './page-room.js';
 import { diffTree } from './tree-patch.js';
 import { LinkKind, classifyLink } from './link-guard.js';
 import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
-import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
+import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer, rememberFiles } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
 
-const HEIGHT_POLL_MS = 500;
-const HEIGHT_POLL_COUNT = 120;
-
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
+const HEIGHT_POLL_MS = 500;
+const HEIGHT_POLL_COUNT = 120;
 const COOKIE_SECONDS = 31536000;
 const held = new WeakMap();
 
@@ -74,6 +75,7 @@ export const BRANCHED = 'feega:branched';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
+export const TEXT_END = 'feega:text:end';
 export const TEXT_SLASH = 'feega:text:slash';
 export const TEXT_REMOVE = 'feega:text:remove';
 export const TRACK = 'feega:track';
@@ -116,6 +118,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
   win[INSTALLED] = true;
   installDataStates(win);
+  rememberFiles(win);
   watchScheme(win);
 
   const doc = win.document;
@@ -297,7 +300,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
 
   const handlers = {
     ...motion,
-    [PREVIEW]: (request) => previewEdit(doc, request),
+    [PREVIEW]: (request) => previewEdit(doc, request, unsaved),
     [PREVIEW_CLEAR]: (request) => clearPreview(doc, request.source, request.state),
     [PREVIEW_CLEAR_ALL]: () => clearPreviews(doc),
     [PREVIEW_SETTLE]: (request) => settleWhenStyled(request, SETTLE_RETRIES),
@@ -332,6 +335,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [HEIGHT_ASK]: () => reply({ type: PAGE_HEIGHT, documentHeight: pageHeight(), path: win.location.pathname }),
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
+    [HOLD]: (request) => holdPage(win, request.turn),
+    [ROOM]: (request) => makeRoom(doc, request.px),
     [REST]: (request) => {
       resting = request.on === true;
       heldFrames.rest(resting);
@@ -387,7 +392,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       fillLogin(win, request.account, (result) => answer({ type: LOGGED_IN, id: request.id, ...result }));
     },
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
-    [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
+    [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index, request.selector),
     [MARK]: (request) => marks.draw(request),
     [INPUT]: (request) => {
       input.turn(request.on === true);
@@ -409,6 +414,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
     [TEXT_RESTORE]: (request) => restoreText(unsaved, request.source),
+    [TEXT_END]: () => doc.activeElement?.dispatchEvent(new win.FocusEvent('blur')),
     [PAGE_STATE]: (request) => applyPageState(win, request.state),
     [SET_COOKIE]: (request) => {
       writeCookie(doc, request.name, request.value);
@@ -459,18 +465,50 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, marks: true, lang: doc.documentElement.lang });
   if (!nested) {
-    let reported = 0;
-    let polls = 0;
-    const timer = win.setInterval(() => {
-      const documentHeight = pageHeight();
-      documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight, path: win.location.pathname });
-      reported = documentHeight;
-      ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
-    }, HEIGHT_POLL_MS);
+    watchHeight(win, pageHeight, toParent);
   }
   if (!nested) {
     whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight(), path: win.location.pathname }));
   }
+}
+
+function watchHeight(win, pageHeight, toParent) {
+  let reported = 0;
+  const report = () => {
+    const documentHeight = pageHeight();
+    if (documentHeight === reported) {
+      return;
+    }
+    reported = documentHeight;
+    toParent({ type: PAGE_HEIGHT, documentHeight, path: win.location.pathname });
+  };
+  const doc = win.document;
+  const observer = win.ResizeObserver ? new win.ResizeObserver(report) : null;
+  if (observer) {
+    if (doc.documentElement) {
+      observer.observe(doc.documentElement);
+    }
+    if (doc.body) {
+      observer.observe(doc.body);
+    }
+  }
+  const onLoad = () => {
+    if (observer && doc.body) {
+      observer.observe(doc.body);
+    }
+    report();
+  };
+  let polls = 0;
+  const timer = win.setInterval(() => {
+    report();
+    ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
+  }, HEIGHT_POLL_MS);
+  const stop = () => {
+    observer?.disconnect();
+    win.clearInterval(timer);
+  };
+  win.addEventListener('load', onLoad, { once: true });
+  win.addEventListener('pagehide', stop, { once: true });
 }
 
 function keepOnPage(e, mode, baseUrl, send) {
@@ -617,6 +655,8 @@ function editText(win, target, request, reply, unsaved) {
   const release = () => {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
+    win.removeEventListener('pagehide', onBlur);
+    replaced.disconnect();
     element.removeAttribute('contenteditable');
     win.getSelection()?.removeAllRanges();
   };
@@ -652,9 +692,12 @@ function editText(win, target, request, reply, unsaved) {
     }
   };
   const onBlur = () => finish();
+  const replaced = new win.MutationObserver(() => element.isConnected || finish());
 
   element.addEventListener('keydown', onKey);
   element.addEventListener('blur', onBlur);
+  win.addEventListener('pagehide', onBlur);
+  replaced.observe(win.document, { childList: true, subtree: true });
 }
 
 function caretAtEnd(win, element) {

@@ -80,6 +80,19 @@ describe('a page that takes its own input', () => {
     expect(scrollInside).toHaveBeenCalled();
   });
 
+  it('leaves the canvas still when WebKit repeats on the frame a wheel the page already took', async () => {
+    const { say, scrollInside } = await show();
+    say({ type: INPUT_ON });
+
+    iframe().dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+    iframe().dispatchEvent(new WheelEvent('wheel', { deltaY: 40, ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(scrollInside).not.toHaveBeenCalled();
+    expect(document.querySelector<HTMLElement>('.canvas')!.dataset.scale).toBe('1');
+
+    hit().dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+    expect(scrollInside).toHaveBeenCalledOnce();
+  });
+
   it('turns a click inside the page into a click on the frame, scaled', async () => {
     const { say, onopen } = await show();
     say({ type: INPUT_ON });

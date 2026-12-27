@@ -99,3 +99,93 @@ describe('locks in the page form', () => {
     expect(document.body.textContent).not.toMatch(/developer/i);
   });
 });
+
+describe('image preview object URLs', () => {
+  const imageItem = (value = '/old.png', choices: string[] = ['/picked.png']): FormItem => ({
+    key: 'hero',
+    at: 'hero',
+    tag: 'img',
+    section: 'Hero',
+    label: 'Hero',
+    kind: FormKind.Image,
+    value,
+    choices,
+    lock: Lock.Open,
+    locked: false,
+    patch: Patch.None
+  });
+
+  function uploadFile(name: string) {
+    const input = document.querySelector<HTMLInputElement>('[data-testid="form-file"]')!;
+    const file = new File(['img'], name, { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+  }
+
+  function stubObjectUrls() {
+    let nextId = 0;
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const create = vi.fn(() => `blob:test-${++nextId}`);
+    const revoke = vi.fn();
+
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = revoke;
+
+    return {
+      create,
+      revoke,
+      restore: () => {
+        URL.createObjectURL = originalCreate;
+        URL.revokeObjectURL = originalRevoke;
+      }
+    };
+  }
+
+  let restoreUrls: (() => void) | null = null;
+
+  afterEach(() => {
+    restoreUrls?.();
+    restoreUrls = null;
+  });
+
+  it('revokes the previous blob URL when replaced by another upload or a choice', () => {
+    const stub = stubObjectUrls();
+    restoreUrls = stub.restore;
+    const base = { title: 'Home', base: '', ready: true, uploads: true, onset: () => undefined, onsrc: () => undefined, onalt: () => undefined, onupload: () => undefined };
+
+    mounted = mount(PageForm, { target: document.body, props: { ...base, sections: sectionsOf([imageItem()]) } });
+    flushSync();
+
+    uploadFile('first.png');
+    expect(stub.revoke).not.toHaveBeenCalled();
+
+    uploadFile('second.png');
+    expect(stub.revoke).toHaveBeenCalledWith('blob:test-1');
+
+    document.querySelector<HTMLButtonElement>('[data-action="replace"]')!.click();
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[data-choice="/picked.png"]')!.click();
+    flushSync();
+
+    expect(stub.revoke).toHaveBeenCalledWith('blob:test-2');
+  });
+
+  it('revokes active blob URLs on unmount', () => {
+    const stub = stubObjectUrls();
+    restoreUrls = stub.restore;
+    const base = { title: 'Home', base: '', ready: true, uploads: true, onset: () => undefined, onsrc: () => undefined, onalt: () => undefined, onupload: () => undefined };
+
+    mounted = mount(PageForm, { target: document.body, props: { ...base, sections: sectionsOf([imageItem()]) } });
+    flushSync();
+
+    uploadFile('first.png');
+    expect(stub.revoke).not.toHaveBeenCalled();
+
+    unmount(mounted);
+    mounted = null;
+
+    expect(stub.revoke).toHaveBeenCalledWith('blob:test-1');
+  });
+});

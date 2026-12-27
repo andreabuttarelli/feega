@@ -1,6 +1,7 @@
 <script lang="ts">
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Download from '@lucide/svelte/icons/download';
+  import PanelTop from '@lucide/svelte/icons/panel-top';
   import { untrack } from 'svelte';
   import { BRIDGE_READY } from '../messages';
   import { Size } from './sizes';
@@ -32,6 +33,7 @@
   import { inside, rectOf } from './board-edit';
   import { Align, Axis, Layer, align, distribute, isNudgeKey, layered, nudged } from './board-arrange';
   import { VIEWS } from './board-kinds';
+  import { isFrame } from './board-tab';
   import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
   import { isShown } from './board-area-shown';
@@ -43,6 +45,8 @@
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
   import { missingNote } from './board-component';
   import BoardArrange from './BoardArrange.svelte';
+  import BoardStart from './BoardStart.svelte';
+  import { pagesShown } from './app-state.svelte';
   import { Place } from '../agents/agent-place-kind';
   import AgentCursors from './AgentCursors.svelte';
   import { placeSpots, whoIs, type AgentCursorView } from './agent-place';
@@ -54,24 +58,28 @@
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
 
-  type Props = { phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number };
+  type Props = { phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null };
 
-  let { phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0 }: Props = $props();
+  let { phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
+  const HTML_FRAME = '.html';
   const APP_BACK_STEADY_MS = 2500;
   const FRAME_GAP = 120;
   const FOCUS_PAD = 220;
   const NAMED_KINDS = new Set([ItemKind.Frame, ItemKind.View, ItemKind.Component]);
   const FIT_PAD = 80;
-  const fitPad = $derived(phone ? 0 : FIT_PAD);
+  const alone = $derived(only !== null);
+  const items = $derived(only === null ? board.items : board.items.filter((one) => one.id === only));
+  const fitPad = $derived(phone || alone ? 0 : FIT_PAD);
   const DESKTOP_INSETS = { top: 56, right: 48, bottom: 100, left: 48 };
-  const FIT_INSETS = $derived(phone ? PHONE_FIT_INSETS : DESKTOP_INSETS);
+  const ALONE_INSETS = { ...DESKTOP_INSETS, top: 84 };
+  const FIT_INSETS = $derived(phone ? PHONE_FIT_INSETS : only === null ? DESKTOP_INSETS : ALONE_INSETS);
   const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
   const MOVE_THRESHOLD_PX = 3;
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
+  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; fitStart: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -79,26 +87,44 @@
   let gesturing = $state(false);
   let camera = $state<{ moving: boolean; view: CanvasView; w: number; h: number }>({ moving: false, view: { scale: 1, x: 0, y: 0 }, w: 0, h: 0 });
   let pointer: { x: number; y: number } | null = null;
+  let planeRect: DOMRect | null = null;
+  const readPlaneRect = () => (planeRect = plane ? plane.getBoundingClientRect() : null);
 
   $effect(() => {
     canvasEl = plane?.closest<HTMLElement>('[data-scale]') ?? null;
+    planeRect = null;
+  });
+
+  $effect(() => {
+    void camera.view;
+    void camera.w;
+    void camera.h;
+    planeRect = null;
+  });
+
+  $effect(() => {
+    window.addEventListener('resize', readPlaneRect);
+    return () => window.removeEventListener('resize', readPlaneRect);
   });
 
   const selected = $derived(new Set(boards.selected));
   const moves = (key: string): boolean => board.items.find((one) => one.id === key)?.content.includes(MOVING_PICTURE) === true;
   const restsFrame = (key: string) => !moves(key) && restsNow(key, { active: selected.has(key) || views.using === key || boards.inside === key ? key : null, hovered: boards.hover, waking: views.runs[key]?.phase === Phase.Replaying, playing: false, moving: false });
-  const tiles = $derived(tilesOf(board.items, board.id, base, flaggedIds(board, 'hidden')));
+  const tiles = $derived(tilesOf(items, board.id, base, alone ? [] : flaggedIds(board, 'hidden')));
   const tileOf = (key: string): Tile | undefined => tiles.find((one) => one.key === key);
   const SIZE_EPSILON = 0.5;
   const FRAME_LIVE_CAP = 6;
   const PAGES_LOADING = 2;
   const FRAME_MIN_LIVE_PX = 240;
   const shape = (item: Item): Box => visibleBox(item, naturals[item.id] ?? null);
-  const shown = $derived(board.items.filter((one) => !one.hidden).map(shape));
+  const shown = $derived(items.filter((one) => alone || !one.hidden).map(shape));
   const spread = $derived(hull(shown));
   const pad = (box: Box, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.w + 2 * by, height: box.h + 2 * by });
   const whole = $derived<Bounds>(spread ? pad(spread, fitPad) : EMPTY_WORLD);
   const start = $derived.by<Bounds>(() => {
+    if (alone) {
+      return whole;
+    }
     const one = board.items.find((it) => it.id === untrack(() => focus));
 
     const shown = untrack(() => boards.shown);
@@ -114,7 +140,7 @@
   const scaleOf = (): number => Number(canvasEl?.dataset.scale ?? 1);
 
   function worldOf(e: { clientX: number; clientY: number }): { x: number; y: number } {
-    const origin = plane!.getBoundingClientRect();
+    const origin = planeRect ?? readPlaneRect()!;
     const scale = scaleOf();
 
     return { x: (e.clientX - origin.left) / scale, y: (e.clientY - origin.top) / scale };
@@ -158,36 +184,70 @@
 
       return;
     }
+    if (alone && grip === Grip.Move) {
+      e.stopPropagation();
+      choose(item.id, false);
+
+      return;
+    }
     if (e.pointerType === 'touch' && grip === Grip.Move) {
       touched = item.id;
       return;
     }
     e.stopPropagation();
     choose(item.id, e.shiftKey && grip === Grip.Move);
+    readPlaneRect();
+    const itemById = new Map(board.items.map((one) => [one.id, one]));
     const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
-    const live = (one: Item): Item => board.items.find((it) => it.id === one.id) ?? one;
+    const live = (one: Item): Item => itemById.get(one.id) ?? one;
     const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map((one) => ({ id: one.id, ...shape(one) })) };
     const target = e.currentTarget as HTMLElement;
     const resizes = item.kind === ItemKind.Component && grip !== Grip.Move ? grip : null;
     let moved = false;
-    const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - from.x) / from.scale;
-      const dy = (ev.clientY - from.y) / from.scale;
-      if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < MOVE_THRESHOLD_PX) {
+    let grabRaf = 0;
+    let pending: { x: number; y: number; shiftKey: boolean } | null = null;
+    const flushGrab = () => {
+      grabRaf = 0;
+      if (!pending) {
         return;
       }
+      const { x, y, shiftKey } = pending;
+      pending = null;
+      const dx = (x - from.x) / from.scale;
+      const dy = (y - from.y) / from.scale;
       if (!moved) {
         checkpoint(board.id);
         moved = true;
         resizes && beginResize(item, resizes);
         gesturing = true;
       }
-      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : (resizes ? resizedBox(box, grip, dx, dy, ev.shiftKey) : resizer(box.id)(box, grip, dx, dy))));
+      for (const box of from.boxes) {
+        const entry = itemById.get(box.id);
+        if (!entry) {
+          continue;
+        }
+        const next = grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : (resizes ? resizedBox(box, grip, dx, dy, shiftKey) : resizerFor(entry)(box, grip, dx, dy));
+        Object.assign(entry, next);
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      pending = { x: ev.clientX, y: ev.clientY, shiftKey: ev.shiftKey };
+      if (!grabRaf) {
+        grabRaf = requestAnimationFrame(flushGrab);
+      }
     };
     const end = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
+      if (grabRaf) {
+        cancelAnimationFrame(grabRaf);
+        grabRaf = 0;
+      }
+      flushGrab();
       gesturing = false;
       moved && place(board.id, moving.map(live).map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
       moved && resizes && endResize(board.id, live(item), resizes);
@@ -198,29 +258,49 @@
     target.addEventListener('pointercancel', end);
   }
 
-  const resizer = (id: string) => (board.items.find((one) => one.id === id)?.kind === ItemKind.Image ? draggedKeeping : dragged);
+  const resizerFor = (item: Item) => (item.kind === ItemKind.Image ? draggedKeeping : dragged);
 
   function sweep(e: PointerEvent) {
     if ((e.target as Element).classList.contains('hit')) {
       return;
     }
+    readPlaneRect();
     const base = e.shiftKey ? boards.selected : [];
     const from = worldOf(e);
     const origin = { x: e.clientX, y: e.clientY };
     let moved = false;
+    let sweepRaf = 0;
+    let pending: { clientX: number; clientY: number } | null = null;
     editingId = null;
+    const flushSweep = () => {
+      sweepRaf = 0;
+      if (!pending) {
+        return;
+      }
+      const next = pending;
+      pending = null;
+      moved = true;
+      marquee = rectOf(from, worldOf(next));
+      boards.selected = [...new Set([...base, ...inside(items.map((one) => ({ id: one.id, ...shape(one) })), marquee)])];
+    };
     const move = (ev: PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
         return;
       }
-      moved = true;
-      marquee = rectOf(from, worldOf(ev));
-      boards.selected = [...new Set([...base, ...inside(board.items.map((one) => ({ id: one.id, ...shape(one) })), marquee)])];
+      pending = { clientX: ev.clientX, clientY: ev.clientY };
+      if (!sweepRaf) {
+        sweepRaf = requestAnimationFrame(flushSweep);
+      }
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+      if (sweepRaf) {
+        cancelAnimationFrame(sweepRaf);
+        sweepRaf = 0;
+      }
+      flushSweep();
       marquee = null;
       moved || (boards.selected = base);
     };
@@ -388,6 +468,16 @@
     }
   });
 
+  const lastHtml = new Map<string, string>();
+
+  $effect(() => {
+    for (const item of board.items.filter((one) => one.kind === ItemKind.Frame && one.source.endsWith(HTML_FRAME))) {
+      const before = lastHtml.get(item.id);
+      lastHtml.set(item.id, item.content);
+      before !== undefined && before !== item.content && untrack(() => (views.reload[item.id] = (views.reload[item.id] ?? 0) + 1));
+    }
+  });
+
   const edit = (item: Item) => VIEWS[item.kind].editable && ((boards.selected = [item.id]), (editingId = item.id));
 
   function addEditing(fresh: Fresh) {
@@ -411,7 +501,7 @@
   }
 
   function dropped(e: DragEvent) {
-    if (!(e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]')) {
+    if (alone || !(e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]')) {
       return;
     }
     e.preventDefault();
@@ -452,11 +542,33 @@
     onlit({ x: pointer!.x - host.x, y: pointer!.y - host.y });
   }
 
-  function tracked(e: PointerEvent) {
-    const over = e.target as HTMLElement | null;
-    pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=strip]') ? worldOf(e) : null;
+  let trackRaf = 0;
+  let trackPending: { over: HTMLElement | null; clientX: number; clientY: number } | null = null;
+
+  function flushTrack() {
+    trackRaf = 0;
+    if (!trackPending) {
+      return;
+    }
+    const { over, clientX, clientY } = trackPending;
+    trackPending = null;
+    pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=strip]') ? worldOf({ clientX, clientY }) : null;
     boards.inside && lit(tileOf(boards.inside));
   }
+
+  function tracked(e: PointerEvent) {
+    trackPending = { over: e.target as HTMLElement | null, clientX: e.clientX, clientY: e.clientY };
+    if (!trackRaf) {
+      trackRaf = requestAnimationFrame(flushTrack);
+    }
+  }
+
+  $effect(() => () => {
+    if (trackRaf) {
+      cancelAnimationFrame(trackRaf);
+      trackRaf = 0;
+    }
+  });
 
   function copied(e: ClipboardEvent) {
     if (isTyping(e.target as HTMLElement | null) || !shelve(board.id, boards.selected)) {
@@ -467,6 +579,9 @@
   }
 
   function pasted(e: ClipboardEvent) {
+    if (alone) {
+      return;
+    }
     const image = [...(e.clipboardData?.files ?? [])].find((file) => file.type.startsWith('image/'));
     const field = e.target as HTMLElement | null;
     const inTitle = Boolean(image) && field?.matches?.(BOARD_TITLE_FIELD);
@@ -490,18 +605,25 @@
 
   const BOARD_TITLE_FIELD = '[data-testid=board-rename]';
 
+  function duplicateSelected() {
+    duplicate(board.id, boards.selected);
+    alone && boards.selected[0] && onalone?.(boards.selected[0]);
+  }
+
   const KEY_RUN: Record<KeyAction, () => void> = {
     [KeyAction.Delete]: () => removeItems(board.id, boards.selected),
-    [KeyAction.Duplicate]: () => duplicate(board.id, boards.selected),
+    [KeyAction.Duplicate]: duplicateSelected,
     [KeyAction.Undo]: () => undo(board.id),
     [KeyAction.Redo]: () => redo(board.id),
-    [KeyAction.All]: () => (boards.selected = board.items.map((one) => one.id)),
+    [KeyAction.All]: () => (boards.selected = items.map((one) => one.id)),
     [KeyAction.Clear]: () => (boards.inside ? leave() : (boards.selected = [])),
     [KeyAction.Front]: () => stack(Layer.Front),
     [KeyAction.Back]: () => stack(Layer.Back)
   };
 
   const NEEDS_SELECTION = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Clear, KeyAction.Front, KeyAction.Back]);
+
+  const STACKING = new Set([KeyAction.Front, KeyAction.Back]);
 
   const movable = (): Item[] => board.items.filter((one) => selected.has(one.id) && !one.locked);
   const boxOf = (item: Item) => ({ id: item.id, ...shape(item) });
@@ -530,13 +652,13 @@
     if (isTyping(e.target as HTMLElement | null)) {
       return;
     }
-    if (isNudgeKey(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && boards.selected.length > 0 && boards.inside === null) {
+    if (isNudgeKey(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && boards.selected.length > 0 && boards.inside === null && !alone) {
       nudge(e);
       return;
     }
     const action = keyActionOf(e);
     const from = (e.target as HTMLElement | null)?.closest?.('[role=tree]') ? KeyFrom.Tree : KeyFrom.Canvas;
-    if (!action || (NEEDS_SELECTION.has(action) && boards.selected.length === 0) || !canvasTakes(action, { from, inside: boards.inside !== null })) {
+    if (!action || (alone && STACKING.has(action)) || (NEEDS_SELECTION.has(action) && boards.selected.length === 0) || !canvasTakes(action, { from, inside: boards.inside !== null })) {
       return;
     }
     e.preventDefault();
@@ -552,8 +674,8 @@
 
   $effect(() => {
     const target = boards.reveal?.tick === revealedAtMount ? null : boards.reveal;
-    const one = target && untrack(() => board.items.find((it) => it.id === target.id));
-    const box = target?.rect ?? one;
+    const one = target && untrack(() => items.find((it) => it.id === target.id));
+    const box = one && (target.rect ?? one);
     const canvas = shell;
     box && canvas && untrack(() => (target?.mode === Reveal.Fit ? canvas.focusOn(pad(box, 0)) : phone ? canvas.glideBy((view, size) => closeUp(view, size, pad(box, 0), PHONE_ITEM_INSETS)) : canvas.revealOn(pad(box, 0))));
   });
@@ -562,7 +684,7 @@
   let agentCursors = $state.raw<AgentCursorView[]>([]);
 
   async function agentWhere(spot: Spot) {
-    if (spot.place !== Place.Board || spot.id !== board.id) {
+    if (spot.place !== Place.Board || spot.id !== board.id || (alone && spot.item !== only)) {
       return null;
     }
     const item = board.items.find((one) => one.id === spot.item);
@@ -585,6 +707,25 @@
 
   const arrivedAtMount = untrack(() => boards.arrival?.tick ?? 0);
   let cameraMoved = false;
+  let fittedTo = '';
+  const room = $derived(`${camera.w}x${camera.h}`);
+  const frameBox = $derived(alone && !gesturing ? JSON.stringify(whole) : null);
+
+  $effect(() => {
+    const box = frameBox;
+    void room;
+    if (box === null) {
+      return;
+    }
+    cameraMoved &&= box === fittedTo;
+    fittedTo = box;
+    untrack(() => cameraMoved || shell?.fitStart());
+  });
+
+  function fit() {
+    cameraMoved = false;
+    shell?.fitAll();
+  }
 
   $effect(() => {
     const arrival = boards.arrival;
@@ -605,7 +746,7 @@
       view: addView,
       frame: addFrame,
       component: pickComponent,
-      fit: () => shell?.fitAll(),
+      fit,
       undo: () => undo(board.id),
       redo: () => redo(board.id)
     };
@@ -615,7 +756,7 @@
 
   let exportOpen = $state<string | null>(null);
 
-  const selectedItems = $derived(board.items.filter((one) => selected.has(one.id) && !one.hidden));
+  const selectedItems = $derived(items.filter((one) => selected.has(one.id) && (alone || !one.hidden)));
 
   const screenBox = $derived.by<Rect | null>(() => {
     const hullBox = hull(selectedItems.map(shape));
@@ -627,6 +768,8 @@
   const arrangeShown = $derived(!camera.moving && !gesturing && marquee === null && editingId === null && camera.w > 0);
   const soleTile = $derived(selectedItems.length === 1 ? (tileOf(selectedItems[0].id) ?? null) : null);
 
+  const openable = $derived(onalone && !alone && selectedItems.length === 1 && isFrame(selectedItems[0]) ? selectedItems[0].id : null);
+
   const open = (item: Item) => item.kind === ItemKind.Link && !editingId && openUrl(JSON.parse(item.content).url);
 </script>
 
@@ -637,22 +780,22 @@
   frames={tiles}
   bounds={whole}
   startBounds={start}
-  startView={phone ? null : (resume.views[board.id] ?? null)}
+  startView={phone || alone ? null : (resume.views[board.id] ?? null)}
   zoombar={!phone}
   insets={FIT_INSETS}
   keeps={(view, size) => (focused ? isWhole(view, size, pad(shape(focused), 0), FIT_INSETS) : showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h }))))}
   onuser={() => (cameraMoved = true)}
   onmoving={(moving, view, size) => (camera = { moving, view, w: size.w, h: size.h })}
-  onview={(view, size, touched) => ((boards.hover = null), touched && !phone && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
+  onview={(view, size, touched) => ((boards.hover = null), touched && !phone && !alone && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
   label={`Board ${board.title}`}
   testid="board-canvas"
   frameLabel={(tile) => VIEWS[tile.item.kind].name(tile.item)}
   srcOf={(tile) => tile.target}
-  minLiveWidth={FRAME_MIN_LIVE_PX}
+  minLiveWidth={alone ? 0 : FRAME_MIN_LIVE_PX}
   liveCap={FRAME_LIVE_CAP}
   maxLoading={PAGES_LOADING}
   ondrawn={(all) => (pagesDrawn ||= all)}
-  rests={restsFrame}
+  rests={alone ? null : restsFrame}
   {moves}
   hitOf={(tile) => ({ enabled: true, label: `Frame ${tile.item.id}` })}
   onopen={aim}
@@ -669,7 +812,7 @@
   pinned={views.using ? [views.using] : []}
   onclose={() => (boards.selected = [])}
   onempty={sweep}
-  labelRoom={(tile) => labelRoom(tile.item, board.items)}
+  labelRoom={(tile) => labelRoom(tile.item, items)}
 >
   {#snippet card(tile: Tile, state: CardState, reason: string)}
     {#if tile.target === null}
@@ -736,7 +879,7 @@
   {/snippet}
   {#snippet world()}
     <div class="plane" bind:this={plane}>
-      {#each board.items as item (item.id)}
+      {#each items as item (item.id)}
         {@const kind = VIEWS[item.kind]}
         {@const Body = kind.view}
         <div
@@ -744,7 +887,7 @@
           class:on={selected.has(item.id)}
           class:lit={boards.hover === item.id}
           class:editing={editingId === item.id}
-          class:gone={item.hidden}
+          class:gone={item.hidden && !alone}
           role="button"
           tabindex="-1"
           aria-label={`${item.kind} ${item.id}`}
@@ -793,12 +936,17 @@
     {#if serverDown}
       <div class="offline" role="status" data-testid="board-app-offline"><span>{appNote(app)}</span>{#if app === ServerState.Stopped}<button type="button" data-testid="board-app-start" onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.Start })}>{ACTION_LABEL[ServerAction.Start]}</button>{/if}</div>
     {/if}
-    {#if board.items.length === 0}
+    {#if board.items.length === 0 && !pagesShown()}
+      <BoardStart onpick={addFrame} />
+    {:else if board.items.length === 0}
       <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar below.</span><span>Paste an image or a link, or add a page of your app.</span></div>
     {/if}
-    {#if !phone && screenBox && selectedItems.length > 0}
-      {#snippet soleActions()}{#if soleTile}{@render itemActions(soleTile)}{/if}{/snippet}
-      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={stack} actions={soleTile ? soleActions : undefined} />
+    {#if !phone && screenBox && selectedItems.length > 0 && (soleTile || !alone)}
+      {#snippet soleActions()}
+        {#if soleTile}{@render itemActions(soleTile)}{/if}
+        {#if openable}<button type="button" data-testid="board-open-alone" onclick={() => onalone?.(openable)}><PanelTop size={15} />Open in a tab</button>{/if}
+      {/snippet}
+      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={alone ? undefined : stack} actions={soleTile || openable ? soleActions : undefined} />
     {/if}
   {/snippet}
 </CanvasShell>

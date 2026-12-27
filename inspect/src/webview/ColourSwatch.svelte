@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { Popover } from 'bits-ui';
   import type { ColourPick, Palette } from '../messages';
   import ColorPicker from './ColorPicker.svelte';
@@ -13,7 +14,7 @@
     <span style={`background: ${value}`}></span>
   </Popover.Trigger>
   <Popover.Portal>
-    <Popover.Content class="fill-popover" side="left" sideOffset={8} collisionPadding={8}>
+    <Popover.Content class="fill-popover" {...beside()} sideOffset={8} collisionPadding={8}>
       <ColorPicker {value} {palette} {onchange} {onpreview} />
     </Popover.Content>
   </Popover.Portal>

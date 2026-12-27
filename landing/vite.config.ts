@@ -10,6 +10,7 @@ const CHANGELOG_MODULE = 'virtual:changelog-entries';
 const CHANGELOG_DIR = resolve(import.meta.dirname, '../src/lib/content/changelog');
 const PACKAGES_DIR = resolve(import.meta.dirname, '../packages');
 const INSPECT_WEBVIEW_DIR = resolve(import.meta.dirname, '../inspect/src');
+const DESKTOP_FONTS_DIR = resolve(import.meta.dirname, '../desktop/src/renderer/fonts');
 const WEBVIEW_HOST = resolve(import.meta.dirname, '../inspect/src/webview/host.ts');
 const LANDING_HOST = resolve(import.meta.dirname, 'src/lib/site/home-v3/real/host.ts');
 const ENTRY_FILE = /^2.*\.ts$/;
@@ -87,13 +88,11 @@ export default defineConfig(async () => ({
   plugins: [landingHost(), sveltekit(), changelogEntries()],
   resolve: {
     alias: [
-      { find: /^@feega\/live-edit\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'live-edit/src')}/$1.ts` },
-      { find: /^@feega\/properties-panel\/(.+\.svelte)$/, replacement: `${resolve(PACKAGES_DIR, 'properties-panel/src')}/$1` },
-      { find: /^@feega\/properties-panel\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'properties-panel/src')}/$1.ts` },
-      { find: /^@feega\/site-text\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'site-text/src')}/$1.ts` }
+      { find: /^@feega\/([^/]+)\/(.+\.(?:svelte|css))$/, replacement: `${PACKAGES_DIR}/$1/src/$2` },
+      { find: /^@feega\/([^/]+)\/(.+)$/, replacement: `${PACKAGES_DIR}/$1/src/$2.ts` }
     ],
-    dedupe: ['svelte', '@lucide/svelte', 'bits-ui', 'simple-icons']
+    dedupe: ['svelte', '@lucide/svelte', 'bits-ui', 'highlight.js', 'simple-icons', 'uqr']
   },
-  server: { fs: { allow: [CHANGELOG_DIR, PACKAGES_DIR, INSPECT_WEBVIEW_DIR] } },
+  server: { fs: { allow: [CHANGELOG_DIR, PACKAGES_DIR, INSPECT_WEBVIEW_DIR, DESKTOP_FONTS_DIR] } },
   test: { exclude: ['e2e/**', 'node_modules/**'], css: { include: [/packages\/library\/.+\.css/] } }
 }));

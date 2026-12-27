@@ -1,3 +1,4 @@
+import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
 import { el, run, type View } from '../../../packages/home-ui/src/dom';
 import type { ShellState } from '../main/types';
 import { mark } from './brand';
@@ -24,6 +25,18 @@ const NAV: NavEntry[] = [
   { id: NavItem.Team, label: 'team', icon: ICON_USERS },
   { id: NavItem.Settings, label: 'settings', icon: ICON_SETTINGS }
 ];
+
+const CHAT_LABELS: Partial<Record<NavItem, string>> = { [NavItem.Machines]: 'computers and phones' };
+const CHAT_HIDDEN = new Set<NavItem>([NavItem.Projects, NavItem.Links]);
+
+const navFor = (state: ShellState): NavEntry[] => {
+  if (!inChatLayout(state.editor)) {
+    return NAV;
+  }
+  const hasStudios = state.home.some((row) => row.dir === null && row.projectId !== null);
+
+  return NAV.filter((entry) => !CHAT_HIDDEN.has(entry.id) && (entry.id !== NavItem.Studios || hasStudios)).map((entry) => ({ ...entry, label: CHAT_LABELS[entry.id] ?? entry.label }));
+};
 
 const BRAND_MARK_SIZE = 20;
 const GUEST = 'guest';
@@ -75,7 +88,7 @@ const account = (state: ShellState, deps: ShellDeps) => {
 };
 
 const sidebar = (state: ShellState, active: NavItem | null, deps: ShellDeps) =>
-  el('aside', { class: 'side' }, brand(), teamSwitch(state, deps.team, () => deps.go(NavItem.Team)), el('nav', { class: 'side-nav' }, ...NAV.map((entry) => navLink(entry, active, deps))), account(state, deps));
+  el('aside', { class: 'side' }, brand(), teamSwitch(state, deps.team, () => deps.go(NavItem.Team)), el('nav', { class: 'side-nav' }, ...navFor(state).map((entry) => navLink(entry, active, deps))), account(state, deps));
 
 export const shellView = (state: ShellState, view: View, active: NavItem | null, deps: ShellDeps): View => ({
   key: view.key,

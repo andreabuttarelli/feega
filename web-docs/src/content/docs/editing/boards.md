@@ -35,7 +35,7 @@ A new board's folder in `.feega/boards` follows its title until you add somethin
 
 ## Graphic frames
 
-The frame button in the bottom bar adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a project of another framework the frame button is disabled and says why.
+The frame button in the bottom bar adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a folder without an app, or with another framework, a frame is a plain `.html` file.
 
 Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to finish editing a text and stay inside, and `Esc` again to go back to the frame.
 
@@ -46,6 +46,17 @@ A new frame is named after its main heading. Double-click its row in the tree, o
 With the frame selected, `1x` and `2x` next to it export a PNG. The button shows `Exporting…` until it ends, then a line says where the file went or why it could not be made. The desktop app asks where to save, starting in Downloads, and the line has a `Show in folder` button. VS Code and the browser copy it to your Downloads folder. Either way a copy also goes into `exports/` in the board folder, which agents read. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
 Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
+
+## One frame in its own tab
+
+In the layout with the chat on the left, one item of a board can have a tab of its own, named after it: a graphic frame, an image, an app view or a component. It is fitted to the free area and shows every change at once, whoever makes it.
+
+- From the `+` menu of the tabs, choose **boards**, open the list next to a board and choose the frame. The search of the menu finds it by name.
+- On the board, select the frame and choose **Open in a tab** in the small bar near it.
+- In the chat, click the link an agent gives to a frame.
+- An agent opens it with `feega_show`: `{"action":"open","kind":"board","target":"posters","frame":"launch"}`.
+
+Editing works as on the board, except for what needs the other items: moving, stacking and adding. The arrow with the board's name, top left, goes back to the whole board. The arrow on the tab lists the other frames of the board. If the frame is deleted, the tab says so and offers the board. Graphic frames need your app running, as on the board.
 
 ## Components
 
@@ -122,7 +133,7 @@ An agent or a teammate that edits these files changes the open board within a se
 An app view is the running app on the board, in a specific state: a page on a device, scrolled to a point, with some elements already clicked. It is a live frame, not a picture.
 
 - **Add app view** in the bottom bar asks for a page from your pages list and a device.
-- **Add to board** in the page editor bar, in the Play bar and on a step of a Flow adds the view you are looking at: route, device, scroll and, from Play, the steps done since Play started (a new address resets them). From a Flow step the view replays the flow up to that step. Pick a board or New board; a toast with **Open** takes you to the new view.
+- **Add to board** in the page editor bar, in the Play bar and on a step of a Flow adds the view you are looking at: route, device, scroll and, from Play, the steps done since Play started (a new address resets them). From a Flow step the view replays the flow up to that step. Pick a board or New board; a toast with **Open** takes you to the new view. In the chat layout, open the menu on the page tab and choose **add to board**.
 - **Use the app** lets you click inside the view like in Play. **Save this state** records the steps, and **Reset** goes back to the saved state.
 - The state lives in its own file under the board: route, device, scroll (the page and inner scrollers) and steps (click, fill, select, hover).
 - While a view replays its steps, the last picture stays on screen.

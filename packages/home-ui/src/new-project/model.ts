@@ -113,6 +113,7 @@ export enum FailReason {
   Timeout = 'timeout',
   Unreadable = 'unreadable',
   AgentGone = 'agent-gone',
+  NotSignedIn = 'not-signed-in',
   Cancelled = 'cancelled'
 }
 
@@ -159,6 +160,19 @@ export enum BuildFailure {
 }
 
 export type BuildResult = { ok: true; path: string } | { ok: false; reason: BuildFailure };
+
+export enum ImportProblem {
+  SignedOut = 'signed-out',
+  NotConnected = 'not-connected',
+  Unreadable = 'unreadable',
+  Unsupported = 'unsupported'
+}
+
+export class ImportFailure extends Error {
+  constructor(readonly problem: ImportProblem) {
+    super(problem);
+  }
+}
 
 export type Builder = {
   build: (plan: BuildPlan, onLine: (line: BuildLine) => void, signal: AbortSignal) => Promise<BuildResult>;

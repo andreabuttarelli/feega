@@ -1,5 +1,6 @@
 import type { ClassTarget } from '@feega/live-edit/class-rule';
-import { ClassScope, type RuleSite } from '@feega/live-edit/class-index';
+import type { RuleSite } from '@feega/live-edit/class-index';
+import { ClassScope } from '../../../packages/live-edit/src/class-scope';
 import type { ClassInfo } from '../messages';
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;

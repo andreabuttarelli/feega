@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { ItemKind } from './model';
 let root = '';
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'boards-'));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { react: '19' } }));
 });
 
 const ok = async (ask: Parameters<typeof answer>[1]): Promise<Extract<Reply, { ok: true }>> => {
@@ -342,11 +343,11 @@ describe('frames in the framework of the project', () => {
     expect(await answer(root, { op: 'update', board: board.id, id: 'poster', patch: { content: 'export default () => <div />' } })).toMatchObject({ ok: false });
   });
 
-  it('refuses a frame in a project that has no frames', async () => {
+  it('keeps a frame as plain html in a project of another framework', async () => {
     project({ astro: '5' });
     const board = await created();
 
-    expect(await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME } })).toMatchObject({ ok: false, reason: expect.stringContaining('React, Svelte or Vue') });
+    expect((await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME, id: 'poster' } })).item!.source).toBe('poster.html');
   });
 
   it('reads the element tree of a Svelte frame from its file', async () => {
@@ -441,5 +442,38 @@ describe('two processes on one board', () => {
 
     expect(reply.conflict).toBeUndefined();
     expect((await ok({ op: 'list' })).boards![0].items).toHaveLength(1);
+  });
+});
+
+describe('frames in a folder without an app', () => {
+  const HTML_FRAME = '<div style="width: 1080px; height: 1350px; display: flex">\n  <h1 class="big">Hello</h1>\n</div>\n';
+
+  beforeEach(() => rmSync(join(root, 'package.json')));
+
+  it('keeps a frame as an html file and reads its layers', async () => {
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: HTML_FRAME, id: 'poster' } })).item!;
+    const { tree } = await ok({ op: 'tree', board: board.id, id: 'poster' });
+
+    expect(item.source).toBe('poster.html');
+    expect(tree!.ok && tree!.rows[0]).toMatchObject({ tag: 'div', display: 'flex', children: [{ name: 'Hello', source: { file: '.feega/boards/pricing/poster.html', line: 2, col: 3 } }] });
+  });
+
+  it('refuses component code, which nothing here can draw', async () => {
+    const board = await created();
+    const reply = await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />' } });
+
+    expect(!reply.ok && reply.reason).toContain('plain HTML');
+  });
+
+  it('still edits its html frames after an app appears', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: HTML_FRAME, id: 'poster' } });
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { react: '19' } }));
+
+    await ok({ op: 'update', board: board.id, id: 'poster', patch: { content: HTML_FRAME.replace('Hello', 'Hi') } });
+
+    expect(readFileSync(join(root, '.feega/boards/pricing/poster.html'), 'utf8')).toContain('Hi');
+    expect((await ok({ op: 'list' })).frames).toMatchObject({ ok: true, ext: 'tsx' });
   });
 });

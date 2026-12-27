@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Pick } from '../messages';
-import { PickMode, askViewOf, isElement, picksAfter, pointInCard, screenRect, slotOf, staleAgainst, worldRect, withinView } from './flow-picks';
+import { Company, PickMode, askViewOf, isElement, picksAfter, picksWith, pointInCard, screenRect, slotOf, staleAgainst, worldRect, withinView } from './flow-picks';
 import { flowPicks } from './flow-picks.svelte';
 import { Size } from './sizes';
 
@@ -167,5 +167,33 @@ describe('a pick the canvas holds', () => {
 
   it('is stale when nothing is held', () => {
     expect(staleAgainst(undefined, pickAt(5))).toBe(true);
+  });
+});
+
+describe('the panel says which element it shows', () => {
+  const card = '/::desktop';
+  const title = { card, pick: pickAt(5) };
+  const lead = { card, pick: pickAt(9) };
+  const repainted = { card, pick: { ...pickAt(9), styles: { color: 'red' } } as unknown as Pick };
+
+  it('keeps both elements when the panel shows the one just added', () => {
+    expect(picksWith([title, lead], lead, Company.Others)).toBeNull();
+  });
+
+  it('refreshes the shown element in place among the others', () => {
+    expect(picksWith([title, lead], repainted, Company.Others)).toEqual([title, repainted]);
+  });
+
+  it('leaves one element when the panel keeps only that', () => {
+    expect(picksWith([title, lead], lead, Company.Alone)).toEqual([lead]);
+  });
+
+  it('follows the panel to an element the canvas does not hold', () => {
+    expect(picksWith([title], lead, Company.Alone)).toEqual([lead]);
+    expect(picksWith([], lead, Company.Alone)).toEqual([lead]);
+  });
+
+  it('changes nothing when the panel repeats the one element held', () => {
+    expect(picksWith([lead], lead, Company.Alone)).toBeNull();
   });
 });

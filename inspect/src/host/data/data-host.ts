@@ -24,9 +24,10 @@ import type { RemotePorts } from './remote-ports';
 import { isAdapterSource, readAdapter, type AnalyticsPort } from './source-adapters';
 import { readSource, writeSource, type SourceDeps } from './sources';
 import { parseView } from './view-spec';
+import { applyViewEdit } from './view-edit';
 import { SAID, SHARE_HTML_MAX_BYTES, pageShares, type PageShareApi } from './page-share';
 
-type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun | ToHost.ActionPrepare | ToHost.ActionEnable | ToHost.ActionConfirm | ToHost.FnApprove | ToHost.TableEdit | ToHost.PageShare | ToHost.PageUnshare | ToHost.PageAuto }>;
+type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun | ToHost.ActionPrepare | ToHost.ActionEnable | ToHost.ActionConfirm | ToHost.FnApprove | ToHost.TableEdit | ToHost.PageShare | ToHost.PageUnshare | ToHost.PageAuto | ToHost.ViewEdit | ToHost.ViewState | ToHost.ViewVersions | ToHost.ViewRevert | ToHost.ViewRemove }>;
 type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]>; analytics?: AnalyticsPort; connections?: Connections; fns?: { gate?: FnGate; runner?: FnRunner }; maxWrites?: number; pageShares?: PageShareApi };
 export type Connections = { ports: RemotePorts; gate?: ActionsGate };
 type Loaded = { ok: true; spec: ViewSpec } | { ok: false; problem: string };
@@ -198,7 +199,7 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     lastControls.set(id, asked);
     const result = await runDashboard(id, loaded.dashboard, { read: (source) => readBlockSource(source, context, id, loaded.dashboard.functions), readText: (path) => readMarkdownFile(path, context), now: Date.now }, asked);
     const link = loaded.dashboard.page ? (await pageShares(root()).read())[id] : undefined;
-    const withShare = link ? { ...result, share: { url: link.url } } : result;
+    const withShare = { ...(link ? { ...result, share: { url: link.url } } : result), cardState: await dashboardStore(root()).stateOf(id) };
     const shown = usesFunctions(loaded.dashboard) ? { ...withShare, functions: await fns.view(id, loaded.dashboard.functions) } : withShare;
     lastResult.set(id, shown);
     await viewRuns(root()).record(id, shown.blocks).catch(() => undefined);
@@ -273,6 +274,38 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     return saved.ok ? reshow(m.id) : note(m.id, false, saved.problem);
   }
 
+  const asAgency = (m: object, asking: Audience) => asking === Audience.Agency && !authored(m);
+
+  async function editView(m: Extract<DataMessage, { kind: ToHost.ViewEdit }>, asking: Audience) {
+    const done = asAgency(m, asking) ? await applyViewEdit(root(), m.id, m.edit) : { ok: false as const, problem: ONLY_AGENCY };
+    post({ kind: ToView.ViewEdited, id: m.id, edit: m.edit, ok: done.ok, ...(!done.ok && { problem: done.problem }), ...(done.ok && done.removed && { removed: done.removed }) });
+
+    return done.ok && reshow(m.id);
+  }
+
+  async function keepState(m: Extract<DataMessage, { kind: ToHost.ViewState }>, asking: Audience) {
+    return asAgency(m, asking) && dashboardStore(root()).setState(m.id, m.key, m.value);
+  }
+
+  async function versionsOf(m: Extract<DataMessage, { kind: ToHost.ViewVersions }>) {
+    return post({ kind: ToView.ViewVersionList, id: m.id, versions: await dashboardStore(root()).versions(m.id) });
+  }
+
+  async function revertView(m: Extract<DataMessage, { kind: ToHost.ViewRevert }>, asking: Audience) {
+    const done = asAgency(m, asking) ? await dashboardStore(root()).revert(m.id, m.version) : { ok: false as const, problem: ONLY_AGENCY };
+
+    return done.ok ? (await reshow(m.id), versionsOf({ kind: ToHost.ViewVersions, id: m.id })) : note(m.id, false, done.problem);
+  }
+
+  async function removeView(m: Extract<DataMessage, { kind: ToHost.ViewRemove }>, asking: Audience) {
+    if (!asAgency(m, asking) || !(await dashboardStore(root()).remove(m.id))) {
+      return note(m.id, false, ONLY_AGENCY);
+    }
+    post({ kind: ToView.ViewGone, id: m.id });
+
+    return post({ kind: ToView.DashboardList, dashboards: await dashboardStore(root()).list() });
+  }
+
   const actorOf = (m: object) => {
     const by = (m as { by?: Author }).by;
 
@@ -295,7 +328,12 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     [ToHost.TableEdit]: async (m: Extract<DataMessage, { kind: ToHost.TableEdit }>, asking: Audience) => actionsFor(asking, m),
     [ToHost.PageShare]: sharePage,
     [ToHost.PageUnshare]: unsharePage,
-    [ToHost.PageAuto]: autoUpdate
+    [ToHost.PageAuto]: autoUpdate,
+    [ToHost.ViewEdit]: editView,
+    [ToHost.ViewState]: keepState,
+    [ToHost.ViewVersions]: versionsOf,
+    [ToHost.ViewRevert]: revertView,
+    [ToHost.ViewRemove]: removeView
   } as Record<DataMessage['kind'], (m: never, asking: Audience) => Promise<unknown>>;
 
   return { handle: (m: DataMessage, asking = Audience.Agency) => handlers[m.kind](m as never, asking) };

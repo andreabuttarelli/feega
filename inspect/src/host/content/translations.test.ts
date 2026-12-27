@@ -64,6 +64,15 @@ describe('editing a translated text in the editor host', () => {
     expect(readFileSync(join(root, 'messages/it.json'), 'utf8')).toContain('Pianifica il lancio');
   });
 
+  it('refuses to write when the address says one language and the page shown another', async () => {
+    const root = copied('next-intl-app');
+    const before = [readFileSync(join(root, 'messages/it.json'), 'utf8'), readFileSync(join(root, 'messages/en.json'), 'utf8')];
+    const out = await fileEdits(root).edit({ at: at(root, NEXT_PAGE, '<h1>'), prop: LiveProp.Text, value: 'Plan it', locale: { lang: 'it', route: '/en' } });
+
+    expect(out).toMatchObject({ ok: false, reason: expect.stringContaining('English') });
+    expect([readFileSync(join(root, 'messages/it.json'), 'utf8'), readFileSync(join(root, 'messages/en.json'), 'utf8')]).toEqual(before);
+  });
+
   it('keeps a text with placeholders out of inline editing but editable from the field', async () => {
     const root = copied('next-intl-app');
     const where = at(root, NEXT_PAGE, "footer('greeting'");

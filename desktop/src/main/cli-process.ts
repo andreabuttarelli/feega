@@ -1,19 +1,22 @@
-import { app, powerSaveBlocker } from 'electron';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { OAUTH_READY_LINE } from '../../../inspect/src/host/oauth-cookies';
 import { healthOf, type Health } from '../../../inspect/src/host/health-line';
 import { killTree } from '../../../inspect/src/host/process-tree';
-import { awakeBlocker } from './awake-blocker';
-import { cliEnv, type EnvOptions } from './cli-env';
+import { awakeBlocker, type PowerBlocker } from './awake-blocker';
+import { type EnvOptions } from './cli-env';
+import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
+import { folderLine } from '../../../npx/src/folder-line';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
 
-const EDITOR_READY = /editor ready on (https?:\/\/\S+)/;
+const EDITOR_URL = /editor (?:up|ready) on (https?:\/\/\S+)/;
 const PREVIEW_OF = /preview of (https?:\/\/\S+) on (https?:\/\/\S+)/;
 const GRACE_MS = 4000;
 const TAIL_LINES = 4;
+
+export const editorUrlIn = (line: string) => EDITOR_URL.exec(line)?.[1];
 
 export type HostExit = { code: number | null; signal: string | null };
 
@@ -52,34 +55,30 @@ export async function freePort(from: number = AUTO): Promise<number> {
   return freePort(AUTO);
 }
 
-export const bundledDir = () => (app.isPackaged ? join(process.resourcesPath, 'npx') : join(__dirname, '..', '..', 'npx', 'dist'));
-
-const shippedDictation = () => (app.isPackaged && process.platform === 'darwin' ? join(process.resourcesPath, 'dictation', 'Feega Dictation.app') : undefined);
-
-const bundledCli = () => join(bundledDir(), 'cli.cjs');
-
 export type CliOptions = EnvOptions;
 
-export async function startCli(dir: string, pids: PidFile, options: CliOptions, events: CliEvents) {
+export type CliShell = { program: string; cli: string[]; env: (options: CliOptions) => NodeJS.ProcessEnv; blocker: PowerBlocker };
+
+export async function startCli(dir: string | null, pids: PidFile, options: CliOptions, events: CliEvents, shell: CliShell) {
   const port = await freePort(options.editorPort);
-  const cli = bundledCli();
-  const args = [cli, dir, '--no-open', '--port', String(port)];
+  const args = [...shell.cli, dir ?? WAIT_FOLDER_FLAG, '--no-open', '--port', String(port)];
   const row = platformRow(process.platform);
-  const child = spawn(process.execPath, args, {
+  const child = spawn(shell.program, args, {
     detached: row.detached,
     windowsHide: row.windowsHide,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: cliEnv(process.env, options, app.getPath('userData'), shippedDictation())
+    env: shell.env(options)
   });
 
   if (child.pid) {
-    pids.add({ pid: child.pid, command: [process.execPath, ...args].join(' ') });
+    pids.add({ pid: child.pid, command: [shell.program, ...args].join(' ') });
   }
 
-  const awake = awakeBlocker(powerSaveBlocker);
+  const awake = awakeBlocker(shell.blocker);
   const lines: string[] = [];
   let exited = false;
   let buffer = '';
+  let urlHeard = false;
 
   const take = (chunk: Buffer) => {
     buffer += chunk.toString('utf8');
@@ -97,8 +96,9 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
 
       lines.push(line);
       events.onLine(line);
-      const url = EDITOR_READY.exec(line)?.[1];
-      if (url) {
+      const url = editorUrlIn(line);
+      if (url && !urlHeard) {
+        urlHeard = true;
         events.onUrl(url);
       }
       const preview = PREVIEW_OF.exec(line);
@@ -134,6 +134,8 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
   };
 
   return {
+    pid: child.pid,
+    give: (root: string) => void (exited || child.stdin.write(folderLine({ dir: root, path: process.env.PATH ?? '' }))),
     stop: () =>
       new Promise<void>((resolve) => {
         if (exited) {

@@ -1,0 +1,5 @@
+{
+  "identifier": "launch",
+  "windows": ["launch"],
+  "permissions": ["allow-desk-state", "allow-desk-act", "core:event:allow-listen"]
+}

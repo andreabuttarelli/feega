@@ -6,20 +6,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
+import { LimitScreen } from '../src/cloud/LimitScreen';
+import { takeTap } from '../src/cloud/tap';
 import { useOpenCloud } from '../src/cloud/use-open';
 import { handleWeb, type Ports } from '../src/editor/handle';
 import { Page, leaving } from '../src/editor/leave';
 import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, STUCK_LIMIT_MS, failureLine } from '../src/editor/lines';
 import { OpeningScreen } from '../src/editor/OpeningScreen';
 import { openingOf } from '../src/editor/opening';
-import { Move, STUCK_LINE, afterEnded, afterPatience, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
+import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 
-type Source = { url: string; origins: string[] };
+type Source = { url: string; origins: string[]; site: string };
 
 const LOCAL = localEditorOf(process.env.EXPO_PUBLIC_EDITOR_DEV_URL, __DEV__);
 const APP_FLAG_SCRIPT = appFlagScript();
@@ -33,7 +35,11 @@ export default function Editor() {
   const { api } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
+  const reopenedAt = useRef<number | null>(null);
   const comeBack = useRef('');
+  const started = useRef(false);
+  const appChosen = useRef<string | undefined>(undefined);
+  const reached = useRef(0);
   const web = useRef<WebView<object>>(null);
   const stopPrevent = useRef<() => void>(() => undefined);
   const [sid, setSid] = useState(firstSid);
@@ -46,22 +52,41 @@ export default function Editor() {
 
   const openProject = useRef(cloud.open);
   openProject.current = cloud.open;
+  const stopOpening = useRef(cloud.cancel);
+  stopOpening.current = cloud.cancel;
+
+  useEffect(() => () => stopOpening.current(), []);
 
   const openAgain = useCallback((): void => {
     setSource(null);
     setPhase(Phase.Opening);
-    void openProject.current({ id: project, name }, (fresh) => {
-      setSid(fresh);
-      setAttempt((was) => was + 1);
-    });
+    void openProject.current(
+      { id: project, name },
+      (fresh) => {
+        setSid(fresh);
+        setAttempt((was) => was + 1);
+      },
+      appChosen.current
+    );
   }, [project, name]);
 
   const open = useCallback(async (): Promise<void> => {
     setPhase(Phase.Opening);
     if (LOCAL) {
-      setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin] });
+      setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin], site: '' });
       setPhase(Phase.Loading);
       setRound((was) => was + 1);
+
+      return;
+    }
+
+    if (!sid && project) {
+      if (!started.current) {
+        started.current = true;
+        const tap = takeTap(project);
+        appChosen.current = tap?.app;
+        tap ? openAgain() : leave();
+      }
 
       return;
     }
@@ -91,7 +116,7 @@ export default function Editor() {
       return;
     }
 
-    setSource({ url: withBack(session.url, comeBack.current), origins: allowedOrigins(current.base, session.editorOrigin) });
+    setSource({ url: withBack(session.url, comeBack.current), origins: allowedOrigins(current.base, session.editorOrigin), site: new URL(current.base).origin });
     comeBack.current = '';
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
@@ -186,6 +211,7 @@ export default function Editor() {
     () => ({
       ready: () => {
         reopened.current = false;
+        reached.current = 0;
         setPhase(Phase.Ready);
       },
       back: asking.left,
@@ -212,8 +238,8 @@ export default function Editor() {
       return true;
     }
 
-    if (phase === Phase.Ready && leftForLogin(request.url, origins)) {
-      reopen();
+    if (phase === Phase.Ready && leftForLogin(request.url, source?.site ?? '')) {
+      recover();
 
       return false;
     }
@@ -242,9 +268,24 @@ export default function Editor() {
     void open();
   };
 
-  reopenNow.current = reopen;
+  const recover = (): void => {
+    const next = afterReady(reopenedAt.current, Date.now());
+    if (next.move === Move.Fail) {
+      fail(next.line);
+
+      return;
+    }
+
+    reopenedAt.current = Date.now();
+    reopen();
+  };
+
+  reopenNow.current = recover;
 
   const reopening = cloud.shown;
+  const failed = reopening?.failure || (!reopening && phase === Phase.Failed);
+  const step = reopening ? reopening.opening : openingOf(phase === Phase.Ready || phase === Phase.Failed ? Phase.Opening : phase);
+  reached.current = Math.max(reached.current, step.progress);
   const showing = phase !== Phase.Ready || reopening !== null;
 
   return (
@@ -261,7 +302,7 @@ export default function Editor() {
           onMessage={onMessage}
           onError={failPage}
           onHttpError={failPage}
-          onContentProcessDidTerminate={reopen}
+          onContentProcessDidTerminate={recover}
           bounces={false}
           overScrollMode="never"
           automaticallyAdjustContentInsets={false}
@@ -279,14 +320,18 @@ export default function Editor() {
       ) : null}
       {showing ? (
         <View style={styles.cover} accessibilityLabel="editor status">
-          {reopening?.failure || (!reopening && phase === Phase.Failed) ? (
+          {reopening?.limit ? (
+            <View style={[styles.limit, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+              <LimitScreen payload={reopening.limit} onLeave={exit} onStop={cloud.freeUp} />
+            </View>
+          ) : failed ? (
             <View style={[styles.center, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
               <Text style={styles.line}>{reopening?.failure ?? failure}</Text>
               <Button label="Try again" onPress={reopen} />
               <Button label="Back to projects" look={ButtonLook.Secondary} onPress={exit} />
             </View>
           ) : (
-            <OpeningScreen name={name} opening={reopening ? reopening.opening : openingOf(phase as Exclude<Phase, Phase.Ready | Phase.Failed>)} onLeave={exit} />
+            <OpeningScreen name={name} opening={{ ...step, progress: reached.current }} onLeave={exit} />
           )}
         </View>
       ) : null}
@@ -298,6 +343,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.panel },
   web: { flex: 1, backgroundColor: color.panel },
   cover: { ...StyleSheet.absoluteFill, backgroundColor: color.panel },
+  limit: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter },
   line: { ...type.body, textAlign: 'center' }
 });

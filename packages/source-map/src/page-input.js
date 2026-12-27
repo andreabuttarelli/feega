@@ -9,6 +9,7 @@ export const SCROLL_KEY = 'feega:scroll-key';
 export const ScrollPhase = { Start: 'scrollstart', End: 'scrollend' };
 
 const SENT = ['pointerdown', 'pointerup', 'pointercancel', 'click', 'dblclick', 'contextmenu'];
+const PINCH = ['gesturestart', 'gesturechange'];
 const CROSSINGS = { pointerover: 'mouseenter', pointerout: 'mouseleave' };
 const BLOCKED = ['pointerenter', 'pointerleave', 'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave', 'auxclick', 'touchstart', 'touchmove', 'touchend', 'dragstart', 'dragenter', 'dragover', 'drop'];
 const PASSIVE = new Set(['touchstart', 'touchmove']);
@@ -144,6 +145,13 @@ export function pageInput(win, { send, onscroll, accept = trusted }) {
     }
   }
 
+  function pinched(e) {
+    if (accept(e) && !(win.navigator.maxTouchPoints > 0)) {
+      e.preventDefault();
+      forward({ ...factsOf(e, pointOf(e)), scale: e.scale });
+    }
+  }
+
   function endScroll() {
     scrolling = false;
     onscroll(ScrollPhase.End);
@@ -182,6 +190,7 @@ export function pageInput(win, { send, onscroll, accept = trusted }) {
     Object.keys(CROSSINGS).forEach((type) => listen(type, crossed));
     BLOCKED.forEach((type) => listen(type, (e) => ours(e) && block(e), PASSIVE.has(type)));
     listen('wheel', wheeled, true);
+    PINCH.forEach((type) => listen(type, pinched));
     listen('scroll', scrolled, true);
     cover.on();
   }

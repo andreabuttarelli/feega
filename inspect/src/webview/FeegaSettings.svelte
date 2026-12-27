@@ -4,6 +4,8 @@
   import { Place } from '../host/settings-safe/snapshot';
   import { toHost } from './host';
   import PhoneDevices from './PhoneDevices.svelte';
+  import ViewSetting from './ViewSetting.svelte';
+  import { view } from './view-actions.svelte';
   import { backups } from './settings-state.svelte';
 
   let { rows }: { rows: ChangeRow[] } = $props();
@@ -39,6 +41,7 @@
     </div>
   {/if}
   <PhoneDevices />
+  {#if view.live}<ViewSetting />{/if}
   <button type="button" class="link" data-testid="settings-restore-open" aria-expanded={listing} onclick={toggle}>Restore Feega settings</button>
   {#if listing}
     <ul class="snapshots" data-testid="settings-snapshots">

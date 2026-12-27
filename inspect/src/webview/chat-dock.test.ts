@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ai } from './ai-state.svelte';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { ToHost } from '../messages';
 import { chatDock } from './chat-dock.svelte';
@@ -27,5 +28,16 @@ describe('the chat dock', () => {
     dock.show(DEFAULT_AGENTS[0], 'chat-1');
 
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiOpen, chat: 'chat-1' }));
+  });
+
+  it('starts a fresh chat with an agent that is there', () => {
+    const tohost = vi.fn();
+    const dock = chatDock({ tohost, chats: () => [], listed: () => true });
+    ai.agents = [{ id: 'goose', label: 'Goose', installed: true, install: '', adapter: false } as never];
+
+    dock.fresh(DEFAULT_AGENTS[0]);
+
+    expect(tohost.mock.calls.map(([message]) => message.agent)).toEqual(['goose', 'goose']);
+    ai.agents = [];
   });
 });

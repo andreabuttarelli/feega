@@ -1,7 +1,6 @@
 <script lang="ts">
   import Head from './Head.svelte';
-  import ManualEditBox from './ManualEditBox.svelte';
-  import AgentEditBox from './AgentEditBox.svelte';
+  import Deferred from './real/Deferred.svelte';
   import FixedFit from './FixedFit.svelte';
 
   const BOX_WIDTH = 720;
@@ -13,8 +12,8 @@
     <Head id="design" align="center" title="an IDE focused on what matters: your product" lead="design by hand, or with your agents. direct visual control for precision, proactive agents for speed." />
 
     <div class="grid">
-      <FixedFit width={BOX_WIDTH} height={BOX_HEIGHT}><ManualEditBox /></FixedFit>
-      <FixedFit width={BOX_WIDTH} height={BOX_HEIGHT}><AgentEditBox /></FixedFit>
+      <FixedFit width={BOX_WIDTH} height={BOX_HEIGHT}><Deferred load={() => import('./ManualEditBox.svelte')} /></FixedFit>
+      <FixedFit width={BOX_WIDTH} height={BOX_HEIGHT}><Deferred load={() => import('./AgentEditBox.svelte')} /></FixedFit>
     </div>
   </div>
 </section>

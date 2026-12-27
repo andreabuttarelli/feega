@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { hearFolderDrops } from './folder-drop';
 import { Channel, type Link, type Preferences, type ShellState } from './types';
 import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
 import type { MenuState } from './menu-layer';
@@ -15,6 +16,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
 const call = (channel: Channel, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 
+hearFolderDrops(window, { pathOf: (file) => webUtils.getPathForFile(file), open: (paths) => ipcRenderer.send(Channel.FoldersDropped, paths) });
+
 contextBridge.exposeInMainWorld('feega', {
   platform: process.platform,
   state: (): Promise<ShellState> => call(Channel.GetState),
@@ -23,7 +26,7 @@ contextBridge.exposeInMainWorld('feega', {
   signOut: () => call(Channel.SignOut),
   skip: () => call(Channel.Skip),
   pickFolder: () => call(Channel.PickFolder),
-  openDir: (dir: string) => call(Channel.OpenDir, dir),
+  openDir: (dir: string, follow?: string, lines?: unknown) => call(Channel.OpenDir, dir, follow, lines),
   closeTab: (id: string) => call(Channel.CloseTab, id),
   retryTab: (id: string) => call(Channel.RetryTab, id),
   activate: (id: string | null) => call(Channel.Activate, id),
@@ -34,6 +37,7 @@ contextBridge.exposeInMainWorld('feega', {
   openLink: (link: Link) => call(Channel.OpenLink, link),
   overlay: (open: boolean) => call(Channel.Overlay, open),
   menu: (state: MenuState) => call(Channel.Menu, state),
+  logoMenu: () => call(Channel.LogoMenu),
   openSettings: () => ipcRenderer.send(Channel.OpenSettings),
   checkUpdates: () => call(Channel.CheckUpdates),
   installUpdate: () => call(Channel.InstallUpdate),
@@ -61,6 +65,10 @@ contextBridge.exposeInMainWorld('feega', {
     cancel: (id: number): Promise<void> => call(Channel.NewProjectCancel, id),
     onEvent: (listener: (message: NewProjectPush) => void) => ipcRenderer.on(Channel.NewProjectEvent, (_event, message: NewProjectPush) => listener(message))
   },
+  designRead: (file: string) => call(Channel.DesignRead, file),
+  designConnect: () => call(Channel.DesignConnect),
+  onRoute: (listener: (route: string) => void) => ipcRenderer.on(Channel.ShowRoute, (_event, route: string) => listener(route)),
+  homeRoute: (on: boolean) => ipcRenderer.send(Channel.HomeRoute, on),
   onSettings: (listener: () => void) => ipcRenderer.on(Channel.ShowSettings, () => listener()),
   onState: (listener: (state: ShellState) => void) => ipcRenderer.on(Channel.State, (_event, state) => listener(state))
 });

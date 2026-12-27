@@ -84,3 +84,5 @@ export async function undo(page) {
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('ControlOrMeta+z');
 }
+
+export const CLASSIC_LAYOUT = '--layout=classic';

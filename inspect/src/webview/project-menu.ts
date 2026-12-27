@@ -1,0 +1,133 @@
+export enum ProjectStatus {
+  Starting = 'starting',
+  Ready = 'ready',
+  Failed = 'failed'
+}
+
+export enum ProjectKind {
+  Open = 'open',
+  Recent = 'recent'
+}
+
+export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null };
+
+export type CloudProject = { id: string; name: string };
+
+export type DeskState = {
+  projects: MenuProject[];
+  cloud: CloudProject[];
+  signedIn: boolean;
+  fullScreen: boolean;
+  platform: string;
+  updateReady: boolean;
+};
+
+export enum DeskAct {
+  Switch = 'switch',
+  PickFolder = 'pick-folder',
+  OpenCloud = 'open-cloud',
+  CloudHome = 'cloud-home',
+  Store = 'store',
+  NewProduct = 'new-product',
+  Back = 'back',
+  CancelSignIn = 'cancel-sign-in',
+  SignOut = 'sign-out',
+  InstallUpdate = 'install-update',
+  CheckUpdates = 'check-updates',
+  CloseProject = 'close-project',
+  OpenBrowser = 'open-browser',
+  ShowFolder = 'show-folder'
+}
+
+export enum DropPage {
+  Root = 'root',
+  Cloud = 'cloud'
+}
+
+export type DeskSummary = { working: boolean; waiting: number; editing?: boolean };
+
+export type DeskBridge = {
+  shell?: 'tauri';
+  foldersOnly?: true;
+  state: () => Promise<DeskState>;
+  onState: (handle: (state: DeskState) => void) => void;
+  act: (act: DeskAct, key?: string) => void;
+  summary: (summary: DeskSummary) => void;
+  takeAsks?: () => Promise<string[]>;
+  onAsk?: (handle: (text: string) => void) => void;
+};
+
+export const SEARCH_ABOVE = 6;
+
+export const STATE_WORDS = {
+  open: 'open',
+  working: 'Feego is working',
+  starting: 'starting',
+  failed: 'did not start',
+  recent: 'recent'
+};
+
+export const stateWords = (project: MenuProject): string => {
+  if (project.kind === ProjectKind.Recent) {
+    return STATE_WORDS.recent;
+  }
+  if (project.status === ProjectStatus.Failed) {
+    return STATE_WORDS.failed;
+  }
+  if (project.status === ProjectStatus.Starting) {
+    return STATE_WORDS.starting;
+  }
+  if (project.working) {
+    return STATE_WORDS.working;
+  }
+
+  return project.waiting > 0 ? `${project.waiting} to decide` : STATE_WORDS.open;
+};
+
+export const matching = (projects: MenuProject[], query: string): MenuProject[] => {
+  const needle = query.trim().toLowerCase();
+
+  return needle ? projects.filter((project) => project.name.toLowerCase().includes(needle)) : projects;
+};
+
+export const inRail = (projects: MenuProject[]): MenuProject[] => projects.filter((project) => project.kind === ProjectKind.Open);
+
+export enum TileDot {
+  None = 'none',
+  Working = 'working',
+  Decide = 'decide',
+  Failed = 'failed'
+}
+
+export const dotOf = (project: MenuProject): TileDot => {
+  if (project.status === ProjectStatus.Failed) {
+    return TileDot.Failed;
+  }
+  if (project.working) {
+    return TileDot.Working;
+  }
+
+  return project.waiting > 0 ? TileDot.Decide : TileDot.None;
+};
+
+export const abbreviations = (names: string[]): string[] => {
+  const taken = new Set<string>();
+
+  return names.map((name) => {
+    const letters = [...name.trim().toLowerCase()];
+    const first = letters[0] ?? '?';
+    const candidates = letters.slice(1).map((next) => first + next);
+    const pick = candidates.find((candidate) => !taken.has(candidate)) ?? candidates[0] ?? first;
+    taken.add(pick);
+
+    return pick;
+  });
+};
+
+const RING_FULL = 100;
+
+export const ringArc = (percent: number | null): string => {
+  const filled = Math.min(RING_FULL, Math.max(0, percent ?? 0));
+
+  return `${filled} ${RING_FULL - filled}`;
+};
