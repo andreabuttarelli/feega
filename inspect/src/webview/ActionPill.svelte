@@ -14,14 +14,16 @@
   import MenuRows from './MenuRows.svelte';
   import type { MenuGroup } from './menu-rows';
   import { holdOpen } from './open-panels';
+  import { pillPlace } from './chat-float';
   import { Piece } from './shell-plan';
+  import type { Rect } from './window-geometry';
   import { Mode } from '../messages';
 
   const LANGUAGE_PAGE = 'language';
 
-  type Props = { pieces: Piece[]; canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet; unread?: string };
+  type Props = { pieces: Piece[]; canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet; unread?: string; chat?: Rect | null };
 
-  let { pieces, canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead, unread = '' }: Props = $props();
+  let { pieces, canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead, unread = '', chat = null }: Props = $props();
 
   type Tool = { icon: Component<{ size?: number }>; label: string; title: string; testid: string; run: () => void; on?: () => boolean; faint?: () => boolean };
 
@@ -45,6 +47,25 @@
   let direct = $state(false);
   let menuEl = $state<HTMLElement | null>(null);
   let pillEl = $state<HTMLElement | null>(null);
+
+  let place = $state.raw<{ x: number; w: number } | null>(null);
+
+  $effect(() => {
+    const around = pillEl?.offsetParent;
+    if (!around || !pillEl || !chat) {
+      place = null;
+      return;
+    }
+    const pill = pillEl;
+    const fit = () => {
+      const { x, y, width, height } = around.getBoundingClientRect();
+      place = pillPlace({ x, y, w: width, h: height }, chat, pill.scrollWidth);
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(around);
+
+    return () => watch.disconnect();
+  });
 
   function openAt(next: string | null) {
     page = next;
@@ -74,7 +95,7 @@
   });
 </script>
 
-<div class="pill" data-testid="action-pill" bind:this={pillEl}>
+<div class="pill" data-testid="action-pill" style:left={place && `${place.x}px`} style:max-width={place && `${place.w}px`} bind:this={pillEl}>
   {#if lead}{@render lead()}{/if}
   {#each shown as id (id)}
     {@const tool = TOOLS[id]}
@@ -98,7 +119,7 @@
   .pill {
     position: absolute;
     bottom: 18px;
-    left: var(--pill-x, 50%);
+    left: 50%;
     z-index: 100;
     display: flex;
     align-items: center;

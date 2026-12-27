@@ -31,6 +31,7 @@
     onside: (side: ChatSide) => void;
     room: Room;
     chatPx?: number;
+    floatAt?: Rect | null;
     left?: number;
     views: Omit<ComponentProps<typeof ViewArea>, 'stage' | 'over'>;
     pill: Snippet;
@@ -41,7 +42,7 @@
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, room = $bindable(), chatPx = $bindable(0), left = $bindable(0), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -96,6 +97,11 @@
   const areaOf = (): Rect => ({ x: 0, y: 0, w: shell?.clientWidth ?? 1200, h: shell?.clientHeight ?? 800 });
   const raised = $derived(floating && panel);
   const shown = $derived(raised ? raisedRect(float, areaOf()) : shownRect(float));
+
+  $effect(() => {
+    const at = floating ? shell?.getBoundingClientRect() : undefined;
+    floatAt = at ? { ...shown, x: shown.x + at.left, y: shown.y + at.top } : null;
+  });
 
   $effect(() => {
     if (!floating) {

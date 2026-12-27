@@ -61,3 +61,23 @@ export const saveFloat = (project: string, float: Float) => {
     return;
   }
 };
+
+const PILL_BAND_PX = 64;
+const PILL_EDGE_PX = 8;
+const PILL_MIN_PX = 200;
+
+export const pillPlace = (box: Rect, chat: Rect | null, pillPx: number): { x: number; w: number } => {
+  const centred = { x: box.w / 2, w: box.w - 2 * PILL_EDGE_PX };
+  if (!chat || chat.y + chat.h <= box.y + box.h - PILL_BAND_PX) {
+    return centred;
+  }
+  const from = chat.x - box.x - PILL_EDGE_PX;
+  const to = chat.x + chat.w - box.x + PILL_EDGE_PX;
+  const half = Math.min(pillPx, centred.w) / 2;
+  if (centred.x + half <= from || centred.x - half >= to) {
+    return centred;
+  }
+  const [start, end] = from > box.w - to ? [0, from] : [to, box.w];
+
+  return end - start < PILL_MIN_PX ? centred : { x: (start + end) / 2, w: end - start - 2 * PILL_EDGE_PX };
+};

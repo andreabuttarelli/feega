@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOAT_MARGIN_PX, SHRUNK_PX, defaultFloat, floatFrom, floatRaw, raisedRect, shownRect } from './chat-float';
+import { FLOAT_MARGIN_PX, SHRUNK_PX, defaultFloat, floatFrom, floatRaw, pillPlace, raisedRect, shownRect } from './chat-float';
 
 const area = { x: 0, y: 0, w: 1400, h: 860 };
 
@@ -67,4 +67,14 @@ describe('raisedRect', () => {
 
     expect(lifted.y).toBeGreaterThanOrEqual(0);
   });
+});
+
+it('moves the toolbar beside the floating chat only when it would cover its field', () => {
+  const box = { x: 0, y: 0, w: 848, h: 850 };
+  const chat = { x: 16, y: 354, w: 360, h: 480 };
+
+  expect(pillPlace(box, chat, 306)).toEqual({ x: 616, w: 448 });
+  expect(pillPlace({ ...box, w: 1400 }, chat, 306).x).toBe(700);
+  expect(pillPlace(box, { ...chat, y: 100 }, 306).x).toBe(424);
+  expect(pillPlace(box, null, 306).x).toBe(424);
 });

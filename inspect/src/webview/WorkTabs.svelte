@@ -1,6 +1,7 @@
 <script lang="ts">
   import { revealTab } from './tab-scroll';
   import type { Snippet } from 'svelte';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
   import Boxes from '@lucide/svelte/icons/boxes';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -109,7 +110,8 @@
     }
     const others = ([...bar.children] as HTMLElement[]).filter((one) => one !== strip && !one.matches('.fmenu, .rest'));
     const alone = strip.querySelector<HTMLElement>('[data-testid=tab-focus]');
-    const room = bar.clientWidth - BAR_GAP * 3 - [...others, ...(alone ? [alone] : [])].reduce((sum, one) => sum + takenBy(one), 0);
+    const pad = getComputedStyle(bar);
+    const room = bar.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) - BAR_GAP * 3 - [...others, ...(alone ? [alone] : [])].reduce((sum, one) => sum + takenBy(one), 0);
     const next = fittedTabs(ordered(tabs).map((tab) => ({ id: tab.id, width: fullWidths.get(widthKey(tab)) ?? 0 })), active, room);
     next.small.join() !== small.join() && (small = next.small);
     next.rest.join() !== rest.join() && (rest = next.rest);
@@ -130,7 +132,7 @@
     return () => watch.disconnect();
   });
 
-  const restRows = $derived(ordered(tabs).filter((tab) => rest.includes(tab.id)).map((tab) => ({ id: tab.id, label: tab.title, kind: RowKind.Action as const, icon: tab.views ? undefined : iconOf(tab), run: () => onselect(tab) })));
+  const restRows = $derived(ordered(tabs).filter((tab) => rest.includes(tab.id)).map((tab) => ({ id: tab.id, label: tab.title, kind: RowKind.Action as const, icon: tab.views ? Columns2 : iconOf(tab), run: () => onselect(tab) })));
 
   const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present)));
 
