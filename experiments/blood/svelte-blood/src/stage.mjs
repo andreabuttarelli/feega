@@ -71,7 +71,7 @@ export function sync(dir, targets = TARGETS) {
 }
 
 function lock(out) {
-  if (!existsSync(join(out, 'package.lock'))) must('blood', ['pkg', 'lock'], out)
+  if (!existsSync(join(out, 'package.lock'))) must('blood', ['pkg', 'lock', '--offline'], out)
 }
 
 export async function check(dir, targets = TARGETS) {

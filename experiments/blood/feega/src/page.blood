@@ -5,6 +5,7 @@ const PLAY_LINE: kit.Color = kit.rgb(0x2B2B2B)
 const PLAY_FG: kit.Color = kit.rgb(0x7C7C7C)
 const PLAY_DIM: kit.Color = kit.rgb(0x3D3D3D)
 const PLAY_TEXT: kit.Color = kit.rgb(0xCCCCCC)
+pub const PLAY_SLOT: u32 = 300u32
 
 @derive(Eq) pub enum PageAreaMsg { Idle, Undo, Redo, Play, Back, Forward, Reload, Full, Browser }
 
@@ -161,7 +162,7 @@ pub fn page_pane(s: State, mut v: ui.View<Msg>) {
         v.col("playflow", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             page_bar(s.page_area, mut v)
             v.stack("playbody", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-                v.surface("play", 300u32, ui.Sizing.Fill, ui.Sizing.Fill)
+                v.surface("play", PLAY_SLOT, ui.Sizing.Fill, ui.Sizing.Fill)
             }
         }
     }
