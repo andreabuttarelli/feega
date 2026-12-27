@@ -253,6 +253,18 @@ describe('the editor page and framing', () => {
     expect(headers.get('x-frame-options')).toBe('SAMEORIGIN');
   });
 
+  it('is framed neither by the previewed site on another port nor by an outside page', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    const editor = new URL(server.url).origin;
+    const rule = (await headersOf(server.url)).get('content-security-policy')!.split(';').find((one) => one.trim().startsWith('frame-ancestors'))!;
+    const framedBy = (parent: string) => rule.trim().split(/\s+/).slice(1).some((source) => (source === "'self'" ? parent === editor : new URL(source).origin === parent));
+
+    expect(framedBy(editor)).toBe(true);
+    expect(framedBy('http://127.0.0.1:5173')).toBe(false);
+    expect(framedBy('http://localhost:5173')).toBe(false);
+    expect(framedBy('https://example.com')).toBe(false);
+  });
+
   it('asks for its own agent cluster, apart from the app', async () => {
     server = await editorServer('.', 0, SocketOrigin.Own);
 
