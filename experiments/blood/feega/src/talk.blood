@@ -1,18 +1,1382 @@
 namespace app
 
-@derive(Eq) pub enum TalkMsg { Idle }
+@derive(Eq, std.Json) pub struct AgentRow { id: str = "", label: str = "", installed: bool = false, install: str = "", adapter: bool = false }
+@derive(Eq, std.Json) pub struct DefRow { slug: str = "", name: str = "", role: str = "", provider: str = "" }
+@derive(Eq, std.Json) pub struct ChatRow { id: str = "", agent: str = "", slug: str = "", title: str = "", last: str = "", updated: i64 = 0, running: bool = false, waiting: bool = false, queued: u64 = 0 }
+@derive(Eq, std.Json) pub struct ModeRow { id: str = "", name: str = "", desc: str = "" }
+@derive(Eq, std.Json) pub struct ValRow { id: str = "", name: str = "", desc: str = "" }
+@derive(Eq, std.Json) pub struct ConfigRow { id: str = "", name: str = "", category: str = "", current: str = "", values: Vec<ValRow> = [] }
+@derive(Eq, std.Json) pub struct OptRow { id: str = "", name: str = "", allows: bool = false }
+@derive(Eq, std.Json) pub struct PastedRow { first: str = "", lines: u64 = 0, kind: str = "" }
+@derive(Eq, std.Json) pub struct PlanRow { status: str = "", content: str = "" }
+@derive(Eq, std.Json) pub struct QueueRow { id: str = "", text: str = "", images: u64 = 0, files: u64 = 0, next_step: bool = false }
+@derive(Eq, std.Json) pub struct ItemRow {
+    kind: str = "",
+    text: str = "",
+    chip_name: str = "",
+    chip_place: str = "",
+    images: u64 = 0,
+    pasted: Vec<PastedRow> = [],
+    tool_id: str = "",
+    title: str = "",
+    tool_kind: str = "",
+    status: str = "",
+    command: str = "",
+    diffs: Vec<str> = [],
+    tool_images: u64 = 0,
+    subagent: str = "",
+    parent: str = "",
+    perm_id: str = "",
+    options: Vec<OptRow> = [],
+    reason: str = "",
+    entries: Vec<PlanRow> = [],
+    peer_from: str = "",
+    peer_kind: str = "",
+}
+@derive(Eq, std.Json) pub struct Turn { looked: u64 = 0, titles: Vec<str> = [], changes: Vec<str> = [] }
 
 @derive(Eq, std.Json) pub struct Talk {
-    loaded: bool = false
+    loaded: bool = false,
+    linked: bool = false,
+    state: str = "idle",
+    chat: str = "",
+    agent: str = "",
+    slug: str = "",
+    items: Vec<ItemRow> = [],
+    modes: Vec<ModeRow> = [],
+    mode: str = "",
+    configs: Vec<ConfigRow> = [],
+    configs_heard: bool = false,
+    images: bool = false,
+    agents: Vec<AgentRow> = [],
+    agents_heard: bool = false,
+    defs: Vec<DefRow> = [],
+    chats: Vec<ChatRow> = [],
+    chats_heard: bool = false,
+    policy: str = "auto",
+    credits_known: bool = false,
+    credits_balance: i64 = 0,
+    credits_enabled: bool = false,
+    credits_buy: str = "",
+    usage_known: bool = false,
+    usage_used: u64 = 0,
+    usage_size: u64 = 0,
+    queue: Vec<QueueRow> = [],
+    upgrade_phase: str = "none",
+    upgrade_to: str = "",
+    upgrade_reason: str = "",
+    draft: str = "",
+    menu: str = "",
+    query: str = "",
+    notice: str = "",
+    open_steps: i64 = -1,
+    open_changes: i64 = -1,
 }
 
-fn Talk.hear(mut a: Talk, rows: Vec<str>) {
+@derive(Eq) pub enum TalkMsg {
+    Idle,
+    Draft(str),
+    Send,
+    Face,
+    Go(str),
+    Back,
+    Search(str),
+    Pick(str),
+    Model(str, str),
+    Asks(str),
+    Answer(str, str),
+    QueueDrop(str),
+    Open(str),
+    Fresh,
+    Retry,
+    Stop,
+    Upgrade,
+    Suggest(str),
+    ToggleSteps(i64),
+    ToggleChanges(i64),
+    Notify(str),
 }
 
-fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
+const T_GREEN: kit.Color = kit.rgb(0x30D158)
+const T_RED: kit.Color = kit.rgb(0xFF453A)
+const T_FEEGO: kit.Color = kit.rgb(0x2A5CFF)
+const T_CHIP_BG: kit.Color = kit.rgb(0x252E47)
+const T_BLOCK_BG: kit.Color = kit.rgb(0x351D11)
+const PAGE_W: f32 = 360.0
+const PANEL_R: f32 = 22.0
+const THREAD_PAD: f32 = 12.0
+const MSG_GAP: f32 = 10.0
+const MENU_R: f32 = 14.0
+const ROW_H: f32 = 30.0
+const ROW_R: f32 = 8.0
+const CHECK: f32 = 16.0
+const CHAT_SIZE: f32 = 13.5
+
+const T_FIGMA_RED: kit.Color = kit.rgb(0xF24E1E)
+const T_FIGMA_SALMON: kit.Color = kit.rgb(0xFF7262)
+const T_FIGMA_PURPLE: kit.Color = kit.rgb(0xA259FF)
+const T_FIGMA_BLUE: kit.Color = kit.rgb(0x1ABCFE)
+const T_FIGMA_GREEN: kit.Color = kit.rgb(0x0ACF83)
+const T_PENPOT: kit.Color = kit.rgb(0x31EFB8)
+const T_G_HALO_1: kit.Color = kit.rgb(0x13224D)
+const T_G_HALO_2: kit.Color = kit.rgb(0x1C3B94)
+const T_G_HALO_3: kit.Color = kit.rgb(0x2A5BE0)
+const T_G_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const T_G_BLUE_TOP: kit.Color = kit.rgb(0x4C80FF)
+const T_G_BLUE_LOW: kit.Color = kit.rgb(0x1747C9)
+const T_G_ORANGE_TOP: kit.Color = kit.rgb(0xFF7A3D)
+const T_G_ORANGE: kit.Color = kit.rgb(0xFF5100)
+const T_G_ORANGE_LOW: kit.Color = kit.rgb(0xC93F00)
+const T_G_ORANGE_EDGE_TOP: kit.Color = kit.rgb(0xE65F20)
+const T_G_ORANGE_EDGE: kit.Color = kit.rgb(0xD94500)
+const T_G_GLOW: kit.Color = kit.rgb(0xFFB48F)
+const T_G_SHOULDER_TOP: kit.Color = kit.rgb(0xE64900)
+const T_G_SHOULDER_BOTTOM: kit.Color = kit.rgb(0xB83A00)
+const T_G_SHADOW: kit.Color = kit.rgb(0x191919)
+const T_BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+const T_G_COLS: u64 = 50
+const T_G_ROWS: u64 = 45
+const T_G_CELL: f32 = 2.5
+const T_G_DOT: f32 = 1.5
+const T_G_BAND_ROWS: u64 = 3
+const T_G_BANDS: u64 = 15
+
+priv fn fld(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { return f[i].clone() }
     ""
 }
 
+priv fn num_u(s: str) -> u64 {
+    let x = kit.parse(s)
+    if x.is_nan() { 0u64 } else { x.to_u64() }
+}
+
+priv fn num_i(s: str) -> i64 {
+    let x = kit.parse(s)
+    if x.is_nan() { 0i64 } else { x.to_i64() }
+}
+
+priv fn t_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn t_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, t_ink(c))
+}
+
+priv fn list_of(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if s.len() == 0 { return out }
+    for p in std.text.split(s, " | ") {
+        if p.len() > 0 { out.push(p.clone()) }
+    }
+    out
+}
+
+priv fn base_of(path: str) -> str {
+    let p = std.text.split(path, "/")
+    if p.len() == 0 { return path.clone() }
+    p[p.len() - 1].clone()
+}
+
+priv fn lower_first(s: str) -> str {
+    if s.len() == 0 { return "" }
+    let cut = std.num.min(s.floor_char_boundary(1u64), s.len())
+    let head = std.text.ascii_lower_str(s[0..cut].clone())
+    "${head}${s[cut..].clone()}"
+}
+
+priv fn fit(s: str, max: u64) -> str {
+    if s.len() <= max { return s.clone() }
+    let cut = s.floor_char_boundary(max)
+    "${s[0..cut].clone()}…"
+}
+
+priv fn jesc(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+priv fn chat_part(t: Talk) -> str {
+    if t.chat.len() > 0 { ",\"chat\":\"${jesc(t.chat)}\"" } else { "" }
+}
+
+priv fn agent_label(t: Talk) -> str {
+    for i in 0..t.agents.len() {
+        if t.agents[i].id == t.agent { return t.agents[i].label.clone() }
+    }
+    "the agent"
+}
+
+priv fn installed_count(t: Talk) -> u64 {
+    let n = 0u64
+    for i in 0..t.agents.len() {
+        if t.agents[i].installed { n += 1 }
+    }
+    n
+}
+
+priv fn block_of(t: Talk) -> str {
+    if !t.linked { return "Engine not connected." }
+    if t.agent.len() == 0 {
+        if !t.agents_heard { return "Connecting to the agent. Your message is kept." }
+        if installed_count(t) == 0 { return "No coding agent found on this computer. Install one (Claude Code, Codex…) to chat" }
+        return "Choose an agent to send this message."
+    }
+    if t.state != "ready" && t.state != "busy" && t.state != "starting" { return "Connecting to the agent. Your message is kept." }
+    if t.agent == "feega" && t.credits_known && t.credits_balance <= 0 { return "Out of Feega credits. Top up or change your plan to send this. Your message is kept." }
+    ""
+}
+
+priv fn config_index(t: Talk, category: str) -> i64 {
+    for i in 0..t.configs.len() {
+        if t.configs[i].category == category { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn config_value_name(t: Talk, idx: u64) -> str {
+    if idx >= t.configs.len() { return "" }
+    let c = t.configs[idx].current.clone()
+    for j in 0..t.configs[idx].values.len() {
+        if t.configs[idx].values[j].id == c { return t.configs[idx].values[j].name.clone() }
+    }
+    c
+}
+
+priv fn model_value(t: Talk) -> str {
+    let idx = config_index(t, "model")
+    if idx >= 0 { return config_value_name(t, idx.to_u64()) }
+    if t.configs_heard { return "default" }
+    "loading models"
+}
+
+priv fn effort_value(t: Talk) -> str {
+    let idx = config_index(t, "thought_level")
+    if idx >= 0 { return config_value_name(t, idx.to_u64()) }
+    if t.configs_heard { return "default" }
+    "loading"
+}
+
+priv fn has_mode(t: Talk, ids: Vec<str>) -> bool {
+    for i in 0..t.modes.len() {
+        if ids.contains(t.modes[i].id.clone()) { return true }
+    }
+    false
+}
+
+priv fn asks_now(t: Talk) -> str {
+    if t.mode == "acceptEdits" || t.mode == "accept-edits" { return "big" }
+    if t.mode == "plan" { return "plan" }
+    if t.mode == "auto" || t.mode == "bypassPermissions" || t.mode == "yolo" { return "never" }
+    if t.policy == "ask" { return "every" }
+    if t.policy == "edits" { return "big" }
+    "never"
+}
+
+priv fn asks_label(t: Talk) -> str {
+    let id = asks_now(t)
+    if id == "every" { return "every time" }
+    if id == "big" { return "only for big things" }
+    if id == "plan" { return "just plan it" }
+    "never"
+}
+
+priv fn asks_mode(t: Talk, choice: str) -> str {
+    let ids: Vec<str> = if choice == "every" { ["default".clone()] } else if choice == "big" { ["acceptEdits".clone(), "accept-edits".clone()] } else if choice == "never" { ["auto".clone(), "bypassPermissions".clone(), "yolo".clone()] } else { ["plan".clone()] }
+    for i in 0..ids.len() {
+        for j in 0..t.modes.len() {
+            if t.modes[j].id == ids[i] { return ids[i].clone() }
+        }
+    }
+    ""
+}
+
+priv fn asks_policy(choice: str) -> str {
+    if choice == "every" || choice == "plan" { return "ask" }
+    if choice == "big" { return "edits" }
+    "auto"
+}
+
+priv fn add_note(mut a: Talk, text: str) {
+    a.items.push(ItemRow { kind: "note", text: text.clone() })
+}
+
+priv fn add_error(mut a: Talk, text: str) {
+    let n = a.items.len()
+    if n > 0 && a.items[n - 1].kind == "error" && a.items[n - 1].text == text { return }
+    a.items.push(ItemRow { kind: "error", text: text.clone() })
+}
+
+priv fn add_tool(mut a: Talk, f: Vec<str>) {
+    let tid = fld(f, 2)
+    let title = fld(f, 3)
+    let kind = fld(f, 4)
+    let status = fld(f, 5)
+    let command = fld(f, 6)
+    let diffs = list_of(fld(f, 7))
+    let imgs = num_u(fld(f, 8))
+    let subagent = fld(f, 9)
+    let parent = fld(f, 10)
+    let at: i64 = -1
+    for i in 0..a.items.len() {
+        if a.items[i].kind == "tool" && a.items[i].tool_id == tid { at = i.to_i64() }
+    }
+    if at >= 0 {
+        let idx = at.to_u64()
+        a.items[idx].title = title
+        a.items[idx].tool_kind = kind
+        a.items[idx].status = status
+        a.items[idx].command = command
+        a.items[idx].diffs = diffs
+        a.items[idx].tool_images = imgs
+        a.items[idx].subagent = subagent
+        a.items[idx].parent = parent
+        return
+    }
+    a.items.push(ItemRow { kind: "tool", tool_id: tid, title: title, tool_kind: kind, status: status, command: command, diffs: diffs, tool_images: imgs, subagent: subagent, parent: parent })
+}
+
+priv fn row_item(mut a: Talk, f: Vec<str>) {
+    let kind = fld(f, 1)
+    if kind == "user" {
+        a.items.push(ItemRow { kind: "user", text: fld(f, 2), chip_name: fld(f, 3), chip_place: fld(f, 4), images: num_u(fld(f, 5)) })
+        return
+    }
+    if kind == "agent" || kind == "thought" {
+        let text = fld(f, 2)
+        let n = a.items.len()
+        if n > 0 && a.items[n - 1].kind == kind { a.items[n - 1].text.push(text) } else { a.items.push(ItemRow { kind: kind, text: text }) }
+        return
+    }
+    if kind == "tool" { add_tool(mut a, f); return }
+    if kind == "plan" {
+        for i in 0..a.items.len() {
+            if a.items[i].kind == "plan" { a.items[i].entries = []; return }
+        }
+        a.items.push(ItemRow { kind: "plan" })
+        return
+    }
+    if kind == "permission" {
+        let tool_id = fld(f, 3)
+        a.items.retain { x => !(x.kind == "tool" && x.tool_id == tool_id) }
+        a.items.push(ItemRow { kind: "permission", perm_id: fld(f, 2), tool_id: tool_id, title: fld(f, 4), tool_kind: fld(f, 5), status: fld(f, 6), command: fld(f, 7), diffs: list_of(fld(f, 8)), reason: fld(f, 9) })
+        return
+    }
+    if kind == "error" { add_error(mut a, fld(f, 2)); return }
+    if kind == "note" { add_note(mut a, fld(f, 2)); return }
+    if kind == "peer" {
+        a.items.push(ItemRow { kind: "peer", peer_from: fld(f, 2), peer_kind: fld(f, 3), text: fld(f, 4) })
+    }
+}
+
+priv fn row_pasted(mut a: Talk, f: Vec<str>) {
+    let n = a.items.len()
+    if n == 0 { return }
+    a.items[n - 1].pasted.push(PastedRow { first: fld(f, 1), lines: num_u(fld(f, 2)), kind: fld(f, 3) })
+}
+
+priv fn row_planentry(mut a: Talk, f: Vec<str>) {
+    let n = a.items.len()
+    if n == 0 { return }
+    a.items[n - 1].entries.push(PlanRow { status: fld(f, 1), content: fld(f, 2) })
+}
+
+priv fn row_option(mut a: Talk, f: Vec<str>) {
+    let n = a.items.len()
+    if n == 0 { return }
+    a.items[n - 1].options.push(OptRow { id: fld(f, 1), name: fld(f, 2), allows: fld(f, 3) == "1" })
+}
+
+priv fn row_config(mut a: Talk, f: Vec<str>) {
+    a.configs.push(ConfigRow { id: fld(f, 1), name: fld(f, 2), category: fld(f, 3), current: fld(f, 4) })
+}
+
+priv fn row_cvalue(mut a: Talk, f: Vec<str>) {
+    let n = a.configs.len()
+    if n == 0 { return }
+    a.configs[n - 1].values.push(ValRow { id: fld(f, 1), name: fld(f, 2), desc: fld(f, 3) })
+}
+
+priv fn row_snapshot(mut a: Talk, f: Vec<str>) {
+    a.items = []
+    a.modes = []
+    a.configs = []
+    a.queue = []
+    a.open_steps = -1
+    a.open_changes = -1
+    a.chat = fld(f, 1)
+    a.agent = fld(f, 2)
+    a.state = fld(f, 3)
+    a.mode = fld(f, 4)
+    a.images = fld(f, 5) == "1"
+    a.configs_heard = fld(f, 6) == "1"
+    a.usage_known = fld(f, 7) == "1"
+    a.usage_used = num_u(fld(f, 8))
+    a.usage_size = num_u(fld(f, 9))
+    a.upgrade_phase = fld(f, 10)
+    a.upgrade_to = fld(f, 11)
+    a.upgrade_reason = fld(f, 12)
+    a.loaded = true
+}
+
+priv fn row_state(mut a: Talk, f: Vec<str>) {
+    a.state = fld(f, 1)
+    let ag = fld(f, 2)
+    if ag.len() > 0 && ag != a.agent {
+        a.agent = ag
+        a.configs = []
+        a.configs_heard = false
+    }
+    let im = fld(f, 3)
+    if im == "1" { a.images = true }
+    if im == "0" { a.images = false }
+    a.loaded = true
+}
+
+fn Talk.hear(mut a: Talk, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let k = fld(f, 0)
+        if k == "link" { a.linked = fld(f, 1) == "1"; continue }
+        if k == "agents" {
+            a.agents = []
+            a.agents_heard = true
+            a.loaded = true
+            continue
+        }
+        if k == "agent" {
+            a.agents.push(AgentRow { id: fld(f, 1), label: fld(f, 2), installed: fld(f, 3) == "1", install: fld(f, 4), adapter: fld(f, 5) == "1" })
+            continue
+        }
+        if k == "defs" { a.defs = []; continue }
+        if k == "def" {
+            let slug = fld(f, 1)
+            if a.slug.len() == 0 { a.slug = slug.clone() }
+            a.defs.push(DefRow { slug: slug, name: fld(f, 2), role: fld(f, 3), provider: fld(f, 4) })
+            continue
+        }
+        if k == "chats" { a.chats = []; a.chats_heard = true; continue }
+        if k == "chat" {
+            a.chats.push(ChatRow { id: fld(f, 1), agent: fld(f, 2), slug: fld(f, 3), title: fld(f, 4), last: fld(f, 5), updated: num_i(fld(f, 6)), running: fld(f, 7) == "1", waiting: fld(f, 8) == "1", queued: num_u(fld(f, 9)) })
+            continue
+        }
+        if k == "snapshot" { row_snapshot(mut a, f); continue }
+        if k == "state" { row_state(mut a, f); continue }
+        if k == "item" { row_item(mut a, f); continue }
+        if k == "pasted" { row_pasted(mut a, f); continue }
+        if k == "planentry" { row_planentry(mut a, f); continue }
+        if k == "option" { row_option(mut a, f); continue }
+        if k == "modes" { a.modes = []; a.mode = fld(f, 1); continue }
+        if k == "mode" { a.modes.push(ModeRow { id: fld(f, 1), name: fld(f, 2), desc: fld(f, 3) }); continue }
+        if k == "configs" { a.configs = []; a.configs_heard = true; continue }
+        if k == "config" { row_config(mut a, f); continue }
+        if k == "cvalue" { row_cvalue(mut a, f); continue }
+        if k == "usage" { a.usage_known = true; a.usage_used = num_u(fld(f, 1)); a.usage_size = num_u(fld(f, 2)); continue }
+        if k == "queue" { a.queue = []; continue }
+        if k == "queued" {
+            a.queue.push(QueueRow { id: fld(f, 1), text: fld(f, 2), images: num_u(fld(f, 3)), files: num_u(fld(f, 4)), next_step: fld(f, 5) == "1" })
+            continue
+        }
+        if k == "upgrade" { a.upgrade_phase = fld(f, 1); a.upgrade_to = fld(f, 2); a.upgrade_reason = fld(f, 3); continue }
+        if k == "policy" { a.policy = fld(f, 1); continue }
+        if k == "credits" {
+            a.credits_known = fld(f, 1) == "1"
+            a.credits_balance = num_i(fld(f, 2))
+            a.credits_enabled = fld(f, 3) == "1"
+            a.credits_buy = fld(f, 4)
+            continue
+        }
+        if k == "done" {
+            if fld(f, 1) == "cancelled" { add_note(mut a, "Stopped") }
+            continue
+        }
+    }
+}
+
+fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
+    match move m {
+        .Idle => ""
+        .Draft(t) => { a.draft = move t; "" }
+        .Search(q) => { a.query = move q; "" }
+        .ToggleSteps(i) => { if a.open_steps == i { a.open_steps = -1 } else { a.open_steps = i }; "" }
+        .ToggleChanges(i) => { if a.open_changes == i { a.open_changes = -1 } else { a.open_changes = i }; "" }
+        .Suggest(s) => { a.draft = move s; "" }
+        .Notify(s) => { a.notice = move s; "" }
+        .Face => {
+            a.notice = ""
+            if a.menu.len() == 0 { a.menu = "root" } else { a.menu = "" }
+            a.query = ""
+            ""
+        }
+        .Go(p) => {
+            let page = move p
+            a.menu = page
+            a.query = ""
+            a.notice = ""
+            ""
+        }
+        .Back => { a.menu = "root"; a.query = ""; a.notice = ""; "" }
+        .Stop => {
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-cancel\"${extra}}"
+        }
+        .Retry => {
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-retry\"${extra}}"
+        }
+        .Upgrade => {
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-upgrade-switch\"${extra}}"
+        }
+        .Send => {
+            let blocked = block_of(a)
+            if blocked.len() > 0 { return "" }
+            let text = a.draft.trim()
+            if text.len() == 0 { return "" }
+            let body = jesc(text)
+            a.draft = ""
+            a.notice = ""
+            if a.state != "busy" {
+                a.items.push(ItemRow { kind: "user", text: text.clone() })
+            }
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-send\",\"text\":\"${body}\",\"context\":null,\"images\":[]${extra}}"
+        }
+        .Pick(id) => {
+            let next = move id
+            a.menu = ""
+            a.notice = ""
+            if next == a.agent { return "" }
+            if a.agent.len() > 0 { a.configs_heard = false }
+            a.configs = []
+            a.agent = next.clone()
+            let ag = jesc(next)
+            let slug = jesc(a.slug)
+            if a.items.len() > 0 {
+                let extra = chat_part(a)
+                "{\"kind\":\"ai-switch\",\"agent\":\"${ag}\",\"slug\":\"${slug}\"${extra}}"
+            } else {
+                a.chat = ""
+                "{\"kind\":\"ai-start\",\"agent\":\"${ag}\",\"slug\":\"${slug}\"}"
+            }
+        }
+        .Model(cid, value) => {
+            let id = move cid
+            let val = move value
+            a.menu = ""
+            a.query = ""
+            a.notice = ""
+            for i in 0..a.configs.len() {
+                if a.configs[i].id == id { a.configs[i].current = val.clone() }
+            }
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-config\",\"id\":\"${jesc(id)}\",\"value\":\"${jesc(val)}\"${extra}}"
+        }
+        .Asks(choice) => {
+            let ch = move choice
+            a.menu = ""
+            a.notice = ""
+            a.policy = asks_policy(ch)
+            let mode = asks_mode(a, ch)
+            if mode.len() > 0 { a.mode = mode.clone() }
+            let extra = chat_part(a)
+            "{\"kind\":\"talk-asks\",\"choice\":\"${jesc(ch)}\",\"mode\":\"${jesc(mode)}\"${extra}}"
+        }
+        .Answer(id, option) => {
+            let pid = move id
+            let opt = move option
+            a.items.retain { x => !(x.kind == "permission" && x.perm_id == pid) }
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-answer\",\"id\":\"${jesc(pid)}\",\"optionId\":\"${jesc(opt)}\"${extra}}"
+        }
+        .QueueDrop(id) => {
+            let qid = move id
+            a.queue.retain { x => x.id != qid }
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-queue-remove\",\"id\":\"${jesc(qid)}\"${extra}}"
+        }
+        .Open(id) => {
+            let cid = move id
+            a.menu = ""
+            a.notice = ""
+            "{\"kind\":\"ai-open\",\"chat\":\"${jesc(cid)}\"}"
+        }
+        .Fresh => {
+            a.menu = ""
+            a.notice = ""
+            let pick = ""
+            if a.agent.len() > 0 {
+                for i in 0..a.agents.len() { if a.agents[i].id == a.agent && a.agents[i].installed { pick = a.agent.clone() } }
+            }
+            if pick.len() == 0 {
+                for i in 0..a.agents.len() { if pick.len() == 0 && a.agents[i].installed { pick = a.agents[i].id.clone() } }
+            }
+            if pick.len() == 0 { return "" }
+            a.chat = ""
+            "{\"kind\":\"ai-start\",\"agent\":\"${jesc(pick)}\",\"slug\":\"${jesc(a.slug)}\"}"
+        }
+    }
+}
+
+priv fn t_face(mut v: ui.View<Msg>, key: str, size: f32) {
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: T_FEEGO, align: .Center, justify: .Center, gap: size * 0.17 }) { mut v =>
+        for i in 0..2u64 {
+            kit.col(mut v, "e${i}", kit.Style { w: .Px(size * 0.12), h: .Px(size * 0.2), radius: 1.5, bg: WHITE }) { _v => }
+        }
+    }
+}
+
+priv fn t_check(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: size * 0.14, ink: t_ink(c) }
+        cv.line(ui.canvas.Pt { x: size * 0.2, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, ui.canvas.Pt { x: size * 0.8, y: size * 0.27 }, st)
+    }
+}
+
+priv fn t_chev_l(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: size * 0.11, ink: t_ink(c) }
+        cv.line(ui.canvas.Pt { x: size * 0.63, y: size * 0.2 }, ui.canvas.Pt { x: size * 0.33, y: size * 0.5 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.33, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.63, y: size * 0.8 }, st)
+    }
+}
+
+priv fn t_bot(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: size * 0.1, ink: t_ink(c) }
+        cv.line(ui.canvas.Pt { x: size * 0.22, y: size * 0.34 }, ui.canvas.Pt { x: size * 0.78, y: size * 0.34 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.22, y: size * 0.34 }, ui.canvas.Pt { x: size * 0.22, y: size * 0.74 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.78, y: size * 0.34 }, ui.canvas.Pt { x: size * 0.78, y: size * 0.74 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.22, y: size * 0.74 }, ui.canvas.Pt { x: size * 0.78, y: size * 0.74 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.34 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.16 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.38, y: size * 0.54 }, ui.canvas.Pt { x: size * 0.38, y: size * 0.62 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.62, y: size * 0.54 }, ui.canvas.Pt { x: size * 0.62, y: size * 0.62 }, st)
+    }
+}
+
+priv fn t_shield(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: size * 0.1, ink: t_ink(c) }
+        cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.12 }, ui.canvas.Pt { x: size * 0.82, y: size * 0.24 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.82, y: size * 0.24 }, ui.canvas.Pt { x: size * 0.82, y: size * 0.5 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.82, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.88 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.88 }, ui.canvas.Pt { x: size * 0.18, y: size * 0.5 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.18, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.18, y: size * 0.24 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.18, y: size * 0.24 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.12 }, st)
+    }
+}
+
+priv fn t_agent_mark(mut v: ui.View<Msg>, key: str, id: str, label: str, size: f32, c: kit.Color) {
+    if id == "claude" { app.icons.draw_agent(mut v, key, .ClaudeCode, size, t_ink(c), t_ink(CARD)); return }
+    if id == "codex" { app.icons.draw_agent(mut v, key, .Codex, size, t_ink(c), t_ink(CARD)); return }
+    if id == "gemini" { app.icons.draw_agent(mut v, key, .Gemini, size, t_ink(c), t_ink(CARD)); return }
+    if id == "cursor" { app.icons.draw_agent(mut v, key, .Cursor, size, t_ink(c), t_ink(CARD)); return }
+    if id == "copilot" { app.icons.draw_agent(mut v, key, .Copilot, size, t_ink(c), t_ink(CARD)); return }
+    let initial = "?"
+    if label.len() > 0 {
+        let cut = std.num.min(label.floor_char_boundary(1u64), label.len())
+        initial = std.text.ascii_upper_str(label[0..cut].clone())
+    }
+    kit.text(mut v, key, initial, kit.Style { w: .Px(size), size: size * 0.82, weight: .Semibold, fg: c, text: .Center })
+}
+
+priv fn t_round(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, bg: kit.Color, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, align: .Center, justify: .Center, bg: bg, hover_bg: if bg.argb == 0 { HOVER_BG } else { bg } }, true, move msg) { mut v =>
+        t_icon(mut v, "i", i, 14.0, c)
+    }
+}
+
+priv fn t_halo(i: u64, j: u64) -> u64 {
+    if j >= 36u64 { return 0 }
+    let dx = i.to_f32() - 24.5
+    let dy = j.to_f32() - 24.0
+    let r = std.f32.hypot(dx, dy * 1.05)
+    if r <= 11.0 { return 0 }
+    let a = std.f32.atan2(dy, dx)
+    let w = std.f32.max(0.0, std.f32.cos(r / 2.6 + std.f32.sin(a * 2.0) * 0.8))
+    let wave = w * w * std.f32.max(0.0, 1.0 - (r - 9.0) / 15.0)
+    let b = T_BAYER[(j % 4u64) * 4u64 + (i % 4u64)]
+    let n = std.f32.floor(wave * 2.6 + (b.to_f32() + 0.5) / 16.0)
+    if n < 1.0 { return 0 }
+    std.num.min(n.to_u64(), 3u64)
+}
+
+priv fn t_ghost_color(i: u64, j: u64) -> kit.Color {
+    if j == 42u64 && i >= 13u64 && i < 37u64 && (i + 42u64) % 2u64 != 0u64 { return T_G_SHADOW }
+    for q in 0..5u64 {
+        let x = if i == 10u64 - q { true } else { i == 39u64 + q }
+        if x {
+            if j == 26u64 + q / 2u64 { return T_G_SHOULDER_TOP }
+            if j == 27u64 + q / 2u64 { return T_G_SHOULDER_BOTTOM }
+        }
+    }
+    if j >= 27u64 && j < 41u64 && i >= 11u64 && i < 39u64 {
+        if i >= 23u64 && i <= 26u64 && j > 28u64 && j < 35u64 { return T_G_GLOW }
+        let top = j < 29u64
+        let base = if j > 38u64 { T_G_ORANGE_LOW } else if top { T_G_ORANGE_TOP } else { T_G_ORANGE }
+        if i > 35u64 { return if top { T_G_ORANGE_EDGE_TOP } else { T_G_ORANGE_EDGE } }
+        return base
+    }
+    if j >= 17u64 && j <= 21u64 && ((i >= 21u64 && i <= 22u64) || (i >= 26u64 && i <= 27u64)) { return WHITE }
+    if j >= 8u64 && j <= 33u64 && i >= 12u64 && i <= 37u64 {
+        let dx = i.to_f32() - 24.5
+        let dy = j.to_f32() - 20.0
+        let r = std.f32.hypot(dx, dy)
+        if r < 9.6 {
+            if r > 8.7 && j > 20u64 { return T_G_BLUE_LOW }
+            if dx + dy < -9.5 { return T_G_BLUE_TOP }
+            return T_G_BLUE
+        }
+    }
+    let n = t_halo(i, j)
+    if n == 1u64 { return T_G_HALO_1 }
+    if n == 2u64 { return T_G_HALO_2 }
+    if n == 3u64 { return T_G_HALO_3 }
+    kit.NONE
+}
+
+priv fn t_ghost(mut v: ui.View<Msg>) {
+    v.stack("ghost", ui.Box { w: ui.Sizing.Fixed { pt: 125.0 }, h: ui.Sizing.Fixed { pt: 112.5 } }) { mut v =>
+        for band in 0..T_G_BANDS {
+            v.canvas_static("g${band}", ui.Size { w: 125.0, h: 112.5 }) { mut c =>
+                let first = band * T_G_BAND_ROWS
+                for r in first..std.num.min(first + T_G_BAND_ROWS, T_G_ROWS) {
+                    for col in 0..T_G_COLS {
+                        let color = t_ghost_color(col, r)
+                        if color.argb == 0 { continue }
+                        let x = col.to_f32() * T_G_CELL
+                        let y = r.to_f32() * T_G_CELL
+                        c.line(ui.canvas.Pt { x: x, y: y }, ui.canvas.Pt { x: x + T_G_DOT, y: y }, ui.canvas.StrokeStyle { width: T_G_DOT, ink: t_ink(color) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn t_figma(mut v: ui.View<Msg>) {
+    kit.col(mut v, "figma", kit.Style { gap: 0.0 }) { mut v =>
+        kit.row(mut v, "r0", kit.Style { gap: 0.0 }) { mut v =>
+            kit.col(mut v, "a", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: T_FIGMA_RED }) { _v => }
+            kit.col(mut v, "b", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: T_FIGMA_SALMON }) { _v => }
+        }
+        kit.row(mut v, "r1", kit.Style { gap: 0.0 }) { mut v =>
+            kit.col(mut v, "a", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: T_FIGMA_PURPLE }) { _v => }
+            kit.col(mut v, "b", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: T_FIGMA_BLUE }) { _v => }
+        }
+        kit.row(mut v, "r2", kit.Style { gap: 0.0 }) { mut v =>
+            kit.col(mut v, "a", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: T_FIGMA_GREEN }) { _v => }
+        }
+    }
+}
+
+priv fn t_penpot(mut v: ui.View<Msg>) {
+    v.canvas_static("penpot", ui.Size { w: 16.0, h: 16.0 }) { mut c =>
+        let st = ui.canvas.StrokeStyle { width: 1.15, ink: t_ink(T_PENPOT) }
+        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 4.2, y: 2.8 }, st)
+        c.line(ui.canvas.Pt { x: 4.2, y: 2.8 }, ui.canvas.Pt { x: 5.6, y: 5.8 }, st)
+        c.line(ui.canvas.Pt { x: 5.6, y: 5.8 }, ui.canvas.Pt { x: 7.2, y: 1.4 }, st)
+        c.line(ui.canvas.Pt { x: 7.2, y: 1.4 }, ui.canvas.Pt { x: 8.8, y: 5.8 }, st)
+        c.line(ui.canvas.Pt { x: 8.8, y: 5.8 }, ui.canvas.Pt { x: 10.2, y: 2.8 }, st)
+        c.line(ui.canvas.Pt { x: 10.2, y: 2.8 }, ui.canvas.Pt { x: 11.8, y: 6.6 }, st)
+        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 7.8, y: 8.9 }, st)
+        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 13.0, y: 6.6 }, st)
+        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 2.6, y: 11.8 }, st)
+        c.line(ui.canvas.Pt { x: 13.0, y: 6.6 }, ui.canvas.Pt { x: 13.0, y: 11.8 }, st)
+        c.line(ui.canvas.Pt { x: 2.6, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
+        c.line(ui.canvas.Pt { x: 13.0, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
+        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
+    }
+}
+
+priv fn t_pill(mut v: ui.View<Msg>, key: str, kind: u64, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 16.0, gap: 8.0, bg: INPUT, hover_bg: RAISED_BG, align: .Center }, true, move msg) { mut v =>
+        if kind == 0u64 { t_figma(mut v) } else { t_penpot(mut v) }
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: TEXT_1 })
+    }
+}
+
+priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
+    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 11.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+        t_ghost(mut v)
+        kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
+        kit.row(mut v, "from", kit.Style { w: .Fill, gap: 8.0, justify: .Center, mt: 8.0 }) { mut v =>
+            t_pill(mut v, "f", 0u64, "Figma", .Import(0))
+            t_pill(mut v, "p", 1u64, "Penpot", .Import(1))
+        }
+        if !t.linked {
+            kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 })
+        }
+    }
+}
+
+priv fn t_header(p: Project, width: f32, mut v: ui.View<Msg>) {
+    kit.row(mut v, "head", kit.Style { w: .Px(width), h: .Px(HEAD_H), align: .Center, pl: 22.0, pr: 14.0, gap: 10.0 }) { mut v =>
+        if p.name.len() > 0 {
+            kit.text(mut v, "n", p.name, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_2 })
+        }
+        if p.branch.len() > 0 {
+            kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0 }) { mut v =>
+                t_icon(mut v, "i", .GitBranch, 13.0, TEXT_2)
+                kit.text(mut v, "t", p.branch, kit.Style { size: 12.0, fg: TEXT_2 })
+            }
+        }
+        kit.grow(mut v, "g")
+        kit.tap(mut v, "x", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ToggleChat) { mut v =>
+            t_icon(mut v, "i", .PanelRight, 14.0, TEXT_2)
+        }
+    }
+}
+
+priv fn t_chip(name: str, place: str, mut v: ui.View<Msg>) {
+    kit.row(mut v, "chip", kit.Style { w: .Hug, h: .Px(20.0), bg: T_CHIP_BG, radius: 4.0, pl: 6.0, pr: 6.0, gap: 4.0, align: .Center }) { mut v =>
+        t_icon(mut v, "i", .Square, 11.0, ACCENT_BLUE)
+        kit.text(mut v, "n", name, kit.Style { size: 12.0, fg: ACCENT_BLUE })
+        if place.len() > 0 { kit.text(mut v, "p", place, kit.Style { size: 12.0, fg: ACCENT_BLUE }) }
+    }
+}
+
+priv fn t_pasted(first: str, lines: u64, kind: str, mut v: ui.View<Msg>) {
+    kit.row(mut v, "ps", kit.Style { w: .Hug, h: .Px(20.0), bg: T_CHIP_BG, radius: 4.0, pl: 6.0, pr: 6.0, gap: 4.0, align: .Center }) { mut v =>
+        t_icon(mut v, "i", .File, 11.0, ACCENT_BLUE)
+        kit.text(mut v, "n", first, kit.Style { size: 12.0, fg: ACCENT_BLUE })
+        kit.text(mut v, "m", "${lines} ${if lines == 1 { "line" } else { "lines" }} · ${kind}", kit.Style { size: 12.0, fg: TEXT_3 })
+    }
+}
+
+priv fn t_user(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    kit.row(mut v, "m${i}", kit.Style { w: .Fill, justify: .End }) { mut v =>
+        kit.col(mut v, "b", kit.Style { w: .Hug, max_w: 286.0, bg: HOVER_BG, radius: 12.0, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0, gap: 4.0 }) { mut v =>
+            if t.items[i].chip_name.len() > 0 { t_chip(t.items[i].chip_name.clone(), t.items[i].chip_place.clone(), mut v) }
+            if t.items[i].images > 0 {
+                let one = if t.items[i].images == 1 { "picture not available" } else { "${t.items[i].images} pictures not available" }
+                kit.text(mut v, "im", one, kit.Style { size: 11.0, fg: TEXT_3 })
+            }
+            if t.items[i].text.len() > 0 { kit.text(mut v, "p", t.items[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 }) }
+            for j in 0..t.items[i].pasted.len() {
+                t_pasted(t.items[i].pasted[j].first.clone(), t.items[i].pasted[j].lines, t.items[i].pasted[j].kind.clone(), mut v)
+            }
+        }
+    }
+}
+
+priv fn t_tool_line(it: ItemRow) -> str {
+    let k = it.tool_kind.clone()
+    if k == "edit" {
+        if it.diffs.len() > 0 { return "Editing ${base_of(it.diffs[0].clone())}…" }
+        return "Editing files…"
+    }
+    if k == "delete" { return "Removing files…" }
+    if k == "move" { return "Moving files…" }
+    if k == "read" { return "Reading files…" }
+    if k == "search" { return "Searching…" }
+    if k == "execute" { return "Running a command…" }
+    if k == "fetch" { return "Fetching…" }
+    if k == "think" { return "Thinking…" }
+    if k == "compact" { return "Compacting conversation…" }
+    if it.title.len() > 0 { return "Using a tool…" }
+    "Working…"
+}
+
+priv fn t_activity(t: Talk) -> str {
+    let start = 0u64
+    for i in 0..t.items.len() {
+        if t.items[i].kind == "user" { start = i + 1 }
+    }
+    let k = t.items.len()
+    while k > start {
+        k -= 1
+        if t.items[k].kind == "permission" { return "Waiting for your answer…" }
+    }
+    let k = t.items.len()
+    while k > start {
+        k -= 1
+        if t.items[k].kind == "tool" && (t.items[k].status == "pending" || t.items[k].status == "running") {
+            return t_tool_line(t.items[k])
+        }
+    }
+    "Working…"
+}
+
+priv fn t_busy(t: Talk) -> str {
+    if t.state == "busy" { return t_activity(t) }
+    if t.state == "starting" && t.items.len() > 0 {
+        let k = t.items[t.items.len() - 1].kind.clone()
+        if k == "user" || k == "peer" { return "Starting ${agent_label(t)}…" }
+    }
+    ""
+}
+
+priv fn t_turn(t: Talk, end: u64) -> Turn {
+    let out = Turn {}
+    let start = 0u64
+    for j in 0..=end {
+        if t.items[j].kind == "user" { start = j + 1 }
+    }
+    for j in start..=end {
+        if t.items[j].kind != "tool" { continue }
+        let k = t.items[j].tool_kind.clone()
+        if k == "read" || k == "search" || k == "fetch" { out.looked += 1 }
+        let title = if t.items[j].title.len() > 0 { t.items[j].title.clone() } else { t.items[j].command.clone() }
+        out.titles.push(title)
+        if t.items[j].status == "failed" { continue }
+        for p in 0..t.items[j].diffs.len() {
+            let path = t.items[j].diffs[p].clone()
+            if !out.changes.contains(path.clone()) { out.changes.push(path) }
+        }
+    }
+    out
+}
+
+priv fn t_done(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    if t.state == "busy" && i + 1 == t.items.len() { return }
+    let turn = t_turn(t, i)
+    let has_steps = turn.looked > 0
+    let has_changes = turn.changes.len() > 0
+    if !has_steps && !has_changes { return }
+    kit.col(mut v, "done${i}", kit.Style { w: .Fill, gap: 4.0, align: .Start }) { mut v =>
+        if has_steps {
+            let open = t.open_steps == i.to_i64()
+            let unit = if turn.looked == 1 { "file" } else { "files" }
+            kit.tap(mut v, "st${i}", kit.Style { h: .Px(24.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleSteps(i.to_i64()))) { mut v =>
+                kit.text(mut v, "t", "looked at ${turn.looked} ${unit}", kit.Style { size: 13.0, fg: TEXT_3 })
+                if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+            }
+            if open {
+                for j in 0..turn.titles.len() {
+                    kit.text(mut v, "ti${j}", turn.titles[j].clone(), kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_3, pl: 12.0, pt: 2.0, pb: 2.0 })
+                }
+            }
+        }
+        if has_changes {
+            let open = t.open_changes == i.to_i64()
+            let unit = if turn.changes.len() == 1 { "file" } else { "files" }
+            kit.tap(mut v, "ch${i}", kit.Style { h: .Px(24.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleChanges(i.to_i64()))) { mut v =>
+                kit.text(mut v, "t", "${turn.changes.len()} ${unit} changed", kit.Style { size: 13.0, fg: TEXT_3 })
+                if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+            }
+            if open {
+                for j in 0..turn.changes.len() {
+                    kit.row(mut v, "fr${j}", kit.Style { w: .Fill, h: .Px(24.0), bg: CARD, radius: 12.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
+                        t_icon(mut v, "i", .File, 13.0, TEXT_2)
+                        kit.text(mut v, "n", base_of(turn.changes[j].clone()), kit.Style { size: 12.0, fg: TEXT_2 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn t_perm_name(it: ItemRow) -> str {
+    if it.diffs.len() > 0 {
+        if it.diffs.len() == 1 { return "change ${base_of(it.diffs[0].clone())}" }
+        return "change ${it.diffs.len()} files"
+    }
+    if it.title.len() > 0 { return lower_first(it.title.clone()) }
+    if it.tool_kind.len() > 0 { return it.tool_kind.clone() }
+    "a tool"
+}
+
+priv fn t_perm_quiet(it: ItemRow) -> str {
+    if it.diffs.len() > 0 {
+        let s = ""
+        for i in 0..it.diffs.len() {
+            if i > 0 { s.push(", ") }
+            s.push(it.diffs[i].clone())
+        }
+        return s
+    }
+    it.command.clone()
+}
+
+priv fn t_option(it: ItemRow, allow: bool, standing: bool) -> i64 {
+    for i in 0..it.options.len() {
+        let one = it.options[i].allows
+        let is_always = std.text.ascii_lower_str(it.options[i].name.clone()).contains("always")
+        if standing {
+            if one && is_always { return i.to_i64() }
+        } else if allow {
+            if one && !is_always { return i.to_i64() }
+        } else if !one {
+            return i.to_i64()
+        }
+    }
+    -1
+}
+
+priv fn t_perm(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    let title = t_perm_name(t.items[i])
+    let quiet = t_perm_quiet(t.items[i])
+    let deny = t_option(t.items[i], false, false)
+    let allow = t_option(t.items[i], true, false)
+    let standing = t_option(t.items[i], true, true)
+    kit.col(mut v, "m${i}", kit.Style { w: .Fill, bg: CARD, radius: 20.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 12.0 }) { mut v =>
+        kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            t_shield(mut v, "i", 14.0, ACCENT_BLUE)
+            kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+        }
+        if quiet.len() > 0 {
+            kit.text(mut v, "q", quiet, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_3 })
+        }
+        if deny >= 0 || allow >= 0 {
+            kit.row(mut v, "c", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                if deny >= 0 {
+                    let oid = t.items[i].options[deny.to_u64()].id.clone()
+                    let pid = t.items[i].perm_id.clone()
+                    kit.button(mut v, "d", "not now", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, size: 13.0, bg: HOVER_BG, fg: TEXT_1, hover_bg: RAISED_BG }, .Talk(.Answer(pid, oid)))
+                }
+                if allow >= 0 {
+                    let oid = t.items[i].options[allow.to_u64()].id.clone()
+                    let pid = t.items[i].perm_id.clone()
+                    kit.button(mut v, "a", "allow", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, size: 13.0, bg: WARM, fg: WHITE, hover_bg: WARM_HOVER }, .Talk(.Answer(pid, oid)))
+                }
+            }
+        }
+        if standing >= 0 {
+            let oid = t.items[i].options[standing.to_u64()].id.clone()
+            let pid = t.items[i].perm_id.clone()
+            kit.tap(mut v, "s", kit.Style { w: .Fill, h: .Px(24.0), align: .Center, justify: .Center }, true, .Talk(.Answer(pid, oid))) { mut v =>
+                kit.text(mut v, "t", "always allow this", kit.Style { size: 12.0, fg: TEXT_3 })
+            }
+        }
+    }
+}
+
+priv fn t_item(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    let kind = t.items[i].kind.clone()
+    if kind == "user" { t_user(t, i, mut v); return }
+    if kind == "agent" {
+        kit.text(mut v, "m${i}", t.items[i].text.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+        return
+    }
+    if kind == "permission" { t_perm(t, i, mut v); return }
+    if kind == "error" {
+        kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 6.0, align: .Start }) { mut v =>
+            kit.text(mut v, "t", t.items[i].text.clone(), kit.Style { w: .Fill, size: 13.0, line: CHAT_LINE, fg: TEXT_1 })
+            if i + 1 == t.items.len() && t.state == "ready" {
+                let label = if t.items[i].text.contains("interrupted") { "Try again" } else { "Retry" }
+                kit.tap(mut v, "r", kit.Style { h: .Px(28.0), radius: 18.0, bg: HOVER_BG, pl: 16.0, pr: 16.0, align: .Center, hover_bg: RAISED_BG }, true, .Talk(.Retry)) { mut v =>
+                    kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: TEXT_1 })
+                }
+            }
+        }
+        return
+    }
+    if kind == "note" {
+        kit.text(mut v, "m${i}", t.items[i].text.clone(), kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_3 })
+        return
+    }
+    if kind == "peer" {
+        kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            let who = if t.items[i].peer_from.len() > 0 { t.items[i].peer_from.clone() } else { "Teammate" }
+            kit.text(mut v, "w", "${who} · ${t.items[i].peer_kind.clone()}", kit.Style { size: 12.0, fg: TEXT_3 })
+            kit.text(mut v, "t", t.items[i].text.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_2 })
+        }
+    }
+}
+
+priv fn t_px(mut v: ui.View<Msg>) {
+    v.canvas_static("px", ui.Size { w: 24.0, h: 13.0 }) { mut c =>
+        let st = ui.canvas.StrokeStyle { width: 2.0, ink: t_ink(WARM) }
+        for r in 0..3u64 {
+            let y = r.to_f32() * 5.0 + 1.5
+            for seg in 0..5u64 {
+                let x = seg.to_f32() * 5.0
+                c.line(ui.canvas.Pt { x: x, y: y }, ui.canvas.Pt { x: x + 3.0, y: y }, st)
+            }
+        }
+    }
+}
+
+priv fn t_queue(t: Talk, mut v: ui.View<Msg>) {
+    for i in 0..t.queue.len() {
+        let id = t.queue[i].id.clone()
+        kit.col(mut v, "q${i}", kit.Style { w: .Hug, max_w: 286.0, align: .End, border: LINE, border_w: 1.0, radius: 12.0, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0, gap: 4.0 }) { mut v =>
+            kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "n", "Next", kit.Style { size: 11.0, fg: TEXT_3 })
+                kit.grow(mut v, "g")
+                kit.tap(mut v, "x", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.QueueDrop(id.clone()))) { mut v =>
+                    t_icon(mut v, "i", .X, 11.0, TEXT_3)
+                }
+            }
+            kit.text(mut v, "t", t.queue[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_2 })
+        }
+    }
+}
+
+priv fn t_thread(t: Talk, mut v: ui.View<Msg>) {
+    for i in 0..t.items.len() {
+        t_item(t, i, mut v)
+        let next_user = i + 1 < t.items.len() && t.items[i + 1].kind == "user"
+        if i + 1 == t.items.len() || next_user { t_done(t, i, mut v) }
+    }
+    let busy = t_busy(t)
+    if busy.len() > 0 {
+        kit.row(mut v, "work", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            t_px(mut v)
+            kit.text(mut v, "t", busy, kit.Style { w: .Fill, size: 13.0, line: CHAT_LINE, fg: WARM })
+        }
+    }
+    t_queue(t, mut v)
+}
+
+priv fn m_group_start(mut v: ui.View<Msg>, key: str, first: bool, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 0.0, pt: if first { 0.0 } else { 15.0 } }) { mut v => body(mut v) }
+}
+
+priv fn m_row(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, label: str, value: str, chev: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        t_icon(mut v, "i", ic, ICON, TEXT_2)
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", fit(value, 14), kit.Style { size: 13.0, fg: TEXT_3 }) }
+        if chev { t_icon(mut v, "c", .ChevronRight, ICON, TEXT_2) }
+    }
+}
+
+priv fn m_row_c(mut v: ui.View<Msg>, glyph: str, label: str, value: str, chev: bool, move msg: Msg) {
+    kit.tap(mut v, "r${glyph}", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        if glyph == "bot" { t_bot(mut v, "i", ICON, TEXT_2) } else { t_shield(mut v, "i", ICON, TEXT_2) }
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", fit(value, 14), kit.Style { size: 13.0, fg: TEXT_3 }) }
+        if chev { t_icon(mut v, "c", .ChevronRight, ICON, TEXT_2) }
+    }
+}
+
+priv fn m_back(mut v: ui.View<Msg>, label: str) {
+    kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: 6.0, pr: ROW_PAD, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Back)) { mut v =>
+        t_chev_l(mut v, "i", ICON, TEXT_1)
+        kit.text(mut v, "l", label, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_1 })
+    }
+}
+
+priv fn m_note(mut v: ui.View<Msg>, key: str, text: str) {
+    kit.text(mut v, key, text, kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: TEXT_3, pt: 8.0, pb: 4.0, pl: 14.0, pr: 14.0 })
+}
+
+priv fn m_agent(mut v: ui.View<Msg>, i: u64, id: str, label: str, on: bool) {
+    kit.tap(mut v, "ag${i}", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Pick(id.clone()))) { mut v =>
+        t_agent_mark(mut v, "m", id.clone(), label.clone(), ICON, TEXT_2)
+        kit.text(mut v, "n", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if on { t_check(mut v, "k", CHECK, TEXT_1) }
+    }
+}
+
+priv fn m_option(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "n", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if on { t_check(mut v, "k", CHECK, TEXT_1) }
+    }
+}
+
+priv fn m_off(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, label: str) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, opacity: 0.45 }) { mut v =>
+        t_icon(mut v, "i", ic, ICON, TEXT_2)
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+}
+
+priv fn m_root(t: Talk, branch: str, mut v: ui.View<Msg>) {
+    let provider = agent_label(t)
+    if t.agent.len() == 0 { provider = "Choose an agent" }
+    m_group_start(mut v, "g0", true) { mut v =>
+        m_row(mut v, "add", .Plus, "add", "", true, .Talk(.Go("add")))
+        m_row(mut v, "apps", .Blocks, "connect apps", "", false, .Talk(.Notify("connect apps is not connected in this build")))
+        m_row(mut v, "speak", .Mic, "speak", "", false, .Talk(.Notify("speak is not connected in this build")))
+    }
+    m_group_start(mut v, "g1", false) { mut v =>
+        m_row_c(mut v, "bot", "provider", provider.clone(), true, .Talk(.Go("provider")))
+        m_row(mut v, "model", .Sparkles, "model", model_value(t), true, .Talk(.Go("model")))
+        m_row(mut v, "reasoning", .ListChecks, "reasoning", effort_value(t), true, .Talk(.Go("reasoning")))
+        m_row_c(mut v, "shield", "asks me", asks_label(t), true, .Talk(.Go("asks")))
+    }
+    m_group_start(mut v, "g2", false) { mut v =>
+        m_row(mut v, "chats", .History, "chats", "", false, .Talk(.Go("chats")))
+    }
+    m_group_start(mut v, "g3", false) { mut v =>
+        m_row(mut v, "branch", .GitBranch, "branch", "", false, .Talk(.Go("branch")))
+    }
+}
+
+priv fn m_provider(t: Talk, mut v: ui.View<Msg>) {
+    m_back(mut v, "provider")
+    let n = 0u64
+    for i in 0..t.agents.len() {
+        if !t.agents[i].installed { continue }
+        let id = t.agents[i].id.clone()
+        let label = t.agents[i].label.clone()
+        let on = id == t.agent
+        m_agent(mut v, i, id, label, on)
+        n += 1
+    }
+    if n == 0 {
+        if t.agents_heard { m_note(mut v, "none", "No coding agent found on this machine.") } else { m_note(mut v, "loading", "loading agents") }
+    }
+}
+
+priv fn m_model(t: Talk, mut v: ui.View<Msg>) {
+    m_back(mut v, "model")
+    let idx = config_index(t, "model")
+    if idx < 0 {
+        if t.configs_heard { m_note(mut v, "managed", "managed by ${agent_label(t)}") } else { m_note(mut v, "loading", "loading models") }
+        return
+    }
+    let c = idx.to_u64()
+    let q = std.text.ascii_lower_str(t.query.trim())
+    kit.field(mut v, "search", "search", t.query.clone(), kit.Style { w: .Fill, h: .Px(30.0), size: 13.0, fg: TEXT_1, bg: HOVER_BG, radius: 8.0, pl: 10.0, pr: 10.0 }, { move s => .Talk(.Search(move s)) })
+    let shown = 0u64
+    for j in 0..t.configs[c].values.len() {
+        let vid = t.configs[c].values[j].id.clone()
+        let vname = t.configs[c].values[j].name.clone()
+        let hay = std.text.ascii_lower_str("${vname} ${t.configs[c].values[j].desc.clone()}")
+        if q.len() > 0 && !hay.contains(q.clone()) { continue }
+        let on = vid == t.configs[c].current
+        m_option(mut v, "mv${j}", vname, on, .Talk(.Model(t.configs[c].id.clone(), vid)))
+        shown += 1
+    }
+    if q.len() > 0 && shown == 0 { m_note(mut v, "empty", "no matches") }
+}
+
+priv fn m_reasoning(t: Talk, mut v: ui.View<Msg>) {
+    m_back(mut v, "reasoning")
+    let idx = config_index(t, "thought_level")
+    if idx < 0 {
+        if t.configs_heard { m_note(mut v, "none", "not configurable for this model") } else { m_note(mut v, "loading", "loading models") }
+        return
+    }
+    let c = idx.to_u64()
+    for j in 0..t.configs[c].values.len() {
+        let vid = t.configs[c].values[j].id.clone()
+        let vname = t.configs[c].values[j].name.clone()
+        let on = vid == t.configs[c].current
+        m_option(mut v, "rv${j}", vname, on, .Talk(.Model(t.configs[c].id.clone(), vid)))
+    }
+}
+
+priv fn m_asks(t: Talk, mut v: ui.View<Msg>) {
+    m_back(mut v, "asks me")
+    let now = asks_now(t)
+    let plan_ok = has_mode(t, ["plan".clone()])
+    m_option(mut v, "every", "every time", now == "every", .Talk(.Asks("every")))
+    m_option(mut v, "big", "only for big things", now == "big", .Talk(.Asks("big")))
+    m_option(mut v, "never", "never", now == "never", .Talk(.Asks("never")))
+    kit.text(mut v, "neverh", "edits, commands, network and sending run without asking. it stops only for secrets, forced deletes and untrusted content", kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: TEXT_3, pt: 6.0, pb: 4.0, pl: 14.0, pr: 14.0 })
+    if plan_ok {
+        m_option(mut v, "plan", "just plan it", now == "plan", .Talk(.Asks("plan")))
+    }
+}
+
+priv fn m_chats(t: Talk, mut v: ui.View<Msg>) {
+    m_back(mut v, "chats")
+    kit.tap(mut v, "new", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Fresh)) { mut v =>
+        t_icon(mut v, "i", .Plus, ICON, TEXT_2)
+        kit.text(mut v, "l", "new chat", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+    let shown = 0u64
+    for i in 0..t.chats.len() {
+        let title = t.chats[i].title.trim()
+        if title.len() == 0 { title = t.chats[i].last.trim() }
+        if title.len() == 0 || title == "new chat" { continue }
+        let cid = t.chats[i].id.clone()
+        let on = cid == t.chat
+        m_option(mut v, "c${i}", title, on, .Talk(.Open(cid)))
+        shown += 1
+    }
+    if shown == 0 { m_note(mut v, "none", "no chats yet") }
+    kit.tap(mut v, "import", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Notify("import chats is not connected in this build"))) { mut v =>
+        t_icon(mut v, "i", .Download, ICON, TEXT_2)
+        kit.text(mut v, "l", "import chats", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+}
+
+priv fn m_add(mut v: ui.View<Msg>) {
+    m_back(mut v, "add")
+    m_off(mut v, "picture", .Image, "picture")
+    m_off(mut v, "file", .File, "file")
+    m_off(mut v, "shot", .Monitor, "screenshot")
+    m_off(mut v, "selection", .MousePointerClick, "an element")
+    m_note(mut v, "off", "not connected in this build: file picker, screenshot and selection need the bridge")
+}
+
+priv fn m_branch(t: Talk, branch: str, mut v: ui.View<Msg>) {
+    m_back(mut v, "branch")
+    if branch.len() > 0 { m_note(mut v, "on", "on ${branch}") } else { m_note(mut v, "none", "no branch") }
+    m_note(mut v, "off", "switching branches is not connected in this area")
+}
+
+priv fn t_menu(t: Talk, branch: str, mut v: ui.View<Msg>) {
+    kit.col(mut v, "menu", kit.Style { w: .Px(MENU_W), bg: CARD, radius: MENU_R, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, gap: 0.0, mb: 8.0 }) { mut v =>
+        if t.menu == "root" { m_root(t, branch, mut v) }
+        else if t.menu == "provider" { m_provider(t, mut v) }
+        else if t.menu == "model" { m_model(t, mut v) }
+        else if t.menu == "reasoning" { m_reasoning(t, mut v) }
+        else if t.menu == "asks" { m_asks(t, mut v) }
+        else if t.menu == "chats" { m_chats(t, mut v) }
+        else if t.menu == "add" { m_add(mut v) }
+        else if t.menu == "branch" { m_branch(t, branch, mut v) }
+        if t.notice.len() > 0 { m_note(mut v, "notice", t.notice.clone()) }
+    }
+}
+
+priv fn t_upgrade(t: Talk, mut v: ui.View<Msg>) {
+    if t.upgrade_phase == "none" || t.upgrade_to.len() == 0 { return }
+    let line = if t.upgrade_phase == "offered" { "${t.upgrade_to} is available ·" } else if t.upgrade_phase == "waiting" { "Switching when this reply ends" } else if t.upgrade_phase == "switching" { "Switching to ${t.upgrade_to}" } else if t.upgrade_phase == "failed" { "Could not switch to ${t.upgrade_to}: ${t.upgrade_reason} ·" } else { "" }
+    if line.len() == 0 { return }
+    let action = if t.upgrade_phase == "offered" { "Switch" } else if t.upgrade_phase == "failed" { "Retry" } else { "" }
+    kit.row(mut v, "upg", kit.Style { w: .Fill, gap: 6.0, align: .Center, pb: 2.0 }) { mut v =>
+        kit.text(mut v, "t", line, kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+        if action.len() > 0 {
+            kit.tap(mut v, "a", kit.Style { h: .Px(24.0), radius: 12.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Upgrade)) { mut v =>
+                kit.text(mut v, "t", action, kit.Style { size: 12.0, fg: TEXT_2 })
+            }
+        }
+    }
+}
+
+priv fn t_dock(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    kit.col(mut v, "dock", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pb: 12.0, gap: 6.0 }) { mut v =>
+        t_upgrade(t, mut v)
+        if t.menu.len() > 0 { t_menu(t, s.project.branch.clone(), mut v) }
+        let b = block_of(t)
+        if b.len() > 0 {
+            kit.col(mut v, "block", kit.Style { w: .Fill, bg: T_BLOCK_BG, radius: 6.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                kit.text(mut v, "t", b, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: WARM })
+            }
+        }
+        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, bg: CARD, align: .Center, pl: 6.0, pr: 6.0, gap: 8.0 }) { mut v =>
+            kit.tap(mut v, "face", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.Face)) { mut v =>
+                t_face(mut v, "f", 24.0)
+            }
+            kit.field(mut v, "i", "ask Feego", t.draft.clone(), kit.Style { w: .Fill, h: .Px(20.0), size: CHAT_SIZE, fg: TEXT_1 }, { move x => .Talk(.Draft(move x)) })
+            v.on_key(.Enter, ui.Mods {}, .Talk(.Send))
+            let full = t.draft.trim().len() > 0
+            if t.state == "busy" {
+                kit.tap(mut v, "stop", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: RAISED_BG, align: .Center, justify: .Center }, true, .Talk(.Stop)) { mut v =>
+                    t_icon(mut v, "i", .Square, 11.0, TEXT_1)
+                }
+            }
+            if t.state != "busy" || full {
+                kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { PRESS_BG }, align: .Center, justify: .Center }, true, .Talk(.Send)) { mut v =>
+                    t_icon(mut v, "i", .ArrowUp, 14.0, if full { WHITE } else { TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
 pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
-    left_chat(s, mut v)
+    let w = if s.chat { if s.mode == EDIT || s.mode == LAYERS { 320.0 } else { PAGE_W } } else { 0.0 }
+    kit.col(mut v, "chat", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: PANEL_R, clip: true }) { mut v =>
+        t_header(s.project, w, mut v)
+        kit.col(mut v, "ai", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
+            if s.talk.items.len() == 0 {
+                t_empty(s.talk, mut v)
+            } else {
+                kit.scroll(mut v, "thread", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 12.0, pb: 0.0, gap: MSG_GAP }) { mut v =>
+                    t_thread(s.talk, mut v)
+                }
+            }
+            t_dock(s, mut v)
+        }
+    }
 }
