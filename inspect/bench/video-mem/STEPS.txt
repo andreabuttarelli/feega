@@ -1,0 +1,8 @@
+1. Copy a SvelteKit site that has a small page (default: /changelog). No .env files.
+2. Put page.svelte at src/routes/clip/+page.svelte in the copy.
+3. bash make-video.sh <copy>/static/clip.mp4   (about 610 MB, needs ffmpeg)
+4. In the copy, with a temporary HOME and FEEGA_TELEMETRY=0 DO_NOT_TRACK=1:
+   npx feega --layout=chat --no-open   (note the address and the process id)
+5. EDITOR_URL=<address> ENGINE_PID=<pid> PLAYWRIGHT=<path to playwright/index.mjs> node rounds.mjs
+Other settings: SMALL, VIDEO (search words for the two pages), ROUNDS (default 6).
+Needs Google Chrome and macOS or Linux. One line per step, MB of RSS per process.
