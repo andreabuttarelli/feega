@@ -1,0 +1,176 @@
+namespace chat_list
+
+pub struct ProjectRow {
+    pub id: str
+    pub slug: str
+    pub title: str
+    pub status: agent_status.AgentStatus
+    pub branch: str
+}
+
+const EMPTY_TITLE: str = "New chat"
+
+priv fn urgency(status: agent_status.AgentStatus) -> u8 {
+    match status {
+        .NeedsReply => 0
+        .Working => 1
+        .Done => 2
+        .Idle => 3
+    }
+}
+
+priv fn status_of_chat(chat: agent_status.ChatRow, latest: bool, unread: Map<str, f64>) -> agent_status.AgentStatus {
+    if chat.waiting {
+        return .NeedsReply
+    }
+    if chat.running {
+        return .Working
+    }
+    let key = chat.slug ?? ""
+    let count = unread.lookup_str(key) ?? 0.0
+    if latest && count > 0.0 { .Done } else { .Idle }
+}
+
+priv fn parent_free(chat: agent_status.ChatRow) -> bool {
+    if chat.parent is .Some(parent) {
+        return parent.is_empty()
+    }
+    true
+}
+
+pub fn project_rows(chats: Vec<agent_status.ChatRow>, unread: Map<str, f64>, branches: Map<str, str>) -> Vec<ProjectRow> {
+    let mine: Vec<agent_status.ChatRow> = []
+    for chat in chats {
+        if chat.slug is .Some(_) && parent_free(chat) {
+            mine.push(chat.clone())
+        }
+    }
+    mine.sort_by { a, b => if a.updated_at > b.updated_at { .Less } else if a.updated_at < b.updated_at { .Greater } else { .Equal } }
+
+    let latest: Set<str> = Set.new()
+    let seen_slugs: Set<str> = Set.new()
+    for chat in mine {
+        if chat.slug is .Some(slug) && !seen_slugs.contains(slug) {
+            seen_slugs.insert(slug.clone())
+            latest.insert(chat.id.clone())
+        }
+    }
+
+    let keyed: Vec<(ProjectRow, u64)> = []
+    let at: u64 = 0
+    for chat in mine {
+        let slug = chat.slug ?? ""
+        let title = if chat.title.is_empty() { EMPTY_TITLE.clone() } else { chat.title.clone() }
+        let key = chat.cwd ?? ""
+        let branch = branches.lookup_str(key) ?? ""
+        let row = ProjectRow {
+            id: chat.id.clone(),
+            slug: slug.clone(),
+            title: title,
+            status: status_of_chat(chat, latest.contains(chat.id), unread),
+            branch: branch
+        }
+        keyed.push((row, at))
+        at += 1
+    }
+    keyed.sort_by { a, b =>
+        let by_status = urgency(a.0.status).cmp(urgency(b.0.status))
+        if by_status != .Equal { by_status } else { a.1.cmp(b.1) }
+    }
+    let out: Vec<ProjectRow> = []
+    for pair in keyed {
+        out.push(pair.0.clone())
+    }
+    out
+}
+
+priv fn chat(slug: str, extra: Option<str> = .None) -> agent_status.ChatRow {
+    agent_status.ChatRow { id: "chat-${slug}", slug: .Some(slug.clone()), title: "${slug} title" }
+}
+
+test "lists every chat of the project, the ones waiting for the user first, then the working ones" {
+    let chats: Vec<agent_status.ChatRow> = [
+        chat("a"),
+        agent_status.ChatRow { running: true, ..chat("b") },
+        agent_status.ChatRow { waiting: true, running: true, ..chat("c") },
+        chat("d")
+    ]
+    let unread: Map<str, f64> = Map.new()
+    unread.insert("d", 1.0)
+    let rows = project_rows(chats, unread, Map.new())
+
+    let got: Vec<str> = []
+    for row in rows {
+        let status = match row.status {
+            .NeedsReply => "needs-reply"
+            .Working => "working"
+            .Done => "done"
+            .Idle => "idle"
+        }
+        got.push("${row.slug} ${status}")
+    }
+    assert got == ["c needs-reply", "b working", "d done", "a idle"]
+}
+
+test "lists several chats of the same agent, the most recent first inside a state" {
+    let rows = project_rows([
+        agent_status.ChatRow { id: "old", updated_at: 1.0, ..chat("a") },
+        agent_status.ChatRow { id: "new", updated_at: 5.0, ..chat("a") }
+    ], Map.new(), Map.new())
+
+    assert rows.len() == 2
+    assert rows[0].id == "new"
+    assert rows[1].id == "old"
+}
+
+test "marks only the latest chat of an agent as done when it has unread work" {
+    let unread: Map<str, f64> = Map.new()
+    unread.insert("a", 1.0)
+    let rows = project_rows([
+        agent_status.ChatRow { id: "old", updated_at: 1.0, ..chat("a") },
+        agent_status.ChatRow { id: "new", updated_at: 5.0, ..chat("a") }
+    ], unread, Map.new())
+
+    assert rows.len() == 2
+    assert rows[0].id == "new"
+    assert rows[0].status == .Done
+    assert rows[1].id == "old"
+    assert rows[1].status == .Idle
+}
+
+test "shows the chat title and the branch of its worktree, not the folder name" {
+    let branches: Map<str, str> = Map.new()
+    branches.insert("/tmp/real-chats-x9/worktrees/ab12", "fix/hero")
+    let rows = project_rows([
+        agent_status.ChatRow { id: "n", title: "new", cwd: .Some("/tmp/real-chats-x9/worktrees/ab12"), ..chat("a") },
+        agent_status.ChatRow { title: "", cwd: .Some("/elsewhere"), ..chat("b") }
+    ], Map.new(), branches)
+
+    let found = false
+    let other = false
+    for row in rows {
+        if row.id == "n" {
+            assert row.title == "new"
+            assert row.branch == "fix/hero"
+            found = true
+        }
+        if row.slug == "b" {
+            assert row.title == "New chat"
+            assert row.branch == ""
+            other = true
+        }
+    }
+    assert found
+    assert other
+}
+
+test "leaves out the chats that belong to no agent and the ones a delegate started" {
+    let rows = project_rows([
+        chat("a"),
+        agent_status.ChatRow { slug: .None, ..chat("x") },
+        agent_status.ChatRow { parent: .Some("chat-a"), ..chat("y") }
+    ], Map.new(), Map.new())
+
+    assert rows.len() == 1
+    assert rows[0].slug == "a"
+}

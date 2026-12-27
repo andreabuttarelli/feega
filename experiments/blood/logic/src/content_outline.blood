@@ -1,0 +1,208 @@
+namespace content_outline
+
+@derive(Copy, Eq)
+pub enum OutlineKind {
+    Heading
+    Text
+    Media
+    Action
+}
+
+@derive(Copy, Eq)
+pub enum Editability {
+    Text
+    Media
+    CodeText
+    CodeMedia
+    Formatted
+    None
+}
+
+@derive(Eq)
+pub struct Source {
+    pub file: str
+    pub line: i64
+    pub col: i64
+}
+
+@derive(Eq)
+pub struct Seen {
+    pub display: str
+    pub visibility: str
+    pub width: f64
+    pub height: f64
+    pub aria_hidden: bool
+    pub text: str
+    pub src: Option<str> = .None
+}
+
+pub struct LayerNode {
+    pub name: str
+    pub tag: str
+    pub source: Option<Source> = .None
+    pub component: bool = false
+    pub children: Vec<LayerNode> = []
+    pub seen: Option<Seen> = .None
+}
+
+@derive(Eq)
+pub struct OutlineItem {
+    pub seen: Option<Seen> = .None
+    pub source: Source
+    pub tag: str
+    pub label: str
+    pub kind: OutlineKind
+    pub depth: i64
+}
+
+pub fn outline_key(item: OutlineItem) -> str {
+    "${item.source.file}:${item.source.line}:${item.source.col}"
+}
+
+priv fn heading_level(tag: str) -> Option<i64> {
+    if tag.len() != 2 || tag.byte(0) != 'h' {
+        return .None
+    }
+    let level = tag.byte(1)
+    if level >= '1' && level <= '6' {
+        .Some((level - '0').to_i64())
+    } else {
+        .None
+    }
+}
+
+priv fn kind_of(tag: str) -> Option<OutlineKind> {
+    if heading_level(tag) is .Some(_) {
+        return .Some(.Heading)
+    }
+    match tag {
+        "p" | "blockquote" => .Some(.Text)
+        "img" | "video" => .Some(.Media)
+        "a" | "button" => .Some(.Action)
+        _ => .None
+    }
+}
+
+struct Walk {
+    under: i64
+    items: Vec<OutlineItem>
+}
+
+priv fn Walk.visit(mut w: Walk, nodes: Vec<LayerNode>) {
+    for each in nodes {
+        let kind = kind_of(each.tag)
+        if kind is .Some(one) && each.source is .Some(source) && !each.component {
+            let level = if one == .Heading { heading_level(each.tag) ?? 1 } else { 0 }
+            if one == .Heading {
+                w.under = level - 1
+            }
+            let depth = if one == .Heading { level - 1 } else { w.under + 1 }
+            w.items.push(OutlineItem {
+                seen: each.seen.clone(),
+                source: source.clone(),
+                tag: each.tag.clone(),
+                label: each.name.clone(),
+                kind: one,
+                depth: depth
+            })
+        }
+        w.visit(each.children.clone())
+    }
+}
+
+pub fn outline_of(tree: Vec<LayerNode>) -> Vec<OutlineItem> {
+    let walk = Walk { under: -1, items: [] }
+    walk.visit(tree)
+    walk.items
+}
+
+pub const LOCKED_TIP: str = "Set by the developer"
+
+priv fn locked_kind(editability: Editability) -> bool {
+    match editability {
+        .CodeText | .CodeMedia | .Formatted => true
+        _ => false
+    }
+}
+
+pub fn locked_of(editability: Option<Editability>) -> bool {
+    if editability is .Some(one) {
+        return locked_kind(one)
+    }
+    false
+}
+
+priv fn node(tag: str, name: str, line: i64, children: Vec<LayerNode> = [], source: bool = true) -> LayerNode {
+    LayerNode {
+        name: name.clone(),
+        tag: tag.clone(),
+        source: if source { .Some(Source { file: "index.html", line: line, col: 1 }) } else { .None },
+        children: children.clone()
+    }
+}
+
+test "lists the content blocks in page order, headings first level" {
+    let tree: Vec<LayerNode> = [
+        node("body", "Page", 1, [
+            node("main", "Main", 2, [
+                node("h1", "Plan your launch", 3),
+                node("p", "Briefs and timelines", 4),
+                node("a", "Start free trial", 5),
+                node("img", "A launch plan", 6),
+                node("div", "Frame", 7, [
+                    node("h2", "Pricing", 8),
+                    node("h3", "Starter", 9),
+                    node("p", "EUR 19", 10)
+                ])
+            ])
+        ])
+    ]
+    let items = outline_of(tree)
+    let labels: Vec<str> = []
+    let kinds: Vec<OutlineKind> = []
+    let depths: Vec<i64> = []
+    for one in items {
+        labels.push(one.label.clone())
+        kinds.push(one.kind)
+        depths.push(one.depth)
+    }
+    assert labels == ["Plan your launch", "Briefs and timelines", "Start free trial", "A launch plan", "Pricing", "Starter", "EUR 19"]
+    assert kinds == [.Heading, .Text, .Action, .Media, .Heading, .Heading, .Text]
+    assert depths == [0, 1, 1, 1, 1, 2, 3]
+}
+
+test "carries the source so a row can reveal its block" {
+    let items = outline_of([node("h1", "Hello", 1)])
+    assert items.len() == 1
+    assert items[0].source == Source { file: "index.html", line: 1, col: 1 }
+}
+
+test "skips what has no source, what is not content and the head group" {
+    let tree: Vec<LayerNode> = [
+        node("head", "Head", 1, [node("title", "Northwind", 2)]),
+        node("div", "Frame", 3, [
+            node("p", "Ghost", 4, [], false),
+            node("span", "Inline", 5),
+            node("svg", "Vector", 6),
+            node("p", "Real", 7)
+        ])
+    ]
+    let items = outline_of(tree)
+    assert items.len() == 1
+    assert items[0].label == "Real"
+}
+
+test "starts at the top level when there is no heading" {
+    let items = outline_of([node("p", "Lonely", 1)])
+    assert items.len() == 1
+    assert items[0].depth == 0
+}
+
+test "carries what the live page says about the block being shown" {
+    let seen = Seen { display: "none", visibility: "visible", width: 0.0, height: 0.0, aria_hidden: false, text: "" }
+    let item = node("p", "Menu item", 1)
+    item.seen = .Some(seen.clone())
+    let items = outline_of([item])
+    assert items.len() == 1
+    assert items[0].seen == .Some(seen)
+}

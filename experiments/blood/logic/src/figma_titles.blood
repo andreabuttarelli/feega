@@ -1,0 +1,75 @@
+namespace figma_titles
+
+@derive(Copy, Eq)
+pub enum FigmaStep {
+    SignedOut
+    Disconnected
+    Connected
+    Diff
+    Applied
+}
+
+@derive(Copy, Eq)
+pub struct FigmaView {
+    pub step: FigmaStep
+}
+
+pub struct Found {
+    pub screens: i64
+    pub components: i64
+}
+
+const CHOICE_TITLE: str = "where is your design?"
+
+priv fn counted(count: i64, noun: str) -> str {
+    "${count} ${noun}${if count == 1 { "" } else { "s" }}"
+}
+
+priv fn found_line(found: Found) -> str {
+    let parts: Vec<str> = []
+    if found.screens != 0 {
+        parts.push(counted(found.screens, "screen"))
+    }
+    if found.components != 0 {
+        parts.push(counted(found.components, "component"))
+    }
+    if parts.len() == 0 {
+        return "here is what we found"
+    }
+    "we found ${std.text.join(parts, " and ")}"
+}
+
+priv fn title_for(step: FigmaStep, found: Found) -> str {
+    match step {
+        .SignedOut => "sign in to bring it in"
+        .Disconnected => "connect figma once"
+        .Connected => "paste your figma link"
+        .Diff => found_line(found)
+        .Applied => "it's in"
+    }
+}
+
+pub fn title_of(source: Option<import_sources.ImportSource>, view: Option<FigmaView>, reading: bool, found: Found) -> str {
+    if source is .None {
+        return CHOICE_TITLE
+    }
+    if reading {
+        let label = import_sources.source_label(source ?? .Figma)
+        return "reading your ${std.text.lower(label)} file"
+    }
+    if view is .Some(shown) {
+        return title_for(shown.step, found)
+    }
+    "one moment"
+}
+
+test "counts screens and components" {
+    let diff = FigmaView { step: .Diff }
+    assert title_of(.Some(.Figma), .Some(diff), false, Found { screens: 4, components: 12 }) == "we found 4 screens and 12 components"
+}
+
+test "names only what there is, and one in the singular" {
+    let diff = FigmaView { step: .Diff }
+    assert title_of(.Some(.Figma), .Some(diff), false, Found { screens: 0, components: 12 }) == "we found 12 components"
+    assert title_of(.Some(.Figma), .Some(diff), false, Found { screens: 1, components: 0 }) == "we found 1 screen"
+}

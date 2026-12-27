@@ -1,0 +1,38 @@
+namespace code_lang
+
+pub const FOLD_LINES: u64 = 12
+
+priv fn is_name_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '+' || b == '#' || b == '_' || b == '-'
+}
+
+priv fn valid_name(word: str) -> bool {
+    if word.len() == 0 || word.len() > 20 {
+        return false
+    }
+    for i in 0..word.len() {
+        if !is_name_byte(word.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+pub fn lang_of(fence_info: str) -> Option<str> {
+    let trimmed = std.text.trim(fence_info)
+    let first = std.text.split_whitespace(trimmed)
+    let word = if first.len() > 0 { std.text.lower(first[0]) } else { "" }
+    if valid_name(word) { .Some(word) } else { .None }
+}
+
+pub fn grammar_of(lang: str) -> Option<str> {
+    match std.text.lower(lang) {
+        "html" | "xml" | "svg" | "svelte" => .Some("xml")
+        "css" => .Some("css")
+        "js" | "javascript" | "jsx" | "mjs" => .Some("javascript")
+        "ts" | "typescript" | "tsx" => .Some("typescript")
+        "json" | "jsonc" => .Some("json")
+        "sh" | "bash" | "shell" | "zsh" | "console" => .Some("bash")
+        _ => .None
+    }
+}

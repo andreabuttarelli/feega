@@ -1,0 +1,37 @@
+namespace import_sources
+
+@derive(Copy, Eq)
+pub enum ImportSource {
+    Figma
+    Penpot
+}
+
+pub fn source_label(source: ImportSource) -> str {
+    match source {
+        .Figma => "Figma"
+        .Penpot => "Penpot"
+    }
+}
+
+pub fn source_hint(source: ImportSource) -> str {
+    match source {
+        .Figma => "Components, variants and tokens from a Figma file"
+        .Penpot => "Components and tokens from a Penpot file"
+    }
+}
+
+pub fn import_sources(penpot: bool) -> Vec<ImportSource> {
+    if penpot {
+        [ImportSource.Figma, ImportSource.Penpot]
+    } else {
+        [ImportSource.Figma]
+    }
+}
+
+pub fn import_title(source: Option<ImportSource>) -> str {
+    if source is .Some(one) {
+        "Bring in your ${source_label(one)} file"
+    } else {
+        "Bring in a design"
+    }
+}

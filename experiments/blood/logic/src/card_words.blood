@@ -1,0 +1,439 @@
+namespace card_words
+
+@derive(Copy, Eq)
+pub enum CardKind {
+    PageChange
+    ContentChange
+    AgentWork
+    Problem
+    Offer
+    Choice
+    Outside
+}
+
+@derive(Copy, Eq)
+pub enum Shape {
+    Change
+    Problem
+    Question
+    Message
+}
+
+pub struct Preview {
+    pub kind: CardKind
+    pub route: Option<str> = .None
+    pub sees: Option<str> = .None
+    pub screen: str = ""
+    pub broke: str = ""
+    pub summary: str = ""
+    pub findings: Vec<str> = []
+}
+
+pub struct DeckCard {
+    pub kind: CardKind
+    pub title: str
+    pub why: str = ""
+    pub yes_label: str
+    pub preview: Preview
+}
+
+pub struct Words {
+    pub shape: Shape
+    pub title: str
+    pub line: str
+    pub yes: str
+    pub findings: Vec<str>
+}
+
+const HOME: str = "/"
+const NOTHING_NOTICED: str = "Something on this page may not work as it should."
+const UNCAUGHT_LINE: str = "Part of the page may not show up, or a button may do nothing."
+const FIX_IT: str = "fix it"
+
+pub fn shape_of(kind: CardKind) -> Shape {
+    match kind {
+        .PageChange | .ContentChange | .AgentWork => .Change
+        .Problem => .Problem
+        .Offer => .Question
+        .Choice | .Outside => .Message
+    }
+}
+
+pub fn yes_of(card: DeckCard) -> str {
+    match card.kind {
+        .PageChange | .ContentChange | .AgentWork => "bring it into your code"
+        .Problem => "fix it"
+        .Offer => std.text.lower(card.yes_label)
+        .Choice => "this one"
+        .Outside => std.text.lower(card.yes_label)
+    }
+}
+
+priv fn non_empty(parts: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in parts {
+        if !part.is_empty() {
+            out.push(part.clone())
+        }
+    }
+    out
+}
+
+pub fn page_name(route: str) -> str {
+    let clean = std.text.split(route, "?")[0]
+    let trimmed = if std.text.ends_with(clean, "/") {
+        clean[0..clean.len() - 1].clone()
+    } else {
+        clean.clone()
+    }
+    if trimmed.is_empty() || trimmed == HOME {
+        return "the home page"
+    }
+    let parts = non_empty(std.text.split(trimmed, "/"))
+    let joined = ""
+    let at: u64 = 0
+    for part in parts {
+        if at > 0 {
+            std.text.push(mut joined, " ")
+        }
+        std.text.push(mut joined, part)
+        at += 1
+    }
+    "the ${joined} page"
+}
+
+priv fn is_js_space(c: u32) -> bool {
+    c == 0x09 || c == 0x0A || c == 0x0B || c == 0x0C || c == 0x0D || c == 0x20 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF
+}
+
+priv fn is_line_terminator(c: u32) -> bool {
+    c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029
+}
+
+priv fn ascii_lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn matches_ci(s: str, at: u64, word: str) -> bool {
+    if at + word.len() > s.len() {
+        return false
+    }
+    let i: u64 = 0
+    while i < word.len() {
+        if ascii_lower(s.byte(at + i)) != ascii_lower(word.byte(i)) {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+priv fn skip_space(s: str, from: u64) -> u64 {
+    let at = from
+    while at < s.len() {
+        let decoded = std.text.decode_char(s, at)
+        if !is_js_space(decoded.c) {
+            break
+        }
+        at += decoded.len
+    }
+    at
+}
+
+priv fn cost_end(s: str, from: u64) -> Option<u64> {
+    let p = from
+    if p < s.len() && (s.byte(p) == ',' || s.byte(p) == '.') {
+        p += 1
+    }
+    p = skip_space(s, p)
+    let word = if matches_ci(s, p, "about") {
+        5
+    } else if matches_ci(s, p, "around") {
+        6
+    } else if matches_ci(s, p, "roughly") {
+        7
+    } else {
+        return .None
+    }
+    p += word
+    let after_space = skip_space(s, p)
+    if after_space == p {
+        return .None
+    }
+    p = after_space
+    let digits_start = p
+    while p < s.len() && ((s.byte(p) >= '0' && s.byte(p) <= '9') || s.byte(p) == ',' || s.byte(p) == '.') {
+        p += 1
+    }
+    if p == digits_start {
+        return .None
+    }
+    p = skip_space(s, p)
+    if p < s.len() && (s.byte(p) == 'k' || s.byte(p) == 'K') {
+        p += 1
+    }
+    p = skip_space(s, p)
+    if !matches_ci(s, p, "tokens") {
+        return .None
+    }
+    p += 6
+    if p < s.len() && s.byte(p) == '.' {
+        p += 1
+    }
+    .Some(p)
+}
+
+pub fn without_cost(text: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < text.len() {
+        if cost_end(text, at) is .Some(end) {
+            at = end
+            continue
+        }
+        let decoded = std.text.decode_char(text, at)
+        std.text.push_scalar(mut out, decoded.c)
+        at += decoded.len
+    }
+    std.text.trim(out)
+}
+
+priv fn contains_error_word(text: str) -> bool {
+    let lower = std.text.lower(text)
+    lower.contains("error") || lower.contains("crash") || lower.contains("broke") || lower.contains("fail")
+}
+
+priv fn route_of_problem(card: DeckCard) -> Option<str> {
+    if card.preview.kind != .Problem {
+        return .None
+    }
+    if card.preview.route is .Some(route) {
+        return .Some(route.clone())
+    }
+    if std.text.starts_with(card.preview.screen, "/") {
+        return .Some(card.preview.screen.clone())
+    }
+    .None
+}
+
+priv fn count_words(count: u64, found: str) -> str {
+    let counted = ""
+    std.text.push_u64(mut counted, count)
+    if contains_error_word(found) {
+        return if count == 1 { "has an error" } else { "has ${counted} errors" }
+    }
+    if count == 1 { "has something to look at" } else { "has ${counted} things to look at" }
+}
+
+priv fn change_line(card: DeckCard) -> str {
+    if card.preview.kind == .PageChange {
+        if card.preview.sees is .Some(sees) {
+            return sees.clone()
+        }
+        return "Looks different on ${page_name(card.preview.route ?? "")}."
+    }
+    if card.preview.kind == .AgentWork {
+        return card.preview.summary.clone()
+    }
+    "Changes what your visitors read."
+}
+
+priv struct ProblemWords {
+    title: str
+    line: str
+}
+
+priv fn problem_line(broke: str, title: str) -> str {
+    if std.text.lower(broke) == "uncaught error" {
+        return UNCAUGHT_LINE
+    }
+    if !broke.is_empty() && broke != title {
+        return broke.clone()
+    }
+    NOTHING_NOTICED
+}
+
+priv fn problem_words(card: DeckCard) -> ProblemWords {
+    let route = route_of_problem(card)
+    let broke = if card.preview.kind == .Problem { card.preview.broke.clone() } else { "" }
+    let tested = if broke.is_empty() { card.title.clone() } else { broke.clone() }
+    let title = if route is .Some(place) {
+        let word = if contains_error_word(tested) { "has an error" } else { "has a problem" }
+        "${page_name(place)} ${word}"
+    } else {
+        swipe_words.lower_title(card.title)
+    }
+    ProblemWords { title: title, line: problem_line(broke, card.title) }
+}
+
+priv struct FoundMatch {
+    count: u64
+    page: str
+    rest: str
+}
+
+priv fn split_found_tail(rem: str) -> Option<u64> {
+    let at = 0
+    while at <= rem.len() {
+        if split_tail_ok(rem, at) {
+            return .Some(at)
+        }
+        if at == rem.len() {
+            break
+        }
+        let decoded = std.text.decode_char(rem, at)
+        if is_line_terminator(decoded.c) {
+            return .None
+        }
+        at += decoded.len
+    }
+    .None
+}
+
+priv fn split_tail_ok(rem: str, from: u64) -> bool {
+    let p = from
+    if p < rem.len() && (rem.byte(p) == '.' || rem.byte(p) == '?') {
+        p += 1
+    }
+    p = skip_space(rem, p)
+    if p == rem.len() {
+        return true
+    }
+    if matches_ci(rem, p, "fix it") {
+        let q = p + 6
+        if q < rem.len() && rem.byte(q) == '?' {
+            return q + 1 == rem.len()
+        }
+        return q == rem.len()
+    }
+    false
+}
+
+priv fn match_found(text: str) -> Option<FoundMatch> {
+    if !matches_ci(text, 0, "found ") {
+        return .None
+    }
+    let digits_start: u64 = 6
+    let p = digits_start
+    while p < text.len() && text.byte(p) >= '0' && text.byte(p) <= '9' {
+        p += 1
+    }
+    if p == digits_start {
+        return .None
+    }
+    let digits = text[digits_start..p].clone()
+    if !matches_ci(text, p, "thing") {
+        return .None
+    }
+    p += 5
+    if p < text.len() && (text.byte(p) == 's' || text.byte(p) == 'S') {
+        p += 1
+    }
+    if !matches_ci(text, p, " on ") {
+        return .None
+    }
+    p += 4
+    let page_start = p
+    while p < text.len() {
+        let byte = text.byte(p)
+        if byte == ':' {
+            break
+        }
+        if byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' {
+            return .None
+        }
+        p += 1
+    }
+    if p == page_start || p >= text.len() {
+        return .None
+    }
+    let page = text[page_start..p].clone()
+    p += 1
+    p = skip_space(text, p)
+    let rem = text[p..].clone()
+    let cut = match split_found_tail(rem) {
+        .Some(value) => value
+        .None => return .None
+    }
+    let rest = rem[0..cut].clone()
+    let count = std.text.parse_u64(digits) ?? 0
+    .Some(FoundMatch { count: count, page: page, rest: rest })
+}
+
+priv fn question_words(card: DeckCard) -> Words {
+    let text = if card.preview.kind == .Offer {
+        let summary = if card.preview.summary.is_empty() { card.title.clone() } else { card.preview.summary.clone() }
+        without_cost(summary)
+    } else {
+        without_cost(card.title.clone())
+    }
+    let findings: Vec<str> = []
+    if card.preview.kind == .Offer {
+        let known: Set<str> = Set.new()
+        for finding in card.preview.findings.clone() {
+            let clean = without_cost(finding)
+            if !known.contains(clean) {
+                known.insert(clean.clone())
+                findings.push(clean)
+            }
+        }
+    }
+    if match_found(text) is .Some(found) {
+        let line = if std.text.lower(found.rest) == "uncaught error" {
+            UNCAUGHT_LINE.clone()
+        } else {
+            "Do you want Feego to fix it?"
+        }
+        return Words {
+            shape: .Problem,
+            title: "${page_name(found.page)} ${count_words(found.count, found.rest)}",
+            line: line,
+            yes: FIX_IT.clone(),
+            findings: []
+        }
+    }
+    Words {
+        shape: .Question,
+        title: swipe_words.lower_title(text),
+        line: "",
+        yes: std.text.lower(card.yes_label),
+        findings: findings
+    }
+}
+
+pub fn words_of(card: DeckCard, _shape: Option<Shape> = .None) -> Words {
+    let kind = shape_of(card.kind)
+    let yes = yes_of(card)
+    if kind == .Problem {
+        let problem = problem_words(card)
+        return Words { shape: kind, title: problem.title, line: problem.line, yes: yes, findings: [] }
+    }
+    if kind == .Question {
+        return question_words(card)
+    }
+    if kind == .Change {
+        return Words {
+            shape: kind,
+            title: swipe_words.lower_title(card.title),
+            line: change_line(card),
+            yes: yes,
+            findings: []
+        }
+    }
+    Words { shape: kind, title: swipe_words.lower_title(card.title), line: card.why.clone(), yes: yes, findings: [] }
+}
+
+test "lists a finding once when two read the same without their cost" {
+    let preview = Preview {
+        kind: .Offer,
+        summary: "Tidy the page",
+        findings: [
+            "Contrast is low, about 2k tokens",
+            "Contrast is low, about 5k tokens",
+            "A link is broken"
+        ]
+    }
+    let card = DeckCard { kind: .Offer, title: "Tidy the page", yes_label: "Do it", preview: preview }
+    let words = words_of(card, .None)
+    assert words.findings == ["Contrast is low", "A link is broken"]
+}

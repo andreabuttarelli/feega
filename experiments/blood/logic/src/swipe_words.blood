@@ -1,0 +1,40 @@
+namespace swipe_words
+
+priv fn is_word_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn matches_name(lower: str, at: u64) -> u64 {
+    if std.text.matches_at(lower, at, "feega") {
+        return 5
+    }
+    if std.text.matches_at(lower, at, "feego") {
+        return 5
+    }
+    0
+}
+
+pub fn lower_title(title: str) -> str {
+    let lower = std.text.lower(title)
+    let out = ""
+    let n = lower.len()
+    let at: u64 = 0
+    while at < n {
+        let found = matches_name(lower, at)
+        if found > 0 {
+            let before_ok = at == 0 || !is_word_byte(lower.byte(at - 1))
+            let after = at + found
+            let after_ok = after >= n || !is_word_byte(lower.byte(after))
+            if before_ok && after_ok {
+                std.text.push_scalar(mut out, std.text.ascii_upper(lower.byte(at)).to_u32())
+                std.text.push(mut out, lower[at + 1..after])
+                at = after
+                continue
+            }
+        }
+        let decoded = std.text.decode_char(lower, at)
+        std.text.push_scalar(mut out, decoded.c)
+        at += decoded.len
+    }
+    out
+}

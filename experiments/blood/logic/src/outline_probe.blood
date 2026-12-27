@@ -1,0 +1,171 @@
+namespace outline_probe
+
+const BATCH: u64 = 16
+
+pub struct OutlineProbes {
+    priv known: Set<str>
+    priv project: Vec<str>
+}
+
+pub fn probe_outline<T>(items: Vec<content_outline.OutlineItem>, ask: content_outline.OutlineItem -> T, take: Vec<(content_outline.OutlineItem, T)> -> (), live: () -> bool) {
+    let shown: Vec<content_outline.OutlineItem> = []
+    for item in items {
+        if page_form.shown_of(item.seen.clone()) {
+            shown.push(item.clone())
+        }
+    }
+    let from: u64 = 0
+    while from < shown.len() {
+        if !live() {
+            return
+        }
+        let end = std.num.min(from + BATCH, shown.len())
+        let found: Vec<(content_outline.OutlineItem, T)> = []
+        for at in from..end {
+            let item = shown[at].clone()
+            let answer = ask(item.clone())
+            found.push((item, answer))
+        }
+        take(found)
+        from += BATCH
+    }
+}
+
+pub fn outline_probes() -> OutlineProbes {
+    OutlineProbes { known: Set.new(), project: [] }
+}
+
+pub fn OutlineProbes.run<T>(mut p: OutlineProbes, items: Vec<content_outline.OutlineItem>, now: Vec<str>, ask: content_outline.OutlineItem -> T, take: Vec<(content_outline.OutlineItem, T)> -> ()) {
+    let changed = false
+    for i in 0..now.len() {
+        if i >= p.project.len() || p.project[i] != now[i] {
+            changed = true
+            break
+        }
+    }
+    if changed {
+        p.known = Set.new()
+        p.project = now.clone()
+    }
+
+    let pending: Vec<content_outline.OutlineItem> = []
+    for item in items {
+        if !p.known.contains(content_outline.outline_key(item.clone())) {
+            pending.push(item.clone())
+        }
+    }
+
+    let known = p.known.clone()
+    probe_outline(pending, ask, { found => {
+        for pair in found {
+            known.insert(content_outline.outline_key(pair.0.clone()))
+        }
+        take(found)
+    } }, { => true })
+    p.known = known
+}
+
+priv fn item(line: i64, seen: Option<content_outline.Seen> = .None) -> content_outline.OutlineItem {
+    content_outline.OutlineItem {
+        seen: seen.clone(),
+        source: content_outline.Source { file: "a.svelte", line: line, col: 1 },
+        tag: "p",
+        label: "p",
+        kind: .Text,
+        depth: 0
+    }
+}
+
+priv fn hidden() -> content_outline.Seen {
+    content_outline.Seen { display: "none", visibility: "visible", width: 0.0, height: 0.0, aria_hidden: false, text: "" }
+}
+
+test "probes every item of a long page, not only the first 80" {
+    let items: Vec<content_outline.OutlineItem> = []
+    for at in 0..250 {
+        items.push(item(at.to_i64() + 1))
+    }
+    let got: Vec<i64> = []
+    probe_outline(items, { one => one.source.line }, { found => {
+        for pair in found {
+            got.push(pair.1)
+        }
+    } }, { => true })
+    got.sort()
+    assert got.len() == 250
+    for at in 0..got.len() {
+        assert got[at] == at.to_i64() + 1
+    }
+}
+
+test "skips the items the page does not show" {
+    let asked: Vec<i64> = []
+    probe_outline([item(1), item(2, .Some(hidden()))], { one => {
+        asked.push(one.source.line)
+        let zero: i64 = 0
+        zero
+    } }, { _ => () }, { => true })
+    assert asked == [1]
+}
+
+test "stops when the outline it was reading is gone" {
+    let items: Vec<content_outline.OutlineItem> = []
+    for at in 0..100 {
+        items.push(item(at.to_i64() + 1))
+    }
+    let live = std.cell.Cell.new(true)
+    let taken: u64 = 0
+    probe_outline(items, { _ => {
+        let zero: i64 = 0
+        zero
+    } }, { found => {
+        taken += found.len()
+        live.set(false)
+    } }, { => live.get() })
+    assert taken < 100
+}
+
+test "hands the answers over in one go per batch, not one by one" {
+    let asked: Vec<i64> = []
+    let taken: Vec<u64> = []
+    let probing = outline_probes()
+    probing.run([item(1), item(2), item(3)], ["v1"], { one => {
+        asked.push(one.source.line)
+        one.source.line
+    } }, { found => taken.push(found.len()) })
+    assert taken == [3]
+}
+
+test "asks nothing again when the page moves but the project does not" {
+    let asked: Vec<i64> = []
+    let taken: Vec<u64> = []
+    let probing = outline_probes()
+    probing.run([item(1), item(2)], ["v1"], { one => {
+        asked.push(one.source.line)
+        one.source.line
+    } }, { found => taken.push(found.len()) })
+    probing.run([item(1), item(2)], ["v1"], { one => {
+        asked.push(one.source.line)
+        one.source.line
+    } }, { found => taken.push(found.len()) })
+    probing.run([item(1), item(2), item(3)], ["v1"], { one => {
+        asked.push(one.source.line)
+        one.source.line
+    } }, { found => taken.push(found.len()) })
+    assert asked == [1, 2, 3]
+}
+
+test "asks everything again when the project changed" {
+    let asked: Vec<i64> = []
+    let taken: Vec<u64> = []
+    let probing = outline_probes()
+    probing.run([item(1)], ["v1"], { one => {
+        asked.push(one.source.line)
+        one.source.line
+    } }, { found => taken.push(found.len()) })
+    probing.run([item(1)], ["v2"], { one => {
+        asked.push(one.source.line)
+        one.source.line
+    } }, { found => taken.push(found.len()) })
+    assert asked == [1, 1]
+}

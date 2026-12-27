@@ -1,0 +1,216 @@
+namespace agent_reply
+
+pub const MAX_SAY: u64 = 240
+
+pub const AGENT_ACTIONS: [str; 9] = [
+    "open-project",
+    "open-folder",
+    "new-product",
+    "bring-figma",
+    "bring-penpot",
+    "clone-github",
+    "open-settings",
+    "sign-in",
+    "update"
+]
+
+pub enum AgentReply {
+    Do { step: intent.Step }
+    Say { text: str }
+}
+
+pub struct BriefProject {
+    pub key: str
+    pub name: str
+}
+
+pub struct BriefAnswer {
+    pub action: str
+    pub arg: str
+    pub say: str
+}
+
+pub struct AgentBrief {
+    pub actions: [str; 9]
+    pub projects: Vec<BriefProject>
+    pub answer: BriefAnswer
+}
+
+pub fn agent_brief(candidates: Vec<intent.Candidate>) -> AgentBrief {
+    let projects: Vec<BriefProject> = []
+    for one in candidates {
+        projects.push(BriefProject { key: one.key.clone(), name: one.name.clone() })
+    }
+    AgentBrief {
+        actions: AGENT_ACTIONS,
+        projects: projects,
+        answer: BriefAnswer {
+            action: "one of actions, or null",
+            arg: "project key, path, link or idea",
+            say: "two lines at most"
+        }
+    }
+}
+
+priv fn action_of(word: str) -> Option<intent.ActionId> {
+    match word {
+        "open-project" => .Some(.OpenProject)
+        "open-folder" => .Some(.OpenFolder)
+        "new-product" => .Some(.NewProduct)
+        "bring-figma" => .Some(.BringFigma)
+        "bring-penpot" => .Some(.BringPenpot)
+        "clone-github" => .Some(.CloneGithub)
+        "open-settings" => .Some(.OpenSettings)
+        "sign-in" => .Some(.SignIn)
+        "update" => .Some(.Update)
+        _ => .None
+    }
+}
+
+priv fn utf16_prefix(s: str, units: u64) -> str {
+    let out = ""
+    let used: u64 = 0
+    let at: u64 = 0
+    while at < s.len() && used < units {
+        let decoded = std.text.decode_char(s, at)
+        let size = if decoded.c > 0xFFFF { 2 } else { 1 }
+        if used + size > units {
+            break
+        }
+        std.text.push_scalar(mut out, decoded.c)
+        used += size
+        at += decoded.len
+    }
+    out
+}
+
+priv fn slice_braces(raw: str) -> str {
+    let first: i64 = -1
+    let last: i64 = -1
+    let at: u64 = 0
+    while at < raw.len() {
+        let byte = raw.byte(at)
+        if byte == '{' && first < 0 {
+            first = at.to_i64()
+        }
+        if byte == '}' {
+            last = at.to_i64()
+        }
+        at += 1
+    }
+    if first < 0 || last < first {
+        return ""
+    }
+    raw[first.to_u64()..(last + 1).to_u64()].clone()
+}
+
+priv fn parse_reply(json: str, candidates: Vec<intent.Candidate>) -> Option<AgentReply> fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(json)
+    let cursor = std.json.Cursor.new(bytes)
+    if cursor.kind()? != .Object {
+        return .None
+    }
+
+    let action_text: Option<str> = if cursor.get_field("action")? is .Some(field) && field.kind()? == .Str {
+        .Some(field.as_str()?)
+    } else {
+        .None
+    }
+    if action_text is .Some(word) {
+        if action_of(word) is .Some(action) {
+            let arg: str = if cursor.get_field("arg")? is .Some(field) && field.kind()? == .Str {
+                field.as_str()?
+            } else {
+                ""
+            }
+            let project: Option<intent.Candidate> = .None
+            for one in candidates {
+                if one.key == arg {
+                    project = .Some(one.clone())
+                    break
+                }
+            }
+            if action == .OpenProject && project is .None {
+                return .None
+            }
+            let label = if project is .Some(found) {
+                found.name.clone()
+            } else {
+                arg.clone()
+            }
+            let follow: str = if cursor.get_field("follow")? is .Some(field) && field.kind()? == .Str {
+                field.as_str()?
+            } else {
+                ""
+            }
+            return .Some(.Do {
+                step: intent.Step { action: action, arg: arg, label: label, follow: follow }
+            })
+        }
+    }
+
+    if cursor.get_field("say")? is .Some(field) && field.kind()? == .Str {
+        let text = field.as_str()?
+        let trimmed = std.text.trim(text)
+        if !trimmed.is_empty() {
+            return .Some(.Say { text: utf16_prefix(trimmed, MAX_SAY) })
+        }
+    }
+    .None
+}
+
+pub fn parse_agent_reply(raw: str, candidates: Vec<intent.Candidate>) -> Option<AgentReply> {
+    let json = slice_braces(raw)
+    if json.is_empty() {
+        return .None
+    }
+    let parsed: Option<AgentReply> = try {
+        parse_reply(json, candidates)?
+    } catch {
+        std.json.Bad { .. } => .None
+    }
+    parsed
+}
+
+priv fn projects() -> Vec<intent.Candidate> {
+    [intent.Candidate { key: "/w/landing", name: "landing", place: .Open }]
+}
+
+test "turns a valid action into a step" {
+    let reply = parse_agent_reply("{\"action\":\"open-project\",\"arg\":\"/w/landing\",\"follow\":\"make it bigger\"}", projects())
+    match reply {
+        .Some(found) => match found {
+            .Do { step } => {
+                assert step.action == .OpenProject
+                assert step.arg == "/w/landing"
+                assert step.label == "landing"
+                assert step.follow == "make it bigger"
+            }
+            .Say { .. } => assert false
+        }
+        .None => assert false
+    }
+}
+
+test "refuses a project that is not in the list" {
+    assert parse_agent_reply("{\"action\":\"open-project\",\"arg\":\"/etc\"}", projects()).is_none()
+}
+
+test "refuses an action it does not know" {
+    assert parse_agent_reply("{\"action\":\"delete-project\",\"arg\":\"/w/landing\"}", projects()).is_none()
+}
+
+test "keeps a short answer" {
+    let reply = parse_agent_reply("{\"say\":\"I can open a project or start a new one.\"}", projects())
+    match reply {
+        .Some(found) => match found {
+            .Say { text } => assert text == "I can open a project or start a new one."
+            .Do { .. } => assert false
+        }
+        .None => assert false
+    }
+}
+
+test "refuses text that is not json" {
+    assert parse_agent_reply("sure, opening it", projects()).is_none()
+}
