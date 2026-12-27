@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -150,14 +151,16 @@ describe('keeping it', () => {
     const usedBin = join(data, 'node/v25.0.0/bin');
     fakeNode(unusedBin, '');
     mkdirSync(usedBin, { recursive: true });
-    copyFileSync(process.execPath, join(usedBin, 'node'));
-    const running = spawn(join(usedBin, 'node'), ['-e', 'console.log(1); setInterval(() => 0, 1000)']);
-    await new Promise((up) => running.stdout.once('data', up));
+    copyFileSync('/bin/sleep', join(usedBin, 'node'));
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', join(usedBin, 'node')], { stdio: 'ignore' });
+    const running = spawn(join(usedBin, 'node'), ['60']);
+    await once(running, 'spawn');
     await keep([]);
+    expect(running.exitCode ?? running.signalCode).toBeNull();
     expect([existsSync(unusedBin), existsSync(usedBin)]).toEqual([false, true]);
 
     running.kill();
-    await new Promise((gone) => running.once('exit', gone));
+    await once(running, 'exit');
     await keep([]);
     expect(existsSync(usedBin)).toBe(false);
   });

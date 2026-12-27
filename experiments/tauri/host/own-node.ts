@@ -30,6 +30,7 @@ const RETRY_MS: Record<Trouble, number | null> = {
 
 const LOOK_AT_MOST_MS = 1000;
 const LSOF = '/usr/sbin/lsof';
+const LSOF_MS = 10_000;
 const NOBODY = 1;
 
 const namesIn = (folder: string): string[] => {
@@ -75,7 +76,7 @@ async function arrange(env: NodeJS.ProcessEnv, own: string, standIn: string): Pr
 
 const unused = (folder: string) =>
   new Promise<boolean>((resolve) => {
-    execFile(LSOF, ['-t', join(folder, 'bin/node')], (error, stdout) => resolve(!existsSync(join(folder, 'bin/node')) || (error?.code === NOBODY && !stdout.trim())));
+    execFile(LSOF, ['-t', join(folder, 'bin/node')], { timeout: LSOF_MS, killSignal: 'SIGKILL' }, (error, stdout) => resolve(!existsSync(join(folder, 'bin/node')) || (error?.code === NOBODY && !stdout.trim())));
   });
 
 async function sweep(home: string, { version }: Release): Promise<void> {
