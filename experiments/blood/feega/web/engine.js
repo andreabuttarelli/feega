@@ -5,7 +5,7 @@ const RECONNECT_MAX_MS = 15000
 const CONNECT_LIMIT_MS = 10000
 const SOCKET_PATH = '/feega-host'
 
-const state = { linked: false, url: '', name: '', route: '', branch: '', routes: [] }
+const state = { linked: false, ended: false, url: '', name: '', route: '', branch: '', routes: [] }
 globalThis.feegaEngine = state
 
 function buffer(n, fn) {
@@ -101,6 +101,7 @@ function connect() {
     if (socket !== current) return
     attempt = 0
     state.linked = true
+    state.ended = false
     send(['link\topen'])
     tell()
     current.send(JSON.stringify({ kind: 'ready' }))
@@ -109,13 +110,18 @@ function connect() {
   current.addEventListener('message', (event) => {
     if (socket === current) hear(String(event.data))
   })
-  current.addEventListener('close', () => {
+  current.addEventListener('close', (event) => {
     clearTimeout(limit)
     if (socket !== current) return
     socket = null
     state.linked = false
     reset()
     send(['link\tclosed'])
+    if (event.code === 4004) {
+      state.ended = true
+      tell()
+      return
+    }
     tell()
     schedule()
   })
