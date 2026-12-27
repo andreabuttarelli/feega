@@ -1,17 +1,334 @@
 namespace app
 
-@derive(Eq) pub enum AddAreaMsg { Idle }
+const ADD_OUTER_W: f32 = 364.0
+const ADD_PAD: f32 = 14.0
+const ADD_GAP: f32 = 10.0
+const ADD_HEAD_H: f32 = 36.0
+const ADD_SEARCH_H: f32 = 30.0
+const ADD_WAIT_H: f32 = 30.0
+const ADD_CARD_W: f32 = 163.0
+const ADD_CARD_H: f32 = 149.875
+const ADD_CARD_META: f32 = 48.0
+const ADD_MSG_H: f32 = 41.0
+const ADD_MAX_INNER: f32 = 568.0
+const ADD_HEADER_BLOCK: f32 = 86.0
+const ADD_BLANK: kit.Color = kit.rgb(0x2A2A2A)
+
+@derive(Eq, std.Json) pub struct AddComp {
+    name: str,
+    file: str,
+    folder: str,
+}
+
+@derive(Eq, std.Json) pub struct AddItem {
+    id: str,
+    name: str,
+    desc: str,
+    category: str,
+    tier: str,
+    collection: str,
+    tags: str,
+}
 
 @derive(Eq, std.Json) pub struct AddArea {
-    open: bool = false
+    open: bool = false,
+    tab: u64 = 0,
+    query: str = "",
+    comps: Vec<AddComp> = [],
+    comps_loaded: bool = false,
+    lib: Vec<AddItem> = [],
+    lib_loaded: bool = false,
+    waiting: str = "",
+}
+
+@derive(Eq) pub enum AddAreaMsg {
+    Idle,
+    Toggle,
+    Close,
+    Tab(u64),
+    Query(str),
+    Pick(u64),
+    Cancel,
+}
+
+@derive(Eq, std.Json) priv struct AddAsk { kind: str }
+
+priv fn add_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0)
+}
+
+priv fn add_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, add_ink(c))
+}
+
+priv fn add_initial(t: str) -> str {
+    let s = t.trim()
+    if s.len() == 0 { return "?" }
+    let cut = s.floor_char_boundary(1u64)
+    if cut == 0 { return "?" }
+    std.text.upper(s[0..cut].clone())
 }
 
 fn AddArea.hear(mut a: AddArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "components" {
+            a.comps = []
+            a.comps_loaded = true
+        } else if f[0] == "comp" && f.len() >= 4 {
+            a.comps.push(AddComp { name: f[1].clone(), file: f[2].clone(), folder: f[3].clone() })
+        } else if f[0] == "library" {
+            a.lib = []
+            a.lib_loaded = true
+        } else if f[0] == "item" && f.len() >= 8 {
+            a.lib.push(AddItem {
+                id: f[1].clone(),
+                name: f[2].clone(),
+                desc: f[3].clone(),
+                category: f[4].clone(),
+                tier: f[5].clone(),
+                collection: f[6].clone(),
+                tags: f[7].clone(),
+            })
+        }
+    }
+}
+
+priv fn add_comp_matches(a: AddArea) -> Vec<u64> {
+    let q = std.text.lower(a.query.trim())
+    let first: Vec<u64> = []
+    let rest: Vec<u64> = []
+    for i in 0..a.comps.len() {
+        let c = a.comps[i]
+        if q.len() == 0 {
+            first.push(i)
+            continue
+        }
+        let hay = std.text.lower("${c.name} ${c.file}")
+        if !hay.contains(q) { continue }
+        if std.text.starts_with(std.text.lower(c.name), q) {
+            first.push(i)
+        } else {
+            rest.push(i)
+        }
+    }
+    for x in rest { first.push(x) }
+    first
+}
+
+priv fn add_lib_matches(a: AddArea) -> Vec<u64> {
+    let q = std.text.lower(a.query.trim())
+    let out: Vec<u64> = []
+    for i in 0..a.lib.len() {
+        let it = a.lib[i]
+        if it.category == "page" { continue }
+        if q.len() == 0 {
+            out.push(i)
+            continue
+        }
+        let hay = std.text.lower("${it.name} ${it.desc} ${it.tags}")
+        if hay.contains(q) { out.push(i) }
+    }
+    out
+}
+
+priv fn add_reset(mut a: AddArea) {
+    a.open = false
+    a.query = ""
+    a.waiting = ""
+}
+
+priv fn add_ask(kind: str) -> str {
+    std.json.encode(AddAsk { kind: kind.clone() })
 }
 
 fn AddArea.update(mut a: AddArea, move m: AddAreaMsg) -> str {
-    ""
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Toggle => {
+            if a.open {
+                add_reset(mut a)
+            } else {
+                a.open = true
+                out = add_ask(if a.tab == 1u64 { "library-list" } else { "components" })
+            }
+        }
+        .Close => { add_reset(mut a) }
+        .Tab(t) => {
+            if a.tab != t {
+                a.tab = t
+                if t == 1u64 {
+                    if !a.lib_loaded { out = add_ask("library-list") }
+                } else {
+                    if !a.comps_loaded { out = add_ask("components") }
+                }
+            }
+        }
+        .Query(q) => { a.query = move q }
+        .Pick(i) => {
+            if a.tab == 0u64 {
+                let hits = add_comp_matches(a)
+                if i < hits.len() { a.waiting = a.comps[hits[i]].name.clone() }
+            } else {
+                let hits = add_lib_matches(a)
+                if i < hits.len() { a.waiting = a.lib[hits[i]].name.clone() }
+            }
+        }
+        .Cancel => { a.waiting = "" }
+    }
+    out
+}
+
+priv fn add_grid_h(n: u64) -> f32 {
+    if n == 0u64 { return 0.0 }
+    let rows = (n + 1u64) / 2u64
+    rows.to_f32() * ADD_CARD_H + (rows - 1u64).to_f32() * ADD_GAP
+}
+
+priv fn add_tab(idx: u64, label: str, tab: u64, mut v: ui.View<Msg>) {
+    let on = tab == idx
+    let style = kit.Style {
+        w: .Fill,
+        h: .Px(28.0),
+        radius: 20.0,
+        align: .Center,
+        justify: .Center,
+        bg: if on { HOVER_BG } else { kit.NONE },
+        hover_bg: if on { HOVER_BG } else { kit.NONE },
+    }
+    kit.tap(mut v, "tab${idx}", style, true, .AddArea(.Tab(idx))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: if on { WHITE } else { TEXT_2 } })
+    }
+}
+
+priv fn add_head(a: AddArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(ADD_HEAD_H), gap: 8.0, align: .Center }) { mut v =>
+        kit.row(mut v, "tabs", kit.Style { w: .Fill, h: .Px(ADD_HEAD_H), bg: INPUT, radius: 24.0, pl: 4.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+            add_tab(0u64, "yours", a.tab, mut v)
+            add_tab(1u64, "library", a.tab, mut v)
+        }
+        kit.tap(mut v, "close", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 20.0, bg: INPUT, hover_bg: RAISED_BG, align: .Center, justify: .Center }, true, .AddArea(.Close)) { mut v =>
+            add_icon(mut v, "x", .X, 16.0, TEXT_2)
+        }
+    }
+}
+
+priv fn add_search(a: AddArea, mut v: ui.View<Msg>) {
+    let hint = if a.tab == 1u64 { "search library" } else { "search yours" }
+    kit.field(mut v, "search", hint, a.query, kit.Style { w: .Fill, h: .Px(ADD_SEARCH_H), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 24.0, pl: 18.0, pr: 18.0 }, { move q => .AddArea(.Query(move q)) })
+}
+
+priv fn add_waiting(a: AddArea, mut v: ui.View<Msg>) {
+    if a.waiting.len() == 0 { return }
+    kit.row(mut v, "waiting", kit.Style { w: .Fill, h: .Px(ADD_WAIT_H), bg: WARM, radius: 24.0, pl: 18.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.text(mut v, "text", "tap where ${a.waiting} goes", kit.Style { w: .Fill, size: 13.0, fg: WHITE })
+        kit.tap(mut v, "cancel", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 17.0, bg: kit.rgba(0xFFFFFF, 0.2), hover_bg: kit.rgba(0xFFFFFF, 0.3), align: .Center, justify: .Center }, true, .AddArea(.Cancel)) { mut v =>
+            add_icon(mut v, "x", .X, 16.0, WHITE)
+        }
+    }
+}
+
+priv fn add_card(mut v: ui.View<Msg>, key: str, name: str, tag: str, idx: u64, thumb_bg: kit.Color, thumb_fg: kit.Color) {
+    kit.col(mut v, key, kit.Style { w: .Px(ADD_CARD_W), h: .Px(ADD_CARD_H), bg: INPUT, radius: 18.0, clip: true }) { mut v =>
+        kit.tap(mut v, "thumb", kit.Style { w: .Fill, h: .Px(ADD_CARD_H - ADD_CARD_META), bg: thumb_bg, hover_bg: thumb_bg, align: .Center, justify: .Center }, true, .AddArea(.Pick(idx))) { mut v =>
+            kit.text(mut v, "ch", add_initial(name), kit.Style { size: 20.0, fg: thumb_fg })
+        }
+        kit.row(mut v, "meta", kit.Style { w: .Fill, h: .Px(ADD_CARD_META), pl: 14.0, pr: 14.0, gap: 6.0, align: .Center, clip: true }) { mut v =>
+            kit.text(mut v, "name", name, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            if tag.len() > 0 {
+                kit.text(mut v, "tag", tag, kit.Style { size: 11.0, line: 15.0, fg: WHITE, bg: ACCENT_BLUE, radius: 10.0, pl: 8.0, pr: 8.0, pt: 2.0, pb: 2.0 })
+            }
+        }
+    }
+}
+
+priv fn add_msg(t: str, mut v: ui.View<Msg>) {
+    kit.text(mut v, "msg", t, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_3, pl: 6.0, pr: 6.0, pt: 12.0, pb: 12.0 })
 }
 
 pub fn add_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.add
+    if !a.open { return }
+    let hits: Vec<u64> = if a.tab == 1u64 { add_lib_matches(a) } else { add_comp_matches(a) }
+    let connected = s.project.connected
+    let loaded = if a.tab == 1u64 { a.lib_loaded } else { a.comps_loaded }
+    let message = if !connected {
+        "engine not connected"
+    } else if !loaded {
+        if a.tab == 1u64 { "Loading the library…" } else { "Loading components…" }
+    } else if hits.len() == 0 {
+        if a.query.trim().len() > 0 { "nothing matches" } else { "nothing here yet" }
+    } else {
+        ""
+    }
+    let show_grid = message.len() == 0
+    let wait_h = if a.waiting.len() > 0 { ADD_WAIT_H + ADD_GAP } else { 0.0 }
+    let grid_want = if show_grid { add_grid_h(hits.len()) } else { 0.0 }
+    let msg_h = if message.len() > 0 { ADD_MSG_H + ADD_GAP } else { 0.0 }
+    let content_want = ADD_HEADER_BLOCK + wait_h + grid_want + msg_h
+    let inner_h = std.f32.min(content_want, ADD_MAX_INNER)
+    let panel_h = inner_h + ADD_PAD * 2.0
+    let grid_h = if !show_grid {
+        0.0
+    } else if content_want > ADD_MAX_INNER {
+        std.f32.max(0.0, ADD_MAX_INNER - ADD_HEADER_BLOCK - wait_h)
+    } else {
+        grid_want
+    }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("addwrap", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, style: over, pad: ui.Insets { left: 0.0, top: 12.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        let panel_style = v.style(ui.Style {
+            bg: .Some(add_ink(PANEL)),
+            radius: 26.0,
+            clip_children: true,
+            shadow_blur: 40.0,
+            shadow_dy: 12.0,
+            shadow_alpha: 0.45,
+            overlay: true,
+            blocks_input: true,
+        })
+        v.col("addpanel", ui.Box { w: ui.Sizing.Fixed { pt: ADD_OUTER_W }, h: ui.Sizing.Fixed { pt: panel_h }, style: panel_style, pad: ui.Insets { left: ADD_PAD, top: ADD_PAD, right: ADD_PAD, bottom: ADD_PAD }, gap: ADD_GAP }) { mut v =>
+            add_head(a, mut v)
+            add_search(a, mut v)
+            add_waiting(a, mut v)
+            if grid_h > 0.0 {
+                kit.scroll(mut v, "grid", kit.Style { w: .Fill, h: .Px(grid_h) }, { mut v =>
+                    kit.col(mut v, "rows", kit.Style { w: .Fill, gap: ADD_GAP }) { mut v =>
+                        let rows = (hits.len() + 1u64) / 2u64
+                        for r in 0..rows {
+                            kit.row(mut v, "r${r}", kit.Style { w: .Fill, gap: ADD_GAP, align: .Start }) { mut v =>
+                                let at = r * 2u64
+                                if a.tab == 1u64 {
+                                    let it = a.lib[hits[at]]
+                                    add_card(mut v, "c${at}", it.name, if it.tier == "pro" { "pro" } else { "" }, at, WHITE, TEXT_3)
+                                    let b = at + 1u64
+                                    if b < hits.len() {
+                                        let ib = a.lib[hits[b]]
+                                        add_card(mut v, "c${b}", ib.name, if ib.tier == "pro" { "pro" } else { "" }, b, WHITE, TEXT_3)
+                                    } else {
+                                        kit.col(mut v, "pad", kit.Style { w: .Px(ADD_CARD_W), h: .Px(1.0) }) { _v => }
+                                    }
+                                } else {
+                                    let c = a.comps[hits[at]]
+                                    add_card(mut v, "c${at}", c.name, "", at, ADD_BLANK, TEXT_3)
+                                    let b = at + 1u64
+                                    if b < hits.len() {
+                                        let cb = a.comps[hits[b]]
+                                        add_card(mut v, "c${b}", cb.name, "", b, ADD_BLANK, TEXT_3)
+                                    } else {
+                                        kit.col(mut v, "pad", kit.Style { w: .Px(ADD_CARD_W), h: .Px(1.0) }) { _v => }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                })
+            } else {
+                kit.col(mut v, "grid", kit.Style { w: .Fill, h: .Px(0.0) }) { _v => }
+            }
+            if message.len() > 0 { add_msg(message, mut v) }
+        }
+    }
 }
