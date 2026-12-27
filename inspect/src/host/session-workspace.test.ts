@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createServer as createSite } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -325,6 +326,46 @@ describe('one history across projects', () => {
     await t.send({ kind: ToHost.Redo });
 
     expect(cssOf(t, 'app.example')).not.toContain('color: blue');
+  });
+});
+
+describe('the first page is slow to compile', () => {
+  const FAST_START_MS = 1000;
+
+  it('start does not wait for it', async () => {
+    const began = Date.now();
+
+    await opened(SIBLING_FILES);
+
+    expect(Date.now() - began).toBeLessThan(FAST_START_MS);
+  });
+
+  describe('and turns out missing', () => {
+    const LATE_MS = 600;
+    const FILES = { ...SIBLING_FILES, 'app.example/src/routes/about/+page.svelte': '<h1>About</h1>', 'app.example/src/routes/team/+page.svelte': '<h1>Team</h1>' };
+    const lastRoute = (t: Awaited<ReturnType<typeof opened>>) => t.sent.filter((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App).at(-1)?.route;
+
+    beforeEach(async () => {
+      const site = createSite((request, reply) => void setTimeout(() => reply.writeHead(request.url === '/' ? 404 : 200).end(), request.url === '/' ? LATE_MS : 0));
+      open.push(site);
+      await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+      dev.upstreams.set('app.example', `http://127.0.0.1:${(site.address() as { port: number }).port}/`);
+    });
+
+    it('moves to a page that exists', async () => {
+      const t = await opened(FILES);
+
+      await expect.poll(() => lastRoute(t), { timeout: 3000 }).toBe('/about');
+    });
+
+    it('leaves the person on the page they went to meanwhile', async () => {
+      const t = await opened(FILES);
+
+      await t.session.showRoute('/team');
+      await new Promise((r) => setTimeout(r, LATE_MS * 2));
+
+      expect(lastRoute(t)).toBe('/team');
+    });
   });
 });
 

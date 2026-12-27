@@ -5,7 +5,7 @@ import { Reassembler, splitMessage } from '../../../../../packages/share-protoco
 import { peerGuard, type PeerGuard } from './peer-guard';
 import type { AcceptedPeer, PeerChannel, PeerRuntime } from './runtime';
 
-export type HostPeer = { readonly id: string; readonly visitor: VisitorInfo; send: (frame: Frame) => void };
+export type HostPeer = { readonly id: string; readonly visitor: VisitorInfo; send: (frame: Frame) => void; waiting: () => number };
 
 export type PeerHostDeps = {
   runtime: PeerRuntime;
@@ -178,7 +178,8 @@ export function peerHost({ runtime, onJoin, onLeave, onFrame, tell }: PeerHostDe
       send: (frame) => {
         [FrameType.ResEnd, FrameType.Error, FrameType.WsClose].includes(frame.type) && entry.guard.done(frame.streamId);
         send(entry, frame);
-      }
+      },
+      waiting: () => entry.queued
     };
     entries.set(entry.id, entry);
     entry.timers.push(setTimeout(() => close(entry, 'no hello', Tell.Relay), HELLO_MS), expiry(entry));

@@ -22,6 +22,7 @@ import type { Peer } from './phone/phone-session';
 import { phoneSays, VIA_PHONE } from './phone/phone-standing';
 import { computerLabel, lanAddress, lanAddresses, localNames, phoneServer } from './phone/phone-server';
 import { phoneRoutes } from './phone/phone-routes';
+import { MAX_WAITING_BYTES } from './socket-relay';
 
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
@@ -101,11 +102,18 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   const isOpen = (socket: Peer) => !('readyState' in socket) || (socket as unknown as WebSocket).readyState === WebSocket.OPEN;
 
+  const isStalled = (socket: Peer) => 'bufferedAmount' in socket && (socket as unknown as WebSocket).bufferedAmount > MAX_WAITING_BYTES;
+
   const broadcast = (text: string) => {
     for (const socket of sockets) {
-      if (isOpen(socket)) {
-        socket.send(text);
+      if (!isOpen(socket)) {
+        continue;
       }
+      if (isStalled(socket)) {
+        (socket as unknown as WebSocket).terminate();
+        continue;
+      }
+      socket.send(text);
     }
   };
 

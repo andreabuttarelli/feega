@@ -103,7 +103,9 @@ fi
 if [ "$mode" = "desktop-feed" ]; then
   summary "### Desktop $VERSION: where it is live"
   poll "latest-mac.json" mac_feed
-  poll "latest-tauri.json" tauri_feed
+  if [ "${MAC_SHELL:-electron}" = "tauri" ]; then
+    poll "latest-tauri.json" tauri_feed
+  fi
   exit 0
 fi
 
