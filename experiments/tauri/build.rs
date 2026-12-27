@@ -3,6 +3,7 @@ use std::{env, path::Path};
 
 const NATIVE_SOURCES: [&str; 3] = ["src/pages.swift", "src/notify.swift", "src/drop.swift"];
 const OLDEST_MACOS: &str = "13.0";
+const WINDOWS_MANIFEST: &str = "windows-app-manifest.xml";
 const DEPLOYMENT_ENV: &str = "MACOSX_DEPLOYMENT_TARGET";
 
 fn said(program: &str, args: &[&str]) -> String {
@@ -43,13 +44,22 @@ fn build_native_pages() {
     println!("cargo:rustc-link-lib=framework=UserNotifications");
 }
 
+fn embed_windows_manifest() {
+    println!("cargo:rerun-if-changed={WINDOWS_MANIFEST}");
+    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+    println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", env::current_dir().unwrap().join(WINDOWS_MANIFEST).display());
+}
+
 fn main() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_windows_manifest();
+    }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         build_native_pages();
     }
     let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary", "immersive", "home_call"]);
     let alerts = tauri_build::InlinedPlugin::new().commands(&["show", "clear", "report"]);
     let panes = tauri_build::InlinedPlugin::new().commands(&["tell"]);
-    let attributes = tauri_build::Attributes::new().app_manifest(commands).plugin("alerts", alerts).plugin("panes", panes);
+    let attributes = tauri_build::Attributes::new().app_manifest(commands).plugin("alerts", alerts).plugin("panes", panes).windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());
     tauri_build::try_build(attributes).unwrap();
 }
