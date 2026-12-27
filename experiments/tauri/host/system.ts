@@ -56,6 +56,7 @@ export type SystemPorts = {
   open: (dir: string) => void;
   switchTo: (label: string) => void;
   quit: () => void;
+  reload: () => void;
   projects: () => { label: string; dir: string }[];
   current: () => string | null;
   now: () => number;
@@ -63,7 +64,7 @@ export type SystemPorts = {
 
 const portOf = (port: number) => (port === AUTO_PORT ? AUTO_PORT : Math.min(PORT_MAX, Math.max(PORT_MIN, port || PORT_CUSTOM)));
 
-export function systemService({ data, store, send, open, switchTo, quit, projects, current, now }: SystemPorts) {
+export function systemService({ data, store, send, open, switchTo, quit, reload, projects, current, now }: SystemPorts) {
   const editor = editorSettings(editorSettingsPath(data));
   const clicks = new Map<string, () => void>();
   const rows = new Map<string, Item>();
@@ -127,9 +128,7 @@ export function systemService({ data, store, send, open, switchTo, quit, project
       customPort: PORT_CUSTOM,
       groups: groupedSettings().map(({ group, rows: found }) => ({
         group,
-        rows: found
-          .filter((row) => row.key !== SettingKey.Layout)
-          .map((row) => ({ key: row.key, label: row.label, hint: row.hint, control: controlOf(row), choices: row.choices ?? [], value: values[row.key] }))
+        rows: found.map((row) => ({ key: row.key, label: row.label, hint: row.hint, control: controlOf(row), choices: row.choices ?? [], value: values[row.key] }))
       }))
     };
   };
@@ -209,6 +208,9 @@ export function systemService({ data, store, send, open, switchTo, quit, project
     },
     'editor-setting': ({ key, value }) => {
       editor.set(key, value);
+      if (key === SettingKey.Layout) {
+        reload();
+      }
 
       return show(Pane.Settings);
     },
