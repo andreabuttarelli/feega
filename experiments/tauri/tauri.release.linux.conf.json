@@ -3,6 +3,7 @@
   "version": "../../desktop/package.json",
   "identifier": "app.feega.desktop",
   "mainBinaryName": "Feega",
+  "build": { "features": ["updater"] },
   "bundle": {
     "active": true,
     "targets": ["deb", "appimage"],

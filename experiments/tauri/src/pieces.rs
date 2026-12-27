@@ -5,7 +5,7 @@ use crate::{chrome, desk, home, lifecycle, links, menu, notify, say, tray};
 
 pub fn register(app: Builder<Wry>) -> Builder<Wry> {
     let app = app.plugin(tauri_plugin_single_instance::init(links::second)).on_web_content_process_terminate(lifecycle::gone);
-    let app = chrome::register(app.plugin(feega_tauri_experiment::update::plugin()).plugin(desk::plugin()));
+    let app = chrome::register(app.plugin(desk::plugin()).plugin(feega_tauri_experiment::update::plugin()));
     app.plugin(menu::plugin()).plugin(notify::plugin()).plugin(lifecycle::plugin()).plugin(links::plugin()).plugin(home::plugin())
 }
 

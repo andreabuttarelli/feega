@@ -16,6 +16,16 @@ describe('the Tauri app replaces the Electron app', () => {
   });
 });
 
+describe('a release build', () => {
+  it('can update itself on every system', async () => {
+    for (const file of ['tauri.release.conf.json', 'tauri.release.windows.conf.json', 'tauri.release.linux.conf.json']) {
+      const config = JSON.parse(await readFile(new URL(`../experiments/tauri/${file}`, import.meta.url), 'utf8'));
+
+      expect(config.build?.features, file).toContain('updater');
+    }
+  });
+});
+
 describe('the feega:// scheme', () => {
   const tauri = (file: string) => readFile(new URL(`../experiments/tauri/${file}`, import.meta.url), 'utf8');
   const schemesOf = (plist: string) => [...(plist.match(/<key>CFBundleURLSchemes<\/key>\s*<array>(.*?)<\/array>/s)?.[1] ?? '').matchAll(/<string>(.*?)<\/string>/g)].map((found) => found[1]);
@@ -72,6 +82,23 @@ describe('the update manifest', () => {
         'darwin-aarch64': { signature: 'arm-signature', url: 'https://example.com/get/Feega-mac-arm64.app.tar.gz' },
         'darwin-x86_64': { signature: 'intel-signature', url: 'https://example.com/get/Feega-mac-x64.app.tar.gz' }
       }
+    });
+  });
+
+  it('lists the Windows installer and both Linux packages beside the Macs', async () => {
+    for (const name of ['Feega-mac-arm64.app.tar.gz', 'Feega-win-x64.exe', 'Feega-linux-x64.AppImage', 'Feega-linux-x64.deb']) {
+      await writeFile(join(dir, name), 'app');
+      await writeFile(join(dir, `${name}.sig`), `${name} signature`);
+    }
+
+    const manifest = await tauriManifest({ dir, version: '1.2.3', base: 'https://example.com/get/' });
+    const listed = Object.entries(manifest.platforms).map(([target, one]) => [target, (one as { url: string }).url.replace('https://example.com/get/', '')]);
+
+    expect(Object.fromEntries(listed)).toEqual({
+      'darwin-aarch64': 'Feega-mac-arm64.app.tar.gz',
+      'windows-x86_64': 'Feega-win-x64.exe',
+      'linux-x86_64': 'Feega-linux-x64.AppImage',
+      'linux-x86_64-deb': 'Feega-linux-x64.deb'
     });
   });
 

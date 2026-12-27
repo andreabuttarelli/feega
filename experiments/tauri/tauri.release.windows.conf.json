@@ -3,9 +3,10 @@
   "version": "../../desktop/package.json",
   "identifier": "app.feega.desktop",
   "mainBinaryName": "Feega",
+  "build": { "features": ["updater"] },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["nsis"],
     "category": "DeveloperTool",
     "copyright": "Copyright 2026 Feega",
     "icon": ["../../desktop/build/icons/icon.ico", "../../desktop/build/icons/icon.png"],
