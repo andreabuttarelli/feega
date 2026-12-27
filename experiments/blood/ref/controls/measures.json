@@ -1,0 +1,2315 @@
+{
+  "source": "http://127.0.0.1:4791",
+  "viewport": "1024x720@2",
+  "controls": {
+    "button": {
+      "reached": true,
+      "shots": [
+        "button.png"
+      ],
+      "measure": {
+        "button": {
+          "root": {
+            "tag": "button",
+            "cls": "publish-trigger svelte-3oaq4b",
+            "text": "publish",
+            "rect": {
+              "x": 900.64,
+              "y": 8,
+              "w": 75.36,
+              "h": 28
+            },
+            "style": {
+              "display": "inline-block",
+              "boxSizing": "border-box",
+              "width": "75.3594px",
+              "height": "28px",
+              "padding": "0px 14px",
+              "backgroundColor": "rgb(255, 81, 0)",
+              "color": "rgb(255, 255, 255)",
+              "border": "0px none rgb(255, 255, 255)",
+              "borderRadius": "16px",
+              "borderColor": "rgb(255, 255, 255)",
+              "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+              "fontSize": "13px",
+              "fontWeight": "400",
+              "textTransform": "lowercase",
+              "opacity": "1",
+              "cursor": "pointer",
+              "outline": "3px none rgb(255, 255, 255)",
+              "appearance": "auto"
+            }
+          },
+          "parts": {},
+          "shot": "button.png"
+        },
+        "controls": {
+          "primary": {
+            "root": {
+              "tag": "button",
+              "cls": "publish-trigger svelte-3oaq4b",
+              "text": "publish",
+              "rect": {
+                "x": 900.64,
+                "y": 8,
+                "w": 75.36,
+                "h": 28
+              },
+              "style": {
+                "display": "inline-block",
+                "boxSizing": "border-box",
+                "width": "75.3594px",
+                "height": "28px",
+                "padding": "0px 14px",
+                "backgroundColor": "rgb(255, 81, 0)",
+                "color": "rgb(255, 255, 255)",
+                "border": "0px none rgb(255, 255, 255)",
+                "borderRadius": "16px",
+                "borderColor": "rgb(255, 255, 255)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "textTransform": "lowercase",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(255, 255, 255)",
+                "appearance": "auto"
+              }
+            },
+            "parts": {}
+          },
+          "secondary": {
+            "root": {
+              "tag": "button",
+              "cls": "review-trigger svelte-dhj691",
+              "text": "share",
+              "rect": {
+                "x": 831.02,
+                "y": 8,
+                "w": 63.63,
+                "h": 28
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "63.625px",
+                "height": "28px",
+                "padding": "0px 14px",
+                "backgroundColor": "rgb(31, 31, 31)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "16px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "textTransform": "lowercase",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto"
+              }
+            },
+            "parts": {}
+          }
+        }
+      }
+    },
+    "menu": {
+      "reached": true,
+      "shots": [
+        "menu.png",
+        "menu-logo.png"
+      ],
+      "measure": {
+        "menu": {
+          "root": {
+            "tag": "div",
+            "cls": "fmenu menu svelte-18547xb",
+            "text": "add designs page app flows boards design system data changes",
+            "rect": {
+              "x": 540,
+              "y": 44,
+              "w": 260,
+              "h": 320
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "border-box",
+              "width": "260px",
+              "height": "320px",
+              "padding": "5px",
+              "margin": "0px 0px 8px",
+              "gap": "5px",
+              "backgroundColor": "rgb(28, 28, 28)",
+              "color": "rgb(241, 239, 233)",
+              "border": "0px none rgb(241, 239, 233)",
+              "borderRadius": "14px",
+              "borderColor": "rgb(241, 239, 233)",
+              "boxShadow": "rgba(0, 0, 0, 0.5) 0px 20px 60px 0px",
+              "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+              "fontSize": "13px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "auto",
+              "outline": "3px none rgb(241, 239, 233)"
+            }
+          },
+          "parts": {
+            "search": {
+              "tag": "input",
+              "cls": "fm-search svelte-18547xb",
+              "text": "",
+              "rect": {
+                "x": 545,
+                "y": 49,
+                "w": 250,
+                "h": 30
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "250px",
+                "height": "30px",
+                "padding": "0px 10px",
+                "backgroundColor": "rgb(38, 38, 38)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "8px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "text",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto"
+              }
+            },
+            "row": {
+              "tag": "button",
+              "cls": "fm-row svelte-18547xb",
+              "text": "add",
+              "rect": {
+                "x": 545,
+                "y": 84,
+                "w": 250,
+                "h": 30
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "250px",
+                "height": "30px",
+                "padding": "0px 10px",
+                "gap": "10px",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "8px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto",
+                "alignItems": "center"
+              }
+            }
+          },
+          "shot": "menu.png"
+        },
+        "controls": {
+          "tab": {
+            "root": {
+              "tag": "div",
+              "cls": "fmenu menu svelte-18547xb",
+              "text": "add designs page app flows boards design system data changes",
+              "rect": {
+                "x": 540,
+                "y": 44,
+                "w": 260,
+                "h": 320
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "260px",
+                "height": "320px",
+                "padding": "5px",
+                "margin": "0px 0px 8px",
+                "gap": "5px",
+                "backgroundColor": "rgb(28, 28, 28)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "14px",
+                "borderColor": "rgb(241, 239, 233)",
+                "boxShadow": "rgba(0, 0, 0, 0.5) 0px 20px 60px 0px",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(241, 239, 233)"
+              }
+            },
+            "parts": {}
+          },
+          "search": {
+            "root": {
+              "tag": "input",
+              "cls": "fm-search svelte-18547xb",
+              "text": "",
+              "rect": {
+                "x": 545,
+                "y": 49,
+                "w": 250,
+                "h": 30
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "250px",
+                "height": "30px",
+                "padding": "0px 10px",
+                "backgroundColor": "rgb(38, 38, 38)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "8px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "text",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto"
+              }
+            },
+            "parts": {}
+          },
+          "row": {
+            "root": {
+              "tag": "button",
+              "cls": "fm-row svelte-18547xb",
+              "text": "add",
+              "rect": {
+                "x": 545,
+                "y": 84,
+                "w": 250,
+                "h": 30
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "250px",
+                "height": "30px",
+                "padding": "0px 10px",
+                "gap": "10px",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "8px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto",
+                "alignItems": "center"
+              }
+            },
+            "parts": {}
+          },
+          "logo": {
+            "root": {
+              "tag": "div",
+              "cls": "fmenu logomenu rail svelte-bwvl0a",
+              "text": "settings plan connect your agent app sign-in not signed in plugins agent memory ",
+              "rect": {
+                "x": 56,
+                "y": 16,
+                "w": 260,
+                "h": 400
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "260px",
+                "height": "400px",
+                "padding": "5px",
+                "margin": "0px 0px 8px",
+                "gap": "5px",
+                "backgroundColor": "rgb(28, 28, 28)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "14px",
+                "borderColor": "rgb(241, 239, 233)",
+                "boxShadow": "rgba(0, 0, 0, 0.5) 0px 20px 60px 0px",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(241, 239, 233)"
+              }
+            },
+            "parts": {}
+          }
+        },
+        "menu-logo": {
+          "root": {
+            "tag": "div",
+            "cls": "fmenu logomenu rail svelte-bwvl0a",
+            "text": "settings plan connect your agent app sign-in not signed in plugins agent memory ",
+            "rect": {
+              "x": 56,
+              "y": 16,
+              "w": 260,
+              "h": 400
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "border-box",
+              "width": "260px",
+              "height": "400px",
+              "padding": "5px",
+              "margin": "0px 0px 8px",
+              "gap": "5px",
+              "backgroundColor": "rgb(28, 28, 28)",
+              "color": "rgb(241, 239, 233)",
+              "border": "0px none rgb(241, 239, 233)",
+              "borderRadius": "14px",
+              "borderColor": "rgb(241, 239, 233)",
+              "boxShadow": "rgba(0, 0, 0, 0.5) 0px 20px 60px 0px",
+              "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+              "fontSize": "13px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "auto",
+              "outline": "3px none rgb(241, 239, 233)"
+            }
+          },
+          "parts": {
+            "row": {
+              "tag": "button",
+              "cls": "fm-row",
+              "text": "settings",
+              "rect": {
+                "x": 61,
+                "y": 21,
+                "w": 250,
+                "h": 30
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "250px",
+                "height": "30px",
+                "padding": "0px 10px",
+                "gap": "10px",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "8px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto",
+                "alignItems": "center"
+              }
+            }
+          },
+          "shot": "menu-logo.png"
+        }
+      }
+    },
+    "card": {
+      "reached": true,
+      "shots": [
+        "card.png"
+      ],
+      "measure": {
+        "card": {
+          "root": {
+            "tag": "button",
+            "cls": "card svelte-uciqse",
+            "text": "#ffffff #ffffff",
+            "rect": {
+              "x": 444,
+              "y": 303.39,
+              "w": 174.66,
+              "h": 150
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "border-box",
+              "width": "174.656px",
+              "height": "150px",
+              "padding": "12px",
+              "gap": "8px",
+              "backgroundColor": "rgb(28, 28, 28)",
+              "color": "rgb(241, 239, 233)",
+              "border": "0px none rgb(241, 239, 233)",
+              "borderRadius": "18px",
+              "borderColor": "rgb(241, 239, 233)",
+              "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "pointer",
+              "outline": "3px none rgb(241, 239, 233)",
+              "appearance": "auto",
+              "alignItems": "stretch"
+            }
+          },
+          "parts": {
+            "visual": {
+              "tag": "span",
+              "cls": "visual svelte-uciqse",
+              "text": "",
+              "rect": {
+                "x": 456,
+                "y": 315.39,
+                "w": 150.66,
+                "h": 64
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "150.656px",
+                "height": "64px",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "12px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)",
+                "alignItems": "center",
+                "justifyContent": "center"
+              }
+            },
+            "sample": null,
+            "name": {
+              "tag": "span",
+              "cls": "name svelte-uciqse",
+              "text": "#ffffff",
+              "rect": {
+                "x": 456,
+                "y": 387.39,
+                "w": 150.66,
+                "h": 21
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "150.656px",
+                "height": "21px",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "15px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)"
+              }
+            },
+            "uses": null
+          },
+          "shot": "card.png"
+        },
+        "controls": {
+          "card": {
+            "root": {
+              "tag": "button",
+              "cls": "card svelte-uciqse",
+              "text": "#ffffff #ffffff",
+              "rect": {
+                "x": 444,
+                "y": 303.39,
+                "w": 174.66,
+                "h": 150
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "174.656px",
+                "height": "150px",
+                "padding": "12px",
+                "gap": "8px",
+                "backgroundColor": "rgb(28, 28, 28)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "18px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto",
+                "alignItems": "stretch"
+              }
+            },
+            "parts": {}
+          },
+          "notice": null
+        }
+      }
+    },
+    "field": {
+      "reached": true,
+      "shots": [
+        "field-settings.png",
+        "field-properties.png",
+        "field-settings-classic.png"
+      ],
+      "measure": {
+        "field-settings": {
+          "root": {
+            "tag": "label",
+            "cls": "fm-row",
+            "text": "My relay",
+            "rect": {
+              "x": 61,
+              "y": 296,
+              "w": 250,
+              "h": 30
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "border-box",
+              "width": "250px",
+              "height": "30px",
+              "padding": "0px 10px",
+              "gap": "10px",
+              "color": "rgb(241, 239, 233)",
+              "border": "0px none rgb(241, 239, 233)",
+              "borderRadius": "8px",
+              "borderColor": "rgb(241, 239, 233)",
+              "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+              "fontSize": "13px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "pointer",
+              "outline": "3px none rgb(241, 239, 233)",
+              "alignItems": "center"
+            }
+          },
+          "parts": {
+            "input": {
+              "tag": "input",
+              "cls": "fm-field svelte-bwvl0a",
+              "text": "",
+              "rect": {
+                "x": 162,
+                "y": 297,
+                "w": 139,
+                "h": 28
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "115px",
+                "height": "28px",
+                "padding": "0px 12px",
+                "backgroundColor": "rgb(38, 38, 38)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "12px",
+                "borderColor": "rgb(241, 239, 233)",
+                "boxShadow": "color(srgb 0.8 0.8 0.8 / 0.14) 0px 0px 0px 1px inset",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "text",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto"
+              }
+            }
+          },
+          "shot": "field-settings.png"
+        },
+        "controls": {
+          "settingsRow": {
+            "root": {
+              "tag": "label",
+              "cls": "fm-row",
+              "text": "My relay",
+              "rect": {
+                "x": 61,
+                "y": 296,
+                "w": 250,
+                "h": 30
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "250px",
+                "height": "30px",
+                "padding": "0px 10px",
+                "gap": "10px",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "8px",
+                "borderColor": "rgb(241, 239, 233)",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(241, 239, 233)",
+                "alignItems": "center"
+              }
+            },
+            "parts": {}
+          },
+          "settingsInput": {
+            "root": {
+              "tag": "input",
+              "cls": "fm-field svelte-bwvl0a",
+              "text": "",
+              "rect": {
+                "x": 162,
+                "y": 297,
+                "w": 139,
+                "h": 28
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "115px",
+                "height": "28px",
+                "padding": "0px 12px",
+                "backgroundColor": "rgb(38, 38, 38)",
+                "color": "rgb(241, 239, 233)",
+                "border": "0px none rgb(241, 239, 233)",
+                "borderRadius": "12px",
+                "borderColor": "rgb(241, 239, 233)",
+                "boxShadow": "color(srgb 0.8 0.8 0.8 / 0.14) 0px 0px 0px 1px inset",
+                "fontFamily": "\"Feega Layout\", system-ui, -apple-system, sans-serif",
+                "fontSize": "13px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "text",
+                "outline": "3px none rgb(241, 239, 233)",
+                "appearance": "auto"
+              }
+            },
+            "parts": {}
+          },
+          "tabSearch": null,
+          "properties": {
+            "wrapper": {
+              "root": {
+                "tag": "label",
+                "cls": "field svelte-1kg2rrm",
+                "text": "W px rem % vw vh auto fit-content",
+                "rect": {
+                  "x": 793,
+                  "y": 284.5,
+                  "w": 219,
+                  "h": 29
+                },
+                "style": {
+                  "display": "flex",
+                  "boxSizing": "border-box",
+                  "width": "219px",
+                  "height": "29px",
+                  "padding": "0px 2px 0px 0px",
+                  "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+                  "color": "rgb(204, 204, 204)",
+                  "border": "1px solid color(srgb 0.8 0.8 0.8 / 0.14)",
+                  "borderRadius": "7px",
+                  "borderWidth": "1px",
+                  "borderColor": "color(srgb 0.8 0.8 0.8 / 0.14)",
+                  "borderStyle": "solid",
+                  "fontFamily": "system-ui, -apple-system, sans-serif",
+                  "fontSize": "12px",
+                  "fontWeight": "400",
+                  "opacity": "1",
+                  "cursor": "text",
+                  "outline": "3px none rgb(204, 204, 204)",
+                  "alignItems": "center"
+                }
+              },
+              "parts": {}
+            },
+            "input": {
+              "root": {
+                "tag": "input",
+                "cls": "value svelte-1kg2rrm",
+                "text": "",
+                "rect": {
+                  "x": 814,
+                  "y": 291.5,
+                  "w": 133,
+                  "h": 15
+                },
+                "style": {
+                  "display": "block",
+                  "boxSizing": "content-box",
+                  "width": "133px",
+                  "height": "15px",
+                  "color": "rgb(204, 204, 204)",
+                  "border": "0px none rgb(204, 204, 204)",
+                  "borderColor": "rgb(204, 204, 204)",
+                  "fontFamily": "system-ui, -apple-system, sans-serif",
+                  "fontSize": "12px",
+                  "fontWeight": "450",
+                  "opacity": "1",
+                  "cursor": "text",
+                  "outline": "3px none rgb(204, 204, 204)"
+                }
+              },
+              "parts": {}
+            },
+            "unit": {
+              "root": {
+                "tag": "select",
+                "cls": "unit svelte-1kg2rrm keyword",
+                "text": "px rem % vw vh auto fit-content",
+                "rect": {
+                  "x": 947,
+                  "y": 289,
+                  "w": 62,
+                  "h": 20
+                },
+                "style": {
+                  "display": "block",
+                  "boxSizing": "border-box",
+                  "width": "62px",
+                  "height": "20px",
+                  "padding": "0px 2px",
+                  "color": "rgb(204, 204, 204)",
+                  "border": "0px none rgb(204, 204, 204)",
+                  "borderRadius": "4px",
+                  "borderColor": "rgb(204, 204, 204)",
+                  "fontFamily": "system-ui, -apple-system, sans-serif",
+                  "fontSize": "11px",
+                  "fontWeight": "500",
+                  "opacity": "1",
+                  "cursor": "pointer",
+                  "outline": "3px none rgb(204, 204, 204)",
+                  "alignItems": "center"
+                }
+              },
+              "parts": {}
+            }
+          },
+          "settingsClassic": {
+            "root": {
+              "tag": "input",
+              "cls": "svelte-fox0lz",
+              "text": "",
+              "rect": {
+                "x": 809.5,
+                "y": 264,
+                "w": 128,
+                "h": 24
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "128px",
+                "height": "24px",
+                "padding": "0px 8px",
+                "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "boxShadow": "color(srgb 0.8 0.8 0.8 / 0.14) 0px 0px 0px 1px inset",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "text",
+                "outline": "3px none rgb(204, 204, 204)",
+                "appearance": "auto"
+              }
+            },
+            "parts": {}
+          }
+        },
+        "field-properties": {
+          "root": {
+            "tag": "label",
+            "cls": "field svelte-1kg2rrm",
+            "text": "W px rem % vw vh auto fit-content",
+            "rect": {
+              "x": 793,
+              "y": 284.5,
+              "w": 219,
+              "h": 29
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "border-box",
+              "width": "219px",
+              "height": "29px",
+              "padding": "0px 2px 0px 0px",
+              "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+              "color": "rgb(204, 204, 204)",
+              "border": "1px solid color(srgb 0.8 0.8 0.8 / 0.14)",
+              "borderRadius": "7px",
+              "borderWidth": "1px",
+              "borderColor": "color(srgb 0.8 0.8 0.8 / 0.14)",
+              "borderStyle": "solid",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "text",
+              "outline": "3px none rgb(204, 204, 204)",
+              "alignItems": "center"
+            }
+          },
+          "parts": {
+            "input": {
+              "tag": "input",
+              "cls": "value svelte-1kg2rrm",
+              "text": "",
+              "rect": {
+                "x": 814,
+                "y": 291.5,
+                "w": 133,
+                "h": 15
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "133px",
+                "height": "15px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "450",
+                "opacity": "1",
+                "cursor": "text",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "unit": {
+              "tag": "select",
+              "cls": "unit svelte-1kg2rrm keyword",
+              "text": "px rem % vw vh auto fit-content",
+              "rect": {
+                "x": 947,
+                "y": 289,
+                "w": 62,
+                "h": 20
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "62px",
+                "height": "20px",
+                "padding": "0px 2px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "11px",
+                "fontWeight": "500",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(204, 204, 204)",
+                "alignItems": "center"
+              }
+            }
+          },
+          "shot": "field-properties.png"
+        },
+        "field-settings-classic": {
+          "root": {
+            "tag": "label",
+            "cls": "setting svelte-fox0lz",
+            "text": "My relay",
+            "rect": {
+              "x": 625.5,
+              "y": 260,
+              "w": 320,
+              "h": 32
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "content-box",
+              "width": "304px",
+              "height": "32px",
+              "padding": "0px 8px",
+              "gap": "8px",
+              "color": "rgb(204, 204, 204)",
+              "border": "0px none rgb(204, 204, 204)",
+              "borderColor": "rgb(204, 204, 204)",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "default",
+              "outline": "3px none rgb(204, 204, 204)",
+              "alignItems": "center",
+              "justifyContent": "space-between"
+            }
+          },
+          "parts": {
+            "input": {
+              "tag": "input",
+              "cls": "svelte-fox0lz",
+              "text": "",
+              "rect": {
+                "x": 809.5,
+                "y": 264,
+                "w": 128,
+                "h": 24
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "128px",
+                "height": "24px",
+                "padding": "0px 8px",
+                "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "boxShadow": "color(srgb 0.8 0.8 0.8 / 0.14) 0px 0px 0px 1px inset",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "text",
+                "outline": "3px none rgb(204, 204, 204)",
+                "appearance": "auto"
+              }
+            }
+          },
+          "shot": "field-settings-classic.png"
+        }
+      }
+    },
+    "select": {
+      "reached": true,
+      "shots": [
+        "select.png",
+        "select-settings.png"
+      ],
+      "measure": {
+        "select": {
+          "root": {
+            "tag": "div",
+            "cls": "dropdown-menu",
+            "text": "Light 300 Regular 400 Medium 500 Semibold 600 Bold 700 Extra bold 800",
+            "rect": {
+              "x": 802.5,
+              "y": 517,
+              "w": 200,
+              "h": 170
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "border-box",
+              "width": "200px",
+              "height": "170px",
+              "padding": "4px",
+              "backgroundColor": "color(srgb 0.0862118 0.0862118 0.0862118)",
+              "color": "rgb(204, 204, 204)",
+              "border": "0px none rgb(204, 204, 204)",
+              "borderRadius": "6px",
+              "borderColor": "rgb(204, 204, 204)",
+              "boxShadow": "rgb(43, 43, 43) 0px 0px 0px 1px, rgba(0, 0, 0, 0.28) 0px 12px 32px 0px",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "auto",
+              "outline": "3px none rgb(204, 204, 204)"
+            }
+          },
+          "parts": {
+            "option": {
+              "tag": "div",
+              "cls": "dropdown-item",
+              "text": "Light 300",
+              "rect": {
+                "x": 806.5,
+                "y": 521,
+                "w": 192,
+                "h": 27
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "176px",
+                "height": "15px",
+                "padding": "6px 8px",
+                "gap": "6px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(204, 204, 204)",
+                "alignItems": "center"
+              }
+            }
+          },
+          "shot": "select.png"
+        },
+        "controls": {
+          "trigger": {
+            "root": {
+              "tag": "button",
+              "cls": "select",
+              "text": "Medium 500",
+              "rect": {
+                "x": 793,
+                "y": 691,
+                "w": 219,
+                "h": 29
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "219px",
+                "height": "29px",
+                "padding": "0px 8px 0px 10px",
+                "gap": "6px",
+                "backgroundColor": "color(srgb 0.115751 0.115751 0.115751)",
+                "color": "rgb(204, 204, 204)",
+                "border": "1px solid color(srgb 0.8 0.8 0.8 / 0.28)",
+                "borderRadius": "7px",
+                "borderWidth": "1px",
+                "borderColor": "color(srgb 0.8 0.8 0.8 / 0.28)",
+                "borderStyle": "solid",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(204, 204, 204)",
+                "appearance": "auto",
+                "alignItems": "center"
+              }
+            },
+            "parts": {}
+          },
+          "native": {
+            "root": {
+              "tag": "select",
+              "cls": "unit svelte-1kg2rrm keyword",
+              "text": "px rem % vw vh auto fit-content",
+              "rect": {
+                "x": 947,
+                "y": 283,
+                "w": 62,
+                "h": 20
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "62px",
+                "height": "20px",
+                "padding": "0px 2px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "11px",
+                "fontWeight": "500",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(204, 204, 204)",
+                "alignItems": "center"
+              }
+            },
+            "parts": {}
+          },
+          "settings": {
+            "root": {
+              "tag": "select",
+              "cls": "svelte-fox0lz",
+              "text": "Auto Tailwind classes CSS",
+              "rect": {
+                "x": 809.5,
+                "y": 40,
+                "w": 128,
+                "h": 24
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "128px",
+                "height": "24px",
+                "padding": "0px 16px 0px 8px",
+                "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+                "backgroundImage": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgb(204 204 204 / 0.6)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "boxShadow": "color(srgb 0.8 0.8 0.8 / 0.14) 0px 0px 0px 1px inset",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "default",
+                "outline": "3px none rgb(204, 204, 204)",
+                "alignItems": "center"
+              }
+            },
+            "parts": {}
+          }
+        },
+        "select-settings": {
+          "root": {
+            "tag": "label",
+            "cls": "setting svelte-fox0lz",
+            "text": "Write styles as Auto Tailwind classes CSS",
+            "rect": {
+              "x": 625.5,
+              "y": 36,
+              "w": 320,
+              "h": 32
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "content-box",
+              "width": "304px",
+              "height": "32px",
+              "padding": "0px 8px",
+              "gap": "8px",
+              "color": "rgb(204, 204, 204)",
+              "border": "0px none rgb(204, 204, 204)",
+              "borderColor": "rgb(204, 204, 204)",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "default",
+              "outline": "3px none rgb(204, 204, 204)",
+              "alignItems": "center",
+              "justifyContent": "space-between"
+            }
+          },
+          "parts": {
+            "select": {
+              "tag": "select",
+              "cls": "svelte-fox0lz",
+              "text": "Auto Tailwind classes CSS",
+              "rect": {
+                "x": 809.5,
+                "y": 40,
+                "w": 128,
+                "h": 24
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "128px",
+                "height": "24px",
+                "padding": "0px 16px 0px 8px",
+                "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+                "backgroundImage": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgb(204 204 204 / 0.6)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "boxShadow": "color(srgb 0.8 0.8 0.8 / 0.14) 0px 0px 0px 1px inset",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "default",
+                "outline": "3px none rgb(204, 204, 204)",
+                "alignItems": "center"
+              }
+            }
+          },
+          "shot": "select-settings.png"
+        }
+      }
+    },
+    "colour": {
+      "reached": true,
+      "shots": [
+        "colour.png"
+      ],
+      "measure": {
+        "colour": {
+          "root": {
+            "tag": "div",
+            "cls": "fill-popover",
+            "text": "Text colour Solid Linear Radial Conic Image 100% HEX RGB HSL OKLCH Page",
+            "rect": {
+              "x": 519,
+              "y": 198,
+              "w": 272,
+              "h": 363
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "content-box",
+              "width": "248px",
+              "height": "339px",
+              "padding": "12px",
+              "gap": "8px",
+              "backgroundColor": "color(srgb 0.0564706 0.0564706 0.0564706)",
+              "color": "rgb(204, 204, 204)",
+              "border": "0px none rgb(204, 204, 204)",
+              "borderRadius": "10px",
+              "borderColor": "rgb(204, 204, 204)",
+              "boxShadow": "rgb(43, 43, 43) 0px 0px 0px 1px, rgba(0, 0, 0, 0.28) 0px 12px 32px 0px",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "auto",
+              "outline": "3px none rgb(204, 204, 204)"
+            }
+          },
+          "parts": {
+            "picker": {
+              "tag": "div",
+              "cls": "picker svelte-1ldkn9h",
+              "text": "100% HEX RGB HSL OKLCH Page",
+              "rect": {
+                "x": 531,
+                "y": 254,
+                "w": 224,
+                "h": 295
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "224px",
+                "height": "295px",
+                "gap": "8px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "square": {
+              "tag": "div",
+              "cls": "square svelte-1ldkn9h",
+              "text": "",
+              "rect": {
+                "x": 531,
+                "y": 254,
+                "w": 224,
+                "h": 150
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "224px",
+                "height": "150px",
+                "backgroundImage": "linear-gradient(to top, rgb(0, 0, 0), rgba(0, 0, 0, 0)), linear-gradient(to right, rgb(255, 255, 255), rgb(0, 76, 255))",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "crosshair",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "values": {
+              "tag": "div",
+              "cls": "values svelte-1ldkn9h",
+              "text": "100% HEX RGB HSL OKLCH",
+              "rect": {
+                "x": 531,
+                "y": 452,
+                "w": 224,
+                "h": 28
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "220px",
+                "height": "28px",
+                "padding": "0px 4px 0px 0px",
+                "gap": "4px",
+                "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(204, 204, 204)",
+                "alignItems": "center"
+              }
+            },
+            "format": {
+              "tag": "select",
+              "cls": "format svelte-1ldkn9h",
+              "text": "HEX RGB HSL OKLCH",
+              "rect": {
+                "x": 696,
+                "y": 459.5,
+                "w": 55,
+                "h": 13
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "55px",
+                "height": "13px",
+                "padding": "0px 16px 0px 0px",
+                "backgroundImage": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgb(204 204 204 / 0.6)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+                "color": "color(srgb 0.8 0.8 0.8 / 0.4)",
+                "border": "0px none color(srgb 0.8 0.8 0.8 / 0.4)",
+                "borderColor": "color(srgb 0.8 0.8 0.8 / 0.4)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "11px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none color(srgb 0.8 0.8 0.8 / 0.4)",
+                "alignItems": "center"
+              }
+            }
+          },
+          "shot": "colour.png"
+        },
+        "controls": {
+          "popover": {
+            "root": {
+              "tag": "div",
+              "cls": "fill-popover",
+              "text": "Text colour Solid Linear Radial Conic Image 100% HEX RGB HSL OKLCH Page",
+              "rect": {
+                "x": 519,
+                "y": 198,
+                "w": 272,
+                "h": 363
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "248px",
+                "height": "339px",
+                "padding": "12px",
+                "gap": "8px",
+                "backgroundColor": "color(srgb 0.0564706 0.0564706 0.0564706)",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "10px",
+                "borderColor": "rgb(204, 204, 204)",
+                "boxShadow": "rgb(43, 43, 43) 0px 0px 0px 1px, rgba(0, 0, 0, 0.28) 0px 12px 32px 0px",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "parts": {}
+          },
+          "picker": {
+            "root": {
+              "tag": "div",
+              "cls": "picker svelte-1ldkn9h",
+              "text": "100% HEX RGB HSL OKLCH Page",
+              "rect": {
+                "x": 531,
+                "y": 254,
+                "w": 224,
+                "h": 295
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "224px",
+                "height": "295px",
+                "gap": "8px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "parts": {}
+          },
+          "square": {
+            "root": {
+              "tag": "div",
+              "cls": "square svelte-1ldkn9h",
+              "text": "",
+              "rect": {
+                "x": 531,
+                "y": 254,
+                "w": 224,
+                "h": 150
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "224px",
+                "height": "150px",
+                "backgroundImage": "linear-gradient(to top, rgb(0, 0, 0), rgba(0, 0, 0, 0)), linear-gradient(to right, rgb(255, 255, 255), rgb(0, 76, 255))",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "crosshair",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "parts": {}
+          },
+          "values": {
+            "root": {
+              "tag": "div",
+              "cls": "values svelte-1ldkn9h",
+              "text": "100% HEX RGB HSL OKLCH",
+              "rect": {
+                "x": 531,
+                "y": 452,
+                "w": 224,
+                "h": 28
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "220px",
+                "height": "28px",
+                "padding": "0px 4px 0px 0px",
+                "gap": "4px",
+                "backgroundColor": "color(srgb 0.0945882 0.0945882 0.0945882)",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "4px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(204, 204, 204)",
+                "alignItems": "center"
+              }
+            },
+            "parts": {}
+          },
+          "format": {
+            "root": {
+              "tag": "select",
+              "cls": "format svelte-1ldkn9h",
+              "text": "HEX RGB HSL OKLCH",
+              "rect": {
+                "x": 696,
+                "y": 459.5,
+                "w": 55,
+                "h": 13
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "55px",
+                "height": "13px",
+                "padding": "0px 16px 0px 0px",
+                "backgroundImage": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgb(204 204 204 / 0.6)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+                "color": "color(srgb 0.8 0.8 0.8 / 0.4)",
+                "border": "0px none color(srgb 0.8 0.8 0.8 / 0.4)",
+                "borderColor": "color(srgb 0.8 0.8 0.8 / 0.4)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "11px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none color(srgb 0.8 0.8 0.8 / 0.4)",
+                "alignItems": "center"
+              }
+            },
+            "parts": {}
+          }
+        }
+      }
+    },
+    "slider": {
+      "reached": true,
+      "shots": [
+        "slider.png"
+      ],
+      "measure": {
+        "slider": {
+          "root": {
+            "tag": "input",
+            "cls": "hue svelte-1ldkn9h",
+            "text": "",
+            "rect": {
+              "x": 531,
+              "y": 412,
+              "w": 224,
+              "h": 12
+            },
+            "style": {
+              "display": "block",
+              "boxSizing": "content-box",
+              "width": "224px",
+              "height": "12px",
+              "backgroundImage": "linear-gradient(to right, rgb(255, 0, 0), rgb(255, 255, 0), rgb(0, 255, 0), rgb(0, 255, 255), rgb(0, 0, 255), rgb(255, 0, 255), rgb(255, 0, 0))",
+              "color": "rgb(16, 16, 16)",
+              "border": "0px none rgb(16, 16, 16)",
+              "borderRadius": "9999px",
+              "borderColor": "rgb(16, 16, 16)",
+              "fontFamily": "Arial",
+              "fontSize": "13.3333px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "pointer",
+              "outline": "3px none rgb(16, 16, 16)"
+            }
+          },
+          "parts": {},
+          "shot": "slider.png"
+        },
+        "controls": {
+          "hue": {
+            "root": {
+              "tag": "input",
+              "cls": "hue svelte-1ldkn9h",
+              "text": "",
+              "rect": {
+                "x": 531,
+                "y": 412,
+                "w": 224,
+                "h": 12
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "224px",
+                "height": "12px",
+                "backgroundImage": "linear-gradient(to right, rgb(255, 0, 0), rgb(255, 255, 0), rgb(0, 255, 0), rgb(0, 255, 255), rgb(0, 0, 255), rgb(255, 0, 255), rgb(255, 0, 0))",
+                "color": "rgb(16, 16, 16)",
+                "border": "0px none rgb(16, 16, 16)",
+                "borderRadius": "9999px",
+                "borderColor": "rgb(16, 16, 16)",
+                "fontFamily": "Arial",
+                "fontSize": "13.3333px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(16, 16, 16)"
+              }
+            },
+            "parts": {}
+          },
+          "alpha": {
+            "root": {
+              "tag": "input",
+              "cls": "alpha svelte-1ldkn9h",
+              "text": "",
+              "rect": {
+                "x": 531,
+                "y": 432,
+                "w": 224,
+                "h": 12
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "224px",
+                "height": "12px",
+                "backgroundImage": "linear-gradient(to right, rgba(0, 0, 0, 0), rgb(15, 23, 42)), repeating-conic-gradient(rgb(204, 204, 204) 0deg, rgb(204, 204, 204) 25%, rgb(255, 255, 255) 0deg, rgb(255, 255, 255) 50%)",
+                "color": "rgb(16, 16, 16)",
+                "border": "0px none rgb(16, 16, 16)",
+                "borderRadius": "9999px",
+                "borderColor": "rgb(16, 16, 16)",
+                "fontFamily": "Arial",
+                "fontSize": "13.3333px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(16, 16, 16)"
+              }
+            },
+            "parts": {}
+          }
+        }
+      }
+    },
+    "dialog": {
+      "reached": true,
+      "shots": [
+        "dialog.png"
+      ],
+      "measure": {
+        "controls": {
+          "root": {
+            "tag": "div",
+            "cls": "view svelte-ij4qn9",
+            "text": "where is your design? Close Figma Components, variants and tokens from a Figma f",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 1024,
+              "h": 720
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "content-box",
+              "width": "1024px",
+              "height": "720px",
+              "backgroundColor": "rgb(8, 8, 8)",
+              "color": "rgb(204, 204, 204)",
+              "border": "0px none rgb(204, 204, 204)",
+              "borderColor": "rgb(204, 204, 204)",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "auto",
+              "outline": "3px none rgb(204, 204, 204)",
+              "justifyContent": "center"
+            }
+          },
+          "parts": {
+            "panel": {
+              "tag": "div",
+              "cls": "panel svelte-ij4qn9",
+              "text": "where is your design? Close Figma Components, variants and tokens from a Figma f",
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "w": 1024,
+                "h": 720
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "1024px",
+                "height": "720px",
+                "padding": "0px 32px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "title": {
+              "tag": "h1",
+              "cls": "title svelte-ij4qn9",
+              "text": "where is your design?",
+              "rect": {
+                "x": 365.27,
+                "y": 56,
+                "w": 293.45,
+                "h": 35.38
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "293.453px",
+                "height": "35.375px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "32.768px",
+                "fontWeight": "600",
+                "lineHeight": "35.3894px",
+                "letterSpacing": "-1.31072px",
+                "textTransform": "lowercase",
+                "opacity": "1",
+                "cursor": "auto",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "source": {
+              "tag": "button",
+              "cls": "source svelte-ij4qn9",
+              "text": "Figma Components, variants and tokens from a Figma file",
+              "rect": {
+                "x": 192,
+                "y": 292.72,
+                "w": 312,
+                "h": 146
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "312px",
+                "height": "146px",
+                "padding": "40px 20px",
+                "gap": "8px",
+                "backgroundColor": "rgb(20, 20, 20)",
+                "color": "rgb(204, 204, 204)",
+                "border": "1px solid rgb(43, 43, 43)",
+                "borderRadius": "22px",
+                "borderWidth": "1px",
+                "borderColor": "rgb(43, 43, 43)",
+                "borderStyle": "solid",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none rgb(204, 204, 204)",
+                "appearance": "auto",
+                "alignItems": "center"
+              }
+            },
+            "close": {
+              "tag": "button",
+              "cls": "close svelte-ij4qn9",
+              "text": "Close",
+              "rect": {
+                "x": 931.86,
+                "y": 20,
+                "w": 60.14,
+                "h": 32
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "border-box",
+                "width": "60.1406px",
+                "height": "32px",
+                "padding": "0px 14px",
+                "backgroundColor": "rgb(28, 28, 28)",
+                "color": "color(srgb 0.8 0.8 0.8 / 0.6)",
+                "border": "1px solid rgb(43, 43, 43)",
+                "borderRadius": "9999px",
+                "borderWidth": "1px",
+                "borderColor": "rgb(43, 43, 43)",
+                "borderStyle": "solid",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "11px",
+                "fontWeight": "500",
+                "opacity": "1",
+                "cursor": "pointer",
+                "outline": "3px none color(srgb 0.8 0.8 0.8 / 0.6)",
+                "appearance": "auto",
+                "alignItems": "center",
+                "justifyContent": "center"
+              }
+            }
+          },
+          "shot": "dialog.png"
+        }
+      }
+    },
+    "switch": {
+      "reached": true,
+      "shots": [
+        "switch-on.png",
+        "switch-off.png"
+      ],
+      "measure": {
+        "switch-on": {
+          "root": {
+            "tag": "label",
+            "cls": "setting svelte-fox0lz",
+            "text": "Anonymous usage counts",
+            "rect": {
+              "x": 625.5,
+              "y": 4,
+              "w": 320,
+              "h": 32
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "content-box",
+              "width": "304px",
+              "height": "32px",
+              "padding": "0px 8px",
+              "gap": "8px",
+              "color": "rgb(204, 204, 204)",
+              "border": "0px none rgb(204, 204, 204)",
+              "borderColor": "rgb(204, 204, 204)",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "default",
+              "outline": "3px none rgb(204, 204, 204)",
+              "alignItems": "center",
+              "justifyContent": "space-between"
+            }
+          },
+          "parts": {
+            "switch": {
+              "tag": "span",
+              "cls": "switch svelte-fox0lz",
+              "text": "",
+              "rect": {
+                "x": 907.5,
+                "y": 11,
+                "w": 30,
+                "h": 18
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "30px",
+                "height": "18px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "default",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "input": {
+              "tag": "input",
+              "cls": "svelte-fox0lz",
+              "text": "",
+              "rect": {
+                "x": 911.5,
+                "y": 14,
+                "w": 13,
+                "h": 13
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "border-box",
+                "width": "13px",
+                "height": "13px",
+                "margin": "3px 3px 3px 4px",
+                "color": "rgb(0, 0, 0)",
+                "border": "0px none rgb(0, 0, 0)",
+                "borderColor": "rgb(0, 0, 0)",
+                "fontFamily": "Arial",
+                "fontSize": "13.3333px",
+                "fontWeight": "400",
+                "opacity": "0",
+                "cursor": "default",
+                "outline": "3px none rgb(0, 0, 0)",
+                "appearance": "auto"
+              }
+            },
+            "track": {
+              "tag": "span",
+              "cls": "track svelte-fox0lz",
+              "text": "",
+              "rect": {
+                "x": 907.5,
+                "y": 11,
+                "w": 30,
+                "h": 18
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "30px",
+                "height": "18px",
+                "backgroundColor": "rgb(10, 132, 255)",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "9999px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "default",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            }
+          },
+          "shot": "switch-on.png"
+        },
+        "controls": {
+          "on": {
+            "row": {
+              "root": {
+                "tag": "label",
+                "cls": "setting svelte-fox0lz",
+                "text": "Anonymous usage counts",
+                "rect": {
+                  "x": 625.5,
+                  "y": 4,
+                  "w": 320,
+                  "h": 32
+                },
+                "style": {
+                  "display": "flex",
+                  "boxSizing": "content-box",
+                  "width": "304px",
+                  "height": "32px",
+                  "padding": "0px 8px",
+                  "gap": "8px",
+                  "color": "rgb(204, 204, 204)",
+                  "border": "0px none rgb(204, 204, 204)",
+                  "borderColor": "rgb(204, 204, 204)",
+                  "fontFamily": "system-ui, -apple-system, sans-serif",
+                  "fontSize": "12px",
+                  "fontWeight": "400",
+                  "opacity": "1",
+                  "cursor": "default",
+                  "outline": "3px none rgb(204, 204, 204)",
+                  "alignItems": "center",
+                  "justifyContent": "space-between"
+                }
+              },
+              "parts": {}
+            },
+            "check": {
+              "root": {
+                "tag": "input",
+                "cls": "svelte-fox0lz",
+                "text": "",
+                "rect": {
+                  "x": 911.5,
+                  "y": 14,
+                  "w": 13,
+                  "h": 13
+                },
+                "style": {
+                  "display": "block",
+                  "boxSizing": "border-box",
+                  "width": "13px",
+                  "height": "13px",
+                  "margin": "3px 3px 3px 4px",
+                  "color": "rgb(0, 0, 0)",
+                  "border": "0px none rgb(0, 0, 0)",
+                  "borderColor": "rgb(0, 0, 0)",
+                  "fontFamily": "Arial",
+                  "fontSize": "13.3333px",
+                  "fontWeight": "400",
+                  "opacity": "0",
+                  "cursor": "default",
+                  "outline": "3px none rgb(0, 0, 0)",
+                  "appearance": "auto"
+                }
+              },
+              "parts": {}
+            },
+            "track": {
+              "root": {
+                "tag": "span",
+                "cls": "track svelte-fox0lz",
+                "text": "",
+                "rect": {
+                  "x": 907.5,
+                  "y": 11,
+                  "w": 30,
+                  "h": 18
+                },
+                "style": {
+                  "display": "block",
+                  "boxSizing": "content-box",
+                  "width": "30px",
+                  "height": "18px",
+                  "backgroundColor": "rgb(10, 132, 255)",
+                  "color": "rgb(204, 204, 204)",
+                  "border": "0px none rgb(204, 204, 204)",
+                  "borderRadius": "9999px",
+                  "borderColor": "rgb(204, 204, 204)",
+                  "fontFamily": "system-ui, -apple-system, sans-serif",
+                  "fontSize": "12px",
+                  "fontWeight": "400",
+                  "opacity": "1",
+                  "cursor": "default",
+                  "outline": "3px none rgb(204, 204, 204)"
+                }
+              },
+              "parts": {}
+            },
+            "knob": {
+              "top": "2px",
+              "left": "2px",
+              "width": "14px",
+              "height": "14px",
+              "borderRadius": "9999px",
+              "backgroundColor": "color(srgb 0.341482 0.341482 0.341482)",
+              "transform": "matrix(1, 0, 0, 1, 12, 0)"
+            }
+          },
+          "off": {
+            "row": {
+              "root": {
+                "tag": "label",
+                "cls": "setting svelte-fox0lz",
+                "text": "Carry my work to Cloud and my other computers",
+                "rect": {
+                  "x": 625.5,
+                  "y": 132,
+                  "w": 320,
+                  "h": 32
+                },
+                "style": {
+                  "display": "flex",
+                  "boxSizing": "content-box",
+                  "width": "304px",
+                  "height": "32px",
+                  "padding": "0px 8px",
+                  "gap": "8px",
+                  "color": "rgb(204, 204, 204)",
+                  "border": "0px none rgb(204, 204, 204)",
+                  "borderColor": "rgb(204, 204, 204)",
+                  "fontFamily": "system-ui, -apple-system, sans-serif",
+                  "fontSize": "12px",
+                  "fontWeight": "400",
+                  "opacity": "1",
+                  "cursor": "default",
+                  "outline": "3px none rgb(204, 204, 204)",
+                  "alignItems": "center",
+                  "justifyContent": "space-between"
+                }
+              },
+              "parts": {}
+            },
+            "check": {
+              "root": {
+                "tag": "input",
+                "cls": "svelte-fox0lz",
+                "text": "",
+                "rect": {
+                  "x": 911.5,
+                  "y": 142,
+                  "w": 13,
+                  "h": 13
+                },
+                "style": {
+                  "display": "block",
+                  "boxSizing": "border-box",
+                  "width": "13px",
+                  "height": "13px",
+                  "margin": "3px 3px 3px 4px",
+                  "color": "rgb(0, 0, 0)",
+                  "border": "0px none rgb(0, 0, 0)",
+                  "borderColor": "rgb(0, 0, 0)",
+                  "fontFamily": "Arial",
+                  "fontSize": "13.3333px",
+                  "fontWeight": "400",
+                  "opacity": "0",
+                  "cursor": "default",
+                  "outline": "3px none rgb(0, 0, 0)",
+                  "appearance": "auto"
+                }
+              },
+              "parts": {}
+            },
+            "track": {
+              "root": {
+                "tag": "span",
+                "cls": "track svelte-fox0lz",
+                "text": "",
+                "rect": {
+                  "x": 907.5,
+                  "y": 139,
+                  "w": 30,
+                  "h": 18
+                },
+                "style": {
+                  "display": "block",
+                  "boxSizing": "content-box",
+                  "width": "30px",
+                  "height": "18px",
+                  "backgroundColor": "color(srgb 0.8 0.8 0.8 / 0.24)",
+                  "color": "rgb(204, 204, 204)",
+                  "border": "0px none rgb(204, 204, 204)",
+                  "borderRadius": "9999px",
+                  "borderColor": "rgb(204, 204, 204)",
+                  "fontFamily": "system-ui, -apple-system, sans-serif",
+                  "fontSize": "12px",
+                  "fontWeight": "400",
+                  "opacity": "1",
+                  "cursor": "default",
+                  "outline": "3px none rgb(204, 204, 204)"
+                }
+              },
+              "parts": {}
+            },
+            "knob": {
+              "top": "2px",
+              "left": "2px",
+              "width": "14px",
+              "height": "14px",
+              "borderRadius": "9999px",
+              "backgroundColor": "color(srgb 0.341482 0.341482 0.341482)",
+              "transform": "none"
+            }
+          }
+        },
+        "switch-off": {
+          "root": {
+            "tag": "label",
+            "cls": "setting svelte-fox0lz",
+            "text": "Carry my work to Cloud and my other computers",
+            "rect": {
+              "x": 625.5,
+              "y": 132,
+              "w": 320,
+              "h": 32
+            },
+            "style": {
+              "display": "flex",
+              "boxSizing": "content-box",
+              "width": "304px",
+              "height": "32px",
+              "padding": "0px 8px",
+              "gap": "8px",
+              "color": "rgb(204, 204, 204)",
+              "border": "0px none rgb(204, 204, 204)",
+              "borderColor": "rgb(204, 204, 204)",
+              "fontFamily": "system-ui, -apple-system, sans-serif",
+              "fontSize": "12px",
+              "fontWeight": "400",
+              "opacity": "1",
+              "cursor": "default",
+              "outline": "3px none rgb(204, 204, 204)",
+              "alignItems": "center",
+              "justifyContent": "space-between"
+            }
+          },
+          "parts": {
+            "switch": {
+              "tag": "span",
+              "cls": "switch svelte-fox0lz",
+              "text": "",
+              "rect": {
+                "x": 907.5,
+                "y": 139,
+                "w": 30,
+                "h": 18
+              },
+              "style": {
+                "display": "flex",
+                "boxSizing": "content-box",
+                "width": "30px",
+                "height": "18px",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "default",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            },
+            "track": {
+              "tag": "span",
+              "cls": "track svelte-fox0lz",
+              "text": "",
+              "rect": {
+                "x": 907.5,
+                "y": 139,
+                "w": 30,
+                "h": 18
+              },
+              "style": {
+                "display": "block",
+                "boxSizing": "content-box",
+                "width": "30px",
+                "height": "18px",
+                "backgroundColor": "color(srgb 0.8 0.8 0.8 / 0.24)",
+                "color": "rgb(204, 204, 204)",
+                "border": "0px none rgb(204, 204, 204)",
+                "borderRadius": "9999px",
+                "borderColor": "rgb(204, 204, 204)",
+                "fontFamily": "system-ui, -apple-system, sans-serif",
+                "fontSize": "12px",
+                "fontWeight": "400",
+                "opacity": "1",
+                "cursor": "default",
+                "outline": "3px none rgb(204, 204, 204)"
+              }
+            }
+          },
+          "shot": "switch-off.png"
+        }
+      }
+    }
+  },
+  "unreached": {
+    "rich_text": {
+      "why": "not reachable in the live UI without typing in chat or creating a board; read from source",
+      "source": "inspect/src/webview/BoardText.svelte and AiPanel.svelte .agent markdown CSS",
+      "measured_from_source": {
+        "body": {
+          "fontSize": "13.5px",
+          "lineHeight": "1.5",
+          "color": "var(--ui-text)"
+        },
+        "heading": {
+          "fontSize": "15px",
+          "fontWeight": "600",
+          "lineHeight": "1.35"
+        },
+        "quote": {
+          "paddingLeft": "10px",
+          "color": "var(--ui-text-2)"
+        },
+        "code": {
+          "fontFamily": "var(--ui-mono)",
+          "fontSize": "12.5px",
+          "background": "var(--ui-input)",
+          "borderRadius": "4px",
+          "padding": "8px"
+        },
+        "listItem": {
+          "marginBottom": "6px"
+        },
+        "boardText": {
+          "fontFamily": "inherit",
+          "fontSize": "28px",
+          "fontWeight": "500",
+          "lineHeight": "1.25"
+        }
+      },
+      "note": "Blood 0.0.23 text boxes take one font per box: inline bold, italic and inline code inside a sentence cannot be drawn"
+    }
+  }
+}

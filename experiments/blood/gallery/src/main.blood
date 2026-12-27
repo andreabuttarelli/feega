@@ -1,0 +1,347 @@
+namespace app
+
+@derive(Eq) pub enum Msg {
+    Nothing
+    Field(str)
+    Query(str)
+    MenuToggle
+    MenuPick(u64)
+    Switch(bool)
+    Slide(f32)
+    Pick(kit.Color)
+    SelectToggle
+    SelectPick(u64)
+    Dialog(bool)
+}
+
+@derive(Eq) pub struct State {
+    dark: bool = true
+    mode: u64 = 0
+    ask: str = ""
+    field: str = "northwind"
+    on: bool = true
+    slide: f32 = 0.4
+    colour: kit.Color = kit.rgba(0x0F172A, 1.0)
+    query: str = ""
+    menu_open: bool = true
+    menu_at: Option<u64> = .Some(5)
+    sel_open: bool = true
+    sel: u64 = 2
+    dialog_open: bool = true
+}
+
+fn State.hear(mut s: State, text: str) { s.ask = text.clone() }
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Nothing => {}
+        .Field(t) => { s.field = move t }
+        .Query(t) => { s.query = move t; s.menu_at = .None }
+        .MenuToggle => { s.menu_open = !s.menu_open }
+        .MenuPick(i) => { s.menu_at = .Some(i) }
+        .Switch(b) => { s.on = b }
+        .Slide(x) => { s.slide = x }
+        .Pick(c) => { s.colour = c }
+        .SelectToggle => { s.sel_open = !s.sel_open }
+        .SelectPick(i) => { s.sel = i; s.sel_open = false }
+        .Dialog(b) => { s.dialog_open = b }
+    }
+}
+
+fn caption(mut v: ui.View<Msg>, key: str, t: str) {
+    kit.text(mut v, key, t, kit.Style { size: 11.0, weight: .Medium, fg: kit.FG_TEXT_3 })
+}
+
+fn card_demo(mut v: ui.View<Msg>, key: str, state: kit.CtlState, paint: kit.Color, name: str, meta: str) {
+    kit.card(mut v, key, state) { mut v =>
+        kit.col(mut v, "visual", kit.Style { w: .Fill, h: .Px(64.0), radius: 12.0, bg: paint }) { _v => }
+        kit.text(mut v, "name", name, kit.Style { w: .Fill, size: 15.0, fg: kit.FG_TEXT })
+        kit.text(mut v, "meta", meta, kit.Style { w: .Fill, size: 11.0, mono: true, fg: kit.FG_TEXT_3 })
+    }
+}
+
+fn menu_items(query: str) -> Vec<kit.MenuItem> {
+    let all: Vec<kit.MenuItem> = [
+        kit.MenuItem { label: "add" },
+        kit.MenuItem { label: "designs" },
+        kit.MenuItem { label: "page", trailing: "›" },
+        kit.MenuItem { label: "app flows" },
+        kit.MenuItem { label: "boards" },
+        kit.MenuItem { label: "design system" },
+        kit.MenuItem { label: "data" },
+        kit.MenuItem { label: "changes" }
+    ]
+    let q = std.text.lower(query.trim())
+    if q.len() == 0 { return all }
+    let out: Vec<kit.MenuItem> = []
+    for it in all {
+        if std.text.lower(it.label).contains(q) { out.push(it.clone()) }
+    }
+    out
+}
+
+fn source_card(mut v: ui.View<Msg>, key: str, title: str, sub: str) {
+    kit.col(mut v, key, kit.Style {
+        w: .Px(312.0), h: .Px(146.0), bg: kit.FG_PANEL, radius: 22.0, border: kit.FG_LINE, border_w: 1.0,
+        pt: 40.0, pb: 40.0, pl: 20.0, pr: 20.0, gap: 8.0, align: .Center, justify: .Center
+    }) { mut v =>
+        kit.text(mut v, "t", title, kit.Style { size: 22.0, weight: .Semibold, fg: kit.FG_UI_TEXT })
+        kit.text(mut v, "s", sub, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: kit.FG_TEXT_2, text: .Center })
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let sel_options: Vec<str> = ["Light 300", "Regular 400", "Medium 500", "Semibold 600", "Bold 700", "Extra bold 800"]
+    let swatches: Vec<kit.Color> = [
+        kit.rgb(0x0F172A), kit.rgb(0x0000FF), kit.rgb(0xC7D2FE), kit.rgb(0xFFFFFF), kit.rgb(0x000000),
+        kit.rgb(0xF8FAFC), kit.rgb(0x475569), kit.rgb(0x64748B), kit.rgb(0xE2E8F0)
+    ]
+    kit.scroll(mut v, "page", kit.Style { w: .Fill, h: .Fill, bg: kit.FG_BG, pl: 28.0, pr: 28.0, pt: 24.0, pb: 48.0, gap: 26.0 }) { mut v =>
+        kit.row(mut v, "title", kit.Style { w: .Fill, align: .Center, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "t", "Feega controls in Blood", kit.Style { size: 20.0, weight: .Semibold, fg: kit.FG_TEXT })
+            kit.text(mut v, "s", "measured from the live engine UI at 1024×720", kit.Style { size: 12.0, fg: kit.FG_TEXT_3 })
+        }
+
+        kit.col(mut v, "button", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Button", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 18.0, align: .End }) { mut v =>
+                kit.col(mut v, "p0", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "primary default"); kit.btn(mut v, "b", "publish", .Primary, .Default, .Nothing) }
+                kit.col(mut v, "p1", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "hover"); kit.btn(mut v, "b", "publish", .Primary, .Hover, .Nothing) }
+                kit.col(mut v, "p2", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "pressed"); kit.btn(mut v, "b", "publish", .Primary, .Pressed, .Nothing) }
+                kit.col(mut v, "p3", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "disabled"); kit.btn(mut v, "b", "publish", .Primary, .Disabled, .Nothing) }
+                kit.col(mut v, "s0", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "secondary default"); kit.btn(mut v, "b", "share", .Secondary, .Default, .Nothing) }
+                kit.col(mut v, "s1", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "hover"); kit.btn(mut v, "b", "share", .Secondary, .Hover, .Nothing) }
+                kit.col(mut v, "s2", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "pressed"); kit.btn(mut v, "b", "share", .Secondary, .Pressed, .Nothing) }
+                kit.col(mut v, "s3", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "disabled"); kit.btn(mut v, "b", "share", .Secondary, .Disabled, .Nothing) }
+            }
+            kit.row(mut v, "row2", kit.Style { w: .Fill, gap: 18.0, align: .End }) { mut v =>
+                kit.col(mut v, "p4", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "primary focus"); kit.btn(mut v, "b", "publish", .Primary, .Focus, .Nothing) }
+                kit.col(mut v, "s4", kit.Style { gap: 6.0 }) { mut v => caption(mut v, "c", "secondary focus"); kit.btn(mut v, "b", "share", .Secondary, .Focus, .Nothing) }
+            }
+        }
+
+        kit.col(mut v, "field", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Field", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 16.0, align: .End }) { mut v =>
+                kit.col(mut v, "f0", kit.Style { w: .Px(180.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "default")
+                    kit.input(mut v, "i", "My relay", s.field, .Default, { move t => .Field(move t) })
+                }
+                kit.col(mut v, "f1", kit.Style { w: .Px(180.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "empty")
+                    kit.input(mut v, "i", "My relay", "", .Default, { move t => .Field(move t) })
+                }
+                kit.col(mut v, "f2", kit.Style { w: .Px(180.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "hover")
+                    kit.input(mut v, "i", "My relay", "auto", .Hover, { move t => .Field(move t) })
+                }
+                kit.col(mut v, "f3", kit.Style { w: .Px(180.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "focus")
+                    kit.input(mut v, "i", "My relay", "auto", .Focus, { move t => .Field(move t) })
+                }
+                kit.col(mut v, "f4", kit.Style { w: .Px(180.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "disabled")
+                    kit.input(mut v, "i", "My relay", "auto", .Disabled, { move t => .Field(move t) })
+                }
+            }
+        }
+
+        kit.col(mut v, "card", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Card", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 8.0, align: .Start }) { mut v =>
+                kit.col(mut v, "c0", kit.Style { w: .Px(175.0), gap: 6.0 }) { mut v => caption(mut v, "c", "default"); card_demo(mut v, "k", .Default, kit.rgb(0xFFFFFF), "#ffffff", "#ffffff") }
+                kit.col(mut v, "c1", kit.Style { w: .Px(175.0), gap: 6.0 }) { mut v => caption(mut v, "c", "hover"); card_demo(mut v, "k", .Hover, kit.rgb(0x0F172A), "#0f172a", "#0f172a") }
+                kit.col(mut v, "c2", kit.Style { w: .Px(175.0), gap: 6.0 }) { mut v => caption(mut v, "c", "pressed"); card_demo(mut v, "k", .Pressed, kit.rgb(0x1A9E5C), "#1a9e5c", "#1a9e5c") }
+                kit.col(mut v, "c3", kit.Style { w: .Px(175.0), gap: 6.0 }) { mut v => caption(mut v, "c", "focus"); card_demo(mut v, "k", .Focus, kit.rgb(0x2D7DFF), "#2d7dff", "#2d7dff") }
+                kit.col(mut v, "c4", kit.Style { w: .Px(175.0), gap: 6.0 }) { mut v => caption(mut v, "c", "disabled"); card_demo(mut v, "k", .Disabled, kit.rgb(0xFF6A1A), "#ff6a1a", "#ff6a1a") }
+            }
+        }
+
+        kit.col(mut v, "menu", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Menu", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 24.0, align: .Start }) { mut v =>
+                kit.col(mut v, "m0", kit.Style { w: .Px(260.0), gap: 8.0 }) { mut v =>
+                    kit.row(mut v, "bar", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                        kit.btn(mut v, "toggle", if s.menu_open { "close menu" } else { "open menu" }, .Secondary, .Default, .MenuToggle)
+                        caption(mut v, "c", if s.menu_open { "open, search, active row" } else { "closed" })
+                    }
+                    if s.menu_open {
+                        kit.menu_search(mut v, "menu", "Search everything", s.query, menu_items(s.query), s.menu_at, { move t => .Query(move t) }, { i => .MenuPick(i) })
+                    }
+                }
+                kit.col(mut v, "m1", kit.Style { w: .Px(260.0), gap: 8.0 }) { mut v =>
+                    caption(mut v, "c", "active row, checked, disabled")
+                    kit.menu(mut v, "plain", [
+                        kit.MenuItem { label: "show the folder" },
+                        kit.MenuItem { label: "current branch", trailing: "main" },
+                        kit.MenuItem { label: "separate worktree", checked: true },
+                        kit.MenuItem { label: "close this project" },
+                        kit.MenuItem { label: "install", disabled: true }
+                    ], .Some(1), { i => .MenuPick(i) })
+                }
+            }
+        }
+
+        kit.col(mut v, "switch", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Switch", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "r1", kit.Style { w: .Fill, gap: 24.0, align: .Start }) { mut v =>
+                kit.col(mut v, "s0", kit.Style { w: .Px(320.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "interactive on / off")
+                    kit.switch(mut v, "sw", "Anonymous usage counts", s.on, .Default, { b => .Switch(b) })
+                }
+                kit.col(mut v, "s1", kit.Style { w: .Px(320.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "off")
+                    kit.switch(mut v, "sw", "Carry my work to Cloud", false, .Default, { b => .Switch(b) })
+                }
+            }
+            kit.row(mut v, "r2", kit.Style { w: .Fill, gap: 24.0, align: .Start }) { mut v =>
+                kit.col(mut v, "s2", kit.Style { w: .Px(320.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "focus")
+                    kit.switch(mut v, "sw", "Show the selection", true, .Focus, { b => .Switch(b) })
+                }
+                kit.col(mut v, "s3", kit.Style { w: .Px(320.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "disabled")
+                    kit.switch(mut v, "sw", "Motion timeline", false, .Disabled, { b => .Switch(b) })
+                }
+            }
+        }
+
+        kit.col(mut v, "slider", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Slider", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 16.0, align: .End }) { mut v =>
+                kit.col(mut v, "s0", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "default ${(s.slide * 100.0).round().to_i64()}%")
+                    kit.slider(mut v, "sl", s.slide, 0.0, 1.0, kit.FG_ACCENT, .Default, { x => .Slide(x) })
+                }
+                kit.col(mut v, "s1", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "hover 30%")
+                    kit.slider(mut v, "sl", 0.3, 0.0, 1.0, kit.FG_ACCENT, .Hover, { x => .Slide(x) })
+                }
+                kit.col(mut v, "s2", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "focus 70%")
+                    kit.slider(mut v, "sl", 0.7, 0.0, 1.0, kit.FG_ACCENT, .Focus, { x => .Slide(x) })
+                }
+                kit.col(mut v, "s3", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "disabled 50%")
+                    kit.slider(mut v, "sl", 0.5, 0.0, 1.0, kit.FG_ACCENT, .Disabled, { x => .Slide(x) })
+                }
+            }
+        }
+
+        kit.col(mut v, "colour", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Colour picker", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 24.0, align: .Start }) { mut v =>
+                kit.col(mut v, "p0", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "default, page swatches")
+                    kit.color_picker(mut v, "picker", "Text colour", s.colour, .Hex, swatches, .Default, { c => .Pick(c) })
+                }
+                kit.col(mut v, "p1", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "disabled")
+                    kit.color_picker(mut v, "picker", "Fill colour", kit.rgba(0x2D7DFF, 0.5), .Rgb, [], .Disabled, { c => .Nothing })
+                }
+            }
+        }
+
+        kit.col(mut v, "select", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Select", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 24.0, align: .Start }) { mut v =>
+                kit.col(mut v, "s0", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", if s.sel_open { "open" } else { "closed" })
+                    kit.select(mut v, "sel", sel_options[s.sel], sel_options, s.sel_open, .Default, .SelectToggle, { i => .SelectPick(i) })
+                }
+                kit.col(mut v, "s1", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "disabled")
+                    kit.select(mut v, "dis", "Auto", ["Auto", "Tailwind classes", "CSS"], false, .Disabled, .Nothing, { i => .Nothing })
+                }
+            }
+            kit.row(mut v, "row2", kit.Style { w: .Fill, gap: 24.0, align: .Start }) { mut v =>
+                kit.col(mut v, "s2", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "closed")
+                    kit.select(mut v, "closed", sel_options[s.sel], sel_options, false, .Default, .SelectToggle, { i => .SelectPick(i) })
+                }
+                kit.col(mut v, "s3", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "hover")
+                    kit.select(mut v, "hov", sel_options[s.sel], sel_options, false, .Hover, .SelectToggle, { i => .SelectPick(i) })
+                }
+                kit.col(mut v, "s4", kit.Style { gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "focus")
+                    kit.select(mut v, "foc", sel_options[s.sel], sel_options, false, .Focus, .SelectToggle, { i => .SelectPick(i) })
+                }
+            }
+        }
+
+        kit.col(mut v, "dialog", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Dialog", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+                kit.btn(mut v, "toggle", if s.dialog_open { "close dialog" } else { "open dialog" }, .Secondary, .Default, .Dialog(!s.dialog_open))
+            }
+            kit.col(mut v, "box", kit.Style { w: .Fill, h: .Px(if s.dialog_open { 460.0 } else { 40.0 }), radius: 12.0, clip: true, border: kit.rgb(0x222222), border_w: 1.0 }) { mut v =>
+                if s.dialog_open {
+                    kit.dialog(mut v, "dlg", true, "where is your design?", "Close", .Dialog(false)) { mut v =>
+                        kit.row(mut v, "sources", kit.Style { w: .Fill, gap: 16.0, align: .Start, justify: .Center }) { mut v =>
+                            source_card(mut v, "figma", "Figma", "Components, variants and tokens from a Figma file")
+                            source_card(mut v, "penpot", "Penpot", "Components and tokens from a Penpot file")
+                        }
+                        kit.text(mut v, "aff", "Feega is not affiliated with Figma or Penpot.", kit.Style { size: 11.0, fg: kit.FG_TEXT_3, text: .Center })
+                    }
+                } else {
+                    kit.row(mut v, "closed", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        caption(mut v, "c", "closed: draws nothing")
+                    }
+                }
+            }
+        }
+
+        kit.col(mut v, "rich", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Rich text", kit.Style { size: 15.0, weight: .Medium, fg: kit.FG_TEXT })
+                kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x222222) }) { _v => }
+            }
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 32.0, align: .Start }) { mut v =>
+                kit.col(mut v, "r0", kit.Style { w: .Px(520.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "default")
+                    kit.col(mut v, "panel", kit.Style { w: .Fill, bg: kit.FG_PANEL, radius: 16.0, pt: 14.0, pb: 14.0, pl: 16.0, pr: 16.0 }) { mut v =>
+                        kit.rich_text(mut v, "rt", [
+                            kit.RichBlock { kind: .H3, text: "Plan your launch in an afternoon" },
+                            kit.RichBlock { kind: .P, text: "Briefs, timelines and assets in one place your whole team can edit." },
+                            kit.RichBlock { kind: .Item, text: "Cards carry a swatch, a name and the places they are used." },
+                            kit.RichBlock { kind: .Quote, text: "Kept in the code, not in a comment." },
+                            kit.RichBlock { kind: .Code, text: "const accent = '#1f5eff'" }
+                        ])
+                    }
+                }
+                kit.col(mut v, "r1", kit.Style { w: .Px(300.0), gap: 6.0 }) { mut v =>
+                    caption(mut v, "c", "empty")
+                    kit.rich_text(mut v, "rt", [])
+                    caption(mut v, "note", "draws nothing")
+                    kit.text(mut v, "lim", "inline bold, italic and inline code runs cannot be drawn in Blood 0.0.23: one font per text box", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: kit.FG_TEXT_3, mt: 12.0 })
+                }
+            }
+        }
+    }
+}

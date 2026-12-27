@@ -1,0 +1,581 @@
+namespace kit
+
+pub const FG_BG: Color = rgb(0x080808)
+pub const FG_PANEL: Color = rgb(0x141414)
+pub const FG_CARD: Color = rgb(0x1C1C1C)
+pub const FG_CARD_HOVER: Color = rgb(0x242424)
+pub const FG_INPUT: Color = rgb(0x1F1F1F)
+pub const FG_FIELD: Color = rgb(0x262626)
+pub const FG_HOVER: Color = rgb(0x262626)
+pub const FG_RAISED: Color = rgb(0x2A2A2A)
+pub const FG_PRESS: Color = rgb(0x333333)
+pub const FG_WARM: Color = rgb(0xFF5100)
+pub const FG_WARM_HOVER: Color = rgb(0xFF6A26)
+pub const FG_WARM_PRESS: Color = rgb(0xE04700)
+pub const FG_BLUE: Color = rgb(0x1F5EFF)
+pub const FG_ACCENT: Color = rgb(0x0A84FF)
+pub const FG_TEXT: Color = rgb(0xF1EFE9)
+pub const FG_TEXT_2: Color = rgb(0xB9B4AA)
+pub const FG_TEXT_3: Color = rgb(0x8B877F)
+pub const FG_UI_TEXT: Color = rgb(0xCCCCCC)
+pub const FG_LINE: Color = rgb(0x2B2B2B)
+pub const FG_WHITE: Color = rgb(0xFFFFFF)
+pub const FG_THUMB: Color = rgb(0x575757)
+pub const FG_POPOVER: Color = rgb(0x0E0E0E)
+pub const FG_MENU_BG: Color = rgb(0x161616)
+
+pub const FG_R_CARD: f32 = 18.0
+pub const FG_R_MENU: f32 = 14.0
+pub const FG_R_ROW: f32 = 8.0
+pub const FG_H_ROW: f32 = 30.0
+pub const FG_H_BTN: f32 = 28.0
+pub const FG_H_INPUT: f32 = 28.0
+pub const FG_MENU_W: f32 = 260.0
+pub const FG_MENU_PAD: f32 = 5.0
+
+@derive(Copy, Eq) pub enum CtlState { Default, Hover, Pressed, Focus, Disabled }
+@derive(Copy, Eq) pub enum BtnKind { Primary, Secondary }
+@derive(Copy, Eq) pub enum PickFormat { Hex, Rgb, Hsl, Oklch }
+@derive(Copy, Eq) pub enum RichKind { H3, P, Quote, Code, Item }
+
+pub struct MenuItem {
+    pub label: str = ""
+    pub trailing: str = ""
+    pub checked: bool = false
+    pub disabled: bool = false
+}
+
+pub struct RichBlock {
+    pub kind: RichKind
+    pub text: str
+}
+
+priv fn ink(c: Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+priv fn face(w: Weight) -> u8 {
+    match w {
+        .Regular => ui.FACE_REGULAR
+        .Medium => ui.FACE_MEDIUM
+        .Semibold => ui.FACE_SEMIBOLD
+        .Bold => ui.FACE_BOLD
+    }
+}
+
+priv fn font(size: f32, w: Weight) -> ui.Font {
+    ui.Font.sized(size, face(w))
+}
+
+priv fn alpha_of(c: Color) -> f32 {
+    ((c.argb >> 24) & 0xFF).to_f32() / 255.0
+}
+
+priv fn red_of(c: Color) -> f32 { ((c.argb >> 16) & 0xFF).to_f32() / 255.0 }
+priv fn green_of(c: Color) -> f32 { ((c.argb >> 8) & 0xFF).to_f32() / 255.0 }
+priv fn blue_of(c: Color) -> f32 { (c.argb & 0xFF).to_f32() / 255.0 }
+
+priv fn byte_of(x: f32) -> u32 {
+    (std.f32.clamp(x, 0.0, 1.0) * 255.0 + 0.5).to_u32()
+}
+
+priv fn pack_color(r: f32, g: f32, b: f32, a: f32) -> Color {
+    Color { argb: (byte_of(a) << 24) | (byte_of(r) << 16) | (byte_of(g) << 8) | byte_of(b) }
+}
+
+priv fn hsv_color(h: f32, s: f32, v: f32, a: f32) -> Color {
+    let hh = h - (h / 360.0).floor() * 360.0
+    let q = hh / 60.0
+    let sector = q.floor().to_i64()
+    let f = q - q.floor()
+    let sat = std.f32.clamp(s, 0.0, 1.0)
+    let val = std.f32.clamp(v, 0.0, 1.0)
+    let p = val * (1.0 - sat)
+    let qq = val * (1.0 - sat * f)
+    let t = val * (1.0 - sat * (1.0 - f))
+    let r: f32 = if sector == 0 { val } else if sector == 1 { qq } else if sector == 2 { p } else if sector == 3 { p } else if sector == 4 { t } else { val }
+    let g: f32 = if sector == 0 { t } else if sector == 1 { val } else if sector == 2 { val } else if sector == 3 { qq } else if sector == 4 { p } else { p }
+    let b: f32 = if sector == 0 { p } else if sector == 1 { p } else if sector == 2 { t } else if sector == 3 { val } else if sector == 4 { val } else { qq }
+    pack_color(r, g, b, a)
+}
+
+priv fn color_hsv(c: Color) -> (f32, f32, f32) {
+    let r = red_of(c)
+    let g = green_of(c)
+    let b = blue_of(c)
+    let maxv = std.f32.max(r, std.f32.max(g, b))
+    let minv = std.f32.min(r, std.f32.min(g, b))
+    let d = maxv - minv
+    let h: f32 = if d <= 0.0 { 0.0 } else if maxv == r {
+        let k = (g - b) / d
+        if k < 0.0 { (k + 6.0) * 60.0 } else { k * 60.0 }
+    } else if maxv == g {
+        ((b - r) / d + 2.0) * 60.0
+    } else {
+        ((r - g) / d + 4.0) * 60.0
+    }
+    let s: f32 = if maxv <= 0.0 { 0.0 } else { d / maxv }
+    (h, s, maxv)
+}
+
+priv fn hex_upper(c: Color) -> str {
+    "#${std.text.fmt_hex_u64_upper((c.argb & 0x00FF_FFFF).to_u64(), 6)}"
+}
+
+priv fn nibble(b: u8) -> i64 {
+    if b >= '0' && b <= '9' { (b - '0').to_i64() }
+    else if b >= 'a' && b <= 'f' { (b - 'a').to_i64() + 10 }
+    else if b >= 'A' && b <= 'F' { (b - 'A').to_i64() + 10 }
+    else { -1 }
+}
+
+priv fn parse_hex(t: str, old_alpha: f32) -> Option<Color> {
+    let s = t.trim()
+    if s.len() == 0 { return .None }
+    let start: u64 = if s.byte(0) == '#' { 1 } else { 0 }
+    let n = s.len() - start
+    if n != 6 && n != 8 { return .None }
+    let value: u32 = 0
+    for i in start..s.len() {
+        let d = nibble(s.byte(i))
+        if d < 0 { return .None }
+        value = (value << 4) | d.to_u32()
+    }
+    if n == 6 {
+        return .Some(Color { argb: (byte_of(old_alpha) << 24) | value })
+    }
+    let a = ((value >> 24) & 0xFF).to_f32() / 255.0
+    .Some(Color { argb: ((byte_of(a) << 24) | (value & 0x00FF_FFFF)) })
+}
+
+priv fn format_label(f: PickFormat) -> str {
+    match f {
+        .Hex => "HEX"
+        .Rgb => "RGB"
+        .Hsl => "HSL"
+        .Oklch => "OKLCH"
+    }
+}
+
+priv fn with_alpha(c: Color, a: f32) -> Color {
+    Color { argb: (byte_of(a) << 24) | (c.argb & 0x00FF_FFFF) }
+}
+
+priv fn pipette<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, c: ui.Color) {
+    v.canvas_static(key, ui.Size { w: 14.0, h: 14.0 }) { mut c2 =>
+        let st = ui.canvas.StrokeStyle { width: 1.4, ink: c }
+        c2.line(ui.canvas.Pt { x: 2.0, y: 12.0 }, ui.canvas.Pt { x: 4.5, y: 11.5 }, st)
+        c2.line(ui.canvas.Pt { x: 4.5, y: 11.5 }, ui.canvas.Pt { x: 11.5, y: 4.5 }, st)
+        c2.line(ui.canvas.Pt { x: 9.3, y: 2.8 }, ui.canvas.Pt { x: 13.0, y: 6.5 }, st)
+    }
+}
+
+pub fn btn<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, label: str, kind: BtnKind, state: CtlState, move msg: Msg) {
+    let base_bg = if kind == .Primary { FG_WARM } else { FG_INPUT }
+    let hover = if kind == .Primary { FG_WARM_HOVER } else { FG_RAISED }
+    let pressed = if kind == .Primary { FG_WARM_PRESS } else { FG_PRESS }
+    let bg = if state == .Hover { hover } else if state == .Pressed { pressed } else { base_bg }
+    let fg = if kind == .Primary { FG_WHITE } else { FG_TEXT }
+    let op = if state == .Disabled { 0.4 } else { 1.0 }
+    let focus = state == .Focus
+    let st = Style {
+        h: .Px(FG_H_BTN), pl: 14.0, pr: 14.0, radius: 16.0, size: 13.0, fg, bg, hover_bg: hover, opacity: op,
+        border: if focus { FG_ACCENT } else { NONE }, border_w: if focus { 1.5 } else { 0.0 }
+    }
+    if state == .Disabled {
+        kit.row(mut v, key, Style { h: .Px(FG_H_BTN), pl: 14.0, pr: 14.0, radius: 16.0, bg, opacity: op, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "label", std.text.lower(label), Style { size: 13.0, fg })
+        }
+    } else {
+        kit.button(mut v, key, std.text.lower(label), st, move msg)
+    }
+}
+
+pub fn input<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, hint: str, value: str, state: CtlState, send: |move str| -> Msg) {
+    let bg = if state == .Disabled { FG_INPUT } else { FG_FIELD }
+    let border = if state == .Focus { FG_ACCENT } else if state == .Hover { rgba(0xFFFFFF, 0.28) } else { rgba(0xFFFFFF, 0.14) }
+    let op = if state == .Disabled { 0.5 } else { 1.0 }
+    if state == .Disabled {
+        kit.row(mut v, key, Style {
+            w: .Fill, h: .Px(FG_H_INPUT), bg, border, border_w: 1.0, radius: 12.0, pl: 12.0, pr: 12.0, align: .Start, justify: .Start, opacity: op
+        }) { mut v =>
+            kit.text(mut v, "v", if value.len() > 0 { value } else { hint }, Style { size: 13.0, fg: FG_TEXT_3 })
+        }
+    } else {
+        kit.field(mut v, key, hint, value, Style {
+            w: .Fill, h: .Px(FG_H_INPUT), size: 13.0, fg: FG_TEXT, bg, border, border_w: 1.0, radius: 12.0, pl: 12.0, pr: 12.0, opacity: op
+        }, send)
+    }
+}
+
+pub fn card<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, state: CtlState, body: |mut ui.View<Msg>| -> ()) {
+    let bg = if state == .Hover { FG_CARD_HOVER } else if state == .Pressed { FG_PRESS } else { FG_CARD }
+    let op = if state == .Disabled { 0.45 } else { 1.0 }
+    let focus = state == .Focus
+    kit.col(mut v, key, Style {
+        w: .Fill, min_h: 150.0, bg, hover_bg: FG_CARD_HOVER, radius: FG_R_CARD, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 8.0,
+        opacity: op, border: if focus { FG_ACCENT } else { NONE }, border_w: if focus { 2.0 } else { 0.0 }
+    }) { mut v => body(mut v) }
+}
+
+pub fn switch<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, label: str, on: bool, state: CtlState, send: |bool| -> Msg) {
+    let off = state == .Disabled
+    let op = if off { 0.55 } else { 1.0 }
+    kit.row(mut v, key, Style { w: .Fill, h: .Px(32.0), gap: 8.0, align: .Center, opacity: op }) { mut v =>
+        if label.len() > 0 {
+            if off {
+                kit.col(mut v, "labeltap", Style { w: .Fill, h: .Px(32.0), align: .Center }) { mut v =>
+                    kit.text(mut v, "label", label, Style { w: .Fill, size: 12.0, fg: FG_TEXT_3 })
+                }
+            } else {
+                kit.tap(mut v, "labeltap", Style { w: .Fill, h: .Px(32.0), align: .Center }, true, send(!on)) { mut v =>
+                    kit.text(mut v, "label", label, Style { w: .Fill, size: 12.0, fg: FG_UI_TEXT })
+                }
+            }
+        }
+        let track_bg = if off { if on { rgba(0x0A84FF, 0.5) } else { rgba(0xCCCCCC, 0.14) } } else if on { FG_ACCENT } else { rgba(0xCCCCCC, 0.24) }
+        let track = Style {
+            w: .Px(30.0), h: .Px(18.0), radius: 9.0, bg: track_bg, pt: 2.0, pb: 2.0,
+            pl: if on { 14.0 } else { 2.0 }, pr: if on { 2.0 } else { 14.0 }
+        }
+        if off {
+            kit.col(mut v, "sw", track) { mut v =>
+                kit.col(mut v, "knob", Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, bg: rgba(0x575757, 0.7) }) { _v => }
+            }
+        } else if state == .Focus {
+            kit.col(mut v, "ring", Style { w: .Hug, radius: 11.0, border: FG_ACCENT, border_w: 2.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0 }) { mut v =>
+                kit.tap(mut v, "sw", track, true, send(!on)) { mut v =>
+                    kit.col(mut v, "knob", Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, bg: FG_THUMB }) { _v => }
+                }
+            }
+        } else {
+            kit.tap(mut v, "sw", track, true, send(!on)) { mut v =>
+                kit.col(mut v, "knob", Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, bg: FG_THUMB }) { _v => }
+            }
+        }
+    }
+}
+
+pub fn slider<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, value: f32, min: f32, max: f32, fill: Color, state: CtlState, send: |f32| -> Msg) {
+    let span = if max > min { max - min } else { 1.0 }
+    let ratio = std.f32.clamp((value - min) / span, 0.0, 1.0)
+    let width = 224.0
+    let thumb = 14.0
+    let left = ratio * (width - thumb)
+    let op = if state == .Disabled { 0.5 } else { 1.0 }
+    let track_bg = if state == .Hover { FG_RAISED } else { FG_INPUT }
+    let focus = state == .Focus
+    kit.col(mut v, "${key}.wrap", Style {
+        w: .Hug, pl: 2.0, pr: 2.0, pt: 2.0, pb: 2.0, radius: 8.0,
+        border: if focus { FG_ACCENT } else { NONE }, border_w: if focus { 1.5 } else { 0.0 }
+    }) { mut v =>
+        v.stack(key, ui.Box { w: ui.Sizing.Fixed { pt: width }, h: ui.Sizing.Fixed { pt: 14.0 }, style: v.style(ui.Style { opacity: op }) }) { mut v =>
+            kit.col(mut v, "rail", Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.col(mut v, "bg", Style { w: .Fill, h: .Px(12.0), radius: 6.0, bg: track_bg }) { mut v =>
+                    if ratio > 0.0 {
+                        kit.col(mut v, "fill", Style { w: .Px(width * ratio), h: .Fill, radius: 6.0, bg: fill }) { _v => }
+                    }
+                }
+            }
+            kit.row(mut v, "pos", Style { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+                if left > 0.0 {
+                    kit.col(mut v, "sp", Style { w: .Px(left), h: .Px(1.0) }) { _v => }
+                }
+                kit.col(mut v, "thumb", Style { w: .Px(thumb), h: .Px(thumb), radius: 7.0, bg: FG_WHITE, border: rgba(0x000000, 0.3), border_w: 1.0 }) { _v => }
+                kit.grow(mut v, "grow")
+            }
+        }
+        if state != .Disabled {
+            v.on_drag({ e => match e.kind {
+                .Start => .Some(send(min + e.ratio_x() * span))
+                .Move => .Some(send(min + e.ratio_x() * span))
+                _ => .None
+            } })
+        }
+    }
+}
+
+pub fn menu<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, items: Vec<MenuItem>, active: Option<u64>, pick: |u64| -> Msg) {
+    let shadow = v.style(ui.Style {
+        bg: .Some(ink(FG_CARD)), radius: FG_R_MENU, pad: ui.Insets { left: FG_MENU_PAD, top: FG_MENU_PAD, right: FG_MENU_PAD, bottom: FG_MENU_PAD },
+        shadow_blur: 60.0, shadow_dy: 20.0, shadow_alpha: 0.5, font: font(13.0, .Regular)
+    })
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: FG_MENU_W }, gap: 5.0, style: shadow }) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i].clone()
+            let on = match active { .Some(a) => a == i, .None => false }
+            if item.disabled {
+                kit.row(mut v, "r${i}", Style { w: .Fill, h: .Px(FG_H_ROW), pl: 10.0, pr: 10.0, gap: 10.0, radius: FG_R_ROW, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", item.label, Style { w: .Fill, size: 13.0, fg: FG_TEXT_3 })
+                    if item.trailing.len() > 0 {
+                        kit.text(mut v, "v", item.trailing, Style { size: 12.0, fg: FG_TEXT_3 })
+                    }
+                }
+                continue
+            }
+            kit.tap(mut v, "r${i}", Style {
+                w: .Fill, h: .Px(FG_H_ROW), pl: 10.0, pr: 10.0, gap: 10.0, radius: FG_R_ROW, align: .Center,
+                bg: if on { FG_HOVER } else { NONE }, hover_bg: FG_HOVER
+            }, true, pick(i)) { mut v =>
+                if item.checked {
+                    kit.text(mut v, "k", "✓", Style { size: 13.0, fg: FG_TEXT })
+                }
+                kit.text(mut v, "t", item.label, Style { w: .Fill, size: 13.0, fg: FG_TEXT })
+                if item.trailing.len() > 0 {
+                    kit.text(mut v, "v", item.trailing, Style { size: 12.0, fg: FG_TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
+pub fn menu_search<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, hint: str, query: str, items: Vec<MenuItem>, active: Option<u64>, on_query: |move str| -> Msg, pick: |u64| -> Msg) {
+    let shadow = v.style(ui.Style {
+        bg: .Some(ink(FG_CARD)), radius: FG_R_MENU, pad: ui.Insets { left: FG_MENU_PAD, top: FG_MENU_PAD, right: FG_MENU_PAD, bottom: FG_MENU_PAD },
+        shadow_blur: 60.0, shadow_dy: 20.0, shadow_alpha: 0.5, font: font(13.0, .Regular)
+    })
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: FG_MENU_W }, gap: 5.0, style: shadow }) { mut v =>
+        kit.field(mut v, "search", hint, query, Style {
+            w: .Fill, h: .Px(30.0), size: 13.0, fg: FG_TEXT, bg: FG_FIELD, radius: 8.0, pl: 10.0, pr: 10.0, border_w: 0.0
+        }, on_query)
+        for i in 0..items.len() {
+            let item = items[i].clone()
+            let on = match active { .Some(a) => a == i, .None => false }
+            if item.disabled {
+                kit.row(mut v, "r${i}", Style { w: .Fill, h: .Px(FG_H_ROW), pl: 10.0, pr: 10.0, gap: 10.0, radius: FG_R_ROW, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", item.label, Style { w: .Fill, size: 13.0, fg: FG_TEXT_3 })
+                    if item.trailing.len() > 0 {
+                        kit.text(mut v, "v", item.trailing, Style { size: 12.0, fg: FG_TEXT_3 })
+                    }
+                }
+                continue
+            }
+            kit.tap(mut v, "r${i}", Style {
+                w: .Fill, h: .Px(FG_H_ROW), pl: 10.0, pr: 10.0, gap: 10.0, radius: FG_R_ROW, align: .Center,
+                bg: if on { FG_HOVER } else { NONE }, hover_bg: FG_HOVER
+            }, true, pick(i)) { mut v =>
+                if item.checked {
+                    kit.text(mut v, "k", "✓", Style { size: 13.0, fg: FG_TEXT })
+                }
+                kit.text(mut v, "t", item.label, Style { w: .Fill, size: 13.0, fg: FG_TEXT })
+                if item.trailing.len() > 0 {
+                    kit.text(mut v, "v", item.trailing, Style { size: 12.0, fg: FG_TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
+pub fn select<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, value: str, options: Vec<str>, open: bool, state: CtlState, move toggle: Msg, pick: |u64| -> Msg) {
+    let op = if state == .Disabled { 0.5 } else { 1.0 }
+    let border = if state == .Focus { FG_ACCENT } else if state == .Hover { rgba(0xFFFFFF, 0.42) } else { rgba(0xFFFFFF, 0.28) }
+    let outer = v.style(ui.Style { opacity: op })
+    v.col(key, ui.Box { w: .Hug, gap: 4.0, style: outer }) { mut v =>
+        let trig = Style {
+            w: .Px(200.0), h: .Px(29.0), pl: 10.0, pr: 8.0, gap: 6.0, radius: 7.0, align: .Center, justify: .Start,
+            bg: FG_INPUT, hover_bg: FG_RAISED, border, border_w: 1.0
+        }
+        if state == .Disabled {
+            kit.row(mut v, "trigger", trig) { mut v =>
+                kit.text(mut v, "v", value, Style { w: .Fill, size: 12.0, fg: FG_TEXT_3 })
+                kit.text(mut v, "chev", "⌄", Style { size: 11.0, fg: FG_TEXT_3 })
+            }
+        } else {
+            kit.tap(mut v, "trigger", trig, true, toggle.clone()) { mut v =>
+                kit.text(mut v, "v", value, Style { w: .Fill, size: 12.0, fg: FG_UI_TEXT })
+                kit.text(mut v, "chev", "⌄", Style { size: 11.0, fg: FG_TEXT_3 })
+            }
+        }
+        if open {
+            let shadow = v.style(ui.Style {
+                bg: .Some(ink(FG_MENU_BG)), radius: 6.0, pad: ui.Insets { left: 4.0, top: 4.0, right: 4.0, bottom: 4.0 },
+                border_w: 1.0, border: .Some(ink(FG_LINE)), shadow_blur: 32.0, shadow_dy: 12.0, shadow_alpha: 0.28, font: font(12.0, .Regular)
+            })
+            v.col("list", ui.Box { w: ui.Sizing.Fixed { pt: 200.0 }, style: shadow }) { mut v =>
+                for i in 0..options.len() {
+                    let chosen = i == selected_index(value, options)
+                    let opt = Style {
+                        w: .Fill, h: .Px(27.0), pl: 8.0, pr: 8.0, gap: 6.0, radius: 4.0, align: .Center,
+                        hover_bg: FG_RAISED
+                    }
+                    if state == .Disabled {
+                        kit.row(mut v, "o${i}", opt) { mut v =>
+                            if chosen {
+                                kit.text(mut v, "k", "✓", Style { size: 12.0, fg: FG_TEXT_3 })
+                            }
+                            kit.text(mut v, "t", options[i], Style { w: .Fill, size: 12.0, fg: FG_TEXT_3 })
+                        }
+                    } else {
+                        kit.tap(mut v, "o${i}", opt, true, pick(i)) { mut v =>
+                            if chosen {
+                                kit.text(mut v, "k", "✓", Style { size: 12.0, fg: FG_UI_TEXT })
+                            }
+                            kit.text(mut v, "t", options[i], Style { w: .Fill, size: 12.0, fg: FG_UI_TEXT })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn selected_index(value: str, options: Vec<str>) -> u64 {
+    for i in 0..options.len() {
+        if options[i] == value { return i }
+    }
+    0xFFFF_FFFF_FFFFu64
+}
+
+pub fn dialog<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, open: bool, title: str, close_label: str, move on_close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    if !open { return }
+    v.col(key, ui.Box {
+        w: .Fill, h: .Fill,
+        style: v.style(ui.Style { bg: .Some(ink(FG_BG)), pad: ui.Insets { left: 32.0, top: 0.0, right: 32.0, bottom: 32.0 }, font: font(12.0, .Regular) })
+    }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, gap: 16.0, align: .Start, pad: ui.Insets { left: 0.0, top: 20.0, right: 0.0, bottom: 24.0 } }) { mut v =>
+            kit.col(mut v, "l", Style { w: .Px(60.0), h: .Px(1.0) }) { _v => }
+            kit.text(mut v, "title", std.text.lower(title), Style { w: .Fill, pt: 36.0, size: 32.768, weight: .Semibold, fg: FG_UI_TEXT, line: 35.4, text: .Center })
+            kit.tap(mut v, "close", Style {
+                w: .Px(60.0), h: .Px(32.0), radius: 16.0, align: .Center, justify: .Center, bg: FG_CARD, hover_bg: FG_FIELD,
+                border: FG_LINE, border_w: 1.0
+            }, true, on_close.clone()) { mut v =>
+                kit.text(mut v, "c", std.text.lower(close_label), Style { size: 11.0, weight: .Medium, fg: rgba(0xCCCCCC, 0.6) })
+            }
+        }
+        kit.col(mut v, "body", Style { w: .Fill, h: .Fill, gap: 16.0, align: .Center, justify: .Center }) { mut v =>
+            body(mut v)
+        }
+    }
+}
+
+pub fn rich_text<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, blocks: Vec<RichBlock>) {
+    kit.col(mut v, key, Style { w: .Fill, gap: 0.0 }) { mut v =>
+        for i in 0..blocks.len() {
+            let b = blocks[i].clone()
+            match b.kind {
+                .H3 => {
+                    kit.text(mut v, "b${i}", b.text, Style { w: .Fill, size: 15.0, weight: .Semibold, line: 20.25, fg: FG_TEXT, mb: 10.0 })
+                }
+                .P => {
+                    kit.text(mut v, "b${i}", b.text, Style { w: .Fill, size: 13.5, line: 20.25, fg: FG_TEXT, mb: 10.0 })
+                }
+                .Quote => {
+                    kit.text(mut v, "b${i}", b.text, Style { w: .Fill, size: 13.5, line: 20.25, fg: FG_TEXT_2, pl: 10.0, mb: 10.0 })
+                }
+                .Code => {
+                    kit.text(mut v, "b${i}", b.text, Style { w: .Fill, size: 12.5, line: 18.0, mono: true, fg: FG_TEXT, bg: FG_INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, mb: 10.0 })
+                }
+                .Item => {
+                    kit.row(mut v, "b${i}", Style { w: .Fill, gap: 6.0, mb: 6.0 }) { mut v =>
+                        kit.text(mut v, "dot", "•", Style { size: 13.5, line: 20.25, fg: FG_TEXT })
+                        kit.text(mut v, "t", b.text, Style { w: .Fill, size: 13.5, line: 20.25, fg: FG_TEXT })
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn color_picker<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, title: str, value: Color, format: PickFormat, swatches: Vec<Color>, state: CtlState, send: |Color| -> Msg) {
+    let (h, s, vv) = color_hsv(value)
+    let a = alpha_of(value)
+    let op = if state == .Disabled { 0.5 } else { 1.0 }
+    let cols: u64 = 12
+    let rows: u64 = 8
+    let cell_w = 224.0 / cols.to_f32()
+    let cell_h = 150.0 / rows.to_f32()
+    let sel_col = std.f32.clamp((s * cols.to_f32() - 0.5).round(), 0.0, (cols - 1).to_f32()).to_u64()
+    let sel_row = std.f32.clamp(((1.0 - vv) * rows.to_f32() - 0.5).round(), 0.0, (rows - 1).to_f32()).to_u64()
+    let sel_hue = (h / 15.0).round().to_u64() % 24
+    let shadow = v.style(ui.Style {
+        bg: .Some(ink(FG_POPOVER)), radius: 10.0, pad: ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 },
+        border_w: 1.0, border: .Some(ink(FG_LINE)), shadow_blur: 32.0, shadow_dy: 12.0, shadow_alpha: 0.28,
+        font: font(12.0, .Regular), opacity: op
+    })
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: 272.0 }, gap: 8.0, style: shadow }) { mut v =>
+        if title.len() > 0 {
+            kit.text(mut v, "title", title, Style { size: 12.0, weight: .Semibold, fg: FG_UI_TEXT })
+        }
+        kit.col(mut v, "sv", Style { w: .Px(224.0), h: .Px(150.0), radius: 4.0, clip: true }) { mut v =>
+            for r in 0..rows {
+                kit.row(mut v, "row${r}", Style { w: .Fill, h: .Px(cell_h), gap: 0.0 }) { mut v =>
+                    for c in 0..cols {
+                        let sc = (c.to_f32() + 0.5) / cols.to_f32()
+                        let vc = 1.0 - (r.to_f32() + 0.5) / rows.to_f32()
+                        let col = hsv_color(h, sc, vc, 1.0)
+                        let picked = r == sel_row && c == sel_col
+                        let cell = Style {
+                            w: .Px(cell_w), h: .Fill, bg: col,
+                            border: if picked { FG_WHITE } else { NONE }, border_w: if picked { 1.5 } else { 0.0 }
+                        }
+                        if state == .Disabled {
+                            kit.col(mut v, "c${r}-${c}", cell) { _v => }
+                        } else {
+                            kit.tap(mut v, "c${r}-${c}", cell, true, send(hsv_color(h, sc, vc, a))) { _v => }
+                        }
+                    }
+                }
+            }
+        }
+        kit.col(mut v, "hue", Style { w: .Px(224.0), h: .Px(12.0), radius: 6.0, clip: true }) { mut v =>
+            kit.row(mut v, "hrow", Style { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+                for i in 0..24u64 {
+                    let hc = hsv_color(i.to_f32() * 15.0, 1.0, 1.0, 1.0)
+                    let picked = i == sel_hue
+                    let hcell = Style {
+                        w: .Px(224.0 / 24.0), h: .Fill, bg: hc,
+                        border: if picked { FG_WHITE } else { NONE }, border_w: if picked { 1.5 } else { 0.0 }
+                    }
+                    if state == .Disabled {
+                        kit.col(mut v, "h${i}", hcell) { _v => }
+                    } else {
+                        kit.tap(mut v, "h${i}", hcell, true, send(hsv_color(i.to_f32() * 15.0, s, vv, a))) { _v => }
+                    }
+                }
+            }
+        }
+        slider(mut v, "alpha", a, 0.0, 1.0, hsv_color(h, s, vv, 1.0), if state == .Disabled { .Disabled } else { .Default }, { na => send(hsv_color(h, s, vv, na)) })
+        kit.row(mut v, "values", Style {
+            w: .Fill, h: .Px(28.0), radius: 4.0, bg: rgb(0x181818), pr: 4.0, gap: 4.0, align: .Center
+        }) { mut v =>
+            if state == .Disabled {
+                kit.col(mut v, "drop", Style { w: .Px(28.0), h: .Px(28.0), align: .Center, justify: .Center }) { mut v =>
+                    pipette(mut v, "ic", ink(rgba(0xCCCCCC, 1.0)))
+                }
+                kit.text(mut v, "hex", hex_upper(value), Style { w: .Fill, size: 12.0, fg: FG_UI_TEXT })
+            } else {
+                kit.tap(mut v, "drop", Style { w: .Px(28.0), h: .Px(28.0), align: .Center, justify: .Center }, true, send(value)) { mut v =>
+                    pipette(mut v, "ic", ink(rgba(0xCCCCCC, 1.0)))
+                }
+                kit.field(mut v, "hex", "", hex_upper(value), Style {
+                    w: .Fill, h: .Px(20.0), size: 12.0, fg: FG_UI_TEXT, bg: NONE, pl: 0.0, pr: 0.0, border_w: 0.0
+                }, { move t => match parse_hex(t, a) { .Some(c) => send(c), .None => send(value) } })
+            }
+            kit.text(mut v, "pct", "${(a * 100.0).round().to_i64()}%", Style { size: 11.0, fg: FG_TEXT_2 })
+            kit.text(mut v, "fmt", format_label(format), Style { size: 11.0, fg: FG_TEXT_3 })
+            kit.text(mut v, "chev", "⌄", Style { size: 10.0, fg: FG_TEXT_3 })
+        }
+        if swatches.len() > 0 {
+            kit.text(mut v, "pg", "Page", Style { size: 11.0, weight: .Semibold, fg: FG_TEXT_3 })
+            let total = swatches.len()
+            let sr = (total + 7) / 8
+            for r in 0..sr {
+                kit.row(mut v, "sw${r}", Style { w: .Fill, h: .Px(24.5), gap: 4.0 }) { mut v =>
+                    for c in 0..8u64 {
+                        let i = r * 8 + c
+                        if i >= total { continue }
+                        let chip = Style {
+                            w: .Px(24.5), h: .Px(24.5), radius: 2.0, bg: swatches[i],
+                            border: rgba(0x000000, 0.25), border_w: 1.0
+                        }
+                        if state == .Disabled {
+                            kit.col(mut v, "s${i}", chip) { _v => }
+                        } else {
+                            kit.tap(mut v, "s${i}", chip, true, send(swatches[i])) { _v => }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
