@@ -2,38 +2,23 @@
   import PixelFeego from '../PixelFeego.svelte';
   import ProjectDropdown from '../ProjectDropdown.svelte';
   import type { DeskBridge, DeskState } from '../project-menu';
-  import type { HomeAgent, HomeRecent } from './home-bridge';
 
   const FEEGO_PX = 150;
-  const SHOWN = 6;
 
-  type Props = { projects: { desk: DeskBridge; snapshot: DeskState } | null; line: string; onfolder?: () => void; onproject?: () => void; recents: HomeRecent[]; choices: HomeAgent[]; onopen: (dir: string) => void; onchoose: (agent: HomeAgent) => void };
+  type Props = { projects: { desk: DeskBridge; snapshot: DeskState } | null; line: string; onfolder?: () => void; onproject?: () => void };
 
-  let { projects, line, onfolder, onproject, recents, choices, onopen, onchoose }: Props = $props();
+  let { projects, line, onfolder, onproject }: Props = $props();
   let listed = $state(false);
 </script>
 
 <section class="home-start" aria-label="feega" data-testid="home-start">
   <PixelFeego width={FEEGO_PX} />
-  {#if onfolder}
-    <h1>design in any folder</h1>
-    <p>an empty one, or the one with your app.</p>
-    <div class="two">
-      <button type="button" class="go" data-testid="home-open" onclick={onfolder}>open a folder</button>
-      {#if onproject}<button type="button" data-testid="home-new" onclick={onproject}>new project</button>{/if}
-    </div>
-  {:else}
-    <h1>{recents.length ? 'your projects' : 'where should I work?'}</h1>
-    <div class="two">
-      {#each recents.slice(0, SHOWN) as recent (recent.dir)}
-        <button type="button" data-testid="home-stage-recent" onclick={() => onopen(recent.dir)}>{recent.name}</button>
-      {:else}
-        {#each choices as choice (choice.id)}
-          <button type="button" class="go" data-testid="home-stage-choice" onclick={() => onchoose(choice)}>{choice.label}</button>
-        {/each}
-      {/each}
-    </div>
-  {/if}
+  <h1>design in any folder</h1>
+  <p>an empty one, or the one with your app.</p>
+  <div class="two">
+    {#if onfolder}<button type="button" class="go" data-testid="home-open" onclick={onfolder}>open a folder</button>{/if}
+    {#if onproject}<button type="button" data-testid="home-new" onclick={onproject}>new project</button>{/if}
+  </div>
   {#if projects}<button type="button" class="list" aria-haspopup="menu" aria-expanded={listed} data-testid="home-projects" onclick={() => (listed = true)}>your projects</button>{/if}
   {#if line}<p role="alert" data-testid="home-problem">{line}</p>{/if}
 </section>
@@ -43,7 +28,7 @@
   .home-start {
     position: fixed;
     z-index: 20;
-    inset: 12px var(--home-edge, 12px) var(--home-edge, 12px) var(--home-left, 12px);
+    inset: 12px 12px 12px var(--home-left, 12px);
     display: flex;
     flex-direction: column;
     align-items: center;

@@ -19,8 +19,8 @@
 {:else if home.asking === Asking.Agent}
   <div class="rows" data-testid="home-agents">
     {#each home.view?.agents ?? [] as agent (agent.id)}<button type="button" onclick={() => talk.choose(agent)}><AgentLogo id={agent.id} label={agent.label} />{agent.label}</button>{/each}
-    {#if !talk.engines}<button type="button" onclick={() => talk.choose(CREDITS)}><AgentLogo id={CREDITS.id} label={CREDITS.label} />{CREDITS.label}{#if !home.view?.email}<span class="hint">sign in</span>{/if}</button>
-    <button type="button" onclick={talk.install}><span class="plus">+</span>more</button>{/if}
+    <button type="button" onclick={() => talk.choose(CREDITS)}><AgentLogo id={CREDITS.id} label={CREDITS.label} />{CREDITS.label}{#if !home.view?.email}<span class="hint">sign in</span>{/if}</button>
+    {#if talk.can.agentSignIn}<button type="button" onclick={talk.install}><span class="plus">+</span>more</button>{/if}
   </div>
 {:else if home.asking === Asking.Install}
   <div class="rows" data-testid="home-install">
