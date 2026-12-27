@@ -1,0 +1,1127 @@
+namespace app
+
+const EC_GREEN: kit.Color = kit.rgb(0x30D158)
+const EC_RED: kit.Color = kit.rgb(0xFF453A)
+const EC_WARN: kit.Color = kit.rgb(0xF5C542)
+const EC_HOVER: kit.Color = kit.rgb(0x2A2A2A)
+const EC_MENU_ROW_H: f32 = 30.0
+const EC_WORKTREE_ID_CHARS: u64 = 4u64
+const EC_PULSE: f32 = 0.0
+
+@derive(Eq, std.Json) pub struct ElPeer {
+    initials: str = "",
+    colour: u32 = 0,
+    title: str = "",
+    jumpable: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct ElPic {
+    name: str = "",
+    mime: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ElFile {
+    name: str = "",
+    path: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ElSent {
+    item: u64 = 0,
+    idx: u64 = 0,
+    status: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ElWindow {
+    slug: str = "",
+    state: str = "",
+    x: f32 = 0.0,
+    y: f32 = 0.0,
+    w: f32 = 0.0,
+    h: f32 = 0.0,
+    z: u64 = 0,
+    front: bool = false,
+    side: str = "",
+    dock_width: f32 = 420.0,
+}
+
+@derive(Eq) pub enum ElementsChatMsg {
+    Idle,
+    SideFlip,
+    SwipesToggle,
+    ContextDrop,
+    ContextAdd,
+    PlusOpen,
+    PlusClose,
+    PlusSheet(str),
+    PlusPolicy(str),
+    PlusMode(str),
+    PlusAgent(str),
+    PickImage,
+    PickFile,
+    PicRemove(u64),
+    FileRemove(u64),
+    FaceAdd(str),
+    MeterToggle,
+    StopAsk,
+    StopCancel,
+    StopYes,
+    RunEnter,
+    Win { action: str, slug: str },
+    WinSide { slug: str, side: str },
+    WinPtr { action: str, slug: str, edge: str, x: f32, y: f32 },
+    WinPreview(bool),
+    WinMenu(str),
+    WinMemory(str),
+    WinSettings(str),
+    ExpandPick(str),
+    HistoryToggle,
+    SettingsClose,
+    Notice(str),
+}
+
+@derive(Eq, std.Json) pub struct ElementsChat {
+    view_only: bool = false,
+    me_initials: str = "",
+    me_colour: u32 = 0,
+    peers: Vec<ElPeer> = [],
+    swipes_count: u64 = 0,
+    swipes_dot: bool = false,
+    swipes_open: bool = false,
+    run_has: bool = false,
+    run_id: str = "",
+    run_branch: str = "",
+    worktree: str = "none",
+    ctx_has: bool = false,
+    ctx_off: bool = false,
+    ctx_name: str = "",
+    ctx_place: str = "",
+    ctx_title: str = "",
+    pics: Vec<ElPic> = [],
+    files: Vec<ElFile> = [],
+    sent: Vec<ElSent> = [],
+    refusals: Vec<str> = [],
+    images_allowed: bool = true,
+    plus_open: bool = false,
+    plus_sheet: str = "root",
+    plus_notice: str = "",
+    meter_open: bool = false,
+    stop_confirm: bool = false,
+    zoom: i64 = -1,
+    prompt: str = "",
+    side: str = "left",
+    windows: Vec<ElWindow> = [],
+    expanded: str = "",
+    preview: bool = true,
+    preview_url: str = "",
+    front: str = "",
+    settings_slug: str = "",
+    history_open: bool = false,
+    menu_open: bool = false,
+    menu_slug: str = "",
+    drag_slug: str = "",
+    drag_edge: str = "",
+    drag_x: f32 = 0.0,
+    drag_y: f32 = 0.0,
+    drag_on: bool = false,
+}
+
+pub fn elements_chat_row(k: str) -> bool {
+    if k == "presence" || k == "peer" || k == "swipes" || k == "run" || k == "context" { return true }
+    if k == "picsreset" || k == "pic" || k == "filesreset" || k == "file" { return true }
+    if k == "refusalsreset" || k == "refusal" || k == "imagesallowed" || k == "notice" { return true }
+    if k == "sentreset" || k == "sent" { return true }
+    if k == "winsreset" || k == "wins" || k == "win" { return true }
+    false
+}
+
+pub fn elements_chat_hear(mut c: ElementsChat, f: Vec<str>) {
+    let k = el_fld(f, 0)
+    if k == "presence" {
+        c.view_only = el_fld(f, 1) == "1"
+        c.me_initials = el_fld(f, 2)
+        c.me_colour = el_u(el_fld(f, 3)).to_u32()
+        c.peers = []
+    } else if k == "peer" {
+        c.peers.push(ElPeer {
+            initials: el_fld(f, 1),
+            colour: el_u(el_fld(f, 2)).to_u32(),
+            title: el_fld(f, 3),
+            jumpable: el_fld(f, 4) == "1",
+        })
+    } else if k == "swipes" {
+        c.swipes_count = el_u(el_fld(f, 1))
+        c.swipes_dot = el_fld(f, 2) == "1"
+    } else if k == "run" {
+        c.run_has = el_fld(f, 1) == "1"
+        c.run_id = el_fld(f, 2)
+        c.run_branch = el_fld(f, 3)
+        c.worktree = el_fld(f, 4)
+        if !c.run_has { c.worktree = "none".clone() }
+    } else if k == "context" {
+        c.ctx_has = el_fld(f, 1) == "1"
+        c.ctx_off = el_fld(f, 2) == "1"
+        c.ctx_name = el_fld(f, 3)
+        c.ctx_place = el_fld(f, 4)
+        c.ctx_title = el_fld(f, 5)
+    } else if k == "picsreset" {
+        c.pics = []
+    } else if k == "pic" {
+        c.pics.push(ElPic { name: el_fld(f, 1), mime: el_fld(f, 2) })
+    } else if k == "filesreset" {
+        c.files = []
+    } else if k == "file" {
+        c.files.push(ElFile { name: el_fld(f, 1), path: el_fld(f, 2) })
+    } else if k == "refusalsreset" {
+        c.refusals = []
+    } else if k == "refusal" {
+        c.refusals.push(el_fld(f, 1))
+    } else if k == "sentreset" {
+        c.sent = []
+    } else if k == "sent" {
+        c.sent.push(ElSent { item: el_u(el_fld(f, 1)), idx: el_u(el_fld(f, 2)), status: el_fld(f, 3) })
+    } else if k == "imagesallowed" {
+        c.images_allowed = el_fld(f, 1) == "1"
+    } else if k == "notice" {
+        c.plus_notice = el_fld(f, 1)
+    } else if k == "winsreset" {
+        c.windows = []
+    } else if k == "wins" {
+        c.expanded = el_fld(f, 1)
+        c.preview = el_fld(f, 2) == "1"
+        c.preview_url = el_fld(f, 3)
+        c.front = el_fld(f, 4)
+        c.settings_slug = el_fld(f, 6)
+        c.side = el_fld(f, 7)
+        if c.side.len() == 0 { c.side = "left".clone() }
+    } else if k == "win" {
+        c.windows.push(ElWindow {
+            slug: el_fld(f, 1),
+            state: el_fld(f, 2),
+            x: el_f(el_fld(f, 3)),
+            y: el_f(el_fld(f, 4)),
+            w: el_f(el_fld(f, 5)),
+            h: el_f(el_fld(f, 6)),
+            z: el_u(el_fld(f, 7)),
+            front: el_fld(f, 8) == "1",
+            side: el_fld(f, 9),
+            dock_width: el_f(el_fld(f, 10)),
+        })
+    }
+}
+
+
+pub fn elements_chat_update(mut a: Elements, move m: ElementsChatMsg) -> str {
+    let c = a.chat
+    match m {
+        .Idle => {}
+        .SideFlip => { if c.side == "left" { a.chat.side = "right".clone() } else { a.chat.side = "left".clone() } }
+        .SwipesToggle => { a.chat.swipes_open = !c.swipes_open }
+        .ContextDrop => { a.chat.ctx_off = true }
+        .ContextAdd => { a.chat.ctx_off = false }
+        .PlusOpen => { a.chat.plus_open = !c.plus_open; a.chat.plus_sheet = "root".clone(); a.chat.plus_notice = "" }
+        .PlusClose => { a.chat.plus_open = false; a.chat.plus_notice = "" }
+        .PlusSheet(s) => { a.chat.plus_sheet = move s; a.chat.plus_notice = "" }
+        .MeterToggle => { a.chat.meter_open = !c.meter_open }
+        .StopAsk => { a.chat.stop_confirm = true }
+        .StopCancel => { a.chat.stop_confirm = false }
+        .HistoryToggle => { a.chat.history_open = !c.history_open }
+        .SettingsClose => { a.chat.settings_slug = "" }
+        .Notice(s) => { a.chat.plus_notice = move s }
+        _ => {}
+    }
+    ""
+}
+
+pub fn elements_chat_on(mut s: State, move m: ElementsChatMsg) {
+    match m {
+        .Idle => {}
+        .SideFlip => {
+            if s.elements.chat.side == "left" { s.elements.chat.side = "right".clone() } else { s.elements.chat.side = "left".clone() }
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"side-flip\"}".clone())
+        }
+        .SwipesToggle => {
+            s.elements.chat.swipes_open = !s.elements.chat.swipes_open
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"swipes-open\",\"open\":${if s.elements.chat.swipes_open { "true" } else { "false" }}}".clone())
+        }
+        .ContextDrop => {
+            s.elements.chat.ctx_off = true
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"context-drop\"}".clone())
+        }
+        .ContextAdd => {
+            s.elements.chat.ctx_off = false
+            s.elements.chat.plus_open = false
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"context-add\"}".clone())
+        }
+        .PlusOpen => {
+            s.elements.chat.plus_open = !s.elements.chat.plus_open
+            s.elements.chat.plus_sheet = "root".clone()
+            s.elements.chat.plus_notice = ""
+            if s.elements.chat.plus_open { s.talk.menu = "" }
+        }
+        .PlusClose => { s.elements.chat.plus_open = false; s.elements.chat.plus_notice = "" }
+        .PlusSheet(sh) => { s.elements.chat.plus_sheet = move sh; s.elements.chat.plus_notice = "" }
+        .PlusPolicy(id) => {
+            let pid = move id
+            s.talk.policy = pid.clone()
+            s.elements.chat.plus_open = false
+            s.send("{\"kind\":\"ai-policy\",\"policy\":${el_q(pid)}}".clone())
+        }
+        .PlusMode(id) => {
+            let mid = move id
+            s.talk.mode = mid.clone()
+            s.elements.chat.plus_open = false
+            let extra = if s.talk.chat.len() > 0 { ",\"chat\":${el_q(s.talk.chat.clone())}" } else { "" }
+            s.send("{\"kind\":\"ai-mode\",\"id\":${el_q(mid)}${extra}}".clone())
+        }
+        .PlusAgent(id) => {
+            let aid = move id
+            s.elements.chat.plus_open = false
+            let out = s.talk.update(.Pick(aid))
+            s.send(out)
+        }
+        .PickImage => {
+            if !s.elements.chat.images_allowed {
+                s.elements.chat.plus_notice = "This agent can't read images".clone()
+            } else {
+                s.elements.chat.plus_open = false
+                s.send("{\"kind\":\"elements-ui\",\"op\":\"pick-images\"}".clone())
+            }
+        }
+        .PickFile => {
+            s.elements.chat.plus_open = false
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"pick-files\"}".clone())
+        }
+        .PicRemove(i) => { s.send("{\"kind\":\"elements-ui\",\"op\":\"pic-remove\",\"index\":${i}}".clone()) }
+        .FileRemove(i) => { s.send("{\"kind\":\"elements-ui\",\"op\":\"file-remove\",\"index\":${i}}".clone()) }
+        .FaceAdd(action) => {
+            let act = move action
+            s.talk.menu = ""
+            if act == "picture" {
+                if !s.elements.chat.images_allowed {
+                    s.elements.chat.plus_notice = "This agent can't read images".clone()
+                } else {
+                    s.send("{\"kind\":\"elements-ui\",\"op\":\"pick-images\"}".clone())
+                }
+            } else if act == "file" {
+                s.send("{\"kind\":\"elements-ui\",\"op\":\"pick-files\"}".clone())
+            } else if act == "shot" {
+                s.elements.chat.plus_notice = "Screenshot is not connected in this build".clone()
+                s.send("{\"kind\":\"elements-ui\",\"op\":\"notice\",\"text\":\"Screenshot is not connected in this build\"}".clone())
+            } else if act == "element" {
+                s.elements.chat.ctx_off = false
+                s.send("{\"kind\":\"elements-ui\",\"op\":\"context-add\"}".clone())
+            }
+        }
+        .MeterToggle => { s.elements.chat.meter_open = !s.elements.chat.meter_open }
+        .StopAsk => { s.elements.chat.stop_confirm = true }
+        .StopCancel => { s.elements.chat.stop_confirm = false }
+        .StopYes => {
+            s.elements.chat.stop_confirm = false
+            if s.elements.chat.run_id.len() > 0 {
+                s.send("{\"kind\":\"agent-run-reject\",\"id\":${el_q(s.elements.chat.run_id.clone())}}".clone())
+            }
+        }
+        .RunEnter => {
+            if s.elements.chat.run_id.len() > 0 {
+                s.send("{\"kind\":\"agent-run-enter\",\"id\":${el_q(s.elements.chat.run_id.clone())}}".clone())
+            }
+        }
+        .Win { action, slug } => {
+            let act = move action
+            let sl = move slug
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"win\",\"action\":${el_q(act)},\"slug\":${el_q(sl)}}".clone())
+        }
+        .WinSide { slug, side } => {
+            let sl = move slug
+            let sd = move side
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"win\",\"action\":\"dock\",\"slug\":${el_q(sl)},\"side\":${el_q(sd)}}".clone())
+        }
+        .WinPtr { action, slug, edge, x, y } => {
+            let act = move action
+            let sl = move slug
+            let ed = move edge
+            if act == "drag-start" {
+                s.elements.chat.drag_on = true
+                s.elements.chat.drag_slug = sl.clone()
+                s.elements.chat.drag_edge = ed.clone()
+                s.elements.chat.drag_x = x
+                s.elements.chat.drag_y = y
+            } else if act == "drag-end" {
+                s.elements.chat.drag_on = false
+                s.elements.chat.drag_slug = ""
+                s.elements.chat.drag_edge = ""
+            }
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"win\",\"action\":${el_q(act)},\"slug\":${el_q(sl)},\"edge\":${el_q(ed)},\"x\":${kit.num(x.to_f64())},\"y\":${kit.num(y.to_f64())}}".clone())
+        }
+        .WinPreview(on) => {
+            s.elements.chat.preview = on
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"win\",\"action\":\"preview\",\"on\":${if on { "true" } else { "false" }}}".clone())
+        }
+        .WinMenu(slug) => {
+            let sl = move slug
+            if s.elements.chat.menu_open && s.elements.chat.menu_slug == sl {
+                s.elements.chat.menu_open = false
+            } else {
+                s.elements.chat.menu_open = true
+                s.elements.chat.menu_slug = sl
+            }
+        }
+        .WinMemory(slug) => {
+            let sl = move slug
+            s.elements.chat.menu_open = false
+            s.send("{\"kind\":\"memory-ask\",\"slug\":${el_q(sl)}}".clone())
+        }
+        .WinSettings(slug) => {
+            let sl = move slug
+            s.elements.chat.menu_open = false
+            let open = s.elements.chat.settings_slug != sl
+            if open { s.elements.chat.settings_slug = sl.clone() } else { s.elements.chat.settings_slug = "" }
+            s.send("{\"kind\":\"elements-ui\",\"op\":\"win\",\"action\":\"settings\",\"slug\":${el_q(sl)},\"open\":${if open { "true" } else { "false" }}}".clone())
+        }
+        .ExpandPick(chat_id) => {
+            let cid = move chat_id
+            s.elements.chat.expanded = ""
+            s.send("{\"kind\":\"ai-open\",\"chat\":${el_q(cid)}}".clone())
+        }
+        .HistoryToggle => { s.elements.chat.history_open = !s.elements.chat.history_open }
+        .SettingsClose => {
+            let slug = s.elements.chat.settings_slug.clone()
+            s.elements.chat.settings_slug = ""
+            if slug.len() > 0 {
+                s.send("{\"kind\":\"elements-ui\",\"op\":\"win\",\"action\":\"settings\",\"slug\":${el_q(slug)},\"open\":false}".clone())
+            }
+        }
+        .Notice(text) => { s.elements.chat.plus_notice = move text }
+    }
+    if s.elements.chat.prompt.len() > 0 {
+        s.talk.draft = s.elements.chat.prompt.clone()
+        s.elements.chat.prompt = ""
+        s.talk.menu = ""
+        s.elements.chat.plus_open = false
+    }
+}
+
+pub fn elements_chat_header(s: State, width: f32, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    kit.row(mut v, "head", kit.Style { w: .Px(width), h: .Px(HEAD_H), align: .Center, pl: 22.0, pr: 14.0, gap: 8.0 }) { mut v =>
+        if s.project.name.len() > 0 {
+            kit.text(mut v, "n", s.project.name, kit.Style { size: 14.0, weight: .Medium, fg: TEXT_2 })
+        }
+        if s.project.branch.len() > 0 {
+            kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0 }) { mut v =>
+                el_icon(mut v, "i", .GitBranch, 13.0, TEXT_2)
+                kit.text(mut v, "t", s.project.branch.clone(), kit.Style { size: 12.0, fg: TEXT_2 })
+            }
+        }
+        if c.view_only {
+            kit.text(mut v, "vo", "view only", kit.Style { size: 14.0, fg: TEXT_3, ml: 10.0 })
+        }
+        kit.grow(mut v, "g")
+        if c.peers.len() > 0 {
+            kit.row(mut v, "peers", kit.Style { w: .Hug, h: .Px(25.0), gap: 4.0, align: .Center }) { mut v =>
+                let self_colour = kit.rgb(c.me_colour)
+                kit.col(mut v, "self", kit.Style { w: .Px(25.0), h: .Px(25.0), radius: 13.0, bg: self_colour, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", c.me_initials.clone(), kit.Style { size: 9.0, weight: .Semibold, fg: WHITE })
+                }
+                for p in c.peers {
+                    kit.col(mut v, "p_${p.initials}", kit.Style { w: .Px(25.0), h: .Px(25.0), radius: 13.0, bg: kit.rgb(p.colour), align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", p.initials.clone(), kit.Style { size: 9.0, weight: .Semibold, fg: WHITE })
+                    }
+                }
+            }
+        }
+        if c.swipes_count > 0 {
+            let st = kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, bg: if c.swipes_dot { WARM } else { CARD }, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center, hover_bg: if c.swipes_dot { WARM_HOVER } else { RAISED_BG } }
+            kit.tap(mut v, "swipes", st, true, .Elements(.Chat(.SwipesToggle))) { mut v =>
+                el_icon(mut v, "i", .ListTree, 15.0, if c.swipes_dot { WHITE } else { TEXT_1 })
+                kit.text(mut v, "t", "${c.swipes_count}", kit.Style { size: 13.0, fg: if c.swipes_dot { WHITE } else { TEXT_1 } })
+                if c.swipes_dot {
+                    kit.col(mut v, "d", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: WARM }) { _v => }
+                }
+            }
+        }
+        let flip_icon: app.icons.Icon = if c.side == "left" { .PanelRight } else { .PanelLeft }
+        kit.tap(mut v, "flip", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.SideFlip))) { mut v =>
+            el_icon(mut v, "i", flip_icon, 14.0, TEXT_2)
+        }
+        kit.tap(mut v, "x", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ToggleChat) { mut v =>
+            el_icon(mut v, "i", .PanelRight, 14.0, TEXT_2)
+        }
+    }
+}
+
+priv fn ec_where_dot(c: ElementsChat, mut v: ui.View<Msg>) {
+    if c.worktree != "none" && c.worktree.len() > 0 {
+        kit.col(mut v, "dot", kit.Style { w: .Px(7.0), h: .Px(7.0), radius: 4.0, bg: EC_GREEN, mr: 6.0 }) { _v => }
+    }
+}
+
+priv fn ec_compact(tokens: u64) -> str {
+    if tokens >= 1000000u64 {
+        let v = (tokens.to_f64() / 1000000.0 * 10.0).round() / 10.0
+        return "${kit.num(v)}M".clone()
+    }
+    if tokens >= 1000u64 {
+        let v = (tokens.to_f64() / 1000.0 * 10.0).round() / 10.0
+        return "${kit.num(v)}K".clone()
+    }
+    "${tokens}".clone()
+}
+
+priv fn ec_pct(used: u64, size: u64) -> u64 {
+    if size == 0u64 { return 0u64 }
+    let p = (used.to_f64() / size.to_f64() * 100.0).round().to_i64()
+    if p < 0i64 { return 0u64 }
+    if p > 100i64 { return 100u64 }
+    p.to_u64()
+}
+
+priv fn ec_tone(pct: u64) -> kit.Color {
+    if pct >= 90u64 { return EC_RED }
+    if pct >= 70u64 { return EC_WARN }
+    EL_BLUE
+}
+
+priv fn ec_model_name(t: Talk) -> str {
+    for c in t.configs {
+        if c.category == "model" {
+            for v in c.values {
+                if v.id == c.current { return v.name.clone() }
+            }
+            return c.current.clone()
+        }
+    }
+    ""
+}
+
+priv fn ec_footer_usage(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    let pct = if t.usage_known { ec_pct(t.usage_used, t.usage_size) } else { 0u64 }
+    let tone = ec_tone(pct)
+    let track = kit.Style { w: .Px(40.0), h: .Px(4.0), radius: 2.0, bg: kit.rgb(0x2A2A2A), justify: .Start }
+    let msg_w = 40.0 * pct.to_f32() / 100.0
+    kit.tap(mut v, "meter", kit.Style { w: .Hug, h: .Hug, pt: 6.0, pb: 6.0, align: .Center, justify: .Center }, true, .Elements(.Chat(.MeterToggle))) { mut v =>
+        kit.col(mut v, "tr", track) { mut v =>
+            if pct > 0u64 {
+                kit.col(mut v, "fill", kit.Style { w: .Px(msg_w), h: .Px(4.0), radius: 2.0, bg: tone }) { _v => }
+            }
+        }
+    }
+}
+
+priv fn ec_context_panel(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    let pct = if t.usage_known { ec_pct(t.usage_used, t.usage_size) } else { 0u64 }
+    let tone = ec_tone(pct)
+    kit.row(mut v, "ctx_row", kit.Style { w: .Fill, justify: .End }) { mut v =>
+        kit.col(mut v, "ctx_panel", kit.Style { w: .Px(260.0), gap: 6.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, bg: kit.rgb(0x0E0E0E), radius: 14.0, border: EL_LINE, border_w: 1.0 }) { mut v =>
+            kit.text(mut v, "title", "Context", kit.Style { size: 11.0, weight: .Semibold, fg: TEXT_1 })
+            if t.usage_known {
+                kit.row(mut v, "total", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", "${pct}% used", kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                    kit.text(mut v, "r", "${ec_compact(t.usage_used)} / ${ec_compact(t.usage_size)}", kit.Style { size: 11.0, fg: TEXT_1 })
+                }
+                kit.col(mut v, "bar", kit.Style { w: .Fill, h: .Px(8.0), bg: kit.rgb(0x2A2A2A), radius: 4.0, justify: .Start }) { mut v =>
+                    if pct > 0u64 {
+                        kit.col(mut v, "bf", kit.Style { w: .Px(236.0 * pct.to_f32() / 100.0), h: .Px(8.0), radius: 4.0, bg: tone }) { _v => }
+                    }
+                }
+                kit.row(mut v, "r_used", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.col(mut v, "sw", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 2.0, bg: tone }) { _v => }
+                    kit.text(mut v, "nm", "Used", kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                    kit.text(mut v, "tk", ec_compact(t.usage_used), kit.Style { size: 11.0, fg: TEXT_1 })
+                    kit.text(mut v, "pc", "${ec_pct(t.usage_used, t.usage_size)}%", kit.Style { min_w: 32.0, size: 11.0, fg: TEXT_3, text: .End })
+                }
+                let free = if t.usage_size > t.usage_used { t.usage_size - t.usage_used } else { 0u64 }
+                kit.row(mut v, "r_free", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.col(mut v, "sw", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 2.0, bg: kit.rgb(0x2A2A2A) }) { _v => }
+                    kit.text(mut v, "nm", "Free space", kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                    kit.text(mut v, "tk", ec_compact(free), kit.Style { size: 11.0, fg: TEXT_1 })
+                    kit.text(mut v, "pc", "${ec_pct(free, t.usage_size)}%", kit.Style { min_w: 32.0, size: 11.0, fg: TEXT_3, text: .End })
+                }
+            } else {
+                kit.text(mut v, "none", "No usage reported yet", kit.Style { size: 11.0, fg: TEXT_1 })
+            }
+        }
+    }
+}
+
+pub fn elements_sent_images(s: State, item: u64, count: u64, mut v: ui.View<Msg>) {
+    let rows: Vec<ElSent> = []
+    for one in s.elements.chat.sent {
+        if one.item == item { rows.push(one.clone()) }
+    }
+    if rows.len() == 0 && count == 0 { return }
+    kit.row(mut v, "sents", kit.Style { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+        for j in 0..rows.len() {
+            let status = rows[j].status.clone()
+            let label = if status == "ready" { "image attached · preview not drawn" } else if status == "missing" { "picture not available" } else { "loading picture…" }
+            kit.row(mut v, "sp${j}", kit.Style { w: .Hug, h: .Px(20.0), bg: EL_INPUT, radius: 4.0, pl: 5.0, pr: 5.0, align: .Center, gap: 4.0 }) { mut v =>
+                el_icon(mut v, "i", .Image, 11.0, TEXT_3)
+                kit.text(mut v, "t", label, kit.Style { size: 10.5, fg: TEXT_3 })
+            }
+        }
+    }
+}
+
+pub fn elements_chat_footer(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    let t = s.talk
+    let place = if c.run_has {
+        let cut = std.num.min(EC_WORKTREE_ID_CHARS, c.run_id.len())
+        "worktree ${c.run_id[0..cut].clone()}"
+    } else {
+        "main checkout".clone()
+    }
+    let branch = if c.run_has { c.run_branch.clone() } else { s.project.branch.clone() }
+    let model = ec_model_name(t)
+    kit.col(mut v, "footerwrap", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        if c.meter_open { ec_context_panel(s, mut v) }
+        kit.row(mut v, "footer", kit.Style { w: .Fill, gap: 8.0, pl: 12.0, pr: 12.0, pt: 4.0, pb: 8.0, align: .Center }) { mut v =>
+            let where_text = if branch.len() > 0 { "${place} · ${branch}" } else { place.clone() }
+            if c.run_has {
+                kit.tap(mut v, "place", kit.Style { w: .Hug, align: .Center, gap: 0.0, hover_bg: HOVER_BG }, true, .Elements(.Chat(.RunEnter))) { mut v =>
+                    kit.row(mut v, "w", kit.Style { w: .Hug, align: .Center }) { mut v =>
+                        ec_where_dot(c, mut v)
+                        kit.text(mut v, "t", where_text.clone(), kit.Style { size: 11.0, fg: TEXT_3 })
+                    }
+                }
+            } else {
+                kit.row(mut v, "place", kit.Style { w: .Hug, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", where_text.clone(), kit.Style { size: 11.0, fg: TEXT_3 })
+                }
+            }
+            if c.worktree == "working" {
+                kit.tap(mut v, "follow", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.RunEnter))) { mut v =>
+                    el_icon(mut v, "i", .Eye, 12.0, TEXT_3)
+                }
+                if c.stop_confirm {
+                    kit.row(mut v, "confirm", kit.Style { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "q", "Discard?", kit.Style { size: 11.0, fg: TEXT_3 })
+                        kit.tap(mut v, "yes", kit.Style { w: .Hug, align: .Center }, true, .Elements(.Chat(.StopYes))) { mut v =>
+                            kit.text(mut v, "t", "Yes", kit.Style { size: 11.0, fg: EC_RED })
+                        }
+                        kit.tap(mut v, "no", kit.Style { w: .Hug, align: .Center }, true, .Elements(.Chat(.StopCancel))) { mut v =>
+                            kit.text(mut v, "t", "Cancel", kit.Style { size: 11.0, fg: TEXT_3 })
+                        }
+                    }
+                } else {
+                    kit.tap(mut v, "stop", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.StopAsk))) { mut v =>
+                        el_icon(mut v, "i", .Trash2, 12.0, TEXT_3)
+                    }
+                }
+            }
+            kit.grow(mut v, "g")
+            if model.len() > 0 {
+                kit.text(mut v, "model", model, kit.Style { size: 11.0, fg: TEXT_3 })
+            }
+            ec_footer_usage(s, mut v)
+        }
+    }
+}
+
+pub fn elements_attached(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    if c.refusals.len() == 0 && c.files.len() == 0 && c.pics.len() == 0 && !(c.ctx_has && !c.ctx_off) { return }
+    kit.col(mut v, "attached", kit.Style { w: .Fill, gap: 4.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        if c.ctx_has && !c.ctx_off {
+            kit.row(mut v, "ctxrow", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                kit.row(mut v, "chip", kit.Style { w: .Hug, h: .Px(20.0), bg: kit.rgb(0x252E47), radius: 4.0, pl: 6.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                    el_icon(mut v, "i", .Square, 11.0, ACCENT_BLUE)
+                    kit.text(mut v, "n", c.ctx_name.clone(), kit.Style { size: 12.0, fg: ACCENT_BLUE })
+                    if c.ctx_place.len() > 0 {
+                        kit.text(mut v, "p", c.ctx_place.clone(), kit.Style { size: 12.0, fg: ACCENT_BLUE })
+                    }
+                    kit.tap(mut v, "x", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.ContextDrop))) { mut v =>
+                        el_icon(mut v, "xi", .X, 10.0, TEXT_2)
+                    }
+                }
+            }
+        }
+        if c.files.len() > 0 {
+            kit.row(mut v, "filerow", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                for i in 0..c.files.len() {
+                    kit.row(mut v, "fc${i}", kit.Style { w: .Hug, h: .Px(20.0), bg: EL_INPUT, radius: 4.0, pl: 6.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                        el_icon(mut v, "i", .File, 11.0, TEXT_2)
+                        kit.text(mut v, "n", c.files[i].name.clone(), kit.Style { size: 11.0, fg: TEXT_1 })
+                        kit.tap(mut v, "x", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.FileRemove(i)))) { mut v =>
+                            el_icon(mut v, "xi", .X, 10.0, TEXT_2)
+                        }
+                    }
+                }
+            }
+        }
+        if c.pics.len() > 0 {
+            kit.row(mut v, "picsrow", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                for i in 0..c.pics.len() {
+                    kit.row(mut v, "pc${i}", kit.Style { w: .Hug, h: .Px(20.0), bg: EL_INPUT, radius: 4.0, pl: 6.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                        el_icon(mut v, "i", .Image, 11.0, TEXT_2)
+                        kit.text(mut v, "n", c.pics[i].name.clone(), kit.Style { size: 11.0, fg: TEXT_1 })
+                        kit.tap(mut v, "x", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.PicRemove(i)))) { mut v =>
+                            el_icon(mut v, "xi", .X, 10.0, TEXT_2)
+                        }
+                    }
+                }
+            }
+        }
+        for i in 0..c.refusals.len() {
+            kit.text(mut v, "r${i}", c.refusals[i].clone(), kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: kit.rgb(0xFFB199) })
+        }
+    }
+}
+
+pub fn elements_plus_button(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    let bg = if c.plus_open { RAISED_BG } else { kit.NONE }
+    kit.tap(mut v, "plus", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: bg, hover_bg: HOVER_BG }, true, .Elements(.Chat(.PlusOpen))) { mut v =>
+        el_icon(mut v, "i", .Plus, 14.0, TEXT_2)
+    }
+}
+
+priv fn ec_policy_name(p: str) -> str {
+    if p == "ask" { "Ask every time" } else if p == "edits" { "Allow edits, ask for commands" } else if p == "auto" { "Auto" } else { p.clone() }
+}
+
+priv fn ec_policy_hint(p: str) -> str {
+    if p == "ask" { "Every tool call waits for your answer." } else if p == "edits" { "File edits and reads go through; commands and fetches ask." } else { "No prompts in normal work. Hard blocks, your rules and untrusted content still stop or ask." }
+}
+
+priv fn ec_agent_name(t: Talk) -> str {
+    for a in t.agents {
+        if a.id == t.agent { return a.label.clone() }
+    }
+    if t.agent.len() > 0 { return t.agent.clone() }
+    "Agent".clone()
+}
+
+priv fn ec_mode_name(t: Talk) -> str {
+    for m in t.modes {
+        if m.id == t.mode { return m.name.clone() }
+    }
+    if t.modes.len() > 0 { return t.modes[0].name.clone() }
+    ""
+}
+
+priv fn ec_menu_row(label: str, value: str, ic: app.icons.Icon, chev: bool, move msg: Msg, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "r_${label}", kit.Style { w: .Fill, h: .Px(EC_MENU_ROW_H), radius: 8.0, pl: 10.0, pr: 8.0, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        el_icon(mut v, "i", ic, 14.0, TEXT_2)
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", value, kit.Style { size: 12.0, fg: TEXT_3 }) }
+        if chev { el_icon(mut v, "c", .ChevronRight, 12.0, TEXT_2) }
+    }
+}
+
+priv fn ec_menu_off(label: str, value: str, ic: app.icons.Icon, mut v: ui.View<Msg>) {
+    kit.row(mut v, "off_${label}", kit.Style { w: .Fill, h: .Px(EC_MENU_ROW_H), pl: 10.0, pr: 8.0, gap: 10.0, align: .Center, opacity: 0.45 }) { mut v =>
+        el_icon(mut v, "i", ic, 14.0, TEXT_2)
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", value, kit.Style { size: 11.0, fg: TEXT_3 }) }
+    }
+}
+
+priv fn ec_sheet_back(label: str, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(EC_MENU_ROW_H), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.PlusSheet("root".clone())))) { mut v =>
+        kit.text(mut v, "l", "‹ ${label}", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+    }
+}
+
+priv fn ec_plus_root(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    let t = s.talk
+    kit.text(mut v, "title", "Add context", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1, pt: 4.0, pb: 4.0, pl: 10.0, pr: 10.0 })
+    if c.images_allowed {
+        ec_menu_row("Add image", "", .Image, false, .Elements(.Chat(.PickImage)), mut v)
+    } else {
+        ec_menu_off("Add image", "This agent can't read images", .Image, mut v)
+    }
+    ec_menu_row("Screenshot of the page", "", .Monitor, false, .Elements(.Chat(.FaceAdd("shot".clone()))), mut v)
+    ec_menu_row("Connectors", "", .Blocks, true, .Elements(.Chat(.Notice("Connectors are not connected in this build".clone()))), mut v)
+    ec_menu_row("Import conversation…", "", .Download, false, .Elements(.Chat(.Notice("Import conversation is not connected in this build".clone()))), mut v)
+    if c.ctx_has && c.ctx_off {
+        ec_menu_row("Add selection", "", .MousePointerClick, false, .Elements(.Chat(.ContextAdd)), mut v)
+    }
+    kit.col(mut v, "div", kit.Style { w: .Fill, h: .Px(1.0), bg: EL_LINE, mt: 4.0, mb: 4.0 }) { _v => }
+    ec_menu_row("Approvals", ec_policy_name(t.policy.clone()), .ListChecks, true, .Elements(.Chat(.PlusSheet("approvals".clone()))), mut v)
+    let mode = ec_mode_name(t)
+    if mode.len() > 0 {
+        ec_menu_row("Mode", mode, .ListChecks, true, .Elements(.Chat(.PlusSheet("mode".clone()))), mut v)
+    }
+    ec_menu_row("Agent", ec_agent_name(t), .Blocks, true, .Elements(.Chat(.PlusSheet("agent".clone()))), mut v)
+}
+
+priv fn ec_plus_approvals(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    ec_sheet_back("Approvals", mut v)
+    let ids: [str; 3] = ["ask".clone(), "edits".clone(), "auto".clone()]
+    for id in ids {
+        let on = t.policy == id
+        kit.tap(mut v, "pol_${id}", kit.Style { w: .Fill, radius: 8.0, pt: 7.0, pb: 7.0, pl: 6.0, pr: 8.0, gap: 8.0, align: .Start, hover_bg: HOVER_BG }, true, .Elements(.Chat(.PlusPolicy(id.clone())))) { mut v =>
+            kit.col(mut v, "chk", kit.Style { w: .Px(12.0), h: .Px(18.0), align: .Center, justify: .Center }) { mut v =>
+                if on { kit.text(mut v, "t", "✓", kit.Style { size: 12.0, fg: TEXT_1 }) }
+            }
+            kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                kit.text(mut v, "n", ec_policy_name(id.clone()), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                kit.text(mut v, "h", ec_policy_hint(id.clone()), kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3 })
+            }
+        }
+    }
+}
+
+priv fn ec_plus_mode(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    ec_sheet_back("${ec_agent_name(t)} mode", mut v)
+    for i in 0..t.modes.len() {
+        let m = t.modes[i].clone()
+        let on = m.id == t.mode
+        kit.tap(mut v, "mode_${m.id}", kit.Style { w: .Fill, radius: 8.0, pt: 7.0, pb: 7.0, pl: 6.0, pr: 8.0, gap: 8.0, align: .Start, hover_bg: HOVER_BG }, true, .Elements(.Chat(.PlusMode(m.id.clone())))) { mut v =>
+            kit.col(mut v, "chk", kit.Style { w: .Px(12.0), h: .Px(18.0), align: .Center, justify: .Center }) { mut v =>
+                if on { kit.text(mut v, "t", "✓", kit.Style { size: 12.0, fg: TEXT_1 }) }
+            }
+            kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                kit.text(mut v, "n", m.name.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                if m.desc.len() > 0 { kit.text(mut v, "h", m.desc.clone(), kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3 }) }
+            }
+        }
+    }
+}
+
+priv fn ec_plus_agent(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    ec_sheet_back("Agent", mut v)
+    for i in 0..t.agents.len() {
+        let a = t.agents[i].clone()
+        if !a.installed { continue }
+        let on = a.id == t.agent
+        kit.tap(mut v, "agent_${a.id}", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 6.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.PlusAgent(a.id.clone())))) { mut v =>
+            kit.col(mut v, "chk", kit.Style { w: .Px(12.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v =>
+                if on { kit.text(mut v, "t", "✓", kit.Style { size: 12.0, fg: TEXT_1 }) }
+            }
+            kit.text(mut v, "n", a.label.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        }
+    }
+}
+
+pub fn elements_composer_menu(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    if !c.plus_open { return }
+    kit.col(mut v, "plus_menu", kit.Style { w: .Px(260.0), bg: kit.rgb(0x161616), radius: 14.0, border: EL_LINE, border_w: 1.0, pt: 5.0, pb: 5.0, pl: 5.0, pr: 5.0, gap: 0.0, mb: 8.0 }) { mut v =>
+        if c.plus_sheet == "approvals" { ec_plus_approvals(s, mut v) }
+        else if c.plus_sheet == "mode" { ec_plus_mode(s, mut v) }
+        else if c.plus_sheet == "agent" { ec_plus_agent(s, mut v) }
+        else { ec_plus_root(s, mut v) }
+        if c.plus_notice.len() > 0 {
+            kit.text(mut v, "notice", c.plus_notice.clone(), kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3, pl: 10.0, pr: 10.0, pt: 6.0, pb: 4.0 })
+        }
+    }
+}
+
+pub fn elements_face_add_menu(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(EC_MENU_ROW_H), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Go("root".clone()))) { mut v =>
+        kit.text(mut v, "l", "‹ add", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+    }
+    if c.images_allowed {
+        ec_menu_row("picture", "", .Image, false, .Elements(.Chat(.FaceAdd("picture".clone()))), mut v)
+    } else {
+        ec_menu_off("picture", "This agent can't read images", .Image, mut v)
+    }
+    ec_menu_row("file", "", .File, false, .Elements(.Chat(.FaceAdd("file".clone()))), mut v)
+    ec_menu_row("screenshot", "", .Monitor, false, .Elements(.Chat(.FaceAdd("shot".clone()))), mut v)
+    if c.ctx_has && c.ctx_off {
+        ec_menu_row("an element", "", .MousePointerClick, false, .Elements(.Chat(.FaceAdd("element".clone()))), mut v)
+    }
+    if c.plus_notice.len() > 0 {
+        kit.text(mut v, "notice", c.plus_notice.clone(), kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3, pl: 10.0, pr: 10.0, pt: 6.0, pb: 4.0 })
+    }
+}
+
+priv fn ec_def_name(defs: Vec<DefRow>, slug: str) -> str {
+    for d in defs {
+        if d.slug == slug { return d.name.clone() }
+    }
+    slug.clone()
+}
+
+priv fn ec_agent_mark(agents: Vec<AgentRow>, slug: str) -> str {
+    for a in agents {
+        if a.id == slug { return a.label.clone() }
+    }
+    slug.clone()
+}
+
+priv fn ec_thread(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    kit.scroll(mut v, "ec_thread", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 12.0, pb: 8.0, gap: 10.0 }) { mut v =>
+        if t.items.len() == 0 {
+            kit.text(mut v, "empty", "what are we changing?", kit.Style { w: .Fill, size: 15.0, fg: TEXT_2 })
+        }
+        for i in 0..t.items.len() {
+            let it = t.items[i].clone()
+            if it.kind == "user" {
+                kit.row(mut v, "u${i}", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                    kit.text(mut v, "t", it.text.clone(), kit.Style { size: 13.5, line: 20.0, fg: TEXT_1, bg: HOVER_BG, radius: 12.0, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0 })
+                }
+            } else if it.kind == "agent" || it.kind == "error" || it.kind == "thought" {
+                kit.text(mut v, "a${i}", it.text.clone(), kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: if it.kind == "thought" { TEXT_3 } else { TEXT_1 } })
+            } else if it.kind == "note" {
+                kit.text(mut v, "n${i}", it.text.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+            } else if it.kind == "permission" {
+                kit.col(mut v, "p${i}", kit.Style { w: .Fill, bg: CARD, radius: 14.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "t", "Waiting for your answer…", kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                }
+            }
+        }
+    }
+}
+
+priv fn ec_composer(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    kit.row(mut v, "ec_ask", kit.Style { w: .Fill, h: .Px(40.0), ml: 12.0, mr: 12.0, mt: 8.0, mb: 12.0, radius: 20.0, bg: CARD, align: .Center, pl: 6.0, pr: 6.0, gap: 8.0 }) { mut v =>
+        kit.tap(mut v, "face", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.Face)) { mut v =>
+            kit.row(mut v, "f", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, bg: kit.rgb(0x2A5CFF), align: .Center, justify: .Center, gap: 4.0 }) { mut v =>
+                for i in 0..2u64 { kit.col(mut v, "e${i}", kit.Style { w: .Px(3.0), h: .Px(4.8), radius: 1.5, bg: WHITE }) { _v => } }
+            }
+        }
+        kit.field(mut v, "i", "ask Feego", t.draft.clone(), kit.Style { w: .Fill, h: .Px(20.0), size: 13.5, fg: TEXT_1 }, { move x => .Talk(.Draft(move x)) })
+        v.on_key(.Enter, ui.Mods {}, .Talk(.Send))
+        let full = t.draft.trim().len() > 0
+        kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { PRESS_BG } }, true, .Talk(.Send)) { mut v =>
+            el_icon(mut v, "i", .ArrowUp, 14.0, if full { WHITE } else { TEXT_3 })
+        }
+    }
+}
+
+priv fn ec_edge(w: ElWindow, x: f32, y: f32) -> str {
+    let west = x <= 6.0
+    let east = x >= w.w - 6.0
+    let north = y <= 6.0
+    let south = y >= w.h - 6.0
+    if !west && !east && !north && !south { return "".clone() }
+    let out = ""
+    if north { out.push("n") }
+    if south { out.push("s") }
+    if west { out.push("w") }
+    if east { out.push("e") }
+    out
+}
+
+priv fn ec_def_fields(defs: Vec<DefRow>, slug: str) -> (str, str, str) {
+    for d in defs {
+        if d.slug == slug { return (d.name.clone(), d.role.clone(), d.provider.clone()) }
+    }
+    (slug.clone(), "".clone(), "".clone())
+}
+
+priv fn ec_windows(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    let area = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.stack("ec_wins", ui.Box { w: .Fill, h: .Fill, style: area }) { mut v =>
+        for w in c.windows {
+            if w.state != "floating" { continue }
+            ec_place(mut v, "win_${w.slug}", w.x, w.y, w.w, w.h) { mut v =>
+                kit.col(mut v, "win", kit.Style { w: .Px(w.w), h: .Px(w.h), bg: PANEL, border: EL_LINE, border_w: 1.0, radius: 14.0, clip: true }) { mut v =>
+                    kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(40.0), pl: 10.0, pr: 6.0, gap: 4.0, align: .Center }) { mut v =>
+                        let (name, _role, _provider) = ec_def_fields(s.talk.defs.clone(), w.slug.clone())
+                        kit.text(mut v, "t", name, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+                        kit.tap(mut v, "menu", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.WinMenu(w.slug.clone())))) { mut v =>
+                            el_icon(mut v, "i", .Ellipsis, 14.0, TEXT_2)
+                        }
+                        kit.tap(mut v, "mini", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.Win { action: "minimise".clone(), slug: w.slug.clone() }))) { mut v =>
+                            el_icon(mut v, "i", .Minus, 14.0, TEXT_2)
+                        }
+                        kit.tap(mut v, "exp", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.Win { action: "expand".clone(), slug: w.slug.clone() }))) { mut v =>
+                            el_icon(mut v, "i", .Maximize2, 14.0, TEXT_2)
+                        }
+                        kit.tap(mut v, "close", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.Win { action: "close".clone(), slug: w.slug.clone() }))) { mut v =>
+                            el_icon(mut v, "i", .X, 14.0, TEXT_2)
+                        }
+                    }
+                    if c.menu_open && c.menu_slug == w.slug {
+                        kit.col(mut v, "agent_menu", kit.Style { w: .Px(190.0), bg: kit.rgb(0x161616), radius: 10.0, border: EL_LINE, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+                            kit.tap(mut v, "sett", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.WinSettings(w.slug.clone())))) { mut v =>
+                                el_icon(mut v, "i", .ListChecks, 14.0, TEXT_2)
+                                kit.text(mut v, "t", "Agent settings", kit.Style { size: 12.0, fg: TEXT_1 })
+                            }
+                            kit.tap(mut v, "mem", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.WinMemory(w.slug.clone())))) { mut v =>
+                                el_icon(mut v, "i", .Sparkles, 14.0, TEXT_2)
+                                kit.text(mut v, "t", "Memory", kit.Style { size: 12.0, fg: TEXT_1 })
+                            }
+                        }
+                    }
+                    kit.row(mut v, "body_row", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+                        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+                            if w.slug == s.talk.slug {
+                                ec_thread(s, mut v)
+                                ec_composer(s, mut v)
+                            } else {
+                                kit.col(mut v, "other", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 16.0, pr: 16.0, pt: 16.0, pb: 16.0 }) { mut v =>
+                                    kit.text(mut v, "t", "Only the active chat is connected in this build.", kit.Style { size: 12.0, fg: TEXT_3 })
+                                }
+                            }
+                        }
+                        if c.settings_slug == w.slug {
+                            let (dn, drole, dprovider) = ec_def_fields(s.talk.defs.clone(), w.slug.clone())
+                            kit.col(mut v, "panel", kit.Style { w: .Px(210.0), h: .Fill, bg: EL_CARD, pl: 12.0, pr: 12.0, pt: 12.0, pb: 12.0, gap: 6.0 }) { mut v =>
+                                kit.row(mut v, "ph", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                                    kit.text(mut v, "t", "Agent settings", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                                    kit.tap(mut v, "x", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.SettingsClose))) { mut v =>
+                                        el_icon(mut v, "i", .X, 12.0, TEXT_2)
+                                    }
+                                }
+                                kit.text(mut v, "n", dn, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                                kit.text(mut v, "r", drole, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2 })
+                                kit.text(mut v, "p", dprovider, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                                kit.text(mut v, "note", "Editing agent settings is not connected in this build.", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3 })
+                            }
+                        }
+                    }
+                    v.on_input({ move e => match e.kind {
+                        .Down { button, .. } => if button == .Left {
+                            let x = e.x
+                            let y = e.y
+                            if y < 40.0 && x < w.w - 110.0 { .Send(.Elements(.Chat(.WinPtr { action: "drag-start".clone(), slug: w.slug.clone(), edge: "".clone(), x: x, y: y }))) }
+                            else {
+                                let edge = ec_edge(w, x, y)
+                                if edge.len() > 0 { .Send(.Elements(.Chat(.WinPtr { action: "drag-start".clone(), slug: w.slug.clone(), edge: edge, x: x, y: y }))) } else { .Pass }
+                            }
+                        } else { .Pass }
+                        .Move => if c.drag_on && c.drag_slug == w.slug { .Send(.Elements(.Chat(.WinPtr { action: "drag-move".clone(), slug: w.slug.clone(), edge: c.drag_edge.clone(), x: e.x, y: e.y }))) } else { .Pass }
+                        .Up { .. } => if c.drag_on && c.drag_slug == w.slug { .Send(.Elements(.Chat(.WinPtr { action: "drag-end".clone(), slug: w.slug.clone(), edge: "".clone(), x: 0.0, y: 0.0 }))) } else { .Pass }
+                        .Cancel => if c.drag_on && c.drag_slug == w.slug { .Send(.Elements(.Chat(.WinPtr { action: "drag-end".clone(), slug: w.slug.clone(), edge: "".clone(), x: 0.0, y: 0.0 }))) } else { .Pass }
+                        _ => .Pass
+                    } })
+                }
+            }
+        }
+    }
+}
+
+priv fn ec_expanded(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    let t = s.talk
+    let slug = c.expanded.clone()
+    let area = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.stack("expanded", ui.Box { w: .Fill, h: .Fill, style: area }) { mut v =>
+        kit.row(mut v, "ex_row", kit.Style { w: .Fill, h: .Fill, bg: PANEL }) { mut v =>
+            kit.col(mut v, "list", kit.Style { w: .Px(280.0), h: .Fill, bg: PANEL, pl: 8.0, pr: 8.0, pt: 12.0, pb: 12.0, gap: 2.0, clip: true }) { mut v =>
+                let waiting: Vec<ChatRow> = []
+                let others: Vec<ChatRow> = []
+                for chat in t.chats {
+                    if chat.waiting { waiting.push(chat.clone()) } else { others.push(chat.clone()) }
+                }
+                if waiting.len() > 0 {
+                    kit.text(mut v, "h1", "Needs you", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_2, pl: 8.0, pr: 8.0, pt: 8.0, pb: 4.0 })
+                    for row in waiting { ec_chat_row(s, row, mut v) }
+                    kit.text(mut v, "h2", "Other chats", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_2, pl: 8.0, pr: 8.0, pt: 8.0, pb: 4.0 })
+                } else {
+                    kit.text(mut v, "h1", "Chats", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_2, pl: 8.0, pr: 8.0, pt: 4.0, pb: 4.0 })
+                }
+                for row in others { ec_chat_row(s, row, mut v) }
+                if t.chats.len() == 0 {
+                    kit.text(mut v, "none", "no chats yet", kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 8.0 })
+                }
+            }
+            kit.col(mut v, "chat", kit.Style { w: .Fill, h: .Fill, bg: PANEL }) { mut v =>
+                kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(HEAD_H), pl: 12.0, pr: 10.0, gap: 4.0, align: .Center }) { mut v =>
+                    let name = ec_def_name(t.defs.clone(), slug.clone())
+                    kit.text(mut v, "name", name, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+                    if !c.preview {
+                        kit.tap(mut v, "show", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.WinPreview(true)))) { mut v =>
+                            el_icon(mut v, "i", .PanelRight, 14.0, TEXT_2)
+                        }
+                    }
+                    kit.tap(mut v, "back", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.Win { action: "collapse".clone(), slug: slug.clone() }))) { mut v =>
+                        el_icon(mut v, "i", .Minus, 14.0, TEXT_2)
+                    }
+                    kit.tap(mut v, "close", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.Win { action: "close".clone(), slug: slug.clone() }))) { mut v =>
+                        el_icon(mut v, "i", .X, 14.0, TEXT_2)
+                    }
+                }
+                ec_thread(s, mut v)
+                ec_composer(s, mut v)
+            }
+            if c.preview {
+                kit.col(mut v, "preview", kit.Style { w: .Px(360.0), h: .Fill, bg: PANEL }) { mut v =>
+                    kit.row(mut v, "pv_head", kit.Style { w: .Fill, h: .Px(HEAD_H), pl: 12.0, pr: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "t", "App", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        kit.tap(mut v, "x", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.WinPreview(false)))) { mut v =>
+                            el_icon(mut v, "i", .X, 14.0, TEXT_2)
+                        }
+                    }
+                    if c.preview_url.len() > 0 {
+                        kit.col(mut v, "pv", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 16.0, pr: 16.0, pt: 16.0, pb: 16.0 }) { mut v =>
+                            kit.text(mut v, "u", c.preview_url.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                            kit.text(mut v, "n", "The app preview is not drawn in this overlay in this build.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                        }
+                    } else {
+                        kit.text(mut v, "start", "Starting the app for this worktree", kit.Style { size: 12.0, fg: TEXT_2, pl: 16.0, pt: 16.0 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn ec_chat_row(s: State, chat: ChatRow, mut v: ui.View<Msg>) {
+    let d = ec_def_name(s.talk.defs.clone(), chat.slug.clone())
+    let label = ec_agent_mark(s.talk.agents.clone(), chat.slug.clone())
+    let status = if chat.waiting { "needs-reply" } else if chat.running { "working" } else { "idle" }
+    let status_label = if chat.waiting { "Needs you" } else if chat.running { "Working" } else { "Idle" }
+    let active = chat.id == s.talk.chat
+    let st = kit.Style { w: .Fill, gap: 10.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, radius: 8.0, bg: if active { EL_INPUT } else { kit.NONE }, hover_bg: if active { EL_INPUT } else { HOVER_BG }, align: .Center }
+    kit.tap(mut v, "chat_${chat.id}", st, true, .Elements(.Chat(.ExpandPick(chat.id.clone())))) { mut v =>
+        kit.col(mut v, "av", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, bg: kit.rgb(0x2A5CFF), align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "t", if label.len() > 0 { label[0..std.num.min(1u64, label.len())].clone() } else { "A".clone() }, kit.Style { size: 11.0, weight: .Semibold, fg: WHITE })
+        }
+        kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+            kit.text(mut v, "n", if d.len() > 0 { d } else { chat.slug.clone() }, kit.Style { w: .Fill, size: 12.5, weight: if active { .Semibold } else { .Medium }, fg: TEXT_1 })
+            kit.text(mut v, "t", if chat.title.len() > 0 { chat.title.clone() } else { "New chat".clone() }, kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+        }
+        kit.col(mut v, "meta", kit.Style { w: .Hug, gap: 2.0, align: .End }) { mut v =>
+            kit.row(mut v, "st", kit.Style { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
+                kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: if status == "working" { EC_GREEN } else if status == "needs-reply" { WARM } else { kit.rgb(0x3A3A3A) } }) { _v => }
+                kit.text(mut v, "t", status_label, kit.Style { size: 11.0, fg: if status == "needs-reply" { TEXT_1 } else { TEXT_2 } })
+            }
+        }
+    }
+}
+
+priv fn ec_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+pub fn elements_chat_overlay(s: State, mut v: ui.View<Msg>) {
+    let c = s.elements.chat
+    if c.expanded.len() > 0 {
+        ec_expanded(s, mut v)
+        return
+    }
+    if c.windows.len() > 0 { ec_windows(s, mut v) }
+}
+
+test "chat hears the run row and the worktree state" {
+    let c = ElementsChat {}
+    elements_chat_hear(mut c, ["run".clone(), "1".clone(), "abc12345".clone(), "feature".clone(), "working".clone()])
+    assert c.run_has
+    assert c.run_id == "abc12345"
+    assert c.worktree == "working"
+}
+
+test "context row stores the chip view" {
+    let c = ElementsChat {}
+    elements_chat_hear(mut c, ["context".clone(), "1".clone(), "0".clone(), "Heading 1".clone(), "index.ts:4".clone(), "title".clone()])
+    assert c.ctx_has
+    assert !c.ctx_off
+    assert c.ctx_name == "Heading 1"
+}
+
+test "only the edition of the chat side flips it" {
+    let s = State {}
+    elements_chat_on(mut s, .SideFlip)
+    assert s.elements.chat.side == "right"
+    elements_chat_on(mut s, .SideFlip)
+    assert s.elements.chat.side == "left"
+}

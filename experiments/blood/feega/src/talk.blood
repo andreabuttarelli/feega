@@ -1238,13 +1238,13 @@ priv fn t_pasted(first: str, lines: u64, kind: str, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn t_user(t: Talk, i: u64, mut v: ui.View<Msg>) {
+priv fn t_user(s: State, i: u64, mut v: ui.View<Msg>) {
+    let t = s.talk
     kit.row(mut v, "m${i}", kit.Style { w: .Fill, justify: .End }) { mut v =>
         kit.col(mut v, "b", kit.Style { w: .Hug, max_w: 286.0, bg: HOVER_BG, radius: 12.0, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0, gap: 4.0 }) { mut v =>
             if t.items[i].chip_name.len() > 0 { t_chip(t.items[i].chip_name.clone(), t.items[i].chip_place.clone(), mut v) }
             if t.items[i].images > 0 {
-                let one = if t.items[i].images == 1 { "picture not available" } else { "${t.items[i].images} pictures not available" }
-                kit.text(mut v, "im", one, kit.Style { size: 11.0, fg: TEXT_3 })
+                elements_sent_images(s, i, t.items[i].images, mut v)
             }
             if t.items[i].text.len() > 0 { kit.text(mut v, "p", t.items[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 }) }
             for j in 0..t.items[i].pasted.len() {
@@ -1702,13 +1702,20 @@ priv fn t_perm(t: Talk, i: u64, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn t_item(t: Talk, i: u64, mut v: ui.View<Msg>) {
+priv fn t_item(s: State, i: u64, mut v: ui.View<Msg>) {
+    let t = s.talk
     let kind = t.items[i].kind.clone()
-    if kind == "user" { t_user(t, i, mut v); return }
+    if kind == "user" { t_user(s, i, mut v); return }
     if kind == "agent" {
         kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
             talk_md("m${i}_", t.items[i].text.clone(), mut v)
         }
+        kit.text(mut v, "m${i}", t.items[i].text.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+        elements_artifacts_at(s, i.to_i64(), false, mut v)
+        return
+    }
+    if kind == "tool" {
+        if t.items[i].tool_images > 0 { elements_artifacts_at(s, i.to_i64(), false, mut v) }
         return
     }
     if kind == "thought" { talk_thought(t, i, mut v); return }
@@ -1779,9 +1786,10 @@ priv fn t_queue(t: Talk, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn t_thread(t: Talk, mut v: ui.View<Msg>) {
+priv fn t_thread(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
     for i in 0..t.items.len() {
-        t_item(t, i, mut v)
+        t_item(s, i, mut v)
         let next_user = i + 1 < t.items.len() && t.items[i + 1].kind == "user"
         if i + 1 == t.items.len() || next_user { t_done(t, i, mut v) }
     }
@@ -2071,6 +2079,8 @@ priv fn m_add(s: State, t: Talk, mut v: ui.View<Msg>) {
         t_icon(mut v, "i", .MousePointerClick, ICON, TEXT_2)
         kit.text(mut v, "l", "an element", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
     }
+priv fn m_add(s: State, mut v: ui.View<Msg>) {
+    elements_face_add_menu(s, mut v)
 }
 
 priv fn talk_sub(mut v: ui.View<Msg>, text: str) {
@@ -2136,6 +2146,9 @@ priv fn m_branch(t: Talk, mut v: ui.View<Msg>) {
 }
 
 priv fn t_menu(s: State, t: Talk, branch: str, mut v: ui.View<Msg>) {
+priv fn t_menu(s: State, mut v: ui.View<Msg>) {
+    let t = s.talk
+    let branch = s.project.branch.clone()
     kit.col(mut v, "menu", kit.Style { w: .Px(MENU_W), bg: CARD, radius: MENU_R, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, gap: 0.0, mb: 8.0 }) { mut v =>
         if t.menu == "root" { m_root(t, branch, mut v) }
         else if t.menu == "provider" { m_provider(t, mut v) }
@@ -2145,6 +2158,8 @@ priv fn t_menu(s: State, t: Talk, branch: str, mut v: ui.View<Msg>) {
         else if t.menu == "chats" { m_chats(t, mut v) }
         else if t.menu == "add" { m_add(s, t, mut v) }
         else if t.menu == "branch" { m_branch(t, mut v) }
+        else if t.menu == "add" { m_add(s, mut v) }
+        else if t.menu == "branch" { m_branch(t, branch, mut v) }
         if t.notice.len() > 0 { m_note(mut v, "notice", t.notice.clone()) }
     }
 }
@@ -2241,6 +2256,15 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
                 t_face(mut v, "f", 24.0)
             }
             kit.field(mut v, "i", "ask Feego", t.draft.clone(), kit.Style { w: .Fill, h: .Px(fh), size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 }, { move x => .Talk(.Draft(move x)) })
+        if t.menu.len() > 0 { t_menu(s, mut v) }
+        elements_composer_menu(s, mut v)
+        if b.len() > 0 {
+            kit.col(mut v, "block", kit.Style { w: .Fill, bg: T_BLOCK_BG, radius: 6.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                kit.text(mut v, "t", b, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: WARM })
+        elements_attached(s, mut v)
+        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, bg: CARD, align: .Center, pl: 6.0, pr: 6.0, gap: 8.0 }) { mut v =>
+            elements_plus_button(s, mut v)
+            kit.field(mut v, "i", "ask Feego", t.draft.clone(), kit.Style { w: .Fill, h: .Px(20.0), size: CHAT_SIZE, fg: TEXT_1 }, { move x => .Talk(.Draft(move x)) })
             v.on_key(.Enter, ui.Mods {}, .Talk(.Send))
             if t.state == "busy" {
                 kit.tap(mut v, "stop", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: RAISED_BG, align: .Center, justify: .Center }, true, .Talk(.Stop)) { mut v =>
@@ -2283,7 +2307,7 @@ priv fn talk_skills(t: Talk, mut v: ui.View<Msg>) {
 pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
     let w = if s.chat { PAGE_W } else { 0.0 }
     kit.col(mut v, "chat", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: PANEL_R, clip: true }) { mut v =>
-        t_header(s.project, w, mut v)
+        elements_chat_header(s, w, mut v)
         kit.col(mut v, "ai", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
             if s.talk.skills.len() > 0 {
                 kit.col(mut v, "skills", kit.Style { w: .Fill, pl: 8.0, pr: 8.0, pt: 8.0 }) { mut v =>
@@ -2294,10 +2318,11 @@ pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
                 t_empty(s.talk, mut v)
             } else {
                 kit.scroll(mut v, "thread", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 12.0, pb: 0.0, gap: MSG_GAP }) { mut v =>
-                    t_thread(s.talk, mut v)
+                    t_thread(s, mut v)
                 }
             }
             t_dock(s, mut v)
+            elements_chat_footer(s, mut v)
         }
     }
 }

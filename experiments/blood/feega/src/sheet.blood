@@ -350,10 +350,7 @@ priv fn scope_bar(s: State, mut v: ui.View<Msg>) {
         cls_label
     }
     kit.row(mut v, "scope_bar", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
-        kit.tap(mut v, "bp", kit.Style { h: .Px(29.0), radius: 7.0, bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, pl: 7.0, pr: 6.0, gap: 4.0, align: .Center, hover_bg: HOVER_BG }, true, .SheetArea(SheetAreaMsg.Idle)) { mut v =>
-            kit.text(mut v, "b", reach, kit.Style { size: 11.5, weight: .Semibold, fg: ACCENT_BLUE })
-            sheet_icon(mut v, "c", .ChevronDown, 12.0, TEXT_1)
-        }
+        elements_breakpoint_bar(s, true, mut v)
         kit.row(mut v, "scope", kit.Style { w: .Fill, h: .Px(29.0), bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, radius: 7.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
             scope_button(mut v, "el", "This element", 85.0, a.scope == "element", true, .Inspector(InspectorMsg.ElemScope))
             if a.own_classes.len() > 0 {
@@ -407,7 +404,7 @@ pub fn sheet_pane(s: State, mut v: ui.View<Msg>) {
                     }
                     divider_line(mut v, "panel")
                     kit.scroll(mut v, "panel", kit.Style { w: .Fill, h: .Fill, pb: 12.0, gap: 0.0 }) { mut v =>
-                        issues_block(s, mut v)
+                        if s.elements.problems.len() > 0 || s.elements.ignored.len() > 0 { elements_issues_block(s, mut v) }
                         what_block(s, mut v)
                         scope_bar(s, mut v)
                         inspector_props(s, mut v)
