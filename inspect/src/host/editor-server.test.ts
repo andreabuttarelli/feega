@@ -1,9 +1,10 @@
 import { request } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { Approver, SOCKET_PATH } from '../messages';
+import { Approver, SOCKET_PATH, ToView } from '../messages';
 import { editorServer, SocketOrigin, type EditorServer } from './editor-server';
 import { Place } from './share/standing';
+import { MAX_WAITING_BYTES } from './socket-relay';
 import { CONTEXT_HEADER, enroll } from './share/visitor-registry';
 
 let server: EditorServer | null = null;
@@ -50,6 +51,22 @@ describe('the editor socket', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(received).toEqual([{ kind: 'ready' }]);
     socket.close();
+  });
+
+  it('lets go of a page that stopped reading, instead of keeping all it missed', async () => {
+    let cut = false;
+    server = await editorServer('.', 0, SocketOrigin.Own, null, undefined, { failed: () => undefined, socketClosed: () => (cut = true) });
+    const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin: server.url.slice(0, -1) });
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.pause();
+    const text = 'x'.repeat(MAX_WAITING_BYTES / 8);
+
+    for (let sent = 0; sent < MAX_WAITING_BYTES * 2; sent += text.length) {
+      server.transport.send({ kind: ToView.Status, text });
+    }
+
+    await expect.poll(() => cut, { timeout: 4000 }).toBe(true);
+    socket.terminate();
   });
 
   it.each([

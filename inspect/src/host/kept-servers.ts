@@ -14,6 +14,8 @@ export function keptServers<T extends Parkable>() {
     return entry?.server ?? null;
   }
 
+  const drop = (root: string, server: T): boolean => parked.get(root)?.server === server && release(root) !== null;
+
   function park(root: string, server: T, idleMs: number) {
     release(root)?.stop();
     if (idleMs <= 0) {
@@ -23,12 +25,12 @@ export function keptServers<T extends Parkable>() {
     const timer = setTimeout(() => release(root)?.stop(), idleMs);
     timer.unref?.();
     parked.set(root, { server, timer });
-    server.exited(() => parked.get(root)?.server === server && release(root));
+    server.exited(() => drop(root, server));
   }
 
   function stopAll() {
     [...parked.keys()].forEach((root) => release(root)?.stop());
   }
 
-  return { park, take: release, stopAll };
+  return { park, take: release, drop, stopAll };
 }

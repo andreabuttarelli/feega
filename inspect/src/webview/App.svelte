@@ -2177,6 +2177,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => desktopShell?.usage?.(usedPercent));
   let logoSummon = $state(0);
   desktopShell?.onLogoMenu?.(() => (logoSummon += 1));
+  desktopShell?.onNotice?.((text) => showToast(text));
   const railProjects = $derived<MenuProject[]>(deskNow.state?.projects ?? [{ key: projectName, kind: ProjectKind.Open, name: projectName, status: ProjectStatus.Ready, working: false, waiting: 0, current: true, at: 0, icon: null }]);
 
   function railShortcut(event: KeyboardEvent) {

@@ -87,7 +87,7 @@ async function fakeRelay(options: { olderRelay?: boolean; refuseTickets?: boolea
     const at = frames.findIndex(match);
     return at >= 0 && frames.splice(at, 1)[0];
   }, 'a frame');
-  return { url: `ws://127.0.0.1:${port}/host`, frames, send, next, connections: () => connections, token: () => token, tokens, drop: (code = 1006) => host?.close(code === 1006 ? 1001 : code), close: () => (wss.close(), server.closeAllConnections(), server.close()) };
+  return { url: `ws://127.0.0.1:${port}/host`, frames, send, next, pause: () => host?.pause(), connections: () => connections, token: () => token, tokens, drop: (code = 1006) => host?.close(code === 1006 ? 1001 : code), close: () => (wss.close(), server.closeAllConnections(), server.close()) };
 }
 
 let cleanup: (() => void)[] = [];
@@ -126,6 +126,38 @@ describe('shareClient', () => {
     const { relay } = await rig();
 
     expect(relay.tokens).toEqual([{ token: 'host-token', via: 'header' }]);
+  });
+
+  it('reads a long body only as fast as the visitor takes it', async () => {
+    const PIECE = Buffer.alloc(1024 * 1024);
+    const PIECES = 200;
+    let sent = 0;
+    let open = true;
+    const film = createServer((_request, response) => {
+      response.on('close', () => (open = false));
+      const more = () => {
+        while (sent < PIECES && open) {
+          sent++;
+          if (!response.write(PIECE)) {
+            response.once('drain', more);
+            return;
+          }
+        }
+        response.end();
+      };
+      more();
+    });
+    const { relay, client } = await rig({ appUrl: `http://127.0.0.1:${await listen(film)}/` });
+    cleanup.push(() => (film.closeAllConnections(), film.close()));
+
+    await relay.send(reqHead(1, '/film.mp4'));
+    await relay.next((f) => f.type === FrameType.ResBody);
+    relay.pause();
+    await new Promise((done) => setTimeout(done, 1000));
+
+    expect(sent).toBeLessThan(PIECES / 4);
+    client.close();
+    await waitFor(() => !open, 'the film to close');
   });
 
   describe('host tickets', () => {

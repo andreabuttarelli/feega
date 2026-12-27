@@ -1,3 +1,8 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creditsRelay, type GatewayAccess, type Relay } from './credits-relay';
 
@@ -206,4 +211,46 @@ describe('the credits relay', () => {
     expect(logged).not.toContain(lease.secret);
     spies.forEach((spy) => spy.mockRestore());
   });
+});
+
+const hasBun = spawnSync('bun', ['--version']).status === 0;
+const IN_BUN = `
+const { creditsRelay } = await import(process.env.RELAY);
+console.log(JSON.stringify(await creditsRelay({ gateway: async () => ({ url: process.env.GATE, token: 't' }) }).lease('chat')));`;
+
+describe.skipIf(!hasBun)('the credits relay in the desktop app', () => {
+  const TOKEN_MS = 50;
+
+  it.each([
+    ['while the answer arrives', 0],
+    ['before the answer starts', 60_000]
+  ])('stops a paid answer when the agent hangs up %s', async (_when, startsAfter) => {
+    const paid = { asked: 0, open: 0 };
+    const gate = createServer((asked, reply) => {
+      asked.resume();
+      paid.asked++;
+      paid.open++;
+      const timers = [setTimeout(() => timers.push(setInterval(() => reply.write('data: token\n\n'), TOKEN_MS)), startsAfter)];
+      reply.on('close', () => (paid.open--, timers.forEach(clearInterval)));
+    });
+    await new Promise<void>((done) => gate.listen(0, '127.0.0.1', done));
+    const engine = spawn('bun', ['-e', IN_BUN], { cwd: tmpdir(), env: { ...process.env, RELAY: fileURLToPath(new URL('./credits-relay.ts', import.meta.url)), GATE: `http://127.0.0.1:${(gate.address() as AddressInfo).port}` } });
+
+    try {
+      const lease = JSON.parse(String(await new Promise((heard) => engine.stdout.once('data', heard)))) as { url: string; secret: string };
+      const agent = request(`${lease.url}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${lease.secret}` } });
+      agent.on('error', () => undefined);
+      const answering = new Promise((heard) => agent.once('response', (reply) => reply.once('data', heard)));
+      agent.end(BODY);
+      await (startsAfter ? vi.waitFor(() => expect(paid.asked).toBe(1), { timeout: 5000 }) : answering);
+
+      agent.destroy();
+
+      await vi.waitFor(() => expect(paid.open).toBe(0), { timeout: 3000 });
+    } finally {
+      engine.kill();
+      gate.closeAllConnections();
+      gate.close();
+    }
+  }, 15_000);
 });

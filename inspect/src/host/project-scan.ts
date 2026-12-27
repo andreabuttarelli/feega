@@ -3,13 +3,13 @@ import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { isCrowded } from './crowded';
 
-export const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.nuxt', '.svelte-kit', '.output', 'coverage']);
+export const SKIPPED_DIRS = new Set(['node_modules', '.git', '.svelte-kit', '.next', '.nuxt', '.astro', '.output', '.vercel', '.turbo', '.feega', 'dist', 'build', 'out', 'coverage']);
 const SOURCE_FILE = /\.(tsx|jsx|ts|js|svelte|vue|astro|html)$/;
 const MAX_FILES = 200;
 const MAX_DEPTH = 6;
 const NATIVE_ADDON = '../../../packages/native/feega-native.darwin-arm64.node';
 
-type NativeScanner = { scanProject: (root: string, maxFiles: number) => string[] };
+type NativeScanner = { scanProject: (root: string) => string[] };
 
 let cachedNative: NativeScanner | null | undefined;
 
@@ -61,7 +61,7 @@ export async function scanProject(root: string, max = MAX_FILES): Promise<Scan> 
   }
   const native = loadNative();
   if (native) {
-    for (const rel of native.scanProject(root, 0)) {
+    for (const rel of native.scanProject(root)) {
       if (depthOf(rel) > MAX_DEPTH) {
         continue;
       }
@@ -108,7 +108,7 @@ export async function listFiles(root: string, accept: RegExp, max: number): Prom
   const found: string[] = [];
   const native = loadNative();
   if (native) {
-    for (const rel of native.scanProject(root, 0)) {
+    for (const rel of native.scanProject(root)) {
       if (found.length >= max) {
         break;
       }

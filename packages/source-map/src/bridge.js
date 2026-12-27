@@ -507,7 +507,6 @@ function watchHeight(win, pageHeight, toParent) {
   };
   win.addEventListener('load', onLoad, { once: true });
   win.addEventListener('pagehide', stop, { once: true });
-  win.addEventListener('unload', stop, { once: true });
 }
 
 function keepOnPage(e, mode, baseUrl, send) {
