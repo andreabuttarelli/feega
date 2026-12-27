@@ -1,22 +1,677 @@
 namespace app
 
-@derive(Eq) pub enum CommentsAreaMsg { Idle, Open, Close }
+const COMMENTS_PANEL_W: f32 = 360.0
+const COMMENTS_PANEL_H: f32 = 704.0
+const COMMENTS_THREAD_TOP: f32 = 36.0
+const COMMENTS_THREAD_H: f32 = 604.0
+
+@derive(Eq, std.Json) pub struct CommentsItem {
+    id: str = ""
+    author: str = ""
+    body: str = ""
+    selector: str = ""
+    file: str = ""
+    line: u64 = 0
+    col: u64 = 0
+    parent: str = ""
+    created: str = ""
+    resolved: str = ""
+    resolved_by: str = ""
+    time: str = ""
+    snap: str = ""
+}
+
+@derive(Eq, std.Json) pub struct CommentsVerdict {
+    reviewer: str = ""
+    verdict: str = ""
+    note: str = ""
+}
+
+@derive(Eq) pub enum CommentsAreaMsg {
+    Idle,
+    Open,
+    Close,
+    Esc,
+    Dock { picked: bool, label: str, source: str, crumbs: str, text: str },
+    ToggleResolved,
+    Compose(str),
+    Send,
+    CancelCompose,
+    ReplyStart(str),
+    ReplyText(str),
+    ReplySend,
+    ReplyCancel,
+    ResolveStart(str),
+    Rule(bool),
+    ResolveCancel,
+    ResolveConfirm(str),
+    Thread(str),
+    Copy(str),
+    SendAgent(str),
+    Summary(str),
+    Publish,
+    AskDismiss,
+    NoteOff,
+}
 
 @derive(Eq, std.Json) pub struct CommentsArea {
-    open: bool = false
+    open: bool = false,
+    enabled: bool = false,
+    access: str = "host",
+    share_available: bool = false,
+    error: str = "",
+    ask: bool = false,
+    show_resolved: bool = false,
+    composing: bool = false,
+    text: str = "",
+    reply_to: str = "",
+    reply_text: str = "",
+    resolving: str = "",
+    as_rule: bool = false,
+    summary: str = "",
+    active: str = "",
+    note: str = "",
+    page_route: str = "",
+    page_file: str = "",
+    pick_label: str = "",
+    pick_source: str = "",
+    pick_crumbs: str = "",
+    pick_text: str = "",
+    review_status: str = "open",
+    review_count: u64 = 0,
+    review_number: u64 = 0,
+    verdicts: Vec<CommentsVerdict> = [],
+    items: Vec<CommentsItem> = [],
+    seen_ready: bool = false,
+    seen_at: str = "",
+    unread: u64 = 0,
+}
+
+priv fn comments_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+priv fn comments_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, comments_ink(c))
+}
+
+priv fn comments_num(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn comments_f(rows: Vec<str>, i: u64) -> str {
+    if i < rows.len() { rows[i].clone() } else { "" }
+}
+
+priv fn comments_jesc(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+priv fn comments_base(path: str) -> str {
+    let parts = std.text.split(path, "/")
+    if parts.len() == 0 { return path.clone() }
+    parts[parts.len() - 1].clone()
+}
+
+priv fn comments_find(a: CommentsArea, id: str) -> Option<u64> {
+    for i in 0..a.items.len() {
+        if a.items[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn comments_latest(items: Vec<CommentsItem>) -> str {
+    let latest = ""
+    for i in 0..items.len() {
+        if items[i].created > latest { latest = items[i].created.clone() }
+    }
+    latest
+}
+
+priv fn comments_count_unread(a: CommentsArea) -> u64 {
+    if !a.seen_ready { return 0u64 }
+    let n = 0u64
+    for i in 0..a.items.len() {
+        if a.items[i].created > a.seen_at { n += 1u64 }
+    }
+    n
 }
 
 fn CommentsArea.hear(mut a: CommentsArea, rows: Vec<str>) {
+    let saw_list = false
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "info" {
+            a.enabled = comments_f(f, 1) == "1"
+            a.access = comments_f(f, 2)
+            a.share_available = comments_f(f, 3) == "1"
+            a.error = comments_f(f, 4)
+            a.items = []
+            a.verdicts = []
+            saw_list = true
+        } else if f[0] == "review" {
+            a.review_status = comments_f(f, 1)
+            a.review_count = comments_num(comments_f(f, 2))
+            a.review_number = comments_num(comments_f(f, 3))
+        } else if f[0] == "verdict" {
+            a.verdicts.push(CommentsVerdict { reviewer: comments_f(f, 1), verdict: comments_f(f, 2), note: comments_f(f, 3) })
+        } else if f[0] == "comment" {
+            a.items.push(CommentsItem {
+                id: comments_f(f, 1),
+                author: comments_f(f, 2),
+                body: comments_f(f, 3),
+                selector: comments_f(f, 4),
+                file: comments_f(f, 5),
+                line: comments_num(comments_f(f, 6)),
+                col: comments_num(comments_f(f, 7)),
+                parent: comments_f(f, 8),
+                created: comments_f(f, 9),
+                resolved: comments_f(f, 10),
+                resolved_by: comments_f(f, 11),
+                time: comments_f(f, 12),
+                snap: comments_f(f, 13),
+            })
+        } else if f[0] == "noteoff" {
+            a.note = ""
+        } else if f[0] == "askoff" {
+            a.ask = false
+        }
+    }
+    if saw_list {
+        let latest = comments_latest(a.items)
+        if !a.seen_ready {
+            a.seen_ready = true
+            a.seen_at = latest
+        } else if a.open && latest > a.seen_at {
+            a.seen_at = latest
+        }
+        a.unread = comments_count_unread(a)
+    }
+}
+
+priv fn comments_split_source(id: str) -> (str, u64, u64) {
+    let parts = std.text.split(id, ":")
+    if parts.len() < 3 { return ("".clone(), 0u64, 0u64) }
+    let col = comments_num(parts[parts.len() - 1].clone())
+    let line = comments_num(parts[parts.len() - 2].clone())
+    let file = ""
+    for i in 0..parts.len() - 2u64 {
+        if i > 0 { file.push(":") }
+        file.push(parts[i].clone())
+    }
+    (file, line, col)
+}
+
+priv fn comments_draft_add(body: str, selector: str, file: str, line: u64, col: u64) -> str {
+    let b = comments_jesc(body)
+    let s = comments_jesc(selector)
+    let f = comments_jesc(file)
+    "{\"kind\":\"comment-add\",\"draft\":{\"body\":\"${b}\",\"selector\":\"${s}\",\"sourceFile\":\"${f}\",\"sourceLine\":${line},\"sourceCol\":${col}}}"
+}
+
+priv fn comments_draft_reply(body: str, root: CommentsItem) -> str {
+    let b = comments_jesc(body)
+    let s = comments_jesc(root.selector.clone())
+    let f = comments_jesc(root.file.clone())
+    let id = comments_jesc(root.id.clone())
+    "{\"kind\":\"comment-add\",\"draft\":{\"body\":\"${b}\",\"selector\":\"${s}\",\"sourceFile\":\"${f}\",\"sourceLine\":${root.line},\"sourceCol\":${root.col},\"parentId\":\"${id}\"}}"
 }
 
 fn CommentsArea.update(mut a: CommentsArea, move m: CommentsAreaMsg) -> str {
-    match m {
+    let out = ""
+    match move m {
         .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+        .Open => { a.open = true; a.ask = false; out = "{\"kind\":\"comments-ui\",\"open\":true}" }
+        .Close => {
+            a.open = false
+            a.composing = false
+            a.reply_to = ""
+            a.reply_text = ""
+            a.resolving = ""
+            a.as_rule = false
+            a.text = ""
+            out = "{\"kind\":\"comments-ui\",\"open\":false}"
+        }
+        .Esc => {
+            if a.open {
+                a.open = false
+                a.composing = false
+                a.reply_to = ""
+                a.reply_text = ""
+                a.resolving = ""
+                a.as_rule = false
+                a.text = ""
+                out = "{\"kind\":\"comments-ui\",\"open\":false}"
+            } else if a.ask {
+                a.ask = false
+            }
+        }
+        .Dock { picked, label, source, crumbs, text } => {
+            if !a.enabled {
+                a.open = false
+                a.ask = true
+                a.reply_to = ""
+                a.reply_text = ""
+                a.resolving = ""
+                a.as_rule = false
+                out = "{\"kind\":\"comments-ui\",\"open\":false}"
+            } else {
+                a.ask = false
+                a.open = true
+                out = "{\"kind\":\"comments-ui\",\"open\":true}"
+                if picked && a.access != "guest" {
+                    a.pick_label = move label
+                    a.pick_source = move source
+                    a.pick_crumbs = move crumbs
+                    a.pick_text = move text
+                    a.composing = true
+                    a.text = ""
+                    a.reply_to = ""
+                    a.reply_text = ""
+                    a.resolving = ""
+                    a.as_rule = false
+                } else {
+                    a.composing = false
+                }
+            }
+        }
+        .ToggleResolved => { a.show_resolved = !a.show_resolved }
+        .Compose(t) => { a.text = move t }
+        .Send => {
+            let body = a.text.trim()
+            if body.len() > 0 {
+                let (file, line, col) = comments_split_source(a.pick_source.clone())
+                let selector = if a.pick_label.len() > 0 { a.pick_label.clone() } else { file.clone() }
+                if file.len() > 0 {
+                    out = comments_draft_add(body.clone(), selector, file, line, col)
+                    a.composing = false
+                    a.text = ""
+                }
+            }
+        }
+        .CancelCompose => { a.composing = false; a.text = "" }
+        .ReplyStart(id) => { a.reply_to = move id; a.reply_text = ""; a.resolving = ""; a.as_rule = false }
+        .ReplyText(t) => { a.reply_text = move t }
+        .ReplySend => {
+            let body = a.reply_text.trim()
+            if body.len() > 0 && a.reply_to.len() > 0 {
+                if comments_find(a, a.reply_to.clone()) is .Some(i) {
+                    out = comments_draft_reply(body.clone(), a.items[i].clone())
+                    a.reply_text = ""
+                    a.reply_to = ""
+                }
+            }
+        }
+        .ReplyCancel => { a.reply_to = ""; a.reply_text = "" }
+        .ResolveStart(id) => { a.resolving = move id; a.as_rule = false; a.reply_to = ""; a.reply_text = "" }
+        .Rule(on) => { a.as_rule = on }
+        .ResolveCancel => { a.resolving = ""; a.as_rule = false }
+        .ResolveConfirm(id) => {
+            let rid = id.trim()
+            if rid.len() > 0 {
+                let as_kind = if a.as_rule { "design-rule" } else { "plain" }
+                out = "{\"kind\":\"comment-resolve\",\"id\":\"${comments_jesc(rid.clone())}\",\"as\":\"${as_kind}\"}"
+                a.resolving = ""
+                a.as_rule = false
+            }
+        }
+        .Thread(id) => {
+            if comments_find(a, id.clone()) is .Some(i) {
+                let one = a.items[i].clone()
+                if one.snap.len() > 0 {
+                    a.active = move id
+                    a.note = "Snapshot target: ${one.snap.clone()}"
+                    out = "{\"kind\":\"comments-note\"}"
+                }
+            }
+        }
+        .Copy(id) => {
+            if comments_find(a, id.clone()) is .Some(_) {
+                out = "{\"kind\":\"comments-copy\",\"id\":\"${comments_jesc(id.clone())}\"}"
+                a.note = "Copied for your agent"
+            }
+        }
+        .SendAgent(id) => {
+            if comments_find(a, id.clone()) is .Some(_) {
+                out = "{\"kind\":\"comments-send\",\"id\":\"${comments_jesc(id.clone())}\"}"
+                a.open = false
+                a.composing = false
+                a.reply_to = ""
+                a.reply_text = ""
+                a.resolving = ""
+                a.as_rule = false
+            }
+        }
+        .Summary(t) => { a.summary = move t }
+        .Publish => {
+            let summary = a.summary.trim()
+            if summary.len() > 0 {
+                out = "{\"kind\":\"revision-publish\",\"summary\":\"${comments_jesc(summary.clone())}\"}"
+                a.summary = ""
+            }
+        }
+        .AskDismiss => { a.ask = false }
+        .NoteOff => { a.note = "" }
     }
-    ""
+    if a.open {
+        let latest = comments_latest(a.items)
+        if latest > a.seen_at { a.seen_at = latest }
+        a.unread = comments_count_unread(a)
+    }
+    out
+}
+
+priv fn comments_roots(a: CommentsArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.items.len() {
+        if a.items[i].parent.len() > 0 { continue }
+        if !a.show_resolved && a.items[i].resolved.len() > 0 { continue }
+        n += 1u64
+    }
+    n
+}
+
+priv fn comments_open_roots(a: CommentsArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.items.len() {
+        if a.items[i].parent.len() == 0 && a.items[i].resolved.len() == 0 { n += 1u64 }
+    }
+    n
+}
+
+priv fn comments_review_line(a: CommentsArea) -> str {
+    if a.review_count == 0u64 { return "No round published yet".clone() }
+    let status = if a.review_status == "changes_requested" { "Changes requested" }
+        else if a.review_status == "approved" { "Approved" }
+        else { "Awaiting review" }
+    "Round ${a.review_number}: ${status}"
+}
+
+priv fn comments_status_text(v: str) -> str {
+    if v == "changes_requested" { return "Changes requested".clone() }
+    if v == "approved" { return "Approved".clone() }
+    "Awaiting review".clone()
+}
+
+priv fn comments_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn comments_link(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(28.0), w: .Hug, align: .Center, justify: .Center }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: WARM })
+    }
+}
+
+priv fn comments_send_btn(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    if on {
+        kit.button(mut v, key, label, kit.Style { w: .Hug, h: .Px(28.0), pl: 16.0, pr: 16.0, radius: 14.0, bg: WARM, fg: WHITE, hover_bg: WARM_HOVER, size: 12.0 }, msg)
+    } else {
+        kit.row(mut v, key, kit.Style { w: .Hug, h: .Px(28.0), pl: 16.0, pr: 16.0, radius: 14.0, bg: WARM, opacity: 0.4, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: WHITE })
+        }
+    }
+}
+
+priv fn comments_check_glyph(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.6, ink: comments_ink(c) }
+        cv.line(ui.canvas.Pt { x: size * 0.2, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, ui.canvas.Pt { x: size * 0.8, y: size * 0.28 }, st)
+    }
+}
+
+priv fn comments_check(mut v: ui.View<Msg>, key: str, on: bool, move msg: Msg) {
+    let bg = if on { ACCENT_BLUE } else { kit.NONE }
+    let border = if on { ACCENT_BLUE } else { TEXT_3 }
+    kit.tap(mut v, key, kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 3.0, bg, border, border_w: 1.2, align: .Center, justify: .Center }, true, msg) { mut v =>
+        if on { comments_check_glyph(mut v, "chk", 10.0, WHITE) }
+    }
+}
+
+priv fn comments_face_header(mut v: ui.View<Msg>) {
+    kit.row(mut v, "head", kit.Style { w: .Fill, pt: 4.0, pb: 8.0, pl: 22.0, pr: 14.0, align: .Center, justify: .Between }) { mut v =>
+        kit.text(mut v, "title", "comments", kit.Style { size: 13.0, weight: .Semibold, fg: TEXT_1 })
+        kit.tap(mut v, "close", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: CARD, hover_bg: HOVER_BG, align: .Center, justify: .Center }, true, .CommentsArea(.Close)) { mut v =>
+            comments_icon(mut v, "i", .X, 18.0, TEXT_2)
+        }
+    }
+}
+
+priv fn comments_head_row(a: CommentsArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "listhead", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Between }) { mut v =>
+        kit.text(mut v, "open", "${comments_open_roots(a)} open", kit.Style { size: 13.0, fg: TEXT_2 })
+        comments_link(mut v, "tog", if a.show_resolved { "Hide resolved" } else { "Show resolved" }, .CommentsArea(.ToggleResolved))
+    }
+}
+
+priv fn comments_review(a: CommentsArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "review", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
+        kit.text(mut v, "line", comments_review_line(a), kit.Style { w: .Fill, size: 13.0, weight: .Bold, fg: TEXT_1 })
+        for i in 0..a.verdicts.len() {
+            let vd = a.verdicts[i].clone()
+            let note = if vd.note.len() > 0 { " - ${vd.note}" } else { "" }
+            kit.text(mut v, "v${i}", "${vd.reviewer}: ${comments_status_text(vd.verdict)}${note}", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_3 })
+        }
+        if a.access == "host" {
+            kit.field(mut v, "summary", "What changed in this round", a.summary, kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: CARD, radius: 14.0, pl: 14.0, pr: 14.0 }, { move t => .CommentsArea(.Summary(move t)) })
+            let on = a.summary.trim().len() > 0
+            if on {
+                kit.button(mut v, "publish", "Publish new round", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: WARM, fg: WHITE, hover_bg: WARM_HOVER, size: 12.0 }, .CommentsArea(.Publish))
+            } else {
+                kit.row(mut v, "publish", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: WARM, opacity: 0.4, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "Publish new round", kit.Style { size: 12.0, fg: WHITE })
+                }
+            }
+        }
+    }
+}
+
+priv fn comments_composer(a: CommentsArea, mut v: ui.View<Msg>) {
+    let (file, line, _col) = comments_split_source(a.pick_source.clone())
+    let target = if file.len() > 0 { "<${a.pick_label}> ${comments_base(file)}:${line}" } else { "<${a.pick_label}>" }
+    kit.col(mut v, "composer", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
+        kit.text(mut v, "target", target, kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+        kit.field(mut v, "input", "Leave a comment", a.text, kit.Style { w: .Fill, h: .Px(70.0), size: 13.0, fg: TEXT_1, bg: CARD, radius: 16.0, pl: 14.0, pr: 14.0, pt: 10.0, pb: 10.0 }, { move t => .CommentsArea(.Compose(move t)) })
+        kit.row(mut v, "actions", kit.Style { w: .Fill, gap: 12.0, align: .Center, justify: .End }) { mut v =>
+            comments_link(mut v, "cancel", "Cancel", .CommentsArea(.CancelCompose))
+            let on = a.text.trim().len() > 0
+            if on {
+                comments_send_btn(mut v, "send", "Comment", true, .CommentsArea(.Send))
+            } else {
+                comments_send_btn(mut v, "send", "Comment", false, .CommentsArea(.Send))
+            }
+        }
+    }
+}
+
+priv fn comments_reply(a: CommentsArea, root_id: str, mut v: ui.View<Msg>) {
+    let id = root_id.clone()
+    kit.field(mut v, "rinput", "Reply", a.reply_text, kit.Style { w: .Fill, h: .Px(54.0), size: 13.0, fg: TEXT_1, bg: CARD, radius: 16.0, pl: 14.0, pr: 14.0, pt: 10.0, pb: 10.0 }, { move t => .CommentsArea(.ReplyText(move t)) })
+    kit.row(mut v, "ractions", kit.Style { w: .Fill, gap: 12.0, align: .Center, justify: .End }) { mut v =>
+        comments_link(mut v, "cancel", "Cancel", .CommentsArea(.ReplyCancel))
+        let on = a.reply_text.trim().len() > 0
+        if on {
+            comments_send_btn(mut v, "send", "Reply", true, .CommentsArea(.ReplySend))
+        } else {
+            comments_send_btn(mut v, "send", "Reply", false, .CommentsArea(.ReplySend))
+        }
+    }
+}
+
+priv fn comments_resolve(a: CommentsArea, root_id: str, mut v: ui.View<Msg>) {
+    kit.row(mut v, "rule", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+        if a.as_rule {
+            comments_check(mut v, "chk", true, .CommentsArea(.Rule(false)))
+        } else {
+            comments_check(mut v, "chk", false, .CommentsArea(.Rule(true)))
+        }
+        kit.text(mut v, "t", "Save as design rule", kit.Style { size: 12.0, fg: TEXT_2 })
+    }
+    kit.row(mut v, "actions", kit.Style { w: .Fill, gap: 12.0, align: .Center, justify: .End }) { mut v =>
+        comments_link(mut v, "cancel", "Cancel", .CommentsArea(.ResolveCancel))
+        comments_send_btn(mut v, "send", "Resolve", true, .CommentsArea(.ResolveConfirm(root_id.clone())))
+    }
+}
+
+priv fn comments_actions(a: CommentsArea, root: CommentsItem, mut v: ui.View<Msg>) {
+    let rid = root.id.clone()
+    let resolved = root.resolved.len() > 0
+    kit.row(mut v, "actions", kit.Style { w: .Fill, gap: 12.0, align: .Center, justify: .End }) { mut v =>
+        if resolved {
+            kit.text(mut v, "res", "Resolved", kit.Style { size: 12.0, fg: TEXT_3 })
+            kit.grow(mut v, "g")
+        }
+        if !resolved && a.access != "guest" {
+            comments_link(mut v, "reply", "Reply", .CommentsArea(.ReplyStart(rid.clone())))
+        }
+        if !resolved && a.access == "host" {
+            comments_link(mut v, "resolve", "Resolve", .CommentsArea(.ResolveStart(rid.clone())))
+        }
+        if a.access == "host" {
+            comments_link(mut v, "agent", "Send to agent", .CommentsArea(.SendAgent(rid.clone())))
+        }
+        comments_link(mut v, "copy", "Copy for agent", .CommentsArea(.Copy(rid.clone())))
+    }
+}
+
+priv fn comments_reply_row(r: CommentsItem, mut v: ui.View<Msg>) {
+    kit.col(mut v, "reply", kit.Style { w: .Fill, pl: 10.0, gap: 2.0 }) { mut v =>
+        kit.row(mut v, "top", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "a", r.author.clone(), kit.Style { size: 13.0, weight: .Bold, fg: TEXT_1 })
+            kit.text(mut v, "t", r.time.clone(), kit.Style { size: 12.0, fg: TEXT_3 })
+        }
+        kit.text(mut v, "b", r.body.clone(), kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: TEXT_1 })
+    }
+}
+
+priv fn comments_thread(a: CommentsArea, at: u64, mut v: ui.View<Msg>) {
+    let root = a.items[at].clone()
+    let resolved = root.resolved.len() > 0
+    let active = root.id == a.active
+    let border = if active { WARM } else { kit.NONE }
+    let border_w = if active { 2.0 } else { 0.0 }
+    let op = if resolved { 0.6 } else { 1.0 }
+    kit.col(mut v, "th${root.id}", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 6.0, opacity: op, border, border_w, radius: 18.0 }) { mut v =>
+        let rid = root.id.clone()
+        kit.tap(mut v, "what", kit.Style { w: .Fill, gap: 2.0 }, false, .CommentsArea(.Thread(rid.clone()))) { mut v =>
+            kit.row(mut v, "top", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "a", root.author.clone(), kit.Style { size: 13.0, weight: .Bold, fg: TEXT_1 })
+                kit.text(mut v, "m", "${comments_base(root.file.clone())}:${root.line} · ${root.time}", kit.Style { size: 12.0, fg: TEXT_3 })
+            }
+            kit.text(mut v, "b", root.body.clone(), kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: TEXT_1 })
+        }
+        for j in 0..a.items.len() {
+            if a.items[j].parent == root.id {
+                comments_reply_row(a.items[j].clone(), mut v)
+            }
+        }
+        if a.resolving == root.id {
+            comments_resolve(a, rid.clone(), mut v)
+        } else if a.reply_to == root.id {
+            comments_reply(a, rid.clone(), mut v)
+        } else {
+            comments_actions(a, root.clone(), mut v)
+        }
+    }
+}
+
+priv fn comments_list_body(a: CommentsArea, mut v: ui.View<Msg>) {
+    if !a.enabled {
+        kit.text(mut v, "hint", "Comments need a shared session. Share this project from your coding agent (feega_session share) to turn them on.", kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: TEXT_2, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 })
+        return
+    }
+    comments_head_row(a, mut v)
+    comments_review(a, mut v)
+    if a.error.len() > 0 {
+        kit.text(mut v, "error", a.error.clone(), kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: kit.rgb(0xFF453A), pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0 })
+    }
+    if a.composing && (a.pick_source.len() > 0 || a.pick_label.len() > 0) {
+        comments_composer(a, mut v)
+    }
+    if comments_roots(a) == 0u64 && !a.composing {
+        let msg = if a.access == "guest" { "No open comments. Sign in to leave one." } else { "No open comments. Select an element and press C to leave one." }
+        kit.text(mut v, "empty", msg, kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: TEXT_2, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 })
+    }
+    for i in 0..a.items.len() {
+        if a.items[i].parent.len() > 0 { continue }
+        if !a.show_resolved && a.items[i].resolved.len() > 0 { continue }
+        comments_thread(a, i, mut v)
+    }
+}
+
+priv fn comments_face(s: State, a: CommentsArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "face", kit.Style { w: .Px(COMMENTS_PANEL_W), h: .Px(COMMENTS_PANEL_H), bg: PANEL, radius: 22.0, clip: true }) { mut v =>
+        comments_face_header(mut v)
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 10.0, pr: 10.0, pb: 12.0 }) { mut v =>
+            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill }, { mut v => comments_list_body(a, mut v) })
+        }
+    }
+}
+
+priv fn comments_ask_card(mut v: ui.View<Msg>) {
+    kit.col(mut v, "askcard", kit.Style { w: .Px(304.0), bg: CARD, radius: 24.0, pt: 16.0, pb: 16.0, pl: 18.0, pr: 18.0, gap: 12.0 }) { mut v =>
+        kit.text(mut v, "t", "comments start when you share the project. people open the link and write on the page.", kit.Style { w: .Fill, size: 13.0, line: 17.0, fg: TEXT_1 })
+        kit.row(mut v, "buttons", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.button(mut v, "share", "share", kit.Style { h: .Px(28.0), pl: 18.0, pr: 18.0, radius: 20.0, bg: WARM, fg: WHITE, hover_bg: WARM, size: 13.0 }, .ShareArea(.ToggleShare))
+            kit.button(mut v, "later", "not now", kit.Style { h: .Px(28.0), pl: 18.0, pr: 18.0, radius: 20.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: 13.0 }, .CommentsArea(.AskDismiss))
+        }
+    }
+}
+
+priv fn comments_ask(s: State, a: CommentsArea, mut v: ui.View<Msg>) {
+    let empty = s.talk.items.len() == 0
+    comments_place(mut v, "askcover", 0.0, COMMENTS_THREAD_TOP, COMMENTS_PANEL_W, COMMENTS_THREAD_H) { mut v =>
+        v.stack("askstack", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            kit.tap(mut v, "askguard", kit.Style { w: .Fill, h: .Fill }, true, .CommentsArea(.Idle)) { _v => () }
+            if empty {
+                kit.col(mut v, "askbg", kit.Style { w: .Fill, h: .Fill, bg: PANEL, pt: 20.0, pl: 28.0, align: .Start, justify: .Start }) { mut v =>
+                    comments_ask_card(mut v)
+                }
+            } else {
+                kit.col(mut v, "askbg", kit.Style { w: .Fill, h: .Fill, pl: 28.0, pr: 28.0, pb: 20.0, align: .End, justify: .End }) { mut v =>
+                    comments_ask_card(mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn comments_toast(a: CommentsArea, total_h: f32, mut v: ui.View<Msg>) {
+    comments_place(mut v, "toast", 28.0, total_h - 96.0, 304.0, 34.0) { mut v =>
+        kit.row(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CARD, radius: 17.0, align: .Center, justify: .Center, pl: 12.0, pr: 12.0 }) { mut v =>
+            kit.text(mut v, "text", a.note.clone(), kit.Style { size: 12.0, fg: TEXT_1 })
+        }
+    }
 }
 
 pub fn comments_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.comments
+    if !a.open && !a.ask && a.note.len() == 0 { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("commentslayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        let sw = v.width()
+        let sh = v.height()
+        let bw = sw - 60.0
+        let bh = sh - 16.0
+        v.col("commentsalign", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End }) { mut v =>
+            v.stack("commentsbox", ui.Box { w: ui.Sizing.Fixed { pt: bw }, h: ui.Sizing.Fixed { pt: bh } }) { mut v =>
+                if a.open {
+                    kit.tap(mut v, "guard", kit.Style { w: .Px(COMMENTS_PANEL_W), h: .Px(COMMENTS_PANEL_H) }, true, .CommentsArea(.Idle)) { _v => () }
+                    comments_place(mut v, "facepos", 0.0, 0.0, COMMENTS_PANEL_W, COMMENTS_PANEL_H) { mut v => comments_face(s, a, mut v) }
+                } else if a.ask && s.chat {
+                    comments_ask(s, a, mut v)
+                }
+                if a.note.len() > 0 {
+                    comments_toast(a, bh, mut v)
+                }
+            }
+        }
+    }
+    if a.open { v.key(.Escape, ui.Mods {}, .CommentsArea(.Esc)) }
 }
