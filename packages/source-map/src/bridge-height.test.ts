@@ -49,7 +49,7 @@ function heightPage(initialHeight: number) {
 }
 
 describe('bridge page height reporting', () => {
-  it('reports a resize at once, checks once in a while, and stops on unload', () => {
+  it('reports a resize at once, checks for a while after opening, and stops on unload', () => {
     const page = heightPage(1200);
 
     expect(page.intervals()).toBe(1);
