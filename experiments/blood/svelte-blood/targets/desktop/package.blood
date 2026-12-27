@@ -4,6 +4,8 @@ Package {
     ffi: Ffi {
         symbols: ["feega_*"]
         macos: Link { c_sources: ["pages_mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore"] }
+        linux: Link { c_sources: ["pages_stub.c"] }
+        windows: Link { c_sources: ["pages_stub.c"] }
     }
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },

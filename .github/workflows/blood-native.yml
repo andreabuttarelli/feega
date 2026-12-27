@@ -1,0 +1,54 @@
+name: blood-native
+
+on:
+  push:
+    branches: [experiment/blood]
+    paths: ['experiments/blood/**', '.github/workflows/blood-native.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blood-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, asset: blood-0.0.23-linux-x86_64.tar.gz }
+          - { os: windows-2025, asset: blood-0.0.23-windows-x86_64.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install Blood
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/blood" && cd "$RUNNER_TEMP/blood"
+          gh release download v0.0.23 --repo anomalyco/blood -p "$ASSET" -p SHA256SUMS.txt
+          grep " $ASSET\$\| \*$ASSET\$" SHA256SUMS.txt | sha256sum -c -
+          case "$ASSET" in *.zip) unzip -q "$ASSET" ;; *) tar -xzf "$ASSET" ;; esac
+          dirname "$(find "$PWD" -type f \( -name blood -o -name blood.exe \) | head -1)" >> "$GITHUB_PATH"
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang libvulkan-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libfontconfig-dev libfreetype-dev libharfbuzz-dev libdbus-1-dev wayland-protocols
+      - name: Build
+        shell: bash
+        working-directory: experiments/blood
+        run: |
+          blood --version || blood -V
+          node svelte-blood/src/stage.mjs build feega desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blood-native-${{ matrix.os }}
+          path: experiments/blood/feega/build/desktop/app*
