@@ -137,7 +137,7 @@ try {
   }
   await shot(page, '3-edited');
   const changed = changedFiles();
-  assert.ok(changed.length > 0, `a file changes; the field shows ${await field.inputValue()}, the heading is ${await frame.locator('h1').first().evaluate((h1) => getComputedStyle(h1).color)}`);
+  assert.ok(changed.length > 0, `a file changes; the field shows ${await field.inputValue({ timeout: PICK_AGAIN_MS }).catch(() => 'nothing')}, the heading is ${await frame.locator('h1').first().evaluate((h1) => getComputedStyle(h1).color)}`);
   restore = () => execFileSync('git', ['-C', APP, 'checkout', '--', ...changed]);
   const added = changed.flatMap(diffOf).filter((line) => line.startsWith('+') && !line.startsWith('+++'));
   const written = added.find((line) => /0078d4/i.test(line));
