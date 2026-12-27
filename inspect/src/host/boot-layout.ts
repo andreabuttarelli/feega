@@ -12,11 +12,12 @@ function stored(file: string): unknown {
   }
 }
 
+export const layoutFrom = (value: unknown): LayoutChoice => (value === LayoutChoice.Classic ? LayoutChoice.Classic : LayoutChoice.Chat);
+
 export function bootLayout(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): LayoutChoice {
   const forced = settingsOverriddenBy(env)[SettingKey.Layout];
-  const value = forced ?? stored(env[SETTINGS_FILE_ENV] || join(cwd, PROJECT_SETTINGS));
 
-  return value === LayoutChoice.Chat ? LayoutChoice.Chat : LayoutChoice.Classic;
+  return layoutFrom(forced ?? stored(env[SETTINGS_FILE_ENV] || join(cwd, PROJECT_SETTINGS)));
 }
 
 export { LAYOUT_ENV };

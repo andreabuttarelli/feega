@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PHONE_MAX_PX } from '../webview/phone';
 import { panelHtml } from './panel-html';
-import { bootLayout } from './boot-layout';
-import { LayoutChoice } from '../settings';
+import { bootLayout, layoutFrom } from './boot-layout';
+import { LayoutChoice, SettingKey, settingsWith } from '../settings';
 import { tabTitle } from '../webview/tab-title';
 
 const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: 'n' });
@@ -41,9 +42,18 @@ describe('layout in the served page', () => {
     expect(html).not.toContain('boot-shell');
   });
 
-  it('knows the layout from the environment before any message', () => {
-    expect(bootLayout({ FEEGA_LAYOUT: 'chat' }, '/nowhere')).toBe(LayoutChoice.Chat);
-    expect(bootLayout({}, '/nowhere')).toBe(LayoutChoice.Classic);
+  it('opens the chat layout unless someone chose classic', () => {
+    expect(bootLayout({}, '/nowhere')).toBe(LayoutChoice.Chat);
+    expect(bootLayout({ FEEGA_LAYOUT: 'classic' }, '/nowhere')).toBe(LayoutChoice.Classic);
+    expect(layoutFrom(undefined)).toBe(LayoutChoice.Chat);
+    expect(layoutFrom('classic')).toBe(LayoutChoice.Classic);
+  });
+
+  it('starts from the same layout in VS Code, npx and the desktop app', () => {
+    const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+
+    expect(manifest.contributes.configuration.properties[SettingKey.Layout].default).toBe(LayoutChoice.Chat);
+    expect(settingsWith(() => undefined)[SettingKey.Layout]).toBe(LayoutChoice.Chat);
   });
 
   it('the waiting shell drops the chat column on a phone', () => {

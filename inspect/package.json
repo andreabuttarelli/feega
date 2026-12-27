@@ -263,11 +263,11 @@
         "feegaInspect.layout": {
           "type": "string",
           "enum": [
-            "classic",
-            "chat"
+            "chat",
+            "classic"
           ],
-          "default": "classic",
-          "description": "Experimental. Classic keeps the editor as it is. Chat puts who is working where, one chat with Feega and the live page side by side."
+          "default": "chat",
+          "description": "Chat puts one chat with Feego and the live page side by side. Classic is the editor as it was before."
         },
         "feegaInspect.syncSelection": {
           "type": "boolean",
