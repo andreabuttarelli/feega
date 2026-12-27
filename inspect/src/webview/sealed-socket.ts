@@ -23,6 +23,7 @@ export function sealedSocket(open: () => SealableSocket, options: SealedSocketOp
       return inner?.readyState ?? CONNECTING;
     },
     send: (text) => inner?.send(text),
+    close: () => inner?.close?.(),
     addEventListener: (type, handler) => (inner ? inner.addEventListener(type, handler) : void listeners.push([type, handler]))
   };
 }
