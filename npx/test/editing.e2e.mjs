@@ -473,8 +473,11 @@ try {
     assert.equal(await frame.locator('main > h2').count(), 1, 'the heading is on the page');
     assert.ok(/text-2xl|font-size|fontSize/.test(diffText()), 'the heading carries minimal styling');
     const picked = await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').first().innerText();
-    assert.ok(NEW_HEADING_ROW.test(picked), `the new heading is selected, selection is ${picked}`);
-    await undo();
+    try {
+      assert.ok(NEW_HEADING_ROW.test(picked), `the new heading is selected, selection is ${picked}`);
+    } finally {
+      await undo();
+    }
     assert.deepEqual(changedFiles(), [], 'undo removes it');
   });
 
