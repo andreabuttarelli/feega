@@ -97,7 +97,7 @@
   <header><button type="button" class="text" data-testid="new-project-back" onclick={leaveStart}>{busy ? 'cancel' : 'back'}<kbd>esc</kbd></button></header>
   <div class="middle">
     <div class="ask" inert={busy} class:busy>
-      {#key start.turn}<AiPanel phone column feegoMenu context={null} pageChip={false} store={typed} {home} tohost={heard} />{/key}
+      {#key start.turn}<AiPanel phone column feegoMenu context={null} pageChip={false} store={typed} {home} capture={async () => null} tohost={heard} />{/key}
       <button type="button" class="clip" aria-label="attach" data-testid="new-project-attach" onclick={() => box?.querySelector<HTMLInputElement>('[data-testid=ai-file]')?.click()}><Paperclip size={16} /></button>
     </div>
     <div class="under" data-testid="new-project-where" data-where={start.where}>

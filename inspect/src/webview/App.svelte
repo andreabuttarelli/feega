@@ -1145,7 +1145,9 @@ import { canvasSurface } from './canvas-surface';
 
   let firstTurn = $state(false);
   let fromRequest = $state(false);
-  $effect(() => document.documentElement.toggleAttribute('data-new-project', fromRequest));
+  $effect(() => {
+    document.documentElement.toggleAttribute('data-new-project', fromRequest);
+  });
 
   $effect(() => {
     siteChecks.quiet = firstTurn || working > 0;
@@ -4692,7 +4694,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.CheckpointBack]: backHeard,
     [ToView.ChangeUndone]: undoneHeard,
     [ToView.Phase]: (m) => (phase = m.text),
-    [ToView.Presence]: presenceNow,
+    [ToView.Presence]: (m) => presenceNow(m),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
     [ToView.PageReady]: (m) => reloadFramesOf(m.route),

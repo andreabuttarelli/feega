@@ -16,6 +16,8 @@ export enum BringKind {
   Local = 'local'
 }
 
+export type AskedBring = BringKind.Clone | BringKind.Template;
+
 export type FirstMessage = { agent: AcpId; text: string; images: Picture[]; files: Attached[] };
 
 export type BringAsk = { kind: BringKind.Clone; url: string; parent: string; first?: FirstMessage | null; taken?: Taken } | { kind: BringKind.Fresh; parent: string; first: FirstMessage } | { kind: BringKind.Local; dir: string; first: FirstMessage | null } | { kind: BringKind.Template; template: Template; framework: Framework; name: string; parent: string };
