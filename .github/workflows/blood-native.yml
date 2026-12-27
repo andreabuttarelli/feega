@@ -42,13 +42,23 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q clang-19 lld-19 libvulkan-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libfontconfig-dev libfreetype-dev libharfbuzz-dev libdbus-1-dev wayland-protocols
+      - name: wgpu for Linux
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          w="$RUNNER_TEMP/wgpu" && mkdir -p "$w" && cd "$w"
+          gh release download v29.0.0.0 --repo gfx-rs/wgpu-native -p wgpu-linux-x86_64-release.zip
+          unzip -q wgpu-linux-x86_64-release.zip
+          printf '#!/bin/sh\nexec clang-19 -fgnu-inline-asm -DUI_LINUX_HAS_WGPU=1 -I%s/include -L%s/lib -Wl,-rpath,%s/lib "$@"\n' "$w" "$w" "$w" > "$RUNNER_TEMP/cc"
+          chmod +x "$RUNNER_TEMP/cc"
       - name: Build
         shell: bash
         working-directory: experiments/blood
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then export BLOOD_CC=clang-19; fi
+          if [ "$RUNNER_OS" = Linux ]; then export BLOOD_CC="$RUNNER_TEMP/cc"; fi
           blood --version || blood -V
-          node svelte-blood/src/stage.mjs build feega desktop
+          node svelte-blood/src/stage.mjs build feega desktop || { cd feega/build/desktop && blood pkg lock; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: blood-native-${{ matrix.os }}
