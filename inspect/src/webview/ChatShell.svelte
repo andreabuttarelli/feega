@@ -1,15 +1,19 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type ComponentProps, type Snippet } from 'svelte';
   import Layers from '@lucide/svelte/icons/layers';
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import PanelRight from '@lucide/svelte/icons/panel-right';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import { CHAT_SHELL_SHARE, clampChat, plannedWidth, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
   import { FLOAT_MIN, defaultFloat, raisedRect, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
   import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
-  import { floatBar } from './float-bar.svelte';
+  import { chatDock, floatBar } from './float-bar.svelte';
+  import { ChatSide } from '../view-places';
+  import type { Room } from './pane-layout';
+  import ViewArea from './ViewArea.svelte';
 
   type Props = {
     plan: ShellPlan;
@@ -23,22 +27,31 @@
     page: Snippet;
     pageHidden: boolean;
     thumbing: boolean;
-    split: boolean;
-    tabs: Snippet;
+    side: ChatSide;
+    onside: (side: ChatSide) => void;
+    room: Room;
+    views: Omit<ComponentProps<typeof ViewArea>, 'stage' | 'over'>;
     pill: Snippet;
+    over: Snippet;
     dialogs: Snippet;
     floating: boolean;
     floatKey: string;
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, split, tabs, pill, dialogs, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, room = $bindable(), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
 
   let shellPx = $state(window.innerWidth);
+  let shellH = $state(window.innerHeight);
+  const right = $derived(side === ChatSide.Right);
   const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plannedWidth(plan.widths[width], shellPx))));
+
+  $effect(() => {
+    room = { w: shellPx - Math.min(columnPx, shellPx * CHAT_SHELL_SHARE), h: shellH };
+  });
 
   function grab(event: PointerEvent) {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -50,7 +63,7 @@
       return;
     }
     const box = shell.getBoundingClientRect();
-    dragged = clampChat(Math.min(event.clientX - box.left, box.width * CHAT_SHELL_SHARE));
+    dragged = clampChat(Math.min(right ? box.right - event.clientX : event.clientX - box.left, box.width * CHAT_SHELL_SHARE));
   }
 
   function release() {
@@ -66,6 +79,8 @@
 
   const EDGES = Object.values(Edge);
   const HEAD_DRAG = '.head-slot';
+  const GRIP = '[data-chat-grip]';
+  const LIFT_PX = 6;
   const NOT_DRAG = 'button, a, input, textarea, [role="button"]';
   const DragKind = { Move: 'move', Resize: 'resize' } as const;
   type DragKind = (typeof DragKind)[keyof typeof DragKind];
@@ -82,7 +97,7 @@
     if (!floating) {
       return;
     }
-    float = savedFloat(floatKey, areaOf());
+    float = savedFloat(floatKey, areaOf(), untrack(() => side));
   });
 
   $effect(() => {
@@ -197,9 +212,64 @@
     window.addEventListener('pointercancel', onup);
   }
 
+  let landing = $state<ChatSide | null>(null);
+  let justLanded = false;
+
+  const flip = () => {
+    if (justLanded) {
+      return;
+    }
+    onside(right ? ChatSide.Left : ChatSide.Right);
+  };
+
+  function liftChat(start: PointerEvent) {
+    const target = start.target as Element;
+    const box = shell!.getBoundingClientRect();
+    justLanded = false;
+
+    const onmove = (event: PointerEvent) => {
+      if (landing === null && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < LIFT_PX) {
+        return;
+      }
+      landing === null && capturePointer(target, start.pointerId);
+      landing = event.clientX > box.left + box.width / 2 ? ChatSide.Right : ChatSide.Left;
+    };
+
+    const finish = (chosen: ChatSide | null) => {
+      releasePointer(target, start.pointerId);
+      window.removeEventListener('pointermove', onmove);
+      window.removeEventListener('pointerup', onup);
+      window.removeEventListener('pointercancel', oncancel);
+      window.removeEventListener('keydown', onkey, true);
+      justLanded = landing !== null;
+      landing = null;
+      chosen && chosen !== side && onside(chosen);
+    };
+
+    const onup = () => finish(landing);
+    const oncancel = () => finish(null);
+    const onkey = (event: KeyboardEvent) => event.key === 'Escape' && (event.stopPropagation(), finish(null));
+
+    window.addEventListener('pointermove', onmove);
+    window.addEventListener('pointerup', onup);
+    window.addEventListener('pointercancel', oncancel);
+    window.addEventListener('keydown', onkey, true);
+  }
+
+  $effect(() => {
+    chatDock.side = side;
+    chatDock.onflip = flip;
+
+    return () => (chatDock.onflip = null);
+  });
+
   function headDown(event: PointerEvent) {
     const target = event.target as Element;
-    if (!floating || !target.closest(HEAD_DRAG) || target.closest(NOT_DRAG)) {
+    if (!target.closest(HEAD_DRAG) || (target.closest(NOT_DRAG) && !target.closest(GRIP))) {
+      return;
+    }
+    if (!floating) {
+      liftChat(event);
       return;
     }
     event.preventDefault();
@@ -253,8 +323,14 @@
   {#each plan.zones[id] as piece (piece)}{@render pieces[piece]?.()}{/each}
 {/snippet}
 
+{#snippet stage()}
+  <div class="chat-page" class:hidden={pageHidden} class:thumbing>{@render page()}</div>
+  {@render zone(Zone.Stage)}
+  {@render pill()}
+{/snippet}
+
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:lifting={landing !== null} class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {@render zone(Zone.Column)}
   {#if floating}
     <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
@@ -263,18 +339,14 @@
         <div class="float-actions">
           <button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>
           <button type="button" aria-label="Open chat" data-testid="float-shrink" onclick={shrink}><Maximize2 size={14} /></button>
-          <button type="button" aria-label="Back to the side" data-testid="float-back" onclick={onback}><PanelLeft size={14} /></button>
+          <button type="button" aria-label="Back to the side" data-testid="float-back" onclick={onback}>{#if right}<PanelRight size={14} />{:else}<PanelLeft size={14} />{/if}</button>
         </div>
       {/if}
     </div>
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
-  {@render tabs()}
-  <section class="chat-stage" class:split data-testid="chat-stage">
-    <div class="chat-page" class:hidden={pageHidden} class:thumbing>{@render page()}</div>
-    {@render zone(Zone.Stage)}
-    {@render pill()}
-  </section>
+  <ViewArea {...views} {stage} {over} />
+  {#if landing}<div class="landing" class:right={landing === ChatSide.Right} data-testid="chat-landing" data-side={landing}></div>{/if}
   {@render dialogs()}
 </main>
 
@@ -306,26 +378,69 @@
     -webkit-app-region: no-drag;
   }
 
+  .chat-right {
+    grid-template-columns: minmax(0, 1fr) min(var(--cl-chat), var(--cl-chat-max));
+  }
+
+  .chat-right > :global(.chat-column) {
+    grid-column: 2;
+    margin-inline: 0 var(--sh-gap);
+  }
+
+  .chat-right > :global(.view-area) {
+    grid-column: 1;
+    margin-left: calc(var(--rail-gap) - var(--pad));
+  }
+
+  .chat-right > .chat-divider {
+    grid-column: 1;
+    justify-self: end;
+    margin: 0 -3px 0 0;
+  }
+
+  .chat-right.floating > :global(.chat-column) {
+    grid-column: 1;
+  }
+
+  .chat-shell:not(.floating) :global(.chat-column .head-slot) {
+    cursor: grab;
+  }
+
+  .lifting,
+  .lifting :global(.chat-column .head-slot) {
+    cursor: grabbing;
+  }
+
+  .lifting > :global(.chat-column) {
+    opacity: 0.6;
+  }
+
+  .lifting > :global(.view-area) {
+    pointer-events: none;
+  }
+
+  .landing {
+    position: absolute;
+    z-index: 70;
+    top: var(--sh-gap);
+    bottom: var(--sh-gap);
+    left: var(--rail-gap);
+    width: min(var(--cl-chat), var(--cl-chat-max));
+    box-sizing: border-box;
+    border: 1.5px solid var(--ui-accent);
+    border-radius: var(--sh-r-pane);
+    background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+    pointer-events: none;
+  }
+
+  .landing.right {
+    right: var(--sh-gap);
+    left: auto;
+  }
+
   .chat-divider:hover,
   .dragging > .chat-divider {
     background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
-  }
-
-  .chat-stage {
-    position: relative;
-    z-index: 0;
-    grid-column: 2;
-    grid-row: 2;
-    min-width: 0;
-    min-height: 0;
-    margin: 0 var(--sh-gap) var(--sh-gap);
-    overflow: hidden;
-    border-radius: var(--sh-r-pane);
-    background: var(--cl-stage);
-  }
-
-  .chat-stage.split {
-    --pill-x: 25%;
   }
 
   .chat-page {
@@ -384,7 +499,7 @@
   }
 
   .floating.holding :global(.chat-column),
-  .floating.holding .chat-stage,
+  .floating.holding :global(.chat-stage),
   .floating.holding .chat-page {
     pointer-events: none;
   }
@@ -468,7 +583,8 @@
     cursor: col-resize;
   }
 
-  .dragging .chat-stage,
+  .dragging :global(.chat-stage),
+  .dragging :global(.view-body),
   .dragging .chat-page {
     pointer-events: none;
   }

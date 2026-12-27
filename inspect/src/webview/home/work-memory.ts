@@ -1,3 +1,4 @@
+import { fromSplit, layoutOf, type Layout } from '../pane-layout';
 import { parsed, type Saved } from '../tab-bar';
 
 export const WORK_VERSION = 1;
@@ -7,7 +8,7 @@ export type Camera = { scale: number; x: number; y: number };
 export type WorkMemory = {
   v: typeof WORK_VERSION;
   tabs: Saved | null;
-  split: string | null;
+  layout: Layout | null;
   wide: boolean;
   chatWidth: number | null;
   chat: string | null;
@@ -17,7 +18,7 @@ export type WorkMemory = {
   cameras: Record<string, Camera>;
 };
 
-export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, split: null, wide: false, chatWidth: null, chat: null, scroll: null, draft: '', locale: null, cameras: {} };
+export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, layout: null, wide: false, chatWidth: null, chat: null, scroll: null, draft: '', locale: null, cameras: {} };
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -42,11 +43,12 @@ export function workOf(raw: unknown): WorkMemory | null {
     return null;
   }
   const saved = raw as Record<string, unknown>;
+  const tabs = parsed(JSON.stringify(saved.tabs ?? null));
 
   return {
     v: WORK_VERSION,
-    tabs: parsed(JSON.stringify(saved.tabs ?? null)),
-    split: text(saved.split),
+    tabs,
+    layout: layoutOf(saved.layout) ?? (tabs && fromSplit(tabs.tabs.map((tab) => tab.id), tabs.active, text(saved.split))),
     wide: saved.wide === true,
     chatWidth: finite(saved.chatWidth),
     chat: text(saved.chat),

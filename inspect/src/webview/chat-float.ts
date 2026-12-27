@@ -1,3 +1,4 @@
+import { ChatSide } from '../view-places';
 import { clampRect, type Rect, type Size } from './window-geometry';
 
 export type Float = Rect & { shrunk: boolean };
@@ -9,26 +10,27 @@ export const SHRUNK_PX = 64;
 
 const KEY = 'feega.float.';
 
-export const defaultFloat = (area: Rect): Float => {
+export const defaultFloat = (area: Rect, side: ChatSide = ChatSide.Left): Float => {
   const h = Math.min(FLOAT_SIZE.h, area.h - 2 * FLOAT_MARGIN_PX);
-  const rect = clampRect({ x: area.x + FLOAT_MARGIN_PX, y: area.y + area.h - h - FLOAT_MARGIN_PX, w: FLOAT_SIZE.w, h }, area, FLOAT_MIN);
+  const x = side === ChatSide.Left ? area.x + FLOAT_MARGIN_PX : area.x + area.w - FLOAT_SIZE.w - FLOAT_MARGIN_PX;
+  const rect = clampRect({ x, y: area.y + area.h - h - FLOAT_MARGIN_PX, w: FLOAT_SIZE.w, h }, area, FLOAT_MIN);
 
   return { ...rect, shrunk: false };
 };
 
 export const floatRaw = (float: Float): string => JSON.stringify(float);
 
-export const floatFrom = (raw: string | null, area: Rect): Float => {
+export const floatFrom = (raw: string | null, area: Rect, side: ChatSide = ChatSide.Left): Float => {
   try {
     const saved = JSON.parse(raw ?? 'null') as Partial<Float> | null;
     const numbers = [saved?.x, saved?.y, saved?.w, saved?.h];
     if (!saved || numbers.some((one) => typeof one !== 'number' || !Number.isFinite(one))) {
-      return defaultFloat(area);
+      return defaultFloat(area, side);
     }
 
     return { ...clampRect(saved as Rect, area, FLOAT_MIN), shrunk: saved.shrunk === true };
   } catch {
-    return defaultFloat(area);
+    return defaultFloat(area, side);
   }
 };
 
@@ -44,11 +46,11 @@ export const raisedRect = (float: Float, area: Rect): Rect => {
   return { x: float.x, y: Math.max(area.y, bottom - h), w: float.w, h };
 };
 
-export const savedFloat = (project: string, area: Rect): Float => {
+export const savedFloat = (project: string, area: Rect, side: ChatSide): Float => {
   try {
-    return floatFrom(localStorage.getItem(KEY + project), area);
+    return floatFrom(localStorage.getItem(KEY + project), area, side);
   } catch {
-    return defaultFloat(area);
+    return defaultFloat(area, side);
   }
 };
 

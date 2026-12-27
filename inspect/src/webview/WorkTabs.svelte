@@ -22,6 +22,8 @@
   import { pageMatches, pageMenu, type MenuPage, type MenuRow } from './page-menu';
   import { Piece } from './shell-plan';
   import { studio } from './studio-state.svelte';
+  import { Drop } from '../view-places';
+  import { tabDrag } from './work-tabs.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
 
   type PageAction = { id: string; label: string; run?: () => void; rows?: { id: string; label: string; run: () => void }[] };
@@ -48,9 +50,11 @@
     onmove: (dragged: string, onto: string) => void;
     onopen: (kind: SideTab, entry: Entry | null) => void;
     onlist: (tab: Tab, key: string, how: Pick) => void;
-    splitId: string | null;
-    cansplit: (tab: Tab) => boolean;
-    onsplit: (id: string) => void;
+    focused?: boolean;
+    cansplit: (tab: Tab, drop: Drop) => boolean;
+    onsplit: (id: string, drop: Drop) => void;
+    onjoin: (id: string) => void;
+    onfold?: (id: string) => void;
     onwide: () => void;
     onadd: () => void;
     onback?: () => void;
@@ -61,9 +65,14 @@
     canforward?: boolean;
   };
 
-  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, focused = true, cansplit, onsplit, onjoin, onfold, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
 
   const MIDDLE = 1;
+  const SPLIT_CODE = 'Backslash';
+  const SPLITS = [
+    { drop: Drop.Right, id: 'ctx-split', label: 'split right' },
+    { drop: Drop.Below, id: 'ctx-split-below', label: 'split below' }
+  ];
 
   const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present)));
 
@@ -71,7 +80,6 @@
   let kind = $state<SideTab | null>(null);
   let query = $state('');
   let strip = $state<HTMLElement | null>(null);
-  let dragging = $state<string | null>(null);
   let slugFor = $state<string | null>(null);
   let slugQuery = $state('');
   let context = $state<{ id: string; x: number; y: number } | null>(null);
@@ -158,8 +166,32 @@
 
   const howOf = (event: MouseEvent): Pick => (event.metaKey || event.ctrlKey ? Pick.New : Pick.Same);
 
+  function splitActive(drop: Drop) {
+    const tab = tabs.find((one) => one.id === active);
+    tab && cansplit(tab, drop) && onsplit(tab.id, drop);
+  }
+
+  function droppedOn(event: DragEvent, id: string) {
+    event.stopPropagation();
+    tabDrag.id && onmove(tabDrag.id, id);
+    tabDrag.id = null;
+  }
+
+  function joined() {
+    tabDrag.id && onjoin(tabDrag.id);
+    tabDrag.id = null;
+  }
+
   function keys(event: KeyboardEvent) {
     const meta = event.metaKey || event.ctrlKey;
+    if (!focused) {
+      return;
+    }
+    if (meta && event.altKey && event.code === SPLIT_CODE) {
+      event.preventDefault();
+      splitActive(event.shiftKey ? Drop.Below : Drop.Right);
+      return;
+    }
     if (meta && !event.shiftKey && event.key.toLowerCase() === 't') {
       event.preventDefault();
       close();
@@ -235,7 +267,7 @@
   <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openKeys.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
 {/snippet}
 
-<div class="bar" data-testid="tab-bar">
+<div class="bar" class:quiet={!focused} role="presentation" data-testid="tab-bar" ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
     {#each ordered(tabs) as tab (tab.id)}
       {@const Icon = iconOf(tab)}
@@ -244,17 +276,16 @@
         class="tab"
         class:on={shownNow(tab)}
         class:pinned={tab.pinned}
-        class:split={tab.id === splitId}
         role="tab"
         tabindex="0"
         aria-selected={shownNow(tab)}
         title={slug ? `${slug.name}: ${tab.title}` : tab.title}
         data-testid="tab"
         draggable="true"
-        ondragstart={() => (dragging = tab.id)}
-        ondragend={() => (dragging = null)}
+        ondragstart={() => (tabDrag.id = tab.id)}
+        ondragend={() => (tabDrag.id = null)}
         ondragover={(event) => event.preventDefault()}
-        ondrop={() => dragging && (onmove(dragging, tab.id), (dragging = null))}
+        ondrop={(event) => droppedOn(event, tab.id)}
         onclick={() => onselect(tab)}
         onauxclick={(event) => aux(event, tab.id)}
         oncontextmenu={(event) => contextOf(event, tab.id)}
@@ -390,10 +421,6 @@
     </div>
   {/if}
 
-  {#if dragging && tabs.find((tab) => tab.id === dragging) && cansplit(tabs.find((tab) => tab.id === dragging)!)}
-    <div class="drop" role="presentation" data-testid="split-drop" ondragover={(event) => event.preventDefault()} ondrop={() => (onsplit(dragging!), (dragging = null))}>open on the right</div>
-  {/if}
-
   {#if context}
     {@const target = tabs.find((tab) => tab.id === context!.id)}
     <div class="fmenu menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context" bind:this={ctxEl}>
@@ -401,7 +428,10 @@
       {#if onforward}<button type="button" class="fm-row" data-testid="ctx-forward" disabled={!canforward} onclick={() => (onforward?.(), close())}>forward</button>{/if}
       {#if onreload}<button type="button" class="fm-row" data-testid="ctx-reload" onclick={() => (onreload?.(), close())}>reload</button>{/if}
       <button type="button" class="fm-row" data-testid="ctx-duplicate" onclick={() => (onduplicate(context!.id), close())}>duplicate tab</button>
-      {#if target && cansplit(target)}<button type="button" class="fm-row" data-testid="ctx-split" onclick={() => (onsplit(context!.id), close())}>open on the right</button>{/if}
+      {#each SPLITS as split (split.id)}
+        {#if target && cansplit(target, split.drop)}<button type="button" class="fm-row" data-testid={split.id} onclick={() => (onsplit(context!.id, split.drop), close())}>{split.label}</button>{/if}
+      {/each}
+      {#if onfold}<button type="button" class="fm-row" data-testid="ctx-fold" onclick={() => (onfold(context!.id), close())}>join the next view</button>{/if}
       <button type="button" class="fm-row" data-testid="ctx-pin" onclick={() => (onpin(context!.id), close())}>{target?.pinned ? 'unpin' : 'pin'}</button>
       <button type="button" class="fm-row" data-testid="ctx-others" onclick={() => (onothers(context!.id), close())}>close others</button>
       <button type="button" class="fm-row" data-testid="ctx-close" onclick={() => (onclose(context!.id), close())}>close</button>
@@ -562,23 +592,9 @@
     opacity: 0;
   }
 
-  .tab.split {
-    box-shadow: inset 0 0 0 1px var(--sh-press);
-  }
-
-  .drop {
-    position: fixed;
-    z-index: 70;
-    top: 64px;
-    right: 12px;
-    bottom: 12px;
-    display: grid;
-    place-items: center;
-    width: 40vw;
-    border-radius: var(--sh-r-card);
-    background: rgb(255 255 255 / 0.06);
+  .quiet .tab.on {
+    background: var(--sh-card);
     color: var(--ui-text-2);
-    font-size: var(--sh-t15);
   }
 
   .act:hover {

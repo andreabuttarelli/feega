@@ -3,13 +3,14 @@ import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import ChatShell from './ChatShell.svelte';
 import { ColumnWidth } from './chat-layout';
+import { ChatSide, oneView } from './pane-layout';
 import { SHELL } from './shell-plan';
 
 const empty = createRawSnippet(() => ({ render: () => '<i></i>' }));
 let shown: ReturnType<typeof mount>;
 
 function shell(widthKey: string | null, resumed: number | null = null) {
-  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, thumbing: false, split: false, tabs: empty, pill: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
+  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, thumbing: false, side: ChatSide.Left, onside: () => {}, room: { w: 0, h: 0 }, views: { layout: oneView(ChatSide.Left, ['home'], 'home'), lead: 'home', narrow: false, holds: () => true, strip: empty, body: empty, onlayout: () => {}, onfocus: () => {}, onplace: () => {}, canplace: () => false }, pill: empty, over: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
   shown = mount(ChatShell, { target: document.body, props });
   flushSync();
 
@@ -51,6 +52,22 @@ it('the width the desktop restores wins over the browser copy', () => {
   localStorage.setItem('feega.chat.width.a', '700');
 
   shell('a', 500);
+
+  expect(column()).toBe('500px');
+});
+
+it('measures the chat from the right edge when it sits there', () => {
+  const props = shell('a');
+  props.side = ChatSide.Right;
+  flushSync();
+
+  const main = document.querySelector<HTMLElement>('[data-testid=chat-shell]')!;
+  main.getBoundingClientRect = () => ({ left: 0, right: 1400, width: 1400 }) as DOMRect;
+  const divider = document.querySelector<HTMLElement>('[data-testid=chat-divider]')!;
+  divider.setPointerCapture = () => undefined;
+  divider.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  divider.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 900 }));
+  flushSync();
 
   expect(column()).toBe('500px');
 });
