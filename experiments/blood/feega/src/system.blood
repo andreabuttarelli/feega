@@ -1,22 +1,1547 @@
 namespace app
 
-@derive(Eq) pub enum SystemAreaMsg { Idle, Open, Close }
+const SYSTEM_STAGE: kit.Color = kit.rgb(0x161616)
+const SYSTEM_PANEL: kit.Color = kit.rgb(0x141414)
+const SYSTEM_CARD: kit.Color = kit.rgb(0x1C1C1C)
+const SYSTEM_CARD_HOVER: kit.Color = kit.rgb(0x242424)
+const SYSTEM_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+const SYSTEM_HOVER: kit.Color = kit.rgb(0x262626)
+const SYSTEM_RAISED: kit.Color = kit.rgb(0x2A2A2A)
+const SYSTEM_TEXT: kit.Color = kit.rgb(0xF1EFE9)
+const SYSTEM_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
+const SYSTEM_TEXT3: kit.Color = kit.rgb(0x8B877F)
+const SYSTEM_ACCENT: kit.Color = kit.rgb(0x1F5EFF)
+const SYSTEM_WARM: kit.Color = kit.rgb(0xFF5100)
+const SYSTEM_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const SYSTEM_DIV: kit.Color = kit.rgb(0x2B2B2B)
+const SYSTEM_PREVIEW: kit.Color = kit.rgb(0xE4E4E4)
+const SYSTEM_PREVIEW_INK: kit.Color = kit.rgb(0x8A8A8E)
+const SYSTEM_RING: kit.Color = kit.rgb(0x808080)
+const SYSTEM_EDITOR_W: f32 = 301.0
+const SYSTEM_SCROLL_W: f32 = 596.0
+const SYSTEM_SCROLL_H: f32 = 668.0
+
+@derive(Eq, std.Json) pub struct SystemPart { item: u64 = 0, key: str = "", val: str = "" }
+
+@derive(Eq, std.Json) pub struct SystemItem {
+    id: str = "",
+    kind: str = "",
+    value: str = "",
+    token: str = "",
+    label: str = "",
+    shown: str = "",
+    count: u64 = 0,
+}
+
+@derive(Eq, std.Json) pub struct SystemUse {
+    item: u64 = 0,
+    file: str = "",
+    line: u64 = 0,
+    col: u64 = 0,
+    text: str = "",
+    part: str = "",
+}
+
+@derive(Eq, std.Json) pub struct SystemGroup {
+    kind: str = "",
+    title: str = "",
+    count: u64 = 0,
+    paged: bool = false,
+    unit_rows: bool = false,
+    page_n: u64 = 0,
+}
+
+@derive(Eq, std.Json) pub struct SystemCard {
+    grp: u64 = 0,
+    item: u64 = 0,
+    label: str = "",
+    sub: str = "",
+    uses: str = "",
+    paint: str = "",
+    dashed: bool = false,
+    through: bool = false,
+    hand: str = "",
+    dscope: u64 = 0,
+    dtoken: str = "",
+    badge: str = "",
+    skind: str = "",
+    stext: str = "",
+    ssize: f32 = 0.0,
+    sweight: u64 = 400,
+    sw: f32 = 0.0,
+    sradius: f32 = 0.0,
+    sblur: f32 = 0.0,
+    sdy: f32 = 0.0,
+    salpha: f32 = 0.0,
+}
+
+@derive(Eq, std.Json) pub struct SystemType {
+    name: str = "",
+    file: str = "",
+    line: u64 = 0,
+    col: u64 = 0,
+    sample: str = "",
+    size: f32 = 12.0,
+    weight: u64 = 400,
+    badge: str = "",
+    dtoken: str = "",
+}
+
+@derive(Eq, std.Json) pub struct SystemSpec { row: u64 = 0, label: str = "", val: str = "" }
+@derive(Eq, std.Json) pub struct SystemRepeat { label: str = "", count: u64 = 0 }
+@derive(Eq, std.Json) pub struct SystemRPlace { row: u64 = 0, file: str = "", line: u64 = 0 }
+@derive(Eq, std.Json) pub struct SystemFamily { name: str = "" }
+@derive(Eq, std.Json) pub struct SystemStop { fam: u64 = 0, label: str = "", weight: u64 = 400 }
+@derive(Eq, std.Json) pub struct SystemFolder { name: str = "" }
+@derive(Eq, std.Json) pub struct SystemComp {
+    folder: u64 = 0,
+    name: str = "",
+    file: str = "",
+    uses: u64 = 0,
+    slides: u64 = 0,
+}
+
+@derive(Eq, std.Json) pub struct SystemDetached {
+    file: str = "",
+    line: u64 = 0,
+    col: u64 = 0,
+    tag: str = "",
+    label: str = "",
+    variant: str = "",
+    action: str = "",
+}
+
+@derive(Eq, std.Json) pub struct SystemBDiff { row: u64 = 0, prop: str = "", found: str = "", expected: str = "" }
+@derive(Eq, std.Json) pub struct SystemRule { label: str = "", value: str = "", pages: u64 = 0 }
+@derive(Eq, std.Json) pub struct SystemExc { key: str = "", label: str = "", route: str = "" }
+
+@derive(Eq, std.Json) pub struct SystemDrift {
+    scope: u64 = 0,
+    token: str = "",
+    value: str = "",
+    paint: str = "",
+    badge: str = "",
+    occ: u64 = 0,
+    exc: u64 = 0,
+}
+
+@derive(Eq, std.Json) pub struct SystemOcc {
+    drift: u64 = 0,
+    file: str = "",
+    line: u64 = 0,
+    col: u64 = 0,
+    literal: str = "",
+    replacement: str = "",
+}
+
+@derive(Eq, std.Json) pub struct SystemDe {
+    drift: u64 = 0,
+    file: str = "",
+    line: u64 = 0,
+    col: u64 = 0,
+    literal: str = "",
+}
+
+@derive(Eq) pub enum SystemAreaMsg {
+    Idle,
+    Open,
+    Close,
+    Select(str),
+    CloseEditor,
+    Draft(str),
+    PartDraft { key: str, value: str },
+    AskApply,
+    Confirm,
+    Cancel,
+    UsesMore,
+    More(u64),
+    MoreType,
+    MoreRepeat,
+    MoreFamily,
+    MoreDetach,
+    Drift { scope: u64, token: str },
+    DriftClose,
+    DriftToggleExc,
+    DriftLinkAll,
+    DriftLink(u64),
+    DriftExcept(u64),
+    DriftRestore(u64),
+    DriftAsk,
+    OpenSource { file: str, line: u64, col: u64 },
+    RoleForget(str),
+    WriteRules,
+    Menu,
+    Import(str),
+    CompCarousel { comp: u64, delta: i64 },
+    CompPick(u64),
+    DetachExcept(u64),
+    DetachUse(u64),
+    RepeatCreate(str),
+    Note(str),
+    ClearNote,
+}
 
 @derive(Eq, std.Json) pub struct SystemArea {
-    open: bool = false
+    open: bool = false,
+    linked: bool = false,
+    design_loaded: bool = false,
+    mode: str = "",
+    total: u64 = 0,
+    total_label: str = "",
+    err: str = "",
+    note: str = "",
+    menu: bool = false,
+    items: Vec<SystemItem> = [],
+    parts: Vec<SystemPart> = [],
+    modes: Vec<SystemPart> = [],
+    uses: Vec<SystemUse> = [],
+    groups: Vec<SystemGroup> = [],
+    group_pages: Vec<u64> = [],
+    cards: Vec<SystemCard> = [],
+    types: Vec<SystemType> = [],
+    specs: Vec<SystemSpec> = [],
+    type_page: u64 = 1,
+    repeats: Vec<SystemRepeat> = [],
+    rplaces: Vec<SystemRPlace> = [],
+    repeat_page: u64 = 1,
+    fams: Vec<SystemFamily> = [],
+    stops: Vec<SystemStop> = [],
+    family_page: u64 = 1,
+    folders: Vec<SystemFolder> = [],
+    comps: Vec<SystemComp> = [],
+    comp_pos: Vec<u64> = [],
+    btn_has_ref: bool = false,
+    ref_kind: str = "",
+    ref_name: str = "",
+    ref_uses: u64 = 0,
+    ref_variants: str = "",
+    detached: Vec<SystemDetached> = [],
+    bdiffs: Vec<SystemBDiff> = [],
+    det_page: u64 = 1,
+    rules: Vec<SystemRule> = [],
+    excs: Vec<SystemExc> = [],
+    drifts: Vec<SystemDrift> = [],
+    doccs: Vec<SystemOcc> = [],
+    dexs: Vec<SystemDe> = [],
+    sel: str = "",
+    draft: str = "",
+    draft_parts: Vec<SystemPart> = [],
+    confirming: bool = false,
+    uses_more: bool = false,
+    drift_scope: u64 = 0,
+    drift_token: str = "",
+    drift_show_exc: bool = false,
+}
+
+@derive(Eq, std.Json) priv struct SystemAskKind { kind: str }
+@derive(Eq, std.Json) priv struct SystemAskOp { kind: str, op: str }
+@derive(Eq, std.Json) priv struct SystemAskKey { kind: str, op: str, key: str }
+@derive(Eq, std.Json) priv struct SystemAskBlock { kind: str, block: str }
+@derive(Eq, std.Json) priv struct SystemAskAt { kind: str, at: SystemAt }
+@derive(Eq, std.Json) priv struct SystemAskAtKey { kind: str, scope: str, token: str, at: SystemAt }
+@derive(Eq, std.Json) priv struct SystemAt { file: str, line: u64, col: u64 }
+@derive(Eq, std.Json) priv struct SystemAskDrift { kind: str, scope: str, token: str }
+
+priv fn system_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0)
+}
+
+priv fn system_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, system_ink(c))
+}
+
+priv fn system_r(v: Vec<str>, i: u64) -> str {
+    if i >= v.len() { "" } else { v[i].clone() }
+}
+
+priv fn system_f(v: Vec<str>, i: u64) -> str {
+    let s = system_r(v, i)
+    if s == "~" { "" } else { s }
+}
+
+priv fn system_n(v: Vec<str>, i: u64) -> f32 {
+    let x = kit.parse(system_r(v, i))
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn system_u(v: Vec<str>, i: u64) -> u64 {
+    let x = kit.parse(system_r(v, i))
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn system_flag(v: Vec<str>, i: u64) -> bool {
+    system_r(v, i) == "1"
+}
+
+priv fn system_jesc(s: str) -> str {
+    s.replace("\t", " ").replace("\n", " ").replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
+priv fn system_q(s: str) -> str { "\"${system_jesc(s)}\"" }
+
+priv fn system_color(hex: str) -> kit.Color {
+    let t = hex.trim()
+    if t.len() != 6 { return kit.NONE }
+    try {
+        let v = std.num.parse_u64_radix(t, 16)?
+        kit.rgb(v.to_u32())
+    } catch { _ => kit.NONE }
+}
+
+priv fn system_weight(w: u64) -> kit.Weight {
+    if w >= 700u64 { .Bold } else if w >= 600u64 { .Semibold } else if w >= 500u64 { .Medium } else { .Regular }
+}
+
+priv fn system_cols(avail: f32, min: f32, gap: f32) -> u64 {
+    let c = ((avail + gap) / (min + gap)).floor()
+    if c < 1.0 { 1u64 } else { c.to_u64() }
+}
+
+priv fn system_track(avail: f32, cols: u64, gap: f32) -> f32 {
+    if cols <= 1u64 { return avail }
+    (avail - gap * (cols - 1u64).to_f32()) / cols.to_f32()
+}
+
+priv fn system_scope(scope: u64) -> str {
+    if scope == 1u64 { "text" } else { "colour" }
+}
+
+priv fn system_clear(mut a: SystemArea) {
+    a.linked = false
+    a.design_loaded = false
+    a.mode = ""
+    a.total = 0
+    a.total_label = ""
+    a.err = ""
+    a.items = []
+    a.parts = []
+    a.modes = []
+    a.uses = []
+    a.groups = []
+    a.group_pages = []
+    a.cards = []
+    a.types = []
+    a.specs = []
+    a.type_page = 1
+    a.repeats = []
+    a.rplaces = []
+    a.repeat_page = 1
+    a.fams = []
+    a.stops = []
+    a.family_page = 1
+    a.folders = []
+    a.comps = []
+    a.comp_pos = []
+    a.btn_has_ref = false
+    a.ref_kind = ""
+    a.ref_name = ""
+    a.ref_uses = 0
+    a.ref_variants = ""
+    a.detached = []
+    a.bdiffs = []
+    a.det_page = 1
+    a.rules = []
+    a.excs = []
+    a.drifts = []
+    a.doccs = []
+    a.dexs = []
 }
 
 fn SystemArea.hear(mut a: SystemArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let tag = f[0].clone()
+        if tag == "all" {
+            system_clear(mut a)
+        } else if tag == "open" {
+            a.open = true
+        } else if tag == "close" {
+            a.open = false
+        } else if tag == "link" {
+            a.linked = system_flag(f, 1u64)
+        } else if tag == "mode" {
+            a.mode = system_f(f, 1u64)
+        } else if tag == "design" {
+            a.design_loaded = system_flag(f, 1u64)
+        } else if tag == "total" {
+            a.total = system_u(f, 1u64)
+            a.total_label = system_f(f, 2u64)
+        } else if tag == "err" {
+            a.err = system_f(f, 1u64)
+        } else if tag == "item" && f.len() >= 9u64 {
+            a.items.push(SystemItem {
+                id: system_f(f, 2u64),
+                kind: system_f(f, 3u64),
+                value: system_f(f, 4u64),
+                token: system_f(f, 5u64),
+                label: system_f(f, 6u64),
+                shown: system_f(f, 7u64),
+                count: system_u(f, 8u64),
+            })
+        } else if tag == "part" && f.len() >= 4u64 {
+            a.parts.push(SystemPart { item: system_u(f, 1u64), key: system_f(f, 2u64), val: system_f(f, 3u64) })
+        } else if tag == "modev" && f.len() >= 4u64 {
+            a.modes.push(SystemPart { item: system_u(f, 1u64), key: system_f(f, 2u64), val: system_f(f, 3u64) })
+        } else if tag == "use" && f.len() >= 7u64 {
+            a.uses.push(SystemUse {
+                item: system_u(f, 1u64),
+                file: system_f(f, 2u64),
+                line: system_u(f, 3u64),
+                col: system_u(f, 4u64),
+                text: system_f(f, 5u64),
+                part: system_f(f, 6u64),
+            })
+        } else if tag == "grp" && f.len() >= 8u64 {
+            a.groups.push(SystemGroup {
+                kind: system_f(f, 2u64),
+                title: system_f(f, 3u64),
+                count: system_u(f, 4u64),
+                paged: system_flag(f, 5u64),
+                unit_rows: system_flag(f, 6u64),
+                page_n: system_u(f, 7u64),
+            })
+            a.group_pages.push(1u64)
+        } else if tag == "card" && f.len() >= 22u64 {
+            a.cards.push(SystemCard {
+                grp: system_u(f, 1u64),
+                item: system_u(f, 2u64),
+                label: system_f(f, 3u64),
+                sub: system_f(f, 4u64),
+                uses: system_f(f, 5u64),
+                paint: system_f(f, 6u64),
+                dashed: system_flag(f, 7u64),
+                through: system_flag(f, 8u64),
+                hand: system_f(f, 9u64),
+                dscope: system_u(f, 10u64),
+                dtoken: system_f(f, 11u64),
+                badge: system_f(f, 12u64),
+                skind: system_f(f, 13u64),
+                stext: system_f(f, 14u64),
+                ssize: system_n(f, 15u64),
+                sweight: system_u(f, 16u64),
+                sw: system_n(f, 17u64),
+                sradius: system_n(f, 18u64),
+                sblur: system_n(f, 19u64),
+                sdy: system_n(f, 20u64),
+                salpha: system_n(f, 21u64),
+            })
+        } else if tag == "type" && f.len() >= 11u64 {
+            a.types.push(SystemType {
+                name: system_f(f, 2u64),
+                file: system_f(f, 3u64),
+                line: system_u(f, 4u64),
+                col: system_u(f, 5u64),
+                sample: system_f(f, 6u64),
+                size: system_n(f, 7u64),
+                weight: system_u(f, 8u64),
+                badge: system_f(f, 9u64),
+                dtoken: system_f(f, 10u64),
+            })
+        } else if tag == "spec" && f.len() >= 4u64 {
+            a.specs.push(SystemSpec { row: system_u(f, 1u64), label: system_f(f, 2u64), val: system_f(f, 3u64) })
+        } else if tag == "repeat" && f.len() >= 4u64 {
+            a.repeats.push(SystemRepeat { label: system_f(f, 2u64), count: system_u(f, 3u64) })
+        } else if tag == "rplace" && f.len() >= 4u64 {
+            a.rplaces.push(SystemRPlace { row: system_u(f, 1u64), file: system_f(f, 2u64), line: system_u(f, 3u64) })
+        } else if tag == "family" && f.len() >= 3u64 {
+            a.fams.push(SystemFamily { name: system_f(f, 2u64) })
+        } else if tag == "stop" && f.len() >= 4u64 {
+            a.stops.push(SystemStop { fam: system_u(f, 1u64), label: system_f(f, 2u64), weight: system_u(f, 3u64) })
+        } else if tag == "folder" && f.len() >= 3u64 {
+            a.folders.push(SystemFolder { name: system_f(f, 2u64) })
+        } else if tag == "comp" && f.len() >= 7u64 {
+            a.comps.push(SystemComp {
+                folder: system_u(f, 1u64),
+                name: system_f(f, 3u64),
+                file: system_f(f, 4u64),
+                uses: system_u(f, 5u64),
+                slides: system_u(f, 6u64),
+            })
+            a.comp_pos.push(0u64)
+        } else if tag == "btnref" && f.len() >= 7u64 {
+            a.btn_has_ref = true
+            a.ref_kind = system_f(f, 1u64)
+            a.ref_name = system_f(f, 2u64)
+            a.ref_uses = system_u(f, 3u64)
+            a.ref_variants = system_f(f, 4u64)
+        } else if tag == "detached" && f.len() >= 9u64 {
+            a.detached.push(SystemDetached {
+                file: system_f(f, 2u64),
+                line: system_u(f, 3u64),
+                col: system_u(f, 4u64),
+                tag: system_f(f, 5u64),
+                label: system_f(f, 6u64),
+                variant: system_f(f, 7u64),
+                action: system_f(f, 8u64),
+            })
+        } else if tag == "bdiff" && f.len() >= 5u64 {
+            a.bdiffs.push(SystemBDiff { row: system_u(f, 1u64), prop: system_f(f, 2u64), found: system_f(f, 3u64), expected: system_f(f, 4u64) })
+        } else if tag == "rule" && f.len() >= 5u64 {
+            a.rules.push(SystemRule { label: system_f(f, 2u64), value: system_f(f, 3u64), pages: system_u(f, 4u64) })
+        } else if tag == "exc" && f.len() >= 5u64 {
+            a.excs.push(SystemExc { key: system_f(f, 2u64), label: system_f(f, 3u64), route: system_f(f, 4u64) })
+        } else if tag == "drift" && f.len() >= 9u64 {
+            a.drifts.push(SystemDrift {
+                scope: system_u(f, 2u64),
+                token: system_f(f, 3u64),
+                value: system_f(f, 4u64),
+                paint: system_f(f, 5u64),
+                badge: system_f(f, 6u64),
+                occ: system_u(f, 7u64),
+                exc: system_u(f, 8u64),
+            })
+        } else if tag == "docc" && f.len() >= 7u64 {
+            a.doccs.push(SystemOcc {
+                drift: system_u(f, 1u64),
+                file: system_f(f, 2u64),
+                line: system_u(f, 3u64),
+                col: system_u(f, 4u64),
+                literal: system_f(f, 5u64),
+                replacement: system_f(f, 6u64),
+            })
+        } else if tag == "dexc" && f.len() >= 6u64 {
+            a.dexs.push(SystemDe {
+                drift: system_u(f, 1u64),
+                file: system_f(f, 2u64),
+                line: system_u(f, 3u64),
+                col: system_u(f, 4u64),
+                literal: system_f(f, 5u64),
+            })
+        }
+    }
+    if a.sel.len() > 0 && system_item_idx(a, a.sel) < 0 { a.sel = ""; a.confirming = false }
+    if a.drift_token.len() > 0 && system_drift_idx(a, a.drift_scope, a.drift_token) < 0 { a.drift_token = "" }
 }
 
-fn SystemArea.update(mut a: SystemArea, move m: SystemAreaMsg) -> str {
-    match m {
-        .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+priv fn system_item_idx(a: SystemArea, id: str) -> i64 {
+    for i in 0..a.items.len() {
+        if a.items[i].id == id { return i.to_i64() }
+    }
+    -1i64
+}
+
+priv fn system_sel(a: SystemArea) -> i64 { system_item_idx(a, a.sel) }
+
+priv fn system_drift_idx(a: SystemArea, scope: u64, token: str) -> i64 {
+    for i in 0..a.drifts.len() {
+        if a.drifts[i].scope == scope && a.drifts[i].token == token { return i.to_i64() }
+    }
+    -1i64
+}
+
+priv fn system_at_json(file: str, line: u64, col: u64) -> str {
+    "{\"file\":${system_q(file)},\"line\":${line},\"col\":${col}}"
+}
+
+priv fn system_draft_of(a: SystemArea, idx: u64, key: str) -> str {
+    for i in 0..a.draft_parts.len() {
+        if a.draft_parts[i].item == idx && a.draft_parts[i].key == key { return a.draft_parts[i].val.clone() }
+    }
+    for i in 0..a.parts.len() {
+        if a.parts[i].item == idx && a.parts[i].key == key { return a.parts[i].val.clone() }
     }
     ""
 }
 
+priv fn system_has_parts(a: SystemArea, idx: u64) -> bool {
+    for i in 0..a.parts.len() {
+        if a.parts[i].item == idx { return true }
+    }
+    false
+}
+
+priv fn system_parts_json(a: SystemArea, idx: u64) -> str {
+    let out = "{"
+    let first = true
+    for i in 0..a.draft_parts.len() {
+        if a.draft_parts[i].item != idx { continue }
+        let key = a.draft_parts[i].key.clone()
+        let value = a.draft_parts[i].val.trim()
+        if value.len() == 0 { continue }
+        let same = false
+        for j in 0..a.parts.len() {
+            if a.parts[j].item == idx && a.parts[j].key == key && a.parts[j].val == value { same = true }
+        }
+        if same { continue }
+        if !first { out.push(",") }
+        first = false
+        out.push("${system_q(key)}:${system_q(value)}")
+    }
+    out.push("}")
+    out
+}
+
+fn SystemArea.update(mut a: SystemArea, move m: SystemAreaMsg) -> str {
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Open => {
+            a.open = true
+            a.err = ""
+            a.note = ""
+            a.menu = false
+            out = std.json.encode(SystemAskOp { kind: "blood-system", op: "open" })
+        }
+        .Close => {
+            a.open = false
+            a.sel = ""
+            a.confirming = false
+            a.menu = false
+            a.note = ""
+            out = std.json.encode(SystemAskOp { kind: "blood-system", op: "close" })
+        }
+        .Select(id) => {
+            let at = system_item_idx(a, id)
+            if at >= 0i64 {
+                let idx = at.to_u64()
+                a.sel = id.clone()
+                a.draft = a.items[idx].value.clone()
+                a.draft_parts = []
+                for i in 0..a.parts.len() {
+                    if a.parts[i].item == idx { a.draft_parts.push(a.parts[i].clone()) }
+                }
+                a.confirming = false
+                a.uses_more = false
+                a.menu = false
+                a.note = ""
+            }
+        }
+        .CloseEditor => {
+            a.sel = ""
+            a.confirming = false
+            a.uses_more = false
+        }
+        .Draft(t) => { a.draft = move t }
+        .PartDraft { key, value } => {
+            let idx = system_sel(a).to_u64()
+            let done = false
+            for i in 0..a.draft_parts.len() {
+                if a.draft_parts[i].item == idx && a.draft_parts[i].key == key {
+                    a.draft_parts[i].val = value.clone()
+                    done = true
+                }
+            }
+            if !done {
+                a.draft_parts.push(SystemPart { item: idx, key: key.clone(), val: value.clone() })
+            }
+        }
+        .AskApply => { if system_sel(a) >= 0i64 { a.confirming = true } }
+        .Confirm => {
+            let at = system_sel(a)
+            if at >= 0i64 {
+                let idx = at.to_u64()
+                let item = a.items[idx].clone()
+                if system_has_parts(a, idx) {
+                    out = "{\"kind\":\"design-apply\",\"id\":${system_q(item.id)},\"parts\":${system_parts_json(a, idx)}}"
+                } else if item.token.len() > 0 {
+                    out = "{\"kind\":\"design-apply\",\"id\":${system_q(item.id)},\"value\":${system_q(a.draft)},\"mode\":${system_q(a.mode)}}"
+                } else {
+                    out = "{\"kind\":\"design-apply\",\"id\":${system_q(item.id)},\"value\":${system_q(a.draft)}}"
+                }
+                a.sel = ""
+                a.confirming = false
+                a.uses_more = false
+            }
+        }
+        .Cancel => { a.confirming = false }
+        .UsesMore => { a.uses_more = true }
+        .More(g) => {
+            if g < a.group_pages.len() { a.group_pages[g] += 1u64 }
+        }
+        .MoreType => { a.type_page += 1u64 }
+        .MoreRepeat => { a.repeat_page += 1u64 }
+        .MoreFamily => { a.family_page += 1u64 }
+        .MoreDetach => { a.det_page += 1u64 }
+        .Drift { scope, token } => {
+            if a.drift_token == token && a.drift_scope == scope {
+                a.drift_token = ""
+            } else {
+                a.drift_scope = scope
+                a.drift_token = token.clone()
+                a.drift_show_exc = false
+            }
+        }
+        .DriftClose => { a.drift_token = "" }
+        .DriftToggleExc => { a.drift_show_exc = !a.drift_show_exc }
+        .DriftLinkAll => {
+            let at = system_drift_idx(a, a.drift_scope, a.drift_token)
+            if at >= 0i64 {
+                let d = a.drifts[at.to_u64()].clone()
+                out = std.json.encode(SystemAskDrift { kind: "drift-link", scope: system_scope(d.scope), token: d.token })
+            }
+        }
+        .DriftLink(i) => {
+            if i < a.doccs.len() {
+                let occ = a.doccs[i].clone()
+                if occ.drift < a.drifts.len() {
+                    let d = a.drifts[occ.drift].clone()
+                    out = "{\"kind\":\"drift-link\",\"scope\":${system_q(system_scope(d.scope))},\"token\":${system_q(d.token)},\"at\":${system_at_json(occ.file, occ.line, occ.col)}}"
+                }
+            }
+        }
+        .DriftExcept(i) => {
+            if i < a.doccs.len() {
+                let occ = a.doccs[i].clone()
+                if occ.drift < a.drifts.len() {
+                    let d = a.drifts[occ.drift].clone()
+                    out = "{\"kind\":\"drift-except\",\"scope\":${system_q(system_scope(d.scope))},\"token\":${system_q(d.token)},\"at\":${system_at_json(occ.file, occ.line, occ.col)}}"
+                }
+            }
+        }
+        .DriftRestore(i) => {
+            if i < a.dexs.len() {
+                let exc = a.dexs[i].clone()
+                if exc.drift < a.drifts.len() {
+                    let d = a.drifts[exc.drift].clone()
+                    out = "{\"kind\":\"drift-restore\",\"scope\":${system_q(system_scope(d.scope))},\"token\":${system_q(d.token)},\"at\":${system_at_json(exc.file, exc.line, exc.col)}}"
+                }
+            }
+        }
+        .DriftAsk => { a.note = "the chat draft is not connected in this version" }
+        .OpenSource { file, line, col } => {
+            out = "{\"kind\":\"open\",\"at\":${system_at_json(file, line, col)}}"
+        }
+        .RoleForget(key) => {
+            let kept: Vec<SystemExc> = []
+            for i in 0..a.excs.len() {
+                if a.excs[i].key != key { kept.push(a.excs[i].clone()) }
+            }
+            a.excs = kept
+            out = std.json.encode(SystemAskKey { kind: "blood-system", op: "forget", key: key.clone() })
+        }
+        .WriteRules => {
+            if a.rules.len() > 0 {
+                let block = "Feega project roles, measured on the live pages. Reuse them. Never make another style for the same role."
+                for i in 0..a.rules.len() {
+                    block.push("\n- ${a.rules[i].label}: ${a.rules[i].value}")
+                }
+                out = std.json.encode(SystemAskBlock { kind: "roles-publish", block: block })
+                a.note = "asked to write these rules in DESIGN.md"
+            }
+        }
+        .Menu => {
+            a.menu = !a.menu
+            a.note = ""
+        }
+        .Import(which) => {
+            a.menu = false
+            a.note = if which == "figma" { "Figma import is not connected in this version" } else { "Penpot import is not connected in this version" }
+        }
+        .CompCarousel { comp, delta } => {
+            if comp < a.comps.len() && comp < a.comp_pos.len() {
+                let slides = a.comps[comp].slides
+                if slides > 1u64 {
+                    let n = slides.to_i64()
+                    let v = (a.comp_pos[comp].to_i64() + delta) % n
+                    if v < 0i64 { v += n }
+                    a.comp_pos[comp] = v.to_u64()
+                }
+            }
+        }
+        .CompPick(_) => { a.note = "the component canvas is not connected in this version" }
+        .DetachExcept(i) => {
+            if i < a.detached.len() {
+                let d = a.detached[i].clone()
+                out = std.json.encode(SystemAskAt { kind: "button-except", at: SystemAt { file: d.file, line: d.line, col: d.col } })
+            }
+        }
+        .DetachUse(_) => { a.note = "the chat draft is not connected in this version" }
+        .RepeatCreate(_) => { a.note = "the chat draft is not connected in this version" }
+        .Note(text) => { a.note = move text }
+        .ClearNote => { a.note = "" }
+    }
+    out
+}
+
+priv fn system_title(mut v: ui.View<Msg>, key: str, title: str, count: u64, size: f32, weight: kit.Weight, mb: f32, mt: f32) {
+    let h = if size >= 15.0 { 21.0 } else { 15.0 }
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(h), gap: 4.0, align: .Center, mb, mt }) { mut v =>
+        kit.text(mut v, "t", title, kit.Style { size, weight, fg: SYSTEM_TEXT2 })
+        kit.text(mut v, "n", "${count}", kit.Style { size, fg: SYSTEM_TEXT3 })
+    }
+}
+
+priv fn system_more_msg(kind: u64, idx: u64) -> Msg {
+    if kind == 1u64 { .SystemArea(.MoreType) } else if kind == 2u64 { .SystemArea(.MoreRepeat) } else if kind == 3u64 { .SystemArea(.MoreFamily) } else if kind == 4u64 { .SystemArea(.MoreDetach) } else { .SystemArea(.More(idx)) }
+}
+
+priv fn system_more_btn(mut v: ui.View<Msg>, key: str, more: u64, kind: u64, idx: u64) {
+    let label = "See more (${more})"
+    kit.row(mut v, "${key}wrap", kit.Style { w: .Fill, justify: .Center, mt: 16.0 }) { mut v =>
+        let msg: Msg = system_more_msg(kind, idx)
+        kit.tap(mut v, key, kit.Style { w: .Hug, h: .Px(28.0), radius: 4.0, bg: SYSTEM_INPUT, hover_bg: SYSTEM_RAISED, pl: 12.0, pr: 12.0, align: .Center, justify: .Center }, true, msg) { mut v =>
+            kit.text(mut v, "t", label.clone(), kit.Style { size: 12.0, fg: SYSTEM_TEXT })
+        }
+    }
+}
+
+priv fn system_card_of(a: SystemArea, grp: u64, n: u64) -> SystemCard {
+    let seen = 0u64
+    for i in 0..a.cards.len() {
+        if a.cards[i].grp == grp {
+            if seen == n { return a.cards[i].clone() }
+            seen += 1u64
+        }
+    }
+    SystemCard {}
+}
+
+priv fn system_card_for_item(a: SystemArea, idx: u64) -> SystemCard {
+    for i in 0..a.cards.len() {
+        if a.cards[i].item == idx { return a.cards[i].clone() }
+    }
+    SystemCard {}
+}
+
+priv fn system_use_count(a: SystemArea, idx: u64) -> u64 {
+    let n = 0u64
+    for i in 0..a.uses.len() {
+        if a.uses[i].item == idx { n += 1u64 }
+    }
+    n
+}
+
+priv fn system_slash_at(s: str) -> i64 {
+    let at = -1i64
+    for i in 0..s.len() {
+        if s.byte(i) == '/' { at = i.to_i64() }
+    }
+    at
+}
+
+priv fn system_drift_btn(mut v: ui.View<Msg>, key: str, label: str, scope: u64, token: str) {
+    kit.tap(mut v, key, kit.Style { w: .Hug, h: .Px(20.0), radius: 10.0, bg: SYSTEM_WARM, hover_bg: SYSTEM_WARM, pl: 8.0, pr: 8.0, align: .Center, justify: .Center }, true, .SystemArea(.Drift { scope, token: token.clone() })) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, weight: .Semibold, fg: SYSTEM_WHITE })
+    }
+}
+
+priv fn system_radius_sample(c: SystemCard, mut v: ui.View<Msg>) {
+    kit.col(mut v, "rvis", kit.Style { w: .Fill, h: .Px(64.0), align: .Center, justify: .Center }) { mut v =>
+        v.stack("rs", ui.Box { w: ui.Sizing.Fixed { pt: 56.0 }, h: ui.Sizing.Fixed { pt: 56.0 } }) { mut v =>
+            let round = c.sradius >= 28.0
+            kit.col(mut v, "fill", kit.Style { w: .Px(56.0), h: .Px(56.0), bg: SYSTEM_INPUT, radius: if round { 28.0 } else { c.sradius } }) { _v => }
+            v.canvas_static("corner", ui.Size { w: 56.0, h: 56.0 }) { mut cv =>
+                let st = ui.canvas.StrokeStyle { width: 2.0, ink: system_ink(SYSTEM_TEXT3) }
+                if round {
+                    cv.arc(ui.canvas.Pt { x: 28.0, y: 28.0 }, 27.0, 0.0, 6.283185, st)
+                } else {
+                    let k = std.f32.min(c.sradius, 26.0)
+                    if k > 0.0 { cv.arc(ui.canvas.Pt { x: 1.0 + k, y: 1.0 + k }, k, std.f32.PI, std.f32.PI + std.f32.HALF_PI, st) }
+                    cv.line(ui.canvas.Pt { x: 1.0 + k, y: 1.0 }, ui.canvas.Pt { x: 54.0, y: 1.0 }, st)
+                    cv.line(ui.canvas.Pt { x: 1.0, y: 1.0 + k }, ui.canvas.Pt { x: 1.0, y: 54.0 }, st)
+                }
+            }
+        }
+    }
+}
+
+priv fn system_card_cell(a: SystemArea, grp: u64, n: u64, track: f32, mut v: ui.View<Msg>) {
+    let c = system_card_of(a, grp, n)
+    let item = if c.item < a.items.len() { a.items[c.item].clone() } else { SystemItem {} }
+    let msg: Msg = if item.id.len() > 0 { .SystemArea(.Select(item.id.clone())) } else { .SystemArea(.Idle) }
+    let rows_look = c.skind == "font" || c.skind == "size" || c.skind == "text-style" || c.skind == "other"
+    let selected = a.sel.len() > 0 && item.id == a.sel
+    if rows_look {
+        kit.tap(mut v, "card${c.item}", kit.Style { w: .Fill, h: .Px(44.0), bg: if selected { SYSTEM_INPUT } else { SYSTEM_CARD }, hover_bg: SYSTEM_CARD_HOVER, radius: 18.0, clip: true, pl: 12.0, pr: 12.0, gap: 12.0, align: .Center, border: if selected { SYSTEM_ACCENT } else { kit.NONE }, border_w: if selected { 2.0 } else { 0.0 } }, true, msg) { mut v =>
+            kit.col(mut v, "vis", kit.Style { w: .Px(160.0), h: .Px(20.0), clip: true, justify: .Center }) { mut v =>
+                if c.stext.len() > 0 {
+                    kit.text(mut v, "s", c.stext, kit.Style { w: .Hug, size: c.ssize, weight: system_weight(c.sweight), fg: SYSTEM_TEXT })
+                }
+            }
+            kit.row(mut v, "meta", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                kit.text(mut v, "n", c.label, kit.Style { w: .Hug, size: 15.0, fg: SYSTEM_TEXT })
+                if c.sub.len() > 0 { kit.text(mut v, "v", c.sub, kit.Style { w: .Hug, size: 11.0, fg: SYSTEM_TEXT3 }) }
+                kit.grow(mut v, "g")
+                if c.badge.len() > 0 { system_drift_btn(mut v, "bd", c.badge.clone(), c.dscope, c.dtoken.clone()) }
+                if c.uses.len() > 0 { kit.text(mut v, "u", c.uses, kit.Style { w: .Hug, size: 11.0, fg: SYSTEM_TEXT3 }) }
+            }
+        }
+    } else {
+        kit.tap(mut v, "card${c.item}", kit.Style { w: .Fill, h: .Px(150.0), bg: if selected { SYSTEM_INPUT } else { SYSTEM_CARD }, hover_bg: SYSTEM_CARD_HOVER, radius: 18.0, clip: true, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 8.0, border: if selected { SYSTEM_ACCENT } else { kit.NONE }, border_w: if selected { 2.0 } else { 0.0 } }, false, msg) { mut v =>
+            if c.skind == "colour" {
+                kit.col(mut v, "chip", kit.Style { w: .Fill, h: .Px(64.0), radius: 12.0, bg: system_color(c.paint), border: if c.dashed || c.paint.len() == 0 { SYSTEM_RING } else { kit.NONE }, border_w: if c.dashed || c.paint.len() == 0 { 1.0 } else { 0.0 } }) { _v => }
+            } else if c.skind == "radius" {
+                system_radius_sample(c, mut v)
+            } else if c.skind == "spacing" {
+                kit.col(mut v, "svis", kit.Style { w: .Fill, h: .Px(64.0), align: .Center, justify: .Center }) { mut v =>
+                    kit.col(mut v, "bar", kit.Style { w: .Px(std.f32.max(c.sw, 2.0)), h: .Px(16.0), radius: 2.0, bg: SYSTEM_ACCENT }) { _v => }
+                }
+            } else if c.skind == "shadow" {
+                kit.col(mut v, "svis", kit.Style { w: .Fill, h: .Px(64.0), align: .Center, justify: .Center }) { mut v =>
+                    let sh = v.style(ui.Style { bg: .Some(system_ink(SYSTEM_PANEL)), radius: 16.0, shadow_blur: c.sblur, shadow_dy: c.sdy, shadow_alpha: c.salpha })
+                    v.col("shbox", ui.Box { w: ui.Sizing.Fixed { pt: 56.0 }, h: ui.Sizing.Fixed { pt: 56.0 }, style: sh }) { _v => }
+                }
+            } else {
+                kit.col(mut v, "svis", kit.Style { w: .Fill, h: .Px(64.0) }) { _v => }
+            }
+            kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                if c.through {
+                    kit.row(mut v, "nm", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "n", c.label, kit.Style { w: .Hug, size: 15.0, fg: SYSTEM_TEXT })
+                        kit.text(mut v, "th", "see through", kit.Style { w: .Hug, size: 12.0, fg: SYSTEM_TEXT3 })
+                    }
+                } else {
+                    kit.text(mut v, "n", c.label, kit.Style { w: .Fill, size: 15.0, fg: SYSTEM_TEXT })
+                }
+                if c.hand.len() > 0 { kit.text(mut v, "hand", c.hand, kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT3 }) }
+                if c.sub.len() > 0 { kit.text(mut v, "v", c.sub, kit.Style { w: .Fill, size: 11.0, fg: SYSTEM_TEXT3 }) }
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    if c.badge.len() > 0 { system_drift_btn(mut v, "bd", c.badge.clone(), c.dscope, c.dtoken.clone()) }
+                    if c.hand.len() > 0 && c.dtoken.len() > 0 {
+                        kit.tap(mut v, "use", kit.Style { w: .Hug, h: .Px(22.0), radius: 11.0, bg: SYSTEM_RAISED, hover_bg: SYSTEM_HOVER, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.Drift { scope: 0u64, token: c.dtoken.clone() })) { mut v =>
+                            kit.text(mut v, "t", "use this one", kit.Style { size: 12.0, fg: SYSTEM_TEXT })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let _ = track
+}
+
+priv fn system_group(a: SystemArea, g: u64, avail: f32, mut v: ui.View<Msg>) {
+    if g >= a.groups.len() { return }
+    let group = a.groups[g].clone()
+    kit.col(mut v, "gsec${g}", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        if !group.paged && group.kind == "colour" {
+            system_title(mut v, "gh${g}", std.text.lower(group.title), group.count, 15.0, .Medium, 14.0, 0.0)
+            let cols = system_cols(avail, 150.0, 12.0)
+            let track = system_track(avail, cols, 12.0)
+            let rows_n = (group.count + cols - 1u64) / cols
+            kit.col(mut v, "gwrap${g}", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                for r in 0..rows_n {
+                    kit.row(mut v, "gr${r}", kit.Style { w: .Fill, gap: 12.0, align: .Start }) { mut v =>
+                        for c in 0..cols {
+                            let n = r * cols + c
+                            if n >= group.count { continue }
+                            kit.col(mut v, "gc${c}", kit.Style { w: .Px(track), h: .Hug }) { mut v =>
+                                system_card_cell(a, g, n, track, mut v)
+                            }
+                        }
+                    }
+                }
+            }
+            system_drift_after_group(a, g, avail, mut v)
+        } else {
+            let cols = if group.unit_rows { 1u64 } else { system_cols(avail, 150.0, 12.0) }
+            let page_size = if group.unit_rows { group.page_n } else { group.page_n * cols }
+            let pages = if g < a.group_pages.len() { a.group_pages[g] } else { 1u64 }
+            let shown = std.num.min(group.count, pages * page_size)
+            system_title(mut v, "gh${g}", std.text.lower(group.title), group.count, 15.0, .Medium, 14.0, 0.0)
+            if group.unit_rows {
+                kit.col(mut v, "grows${g}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                    for n in 0..shown { system_card_cell(a, g, n, avail, mut v) }
+                }
+            } else {
+                let track = system_track(avail, cols, 12.0)
+                let rows_n = (shown + cols - 1u64) / cols
+                kit.col(mut v, "gwrap${g}", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                    for r in 0..rows_n {
+                        kit.row(mut v, "gr${r}", kit.Style { w: .Fill, gap: 12.0, align: .Start }) { mut v =>
+                            for c in 0..cols {
+                                let n = r * cols + c
+                                if n >= shown { continue }
+                                kit.col(mut v, "gc${c}", kit.Style { w: .Px(track), h: .Hug }) { mut v =>
+                                    system_card_cell(a, g, n, track, mut v)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if shown < group.count {
+                system_more_btn(mut v, "more${g}", group.count - shown, 0u64, g)
+            }
+            system_drift_after_group(a, g, avail, mut v)
+        }
+    }
+}
+
+priv fn system_drift_after_group(a: SystemArea, g: u64, avail: f32, mut v: ui.View<Msg>) {
+    if a.drift_token.len() == 0 || a.drift_scope != 0u64 { return }
+    let found = false
+    for i in 0..a.cards.len() {
+        if a.cards[i].grp == g && a.cards[i].dtoken == a.drift_token { found = true }
+    }
+    if found { system_drift_list(a, 0u64, a.drift_token.clone(), avail, mut v) }
+}
+
+priv fn system_drift_list(a: SystemArea, scope: u64, token: str, avail: f32, mut v: ui.View<Msg>) {
+    let at = system_drift_idx(a, scope, token)
+    if at < 0i64 { return }
+    let di = at.to_u64()
+    let d = a.drifts[di].clone()
+    kit.col(mut v, "drift${di}", kit.Style { w: .Fill, bg: SYSTEM_INPUT, radius: 6.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 8.0, mt: 12.0 }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            if d.paint.len() > 0 {
+                kit.col(mut v, "sw", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 2.0, bg: system_color(d.paint), border: SYSTEM_DIV, border_w: 1.0 }) { _v => }
+            }
+            kit.text(mut v, "name", d.token, kit.Style { size: 11.0, weight: .Semibold, mono: true, fg: SYSTEM_TEXT })
+            kit.text(mut v, "cnt", d.badge, kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+            kit.grow(mut v, "g")
+            if d.occ > 0u64 {
+                kit.tap(mut v, "all", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, bg: SYSTEM_ACCENT, hover_bg: SYSTEM_ACCENT, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.DriftLinkAll)) { mut v =>
+                    kit.text(mut v, "t", "Link all", kit.Style { size: 11.0, fg: SYSTEM_WHITE })
+                }
+            }
+            kit.tap(mut v, "x", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: SYSTEM_HOVER }, true, .SystemArea(.DriftClose)) { mut v =>
+                system_icon(mut v, "i", .X, 14.0, SYSTEM_TEXT2)
+            }
+        }
+        for i in 0..a.doccs.len() {
+            let o = a.doccs[i]
+            if o.drift != di { continue }
+            kit.row(mut v, "occ${i}", kit.Style { w: .Fill, h: .Px(32.0), gap: 12.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "place", kit.Style { w: .Hug, h: .Px(16.0), align: .Center }, true, .SystemArea(.OpenSource { file: o.file.clone(), line: o.line, col: o.col })) { mut v =>
+                    kit.text(mut v, "p", "${o.file}:${o.line}", kit.Style { size: 11.0, mono: true, fg: SYSTEM_TEXT2 })
+                }
+                kit.text(mut v, "lit", o.literal, kit.Style { w: .Fill, size: 11.0, mono: true, fg: SYSTEM_TEXT2 })
+                kit.text(mut v, "ar", "to", kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+                kit.text(mut v, "rep", o.replacement, kit.Style { w: .Fill, size: 11.0, mono: true, fg: SYSTEM_TEXT })
+                kit.tap(mut v, "link", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, bg: SYSTEM_PANEL, hover_bg: SYSTEM_RAISED, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.DriftLink(i))) { mut v =>
+                    kit.text(mut v, "t", "Link", kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                }
+                kit.tap(mut v, "exc", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, bg: SYSTEM_PANEL, hover_bg: SYSTEM_RAISED, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.DriftExcept(i))) { mut v =>
+                    kit.text(mut v, "t", "Exception", kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                }
+            }
+        }
+        if d.exc > 0u64 {
+            kit.tap(mut v, "toggle", kit.Style { w: .Hug, h: .Px(18.0), align: .Center }, true, .SystemArea(.DriftToggleExc)) { mut v =>
+                kit.text(mut v, "t", "${if a.drift_show_exc { "Hide" } else { "Show" }} exceptions (${d.exc})", kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+            }
+            if a.drift_show_exc {
+                for i in 0..a.dexs.len() {
+                    let o = a.dexs[i]
+                    if o.drift != di { continue }
+                    kit.row(mut v, "dex${i}", kit.Style { w: .Fill, h: .Px(32.0), gap: 12.0, align: .Center }) { mut v =>
+                        kit.tap(mut v, "place", kit.Style { w: .Hug, h: .Px(16.0), align: .Center }, true, .SystemArea(.OpenSource { file: o.file.clone(), line: o.line, col: o.col })) { mut v =>
+                            kit.text(mut v, "p", "${o.file}:${o.line}", kit.Style { size: 11.0, mono: true, fg: SYSTEM_TEXT2 })
+                        }
+                        kit.text(mut v, "lit", o.literal, kit.Style { w: .Fill, size: 11.0, mono: true, fg: SYSTEM_TEXT2 })
+                        kit.tap(mut v, "restore", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, bg: SYSTEM_PANEL, hover_bg: SYSTEM_RAISED, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.DriftRestore(i))) { mut v =>
+                            kit.text(mut v, "t", "Restore", kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                        }
+                    }
+                }
+            }
+        }
+        let _ = avail
+    }
+}
+
+priv fn system_type_specs(a: SystemArea, i: u64, mut v: ui.View<Msg>) {
+    kit.row(mut v, "specs", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+        for j in 0..a.specs.len() {
+            let spec = a.specs[j]
+            if spec.row != i { continue }
+            kit.row(mut v, "sp${j}", kit.Style { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", spec.label, kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+                kit.text(mut v, "v", spec.val, kit.Style { size: 11.0, fg: SYSTEM_TEXT2 })
+            }
+        }
+    }
+}
+
+priv fn system_type_row(a: SystemArea, i: u64, avail: f32, mut v: ui.View<Msg>) {
+    let row = a.types[i].clone()
+    let sample_h = std.f32.max(64.0, row.size * 1.35)
+    let h = sample_h + 16.0
+    kit.row(mut v, "tr${i}", kit.Style { w: .Fill, h: .Px(h), pl: 8.0, pr: 8.0, gap: 16.0, align: .Center, hover_bg: SYSTEM_INPUT, radius: 6.0 }) { mut v =>
+        let clip = v.style(ui.Style { clip_children: true })
+        v.col("sam", ui.Box { w: ui.Sizing.Fixed { pt: 156.0 }, h: ui.Sizing.Fixed { pt: sample_h }, style: clip }) { mut v =>
+            kit.text(mut v, "s", row.sample, kit.Style { w: .Fill, size: row.size, weight: system_weight(row.weight), fg: SYSTEM_TEXT })
+        }
+        let meta_w = std.f32.max(0.0, avail - 16.0 - 156.0 - 16.0)
+        kit.col(mut v, "meta", kit.Style { w: .Px(meta_w), gap: 4.0 }) { mut v =>
+            if row.file.len() > 0 {
+                kit.tap(mut v, "name", kit.Style { w: .Hug, h: .Px(18.0), align: .Center }, true, .SystemArea(.OpenSource { file: row.file.clone(), line: row.line, col: row.col })) { mut v =>
+                    kit.text(mut v, "t", row.name, kit.Style { size: 13.33, fg: SYSTEM_TEXT })
+                }
+            } else {
+                kit.text(mut v, "name", row.name, kit.Style { size: 13.33, fg: SYSTEM_TEXT })
+            }
+            system_type_specs(a, i, mut v)
+            if row.badge.len() > 0 { system_drift_btn(mut v, "bd", row.badge.clone(), 1u64, row.dtoken.clone()) }
+        }
+    }
+}
+
+priv fn system_repeat_row(a: SystemArea, i: u64, mut v: ui.View<Msg>) {
+    let rep = a.repeats[i].clone()
+    kit.row(mut v, "rep${i}", kit.Style { w: .Fill, h: .Px(40.0), pl: 8.0, pr: 8.0, gap: 16.0, align: .Center }) { mut v =>
+        kit.text(mut v, "label", rep.label, kit.Style { w: .Hug, size: 12.0, mono: true, fg: SYSTEM_TEXT })
+        kit.text(mut v, "count", "${rep.count} places", kit.Style { w: .Hug, size: 12.0, fg: SYSTEM_TEXT3 })
+        kit.row(mut v, "places", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            for j in 0..a.rplaces.len() {
+                let p = a.rplaces[j]
+                if p.row != i { continue }
+                kit.tap(mut v, "p${j}", kit.Style { w: .Hug, h: .Px(16.0), align: .Center }, true, .SystemArea(.OpenSource { file: p.file.clone(), line: p.line, col: 1u64 })) { mut v =>
+                    kit.text(mut v, "t", "${p.file}:${p.line}", kit.Style { size: 11.0, mono: true, fg: SYSTEM_TEXT2 })
+                }
+            }
+        }
+        kit.tap(mut v, "act", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, bg: SYSTEM_INPUT, hover_bg: SYSTEM_RAISED, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.RepeatCreate(rep.label.clone()))) { mut v =>
+            kit.text(mut v, "t", "Create text style", kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+        }
+    }
+}
+
+priv fn system_family_row(a: SystemArea, i: u64, mut v: ui.View<Msg>) {
+    let fam = a.fams[i].clone()
+    kit.row(mut v, "fam${i}", kit.Style { w: .Fill, h: .Px(80.0), pl: 8.0, pr: 8.0, gap: 24.0, align: .Center }) { mut v =>
+        kit.text(mut v, "f", fam.name, kit.Style { w: .Px(200.0), size: 20.0, fg: SYSTEM_TEXT })
+        kit.row(mut v, "ramp", kit.Style { w: .Hug, gap: 16.0, align: .Center }) { mut v =>
+            for j in 0..a.stops.len() {
+                let stop = a.stops[j]
+                if stop.fam != i { continue }
+                kit.col(mut v, "st${j}", kit.Style { w: .Px(36.0), gap: 2.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "aa", "Aa", kit.Style { size: 24.0, line: 28.8, weight: system_weight(stop.weight), fg: SYSTEM_TEXT })
+                    kit.text(mut v, "w", stop.label, kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+                }
+            }
+        }
+    }
+}
+
+priv fn system_typography(a: SystemArea, avail: f32, mut v: ui.View<Msg>) {
+    if a.types.len() == 0 && a.repeats.len() == 0 && a.fams.len() == 0 { return }
+    kit.col(mut v, "typsec", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        if a.types.len() > 0 {
+            system_title(mut v, "th", "Typography", a.types.len(), 11.0, .Semibold, 12.0, 0.0)
+            let shown = std.num.min(a.types.len(), a.type_page * 8u64)
+            kit.col(mut v, "trows", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                for i in 0..shown {
+                    system_type_row(a, i, avail, mut v)
+                    if a.drift_token.len() > 0 && a.drift_scope == 1u64 && a.types[i].dtoken == a.drift_token {
+                        system_drift_list(a, 1u64, a.drift_token.clone(), avail, mut v)
+                    }
+                }
+            }
+            if shown < a.types.len() { system_more_btn(mut v, "tm", a.types.len() - shown, 1u64, 0u64) }
+        }
+        if a.repeats.len() > 0 {
+            system_title(mut v, "rh", "Repeated one-offs", a.repeats.len(), 11.0, .Semibold, 12.0, 32.0)
+            let shown = std.num.min(a.repeats.len(), a.repeat_page * 6u64)
+            for i in 0..shown { system_repeat_row(a, i, mut v) }
+            if shown < a.repeats.len() { system_more_btn(mut v, "rm", a.repeats.len() - shown, 2u64, 0u64) }
+        }
+        if a.fams.len() > 0 {
+            system_title(mut v, "fh", "Loaded fonts", a.fams.len(), 11.0, .Semibold, 12.0, 32.0)
+            let shown = std.num.min(a.fams.len(), a.family_page * 6u64)
+            for i in 0..shown { system_family_row(a, i, mut v) }
+            if shown < a.fams.len() { system_more_btn(mut v, "fm", a.fams.len() - shown, 3u64, 0u64) }
+        }
+    }
+}
+
+priv fn system_initial(name: str) -> str {
+    let s = name.trim()
+    if s.len() == 0 { return "?" }
+    let cut = s.floor_char_boundary(1u64)
+    if cut == 0 { return "?" }
+    std.text.upper(s[0..cut].clone())
+}
+
+priv fn system_comp_card(a: SystemArea, i: u64, mut v: ui.View<Msg>) {
+    let c = a.comps[i].clone()
+    let slides = c.slides
+    let pos = if i < a.comp_pos.len() && slides > 0u64 { a.comp_pos[i] % slides } else { 0u64 }
+    kit.col(mut v, "compc${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        kit.tap(mut v, "card", kit.Style { w: .Fill, h: .Px(181.0), bg: SYSTEM_CARD, hover_bg: SYSTEM_CARD_HOVER, radius: 18.0, clip: true, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 6.0 }, false, .SystemArea(.CompPick(i))) { mut v =>
+            kit.col(mut v, "prev", kit.Style { w: .Fill, h: .Px(121.0), radius: 14.0, bg: SYSTEM_PREVIEW, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "in", system_initial(c.name.clone()), kit.Style { size: 28.0, weight: .Semibold, fg: SYSTEM_PREVIEW_INK })
+            }
+            kit.text(mut v, "name", c.name, kit.Style { w: .Fill, size: 13.0, fg: SYSTEM_TEXT })
+            kit.text(mut v, "uses", if c.uses == 0u64 { "unused".clone() } else if c.uses == 1u64 { "1 place".clone() } else { "${c.uses} places" }, kit.Style { w: .Fill, size: 11.0, fg: SYSTEM_TEXT3 })
+        }
+        if slides > 1u64 {
+            kit.row(mut v, "ctrl", kit.Style { w: .Fill, gap: 6.0, align: .Center, justify: .End }) { mut v =>
+                kit.tap(mut v, "prev", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 11.0, bg: SYSTEM_INPUT, hover_bg: SYSTEM_RAISED, align: .Center, justify: .Center }, true, .SystemArea(.CompCarousel { comp: i, delta: -1i64 })) { mut v =>
+                    kit.text(mut v, "t", "‹", kit.Style { size: 14.0, fg: SYSTEM_TEXT })
+                }
+                if slides <= 6u64 {
+                    kit.row(mut v, "dots", kit.Style { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                        for d in 0..slides {
+                            kit.col(mut v, "d${d}", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 2.5, bg: if d == pos { SYSTEM_TEXT } else { SYSTEM_TEXT3 } }) { _v => }
+                        }
+                    }
+                } else {
+                    kit.text(mut v, "pos", "${pos + 1}/${slides}", kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+                }
+                kit.tap(mut v, "next", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 11.0, bg: SYSTEM_INPUT, hover_bg: SYSTEM_RAISED, align: .Center, justify: .Center }, true, .SystemArea(.CompCarousel { comp: i, delta: 1i64 })) { mut v =>
+                    kit.text(mut v, "t", "›", kit.Style { size: 14.0, fg: SYSTEM_TEXT })
+                }
+            }
+        }
+    }
+}
+
+priv fn system_components(a: SystemArea, avail: f32, mut v: ui.View<Msg>) {
+    if a.comps.len() == 0 { return }
+    kit.col(mut v, "compsec", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        system_title(mut v, "ch", "Components", a.comps.len(), 11.0, .Semibold, 12.0, 0.0)
+        let cols = system_cols(avail, 176.0, 8.0)
+        let track = system_track(avail, cols, 8.0)
+        for fi in 0..a.folders.len() {
+            let folder = a.folders[fi].clone()
+            let members: Vec<u64> = []
+            for i in 0..a.comps.len() {
+                if a.comps[i].folder == fi { members.push(i) }
+            }
+            if members.len() == 0 { continue }
+            kit.col(mut v, "fold${fi}", kit.Style { w: .Fill, gap: 6.0, mt: if fi > 0u64 { 16.0 } else { 0.0 } }) { mut v =>
+                kit.text(mut v, "fn", folder.name, kit.Style { w: .Fill, size: 11.0, mono: true, fg: SYSTEM_TEXT3 })
+                kit.col(mut v, "cgrid", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    for r in 0..(members.len() + cols - 1u64) / cols {
+                        kit.row(mut v, "cr${r}", kit.Style { w: .Fill, gap: 8.0, align: .Start }) { mut v =>
+                            for c in 0..cols {
+                                let n = r * cols + c
+                                if n >= members.len() { continue }
+                                kit.col(mut v, "cc${c}", kit.Style { w: .Px(track), h: .Hug }) { mut v =>
+                                    system_comp_card(a, members[n], mut v)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn system_detached(a: SystemArea, mut v: ui.View<Msg>) {
+    if !a.btn_has_ref { return }
+    let ref_name = if a.ref_kind == "component" { "<${a.ref_name}>" } else { ".${a.ref_name}" }
+    kit.col(mut v, "detsec", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        system_title(mut v, "dh", "Detached buttons", a.detached.len(), 11.0, .Semibold, 12.0, 0.0)
+        kit.row(mut v, "ref", kit.Style { w: .Fill, gap: 4.0, align: .Center, mb: 8.0 }) { mut v =>
+            kit.text(mut v, "n", ref_name, kit.Style { size: 11.0, mono: true, fg: SYSTEM_TEXT })
+            let line = "used ${a.ref_uses} times"
+            if a.ref_variants.len() > 0 { line.push(", variants ${a.ref_variants}") }
+            kit.text(mut v, "u", line, kit.Style { size: 11.0, fg: SYSTEM_TEXT2 })
+        }
+        if a.detached.len() == 0 {
+            kit.text(mut v, "empty", "Every button uses ${a.ref_name}.", kit.Style { w: .Fill, size: 11.0, fg: SYSTEM_TEXT2 })
+        } else {
+            let shown = std.num.min(a.detached.len(), a.det_page * 6u64)
+            for i in 0..shown {
+                let d = a.detached[i].clone()
+                kit.row(mut v, "det${i}", kit.Style { w: .Fill, h: .Px(44.0), pl: 8.0, pr: 8.0, gap: 12.0, align: .Center, hover_bg: SYSTEM_INPUT, radius: 6.0 }) { mut v =>
+                    kit.tap(mut v, "place", kit.Style { w: .Hug, h: .Px(17.0), align: .Center }, true, .SystemArea(.OpenSource { file: d.file.clone(), line: d.line, col: d.col })) { mut v =>
+                        kit.text(mut v, "p", "${d.file}:${d.line}", kit.Style { size: 11.0, mono: true, fg: SYSTEM_TEXT2 })
+                    }
+                    kit.text(mut v, "tag", "<${d.tag}> ${d.label}", kit.Style { size: 11.0, mono: true, fg: SYSTEM_TEXT2 })
+                    kit.col(mut v, "diffs", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        let any = false
+                        for j in 0..a.bdiffs.len() {
+                            let diff = a.bdiffs[j]
+                            if diff.row != i { continue }
+                            any = true
+                            kit.row(mut v, "df${j}", kit.Style { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                                kit.text(mut v, "p", diff.prop, kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+                                kit.text(mut v, "f", diff.found, kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                                kit.text(mut v, "vs", "vs", kit.Style { size: 11.0, fg: SYSTEM_TEXT3 })
+                                kit.text(mut v, "e", diff.expected, kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                            }
+                        }
+                        if !any { kit.text(mut v, "none", "no styles to compare", kit.Style { size: 11.0, fg: SYSTEM_TEXT3 }) }
+                    }
+                    kit.tap(mut v, "use", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, bg: SYSTEM_INPUT, hover_bg: SYSTEM_RAISED, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.DetachUse(i))) { mut v =>
+                        kit.text(mut v, "t", d.action, kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                    }
+                    kit.tap(mut v, "except", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, bg: SYSTEM_INPUT, hover_bg: SYSTEM_RAISED, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .SystemArea(.DetachExcept(i))) { mut v =>
+                        kit.text(mut v, "t", "Exception", kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                    }
+                }
+            }
+            if shown < a.detached.len() { system_more_btn(mut v, "dm", a.detached.len() - shown, 4u64, 0u64) }
+        }
+    }
+}
+
+priv fn system_roles(a: SystemArea, mut v: ui.View<Msg>) {
+    if a.rules.len() == 0 && a.excs.len() == 0 { return }
+    kit.col(mut v, "roles", kit.Style { w: .Fill, pt: 8.0, pl: 24.0, pr: 24.0, pb: 48.0 }) { mut v =>
+        kit.text(mut v, "h2", "your rules", kit.Style { w: .Fill, size: 15.0, weight: .Medium, fg: SYSTEM_TEXT, mb: 12.0 })
+        if a.rules.len() > 0 {
+            kit.col(mut v, "rul", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                for i in 0..a.rules.len() {
+                    let r = a.rules[i]
+                    kit.row(mut v, "li${i}", kit.Style { w: .Fill, h: .Px(67.0), bg: SYSTEM_CARD, radius: 14.0, pl: 14.0, pr: 14.0, gap: 14.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "b", r.label, kit.Style { w: .Px(120.0), size: 13.0, weight: .Medium, fg: SYSTEM_TEXT })
+                        kit.text(mut v, "v", r.value, kit.Style { w: .Fill, size: 13.0, fg: SYSTEM_TEXT2 })
+                        kit.col(mut v, "pill", kit.Style { w: .Hug, h: .Px(35.0), radius: 20.0, bg: SYSTEM_HOVER, pl: 16.0, pr: 16.0, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "p", "${r.pages} pages", kit.Style { size: 11.0, fg: SYSTEM_TEXT })
+                        }
+                    }
+                }
+            }
+            kit.tap(mut v, "write", kit.Style { w: .Hug, h: .Px(37.0), radius: 20.0, bg: SYSTEM_HOVER, hover_bg: SYSTEM_RAISED, pl: 16.0, pr: 16.0, align: .Center, justify: .Center, mt: 12.0 }, true, .SystemArea(.WriteRules)) { mut v =>
+                kit.text(mut v, "t", "write these rules in DESIGN.md", kit.Style { size: 13.0, fg: SYSTEM_TEXT })
+            }
+        }
+        if a.excs.len() > 0 {
+            kit.text(mut v, "eh", "exceptions", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: SYSTEM_TEXT3, mt: 18.0, mb: 8.0 })
+            kit.col(mut v, "excs", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                for i in 0..a.excs.len() {
+                    let e = a.excs[i]
+                    kit.row(mut v, "ex${i}", kit.Style { w: .Fill, h: .Px(44.0), bg: SYSTEM_CARD, radius: 14.0, pl: 14.0, pr: 14.0, gap: 14.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "b", e.label, kit.Style { w: .Px(120.0), size: 13.0, weight: .Medium, fg: SYSTEM_TEXT })
+                        kit.text(mut v, "v", e.route, kit.Style { w: .Fill, size: 13.0, fg: SYSTEM_TEXT2 })
+                        kit.tap(mut v, "rm", kit.Style { w: .Hug, h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: SYSTEM_HOVER }, true, .SystemArea(.RoleForget(e.key.clone()))) { mut v =>
+                            kit.text(mut v, "t", "remove", kit.Style { size: 13.0, fg: SYSTEM_TEXT3 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn system_hero_row(a: SystemArea, mut v: ui.View<Msg>) {
+    let narrow = a.sel.len() > 0
+    kit.row(mut v, "hero", kit.Style { w: .Fill, gap: 12.0, align: .Start, justify: .Between }) { mut v =>
+        kit.col(mut v, "h1w", kit.Style { w: if narrow { .Px(110.0) } else { .Hug }, h: .Px(29.4) }) { mut v =>
+            kit.text(mut v, "h1", "design system", kit.Style { w: if narrow { .Fill } else { .Hug }, size: 28.0, weight: .Semibold, fg: SYSTEM_TEXT })
+        }
+        kit.tap(mut v, "bring", kit.Style { w: if narrow { .Px(120.0) } else { .Hug }, h: if narrow { .Auto } else { .Px(28.0) }, pt: if narrow { 4.0 } else { 0.0 }, pb: if narrow { 4.0 } else { 0.0 }, radius: 18.0, bg: SYSTEM_CARD, hover_bg: SYSTEM_CARD_HOVER, pl: 20.0, pr: 20.0, align: .Center, justify: .Center }, true, .SystemArea(.Menu)) { mut v =>
+            kit.text(mut v, "t", "bring in a design", kit.Style { w: if narrow { .Fill } else { .Hug }, size: 13.0, fg: SYSTEM_TEXT })
+        }
+    }
+}
+
+priv fn system_hero(a: SystemArea, mut v: ui.View<Msg>) {
+    if !a.menu {
+        system_hero_row(a, mut v)
+        return
+    }
+    v.stack("hero", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 29.0 } }) { mut v =>
+        system_hero_row(a, mut v)
+        let over = v.style(ui.Style { overlay: true, blocks_input: false })
+        v.col("mwrap", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, style: over, pad: ui.Insets { left: 0.0, top: 36.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            kit.col(mut v, "menu", kit.Style { w: .Px(288.0), bg: SYSTEM_STAGE, radius: 6.0, border: SYSTEM_DIV, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+                kit.tap(mut v, "figma", kit.Style { w: .Fill, h: .Px(32.0), radius: 4.0, hover_bg: SYSTEM_INPUT, pl: 8.0, pr: 8.0, align: .Center }, true, .SystemArea(.Import("figma".clone()))) { mut v =>
+                    kit.text(mut v, "t", "Figma", kit.Style { size: 12.0, fg: kit.rgb(0xCCCCCC) })
+                }
+                kit.tap(mut v, "penpot", kit.Style { w: .Fill, h: .Px(32.0), radius: 4.0, hover_bg: SYSTEM_INPUT, pl: 8.0, pr: 8.0, align: .Center }, true, .SystemArea(.Import("penpot".clone()))) { mut v =>
+                    kit.text(mut v, "t", "Penpot", kit.Style { size: 12.0, fg: kit.rgb(0xCCCCCC) })
+                }
+            }
+        }
+    }
+}
+
+priv fn system_total(a: SystemArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "total", kit.Style { w: .Fill, gap: 0.0, align: .Center }) { mut v =>
+        kit.text(mut v, "t", a.total_label, kit.Style { w: .Hug, size: 15.0, fg: SYSTEM_TEXT2 })
+        kit.tap(mut v, "ask", kit.Style { w: .Hug, h: .Px(20.0), align: .Center, ml: 12.0 }, true, .SystemArea(.DriftAsk)) { mut v =>
+            kit.text(mut v, "t", "ask Feego", kit.Style { size: 15.0, fg: SYSTEM_WARM })
+        }
+    }
+}
+
+priv fn system_gallery(a: SystemArea, w: f32, mut v: ui.View<Msg>) {
+    let avail = std.f32.max(w - 48.0, 10.0)
+    kit.col(mut v, "gallery", kit.Style { w: .Fill, pt: 56.0, pl: 24.0, pr: 24.0, pb: 32.0, gap: 32.0 }) { mut v =>
+        system_hero(a, mut v)
+        if a.total > 0u64 { system_total(a, mut v) }
+        if a.err.len() > 0 { kit.text(mut v, "err", a.err, kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_WARM }) }
+        if a.note.len() > 0 { kit.text(mut v, "note", a.note, kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT2 }) }
+        if !a.linked && !a.design_loaded {
+            kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT3 })
+        } else if !a.design_loaded {
+            kit.text(mut v, "load", "Reading the project's colours, fonts and spacing", kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT2 })
+        } else {
+            if a.groups.len() == 0 && a.types.len() == 0 && a.comps.len() == 0 && !a.btn_has_ref {
+                kit.text(mut v, "empty", "No colours, fonts, spacing or shadows found in the project yet.", kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT2 })
+            }
+            for g in 0..a.groups.len() { system_group(a, g, avail, mut v) }
+            system_typography(a, avail, mut v)
+            system_components(a, avail, mut v)
+            system_detached(a, mut v)
+        }
+    }
+}
+
+priv fn system_editor(a: SystemArea, idx: u64, h: f32, mut v: ui.View<Msg>) {
+    let item = a.items[idx].clone()
+    kit.col(mut v, "editor", kit.Style { w: .Px(300.0), h: .Px(h), bg: SYSTEM_PANEL }) { mut v =>
+        kit.row(mut v, "eh", kit.Style { w: .Fill, h: .Px(40.0), pl: 12.0, pr: 12.0, gap: 2.0, align: .Center }) { mut v =>
+            kit.text(mut v, "title", item.label, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, mono: true, fg: SYSTEM_TEXT })
+            kit.tap(mut v, "x", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: SYSTEM_INPUT }, true, .SystemArea(.CloseEditor)) { mut v =>
+                system_icon(mut v, "i", .X, 14.0, SYSTEM_TEXT2)
+            }
+        }
+        kit.col(mut v, "hline", kit.Style { w: .Fill, h: .Px(1.0), bg: SYSTEM_DIV }) { _v => }
+        kit.scroll(mut v, "ebody", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 12.0, pb: 12.0, gap: 12.0 }) { mut v =>
+            let preview = v.style(ui.Style { bg: .Some(system_ink(SYSTEM_INPUT)), radius: 6.0, clip_children: true })
+            let card = system_card_for_item(a, idx)
+            v.col("prev", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 88.0 }, style: preview }) { mut v =>
+                if item.kind == "colour" {
+                    kit.col(mut v, "sw", kit.Style { w: .Fill, h: .Px(88.0), bg: system_color(card.paint), radius: 6.0 }) { _v => }
+                } else {
+                    kit.col(mut v, "ps", kit.Style { w: .Fill, h: .Px(88.0), align: .Center, justify: .Center }) { mut v =>
+                        if card.skind == "font" || card.skind == "size" || card.skind == "text-style" {
+                            kit.text(mut v, "s", card.stext, kit.Style { size: card.ssize, weight: system_weight(card.sweight), fg: SYSTEM_TEXT })
+                        } else if card.skind == "spacing" {
+                            kit.col(mut v, "bar", kit.Style { w: .Px(std.f32.max(card.sw, 2.0)), h: .Px(16.0), radius: 2.0, bg: SYSTEM_ACCENT }) { _v => }
+                        } else if card.skind == "radius" {
+                            system_radius_sample(card, mut v)
+                        } else if card.skind == "shadow" {
+                            let sh = v.style(ui.Style { bg: .Some(system_ink(SYSTEM_PANEL)), radius: 16.0, shadow_blur: card.sblur, shadow_dy: card.sdy, shadow_alpha: card.salpha })
+                            v.col("shbox", ui.Box { w: ui.Sizing.Fixed { pt: 56.0 }, h: ui.Sizing.Fixed { pt: 56.0 }, style: sh }) { _v => }
+                        }
+                    }
+                }
+            }
+            if system_has_parts(a, idx) {
+                for i in 0..a.parts.len() {
+                    if a.parts[i].item != idx { continue }
+                    let key = a.parts[i].key.clone()
+                    let label = if key == "size" { "Size".clone() } else if key == "weight" { "Weight".clone() } else if key == "leading" { "Line height".clone() } else { key.clone() }
+                    kit.text(mut v, "pl${key}", label, kit.Style { w: .Fill, size: 11.0, fg: SYSTEM_TEXT2 })
+                    kit.field(mut v, "pf${key}", key.clone(), system_draft_of(a, idx, key.clone()), kit.Style { w: .Fill, h: .Px(27.0), size: 12.0, fg: SYSTEM_TEXT, bg: SYSTEM_INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .SystemArea(.PartDraft { key: key.clone(), value: move t }) })
+                }
+            } else {
+                kit.text(mut v, "vl", "Value", kit.Style { w: .Fill, size: 11.0, fg: SYSTEM_TEXT2 })
+                kit.field(mut v, "vf", "Value", a.draft.clone(), kit.Style { w: .Fill, h: .Px(27.0), size: 12.0, fg: SYSTEM_TEXT, bg: SYSTEM_INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .SystemArea(.Draft(move t)) })
+            }
+            let modes = 0u64
+            for i in 0..a.modes.len() { if a.modes[i].item == idx { modes += 1u64 } }
+            if modes > 1u64 {
+                kit.col(mut v, "modes", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    for i in 0..a.modes.len() {
+                        if a.modes[i].item != idx { continue }
+                        let m = a.modes[i].clone()
+                        kit.row(mut v, "mv${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "n", m.key, kit.Style { w: .Px(40.0), size: 12.0, fg: if m.key == a.mode { SYSTEM_TEXT } else { SYSTEM_TEXT3 } })
+                            kit.text(mut v, "v", m.val, kit.Style { w: .Fill, size: 11.0, mono: true, fg: SYSTEM_TEXT3 })
+                        }
+                    }
+                }
+            }
+            if item.token.len() > 0 {
+                kit.text(mut v, "note", "Edits the token where it is defined. Every place that uses it follows.", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: SYSTEM_TEXT2 })
+            } else if a.confirming {
+                let count = system_use_count(a, idx)
+                kit.text(mut v, "aff", "Replaces in ${count} place${if count == 1u64 { "" } else { "s" }}.", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: SYSTEM_TEXT2 })
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    kit.button(mut v, "do", "Replace everywhere", kit.Style { w: .Hug, h: .Px(28.0), radius: 4.0, bg: SYSTEM_ACCENT, hover_bg: SYSTEM_ACCENT, fg: SYSTEM_WHITE, size: 12.0, pl: 12.0, pr: 12.0 }, .SystemArea(.Confirm))
+                    kit.tap(mut v, "cancel", kit.Style { w: .Hug, h: .Px(28.0), align: .Center }, true, .SystemArea(.Cancel)) { mut v =>
+                        kit.text(mut v, "t", "Cancel", kit.Style { size: 12.0, fg: SYSTEM_TEXT2 })
+                    }
+                }
+            } else {
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    kit.button(mut v, "apply", "Replace everywhere…", kit.Style { w: .Hug, h: .Px(28.0), radius: 4.0, bg: SYSTEM_ACCENT, hover_bg: SYSTEM_ACCENT, fg: SYSTEM_WHITE, size: 12.0, pl: 12.0, pr: 12.0 }, .SystemArea(.AskApply))
+                }
+            }
+            kit.col(mut v, "where", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                let shown = if a.uses_more { 50u64 } else { 5u64 }
+                let total_uses = system_use_count(a, idx)
+                kit.text(mut v, "h5", "Used in ${if item.count == 0u64 { "unused".clone() } else if item.count == 1u64 { "1 place".clone() } else { "${item.count} places" }}", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: SYSTEM_TEXT2, mb: 6.0 })
+                kit.col(mut v, "places", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    let seen = 0u64
+                    for i in 0..a.uses.len() {
+                        let use = a.uses[i].clone()
+                        if use.item != idx { continue }
+                        if seen >= shown { break }
+                        seen += 1u64
+                        kit.tap(mut v, "use${i}", kit.Style { w: .Fill, h: .Px(17.0), align: .Center }, true, .SystemArea(.OpenSource { file: use.file.clone(), line: use.line, col: use.col })) { mut v =>
+                            let cut = system_slash_at(use.file)
+                            let dir = if cut >= 0i64 { use.file[0..(cut + 1i64).to_u64()].clone() } else { "".clone() }
+                            let name = if cut >= 0i64 { use.file[(cut + 1i64).to_u64()..use.file.len()].clone() } else { use.file.clone() }
+                            kit.row(mut v, "prow", kit.Style { w: .Fill, gap: 0.0, align: .Center }) { mut v =>
+                                if dir.len() > 0 { kit.text(mut v, "d", dir, kit.Style { w: .Hug, size: 12.0, fg: SYSTEM_TEXT3 }) }
+                                kit.text(mut v, "f", name, kit.Style { w: .Hug, size: 12.0, fg: SYSTEM_TEXT })
+                                kit.text(mut v, "t", ":${use.line}:${use.col}", kit.Style { w: .Hug, size: 12.0, fg: SYSTEM_TEXT2 })
+                            }
+                        }
+                        kit.text(mut v, "code${i}", use.text, kit.Style { w: .Fill, size: 11.0, mono: true, fg: SYSTEM_TEXT3 })
+                    }
+                    if total_uses > 5u64 && !a.uses_more {
+                        let more = total_uses - 5u64
+                        kit.tap(mut v, "usemore", kit.Style { w: .Hug, h: .Px(18.0), align: .Center }, true, .SystemArea(.UsesMore)) { mut v =>
+                            kit.text(mut v, "t", "See ${more} more", kit.Style { size: 12.0, fg: SYSTEM_TEXT2 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn system_body(a: SystemArea, w: f32, h: f32, mut v: ui.View<Msg>) {
+    system_roles(a, mut v)
+    let sel = system_sel(a)
+    if sel >= 0i64 {
+        kit.row(mut v, "design", kit.Style { w: .Fill, align: .Start, gap: 0.0 }) { mut v =>
+            system_gallery(a, w - SYSTEM_EDITOR_W, mut v)
+            kit.col(mut v, "vline", kit.Style { w: .Px(1.0), h: .Px(h), bg: SYSTEM_DIV }) { _v => }
+            system_editor(a, sel.to_u64(), h, mut v)
+        }
+    } else {
+        system_gallery(a, w, mut v)
+    }
+}
+
 pub fn system_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.system
+    if !a.open { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    let vw = v.width()
+    let vh = v.height()
+    let gap = if s.chat { 8.0 } else { 0.0 }
+    let stage_w = std.f32.max(vw - 52.0 - 8.0 - s.width() - gap, 100.0)
+    let stage_h = std.f32.max(vh - 16.0 - HEAD_H, 100.0)
+    v.stack("systemlayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        v.surface("hole", 250u32, ui.Sizing.Fill, ui.Sizing.Fill)
+        let bg = v.style(ui.Style { bg: .Some(system_ink(SYSTEM_STAGE)), clip_children: true, radius: 22.0, overlay: true, blocks_input: true })
+        v.stack("systemview", ui.Box { w: .Fill, h: .Fill, style: bg }) { mut v =>
+            kit.scroll(mut v, "sysscroll", kit.Style { w: .Px(stage_w), h: .Px(stage_h), gap: 0.0 }) { mut v =>
+                kit.col(mut v, "sysbody", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                    system_body(a, stage_w, stage_h, mut v)
+                }
+            }
+        }
+    }
+    if a.menu {
+        v.key(.Escape, ui.Mods {}, .SystemArea(.Menu))
+    } else if a.sel.len() > 0 {
+        v.key(.Escape, ui.Mods {}, .SystemArea(.CloseEditor))
+    } else {
+        v.key(.Escape, ui.Mods {}, .SystemArea(.Close))
+    }
+}
+
+test "system open asks the host for the design" {
+    let a = SystemArea {}
+    let out = SystemArea.update(mut a, .Open)
+    assert a.open
+    assert out.contains("blood-system")
+    assert out.contains("open")
+}
+
+test "system confirm builds a design apply for a raw value" {
+    let a = SystemArea {}
+    a.items.push(SystemItem { id: "colour:#ffffff", kind: "colour", value: "#ffffff", label: "#ffffff" })
+    a.sel = "colour:#ffffff"
+    a.draft = "#00ff00"
+    let out = SystemArea.update(mut a, .Confirm)
+    assert out.contains("\"kind\":\"design-apply\"")
+    assert out.contains("\"value\":\"#00ff00\"")
+    assert a.sel == ""
+}
+
+test "system drift link all uses the open scope and token" {
+    let a = SystemArea {}
+    a.drifts.push(SystemDrift { scope: 0u64, token: "--color-primary", value: "#fff" })
+    a.drift_scope = 0u64
+    a.drift_token = "--color-primary"
+    let out = SystemArea.update(mut a, .DriftLinkAll)
+    assert out.contains("\"kind\":\"drift-link\"")
+    assert out.contains("\"scope\":\"colour\"")
+    assert out.contains("--color-primary")
 }
