@@ -11,7 +11,7 @@ export type PidFile = {
   sweep: () => number[];
 };
 
-const commandOf = (pid: number): string => {
+export const commandOf = (pid: number): string => {
   const [bin, args] = commandLineOf(pid);
   try {
     return execFileSync(bin, args, { encoding: 'utf8' }).trim();
@@ -22,20 +22,24 @@ const commandOf = (pid: number): string => {
 
 const QUOTES = /"/g;
 
-const sameCommand = (a: string, b: string) => a.replace(QUOTES, '').trim() === b.replace(QUOTES, '').trim();
+export const sameCommand = (a: string, b: string) => a.replace(QUOTES, '').trim() === b.replace(QUOTES, '').trim();
 
-const killGroup = (pid: number) => killTree(pid, 'SIGKILL');
+export const killGroup = (pid: number) => killTree(pid, 'SIGKILL');
+
+const pathIn = (userData: string) => join(userData, 'pids.json');
+
+export const startedIn = (userData: string): Started[] => {
+  try {
+    return JSON.parse(readFileSync(pathIn(userData), 'utf8'));
+  } catch {
+    return [];
+  }
+};
 
 export function pidFile(userData: string, read: (pid: number) => string = commandOf): PidFile {
-  const path = join(userData, 'pids.json');
+  const path = pathIn(userData);
 
-  const load = (): Started[] => {
-    try {
-      return JSON.parse(readFileSync(path, 'utf8'));
-    } catch {
-      return [];
-    }
-  };
+  const load = () => startedIn(userData);
 
   const save = (all: Started[]) => {
     mkdirSync(dirname(path), { recursive: true });
