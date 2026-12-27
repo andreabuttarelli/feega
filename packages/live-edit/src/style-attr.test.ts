@@ -55,6 +55,23 @@ describe('styleAttr', () => {
     expect(twice.ok && twice.change.after).toContain('<p>Text</p>');
   });
 
+  it('edits a single-quoted style and keeps its quotes', async () => {
+    const page = `<p style='font-family: "Inter"; color: red'>Text</p>\n`;
+    const out = await styleAttr(readOf(page), { file: FILE, line: 1, col: 1 }, { color: 'blue' });
+
+    expect(out.ok && out.change.after).toBe(`<p style='font-family: "Inter"; color: blue'>Text</p>\n`);
+  });
+
+  it.each([
+    [`<p style='color: red'>Text</p>`, `'Inter'`, `<p style='color: red; font-family: "Inter"'>Text</p>`],
+    [`<p style="color: red">Text</p>`, `"Inter"`, `<p style="color: red; font-family: 'Inter'">Text</p>`],
+    [`<p>Text</p>`, `"Inter"`, `<p style="font-family: 'Inter'">Text</p>`]
+  ])('keeps %s valid when the value %s has quotes', async (page, family, expected) => {
+    const out = await styleAttr(readOf(page), { file: 'page.html', line: 1, col: 1 }, { 'font-family': family });
+
+    expect(out.ok && out.change.after).toBe(expected);
+  });
+
   it('writes a JSX style object in a .js page', async () => {
     const out = await styleAttr(readOf(JS_PAGE), { file: 'src/app/page.js', line: 2, col: 3 }, { 'padding-top': '20px' });
 
