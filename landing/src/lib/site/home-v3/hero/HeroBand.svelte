@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Component } from 'svelte';
+  import WindowLights from '../real/WindowLights.svelte';
   import HeroTitle from '../../home/HeroTitle.svelte';
   import InstallCta from '../../InstallCta.svelte';
   import { EDITOR_ICONS } from '../../editor-icons';
@@ -81,7 +82,7 @@
   <div class="panel art" data-hides-ask-ai>
     <PixelCover />
     <div class="window {EDITOR_CLASS}">
-      <div class="titlebar" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+      <WindowLights />
       <div class="content">
         {#if Editor}
           <Scaled width={EDITOR.width} height={EDITOR.height} fit={Fit.Width}><Editor {frame} /></Scaled>
@@ -182,38 +183,9 @@
     width: 112%;
     overflow: hidden;
     border-radius: 12px;
-    background: var(--ui-panel);
+    background: var(--sh-bg, #080808);
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 32px 84px rgba(0, 0, 0, 0.68);
     transform: translateY(-50%);
-  }
-
-  .titlebar {
-    display: flex;
-    flex: none;
-    gap: 6px;
-    align-items: center;
-    height: 24px;
-    padding: 0 11px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: var(--ui-menu);
-  }
-
-  .titlebar i {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-  }
-
-  .r {
-    background: #ff5f57;
-  }
-
-  .y {
-    background: #febc2e;
-  }
-
-  .g {
-    background: #28c840;
   }
 
   .content {
@@ -237,18 +209,8 @@
       left: 10%;
       width: 100%;
       transform: none;
+      --light: 5px;
       box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
-    }
-
-    .titlebar {
-      gap: 3px;
-      height: 14px;
-      padding: 0 6px;
-    }
-
-    .titlebar i {
-      width: 5px;
-      height: 5px;
     }
   }
 
@@ -283,17 +245,6 @@
       width: 90%;
       border-radius: 14px;
       transform: translate(-50%, -50%);
-    }
-
-    .titlebar {
-      gap: 7px;
-      height: 28px;
-      padding: 0 12px;
-    }
-
-    .titlebar i {
-      width: 10px;
-      height: 10px;
     }
   }
 </style>

@@ -44,9 +44,9 @@
     grid-row: 1 / -1;
     min-width: 0;
     min-height: 0;
-    margin: 12px 0;
+    margin: var(--sh-gap) 0 var(--sh-gap) var(--rail-gap);
     overflow: hidden;
-    border-radius: 26px;
+    border-radius: var(--sh-r-pane);
     background: var(--chat-surface);
   }
 
