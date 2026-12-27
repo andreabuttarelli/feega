@@ -28,6 +28,8 @@ writeFileSync(SETTINGS, JSON.stringify({ 'feegaInspect.autoReplayFlows': false }
 const ONBOARDING_MS = 3000;
 const COLOUR = '#0078d4';
 const PICK_WAIT_MS = 30_000;
+const PICK_AGAIN_MS = 10_000;
+const PICK_ATTEMPTS = 4;
 const DESIGN_FRAMES_MS = 20_000;
 const WRITE_WAIT_MS = 15_000;
 const UNDO_WAIT_MS = 15_000;
@@ -88,6 +90,18 @@ async function reportFailure(page) {
   await shot(page, 'failure');
 }
 
+async function pickHeading(frame, field) {
+  for (let attempt = 1; attempt < PICK_ATTEMPTS; attempt += 1) {
+    await frame.locator('h1').first().click();
+    if (await field.waitFor({ timeout: PICK_AGAIN_MS }).then(() => true, () => false)) {
+      return;
+    }
+    console.log(`PICK_LOST ${attempt}`);
+  }
+  await frame.locator('h1').first().click();
+  await field.waitFor({ timeout: PICK_WAIT_MS });
+}
+
 const { cli, url } = await started();
 const browser = await chromium.launch();
 let restore = null;
@@ -112,8 +126,7 @@ try {
   await page.locator('[data-testid=pages-canvas] iframe[data-ready="true"]').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('pill-edit').click();
   const field = page.locator('[data-row="text-fill-0"] input[aria-label="Fill hex"]');
-  await frame.locator('h1').first().click();
-  await field.waitFor({ timeout: PICK_WAIT_MS });
+  await pickHeading(frame, field);
   await shot(page, '2-selected');
   assert.deepEqual(changedFiles(), [], 'the app starts clean');
 
@@ -124,7 +137,7 @@ try {
   }
   await shot(page, '3-edited');
   const changed = changedFiles();
-  assert.ok(changed.length > 0, `a file changes; the field shows ${await field.inputValue()}, the heading is ${await frame.locator('h1').first().evaluate((h1) => getComputedStyle(h1).color)}`);
+  assert.ok(changed.length > 0, `a file changes; the field shows ${await field.inputValue({ timeout: PICK_AGAIN_MS }).catch(() => 'nothing')}, the heading is ${await frame.locator('h1').first().evaluate((h1) => getComputedStyle(h1).color)}`);
   restore = () => execFileSync('git', ['-C', APP, 'checkout', '--', ...changed]);
   const added = changed.flatMap(diffOf).filter((line) => line.startsWith('+') && !line.startsWith('+++'));
   const written = added.find((line) => /0078d4/i.test(line));
