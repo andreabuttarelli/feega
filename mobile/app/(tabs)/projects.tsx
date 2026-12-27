@@ -5,8 +5,11 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
-import { CloudOpening } from '../../src/cloud/CloudOpening';
-import { useOpenCloud } from '../../src/cloud/use-open';
+import { decide, type PhoneApp } from '../../src/cloud/apps';
+import { lastAppOf, rememberApp } from '../../src/cloud/last-app';
+import { afterList, afterSheet, type PickPorts } from '../../src/cloud/pick';
+import { tapProject } from '../../src/cloud/tap';
+import { persisted } from '../../src/persisted';
 import { useBilling } from '../../src/purchases/billing';
 import { HomeView, agoLine, gridRowsOf, homeViewOf, tintOf } from '../../src/state/home';
 import { Tap, cardOfProject, machineOfProject, tapOf } from '../../src/state/project-cards';
@@ -19,6 +22,7 @@ import { Lead } from '../../src/ui/kit/Header';
 import { AccountPill } from '../../src/ui/AccountPill';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { Button, ButtonLook } from '../../src/ui/Button';
+import { AppSheet } from '../../src/ui/AppSheet';
 import { OwnComputerSheet } from '../../src/ui/OwnComputerSheet';
 import { EdgeFade } from '../../src/ui/kit/EdgeFade';
 import { PixelBox } from '../../src/ui/pixel/PixelBox';
@@ -67,7 +71,7 @@ function Card({ item, where, line, busy, onPress }: { item: ProjectRow; where: s
         <View style={[styles.accent, { backgroundColor: tint.accent }]} />
         <View style={[styles.block, { backgroundColor: tint.block }]} />
         <View style={[styles.block, { backgroundColor: tint.block }]} />
-        {busy ? <ActivityIndicator style={styles.busy} color={tint.accent} /> : null}
+        {busy ? <ActivityIndicator accessibilityLabel="reading apps" color={tint.ink} style={styles.busy} /> : null}
       </View>
       <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
       <Text style={styles.time} numberOfLines={1}>{where || line}</Text>
@@ -117,11 +121,51 @@ export default function Projects() {
 
   const listed = [...threads, ...proposals];
 
-  const cloud = useOpenCloud();
+  const [asking, setAsking] = useState<{ item: ProjectRow; apps: PhoneApp[]; last: string | null } | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+
+  const portsOf = (item: ProjectRow): PickPorts => ({
+    enter: (app) => {
+      tapProject(item.id, app);
+      router.push({ pathname: '/editor', params: { name: item.name, project: item.id } });
+    },
+    ask: (apps, last) => setAsking({ item, apps, last })
+  });
+
+  const choose = async (item: ProjectRow) => {
+    const current = api();
+    if (reading) {
+      return;
+    }
+
+    if (!current) {
+      portsOf(item).enter();
+
+      return;
+    }
+
+    setReading(item.id);
+    const decided = await decide(current, item.id, await lastAppOf(persisted, item.id));
+    setReading(null);
+    afterList(decided, portsOf(item));
+  };
+
+  const closeSheet = (app: string | null) => {
+    const item = asking?.item;
+    setAsking(null);
+    if (!item) {
+      return;
+    }
+
+    if (app !== null) {
+      void rememberApp(persisted, item.id, app);
+    }
+    afterSheet(app, portsOf(item));
+  };
 
   const open = (item: ProjectRow) => {
     if (tapOf(item.name, listed) === Tap.Cloud) {
-      void cloud.open(item);
+      void choose(item);
 
       return;
     }
@@ -131,13 +175,6 @@ export default function Projects() {
   };
 
   const gridRows = gridRowsOf(rows, linked.some((link) => link.online));
-  const retry = () => {
-    const found = rows.find((row) => row.id === cloud.shown?.id);
-    if (found) {
-      open(found);
-    }
-  };
-
   const shown = homeViewOf({ subscribed, count: gridRows.length });
 
   const actions = shown === HomeView.Locked ? [<AccountPill key="account" />] : [<DevicePill key="device" onPress={() => setPairing(true)} />, <AccountPill key="account" />];
@@ -156,7 +193,7 @@ export default function Projects() {
           <View style={styles.grid}>
             <FlatList
               data={pairsOf(gridRows)}
-              extraData={cloud.shown}
+              extraData={reading}
               keyExtractor={(pair) => pair[0].id}
               contentContainerStyle={styles.list}
               scrollEventThrottle={SCROLL_THROTTLE_MS}
@@ -168,7 +205,7 @@ export default function Projects() {
                       const onComputer = item.where === Home.Computer;
                       const where = onComputer ? `on your ${card.where.split(' · ')[0] || 'computer'}` : '';
 
-                      return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.shown?.id === item.id} onPress={() => open(item)} />;
+                      return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={reading === item.id} onPress={() => open(item)} />;
                   })}
                   {pair.length < COLUMNS ? <View style={styles.card} /> : null}
                 </View>
@@ -187,13 +224,14 @@ export default function Projects() {
           </Art>
         )}
       </Centered>
-      <CloudOpening shown={cloud.shown} onRetry={() => retry()} onLeave={cloud.cancel} onStop={cloud.freeUp} />
+      {asking ? <AppSheet apps={asking.apps} last={asking.last} onPick={closeSheet} onClose={() => closeSheet(null)} /> : null}
       {pairing ? <OwnComputerSheet onClose={() => setPairing(false)} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  busy: { position: 'absolute', top: space.s3, right: space.s3 },
   grid: { flex: 1 },
   list: { paddingHorizontal: MARGIN, paddingBottom: BAR_CLEARANCE, paddingTop: space.s2 },
   columns: { flexDirection: 'row', gap: COLUMN_GAP, marginBottom: space.s6 },
@@ -203,7 +241,6 @@ const styles = StyleSheet.create({
   tileTitle: { fontFamily: face.strong, fontSize: TILE_FONT, lineHeight: TILE_LEADING, letterSpacing: TILE_TRACK },
   accent: { width: 56, height: 14, borderRadius: radius.lg, marginTop: space.s1 },
   block: { height: 26, borderRadius: radius.lg, opacity: 0.9 },
-  busy: { position: 'absolute', right: space.s3, top: space.s3 },
   name: { ...type.body, fontSize: TILE_FONT, fontFamily: face.strong },
   time: { ...type.label, color: color.text3 },
   device: { height: 36, flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card, marginRight: space.s1 },
