@@ -422,8 +422,11 @@ function onEngine(message) {
 
 window.addEventListener('feega-message', (e) => onEngine(e.detail))
 
+let linkedBefore = false
 addEventListener('feega-engine', () => {
-  setTimeout(() => askCurrentPalette(), 120)
+  const linked = Boolean(globalThis.feegaEngine?.linked)
+  if (linked && !linkedBefore) setTimeout(() => askCurrentPalette(), 120)
+  linkedBefore = linked
 })
 
 function watchFrames() {
