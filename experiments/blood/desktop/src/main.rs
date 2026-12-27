@@ -63,6 +63,28 @@ fn prepare(folder: &Path) -> (Engine, host::Host) {
     (engine, host)
 }
 
+#[cfg(target_os = "macos")]
+fn unlock_frame_rate(window: &tauri::WebviewWindow) {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::{NSArray, NSString};
+
+    let _ = window.with_webview(|webview| unsafe {
+        let view = webview.inner().cast::<AnyObject>();
+        let config: Retained<AnyObject> = msg_send![view, configuration];
+        let preferences: Retained<AnyObject> = msg_send![&*config, preferences];
+        let features: Retained<NSArray<AnyObject>> = msg_send![class!(WKPreferences), _features];
+        for feature in features.iter() {
+            let key: Retained<NSString> = msg_send![&*feature, key];
+            if key.to_string() == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+                let _: () = msg_send![&*preferences, _setEnabled: false, forFeature: &*feature];
+                eprintln!("blood: frame rate unlocked");
+            }
+        }
+    });
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some(folder) = folder_from(&args) else {
@@ -74,12 +96,14 @@ fn main() {
 
     let app = tauri::Builder::default()
         .setup(move |app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title(TITLE)
                 .inner_size(WIDTH, HEIGHT)
                 .background_color(tauri::window::Color(BACKGROUND.0, BACKGROUND.1, BACKGROUND.2, BACKGROUND.3))
                 .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 .build()?;
+            #[cfg(target_os = "macos")]
+            unlock_frame_rate(&window);
 
             Ok(())
         })
