@@ -12,6 +12,8 @@ globalThis.window = globalThis
 globalThis.addEventListener = bus.addEventListener.bind(bus)
 globalThis.dispatchEvent = bus.dispatchEvent.bind(bus)
 globalThis.setInterval = (tick) => ticks.push(tick)
+const later = globalThis.setTimeout
+globalThis.setTimeout = (run, wait) => later(run, wait).unref()
 globalThis.getComputedStyle = () => page
 globalThis.localStorage = { getItem: () => null, setItem() {} }
 globalThis.document = { querySelectorAll: (s) => (s.startsWith('iframe') ? [frame] : []), querySelector: () => null, getElementById: (id) => (id === 'surface' ? surface : null), createElement: element, head: element(), body: element(), addEventListener() {} }
