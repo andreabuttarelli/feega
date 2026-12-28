@@ -44,7 +44,7 @@ export function frameSync({ frames, scroll, moved }: Ports) {
       moved(data.path);
     }
     if (data.type === SCROLL_AT) {
-      say(twin, { type: SCROLL_TO, y: data.y });
+      say(twin, { type: SCROLL_TO, y: data.y, ratio: data.ratio });
     }
   }
 
