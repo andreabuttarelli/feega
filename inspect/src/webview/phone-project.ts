@@ -2,7 +2,7 @@ import { ItemKind } from '../../../packages/boards/src/model';
 import { agoOf } from './page-trail';
 import { pageNameOf } from './phone';
 
-export type ProjectItem = { id: string; name: string; note: string; current: boolean; image: string | null };
+export type ProjectItem = { id: string; name: string; note: string; current: boolean; image: string | null; sketch?: SketchBox[] };
 
 export const SEARCH_OVER = 12;
 export const WORKING_MS = 60_000;
@@ -10,7 +10,37 @@ export const WORKING_MS = 60_000;
 export type PageEdit = { time: number; agent: boolean };
 
 type PageFact = { route: string; current: boolean; dynamic?: boolean };
-type BoardFact = { id: string; title: string; items: { kind: ItemKind; content: string }[] };
+type BoardPiece = { kind: ItemKind; content: string; x: number; y: number; w: number; h: number };
+type BoardFact = { id: string; title: string; items: BoardPiece[] };
+
+export type SketchBox = { left: number; top: number; width: number; height: number; kind: ItemKind; words: string };
+
+const SKETCH_SIDE = 100;
+const SKETCH_WORDS = 4;
+const WORDED: ReadonlySet<ItemKind> = new Set([ItemKind.Text, ItemKind.Doc]);
+
+export function sketchOf(items: BoardPiece[]): SketchBox[] {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const minX = Math.min(...items.map((item) => item.x));
+  const minY = Math.min(...items.map((item) => item.y));
+  const spanX = Math.max(...items.map((item) => item.x + item.w)) - minX;
+  const spanY = Math.max(...items.map((item) => item.y + item.h)) - minY;
+  const scale = SKETCH_SIDE / Math.max(spanX, spanY);
+  const padX = (SKETCH_SIDE - spanX * scale) / 2;
+  const padY = (SKETCH_SIDE - spanY * scale) / 2;
+
+  return items.map((item) => ({
+    left: padX + (item.x - minX) * scale,
+    top: padY + (item.y - minY) * scale,
+    width: item.w * scale,
+    height: item.h * scale,
+    kind: item.kind,
+    words: WORDED.has(item.kind) ? item.content.split(/\s+/).filter(Boolean).slice(0, SKETCH_WORDS).join(' ') : ''
+  }));
+}
 type FlowFact = { slug: string; name: string };
 
 const countNote = (count: number): string => (count === 0 ? 'empty' : count === 1 ? '1 item' : `${count} items`);
@@ -47,7 +77,7 @@ export function pageItems(pages: PageFact[], imageOf: (route: string) => string 
 }
 
 export const boardItems = (boards: BoardFact[], open: string | null): ProjectItem[] =>
-  boards.map((board) => ({ id: board.id, name: board.title, note: countNote(board.items.length), current: board.id === open, image: board.items.find((item) => item.kind === ItemKind.Image)?.content ?? null }));
+  boards.map((board) => ({ id: board.id, name: board.title, note: countNote(board.items.length), current: board.id === open, image: board.items.find((item) => item.kind === ItemKind.Image)?.content ?? null, sketch: sketchOf(board.items) }));
 
 export const flowItems = (flows: FlowFact[]): ProjectItem[] => flows.map((flow) => ({ id: flow.slug, name: flow.name, note: '', current: false, image: null }));
 

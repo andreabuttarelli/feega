@@ -3,7 +3,6 @@ import { PanelTop } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { tapped } from '../editor/layer';
 import { lastRouteOf } from '../editor/place';
 import { Reach, changedSince, editorFor } from '../state/editor-link';
 import { markSeen, type Seen } from '../state/seen';
@@ -56,7 +55,6 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
 
     void readLooked().then((looked) => persisted.set(LOOKED_KEY, JSON.stringify(markSeen(looked, chat, Date.now()))).catch(() => undefined));
     setChanged(false);
-    tapped(Date.now());
     router.push({ pathname: '/editor', params: { host: link.host, chat, where: project, ...(route && { route }) } });
   };
 

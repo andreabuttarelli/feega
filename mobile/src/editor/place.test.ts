@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProposalState, type Proposal } from '../transport/types';
-import { lastRouteOf, placeBack } from './place';
+import { lastRouteOf, moveScript, placeBack } from './place';
 
 const made = (chat: string, route: string): Proposal => ({ id: route, chat, route, state: ProposalState.Accepted }) as unknown as Proposal;
 
@@ -24,5 +24,18 @@ describe('opening the editor where the chat last worked', () => {
   it('writes nothing for no place', () => {
     expect(placeBack(undefined)).toBe('');
     expect(placeBack('not-a-route')).toBe('');
+  });
+});
+
+describe('moving a kept editor to a new place', () => {
+  it('sets the place in the page when the route differs', () => {
+    expect(moveScript('/pricing', '/agents')).toContain('location.hash');
+    expect(moveScript('/pricing', '/agents')).toContain('agents');
+  });
+
+  it('leaves the person where they were for the same route or no route', () => {
+    expect(moveScript('/agents', '/agents')).toBeUndefined();
+    expect(moveScript('/agents', undefined)).toBeUndefined();
+    expect(moveScript(undefined, '/agents')).toContain('location.hash');
   });
 });

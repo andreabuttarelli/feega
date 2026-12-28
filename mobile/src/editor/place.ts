@@ -18,3 +18,11 @@ export function placeBack(route: string | undefined): string {
 
   return `${PARAM}=${strict(JSON.stringify({ route, board: null, lost: [] }))}`;
 }
+
+export function moveScript(keptRoute: string | undefined, wanted: string | undefined): string | undefined {
+  if (!wanted || wanted === keptRoute) {
+    return undefined;
+  }
+
+  return `location.hash=${JSON.stringify(placeBack(wanted))};true;`;
+}

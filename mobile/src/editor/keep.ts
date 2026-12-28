@@ -42,3 +42,9 @@ export function held(now: Held, event: Event, at: number): Held {
 }
 
 export const kept = (now: Held, place: Place): boolean => now !== null && samePlace(now, place);
+
+export const LOCAL_COMPUTER = 'local';
+
+export type World = { owner: string; computers: string[] };
+
+export const staleIn = (now: Place & { owner: string }, world: World): boolean => now.owner !== world.owner || (now.computer !== LOCAL_COMPUTER && !world.computers.includes(now.computer));

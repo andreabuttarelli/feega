@@ -17,8 +17,8 @@ import { openingOf } from '../src/editor/opening';
 import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { backDriven, driveScript } from '../src/editor/drive';
-import { placeBack } from '../src/editor/place';
-import { Leave, dismiss, keptFor, layerRef, present, reload } from '../src/editor/layer';
+import { moveScript, placeBack } from '../src/editor/place';
+import { Leave, dismiss, keptFor, layerRef, present } from '../src/editor/layer';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
@@ -34,13 +34,11 @@ const HAPTIC_FEEL: Record<Haptic, Feel> = { [Haptic.Select]: Feel.Select, [Hapti
 const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'light', [StatusBar.Dark]: 'dark' };
 
 const BACK_DRIVE_MS = 4000;
-const LEAVE_READY = Leave.Keep;
-
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
   const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
-  const { api } = useApp();
+  const { api, session } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
   const reopenedAt = useRef<number | null>(null);
@@ -51,7 +49,8 @@ export default function Editor() {
   const mountedAt = useRef(Date.now());
   const web = layerRef;
   const place = { computer: host || 'local', project: project || where || chat || firstSid };
-  const reuse = useRef(keptFor(place));
+  const owner = session?.user?.id ?? '';
+  const reuse = useRef(keptFor(place, owner));
   const stopPrevent = useRef<() => void>(() => undefined);
   const [sid, setSid] = useState(firstSid);
   const [attempt, setAttempt] = useState(0);
@@ -59,7 +58,7 @@ export default function Editor() {
   const [phase, setPhase] = useState(reuse.current ? Phase.Ready : Phase.Opening);
   const [failure, setFailure] = useState('');
   const [source, setSource] = useState<Source | null>(reuse.current ? { url: reuse.current.uri, origins: reuse.current.origins, site: reuse.current.site } : null);
-  const [round, setRound] = useState(0);
+  const [round, setRound] = useState(reuse.current?.epoch ?? 0);
 
   const openProject = useRef(cloud.open);
   openProject.current = cloud.open;
@@ -93,7 +92,6 @@ export default function Editor() {
       setSource({ url: withBack(LOCAL.url, placeBack(route)), origins: [LOCAL.editorOrigin], site: '' });
       setPhase(Phase.Loading);
       setRound((was) => was + 1);
-      reload();
 
       return;
     }
@@ -138,7 +136,6 @@ export default function Editor() {
     comeBack.current = '';
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
-    reload();
   }, [api, host, sid, attempt, project, openAgain]);
 
   useEffect(() => {
@@ -340,6 +337,11 @@ export default function Editor() {
     </View>
   ) : null;
 
+  useEffect(() => {
+    const script = reuse.current ? moveScript(reuse.current.route, route || undefined) : undefined;
+    script && web.current?.injectJavaScript(script);
+  }, []);
+
   const reusedAtMount = useRef(reuse.current !== null);
   useEffect(() => void (__DEV__ && reusedAtMount.current && console.log('[editor-open] ready ms since open', Date.now() - mountedAt.current, 'reused', true)), []);
 
@@ -358,11 +360,11 @@ export default function Editor() {
 
   useEffect(() => {
     if (source) {
-      present({ place, uri: source.url, origins: source.origins, site: source.site, props: webProps, overlay }, !showing);
+      present({ place, owner, route: route || undefined, epoch: round, onEdgeBack: leave, uri: source.url, origins: source.origins, site: source.site, props: webProps, overlay }, !showing);
     }
   });
 
-  useEffect(() => () => dismiss(phaseNow.current === Phase.Ready ? LEAVE_READY : Leave.Free), []);
+  useEffect(() => () => dismiss(phaseNow.current === Phase.Ready ? Leave.Keep : Leave.Free), []);
 
   return (
     <View style={styles.root}>

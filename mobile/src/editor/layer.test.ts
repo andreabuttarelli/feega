@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Moment } from './keep';
-import { Leave, dismiss, keptFor, present, snapshot, tick } from './layer';
+import { Leave, dismiss, freeIf, keptFor, present, snapshot, tick } from './layer';
 
 const A = { computer: 'mac', project: 'site' };
-const mounted = (uri: string) => ({ place: A, uri, origins: [], site: '', props: {}, overlay: null });
+const mounted = (uri: string, epoch = 0) => ({ place: A, owner: 'ana', route: undefined, epoch, uri, origins: [], site: '', props: {}, overlay: null, onEdgeBack: () => undefined });
 
 describe('the editor layer', () => {
   it('keeps the same web view when the editor is hidden and shown again', () => {
@@ -12,7 +12,7 @@ describe('the editor layer', () => {
     dismiss(Leave.Keep);
 
     expect(snapshot().visible).toBe(false);
-    expect(keptFor(A)).not.toBeNull();
+    expect(keptFor(A, 'ana')).not.toBeNull();
 
     present(mounted('http://x/a'), true);
 
@@ -31,7 +31,7 @@ describe('the editor layer', () => {
     tick(Moment.MemoryWarning);
 
     expect(snapshot().mounted).toBeNull();
-    expect(keptFor(A)).toBeNull();
+    expect(keptFor(A, 'ana')).toBeNull();
   });
 
   it('frees at once when asked to', () => {
@@ -39,5 +39,28 @@ describe('the editor layer', () => {
     dismiss(Leave.Free);
 
     expect(snapshot().mounted).toBeNull();
+  });
+
+  it('does not offer a kept editor to another account', () => {
+    present(mounted('http://x/d'), true);
+    dismiss(Leave.Keep);
+
+    expect(keptFor(A, 'bo')).toBeNull();
+  });
+
+  it('frees at once when its world is gone', () => {
+    present(mounted('http://x/e'), true);
+    dismiss(Leave.Keep);
+    freeIf(() => true);
+
+    expect(snapshot().mounted).toBeNull();
+  });
+
+  it('loads again for a new opening of the same address', () => {
+    present(mounted('http://x/f', 1), true);
+    const key = snapshot().key;
+    present(mounted('http://x/f', 2), true);
+
+    expect(snapshot().key).toBe(key + 1);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Moment, KEEP_HIDDEN_MS, held, kept, nothingHeld } from './keep';
+import { Moment, KEEP_HIDDEN_MS, held, kept, nothingHeld, staleIn } from './keep';
 
 const A = { computer: 'mac', project: 'site' };
 
@@ -43,5 +43,26 @@ describe('the editor kept alive behind the chat', () => {
     expect(kept({ ...A, hiddenAt: 10 }, A)).toBe(true);
     expect(kept({ ...A, hiddenAt: 10 }, { computer: 'mac', project: 'blog' })).toBe(false);
     expect(kept(nothingHeld, A)).toBe(false);
+  });
+});
+
+describe('a kept editor that belongs to a world that is gone', () => {
+  const owned = { ...A, owner: 'ana' };
+
+  it('stays while the account and the computer are still there', () => {
+    expect(staleIn(owned, { owner: 'ana', computers: ['mac'] })).toBe(false);
+  });
+
+  it('is stale after sign out or another account', () => {
+    expect(staleIn(owned, { owner: '', computers: ['mac'] })).toBe(true);
+    expect(staleIn(owned, { owner: 'bo', computers: ['mac'] })).toBe(true);
+  });
+
+  it('is stale when its computer is removed or unpaired', () => {
+    expect(staleIn(owned, { owner: 'ana', computers: ['studio'] })).toBe(true);
+  });
+
+  it('does not depend on a computer when it is the local development editor', () => {
+    expect(staleIn({ computer: 'local', project: 'site', owner: 'ana' }, { owner: 'ana', computers: [] })).toBe(false);
   });
 });
