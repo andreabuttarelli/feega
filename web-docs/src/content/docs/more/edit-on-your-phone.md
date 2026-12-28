@@ -43,4 +43,4 @@ The back gesture on iPhone and the back button on Android close the open sheet f
 
 In the desktop sidebar, the mobile app popover includes an **iOS / Android** switch: **iOS** shows a QR code and link actions, and **Android** shows a **coming soon** placeholder until the Android store link is published.
 
-When your computer can pair from a code, the iOS code and links connect the app to this computer, and the popover says **iPhone connected**. Without the app, the page they open offers TestFlight: install, then scan the code on your computer again. Otherwise they get the app from TestFlight.
+The iOS code and links connect the app to this computer when both use the same Feega account, and the popover says **iPhone connected**. Without the app, the page they open offers TestFlight: install, then scan the code on your computer again. Before you sign in on the computer, they only get the app from TestFlight.

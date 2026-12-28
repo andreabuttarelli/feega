@@ -62,13 +62,13 @@ An owner device can start agents and answer their permission requests on the com
 
 A reply to a file the phone asked for (`phone-file-data`) is posted to every owner seat of the session, not only the seat that asked. Two paired phones of the same owner both receive it. Visitors never do. Routing it to the asking seat alone is not done.
 
-# One QR, from anywhere (`npx feega pair`, behind `FEEGA_PHONE_QR=1`)
+# One QR, from anywhere (`npx feega pair`, off with `FEEGA_PHONE_QR=0`)
 
 The computer shows a QR. It is an `https://oh.feega.app/pair#<host id>.<key print>.<code>` link: the host id, a 16 byte print (SHA-256, first 16 bytes) of the host key, and a 12 byte one-use code. The print keeps the QR small. The phone takes the full host key from the account and refuses it unless it matches the print. Scanning it with the Feega app, or with the iPhone Camera, connects the phone over the relay, on the same Wi-Fi or not.
 
 ## In the desktop app
 
-The phone button in the side rail shows this same link when the computer runs with `FEEGA_PHONE_QR=1`, and renews it every 120 seconds while the popover is open. Without the switch it shows the TestFlight link. With the app installed the iPhone Camera opens the app, through `apple-app-site-association`. Without it, `/pair` offers TestFlight and asks to scan again, or to continue in the browser. Opened on a computer, `/pair` with a code draws that same link as a QR in the browser, for the iPhone to scan. The page drops the fragment as soon as it loads and keeps only the host id and key print, never the code.
+The phone button in the side rail shows this same link, and renews it every 120 seconds while the popover is open. With `FEEGA_PHONE_QR=0` it shows the TestFlight link. With the app installed the iPhone Camera opens the app, through `apple-app-site-association`. Without it, `/pair` offers TestFlight and asks to scan again, or to continue in the browser. Opened on a computer, `/pair` with a code draws that same link as a QR in the browser, for the iPhone to scan. The page drops the fragment as soon as it loads and keeps only the host id and key print, never the code.
 
 ## What it grants, and for how long
 
