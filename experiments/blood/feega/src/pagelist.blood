@@ -751,7 +751,7 @@ priv fn pagelist_tree(s: State, mut v: ui.View<Msg>) {
     let total = a.nodes.len()
     let shown = pagelist_shown_count(a)
     if !a.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 8.0 })
+        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 8.0 })
         return
     }
     if total == 0 {

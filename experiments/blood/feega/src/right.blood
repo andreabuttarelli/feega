@@ -59,11 +59,7 @@ priv fn route_title(route: str) -> str {
 
 priv fn right_top(s: State, mut v: ui.View<Msg>) {
     kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Start, gap: 0.0 }) { mut v =>
-        if !s.project.connected {
-            kit.row(mut v, "offrow", kit.Style { h: .Px(KNOB), align: .Center, pl: 8.0 }) { mut v =>
-                kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
-            }
-        } else {
+        if s.project.connected {
             if s.srvpop.state != "running" { server_dot(s, mut v) }
             tabs_bar(s, mut v)
             right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))

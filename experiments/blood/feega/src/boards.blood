@@ -1948,7 +1948,7 @@ fn boards_grid(s: State, mut v: ui.View<Msg>) {
     let a = s.boards
     if a.offline {
         kit.col(mut v, "boards-off", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-            kit.text(mut v, "t", "engine not connected", kit.Style { size: 13.0, fg: BOARDS_DIM })
+            kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { size: 13.0, fg: BOARDS_DIM })
         }
         return
     }

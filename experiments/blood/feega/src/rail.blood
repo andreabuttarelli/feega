@@ -1201,7 +1201,7 @@ priv fn rail_logo_settings(a: RailArea, mut v: ui.View<Msg>) {
     rail_head(mut v, "settings")
     if a.groups.len() == 0u64 {
         rail_group(mut v, "sg", true) { mut v =>
-            kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, pl: 12.0, pr: 10.0, pt: 6.0, pb: 6.0 })
+            kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, pl: 12.0, pr: 10.0, pt: 6.0, pb: 6.0 })
         }
     } else {
         rail_group(mut v, "sg", true) { mut v =>

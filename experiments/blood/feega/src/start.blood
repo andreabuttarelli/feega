@@ -1229,7 +1229,7 @@ fn st_menu_settings(s: State, mut v: ui.View<Msg>) {
     if !a.settings_heard {
         kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
             kit.row(mut v, "off", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 12.0, pr: 10.0 }) { mut v =>
-                kit.text(mut v, "t", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
             }
         }
         return
@@ -1394,7 +1394,7 @@ fn settings_memory_ui(s: State, mut v: ui.View<Msg>) {
         kit.text(mut v, "notice", a.settings_mem_notice, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2, bg: INPUT, radius: 8.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 })
     }
     if !a.settings_linked {
-        kit.text(mut v, "offline", "engine not connected", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, bg: INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 })
+        kit.text(mut v, "offline", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, bg: INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 })
         return
     }
     if a.settings_mem_heard {
@@ -1521,7 +1521,7 @@ fn settings_apps_panel(s: State, mut v: ui.View<Msg>) {
             }
             if !a.settings_linked {
                 kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0 }) { mut v =>
-                    kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                    kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
                 }
             } else if !a.settings_apps_heard {
                 kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0 }) { mut v =>
@@ -1701,7 +1701,7 @@ fn settings_plugin_dialog(s: State, mut v: ui.View<Msg>) {
                 }
                 kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
                     if !a.settings_linked {
-                        kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                     } else if !a.settings_plugins_heard {
                         kit.text(mut v, "wait", "loading plugins", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                     } else {
@@ -1812,7 +1812,7 @@ fn settings_routines_panel(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "prob${i}", "${pr.id.clone()}.json is ignored. ${pr.problem.clone()}", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: kit.rgb(0xE8A33D), border: kit.rgb(0xE8A33D), border_w: 1.0, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0, mb: 10.0 })
             }
             if !a.settings_linked {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
             } else if !a.settings_routines_heard {
                 kit.text(mut v, "wait", "loading routines", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
             } else if a.settings_routines.len() == 0u64 {
@@ -1865,7 +1865,7 @@ fn settings_agent_panel(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if !a.settings_linked {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                 return
             }
             kit.scroll(mut v, "settings_ag_body", kit.Style { w: .Fill, h: .Fill, gap: 16.0 }) { mut v =>
@@ -1961,7 +1961,7 @@ fn settings_backups_panel(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if !a.settings_linked {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
             } else if !a.settings_backups_heard {
                 kit.text(mut v, "wait", "loading backups", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
             } else {

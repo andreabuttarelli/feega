@@ -795,7 +795,7 @@ priv fn ck_checks(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
             kit.col(mut v, "cbody", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 14.0, pb: 10.0 }) { mut v =>
                 kit.text(mut v, "sum", summary, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1, mb: 10.0 })
                 if !a.connected {
-                    kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                    kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                 } else if a.findings_ready {
                     kit.col(mut v, "groups", kit.Style { w: .Fill }) { mut v =>
                         kit.col(mut v, "gwrap", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
@@ -963,7 +963,7 @@ priv fn ck_seo(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
         kit.scroll(mut v, "seobody", kit.Style { w: .Fill, h: .Px(585.0) }) { mut v =>
             kit.col(mut v, "seoin", kit.Style { w: .Fill, pl: 16.0, pr: 16.0, pt: 12.0, pb: 16.0, gap: 14.0 }) { mut v =>
                 if a.seo_state == "off" {
-                    kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                    kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                 } else if a.seo_state == "idle" {
                     kit.text(mut v, "idle", "Loading…", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                 } else if a.seo_state == "none" {
