@@ -2990,8 +2990,6 @@ import { canvasSurface } from './canvas-surface';
     }
   });
 
-  $effect(() => document.documentElement.toggleAttribute('data-home-start', atHome));
-
   function sendAtHome(text: string): boolean {
     if (atHome) {
       greeter.converse(text);
@@ -8700,7 +8698,9 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet workArea()}
-  {#if home.place !== HomePlace.Project}
+  {#if atHome && !product.flow}
+    <HomeStart projects={desktopShell?.ownsRail && deskBridge && deskNow.state ? { desk: deskBridge, snapshot: deskNow.state } : null} line={home.problem} onfolder={greeter.ports.pickFolder} onproject={openStart} />
+  {:else if home.place !== HomePlace.Project}
     <StageWait />
     {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
   {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : server !== ServerState.Stopped)}
@@ -8790,7 +8790,6 @@ import { canvasSurface } from './canvas-surface';
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
-{#if atHome}<div style:--home-left={railOn ? '52px' : undefined}><HomeStart projects={desktopShell?.ownsRail && deskBridge && deskNow.state ? { desk: deskBridge, snapshot: deskNow.state } : null} line={home.problem} onfolder={greeter.ports.pickFolder} onproject={openStart} /></div>{/if}
 {#if hasHome && start.on}<NewProject view={home.view} landed={() => home.place === HomePlace.Project} tohost={toHost} onprovider={(id) => desktopShell?.home?.chooseAgent(id)} />{/if}
 {#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}{/if}
 <ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} panel={panelUp || seenIn(usedFrame).panel} {panelPx} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />

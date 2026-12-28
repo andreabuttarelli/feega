@@ -26,16 +26,16 @@
 
 <style>
   .home-start {
-    position: fixed;
-    z-index: 20;
-    inset: 12px 12px 12px var(--home-left, 12px);
+    position: absolute;
+    inset: 0;
+    overflow: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 16px;
     padding: 24px;
-    border-radius: 26px;
+    border-radius: inherit;
     background: radial-gradient(circle, color-mix(in srgb, var(--ui-text) 14%, transparent) 1px, transparent 1.5px) 0 0 / 24px 24px, var(--sh-stage);
     color: var(--ui-text);
     text-align: center;

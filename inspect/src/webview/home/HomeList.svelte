@@ -3,7 +3,6 @@
   import Folder from '@lucide/svelte/icons/folder';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
   import BringInRow from '../BringInRow.svelte';
   import type { HomeTalk } from './home.svelte';
   import type { HomeView } from './home-bridge';
@@ -57,8 +56,6 @@
 <svelte:window onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=home-forget]') && (menu = null)} />
 
 <div class="home" role="group" aria-label="Projects" data-testid="home-list" onmousedown={(event) => event.preventDefault()} out:leave|global>
-  <button type="button" class="act new" data-testid="home-new" onclick={() => talk.ports.newProduct()}><Sparkles size={18} /><span>new product</span><span class="hint">tell me the idea</span></button>
-  <button type="button" class="act" data-testid="home-open" onclick={talk.ports.pickFolder}><Folder size={18} /><span>open a folder</span><span class="hint">on this computer</span></button>
   <div class="bring"><span class="label">bring in a design</span><BringInRow onpick={(source) => talk.ports.importDesign(source, '')} /></div>
   <div class="rows">
     <button type="button" class="row" data-testid="home-clone" onclick={() => talk.ports.clone('')}><GitBranch size={18} /><span class="name">clone a repository</span></button>
@@ -111,30 +108,6 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-  }
-
-  .act {
-    height: var(--sh-h52);
-    border-radius: var(--sh-r-card);
-    background: var(--ui-input);
-    font-weight: 500;
-  }
-
-  .act:hover {
-    background: var(--ui-input-hover);
-  }
-
-  .act.new {
-    background: var(--ui-orange);
-    color: #fff;
-  }
-
-  .act.new:hover {
-    background: var(--sh-warm-hover);
-  }
-
-  .act.new .hint {
-    color: rgb(255 255 255 / 0.8);
   }
 
   .hint {
