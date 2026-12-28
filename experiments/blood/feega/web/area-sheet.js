@@ -29,7 +29,7 @@ const SEVERITY_RANK = { error: 2, warning: 1, info: 0 }
 const SOURCE = /^(.+?):(\d+)(?::(\d+))?$/
 
 const sheetStyle = document.createElement('style')
-sheetStyle.textContent = 'input[placeholder="ask Feego about this"]{padding:0 !important}'
+sheetStyle.textContent = 'input[placeholder^="ask Feego about this"]{padding:0 !important}'
 document.head.append(sheetStyle)
 
 const bridge = {
@@ -242,8 +242,8 @@ addEventListener('feega-engine', () => {
 })
 
 function syncChatField() {
-  const sheetOpen = Boolean(document.querySelector('input[placeholder="ask Feego about this"]'))
-  for (const field of document.querySelectorAll('input[placeholder="ask Feego"]')) {
+  const sheetOpen = Boolean(document.querySelector('input[placeholder^="ask Feego about this"]'))
+  for (const field of document.querySelectorAll('input[placeholder="ask Feego"],textarea[placeholder="ask Feego"]')) {
     field.style.visibility = sheetOpen ? 'hidden' : ''
     field.style.pointerEvents = sheetOpen ? 'none' : ''
   }
