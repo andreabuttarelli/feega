@@ -28,7 +28,7 @@ import type { QueuedView } from './host/ai/message-queue';
 import type { Upgrade } from './host/ai/model-upgrade';
 import type { Scope as MemoryScope } from './memory/memory-log';
 import type { MemoryView } from './memory/memory-view';
-import type { Goal, GoalChange } from './goals/goals';
+import type { Goal } from './goals/goals';
 import type { NeverEntry, NeverWhere } from './never-again/never-again';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
@@ -754,7 +754,6 @@ export enum ToHost {
   MemorySave = 'memory-save',
   MemoryDecide = 'memory-decide',
   GoalsList = 'goals-list',
-  GoalsChange = 'goals-change',
   NeverAgainList = 'never-again-list',
   NeverAgainAdd = 'never-again-add',
   NeverAgainRemove = 'never-again-remove',
@@ -1682,7 +1681,6 @@ export type HostMessage =
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
   | { kind: ToHost.GoalsList }
-  | { kind: ToHost.GoalsChange; change: GoalChange }
   | { kind: ToHost.NeverAgainList }
   | { kind: ToHost.NeverAgainAdd; text: string; where: NeverWhere }
   | { kind: ToHost.NeverAgainRemove; id: string }
@@ -1919,7 +1917,7 @@ export type ViewMessage =
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }
   | { kind: ToView.NeverAgain; entries: NeverEntry[] }
-  | { kind: ToView.Goals; goals: Goal[]; refused?: string }
+  | { kind: ToView.Goals; goals: Goal[] }
   | { kind: ToView.Located; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.ChangeSpot; file: string; line: number | null }
   | { kind: ToView.Patch; at: string; css?: Record<string, string>; text?: string; state?: ElementState; route?: string }

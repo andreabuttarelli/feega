@@ -69,7 +69,7 @@
   </div>
   <AgentTools tools={ai.tools[def.provider]} />
   <AgentMemory slug={def.slug} name={def.name} view={ai.memory[def.slug]} {tohost} />
-  <AgentGoals goals={ai.goals} refused={ai.goalsRefused} {tohost} />
+  <AgentGoals goals={ai.goals} {tohost} />
   <AgentNeverAgain entries={ai.neverAgain} {tohost} />
   <button type="button" class="del" data-testid="agent-delete" onclick={() => onremove(def)}>Delete agent</button>
 </div>

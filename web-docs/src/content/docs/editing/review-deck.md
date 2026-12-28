@@ -62,7 +62,7 @@ On a card, **Don't suggest this again** tells every Feega agent to stop proposin
 
 ## Project goals
 
-Each project keeps a short list of goals, short term and long term, under **goals and memory** in the Feega menu, and in an agent's settings. Add, reword or close them there. Every chat and every agent that starts on its own reads them.
+Each project keeps a short list of goals, short term and long term, under **goals and memory** in the Feega menu, and in an agent's settings. The list is read-only: ask an agent in chat to add, reword or close one, then say yes to its card. Every chat and every agent that starts on its own reads them.
 
 An agent never changes the list itself: it proposes to add, change or close a goal as a card, and nothing is written until you say yes. A goal can come with the apps it needs, a view and a routine, shown on the card with how often it runs, its model and whether that model is included or metered. You connect the apps yourself. A yes adds the view and the routine, switched on; each run still asks you first. Drag the card up to ask for another model.
 

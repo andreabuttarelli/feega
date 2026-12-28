@@ -1,6 +1,5 @@
 <script lang="ts">
-  import CloseButton from './CloseButton.svelte';
-  import { GoalOp, GOALS_MAX, GOAL_MAX_CHARS, TERM_LABELS, Term, type Goal } from '../goals/goals';
+  import { TERM_LABELS, Term, type Goal } from '../goals/goals';
   import { ToHost, type HostMessage } from '../messages';
   import { AppCategory } from '../host/apps-view';
   import { appName } from '../goals/app-name';
@@ -8,46 +7,15 @@
   import { connectors } from './connectors.svelte';
   import './rail-popover.css';
 
-  type Props = { goals: Goal[]; refused: string; tohost: (message: HostMessage) => void };
+  type Props = { goals: Goal[]; tohost: (message: HostMessage) => void };
 
-  let { goals, refused, tohost }: Props = $props();
+  let { goals, tohost }: Props = $props();
 
   let term = $state<Term>(Term.Short);
-  let drafts = $state<Record<Term, string>>({ [Term.Short]: '', [Term.Long]: '' });
 
+  const shown = $derived(goals.filter((goal) => goal.term === term));
   const toolkitOf = (slug: string) => connectors.view?.toolkits.find((each) => each.slug === slug);
   const nameOf = (slug: string) => toolkitOf(slug)?.name ?? appName(slug);
-
-  const add = (event: SubmitEvent) => {
-    event.preventDefault();
-    if (!drafts[term].trim()) {
-      return;
-    }
-    tohost({ kind: ToHost.GoalsChange, change: { op: GoalOp.Add, term, text: drafts[term] } });
-    if (goals.length < GOALS_MAX) {
-      drafts[term] = '';
-    }
-  };
-
-  const rename = (goal: Goal, input: HTMLTextAreaElement) => {
-    if (!input.value.trim()) {
-      input.value = goal.text;
-      return;
-    }
-    if (input.value !== goal.text) {
-      tohost({ kind: ToHost.GoalsChange, change: { op: GoalOp.Change, id: goal.id, text: input.value } });
-    }
-  };
-
-  const commit = (event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) => {
-    if (event.key !== 'Enter') {
-      return;
-    }
-    event.preventDefault();
-    event.currentTarget.blur();
-  };
-
-  const close = (id: string) => tohost({ kind: ToHost.GoalsChange, change: { op: GoalOp.Close, id } });
 
   $effect(() => tohost({ kind: ToHost.GoalsList }));
 
@@ -65,12 +33,9 @@
     {/each}
   </div>
   <div class="list" role="list" aria-label="{TERM_LABELS[term]} goals">
-    {#each goals.filter((goal) => goal.term === term) as goal (goal.id)}
+    {#each shown as goal (goal.id)}
       <div class="goal" role="listitem" data-testid="goal-row">
-        <div class="top">
-          <textarea rows="1" value={goal.text} maxlength={GOAL_MAX_CHARS} aria-label="Goal" onkeydown={commit} onchange={(event) => rename(goal, event.currentTarget)}></textarea>
-          <span data-testid="goal-close"><CloseButton label="Close {goal.text}" onclose={() => close(goal.id)} /></span>
-        </div>
+        <p class="text">{goal.text}</p>
         {#each goal.apps as app (app)}
           {@const logo = toolkitOf(app)?.logo}
           {@const mark = APP_MARKS[app]}
@@ -81,13 +46,11 @@
         {/each}
         {#if goal.view || goal.routine}<p class="face-note">{[goal.view && `View: ${goal.view}`, goal.routine && `Routine: ${goal.routine}`].filter(Boolean).join(' · ')}</p>{/if}
       </div>
+    {:else}
+      <p class="face-note empty">No goals yet</p>
     {/each}
   </div>
-  <form class="phone-actions" onsubmit={add}>
-    <input class="phone-cta secondary field" bind:value={drafts[term]} maxlength={GOAL_MAX_CHARS} placeholder="Add a goal" aria-label="Add a {TERM_LABELS[term].toLowerCase()} goal" data-testid="goal-add-{term}" />
-    {#if drafts[term].trim()}<button type="submit" class="phone-cta primary">Add</button>{/if}
-  </form>
-  {#if refused}<p class="face-note refused" role="alert">{refused}</p>{/if}
+  <p class="face-note hint">Ask the agent in chat to change this list</p>
 </div>
 
 <style>
@@ -112,30 +75,13 @@
     box-shadow: inset 0 0 0 1px var(--ui-divider);
   }
 
-  .top {
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  textarea {
-    flex: 1;
-    min-width: 0;
+  .text {
+    margin: 0;
     padding: 4px 6px;
-    border: 0;
-    border-radius: calc(var(--sh-r-row) - 2px);
-    outline: none;
-    background: none;
+    overflow-wrap: anywhere;
     color: var(--ui-text);
-    font: inherit;
     font-size: var(--sh-t14);
     line-height: 1.4;
-    resize: none;
-    field-sizing: content;
-  }
-
-  textarea:focus {
-    background: var(--sh-hover);
   }
 
   .phone-cta img,
@@ -149,12 +95,8 @@
     padding: 0 6px;
   }
 
-  .field {
-    justify-content: flex-start;
-    cursor: text;
-  }
-
-  .refused {
-    padding: 4px var(--sh-row-pad);
+  .empty,
+  .hint {
+    padding: 8px var(--sh-row-pad) 4px;
   }
 </style>

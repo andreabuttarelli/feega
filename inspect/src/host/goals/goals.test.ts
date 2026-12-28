@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import { GoalOp, GOAL_REVIEW_DAYS, Term } from '../../goals/goals';
 import { proposalInbox } from '../proposals/inbox';
 import { listProposals } from '../proposals/proposal-store';
 import { askStale, proposeGoal } from './goal-proposal';
-import { GOALS_FILE, goalsStore, loadGoals } from './goals-store';
+import { GOALS_FILE, loadGoals, serializeGoals } from './goals-store';
 
 const DAY_MS = 86_400_000;
 const NO_VARIANTS = { has: async () => false, apply: async () => ({ ok: true as const }), discard: async () => undefined };
@@ -75,7 +75,8 @@ describe('project goals', () => {
   });
 
   it('asks about a goal left untouched, once, and writes nothing', async () => {
-    await goalsStore(() => root, () => 0).change({ op: GoalOp.Add, text: 'Old' });
+    await mkdir(join(root, '.feega'), { recursive: true });
+    await writeFile(join(root, GOALS_FILE), serializeGoals([{ id: 'old', text: 'Old', term: Term.Short, at: 0, reviewedAt: 0, apps: [] }]));
     const before = await read(GOALS_FILE);
     const late = { now: () => GOAL_REVIEW_DAYS * DAY_MS };
 

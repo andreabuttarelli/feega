@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { changeGoals, goalsPrompt, isGoal, type Changed, type Goal, type GoalChange } from '../../goals/goals';
-import { writeAtomic } from '../settings-safe/atomic-write';
+import { goalsPrompt, isGoal, type Goal } from '../../goals/goals';
 
 export const GOALS_FILE = '.feega/goals.json';
 
@@ -26,26 +25,10 @@ export async function loadGoals(root: string): Promise<Goal[]> {
   }
 }
 
-export function goalsStore(root: () => string, now: () => number = Date.now) {
-  let queue: Promise<unknown> = Promise.resolve();
-
-  const change = (ask: GoalChange): Promise<Changed> => {
-    const run = queue.then(async () => {
-      const out = changeGoals(await loadGoals(root()), ask, { now: now(), newId: newGoalId });
-      if (out.ok) {
-        await writeAtomic(join(root(), GOALS_FILE), serializeGoals(out.goals));
-      }
-
-      return out;
-    });
-    queue = run.catch(() => undefined);
-
-    return run;
-  };
-
+export function goalsStore(root: () => string) {
   const load = () => loadGoals(root());
 
   const prompt = async (): Promise<string | null> => goalsPrompt(await load());
 
-  return { load, change, prompt };
+  return { load, prompt };
 }

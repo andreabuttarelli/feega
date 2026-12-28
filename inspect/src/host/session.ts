@@ -3634,15 +3634,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.MemorySave]: (m) => void agentMemory.edit(m).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemoryDecide]: (m) => void agentMemory.decide(m.id, m.approve).then(() => agentMemory.view(m.slug)).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.GoalsList]: () => void goalsShown(),
-    [ToHost.GoalsChange]: async (m) => {
-      const out = await goals.change(m.change);
-      if (!out.ok) {
-        post({ kind: ToView.Goals, goals: await goals.load(), refused: out.reason });
-
-        return;
-      }
-      await goalsShown();
-    },
     [ToHost.NeverAgainList]: () => void neverAgainShown(),
     [ToHost.NeverAgainAdd]: async (m) => {
       await neverAgain.add({ text: m.text, where: m.where });
