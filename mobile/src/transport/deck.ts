@@ -41,7 +41,8 @@ export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
     state: PROPOSAL_STATE[row.state] ?? ProposalState.Ready,
     beforeUrl: '',
     afterUrl: '',
-    project: row.project
+    project: row.project,
+    ...(row.brief ? { brief: row.brief } : {})
   };
 }
 

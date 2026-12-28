@@ -23,6 +23,14 @@ A pixel strip on top, a progress line with how many are left (yes and no lower i
 
 Equal things are grouped on one card and decided together. With nothing waiting, the card says what the agents are doing and offers **Ask an agent**.
 
+## On the phone
+
+When you open the Feega phone app with decisions waiting, the cards sit over your chats. **Show chats** puts them aside and the stack icon brings them back. With nothing waiting you see the chats.
+
+A card can ask a question in the agent's own words, with **If you say yes**, **What changes** and a **Details** page. Without a brief from the agent it shows the title and the pictures.
+
+Tap the bell over the cards to allow notices. The app icon then shows how many decisions wait, and if you leave some open the phone reminds you after 30 minutes. A decision made while the app is closed does not notify you yet.
+
 ## Decide
 
 | Gesture | Key | Button | What happens |

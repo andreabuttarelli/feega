@@ -247,6 +247,7 @@ import { SUPPORT_ITEMS } from '../support';
 import { adapters, npmBundledCli, npmVersions, primeOwnClis, runNpm } from './ai/adapters';
 import { smokeTest } from './ai/adapter-smoke';
 import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
+import { NO_COMPACT, type CompactSettings } from './ai/auto-compact';
 import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
 import { talkHost } from './talk/talk-host';
@@ -828,6 +829,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
     },
+    compact: { get: () => platform.stored<CompactSettings>(Stored.AutoCompact) ?? NO_COMPACT, set: (settings) => void platform.store(Stored.AutoCompact, settings) },
     write: agentWrote,
     roles: () => readRolesCache(rolesCacheFile(root)),
     review: async () => reviewNote(await listProposals(root), sessionStart, toldDecisions, (runsNow?.list() ?? []).filter((run) => run.status === RunStatus.Review)),
@@ -3590,6 +3592,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Viewing]: (m) => viewing.report(m.chats, m.focused),
     [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),
     [ToHost.AiHelper]: (m) => ai.setHelper(m.provider, m.allowed),
+    [ToHost.AiCompact]: (m) => ai.setCompact(m.target, m.setting),
     [ToHost.AgentToolsAsk]: (m) => void projectRoots().then((roots) => agentTools(m.agent as AcpId, userHome, roots)).then((tools) => post({ kind: ToView.AgentTools, tools })),
     [ToHost.MemoryAsk]: (m) => void agentMemory.view(m.slug).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemorySave]: (m) => void agentMemory.edit(m).then((memory) => post({ kind: ToView.Memory, memory })),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CardKind as ModelKind } from '../../../packages/swipe-model/src';
+import { CardKind as ModelKind, orderDeck } from '../../../packages/swipe-model/src';
 import { CardKind, ProposalState, type Proposal } from '../transport/types';
 import { cardOf, shortYes, waiting } from './cards';
 
@@ -11,7 +11,14 @@ describe('cards from the phone transport', () => {
 
     expect(card.kind).toBe(ModelKind.PageChange);
     expect(card.groupKey).toBe('/pricing');
-    expect(card.yesLabel).toBe('Put it live in the code');
+    expect(card.yesLabel).toBe('Apply to the project');
+  });
+
+  it('a proposal with a brief is decided alone, so nobody says yes to a card they did not read', () => {
+    const brief = { asks: 'Keep one button?', onYes: 'The second one goes.', consequences: 'One action.', details: '' };
+    const deck = orderDeck([proposal('a', { brief }), proposal('b'), proposal('c')].map(cardOf));
+
+    expect(deck.map((card) => card.members)).toEqual([['a'], ['b', 'c']]);
   });
 
   it('an agent run is agent work grouped by its agent', () => {

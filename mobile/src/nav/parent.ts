@@ -17,6 +17,7 @@ const PARENTS: Record<string, Parent> = {
   '': null,
   swipes: HOME,
   projects: HOME,
+  apps: HOME,
   login: ({ inApp }) => (inApp ? HOME : null),
   email: LOGIN,
   'new-password': null,

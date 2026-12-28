@@ -192,7 +192,7 @@ Phone conventions used below, so rows stay short:
 | S12 | "n left", progress bar, empty state | `ReviewDeck.svelte` | Works | Works | Seen: deck-10-undone |
 | S13 | Badge with the number waiting | `swipe-badge` | Works | Missing | Seen: deck-11-later |
 | S14 | Overview panels: summary of the period, flows, routines, widgets | `SwipeOverlay.svelte` | `proposals` (`overview`), `flows`, `routines` | Missing | Below the deck, read-only |
-| S15 | Push for a new proposal | `phone-push.ts` | server | Missing | `PUSH.md` kind `proposal` |
+| S15 | Push for a new proposal | `phone-push.ts` | server | Partly | Badge and a local "You have N decisions" notice (`mobile/src/notify`). No push: the app registers no token (X9) |
 
 ### 1.11 Settings and memory
 
