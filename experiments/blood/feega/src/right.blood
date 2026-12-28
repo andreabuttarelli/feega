@@ -355,7 +355,7 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                 }
                 if clear { right_chrome(s, mut v) }
             }
-            let top = v.style(ui.Style { overlay: true, blocks_input: false })
+            let top = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
             v.stack("menus", ui.Box { w: .Fill, h: .Fill, style: top }) { mut v =>
                 stage_panels(s, mut v)
                 if canvas && !clear { right_tools(s, mut v) }
@@ -425,4 +425,13 @@ test "the dock tooltip follows the pointer across the tools" {
     assert dock_tip_at(109.0) == 4u64
     assert dock_tip_at(2.0) == 0u64
     assert dock_tip_at(303.5) == 0u64
+}
+
+test "a short page keeps the height of its device" {
+    let s = State {}
+    s.project.hear(["engine", "height\t0\t70", "height\t1\t70", "height\t2\t70", "height\t3\t2400"])
+    assert s.project.tall(0u64, 900.0) == 900.0
+    assert s.project.tall(1u64, 844.0) == 844.0
+    assert s.project.tall(2u64, 1024.0) == 1024.0
+    assert s.project.tall(3u64, 1080.0) == 2400.0
 }
