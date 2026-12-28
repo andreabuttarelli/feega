@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { GoalOp, GOAL_MAX_CHARS, TERM_LABELS, Term, type Goal } from '../goals/goals';
+  import Blocks from '@lucide/svelte/icons/blocks';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import CloseButton from './CloseButton.svelte';
+  import { GoalOp, GOALS_MAX, GOAL_MAX_CHARS, TERM_LABELS, Term, type Goal } from '../goals/goals';
   import { ToHost, type HostMessage } from '../messages';
 
   type Props = { goals: Goal[]; refused: string; tohost: (message: HostMessage) => void };
@@ -14,12 +17,18 @@
       return;
     }
     tohost({ kind: ToHost.GoalsChange, change: { op: GoalOp.Add, term, text: drafts[term] } });
-    drafts[term] = '';
+    if (goals.length < GOALS_MAX) {
+      drafts[term] = '';
+    }
   };
 
-  const rename = (goal: Goal, text: string) => {
-    if (text.trim() && text !== goal.text) {
-      tohost({ kind: ToHost.GoalsChange, change: { op: GoalOp.Change, id: goal.id, text } });
+  const rename = (goal: Goal, input: HTMLInputElement) => {
+    if (!input.value.trim()) {
+      input.value = goal.text;
+      return;
+    }
+    if (input.value !== goal.text) {
+      tohost({ kind: ToHost.GoalsChange, change: { op: GoalOp.Change, id: goal.id, text: input.value } });
     }
   };
 
@@ -29,106 +38,69 @@
 </script>
 
 <div class="goals" data-testid="agent-goals">
-  <span class="caption">Project goals</span>
+  <span class="fm-head">Project goals</span>
   {#each Object.values(Term) as term (term)}
-    <span class="caption" id="goals-{term}">{TERM_LABELS[term]}</span>
-    <div class="list" role="list" aria-labelledby="goals-{term}">
+    <p class="fm-sub" id="goals-{term}">{TERM_LABELS[term]}</p>
+    <div role="list" aria-labelledby="goals-{term}">
       {#each goals.filter((goal) => goal.term === term) as goal (goal.id)}
-        <div class="card" role="listitem" data-testid="goal-row">
-          <div class="row">
-            <input class="text" value={goal.text} maxlength={GOAL_MAX_CHARS} aria-label="Goal" onchange={(event) => rename(goal, event.currentTarget.value)} />
-            <button type="button" data-testid="goal-close" aria-label="Close {goal.text}" onclick={() => close(goal.id)}>Close</button>
+        <div class="fm-group" role="listitem" data-testid="goal-row">
+          <div class="fm-row">
+            <input class="fm-name" value={goal.text} maxlength={GOAL_MAX_CHARS} aria-label="Goal" onchange={(event) => rename(goal, event.currentTarget)} />
+            <span data-testid="goal-close"><CloseButton label="Close {goal.text}" onclose={() => close(goal.id)} /></span>
           </div>
-          {#if goal.apps.length || goal.view || goal.routine}
-            <div class="row meta">
-              {#each goal.apps as app (app)}
-                <button type="button" data-testid="goal-app" onclick={() => tohost({ kind: ToHost.AppsConnect, toolkit: app })}>Connect {app}</button>
-              {/each}
-              {#if goal.view}<span>View: {goal.view}</span>{/if}
-              {#if goal.routine}<span>Routine: {goal.routine}</span>{/if}
-            </div>
+          {#each goal.apps as app (app)}
+            <button type="button" class="fm-row" data-testid="goal-app" onclick={() => tohost({ kind: ToHost.AppsConnect, toolkit: app })}><Blocks size={16} /><span class="fm-name">Connect {app}</span><ChevronRight size={16} /></button>
+          {/each}
+          {#if goal.view || goal.routine}
+            <p class="fm-note">{[goal.view && `View: ${goal.view}`, goal.routine && `Routine: ${goal.routine}`].filter(Boolean).join(' · ')}</p>
           {/if}
         </div>
       {/each}
     </div>
-    <form class="row" onsubmit={(event) => add(event, term)}>
-      <input class="text add" bind:value={drafts[term]} maxlength={GOAL_MAX_CHARS} placeholder="Add a goal" aria-label="Add a {TERM_LABELS[term].toLowerCase()} goal" data-testid="goal-add-{term}" />
-      <button type="submit" disabled={!drafts[term].trim()}>Add</button>
+    <form class="fm-group" onsubmit={(event) => add(event, term)}>
+      <input class="fm-search" bind:value={drafts[term]} maxlength={GOAL_MAX_CHARS} placeholder="Add a goal" aria-label="Add a {TERM_LABELS[term].toLowerCase()} goal" data-testid="goal-add-{term}" />
+      {#if drafts[term].trim()}<button type="submit" class="fm-row fm-go"><span class="fm-name">Add</span></button>{/if}
     </form>
   {/each}
-  {#if refused}<p class="caption" role="alert">{refused}</p>{/if}
+  {#if refused}<p class="fm-note" role="alert">{refused}</p>{/if}
 </div>
 
 <style>
-  .goals,
-  .list,
-  .card {
+  .fm-row {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .goals {
-    gap: 8px;
-  }
-
-  .caption,
-  .meta {
-    margin: 0;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-  }
-
-  .row {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    width: 100%;
   }
 
-  .card {
-    padding: 6px 8px;
-    border-radius: var(--ui-radius-sm);
+  .fm-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fm-search {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--sh-h32);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--sh-r-row);
     background: var(--ui-input);
+    color: inherit;
+    font: inherit;
   }
 
-  .text {
+  input.fm-name {
     flex: 1;
     min-width: 0;
-    height: var(--ui-hit, 28px);
-    padding: 0 4px;
-    border: 1px solid transparent;
-    border-radius: var(--ui-radius-sm);
+    border: 0;
+    outline: none;
     background: none;
-    color: var(--ui-text);
+    color: inherit;
     font: inherit;
-    font-size: var(--ui-text-sm);
   }
 
-  .text.add {
-    border-color: var(--ui-field-border);
-  }
-
-  button {
-    flex: none;
-    height: var(--ui-hit, 28px);
-    padding: 0 8px;
-    border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-  }
-
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  button:hover:enabled {
-    background: var(--ui-input-hover);
-    color: var(--ui-text);
+  .fm-row:focus-within {
+    background: var(--sh-hover);
   }
 </style>
