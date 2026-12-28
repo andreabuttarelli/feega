@@ -592,3 +592,17 @@ Notes:
 | partial | 150 |
 | missing | 168 |
 | total | 443 |
+
+## Inspector and changes: state seen, open faults
+
+Checked on a copied plain-CSS project, Blood web, pen tool.
+
+Works: text (Enter), size, colour, padding write the file; the changes tab (via the tab "+" menu) lists each edit; revert one and revert all leave the file identical to the start, once the `area-pagelist.js` send guard is removed.
+
+Open:
+- `area-pagelist.js` `installSend`: `busy` guard drops every send made inside a send, so every `changes-local` op (revert, undo-one, checkpoint-now, git-refresh) never reaches the engine.
+- The sheet stays open over other tabs (changes) and clicks there change the selection. Dev closes it.
+- Duplicate ANIMATIONS and EVENTS blocks at the bottom of the sheet: `wiring_section` and `animations_section` in `inspector.blood` repeat what `motion_sections` in `motion_ui.blood` draws. Remove the two calls in `inspector_props`.
+- The row title `color added: #ff0000">Hello plain</h1>` comes from the engine summary; not compared with dev.
+- 1024: the "editing: Desktop" select is 11 px too wide ("This element" clipped); `elements_breakpoint_bar`, `scope_bar`.
+- Tailwind run not done. Table A1 against dev not done. Dev pointer tool and `canRedo` not checked.
