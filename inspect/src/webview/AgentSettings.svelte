@@ -7,6 +7,8 @@
   import AgentNeverAgain from './AgentNeverAgain.svelte';
   import AgentTools from './AgentTools.svelte';
   import { ToHost, type HostMessage } from '../messages';
+  import CompactChoice from './CompactChoice.svelte';
+  import { CompactChoice as Kind } from '../host/ai/auto-compact';
 
   type Props = { def: AgentDef; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; tohost?: (message: HostMessage) => void };
 
@@ -49,6 +51,20 @@
         </div>
       </div>
     {/each}
+  </div>
+  <div class="row">
+    <span class="caption" id="compact-label">Compact at</span>
+    <div class="helper" data-testid="compact-row-all">
+      <span class="grow">All agents</span>
+      <CompactChoice setting={ai.compact.all} limit={ai.usage?.size ?? null} supported={true} who="the agent" testid="compact-all" onchange={(setting) => tohost({ kind: ToHost.AiCompact, target: { scope: 'all' }, setting })} />
+    </div>
+    {#each providers as provider (provider.id)}
+      <div class="helper" data-testid="compact-row-{provider.id}">
+        <span class="grow">{provider.label}</span>
+        <CompactChoice setting={ai.compact.providers[provider.id] ?? { kind: Kind.Agent }} limit={ai.usage?.size ?? null} supported={provider.compacts === true} who={provider.label} testid="compact-{provider.id}" onchange={(setting) => tohost({ kind: ToHost.AiCompact, target: { scope: 'provider', provider: provider.id }, setting })} />
+      </div>
+    {/each}
+    <p class="note-line" data-testid="compact-when">Applies the next time an agent starts. Chats already running keep their limit.</p>
   </div>
   <AgentTools tools={ai.tools[def.provider]} />
   <AgentMemory slug={def.slug} name={def.name} view={ai.memory[def.slug]} {tohost} />
@@ -151,6 +167,12 @@
   .grow {
     flex: 1;
     min-width: 0;
+  }
+
+  .note-line {
+    margin: 4px 0 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
   }
 
   .note {
