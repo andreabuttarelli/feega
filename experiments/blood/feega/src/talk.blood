@@ -2267,6 +2267,7 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
                 kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { RAISED_BG }, align: .Center, justify: .Center, opacity: if full { 1.0 } else { 0.4 } }, true, .Talk(.Send)) { mut v =>
                     t_icon(mut v, "i", .ArrowUp, 14.0, if full { WHITE } else { TEXT_3 })
                 }
+                if !full { v.describe(ui.DISABLED, "") }
             }
         }
     }

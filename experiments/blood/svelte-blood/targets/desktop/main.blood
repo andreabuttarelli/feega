@@ -111,6 +111,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
                 }
             }
             Pages.end()
+            let _ = ui.WindowHost.set_cursor(r.window_handle(ui.app.MAIN), kit.cursor_under(lw.session.scene).native().raw())
         }
         let asking = "${s.mode == 2}|${s.ask}"
         let bytes = std.bytes.of_str(asking)

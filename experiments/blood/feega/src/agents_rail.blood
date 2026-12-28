@@ -117,6 +117,7 @@ fn ag_rail_btn(a: AgentsArea, idx: u64, mut v: ui.View<Msg>) {
             .Down { button, .. } => if button == .Right { .Send(.AgentsArea(.CtxAt(slug.clone(), e.x, e.y))) } else if button == .Left { .Send(.AgentsArea(.PickAgent(slug.clone()))) } else { .Pass }
             _ => .Pass
         } })
+        kit.cursor(mut v, .Pointer)
     }
 }
 
@@ -155,12 +156,14 @@ pub fn agents_rail(a: AgentsArea, mut v: ui.View<Msg>) {
                 }
             }
             v.on_input({ move e => match e.kind { .Down { button, .. } => if button == .Left { .Send(.AgentsArea(.ToggleMenu)) } else { .Pass }, _ => .Pass } })
+            kit.cursor(mut v, .Pointer)
         }
         v.stack("addwrap", ui.Box { w: ui.Sizing.Fixed { pt: 32.0 }, h: ui.Sizing.Fixed { pt: 32.0 } }) { mut v =>
             kit.col(mut v, "abg", kit.Style { w: .Fill, h: .Fill, radius: 8.0, align: .Center, justify: .Center }) { mut v =>
                 ag_icon(mut v, "i", .Plus, 14.0, TEXT_2)
             }
             v.on_input({ move e => match e.kind { .Down { button, .. } => if button == .Left { .Send(.AgentsArea(.ToggleAdd)) } else { .Pass }, _ => .Pass } })
+            kit.cursor(mut v, .Pointer)
         }
     }
 }
