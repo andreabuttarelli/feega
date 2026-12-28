@@ -152,7 +152,7 @@
 </script>
 
 <button type="button" class="mark" class:bare aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" bind:this={markEl} onclick={toggle}>
-  {@html mark(26)}
+  {@html mark(28)}
 </button>
 
 {#if open}
