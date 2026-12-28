@@ -1,10 +1,11 @@
-import { ActionClass, classOf, type ToolFacts } from './action-class';
+import { ActionClass, classOf, classesOf, type ToolFacts } from './action-class';
 import { CONFINED_REASON, allowedInSetup } from './confined';
 import { NO_BLOCKS, blockedBy } from './hard-blocks';
 import { CAUTIOUS, Mode, type Rules } from './policy-table';
 import type { TaintSource } from './taint';
 
 const NEVER_ASKED = new Set([ActionClass.Show]);
+const TIGHTNESS: Record<Mode, number> = { [Mode.Allow]: 0, [Mode.Ask]: 1, [Mode.Block]: 2 };
 
 export type Decision = { mode: Mode; actionClass: ActionClass; reason?: string };
 
@@ -20,17 +21,9 @@ const changesPolicy = ({ kind, paths }: ToolFacts): boolean => WRITING_KINDS.has
 const needsYou = (actionClass: ActionClass, taint: TaintSource[]): string | null =>
   taint.length ? `Asking because this run read ${taint.join(' and ')}, so ${actionClass === ActionClass.Send ? 'sending' : 'writing memory'} needs your approval.` : null;
 
-export function decide(rules: Rules, tool: ToolFacts, taint: TaintSource[] = []): Decision {
-  const actionClass = classOf(tool);
-  const blocked = blockedBy(tool, rules.blocks ?? NO_BLOCKS);
-  if (blocked !== null) {
-    return { mode: Mode.Block, actionClass, reason: blocked };
-  }
+function forClass(rules: Rules, tool: ToolFacts, actionClass: ActionClass, taint: TaintSource[]): Decision {
   if (actionClass === ActionClass.Approve) {
     return { mode: Mode.Block, actionClass };
-  }
-  if (rules.confined) {
-    return allowedInSetup(tool) ? { mode: Mode.Allow, actionClass } : { mode: Mode.Block, actionClass, reason: CONFINED_REASON };
   }
   const mode = NEVER_ASKED.has(actionClass) ? Mode.Allow : rules.table[actionClass];
   if (mode === Mode.Block) {
@@ -43,4 +36,22 @@ export function decide(rules: Rules, tool: ToolFacts, taint: TaintSource[] = [])
   const asking = mode === Mode.Allow && caution.taintAsks.includes(actionClass) ? needsYou(actionClass, taint) : null;
 
   return asking === null ? { mode, actionClass } : { mode: Mode.Ask, actionClass, reason: asking };
+}
+
+export function decide(rules: Rules, tool: ToolFacts, taint: TaintSource[] = []): Decision {
+  const actionClass = classOf(tool);
+  const blocked = blockedBy(tool, rules.blocks ?? NO_BLOCKS);
+  if (blocked !== null) {
+    return { mode: Mode.Block, actionClass, reason: blocked };
+  }
+  if (actionClass === ActionClass.Approve) {
+    return { mode: Mode.Block, actionClass };
+  }
+  if (rules.confined) {
+    return allowedInSetup(tool) ? { mode: Mode.Allow, actionClass } : { mode: Mode.Block, actionClass, reason: CONFINED_REASON };
+  }
+  const perStep = classesOf(tool).map((each) => forClass(rules, tool, each, taint));
+  const tightest = perStep.reduce((best, next) => (TIGHTNESS[next.mode] > TIGHTNESS[best.mode] ? next : best));
+
+  return { ...tightest, actionClass };
 }

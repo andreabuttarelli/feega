@@ -36,7 +36,7 @@ export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; input?: Record<string, unknown>; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
 
 export type PlanEntryView = { content: string; status: string };
 
@@ -49,7 +49,7 @@ export enum ConfigCategory {
 
 export type ConfigView = { id: string; name: string; category: ConfigCategory; current: string; values: ModeView[] };
 
-export type OptionView = { id: string; name: string; allows: boolean };
+export type OptionView = { id: string; name: string; allows: boolean; always?: boolean };
 
 export type ChatUsage = { used: number; size: number };
 
