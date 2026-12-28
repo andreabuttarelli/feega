@@ -2020,48 +2020,6 @@ fn welcome_loading(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
     }
 }
 
-fn welcome_first(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    let fw = std.f32.min(w - 64.0, 420.0)
-    welcome_panel(mut v, "welcome_first_panel", w, h, WELCOME_PANEL) { mut v =>
-        kit.col(mut v, "center", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 12.0, pt: 20.0, pb: 20.0, pl: 20.0, pr: 20.0 }) { mut v =>
-            welcome_feego(mut v, "f", 6.0)
-            if a.first_step == 0u64 {
-                welcome_center_title(mut v, "q", "what do you want to do?")
-                kit.col(mut v, "choices", kit.Style { w: .Hug, gap: 10.0, mt: 8.0 }) { mut v =>
-                    if a.first_new {
-                        kit.tap(mut v, "new", kit.Style { h: .Px(44.0), radius: 22.0, pl: 20.0, pr: 20.0, bg: WELCOME_CARD, hover_bg: WELCOME_HOVER, align: .Center, justify: .Center }, true, .WelcomeArea(.FirstWant(0))) { mut v =>
-                            kit.text(mut v, "t", "make a new app", kit.Style { size: 14.0, weight: .Medium, fg: WELCOME_TEXT })
-                        }
-                    }
-                    kit.tap(mut v, "this", kit.Style { h: .Px(44.0), radius: 22.0, pl: 20.0, pr: 20.0, bg: WELCOME_CARD, hover_bg: WELCOME_HOVER, align: .Center, justify: .Center }, true, .WelcomeArea(.FirstWant(1))) { mut v =>
-                        kit.text(mut v, "t", "work on this project", kit.Style { size: 14.0, weight: .Medium, fg: WELCOME_TEXT })
-                    }
-                }
-            } else if a.first_step == 1u64 {
-                welcome_center_title(mut v, "q", "what is it?")
-                kit.text(mut v, "p", "In your words.", kit.Style { w: .Fill, text: .Center, size: 13.0, fg: WELCOME_TEXT3 })
-                kit.row(mut v, "form", kit.Style { w: .Px(fw), h: .Px(54.0), radius: 30.0, bg: WELCOME_INPUT, pt: 6.0, pb: 6.0, pl: 10.0, pr: 6.0, gap: 8.0, align: .Center }) { mut v =>
-                    kit.field(mut v, "in", "a place where...", a.first_what, kit.Style { w: .Fill, h: .Px(42.0), size: 14.0, fg: WELCOME_TEXT }, { move t => .WelcomeArea(.FirstWhat(move t)) })
-                    v.on_key(.Enter, ui.Mods {}, .WelcomeArea(.FirstNext))
-                    kit.button(mut v, "go", "next", kit.Style { w: .Px(56.0), h: .Px(42.0), radius: 21.0, size: 13.0, weight: .Medium, bg: WELCOME_ORANGE, fg: WELCOME_WHITE, hover_bg: WELCOME_ORANGE_HOVER }, .WelcomeArea(.FirstNext))
-                }
-            } else {
-                welcome_center_title(mut v, "q", "how do you want to decide?")
-                kit.col(mut v, "choices", kit.Style { w: .Hug, gap: 10.0, mt: 8.0 }) { mut v =>
-                    kit.tap(mut v, "swipe", kit.Style { h: .Px(44.0), radius: 22.0, pl: 20.0, pr: 20.0, bg: WELCOME_CARD, hover_bg: WELCOME_HOVER, align: .Center, justify: .Center }, true, .WelcomeArea(.FirstHow(0))) { mut v =>
-                        kit.text(mut v, "t", "show me choices, I swipe", kit.Style { size: 14.0, weight: .Medium, fg: WELCOME_TEXT })
-                    }
-                    kit.tap(mut v, "talk", kit.Style { h: .Px(44.0), radius: 22.0, pl: 20.0, pr: 20.0, bg: WELCOME_CARD, hover_bg: WELCOME_HOVER, align: .Center, justify: .Center }, true, .WelcomeArea(.FirstHow(1))) { mut v =>
-                        kit.text(mut v, "t", "let's talk", kit.Style { size: 14.0, weight: .Medium, fg: WELCOME_TEXT })
-                    }
-                }
-            }
-            welcome_ghost(mut v, "skip", "skip", .WelcomeArea(.FirstSkip))
-        }
-    }
-}
-
 pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
     let screen = welcome_screen(s)
     if screen == 0u64 { return }
@@ -2078,8 +2036,6 @@ pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
         welcome_onboarding(s, w, h, mut v)
     } else if screen == 5u64 {
         welcome_loading(s, w, h, mut v)
-    } else if screen == 6u64 {
-        welcome_first(s, w, h, mut v)
     } else if screen == 7u64 {
         welcome_sign(s, w, h, mut v)
     }

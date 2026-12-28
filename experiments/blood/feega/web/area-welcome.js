@@ -230,18 +230,6 @@ const welcomePushWelcome = () => {
   welcomeSay(rows)
 }
 
-const welcomeFirstOpen = (project) => {
-  const name = project || 'project'
-  const done = welcomeLocal(`feega.firstrun.done.${name}`) !== null
-  if (done) {
-    welcomeSay(['first\tclosed'])
-    return
-  }
-  const how = welcomeClean(welcomeLocal('feega.firstrun.how') ?? '')
-  const flag = welcomeBit(welcomeLocal('feega.newProjectFlow') === '1')
-  welcomeSay([`first\topen\t${how}\t${flag}`])
-}
-
 const welcomeFinishFirst = (what, how) => {
   const name = welcomeState.project || 'project'
   welcomeRemember(`feega.firstrun.done.${name}`, '1')
@@ -564,13 +552,9 @@ const welcomeHear = (text) => {
   }
   if (message.kind === 'app') {
     const next = welcomeClean(message.project)
-    const changed = next !== welcomeState.project
     welcomeState.project = next
     welcomeState.url = welcomeClean(message.url)
     welcomeSay([`app\t${welcomeClean(message.project)}\t${welcomeClean(message.url)}`])
-    if (changed) {
-      welcomeFirstOpen(message.project)
-    }
     return
   }
   if (message.kind === 'welcome') {
