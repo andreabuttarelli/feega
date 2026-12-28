@@ -92,6 +92,10 @@ const VIEWS_STAGE_RADIUS: f32 = 22.0
     CanvasCms,
     CanvasNotice(str),
     CanvasSnapshotClose,
+    SpacingHover(str),
+    SpacingStart { id: str, x: f32, y: f32 },
+    SpacingMove { x: f32, y: f32 },
+    SpacingEnd,
 }
 
 @derive(Eq, std.Json) pub struct RouteViews {
