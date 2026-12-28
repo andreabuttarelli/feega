@@ -1,22 +1,2682 @@
 namespace app
 
-@derive(Eq) pub enum BoardsAreaMsg { Idle, Open, Close }
+const BOARDS_W: f32 = 596.0
+const BOARDS_H: f32 = 668.0
+const BOARDS_INSET_T: f32 = 56.0
+const BOARDS_INSET_R: f32 = 48.0
+const BOARDS_INSET_B: f32 = 100.0
+const BOARDS_INSET_L: f32 = 48.0
+const BOARDS_FIT_PAD: f32 = 80.0
+const BOARDS_EMPTY_W: f32 = 1200.0
+const BOARDS_EMPTY_H: f32 = 700.0
+const BOARDS_MIN_ZOOM: f32 = 0.02
+const BOARDS_MAX_ZOOM: f32 = 4.0
+const BOARDS_GRIP_MIN: f32 = 24.0
+const BOARDS_PANEL_SLOT: u32 = 220u32
+const BOARDS_EDIT_SLOT: u32 = 239u32
+const BOARDS_ITEM_SLOT: u32 = 240u32
+const BOARDS_ITEM_SLOTS: u64 = 60u64
+const BOARDS_BAYER: [u64; 16] = [0u64, 8u64, 2u64, 10u64, 12u64, 4u64, 14u64, 6u64, 3u64, 11u64, 1u64, 9u64, 15u64, 7u64, 13u64, 5u64]
+
+const BOARDS_TEXT: kit.Color = kit.rgb(0xF1EFE9)
+const BOARDS_DIM: kit.Color = kit.rgb(0xB9B4AA)
+const BOARDS_FAINT: kit.Color = kit.rgb(0x8B877F)
+const BOARDS_PANEL: kit.Color = kit.rgb(0x141414)
+const BOARDS_CANVAS: kit.Color = kit.rgb(0x1D1D1D)
+const BOARDS_CARD: kit.Color = kit.rgb(0x1C1C1C)
+const BOARDS_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+const BOARDS_HOVER: kit.Color = kit.rgb(0x242424)
+const BOARDS_WARM: kit.Color = kit.rgb(0xFF5100)
+const BOARDS_WARM_HOT: kit.Color = kit.rgb(0xFF6A26)
+const BOARDS_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const BOARDS_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const BOARDS_DOT: kit.Color = kit.rgb(0x3B3A3A)
+const BOARDS_EDGE: kit.Color = kit.rgb(0x262525)
+const BOARDS_LINE: kit.Color = kit.rgb(0x2C2B2A)
+const BOARDS_CARD_LINE: kit.Color = kit.rgb(0x2E2D2B)
+
+const BOARDS_KIND_TEXT: u64 = 0u64
+const BOARDS_KIND_IMAGE: u64 = 1u64
+const BOARDS_KIND_LINK: u64 = 2u64
+const BOARDS_KIND_DOC: u64 = 3u64
+const BOARDS_KIND_FRAME: u64 = 4u64
+const BOARDS_KIND_VIEW: u64 = 5u64
+const BOARDS_KIND_COMPONENT: u64 = 6u64
+
+const BOARDS_TOOL_TEXT: u64 = 0u64
+const BOARDS_TOOL_IMAGE: u64 = 1u64
+const BOARDS_TOOL_LINK: u64 = 2u64
+const BOARDS_TOOL_DOC: u64 = 3u64
+const BOARDS_TOOL_VIEW: u64 = 4u64
+const BOARDS_TOOL_FRAME: u64 = 5u64
+const BOARDS_TOOL_COMPONENT: u64 = 6u64
+
+const BOARDS_POP_NONE: u64 = 0u64
+const BOARDS_POP_LINK: u64 = 1u64
+const BOARDS_POP_VIEW: u64 = 2u64
+const BOARDS_POP_FRAME: u64 = 3u64
+const BOARDS_POP_COMPONENT: u64 = 4u64
+
+const BOARDS_GRIP_N: u64 = 1u64
+const BOARDS_GRIP_NE: u64 = 2u64
+const BOARDS_GRIP_E: u64 = 3u64
+const BOARDS_GRIP_SE: u64 = 4u64
+const BOARDS_GRIP_S: u64 = 5u64
+const BOARDS_GRIP_SW: u64 = 6u64
+const BOARDS_GRIP_W: u64 = 7u64
+const BOARDS_GRIP_NW: u64 = 8u64
+
+@derive(Eq, std.Json) pub struct BoardsComp {
+    name: str = "",
+    file: str = "",
+}
+
+@derive(Eq, std.Json) pub struct BoardsItem {
+    id: str = "",
+    kind: u64 = 0u64,
+    x: f32 = 0.0,
+    y: f32 = 0.0,
+    w: f32 = 0.0,
+    h: f32 = 0.0,
+    content: str = "",
+    source: str = "",
+    name: str = "",
+    author: str = "",
+    hidden: bool = false,
+    locked: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct BoardsBoard {
+    id: str = "",
+    title: str = "",
+    items: Vec<BoardsItem> = [],
+}
+
+@derive(Copy, Eq) priv struct BoardsBox {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+@derive(Eq) priv struct BoardsPlaceBox {
+    id: str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+@derive(Eq) pub enum BoardsAreaMsg {
+    Idle,
+    Open,
+    Close,
+    Back,
+    OpenSolo,
+    SoloBack,
+    NewBoard,
+    OpenBoard(str),
+    Context { board: str, x: f32, y: f32 },
+    MenuClose,
+    StartRename(str),
+    RenameDraft(str),
+    RenameCommit,
+    RenameCancel,
+    DeleteBoard(str),
+    DuplicateBoard(str),
+    Tool(u64),
+    PopClose,
+    PopLinkDraft(str),
+    PopLinkSubmit,
+    PopRouteDraft(str),
+    PopDevice(u64),
+    PopViewSubmit,
+    PopFramePreset(u64),
+    PopW(str),
+    PopH(str),
+    PopFrameCustom,
+    CompQuery(str),
+    CompPick { name: str, file: str },
+    Select { id: str, add: bool },
+    ClearSelect,
+    Edit(str),
+    EditDone,
+    DeleteSelected,
+    DuplicateSelected,
+    Undo,
+    Redo,
+    SelectAll,
+    BringFront,
+    SendBack,
+    Align(u64),
+    Distribute(u64),
+    Nudge { dx: f32, dy: f32 },
+    Fit,
+    Wheel { x: f32, y: f32, dx: f32, dy: f32, zoom: bool, shift: bool },
+    Down { x: f32, y: f32, shift: bool, clicks: u32, right: bool, time: u64 },
+    Move { x: f32, y: f32 },
+    Up,
+    Escape,
+    ExportOpen,
+    ExportRun(u64),
+    FrameW(str),
+    FrameH(str),
+    FrameSize(u64),
+}
 
 @derive(Eq, std.Json) pub struct BoardsArea {
-    open: bool = false
+    open: bool = false,
+    offline: bool = false,
+    boards: Vec<BoardsBoard> = [],
+    current: str = "",
+    solo: str = "",
+    frames_ok: bool = false,
+    frames_ext: str = "",
+    frames_reason: str = "",
+    can_undo: bool = false,
+    can_redo: bool = false,
+    selected: Vec<str> = [],
+    editing: str = "",
+    cam_x: f32 = 0.0,
+    cam_y: f32 = 0.0,
+    zoom: f32 = 1.0,
+    pan_on: bool = false,
+    pan_moved: bool = false,
+    drag: u64 = 0u64,
+    drag_id: str = "",
+    drag_grip: u64 = 0u64,
+    drag_last_x: f32 = 0.0,
+    drag_last_y: f32 = 0.0,
+    drag_x0: f32 = 0.0,
+    drag_y0: f32 = 0.0,
+    drag_ox: f32 = 0.0,
+    drag_oy: f32 = 0.0,
+    drag_ow: f32 = 0.0,
+    drag_oh: f32 = 0.0,
+    drag_moved: bool = false,
+    pop: u64 = 0u64,
+    pop_link: str = "",
+    pop_route: str = "/",
+    pop_device: u64 = 2u64,
+    pop_w: str = "",
+    pop_h: str = "",
+    comps: Vec<BoardsComp> = [],
+    comp_query: str = "",
+    comps_loaded: bool = false,
+    routes: Vec<str> = [],
+    app_route: str = "/",
+    menu_board: str = "",
+    menu_x: f32 = 0.0,
+    menu_y: f32 = 0.0,
+    menu_armed: str = "",
+    renaming: str = "",
+    rename_value: str = "",
+    export_open: bool = false,
+    note: str = "",
+    frame_w: str = "",
+    frame_h: str = "",
+    last_click_ns: u64 = 0u64,
+    last_click_id: str = "",
+    seq: u64 = 0u64,
 }
 
-fn BoardsArea.hear(mut a: BoardsArea, rows: Vec<str>) {
+fn boards_n(x: f32) -> str { kit.num(x.to_f64()) }
+fn boards_ni(x: f32) -> str { kit.num(x.round().to_f64()) }
+fn boards_num(text: str) -> f32 { kit.parse(text).to_f32() }
+
+fn boards_j(text: str) -> str {
+    let out = text
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    "\"${out}\""
 }
 
-fn BoardsArea.update(mut a: BoardsArea, move m: BoardsAreaMsg) -> str {
-    match m {
-        .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+fn boards_dec(text: str) -> str {
+    let out = ""
+    std.enc.push_percent_decode_lossy(mut out, text)
+    out
+}
+
+fn boards_find(text: str, needle: str) -> i64 {
+    try { return std.text.find(text, needle)?.to_i64() } catch { std.NotFound { .. } => -1i64 }
+}
+
+fn boards_kind_code(text: str) -> u64 {
+    if text == "text" { return BOARDS_KIND_TEXT }
+    if text == "image" { return BOARDS_KIND_IMAGE }
+    if text == "link" { return BOARDS_KIND_LINK }
+    if text == "doc" { return BOARDS_KIND_DOC }
+    if text == "frame" { return BOARDS_KIND_FRAME }
+    if text == "view" { return BOARDS_KIND_VIEW }
+    BOARDS_KIND_COMPONENT
+}
+
+fn boards_kind_name(kind: u64) -> str {
+    if kind == BOARDS_KIND_TEXT { return "text" }
+    if kind == BOARDS_KIND_IMAGE { return "image" }
+    if kind == BOARDS_KIND_LINK { return "link" }
+    if kind == BOARDS_KIND_DOC { return "doc" }
+    if kind == BOARDS_KIND_FRAME { return "frame" }
+    if kind == BOARDS_KIND_VIEW { return "view" }
+    "component"
+}
+
+fn boards_is_tile(kind: u64) -> bool {
+    kind == BOARDS_KIND_FRAME || kind == BOARDS_KIND_VIEW || kind == BOARDS_KIND_COMPONENT
+}
+
+fn boards_is_editable(kind: u64) -> bool {
+    kind == BOARDS_KIND_TEXT || kind == BOARDS_KIND_DOC || kind == BOARDS_KIND_LINK
+}
+
+fn boards_find_board(a: BoardsArea, id: str) -> i64 {
+    for i in 0..a.boards.len() {
+        if a.boards[i].id == id { return i.to_i64() }
+    }
+    -1
+}
+
+fn boards_cur_index(a: BoardsArea) -> i64 {
+    if a.current.len() == 0 { return -1 }
+    boards_find_board(a, a.current)
+}
+
+fn boards_find_item(board: BoardsBoard, id: str) -> i64 {
+    for i in 0..board.items.len() {
+        if board.items[i].id == id { return i.to_i64() }
+    }
+    -1
+}
+
+fn boards_selected(a: BoardsArea, id: str) -> bool {
+    for i in 0..a.selected.len() {
+        if a.selected[i] == id { return true }
+    }
+    false
+}
+
+fn boards_set_fit(mut a: BoardsArea, x: f32, y: f32, w: f32, h: f32, top: f32, right: f32, bottom: f32, left: f32) {
+    let fw = BOARDS_W - left - right
+    let fh = BOARDS_H - top - bottom
+    let sx = if w > 0.0 { fw / w } else { 1.0 }
+    let sy = if h > 0.0 { fh / h } else { 1.0 }
+    let s = std.f32.min(1.0, std.f32.max(BOARDS_MIN_ZOOM, std.f32.min(sx, sy)))
+    a.zoom = s
+    a.cam_x = left + (fw - w * s) / 2.0 - x * s
+    a.cam_y = top + (fh - h * s) / 2.0 - y * s
+}
+
+fn boards_fit_all(mut a: BoardsArea) {
+    let at = boards_cur_index(a)
+    if at < 0 {
+        boards_set_fit(mut a, 0.0, 0.0, BOARDS_EMPTY_W, BOARDS_EMPTY_H, BOARDS_INSET_T, BOARDS_INSET_R, BOARDS_INSET_B, BOARDS_INSET_L)
+        return
+    }
+    let board = a.boards[at.to_u64()]
+    let count = 0u64
+    let x0 = 0.0f32
+    let y0 = 0.0f32
+    let x1 = 0.0f32
+    let y1 = 0.0f32
+    for item in board.items {
+        if item.hidden { continue }
+        if count == 0 {
+            x0 = item.x
+            y0 = item.y
+            x1 = item.x + item.w
+            y1 = item.y + item.h
+        } else {
+            x0 = std.f32.min(x0, item.x)
+            y0 = std.f32.min(y0, item.y)
+            x1 = std.f32.max(x1, item.x + item.w)
+            y1 = std.f32.max(y1, item.y + item.h)
+        }
+        count += 1
+    }
+    if count == 0 {
+        boards_set_fit(mut a, 0.0, 0.0, BOARDS_EMPTY_W, BOARDS_EMPTY_H, BOARDS_INSET_T, BOARDS_INSET_R, BOARDS_INSET_B, BOARDS_INSET_L)
+        return
+    }
+    boards_set_fit(mut a, x0 - BOARDS_FIT_PAD, y0 - BOARDS_FIT_PAD, x1 - x0 + BOARDS_FIT_PAD * 2.0, y1 - y0 + BOARDS_FIT_PAD * 2.0, BOARDS_INSET_T, BOARDS_INSET_R, BOARDS_INSET_B, BOARDS_INSET_L)
+}
+
+fn boards_reveal(mut a: BoardsArea, id: str) {
+    let at = boards_cur_index(a)
+    if at < 0 { return }
+    let board = a.boards[at.to_u64()]
+    let ii = boards_find_item(board, id)
+    if ii < 0 { return }
+    let item = board.items[ii.to_u64()]
+    let left = a.cam_x + item.x * a.zoom
+    let top = a.cam_y + item.y * a.zoom
+    let right = left + item.w * a.zoom
+    let bottom = top + item.h * a.zoom
+    if left >= 44.0 && top >= 80.0 && right <= BOARDS_W - 44.0 && bottom <= BOARDS_H - 80.0 && a.zoom >= BOARDS_MIN_ZOOM {
+        return
+    }
+    boards_set_fit(mut a, item.x, item.y, item.w, item.h, 80.0, 44.0, 80.0, 44.0)
+}
+
+fn boards_landing(a: BoardsArea) -> (f32, f32) {
+    let fx = BOARDS_INSET_L + (BOARDS_W - BOARDS_INSET_L - BOARDS_INSET_R) / 2.0
+    let fy = BOARDS_INSET_T + (BOARDS_H - BOARDS_INSET_T - BOARDS_INSET_B) / 2.0
+    ((fx - a.cam_x) / a.zoom, (fy - a.cam_y) / a.zoom)
+}
+
+fn boards_zoom_at(mut a: BoardsArea, factor: f32, x: f32, y: f32) {
+    let next = std.f32.clamp(a.zoom * factor, BOARDS_MIN_ZOOM, BOARDS_MAX_ZOOM)
+    let ratio = next / a.zoom
+    a.cam_x = x - (x - a.cam_x) * ratio
+    a.cam_y = y - (y - a.cam_y) * ratio
+    a.zoom = next
+}
+
+fn boards_op(mut a: BoardsArea, ask: str) -> str {
+    a.seq += 1
+    "{\"kind\":\"boards\",\"id\":${1000000u64 + a.seq},\"ask\":${ask}}"
+}
+
+fn boards_cmd(body: str) -> str {
+    "{\"kind\":\"boards-cmd\",${body}}"
+}
+
+fn boards_cmd_open(board: str) -> str {
+    boards_cmd("\"op\":\"open\",\"board\":${boards_j(board)}")
+}
+
+fn boards_cmd_sel(board: str, ids: Vec<str>) -> str {
+    let out = "["
+    for i in 0..ids.len() {
+        if i > 0 { out.push(",") }
+        out.push(boards_j(ids[i]))
+    }
+    out.push("]")
+    boards_cmd("\"op\":\"sel\",\"board\":${boards_j(board)},\"ids\":${out}")
+}
+
+fn boards_cmd_edit(board: str, item: str, kind: str) -> str {
+    boards_cmd("\"op\":\"edit\",\"board\":${boards_j(board)},\"item\":${boards_j(item)},\"itemKind\":${boards_j(kind)}")
+}
+
+fn boards_clear_state(mut a: BoardsArea) {
+    a.solo = ""
+    a.selected = []
+    a.editing = ""
+    a.drag = 0u64
+    a.pan_on = false
+    a.export_open = false
+    a.pop = 0u64
+}
+
+fn boards_select_only(mut a: BoardsArea, id: str) {
+    a.selected = []
+    a.selected.push(id.clone())
+}
+
+fn boards_parse_view_route(content: str, key: str) -> str {
+    let needle = "\"${key}\":\""
+    let at = boards_find(content, needle)
+    if at >= 0 {
+        let start = at.to_u64() + needle.len()
+        let end = start
+        while end < content.len() && content.byte(end) != '"' { end += 1 }
+        return content[start..end].clone()
+    }
+    let needle2 = "\"${key}\": \""
+    let at2 = boards_find(content, needle2)
+    if at2 >= 0 {
+        let start = at2.to_u64() + needle2.len()
+        let end = start
+        while end < content.len() && content.byte(end) != '"' { end += 1 }
+        return content[start..end].clone()
     }
     ""
 }
 
+fn boards_unescape_json(text: str) -> str {
+    let out = ""
+    let i = 0u64
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == 92 && i + 1 < text.len() {
+            let n = text.byte(i + 1)
+            if n == '"' { out.push("\"") } else if n == 92 { out.push("\\") } else if n == 110 { out.push("\n") } else if n == 114 { out.push("\r") } else if n == 116 { out.push("\t") } else { out.push_byte(n) }
+            i += 2
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    out
+}
+
+fn boards_json_str(content: str, key: str) -> str {
+    let needle = "\"${key}\":\""
+    let at = boards_find(content, needle)
+    if at < 0 {
+        let needle2 = "\"${key}\": \""
+        let at2 = boards_find(content, needle2)
+        if at2 < 0 { return "" }
+        let start = at2.to_u64() + needle2.len()
+        return boards_json_value(content, start)
+    }
+    boards_json_value(content, at.to_u64() + needle.len())
+}
+
+fn boards_json_value(content: str, start: u64) -> str {
+    let end = start
+    let escaped = false
+    while end < content.len() {
+        let b = content.byte(end)
+        if escaped {
+            escaped = false
+        } else if b == 92 {
+            escaped = true
+        } else if b == '"' {
+            break
+        }
+        end += 1
+    }
+    boards_unescape_json(content[start..end].clone())
+}
+
+fn boards_link_domain(url: str) -> str {
+    let scheme = 0u64
+    if url.starts_with("https://") { scheme = 8u64 } else if url.starts_with("http://") { scheme = 7u64 }
+    let end = url.len()
+    let i = scheme
+    while i < url.len() {
+        let b = url.byte(i)
+        if b == '/' || b == '?' || b == '#' {
+            end = i
+            break
+        }
+        i += 1
+    }
+    let host = url[scheme..end].clone()
+    let colon = boards_find(host, ":")
+    let cut = if colon >= 0 { host[0..colon.to_u64()].clone() } else { host }
+    let raw = std.text.lower(cut)
+    if raw.starts_with("www.") { raw[4..].clone() } else { raw }
+}
+
+fn boards_frame_at(a: BoardsArea, w: f32, h: f32) -> (f32, f32) {
+    let at = boards_cur_index(a)
+    let count = 0u64
+    let x0 = 0.0f32
+    let y0 = 0.0f32
+    let x1 = 0.0f32
+    let y1 = 0.0f32
+    if at >= 0 {
+        let board = a.boards[at.to_u64()]
+        for item in board.items {
+            if item.kind != BOARDS_KIND_FRAME || item.hidden { continue }
+            if count == 0 {
+                x0 = item.x
+                y0 = item.y
+                x1 = item.x + item.w
+                y1 = item.y + item.h
+            } else {
+                x0 = std.f32.min(x0, item.x)
+                y0 = std.f32.min(y0, item.y)
+                x1 = std.f32.max(x1, item.x + item.w)
+                y1 = std.f32.max(y1, item.y + item.h)
+            }
+            count += 1
+        }
+    }
+    if count > 0 {
+        return (x1 + 120.0, y0)
+    }
+    let landing = boards_landing(a)
+    (landing.0 - w / 2.0, landing.1 - h / 2.0)
+}
+
+fn boards_frame_source(ext: str, w: f32, h: f32) -> str {
+    let wi = w.round().to_i64()
+    let hi = h.round().to_i64()
+    if ext == "svelte" {
+        return "<div style=\"width: ${wi}px; height: ${hi}px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 24px; padding: 96px; background: var(--background, #ffffff); color: var(--foreground, #111111); font-family: var(--font-sans, inherit);\">\n  <h1 style=\"margin: 0; font-size: 120px; line-height: 1; letter-spacing: -0.04em;\">Headline</h1>\n  <p style=\"margin: 0; font-size: 40px; opacity: 0.7;\">One line of supporting text</p>\n</div>\n"
+    }
+    if ext == "vue" {
+        return "<template>\n  <div style=\"width: ${wi}px; height: ${hi}px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 24px; padding: 96px; background: var(--background, #ffffff); color: var(--foreground, #111111); font-family: var(--font-sans, inherit);\">\n    <h1 style=\"margin: 0; font-size: 120px; line-height: 1; letter-spacing: -0.04em;\">Headline</h1>\n    <p style=\"margin: 0; font-size: 40px; opacity: 0.7;\">One line of supporting text</p>\n  </div>\n</template>\n"
+    }
+    if ext == "html" {
+        return "<div style=\"width: ${wi}px; height: ${hi}px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 24px; padding: 96px; background: var(--background, #ffffff); color: var(--foreground, #111111); font-family: var(--font-sans, inherit);\">\n  <h1 style=\"margin: 0; font-size: 120px; line-height: 1; letter-spacing: -0.04em;\">Headline</h1>\n  <p style=\"margin: 0; font-size: 40px; opacity: 0.7;\">One line of supporting text</p>\n</div>\n"
+    }
+    "export default function Poster() {\n  return (\n    <div\n      style={{\n        width: ${wi},\n        height: ${hi},\n        boxSizing: 'border-box',\n        display: 'flex',\n        flexDirection: 'column',\n        justifyContent: 'flex-end',\n        gap: 24,\n        padding: 96,\n        background: 'var(--background, #ffffff)',\n        color: 'var(--foreground, #111111)',\n        fontFamily: 'var(--font-sans, inherit)'\n      }}\n    >\n      <h1 style={{ margin: 0, fontSize: 120, lineHeight: 1, letterSpacing: '-0.04em' }}>Headline</h1>\n      <p style={{ margin: 0, fontSize: 40, opacity: 0.7 }}>One line of supporting text</p>\n    </div>\n  );\n}\n"
+}
+
+fn boards_frame_resized(content: str, w: f32, h: f32) -> str {
+    let out = boards_replace_dim(content, "width:", "${w.round().to_i64()}")
+    boards_replace_dim(out, "height:", "${h.round().to_i64()}")
+}
+
+fn boards_replace_dim(text: str, key: str, value: str) -> str {
+    let at = boards_find(text, key)
+    if at < 0 { return text.clone() }
+    let pos = at.to_u64() + key.len()
+    let i = pos
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == ' ' || b == '\t' { i += 1 } else { break }
+    }
+    let start = i
+    while i < text.len() {
+        let b = text.byte(i)
+        if b >= '0' && b <= '9' { i += 1 } else { break }
+    }
+    if start == i { return text.clone() }
+    let out = text[0..start].clone()
+    out.push(value)
+    out.push(text[i..].clone())
+    out
+}
+
+fn boards_item_name(item: BoardsItem) -> str {
+    if item.name.len() > 0 { return item.name.clone() }
+    if item.kind == BOARDS_KIND_TEXT {
+        let line = item.content.trim()
+        let end = boards_find(line, "\n")
+        let one = if end >= 0 { line[0..end.to_u64()].clone() } else { line.clone() }
+        if one.len() > 48 { return one[0..48].clone() }
+        if one.len() > 0 { return one }
+        "Text"
+    } else if item.kind == BOARDS_KIND_DOC {
+        let body = item.content.trim()
+        for raw in std.text.split(body, "\n") {
+            let line = raw.trim()
+            let stripped = line
+            while stripped.len() > 0 && stripped.byte(0) == '#' { stripped = stripped[1..].clone() }
+            let clean = stripped.trim()
+            if clean.len() > 0 && clean != "Untitled" {
+                if clean.len() > 48 { return clean[0..48].clone() }
+                return clean
+            }
+        }
+        "Doc"
+    } else if item.kind == BOARDS_KIND_LINK {
+        let title = boards_json_str(item.content, "title")
+        if title.len() > 0 { return title }
+        let domain = boards_json_str(item.content, "domain")
+        if domain.len() > 0 { return domain }
+        "Link"
+    } else if item.kind == BOARDS_KIND_FRAME {
+        let h1 = boards_json_str(item.content, "name")
+        if h1.len() > 0 { return h1 }
+        let at = boards_find(item.content, "<h1")
+        if at >= 0 {
+            let rest = item.content[at.to_u64()..].clone()
+            let gt = boards_find(rest, ">")
+            if gt >= 0 {
+                let after = rest[(gt.to_u64() + 1u64)..].clone()
+                let close = boards_find(after, "</h1>")
+                if close >= 0 {
+                    let raw = after[0..close.to_u64()].clone()
+                    let cleaned = std.text.replace(std.text.replace(raw, "{", ""), "}", "")
+                    let trimmed = cleaned.trim()
+                    if trimmed.len() > 0 {
+                        if trimmed.len() > 48 { return trimmed[0..48].clone() }
+                        return trimmed
+                    }
+                }
+            }
+        }
+        "Frame ${item.w.round().to_i64()}×${item.h.round().to_i64()}"
+    } else if item.kind == BOARDS_KIND_VIEW {
+        let route = boards_parse_view_route(item.content, "route")
+        let device = boards_parse_view_route(item.content, "device")
+        let last = ""
+        for part in std.text.split(route, "/") {
+            if part.len() > 0 { last = part.clone() }
+        }
+        let title = if last.len() == 0 { "Home".clone() } else {
+            let first = last.byte(0)
+            let up = if first >= 97 && first <= 122 { first - 32 } else { first }
+            let made = ""
+            made.push_byte(up)
+            made.push(last[1..].clone())
+            made
+        }
+        let detail = if device.len() > 0 { device } else { "Desktop" }
+        "${title} · ${detail}"
+    } else if item.kind == BOARDS_KIND_COMPONENT {
+        let export = boards_json_str(item.content, "export")
+        if export.len() > 0 { return export }
+        let file = boards_json_str(item.content, "file")
+        let last = file.clone()
+        for part in std.text.split(file, "/") {
+            if part.len() > 0 { last = part.clone() }
+        }
+        let dot = boards_find(last, ".")
+        if dot >= 0 { last = last[0..dot.to_u64()].clone() }
+        if last.len() > 0 { return last.clone() }
+        "Component"
+    } else {
+        if item.source.len() > 0 { return item.source.clone() }
+        "Image"
+    }
+}
+
+fn boards_add_json(kind: u64, content: str, x: f32, y: f32, w: f32, h: f32) -> str {
+    "{\"op\":\"add\",\"item\":{\"kind\":${boards_j(boards_kind_name(kind))},\"content\":${boards_j(content)},\"x\":${boards_ni(x)},\"y\":${boards_ni(y)},\"w\":${boards_n(w)},\"h\":${boards_n(h)},\"author\":null}}"
+}
+
+fn boards_add_request(mut a: BoardsArea, kind: u64, content: str, x: f32, y: f32, w: f32, h: f32) -> str {
+    let board = a.current.clone()
+    let item = boards_add_json(kind, content, x, y, w, h)
+    let ask = "{\"op\":\"add\",\"board\":${boards_j(board)},\"item\":{\"kind\":${boards_j(boards_kind_name(kind))},\"content\":${boards_j(content)},\"x\":${boards_ni(x)},\"y\":${boards_ni(y)},\"w\":${boards_n(w)},\"h\":${boards_n(h)},\"author\":null}}"
+    boards_op(mut a, ask)
+}
+
+fn boards_place_request(mut a: BoardsArea, boxes: Vec<BoardsPlaceBox>) -> str {
+    let out = "["
+    for i in 0..boxes.len() {
+        if i > 0 { out.push(",") }
+        let b = boxes[i].clone()
+        out.push("{\"id\":${boards_j(b.id)},\"x\":${boards_n(b.x)},\"y\":${boards_n(b.y)},\"w\":${boards_n(b.w)},\"h\":${boards_n(b.h)}}")
+    }
+    out.push("]")
+    let board = a.current.clone()
+    boards_op(mut a, "{\"op\":\"place\",\"board\":${boards_j(board)},\"boxes\":${out}}")
+}
+
+fn boards_grip_point(grip: u64) -> (f32, f32) {
+    if grip == BOARDS_GRIP_N { return (0.5, 0.0) }
+    if grip == BOARDS_GRIP_NE { return (1.0, 0.0) }
+    if grip == BOARDS_GRIP_E { return (1.0, 0.5) }
+    if grip == BOARDS_GRIP_SE { return (1.0, 1.0) }
+    if grip == BOARDS_GRIP_S { return (0.5, 1.0) }
+    if grip == BOARDS_GRIP_SW { return (0.0, 1.0) }
+    if grip == BOARDS_GRIP_W { return (0.0, 0.5) }
+    (0.0, 0.0)
+}
+
+fn boards_span(start: f32, end: f32, start_moves: bool) -> (f32, f32) {
+    if end - start >= BOARDS_GRIP_MIN { return (start, end - start) }
+    if start_moves { (end - BOARDS_GRIP_MIN, BOARDS_GRIP_MIN) } else { (start, BOARDS_GRIP_MIN) }
+}
+
+fn boards_dragged(box: BoardsBox, grip: u64, dx: f32, dy: f32) -> BoardsBox {
+    let left = grip == BOARDS_GRIP_NW || grip == BOARDS_GRIP_W || grip == BOARDS_GRIP_SW
+    let top = grip == BOARDS_GRIP_NW || grip == BOARDS_GRIP_N || grip == BOARDS_GRIP_NE
+    let right = grip == BOARDS_GRIP_NE || grip == BOARDS_GRIP_E || grip == BOARDS_GRIP_SE
+    let bottom = grip == BOARDS_GRIP_SE || grip == BOARDS_GRIP_S || grip == BOARDS_GRIP_SW
+    let lx = if left { dx } else { 0.0 }
+    let rx = if right { dx } else { 0.0 }
+    let ty = if top { dy } else { 0.0 }
+    let by = if bottom { dy } else { 0.0 }
+    let sx = boards_span(box.x + lx, box.x + box.w + rx, left)
+    let sy = boards_span(box.y + ty, box.y + box.h + by, top)
+    BoardsBox { x: sx.0, y: sy.0, w: sx.1, h: sy.1 }
+}
+
+fn boards_drag_keep(box: BoardsBox, grip: u64, dx: f32, dy: f32) -> BoardsBox {
+    let free = boards_dragged(box, grip, dx, dy)
+    let by_w = if box.w > 0.0 { free.w / box.w } else { 1.0 }
+    let by_h = if box.h > 0.0 { free.h / box.h } else { 1.0 }
+    let width_only = grip == BOARDS_GRIP_E || grip == BOARDS_GRIP_W
+    let height_only = grip == BOARDS_GRIP_N || grip == BOARDS_GRIP_S
+    let wanted = if width_only { by_w } else if height_only { by_h } else { std.f32.max(by_w, by_h) }
+    let min_side = std.f32.max(BOARDS_GRIP_MIN / std.f32.max(1.0, std.f32.min(box.w, box.h)), 1.0)
+    let scale = std.f32.max(wanted, min_side)
+    let w = box.w * scale
+    let h = box.h * scale
+    let left = grip == BOARDS_GRIP_NW || grip == BOARDS_GRIP_W || grip == BOARDS_GRIP_SW
+    let top = grip == BOARDS_GRIP_NW || grip == BOARDS_GRIP_N || grip == BOARDS_GRIP_NE
+    let x = if left { box.x + box.w - w } else { box.x }
+    let y = if top { box.y + box.h - h } else { box.y }
+    BoardsBox { x, y, w, h }
+}
+
+fn boards_selected_items(a: BoardsArea) -> Vec<BoardsItem> {
+    let out: Vec<BoardsItem> = []
+    let at = boards_cur_index(a)
+    if at < 0 { return out }
+    let board = a.boards[at.to_u64()]
+    for item in board.items {
+        if boards_selected(a, item.id) { out.push(item.clone()) }
+    }
+    out
+}
+
+fn boards_place_selected(mut a: BoardsArea) -> str {
+    let at = boards_cur_index(a)
+    if at < 0 { return "" }
+    let board = a.boards[at.to_u64()]
+    let boxes: Vec<BoardsPlaceBox> = []
+    for item in board.items {
+        if boards_selected(a, item.id) {
+            boxes.push(BoardsPlaceBox { id: item.id.clone(), x: item.x.round(), y: item.y.round(), w: item.w.round(), h: item.h.round() })
+        }
+    }
+    boards_place_request(mut a, boxes)
+}
+
+fn boards_reorder_front_back(mut a: BoardsArea, front: bool) -> str {
+    let at = boards_cur_index(a)
+    if at < 0 { return "" }
+    let board = a.boards[at.to_u64()]
+    if a.selected.len() == 0 { return "" }
+    let chosen: Vec<BoardsItem> = []
+    let rest: Vec<BoardsItem> = []
+    for item in board.items {
+        if boards_selected(a, item.id) { chosen.push(item.clone()) } else { rest.push(item.clone()) }
+    }
+    let next: Vec<BoardsItem> = []
+    if front {
+        for one in rest { next.push(one.clone()) }
+        for one in chosen { next.push(one.clone()) }
+    } else {
+        for one in chosen { next.push(one.clone()) }
+        for one in rest { next.push(one.clone()) }
+    }
+    let ids = "["
+    for i in 0..next.len() {
+        if i > 0 { ids.push(",") }
+        ids.push(boards_j(next[i].id))
+    }
+    ids.push("]")
+    a.boards[at.to_u64()].items = next
+    let board_id = a.current.clone()
+    boards_op(mut a, "{\"op\":\"order\",\"board\":${boards_j(board_id)},\"ids\":${ids}}")
+}
+
+fn boards_align(mut a: BoardsArea, mode: u64) -> str {
+    let items = boards_selected_items(a)
+    if items.len() < 2 { return "" }
+    let left = items[0].x
+    let top = items[0].y
+    let right = items[0].x + items[0].w
+    let bottom = items[0].y + items[0].h
+    for it in items {
+        left = std.f32.min(left, it.x)
+        top = std.f32.min(top, it.y)
+        right = std.f32.max(right, it.x + it.w)
+        bottom = std.f32.max(bottom, it.y + it.h)
+    }
+    let at = boards_cur_index(a)
+    if at < 0 { return "" }
+    let boxes: Vec<BoardsPlaceBox> = []
+    for i in 0..a.boards[at.to_u64()].items.len() {
+        let one = a.boards[at.to_u64()].items[i].clone()
+        if !boards_selected(a, one.id) { continue }
+        let nx = if mode == 0u64 { left } else if mode == 1u64 { (left + right) / 2.0 - one.w / 2.0 } else if mode == 2u64 { right - one.w } else { one.x }
+        let ny = if mode == 3u64 { top } else if mode == 4u64 { (top + bottom) / 2.0 - one.h / 2.0 } else if mode == 5u64 { bottom - one.h } else { one.y }
+        let rx = nx.round()
+        let ry = ny.round()
+        a.boards[at.to_u64()].items[i].x = rx
+        a.boards[at.to_u64()].items[i].y = ry
+        boxes.push(BoardsPlaceBox { id: one.id.clone(), x: rx, y: ry, w: one.w, h: one.h })
+    }
+    boards_place_request(mut a, boxes)
+}
+
+fn boards_distribute(mut a: BoardsArea, axis: u64) -> str {
+    let items = boards_selected_items(a)
+    if items.len() < 3 { return "" }
+    let at = boards_cur_index(a)
+    if at < 0 { return "" }
+    let sorted = items.clone()
+    let horiz = axis == 0u64
+    for i in 0..sorted.len() {
+        for j in i + 1..sorted.len() {
+            let a0 = if horiz { sorted[i].x } else { sorted[i].y }
+            let b0 = if horiz { sorted[j].x } else { sorted[j].y }
+            if a0 > b0 {
+                let tmp = sorted[i].clone()
+                sorted[i] = sorted[j].clone()
+                sorted[j] = tmp
+            }
+        }
+    }
+    let first = sorted[0]
+    let last = sorted[sorted.len() - 1]
+    let total = if horiz { last.x + last.w - first.x } else { last.y + last.h - first.y }
+    let sum = 0.0f32
+    for one in sorted {
+        sum += if horiz { one.w } else { one.h }
+    }
+    let gap = (total - sum) / (sorted.len() - 1).to_f32()
+    let cursor = if horiz { first.x } else { first.y }
+    let moved = cursor
+    let boxes: Vec<BoardsPlaceBox> = []
+    for one in sorted {
+        let pos = moved
+        let nx = if horiz { pos } else { one.x }
+        let ny = if horiz { one.y } else { pos }
+        for i in 0..a.boards[at.to_u64()].items.len() {
+            if a.boards[at.to_u64()].items[i].id == one.id {
+                let rx = nx.round()
+                let ry = ny.round()
+                a.boards[at.to_u64()].items[i].x = rx
+                a.boards[at.to_u64()].items[i].y = ry
+                boxes.push(BoardsPlaceBox { id: one.id.clone(), x: rx, y: ry, w: one.w, h: one.h })
+            }
+        }
+        moved += (if horiz { one.w } else { one.h }) + gap
+    }
+    boards_place_request(mut a, boxes)
+}
+
+fn boards_nudge(mut a: BoardsArea, dx: f32, dy: f32) -> str {
+    let at = boards_cur_index(a)
+    if at < 0 || a.selected.len() == 0 { return "" }
+    let boxes: Vec<BoardsPlaceBox> = []
+    for i in 0..a.boards[at.to_u64()].items.len() {
+        let one = a.boards[at.to_u64()].items[i].clone()
+        if !boards_selected(a, one.id) || one.locked { continue }
+        a.boards[at.to_u64()].items[i].x = one.x + dx
+        a.boards[at.to_u64()].items[i].y = one.y + dy
+        boxes.push(BoardsPlaceBox { id: one.id.clone(), x: one.x + dx, y: one.y + dy, w: one.w, h: one.h })
+    }
+    if boxes.len() == 0 { return "" }
+    boards_place_request(mut a, boxes)
+}
+
+fn boards_apply_rows(mut a: BoardsArea, rows: Vec<str>) {
+    if rows.len() < 2 { return }
+    let was_current = a.current.clone()
+    let focus_item = ""
+    let edit_id = ""
+    let opened = was_current.clone()
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let head = f[0]
+        if head == "show" {
+            a.open = true
+        } else if head == "context" && f.len() >= 3 {
+            if a.current.len() == 0 {
+                let id = boards_grid_board_at(a, boards_num(f[1]), boards_num(f[2]))
+                if id.len() > 0 {
+                    a.menu_board = id
+                    a.menu_x = boards_num(f[1])
+                    a.menu_y = boards_num(f[2])
+                    a.menu_armed = ""
+                }
+            }
+        } else if head == "clearselect" {
+            a.selected = []
+        } else if head == "selectall" {
+            let cur = boards_cur_index(a)
+            a.selected = []
+            if cur >= 0 {
+                for item in a.boards[cur.to_u64()].items {
+                    if !item.hidden { a.selected.push(item.id.clone()) }
+                }
+            }
+        } else if head == "zoom" && f.len() >= 4 {
+            boards_zoom_at(mut a, boards_num(f[1]), boards_num(f[2]), boards_num(f[3]))
+        } else if head == "fit" {
+            if a.current.len() > 0 && boards_cur_index(a) >= 0 {
+                boards_fit_all(mut a)
+                boards_reveal_none(mut a)
+            }
+        } else if head == "escape" {
+            if a.pop != 0u64 { a.pop = 0u64 } else if a.menu_board.len() > 0 { a.menu_board = ""; a.menu_armed = "" } else if a.renaming.len() > 0 { a.renaming = ""; a.rename_value = "" } else if a.export_open { a.export_open = false } else { a.selected = [] }
+            a.editing = ""
+        } else if head == "reset" {
+            a.boards = []
+            a.offline = false
+        } else if head == "offline" {
+            a.offline = true
+            a.boards = []
+            a.current = ""
+        } else if head == "frames" && f.len() >= 4 {
+            a.frames_ok = f[1] == "1"
+            a.frames_ext = f[2].clone()
+            a.frames_reason = boards_dec(f[3])
+        } else if head == "undo" && f.len() >= 3 {
+            a.can_undo = f[1] == "1"
+            a.can_redo = f[2] == "1"
+        } else if head == "b" && f.len() >= 3 {
+            a.boards.push(BoardsBoard { id: f[1].clone(), title: boards_dec(f[2]), items: [] })
+        } else if head == "i" && f.len() >= 12 {
+            let bi = boards_find_board(a, f[1])
+            if bi >= 0 {
+                let item = BoardsItem {
+                    id: f[2].clone(),
+                    kind: boards_kind_code(f[3]),
+                    x: boards_num(f[4]),
+                    y: boards_num(f[5]),
+                    w: boards_num(f[6]),
+                    h: boards_num(f[7]),
+                    name: boards_dec(f[8]),
+                    hidden: f[9] == "1",
+                    locked: f[10] == "1",
+                    source: boards_dec(f[11]),
+                    author: if f.len() > 12 { boards_dec(f[12]) } else { "" },
+                }
+                a.boards[bi.to_u64()].items.push(item)
+            }
+        } else if head == "c" && f.len() >= 4 {
+            let bi = boards_find_board(a, f[1])
+            if bi >= 0 {
+                let ii = boards_find_item(a.boards[bi.to_u64()], f[2])
+                if ii >= 0 {
+                    a.boards[bi.to_u64()].items[ii.to_u64()].content = boards_dec(f[3])
+                }
+            }
+        } else if head == "open" && f.len() >= 2 {
+            opened = f[1].clone()
+        } else if head == "focusitem" && f.len() >= 2 {
+            focus_item = f[1].clone()
+        } else if head == "edit" && f.len() >= 2 {
+            edit_id = f[1].clone()
+        } else if head == "editdone" {
+            a.editing = ""
+        } else if head == "select" && f.len() >= 2 {
+            a.selected = []
+            for part in std.text.split(f[1], ",") {
+                if part.len() > 0 { a.selected.push(part.clone()) }
+            }
+        } else if head == "err" && f.len() >= 2 {
+            a.note = boards_dec(f[1])
+        } else if head == "saved" && f.len() >= 2 {
+            a.note = "Saved ${boards_dec(f[1])}"
+        } else if head == "compsreset" {
+            a.comps = []
+            a.comps_loaded = true
+        } else if head == "comp" && f.len() >= 3 {
+            a.comps.push(BoardsComp { name: boards_dec(f[1]), file: boards_dec(f[2]) })
+        } else if head == "routesreset" {
+            a.routes = []
+        } else if head == "route" && f.len() >= 2 {
+            a.routes.push(boards_dec(f[1]))
+        } else if head == "approute" && f.len() >= 2 {
+            a.app_route = boards_dec(f[1])
+        }
+    }
+    a.current = opened
+    if a.current.len() > 0 && boards_find_board(a, a.current) < 0 {
+        a.current = ""
+    }
+    if was_current != a.current {
+        a.solo = ""
+        a.selected = []
+        a.editing = ""
+        a.export_open = false
+        a.pop = 0u64
+        if a.current.len() > 0 {
+            boards_fit_all(mut a)
+        }
+    }
+    if a.current.len() == 0 {
+        a.solo = ""
+        a.selected = []
+        a.editing = ""
+        return
+    }
+    let at = boards_cur_index(a)
+    if at >= 0 {
+        let board = a.boards[at.to_u64()]
+        let kept: Vec<str> = []
+        for id in a.selected {
+            if boards_find_item(board, id) >= 0 { kept.push(id.clone()) }
+        }
+        a.selected = kept
+        if a.editing.len() > 0 && boards_find_item(board, a.editing) < 0 {
+            a.editing = ""
+        }
+        if a.solo.len() > 0 && boards_find_item(board, a.solo) < 0 {
+            a.solo = ""
+        }
+    }
+    if focus_item.len() > 0 {
+        let at2 = boards_cur_index(a)
+        if at2 >= 0 && boards_find_item(a.boards[at2.to_u64()], focus_item) >= 0 {
+            boards_select_only(mut a, focus_item)
+            boards_reveal(mut a, focus_item)
+        }
+    }
+    if edit_id.len() > 0 {
+        let at3 = boards_cur_index(a)
+        if at3 >= 0 && boards_find_item(a.boards[at3.to_u64()], edit_id) >= 0 {
+            boards_select_only(mut a, edit_id)
+            a.editing = edit_id
+        }
+    }
+}
+
+fn BoardsArea.hear(mut a: BoardsArea, rows: Vec<str>) {
+    boards_apply_rows(mut a, rows)
+}
+
+fn boards_key_msg(key: ui.KeyIn, mods: ui.Mods) -> BoardsAreaMsg {
+    if mods.cmd || mods.ctrl {
+        if key is ui.KeyIn.Char { ch } {
+            let c = ch
+            if c >= 65u32 && c <= 90u32 { c = c + 32u32 }
+            if c == 122u32 { return if mods.shift { .Redo } else { .Undo } }
+            if c == 121u32 { return .Redo }
+            if c == 100u32 { return .DuplicateSelected }
+            if c == 97u32 { return .SelectAll }
+            if c == 93u32 { return .BringFront }
+            if c == 91u32 { return .SendBack }
+        }
+        return .Idle
+    }
+    match key {
+        .Delete => .DeleteSelected,
+        .Backspace => .DeleteSelected,
+        .Escape => .Escape,
+        .Left => .Nudge { dx: if mods.shift { -10.0 } else { -1.0 }, dy: 0.0 },
+        .Right => .Nudge { dx: if mods.shift { 10.0 } else { 1.0 }, dy: 0.0 },
+        .Up => .Nudge { dx: 0.0, dy: if mods.shift { -10.0 } else { -1.0 } },
+        .Down => .Nudge { dx: 0.0, dy: if mods.shift { 10.0 } else { 1.0 } },
+        .Char { ch } => if ch == 48u32 { .Fit } else { .Idle },
+        _ => .Idle,
+    }
+}
+
+fn boards_hit_item(a: BoardsArea, x: f32, y: f32) -> str {
+    let at = boards_cur_index(a)
+    if at < 0 { return "" }
+    let board = a.boards[at.to_u64()]
+    let i = board.items.len()
+    while i > 0 {
+        i -= 1
+        let item = board.items[i]
+        if item.hidden { continue }
+        let sx = a.cam_x + item.x * a.zoom
+        let sy = a.cam_y + item.y * a.zoom
+        let sw = item.w * a.zoom
+        let sh = item.h * a.zoom
+        if x >= sx && x <= sx + sw && y >= sy && y <= sy + sh {
+            return item.id.clone()
+        }
+    }
+    ""
+}
+
+fn boards_grip_hit(a: BoardsArea, x: f32, y: f32) -> u64 {
+    if a.selected.len() != 1 { return 0u64 }
+    let at = boards_cur_index(a)
+    if at < 0 { return 0u64 }
+    let board = a.boards[at.to_u64()]
+    let ii = boards_find_item(board, a.selected[0])
+    if ii < 0 { return 0u64 }
+    let item = board.items[ii.to_u64()]
+    if item.locked || item.kind == BOARDS_KIND_FRAME || item.kind == BOARDS_KIND_COMPONENT { return 0u64 }
+    let sx = a.cam_x + item.x * a.zoom
+    let sy = a.cam_y + item.y * a.zoom
+    let sw = item.w * a.zoom
+    let sh = item.h * a.zoom
+    for grip in 1..9u64 {
+        let pt = boards_grip_point(grip)
+        let gx = sx + sw * pt.0
+        let gy = sy + sh * pt.1
+        if std.f32.abs(x - gx) <= 7.0 && std.f32.abs(y - gy) <= 7.0 {
+            return grip
+        }
+    }
+    0u64
+}
+
+fn boards_grid_board_at(a: BoardsArea, x: f32, y: f32) -> str {
+    if x < 24.0 { return "" }
+    let col = ((x - 24.0) / 280.0).to_i64()
+    if col < 0 || col > 1 { return "" }
+    let cx = 24.0 + col.to_f32() * 280.0
+    if x > cx + 268.0 { return "" }
+    if y < 131.0 { return "" }
+    let row = ((y - 131.0) / 248.0).to_i64()
+    if row < 0 { return "" }
+    let cy = 131.0 + row.to_f32() * 248.0
+    if y > cy + 236.0 { return "" }
+    let idx = row.to_u64() * 2u64 + col.to_u64()
+    if idx < a.boards.len() { return a.boards[idx].id.clone() }
+    ""
+}
+
+fn boards_down(mut a: BoardsArea, x: f32, y: f32, shift: bool, clicks: u32, right: bool, time: u64) -> str {
+    if a.current.len() == 0 {
+        if right {
+            let id = boards_grid_board_at(a, x, y)
+            if id.len() > 0 {
+                a.menu_board = id
+                a.menu_x = x
+                a.menu_y = y
+                a.menu_armed = ""
+            }
+        } else {
+            let id = boards_grid_board_at(a, x, y)
+            a.menu_board = ""
+            a.menu_armed = ""
+            a.renaming = ""
+            if id.len() > 0 {
+                return boards_actions(mut a, .OpenBoard(id))
+            }
+        }
+        return ""
+    }
+    if right { return "" }
+    if a.pop != 0u64 { a.pop = 0u64 }
+    if a.menu_board.len() > 0 { a.menu_board = "" }
+    if a.export_open { a.export_open = false }
+    let grip = boards_grip_hit(a, x, y)
+    if grip > 0u64 {
+        let at = boards_cur_index(a)
+        if at >= 0 {
+            let board = a.boards[at.to_u64()]
+            let ii = boards_find_item(board, a.selected[0])
+            if ii >= 0 {
+                let item = board.items[ii.to_u64()]
+                a.drag = 2u64
+                a.drag_id = item.id.clone()
+                a.drag_grip = grip
+                a.drag_x0 = x
+                a.drag_y0 = y
+                a.drag_ox = item.x
+                a.drag_oy = item.y
+                a.drag_ow = item.w
+                a.drag_oh = item.h
+                a.drag_moved = false
+                return ""
+            }
+        }
+        return ""
+    }
+    let hit = boards_hit_item(a, x, y)
+    if hit.len() > 0 {
+        let at = boards_cur_index(a)
+        if at < 0 { return "" }
+        let board = a.boards[at.to_u64()]
+        let ii = boards_find_item(board, hit)
+        if ii < 0 { return "" }
+        let item = board.items[ii.to_u64()].clone()
+        let dbl = clicks >= 2u32 || (a.last_click_id == hit && time >= a.last_click_ns && time - a.last_click_ns < 450_000_000u64)
+        a.last_click_id = hit.clone()
+        a.last_click_ns = time
+        if dbl && boards_is_editable(item.kind) && !item.locked {
+            boards_select_only(mut a, item.id.clone())
+            a.editing = item.id.clone()
+            a.drag = 0u64
+            let board_id = a.current.clone()
+            return boards_cmd_edit(board_id, item.id.clone(), boards_kind_name(item.kind))
+        }
+        if shift {
+            if boards_selected(a, item.id) {
+                let kept: Vec<str> = []
+                for id in a.selected { if id != item.id { kept.push(id.clone()) } }
+                a.selected = kept
+            } else {
+                a.selected.push(item.id.clone())
+            }
+        } else if !boards_selected(a, item.id) {
+            boards_select_only(mut a, item.id)
+        }
+        if !item.locked {
+            a.drag = 1u64
+            a.drag_id = item.id.clone()
+            a.drag_last_x = x
+            a.drag_last_y = y
+            a.drag_moved = false
+        }
+        let board_id = a.current.clone()
+        return boards_cmd_sel(board_id, a.selected.clone())
+    }
+    let had = a.selected.len() > 0
+    a.selected = []
+    a.drag = 0u64
+    a.last_click_id = ""
+    a.pan_on = true
+    a.pan_moved = false
+    a.drag_last_x = x
+    a.drag_last_y = y
+    if had { let board_id = a.current.clone(); return boards_cmd_sel(board_id, a.selected.clone()) }
+    ""
+}
+
+fn boards_move(mut a: BoardsArea, x: f32, y: f32) -> str {
+    if a.current.len() == 0 { return "" }
+    if a.drag == 1u64 {
+        let dx = (x - a.drag_last_x) / a.zoom
+        let dy = (y - a.drag_last_y) / a.zoom
+        if dx == 0.0 && dy == 0.0 { return "" }
+        a.drag_last_x = x
+        a.drag_last_y = y
+        a.drag_moved = true
+        let at = boards_cur_index(a)
+        if at < 0 { return "" }
+        for i in 0..a.boards[at.to_u64()].items.len() {
+            let one = a.boards[at.to_u64()].items[i].clone()
+            if boards_selected(a, one.id) && !one.locked {
+                a.boards[at.to_u64()].items[i].x = one.x + dx
+                a.boards[at.to_u64()].items[i].y = one.y + dy
+            }
+        }
+        return ""
+    }
+    if a.drag == 2u64 {
+        let dx = (x - a.drag_x0) / a.zoom
+        let dy = (y - a.drag_y0) / a.zoom
+        let box = BoardsBox { x: a.drag_ox, y: a.drag_oy, w: a.drag_ow, h: a.drag_oh }
+        let at = boards_cur_index(a)
+        if at < 0 { return "" }
+        let ii = boards_find_item(a.boards[at.to_u64()], a.drag_id)
+        if ii < 0 { return "" }
+        let item = a.boards[at.to_u64()].items[ii.to_u64()].clone()
+        let next = if item.kind == BOARDS_KIND_IMAGE { boards_drag_keep(box, a.drag_grip, dx, dy) } else { boards_dragged(box, a.drag_grip, dx, dy) }
+        if next.x != item.x || next.y != item.y || next.w != item.w || next.h != item.h {
+            a.drag_moved = true
+        }
+        a.boards[at.to_u64()].items[ii.to_u64()].x = next.x
+        a.boards[at.to_u64()].items[ii.to_u64()].y = next.y
+        a.boards[at.to_u64()].items[ii.to_u64()].w = next.w
+        a.boards[at.to_u64()].items[ii.to_u64()].h = next.h
+        if item.kind == BOARDS_KIND_FRAME {
+            a.boards[at.to_u64()].items[ii.to_u64()].content = boards_frame_resized(item.content, next.w, next.h)
+        }
+        return ""
+    }
+    if a.pan_on {
+        a.cam_x += x - a.drag_last_x
+        a.cam_y += y - a.drag_last_y
+        if x != a.drag_last_x || y != a.drag_last_y { a.pan_moved = true }
+        a.drag_last_x = x
+        a.drag_last_y = y
+    }
+    ""
+}
+
+fn boards_actions(mut a: BoardsArea, move msg: BoardsAreaMsg) -> str {
+    match move msg {
+
+        .Up => {
+            if a.drag == 1u64 {
+                let was = a.drag
+                a.drag = 0u64
+                if a.drag_moved {
+                    return boards_place_selected(mut a)
+                }
+                return ""
+            }
+            if a.drag == 2u64 {
+                a.drag = 0u64
+                if !a.drag_moved { return "" }
+                let at = boards_cur_index(a)
+                if at < 0 { return "" }
+                let ii = boards_find_item(a.boards[at.to_u64()], a.drag_id)
+                if ii < 0 { return "" }
+                let item = a.boards[at.to_u64()].items[ii.to_u64()].clone()
+                let board_id = a.current.clone()
+                let content_part = if item.kind == BOARDS_KIND_FRAME { ",\"content\":${boards_j(item.content)}" } else { "" }
+                let rx = item.x.round()
+                let ry = item.y.round()
+                let rw = item.w.round()
+                let rh = item.h.round()
+                a.boards[at.to_u64()].items[ii.to_u64()].x = rx
+                a.boards[at.to_u64()].items[ii.to_u64()].y = ry
+                a.boards[at.to_u64()].items[ii.to_u64()].w = rw
+                a.boards[at.to_u64()].items[ii.to_u64()].h = rh
+                let patch = "{\"op\":\"update\",\"board\":${boards_j(board_id)},\"id\":${boards_j(item.id)},\"patch\":{\"x\":${boards_n(rx)},\"y\":${boards_n(ry)},\"w\":${boards_n(rw)},\"h\":${boards_n(rh)}${content_part}}}"
+                return boards_op(mut a, patch)
+            }
+            if a.pan_on {
+                a.pan_on = false
+                if !a.pan_moved && a.selected.len() > 0 {
+                    a.selected = []
+                    let board_id = a.current.clone()
+                    return boards_cmd_sel(board_id, a.selected.clone())
+                }
+            }
+            ""
+        }
+        .Move { x, y } => boards_move(mut a, x, y),
+        .Down { x, y, shift, clicks, right, time } => boards_down(mut a, x, y, shift, clicks, right, time),
+        .Wheel { x, y, dx, dy, zoom, shift } => {
+            if a.current.len() == 0 { return "" }
+            if zoom {
+                let factor = std.f32.clamp(std.f32.exp(0.0 - dy * 0.01), 0.5, 2.0)
+                boards_zoom_at(mut a, factor, x, y)
+            } else {
+                let ddx = if shift { dy } else { dx }
+                let ddy = if shift { dx } else { dy }
+                a.cam_x -= ddx
+                a.cam_y -= ddy
+            }
+            ""
+        }
+        .Idle => "",
+        .Open => {
+            a.offline = false
+            a.solo = ""
+            a.selected = []
+            a.editing = ""
+            a.current = ""
+            a.pop = 0u64
+            a.menu_board = ""
+            a.renaming = ""
+            a.note = ""
+            a.open = true
+            boards_cmd_open("")
+        }
+        .Close => {
+            a.open = false
+            a.selected = []
+            a.editing = ""
+            a.pop = 0u64
+            boards_cmd_open("")
+        }
+        .Back => {
+            let at = boards_cur_index(a)
+            if at >= 0 { a.current = "" }
+            a.solo = ""
+            a.selected = []
+            a.editing = ""
+            a.pop = 0u64
+            a.export_open = false
+            a.drag = 0u64
+            a.note = ""
+            boards_cmd_open("")
+        }
+        .OpenSolo => {
+            let at = boards_cur_index(a)
+            if at < 0 || a.selected.len() != 1 { return "" }
+            let ii = boards_find_item(a.boards[at.to_u64()], a.selected[0])
+            if ii < 0 { return "" }
+            let item = a.boards[at.to_u64()].items[ii.to_u64()].clone()
+            if !(item.kind == BOARDS_KIND_IMAGE || boards_is_tile(item.kind)) { return "" }
+            a.solo = item.id.clone()
+            a.selected = []
+            a.editing = ""
+            a.pop = 0u64
+            a.drag = 0u64
+            boards_set_fit(mut a, item.x, item.y, item.w, item.h, 84.0, 48.0, 100.0, 48.0)
+            ""
+        }
+        .SoloBack => {
+            if a.solo.len() == 0 { return "" }
+            a.solo = ""
+            a.selected = []
+            a.editing = ""
+            a.pop = 0u64
+            boards_fit_all(mut a)
+            ""
+        }
+        .NewBoard => {
+            a.note = ""
+            boards_cmd("\"op\":\"new-board\"")
+        }
+        .OpenBoard(id) => {
+            if boards_find_board(a, id) < 0 { return "" }
+            a.current = id.clone()
+            a.solo = ""
+            a.selected = []
+            a.editing = ""
+            a.pop = 0u64
+            a.export_open = false
+            a.drag = 0u64
+            a.note = ""
+            boards_fit_all(mut a)
+            boards_cmd_open(id)
+        }
+        .Context { board, x, y } => {
+            a.menu_board = board
+            a.menu_x = x
+            a.menu_y = y
+            a.menu_armed = ""
+            ""
+        }
+        .MenuClose => {
+            a.menu_board = ""
+            a.menu_armed = ""
+            ""
+        }
+        .StartRename(id) => {
+            let bi = boards_find_board(a, id)
+            if bi < 0 { return "" }
+            a.renaming = id
+            a.rename_value = a.boards[bi.to_u64()].title.clone()
+            a.menu_board = ""
+            a.menu_armed = ""
+            ""
+        }
+        .RenameDraft(value) => {
+            a.rename_value = value
+            ""
+        }
+        .RenameCommit => {
+            if a.renaming.len() == 0 { return "" }
+            let id = a.renaming.clone()
+            let title = a.rename_value.trim()
+            a.renaming = ""
+            if title.len() == 0 { return "" }
+            boards_cmd("\"op\":\"rename-board\",\"board\":${boards_j(id)},\"title\":${boards_j(title)}")
+        }
+        .RenameCancel => {
+            a.renaming = ""
+            a.rename_value = ""
+            ""
+        }
+        .DeleteBoard(id) => {
+            if a.menu_armed != id {
+                a.menu_armed = id
+                return ""
+            }
+            a.menu_armed = ""
+            a.menu_board = ""
+            boards_cmd("\"op\":\"delete-board\",\"board\":${boards_j(id)}")
+        }
+        .DuplicateBoard(id) => {
+            a.menu_board = ""
+            a.menu_armed = ""
+            boards_cmd("\"op\":\"duplicate-board\",\"board\":${boards_j(id)}")
+        }
+        .Tool(tool) => boards_tool(mut a, tool),
+        .PopClose => { a.pop = 0u64; "" }
+        .PopLinkDraft(value) => { a.pop_link = value; "" }
+        .PopLinkSubmit => {
+            let typed = a.pop_link.trim()
+            if typed.len() == 0 { return "" }
+            let url = if typed.starts_with("http://") || typed.starts_with("https://") { typed } else { "https://${typed}" }
+            let domain = boards_link_domain(url)
+            let content = "{\"url\":${boards_j(url)},\"title\":\"\",\"domain\":${boards_j(domain)},\"image\":\"\"}"
+            let at = boards_cur_index(a)
+            if at < 0 { return "" }
+            let landing = boards_landing(a)
+            a.pop = 0u64
+            let request = boards_add_request(mut a, BOARDS_KIND_LINK, content, landing.0 - 160.0, landing.1 - 60.0, 320.0, 120.0)
+            request
+        }
+        .PopRouteDraft(value) => { a.pop_route = value; "" }
+        .PopDevice(device) => { a.pop_device = device; "" }
+        .PopViewSubmit => {
+            let route = a.pop_route.trim()
+            if route.len() == 0 { return "" }
+            if !route.starts_with("/") { route = "/${route}" }
+            let device = if a.pop_device == 0u64 { "desktop" } else if a.pop_device == 1u64 { "tablet" } else { "phone" }
+            let w = if a.pop_device == 0u64 { 1440.0 } else if a.pop_device == 1u64 { 768.0 } else { 390.0 }
+            let h = if a.pop_device == 0u64 { 900.0 } else if a.pop_device == 1u64 { 1024.0 } else { 844.0 }
+            let content = "{\n  \"route\": ${boards_j(route)},\n  \"device\": ${boards_j(device)},\n  \"scroll\": {\n    \"top\": 0,\n    \"inner\": []\n  },\n  \"steps\": []\n}\n"
+            let landing = boards_landing(a)
+            a.pop = 0u64
+            let at = boards_cur_index(a)
+            if at < 0 { return "" }
+            let request = boards_add_request(mut a, BOARDS_KIND_VIEW, content, landing.0 - w / 2.0, landing.1 - h / 2.0, w, h)
+            request
+        }
+        .PopFramePreset(preset) => {
+            if !a.frames_ok { return "" }
+            let w = if preset == 0u64 { 1200.0 } else if preset == 1u64 { 1080.0 } else { 1080.0 }
+            let h = if preset == 0u64 { 630.0 } else if preset == 1u64 { 1350.0 } else { 1920.0 }
+            let content = boards_frame_source(a.frames_ext.clone(), w, h)
+            let pos = boards_frame_at(a, w, h)
+            a.pop = 0u64
+            let at = boards_cur_index(a)
+            if at < 0 { return "" }
+            let request = boards_add_request(mut a, BOARDS_KIND_FRAME, content, pos.0, pos.1, w, h)
+            request
+        }
+        .PopW(value) => { a.pop_w = value; "" }
+        .PopH(value) => { a.pop_h = value; "" }
+        .PopFrameCustom => {
+            if !a.frames_ok { return "" }
+            let w = boards_num(a.pop_w).round()
+            let h = boards_num(a.pop_h).round()
+            if !(w >= 1.0 && w <= 8000.0 && h >= 1.0 && h <= 8000.0) { return "" }
+            let content = boards_frame_source(a.frames_ext.clone(), w, h)
+            let pos = boards_frame_at(a, w, h)
+            a.pop = 0u64
+            let at = boards_cur_index(a)
+            if at < 0 { return "" }
+            let request = boards_add_request(mut a, BOARDS_KIND_FRAME, content, pos.0, pos.1, w, h)
+            request
+        }
+        .CompQuery(value) => { a.comp_query = value; "" }
+        .CompPick { name, file } => {
+            let content = "{\"file\": ${boards_j(file)},\n  \"export\": ${boards_j(name)},\n  \"variants\": [\n    {\"name\": \"Default\", \"props\": {}}\n  ]\n}\n"
+            let landing = boards_landing(a)
+            a.pop = 0u64
+            let at = boards_cur_index(a)
+            if at < 0 { return "" }
+            let request = boards_add_request(mut a, BOARDS_KIND_COMPONENT, content, landing.0 - 210.0, landing.1 - 100.0, 420.0, 200.0)
+            request
+        }
+        .Select { id, add } => {
+            if add {
+                if boards_selected(a, id) {
+                    let kept: Vec<str> = []
+                    for one in a.selected { if one != id { kept.push(one.clone()) } }
+                    a.selected = kept
+                } else {
+                    a.selected.push(id)
+                }
+            } else {
+                boards_select_only(mut a, id)
+            }
+            ""
+        }
+        .ClearSelect => { a.selected = []; "" }
+        .Escape => {
+            if a.pop != 0u64 { a.pop = 0u64; return "" }
+            if a.menu_board.len() > 0 { a.menu_board = ""; a.menu_armed = ""; return "" }
+            if a.renaming.len() > 0 { a.renaming = ""; a.rename_value = ""; return "" }
+            if a.export_open { a.export_open = false; return "" }
+            if a.editing.len() > 0 { return "" }
+            if a.pan_on { a.pan_on = false; return "" }
+            if a.selected.len() > 0 { a.selected = []; let board_id = a.current.clone(); return boards_cmd_sel(board_id, a.selected.clone()) }
+            ""
+        }
+        .Edit(id) => {
+            let at = boards_cur_index(a)
+            if at < 0 { return "" }
+            let ii = boards_find_item(a.boards[at.to_u64()], id)
+            if ii < 0 { return "" }
+            let item = a.boards[at.to_u64()].items[ii.to_u64()]
+            if !boards_is_editable(item.kind) || item.locked { return "" }
+            boards_select_only(mut a, item.id.clone())
+            a.editing = item.id.clone()
+            boards_cmd_edit(a.current.clone(), item.id.clone(), boards_kind_name(item.kind))
+        }
+        .EditDone => { a.editing = ""; "" }
+        .DeleteSelected => {
+            if a.editing.len() > 0 { return "" }
+            let at = boards_cur_index(a)
+            if at < 0 || a.selected.len() == 0 { return "" }
+            let ids = "["
+            for i in 0..a.selected.len() {
+                if i > 0 { ids.push(",") }
+                ids.push(boards_j(a.selected[i]))
+            }
+            ids.push("]")
+            let board_id = a.current.clone()
+            a.selected = []
+            a.editing = ""
+            a.export_open = false
+            boards_op(mut a, "{\"op\":\"remove\",\"board\":${boards_j(board_id)},\"ids\":${ids}}")
+        }
+        .DuplicateSelected => {
+            if a.editing.len() > 0 { return "" }
+            if a.current.len() == 0 || a.selected.len() == 0 { return "" }
+            let ids = "["
+            for i in 0..a.selected.len() {
+                if i > 0 { ids.push(",") }
+                ids.push(boards_j(a.selected[i]))
+            }
+            ids.push("]")
+            boards_cmd("\"op\":\"duplicate-items\",\"board\":${boards_j(a.current)},\"ids\":${ids}")
+        }
+        .Undo => if a.editing.len() == 0 && a.current.len() > 0 && a.can_undo { boards_cmd("\"op\":\"undo\",\"board\":${boards_j(a.current)}") } else { "" },
+        .Redo => if a.editing.len() == 0 && a.current.len() > 0 && a.can_redo { boards_cmd("\"op\":\"redo\",\"board\":${boards_j(a.current)}") } else { "" },
+        .SelectAll => {
+            let at = boards_cur_index(a)
+            if at < 0 { return "" }
+            a.selected = []
+            for item in a.boards[at.to_u64()].items {
+                if !item.hidden { a.selected.push(item.id.clone()) }
+            }
+            ""
+        }
+        .BringFront => if a.editing.len() > 0 { "" } else { boards_reorder_front_back(mut a, true) },
+        .SendBack => if a.editing.len() > 0 { "" } else { boards_reorder_front_back(mut a, false) },
+        .Align(mode) => boards_align(mut a, mode),
+        .Distribute(axis) => boards_distribute(mut a, axis),
+        .Nudge { dx, dy } => if a.editing.len() > 0 { "" } else { boards_nudge(mut a, dx, dy) },
+        .Fit => { if a.current.len() > 0 { boards_fit_all(mut a); boards_reveal_none(mut a) }; "" },
+        .ExportOpen => { if a.selected.len() == 1 { a.export_open = !a.export_open }; "" },
+        .ExportRun(scale) => {
+            a.export_open = false
+            if a.current.len() == 0 || a.selected.len() != 1 { return "" }
+            boards_cmd("\"op\":\"export\",\"board\":${boards_j(a.current)},\"item\":${boards_j(a.selected[0])},\"scale\":${boards_ni(scale.to_f32())}")
+        }
+        .FrameW(value) => { a.frame_w = value; "" }
+        .FrameH(value) => { a.frame_h = value; "" }
+        .FrameSize(preset) => {
+            let at = boards_cur_index(a)
+            if at < 0 || a.selected.len() != 1 { return "" }
+            let ii = boards_find_item(a.boards[at.to_u64()], a.selected[0])
+            if ii < 0 { return "" }
+            let item = a.boards[at.to_u64()].items[ii.to_u64()].clone()
+            if item.kind != BOARDS_KIND_FRAME { return "" }
+            let w = if preset == 0u64 { 1200.0 } else if preset == 1u64 { 1080.0 } else if preset == 2u64 { 1080.0 } else { boards_num(a.frame_w).round() }
+            let h = if preset == 0u64 { 630.0 } else if preset == 1u64 { 1350.0 } else if preset == 2u64 { 1920.0 } else { boards_num(a.frame_h).round() }
+            if !(w >= 1.0 && w <= 8000.0 && h >= 1.0 && h <= 8000.0) { return "" }
+            let content = boards_frame_resized(item.content, w, h)
+            a.boards[at.to_u64()].items[ii.to_u64()].w = w
+            a.boards[at.to_u64()].items[ii.to_u64()].h = h
+            a.boards[at.to_u64()].items[ii.to_u64()].content = content.clone()
+            let board_id = a.current.clone()
+            boards_op(mut a, "{\"op\":\"update\",\"board\":${boards_j(board_id)},\"id\":${boards_j(item.id)},\"patch\":{\"x\":${boards_n(item.x)},\"y\":${boards_n(item.y)},\"w\":${boards_n(w)},\"h\":${boards_n(h)},\"content\":${boards_j(content)}}}")
+        }
+    }
+}
+
+fn boards_reveal_none(mut a: BoardsArea) {
+    a.export_open = false
+}
+
+fn boards_tool(mut a: BoardsArea, tool: u64) -> str {
+    if a.current.len() == 0 || boards_cur_index(a) < 0 { return "" }
+    let landing = boards_landing(a)
+    if tool == BOARDS_TOOL_TEXT {
+        a.pop = 0u64
+        return boards_add_request(mut a, BOARDS_KIND_TEXT, "Text", landing.0 - 140.0, landing.1 - 30.0, 280.0, 60.0)
+    }
+    if tool == BOARDS_TOOL_IMAGE {
+        a.pop = 0u64
+        let board = a.current.clone()
+        return boards_cmd("\"op\":\"image\",\"board\":${boards_j(board)},\"x\":${boards_n(landing.0)},\"y\":${boards_n(landing.1)}")
+    }
+    if tool == BOARDS_TOOL_LINK {
+        if a.pop == BOARDS_POP_LINK { a.pop = 0u64 } else { a.pop = BOARDS_POP_LINK; a.pop_link = "" }
+        return ""
+    }
+    if tool == BOARDS_TOOL_DOC {
+        a.pop = 0u64
+        return boards_add_request(mut a, BOARDS_KIND_DOC, "# Untitled\n\n", landing.0 - 210.0, landing.1 - 260.0, 420.0, 520.0)
+    }
+    if tool == BOARDS_TOOL_VIEW {
+        if a.pop == BOARDS_POP_VIEW { a.pop = 0u64 } else {
+            a.pop = BOARDS_POP_VIEW
+            if a.pop_route.len() == 0 || !a.routes.contains(a.pop_route) {
+                if a.app_route.len() > 0 && (a.routes.len() == 0 || a.routes.contains(a.app_route)) {
+                    a.pop_route = a.app_route.clone()
+                } else {
+                    a.pop_route = if a.routes.len() > 0 { a.routes[0].clone() } else { "/" }
+                }
+            }
+        }
+        return ""
+    }
+    if tool == BOARDS_TOOL_FRAME {
+        if !a.frames_ok { return "" }
+        if a.pop == BOARDS_POP_FRAME { a.pop = 0u64 } else { a.pop = BOARDS_POP_FRAME; a.pop_w = ""; a.pop_h = "" }
+        return ""
+    }
+    if tool == BOARDS_TOOL_COMPONENT {
+        if a.pop == BOARDS_POP_COMPONENT { a.pop = 0u64; return "" }
+        a.pop = BOARDS_POP_COMPONENT
+        a.comp_query = ""
+        a.comps = []
+        a.comps_loaded = false
+        return "{\"kind\":\"components\"}"
+    }
+    ""
+}
+
+fn BoardsArea.update(mut a: BoardsArea, move m: BoardsAreaMsg) -> str {
+    boards_actions(mut a, move m)
+}
+
+fn boards_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, (c.argb >> 24).to_f32() / 255.0) }
+
+fn boards_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, boards_ink(c))
+}
+
+fn boards_canvas_icon(mut v: ui.View<Msg>, key: str, code: u64, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut canvas =>
+        let st = ui.canvas.StrokeStyle { width: 1.5, ink: boards_ink(c) }
+        let k = size / 16.0
+        if code == 0u64 {
+            canvas.line(ui.canvas.Pt { x: 13.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 8.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 7.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 8.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 7.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 8.0 * k }, st)
+        } else if code == 1u64 {
+            canvas.line(ui.canvas.Pt { x: 6.5 * k, y: 9.5 * k }, ui.canvas.Pt { x: 9.5 * k, y: 6.5 * k }, st)
+            canvas.cubic_bezier(ui.canvas.Pt { x: 5.5 * k, y: 6.5 * k }, ui.canvas.Pt { x: 4.6 * k, y: 6.5 * k }, ui.canvas.Pt { x: 4.6 * k, y: 8.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 8.6 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 8.6 * k }, ui.canvas.Pt { x: 2.4 * k, y: 10.2 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.4 * k, y: 10.2 * k }, ui.canvas.Pt { x: 4.0 * k, y: 11.8 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 11.8 * k }, ui.canvas.Pt { x: 5.8 * k, y: 10.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 10.5 * k, y: 6.5 * k }, ui.canvas.Pt { x: 12.0 * k, y: 5.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 13.6 * k, y: 6.6 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 13.6 * k, y: 6.6 * k }, ui.canvas.Pt { x: 12.0 * k, y: 8.2 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 8.2 * k }, ui.canvas.Pt { x: 10.5 * k, y: 8.2 * k }, st)
+        } else if code == 2u64 {
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 13.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 13.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 6.0 * k }, st)
+        } else if code == 3u64 {
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 13.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 13.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 9.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 13.0 * k }, st)
+        } else if code >= 10u64 && code <= 15u64 {
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 4.0 * k }, st)
+            if code == 10u64 || code == 11u64 || code == 12u64 {
+                canvas.line(ui.canvas.Pt { x: 5.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 5.0 * k, y: 13.0 * k }, st)
+                if code == 11u64 {
+                    canvas.line(ui.canvas.Pt { x: 3.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 7.0 * k, y: 13.0 * k }, st)
+                } else if code == 12u64 {
+                    canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 13.0 * k }, st)
+                } else {
+                    canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 13.0 * k }, st)
+                }
+                if code == 10u64 {
+                    canvas.line(ui.canvas.Pt { x: 11.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 11.0 * k, y: 13.0 * k }, st)
+                } else if code == 12u64 {
+                    canvas.line(ui.canvas.Pt { x: 11.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 11.0 * k, y: 13.0 * k }, st)
+                }
+            } else {
+                canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 14.0 * k }, st)
+                if code == 13u64 {
+                    canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 14.0 * k }, st)
+                    canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 9.0 * k }, st)
+                } else if code == 14u64 {
+                    canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 5.0 * k }, st)
+                    canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 5.0 * k }, st)
+                } else {
+                    canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 6.0 * k }, st)
+                    canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 6.0 * k }, st)
+                }
+            }
+        } else if code == 4u64 {
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 8.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 11.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 8.0 * k }, st)
+            canvas.cubic_bezier(ui.canvas.Pt { x: 10.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 13.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 13.0 * k }, st)
+        } else if code == 5u64 {
+            canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 8.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 11.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 8.0 * k }, st)
+            canvas.cubic_bezier(ui.canvas.Pt { x: 6.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 13.0 * k }, st)
+        } else if code == 6u64 {
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 2.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 2.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 10.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 2.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 6.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 14.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 14.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 14.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 6.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 14.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 10.0 * k }, st)
+        } else if code == 20u64 {
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 9.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 10.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 9.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 10.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 13.0 * k }, st)
+        } else if code == 21u64 {
+            canvas.line(ui.canvas.Pt { x: 3.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 7.0 * k, y: 9.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 9.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 13.0 * k, y: 9.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 3.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 13.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 13.0 * k, y: 13.0 * k }, st)
+        } else if code == 22u64 || code == 23u64 {
+            canvas.line(ui.canvas.Pt { x: 2.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 8.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 5.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 11.0 * k }, st)
+            if code == 22u64 {
+                canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 13.0 * k }, st)
+            } else {
+                canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 13.0 * k }, st)
+            }
+        } else if code == 30u64 {
+            canvas.line(ui.canvas.Pt { x: 3.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 13.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 13.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 13.0 * k, y: 13.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 13.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 13.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 3.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 3.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 13.0 * k, y: 7.0 * k }, st)
+        } else if code == 31u64 {
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 2.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 14.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 12.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 14.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 14.0 * k }, st)
+            canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 6.0 * k }, st)
+        }
+    }
+}
+
+fn boards_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    let clear = v.style(ui.Style { blocks_input: false })
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End, style: clear }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h }, style: clear }) { mut v => body(mut v) }
+    }
+}
+
+
+fn boards_layer_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    boards_place(mut v, key, x, y, w, h, body)
+}
+
+fn boards_state_dots(mut v: ui.View<Msg>) {
+    v.canvas_static("boards-dots", ui.Size { w: BOARDS_W, h: BOARDS_H }) { mut c =>
+        let st = ui.canvas.StrokeStyle { width: 1.2, ink: boards_ink(BOARDS_DOT) }
+        let y = 1.0f32
+        while y < BOARDS_H {
+            let x = 1.0f32
+            while x < BOARDS_W {
+                c.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + 1.2, y }, st)
+                x += 24.0
+            }
+            y += 24.0
+        }
+    }
+}
+
+fn boards_clipboard(mut v: ui.View<Msg>, size: f32, c: kit.Color) {
+    v.canvas_static("boards-clip", ui.Size { w: size, h: size }) { mut canvas =>
+        let st = ui.canvas.StrokeStyle { width: 1.5, ink: boards_ink(c) }
+        let k = size / 24.0
+        canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 4.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 2.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 2.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 16.0 * k, y: 2.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 4.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 6.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 21.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 4.0 * k, y: 21.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 21.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 20.0 * k, y: 21.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 4.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 20.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 18.0 * k, y: 4.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 10.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 14.0 * k }, st)
+        canvas.line(ui.canvas.Pt { x: 8.0 * k, y: 18.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 18.0 * k }, st)
+    }
+}
+
+fn boards_feego_px(i: u64, j: u64) -> kit.Color {
+    if j >= 42u64 {
+        if j == 42u64 && i >= 13u64 && i < 37u64 && (i + 42u64) % 2u64 != 0u64 { return kit.rgb(0x191919) }
+        return kit.NONE
+    }
+    if j >= 27u64 && j < 41u64 && i >= 11u64 && i < 39u64 {
+        if i >= 23u64 && i <= 26u64 && j > 28u64 && j < 35u64 { return kit.rgb(0xFFB48F) }
+        let top = j < 29u64
+        if i > 35u64 { return if top { kit.rgb(0xE65F20) } else { kit.rgb(0xD94500) } }
+        if j > 38u64 { return kit.rgb(0xC93F00) }
+        return if top { kit.rgb(0xFF7A3D) } else { kit.rgb(0xFF5100) }
+    }
+    if j == 24u64 || j == 25u64 || j == 26u64 || j == 27u64 || j == 28u64 {
+        for q in 0..5u64 {
+            if i == 10u64 - q || i == 39u64 + q {
+                if j == 26u64 + q / 2u64 { return kit.rgb(0xE64900) }
+                if j == 27u64 + q / 2u64 { return kit.rgb(0xB83A00) }
+            }
+        }
+    }
+    if j >= 17u64 && j <= 21u64 && ((i >= 21u64 && i <= 22u64) || (i >= 26u64 && i <= 27u64)) { return kit.rgb(0xFFFFFF) }
+    if j >= 8u64 && j < 34u64 && i >= 12u64 && i < 38u64 {
+        let dx = i.to_f32() - 24.5
+        let dy = j.to_f32() - 20.0
+        let r = std.f32.hypot(dx, dy)
+        if r < 9.6 {
+            if r > 8.7 && j > 20u64 { return kit.rgb(0x1747C9) }
+            if dx + dy < -9.5 { return kit.rgb(0x4C80FF) }
+            return kit.rgb(0x1F5EFF)
+        }
+    }
+    if j < 36u64 {
+        let dx = i.to_f32() - 24.5
+        let dy = j.to_f32() - 24.0
+        let r = std.f32.hypot(dx, dy * 1.05)
+        if r > 11.0 {
+            let a = std.f32.atan2(dy, dx)
+            let w = std.f32.max(0.0, std.f32.cos(r / 2.6 + std.f32.sin(a * 2.0) * 0.8))
+            let wave = w * w * std.f32.max(0.0, 1.0 - (r - 9.0) / 15.0)
+            let b = BOARDS_BAYER[(j % 4u64) * 4u64 + (i % 4u64)]
+            let n = std.f32.floor(wave * 2.6 + (b.to_f32() + 0.5) / 16.0)
+            if n >= 1.0 {
+                if n >= 3.0 { return kit.rgb(0x2A5BE0) }
+                if n >= 2.0 { return kit.rgb(0x1C3B94) }
+                return kit.rgb(0x13224D)
+            }
+        }
+    }
+    kit.NONE
+}
+
+fn boards_mascot(mut v: ui.View<Msg>, w: f32, h: f32) {
+    v.stack("mascot", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v =>
+        let cell = w / 50.0
+        let gap = cell * 0.4
+        let side = cell - gap
+        for band in 0..15u64 {
+            v.canvas_static("boards-mascot-${band}", ui.Size { w, h }) { mut c =>
+                let first = band * 3u64
+                for j in first..first + 3u64 {
+                    for i in 0..50u64 {
+                        let color = boards_feego_px(i, j)
+                        if color.argb == 0 { continue }
+                        let x = i.to_f32() * cell
+                        let y = j.to_f32() * cell
+                        c.line(ui.canvas.Pt { x, y: y + side / 2.0 }, ui.canvas.Pt { x: x + side, y: y + side / 2.0 }, ui.canvas.StrokeStyle { width: side, ink: boards_ink(color) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn boards_grid(s: State, mut v: ui.View<Msg>) {
+    let a = s.boards
+    if a.offline {
+        kit.col(mut v, "boards-off", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "t", "engine not connected", kit.Style { size: 13.0, fg: BOARDS_DIM })
+        }
+        return
+    }
+    kit.col(mut v, "boards-grid", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL }) { mut v =>
+        kit.col(mut v, "head", kit.Style { w: .Fill, pt: 56.0, pl: 24.0, pr: 24.0, pb: 24.0 }) { mut v =>
+            kit.row(mut v, "htop", kit.Style { w: .Fill, align: .Start }) { mut v =>
+                kit.col(mut v, "hl", kit.Style { w: .Fill }) { mut v =>
+                    kit.text(mut v, "h1", "boards", kit.Style { size: 20.0, line: 28.0, weight: .Semibold, fg: BOARDS_TEXT })
+                    if a.boards.len() > 0 {
+                        kit.text(mut v, "sub", "pick one to open it", kit.Style { size: 13.0, line: 17.0, fg: BOARDS_DIM, mt: 6.0 })
+                    }
+                }
+                if a.boards.len() > 0 {
+                    kit.tap(mut v, "new", kit.Style { w: .Px(30.0), h: .Px(30.0), radius: 15.0, bg: BOARDS_WARM, hover_bg: BOARDS_WARM_HOT, align: .Center, justify: .Center }, true, .BoardsArea(.NewBoard)) { mut v =>
+                        boards_icon(mut v, "i", .Plus, 20.0, BOARDS_WHITE)
+                    }
+                }
+            }
+        }
+        let cols = 2u64
+        for row in 0..((a.boards.len() + cols - 1) / cols) {
+            kit.row(mut v, "row${row}", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, gap: 12.0, mt: if row == 0 { 0.0 } else { 12.0 } }) { mut v =>
+                for col in 0..cols {
+                    let idx = row * cols + col
+                    if idx >= a.boards.len() {
+                        kit.col(mut v, "gap${col}", kit.Style { w: .Fill, h: .Px(236.0) }) { _v => }
+                    } else {
+                        let board = a.boards[idx]
+                        kit.col(mut v, "card${idx}", kit.Style { w: .Fill, h: .Px(236.0), bg: BOARDS_CARD, hover_bg: BOARDS_HOVER, radius: 18.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 12.0 }) { mut v =>
+                            kit.col(mut v, "pic", kit.Style { w: .Fill, h: .Px(183.0), bg: BOARDS_PANEL, radius: 12.0 }) { mut v =>
+                                if idx < BOARDS_ITEM_SLOTS { v.surface("pic", BOARDS_ITEM_SLOT + idx.to_u32(), .Fill, .Fill) }
+                            }
+                            if a.renaming == board.id {
+                                kit.col(mut v, "ren", kit.Style { w: .Fill, h: .Px(26.0) }) { mut v =>
+                                    kit.field(mut v, "rf", "Board name", a.rename_value, kit.Style { w: .Fill, h: .Px(26.0), size: 13.0, fg: BOARDS_TEXT, bg: BOARDS_INPUT, border: BOARDS_BLUE, border_w: 1.0, radius: 4.0, pl: 6.0, pr: 6.0 }, { move t => .BoardsArea(.RenameDraft(move t)) })
+                                    v.on_key(.Enter, ui.Mods {}, .BoardsArea(.RenameCommit))
+                                    v.on_key(.Escape, ui.Mods {}, .BoardsArea(.RenameCancel))
+                                }
+                            } else {
+                                kit.text(mut v, "name", board.title, kit.Style { w: .Fill, h: .Px(17.0), size: 13.0, fg: BOARDS_TEXT })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if a.boards.len() == 0 {
+            kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0, pb: 48.0 }) { mut v =>
+                boards_mascot(mut v, 120.0, 112.5)
+                kit.text(mut v, "line", "no boards yet", kit.Style { size: 15.0, fg: BOARDS_DIM })
+                kit.row(mut v, "actrow", kit.Style { w: .Fill, justify: .Center, mt: 8.0 }) { mut v =>
+                    kit.button(mut v, "act", "new board", kit.Style { h: .Px(28.0), size: 13.0, radius: 20.0, pl: 18.0, pr: 18.0, bg: BOARDS_WARM, hover_bg: BOARDS_WARM_HOT, fg: BOARDS_WHITE }, .BoardsArea(.NewBoard))
+                }
+            }
+        }
+    }
+}
+
+fn boards_grid_menu(s: State, mut v: ui.View<Msg>) {
+    let a = s.boards
+    if a.menu_board.len() > 0 {
+        let mi = boards_find_board(a, a.menu_board)
+        if mi >= 0 {
+            let armed = a.menu_armed == a.menu_board
+            boards_layer_place(mut v, "ctxmenu", a.menu_x, a.menu_y, 150.0, 96.0) { mut v =>
+                kit.col(mut v, "m", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
+                    let bid = a.menu_board.clone()
+                    kit.tap(mut v, "dup", kit.Style { w: .Fill, h: .Px(28.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: BOARDS_INPUT }, true, .BoardsArea(.DuplicateBoard(bid.clone()))) { mut v =>
+                        kit.text(mut v, "t", "Duplicate", kit.Style { size: 13.0, fg: BOARDS_TEXT })
+                    }
+                    kit.tap(mut v, "renm", kit.Style { w: .Fill, h: .Px(28.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: BOARDS_INPUT }, true, .BoardsArea(.StartRename(bid.clone()))) { mut v =>
+                        kit.text(mut v, "t", "Rename", kit.Style { size: 13.0, fg: BOARDS_TEXT })
+                    }
+                    kit.tap(mut v, "del", kit.Style { w: .Fill, h: .Px(28.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: if armed { BOARDS_WARM } else { BOARDS_INPUT } }, true, .BoardsArea(.DeleteBoard(bid.clone()))) { mut v =>
+                        kit.text(mut v, "t", if armed { "Delete?" } else { "Delete" }, kit.Style { size: 13.0, fg: if armed { BOARDS_WHITE } else { BOARDS_TEXT } })
+                    }
+                }
+            }
+        }
+    }
+
+}
+
+fn boards_md_plain(text: str) -> str {
+    text.replace("**", "").replace("`", "")
+}
+
+fn boards_doc_body(item: BoardsItem, z: f32, mut v: ui.View<Msg>) {
+    let lines = std.text.split(item.content, "\n")
+    let idx = 0u64
+    for raw in lines {
+        idx += 1
+        let line = raw.trim()
+        if line.len() == 0 {
+            kit.col(mut v, "blank${idx}", kit.Style { w: .Fill, h: .Px(8.0 * z) }) { _v => }
+            continue
+        }
+        if line.starts_with("### ") {
+            kit.text(mut v, "l${idx}", boards_md_plain(line[4..].clone()), kit.Style { w: .Fill, size: 20.0 * z, line: 25.0 * z, weight: .Semibold, fg: BOARDS_TEXT, mb: 4.0 * z })
+        } else if line.starts_with("## ") {
+            kit.text(mut v, "l${idx}", boards_md_plain(line[3..].clone()), kit.Style { w: .Fill, size: 24.0 * z, line: 29.0 * z, weight: .Semibold, fg: BOARDS_TEXT, mb: 5.0 * z })
+        } else if line.starts_with("# ") {
+            kit.text(mut v, "l${idx}", boards_md_plain(line[2..].clone()), kit.Style { w: .Fill, size: 30.0 * z, line: 36.0 * z, weight: .Semibold, fg: BOARDS_TEXT, mb: 6.0 * z })
+        } else if line.starts_with("- ") || line.starts_with("* ") {
+            kit.row(mut v, "l${idx}", kit.Style { w: .Fill, gap: 6.0 * z, pl: 8.0 * z, align: .Start }) { mut v =>
+                kit.text(mut v, "b", "•", kit.Style { size: 18.0 * z, line: 27.0 * z, fg: BOARDS_TEXT })
+                kit.text(mut v, "t", boards_md_plain(line[2..].clone()), kit.Style { w: .Fill, size: 18.0 * z, line: 27.0 * z, fg: BOARDS_TEXT })
+            }
+        } else {
+            kit.text(mut v, "l${idx}", boards_md_plain(line.clone()), kit.Style { w: .Fill, size: 18.0 * z, line: 27.0 * z, fg: BOARDS_TEXT })
+        }
+    }
+}
+
+fn boards_draw_item(a: BoardsArea, idx: u64, item: BoardsItem, mut v: ui.View<Msg>) {
+    let z = a.zoom
+    let x = a.cam_x + item.x * z
+    let y = a.cam_y + item.y * z
+    let w = item.w * z
+    let h = item.h * z
+    if x + w < -40.0 || y + h < -40.0 || x > BOARDS_W + 40.0 || y > BOARDS_H + 40.0 { return }
+    if a.editing == item.id {
+        boards_place(mut v, "ed${idx}", x, y, w, std.f32.max(h, 20.0)) { mut v =>
+            v.surface("edslot", BOARDS_EDIT_SLOT, ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: std.f32.max(h, 20.0) })
+        }
+        return
+    }
+    if item.kind == BOARDS_KIND_IMAGE || boards_is_tile(item.kind) {
+        if idx < BOARDS_ITEM_SLOTS {
+            boards_place(mut v, "ov${idx}", x, y, std.f32.max(1.0, w), std.f32.max(1.0, h)) { mut v =>
+                v.surface("ovs", BOARDS_ITEM_SLOT + idx.to_u32(), ui.Sizing.Fixed { pt: std.f32.max(1.0, w) }, ui.Sizing.Fixed { pt: std.f32.max(1.0, h) })
+            }
+        }
+        if boards_is_tile(item.kind) {
+            let name = boards_item_name(item)
+            boards_place(mut v, "tl${idx}", x, y - 18.0, std.f32.max(40.0, w), 16.0) { mut v =>
+                kit.text(mut v, "t", name, kit.Style { size: 11.0, line: 16.0, fg: BOARDS_DIM })
+            }
+        }
+        return
+    }
+    if item.kind == BOARDS_KIND_TEXT {
+        boards_place(mut v, "tx${idx}", x, y, w, h) { mut v =>
+            kit.text(mut v, "t", item.content, kit.Style { w: .Fill, size: std.f32.max(2.0, 28.0 * z), line: std.f32.max(3.0, 35.0 * z), weight: .Medium, fg: BOARDS_TEXT })
+        }
+        return
+    }
+    if item.kind == BOARDS_KIND_DOC {
+        boards_place(mut v, "dc${idx}", x, y, w, h) { mut v =>
+            let card = v.style(ui.Style { bg: .Some(boards_ink(BOARDS_PANEL)), radius: 10.0 * z, border: .Some(boards_ink(BOARDS_EDGE)), border_w: 1.0, clip_children: true })
+            v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v =>
+                v.col("body", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 32.0 * z, top: 28.0 * z, right: 32.0 * z, bottom: 28.0 * z } }) { mut v =>
+                    boards_doc_body(item, z, mut v)
+                }
+            }
+        }
+        return
+    }
+    if item.kind == BOARDS_KIND_LINK {
+        let title = boards_json_str(item.content, "title")
+        let domain = boards_json_str(item.content, "domain")
+        let show_title = if title.len() > 0 { title } else { if domain.len() > 0 { domain.clone() } else { "Broken link" } }
+        boards_place(mut v, "lk${idx}", x, y, w, std.f32.max(h, 40.0 * z)) { mut v =>
+            kit.col(mut v, "l", kit.Style { w: .Fill, gap: 6.0 * z }) { mut v =>
+                kit.text(mut v, "t", show_title, kit.Style { w: .Fill, size: std.f32.max(2.0, 22.0 * z), line: std.f32.max(3.0, 26.0 * z), weight: .Semibold, fg: BOARDS_TEXT })
+                if domain.len() > 0 {
+                    kit.text(mut v, "d", domain, kit.Style { w: .Fill, size: std.f32.max(2.0, 16.0 * z), line: std.f32.max(3.0, 19.0 * z), fg: kit.rgb(0x9DB9FF) })
+                }
+            }
+        }
+    }
+}
+
+fn boards_outline(item: BoardsItem, a: BoardsArea, mut v: ui.View<Msg>) {
+    let z = a.zoom
+    let x = a.cam_x + item.x * z
+    let y = a.cam_y + item.y * z
+    let w = item.w * z
+    let h = item.h * z
+    boards_place(mut v, "sel${item.id}", x - 2.0, y - 2.0, w + 4.0, h + 4.0) { mut v =>
+        kit.col(mut v, "o", kit.Style { w: .Px(w + 4.0), h: .Px(h + 4.0), border: BOARDS_BLUE, border_w: 2.0 }) { _v => }
+    }
+    if a.selected.len() == 1 && item.kind != BOARDS_KIND_FRAME && item.kind != BOARDS_KIND_COMPONENT && !item.locked && a.editing.len() == 0 {
+        for grip in 1..9u64 {
+            let pt = boards_grip_point(grip)
+            boards_place(mut v, "g${grip}", x + w * pt.0 - 5.0, y + h * pt.1 - 5.0, 10.0, 10.0) { mut v =>
+                kit.col(mut v, "g", kit.Style { w: .Px(10.0), h: .Px(10.0), bg: BOARDS_WHITE, border: BOARDS_BLUE, border_w: 1.5, radius: 2.0 }) { _v => }
+            }
+        }
+    }
+}
+
+fn boards_toolbar(a: BoardsArea, mut v: ui.View<Msg>) {
+    let px = 123.0f32
+    let py = 614.0f32
+    boards_layer_place(mut v, "pill", px, py, 350.0, 36.0) { mut v =>
+        kit.row(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: kit.rgb(0x0A0A0A), radius: 18.0, pl: 4.0, pr: 4.0, gap: 2.0, align: .Center }) { mut v =>
+            kit.col(mut v, "sep0", kit.Style { w: .Px(1.0), h: .Px(18.0), ml: 2.0, mr: 2.0 }) { _v => }
+            kit.row(mut v, "adds", kit.Style { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+                boards_tool_btn(mut v, "t0", .Type, false, false, .BoardsArea(.Tool(BOARDS_TOOL_TEXT)))
+                boards_tool_btn(mut v, "t1", .Image, false, false, .BoardsArea(.Tool(BOARDS_TOOL_IMAGE)))
+                boards_custom_btn(mut v, "t2", 1u64, a.pop == BOARDS_POP_LINK, false, .BoardsArea(.Tool(BOARDS_TOOL_LINK)))
+                boards_tool_btn(mut v, "t3", .File, false, false, .BoardsArea(.Tool(BOARDS_TOOL_DOC)))
+                boards_custom_btn(mut v, "t4", 2u64, a.pop == BOARDS_POP_VIEW, false, .BoardsArea(.Tool(BOARDS_TOOL_VIEW)))
+                boards_custom_btn(mut v, "t5", 3u64, a.pop == BOARDS_POP_FRAME, !a.frames_ok, .BoardsArea(.Tool(BOARDS_TOOL_FRAME)))
+                boards_tool_btn(mut v, "t6", .Blocks, a.pop == BOARDS_POP_COMPONENT, false, .BoardsArea(.Tool(BOARDS_TOOL_COMPONENT)))
+            }
+            kit.col(mut v, "sep1", kit.Style { w: .Px(1.0), h: .Px(18.0), ml: 2.0, mr: 2.0 }) { _v => }
+            boards_custom_btn(mut v, "undo", 4u64, false, !a.can_undo, .BoardsArea(.Undo))
+            boards_custom_btn(mut v, "redo", 5u64, false, !a.can_redo, .BoardsArea(.Redo))
+            boards_custom_btn(mut v, "fit", 6u64, false, false, .BoardsArea(.Fit))
+            boards_tool_btn(mut v, "more", .Ellipsis, false, false, .BoardsArea(.Idle))
+        }
+    }
+}
+
+fn boards_toolbar_solo(a: BoardsArea, mut v: ui.View<Msg>) {
+    boards_layer_place(mut v, "pill", 235.0, 614.0, 126.0, 36.0) { mut v =>
+        kit.row(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: kit.rgb(0x0A0A0A), radius: 18.0, pl: 4.0, pr: 4.0, gap: 2.0, align: .Center }) { mut v =>
+            boards_custom_btn(mut v, "undo", 4u64, false, !a.can_undo, .BoardsArea(.Undo))
+            boards_custom_btn(mut v, "redo", 5u64, false, !a.can_redo, .BoardsArea(.Redo))
+            boards_custom_btn(mut v, "fit", 6u64, false, false, .BoardsArea(.Fit))
+            boards_tool_btn(mut v, "more", .Ellipsis, false, false, .BoardsArea(.Idle))
+        }
+    }
+}
+
+fn boards_tool_btn(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, on: bool, disabled: bool, move msg: Msg) {
+    let bg = if on { BOARDS_INPUT } else { kit.NONE }
+    let hover = if disabled { kit.NONE } else { BOARDS_INPUT }
+    let fg = if disabled { kit.rgb(0x5A5855) } else if on { BOARDS_TEXT } else { BOARDS_DIM }
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, bg, hover_bg: hover, align: .Center, justify: .Center }, true, if disabled { .BoardsArea(.Idle) } else { move msg }) { mut v =>
+        boards_icon(mut v, "i", icon, 16.0, fg)
+    }
+}
+
+fn boards_custom_btn(mut v: ui.View<Msg>, key: str, code: u64, on: bool, disabled: bool, move msg: Msg) {
+    let bg = if on { BOARDS_INPUT } else { kit.NONE }
+    let hover = if disabled { kit.NONE } else if on { BOARDS_INPUT } else { BOARDS_INPUT }
+    let fg = if disabled { kit.rgb(0x5A5855) } else if on { BOARDS_TEXT } else { BOARDS_DIM }
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, bg, hover_bg: hover, align: .Center, justify: .Center }, true, if disabled { .BoardsArea(.Idle) } else { move msg }) { mut v =>
+        boards_canvas_icon(mut v, "i", code, 16.0, fg)
+    }
+}
+
+fn boards_comp_match(a: BoardsArea, text: str) -> Vec<BoardsComp> {
+    let q = std.text.lower(a.comp_query.trim())
+    let out: Vec<BoardsComp> = []
+    for one in a.comps {
+        if q.len() == 0 || std.text.lower(one.name).contains(q.clone()) || std.text.lower(one.file).contains(q) {
+            out.push(one.clone())
+        }
+    }
+    out
+}
+
+fn boards_popovers(a: BoardsArea, mut v: ui.View<Msg>) {
+    if a.pop == BOARDS_POP_LINK {
+        boards_layer_place(mut v, "poplink", 194.0, 564.0, 250.0, 42.0) { mut v =>
+            kit.row(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 10.0, pt: 6.0, pb: 6.0, pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+                kit.field(mut v, "url", "Paste a link", a.pop_link, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: BOARDS_TEXT, bg: BOARDS_INPUT, border: BOARDS_BLUE, border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .BoardsArea(.PopLinkDraft(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .BoardsArea(.PopLinkSubmit))
+            }
+        }
+    } else if a.pop == BOARDS_POP_VIEW {
+        let routes = a.routes
+        let route = a.pop_route.clone()
+        if route.len() == 0 {
+            route = if routes.len() > 0 { routes[0].clone() } else { "/" }
+        }
+        let next_route = route.clone()
+        if routes.len() > 0 {
+            let at = routes.len() - 1u64
+            for i in 0..routes.len() { if routes[i] == route { at = i } }
+            next_route = routes[(at + 1u64) % routes.len()].clone()
+        }
+        let device = if a.pop_device == 0u64 { "desktop".clone() } else if a.pop_device == 1u64 { "tablet".clone() } else { "phone".clone() }
+        let rw = std.f32.max(34.0, route.len().to_f32() * 6.5 + 18.0)
+        let dw = 62.0
+        let aw = 39.0
+        let pw = 12.0 + rw + 2.0 + dw + 2.0 + aw + 4.0
+        boards_layer_place(mut v, "popview", 254.0, 606.0 - 40.0, pw, 40.0) { mut v =>
+            kit.row(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 10.0, pt: 6.0, pb: 6.0, pl: 6.0, pr: 6.0, gap: 2.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "route", kit.Style { w: .Px(rw), h: .Px(28.0), radius: 4.0, bg: BOARDS_INPUT, hover_bg: BOARDS_HOVER, border: BOARDS_BLUE, border_w: 1.0, align: .Center, justify: .Center, pl: 6.0, pr: 6.0 }, true, .BoardsArea(.PopRouteDraft(next_route.clone()))) { mut v =>
+                    kit.text(mut v, "t", route, kit.Style { size: 12.0, fg: BOARDS_TEXT })
+                }
+                kit.tap(mut v, "dev", kit.Style { w: .Px(dw), h: .Px(28.0), radius: 4.0, bg: BOARDS_INPUT, hover_bg: BOARDS_HOVER, border: BOARDS_BLUE, border_w: 1.0, align: .Center, justify: .Center }, true, .BoardsArea(.PopDevice((a.pop_device + 1u64) % 3u64))) { mut v =>
+                    kit.text(mut v, "t", device, kit.Style { size: 12.0, fg: BOARDS_TEXT })
+                }
+                kit.tap(mut v, "add", kit.Style { w: .Px(aw), h: .Px(28.0), radius: 4.0, bg: BOARDS_BLUE, hover_bg: kit.rgb(0x2E6BFF), align: .Center, justify: .Center }, true, .BoardsArea(.PopViewSubmit)) { mut v =>
+                    kit.text(mut v, "t", "Add", kit.Style { size: 12.0, fg: BOARDS_WHITE })
+                }
+                v.on_key(.Enter, ui.Mods {}, .BoardsArea(.PopViewSubmit))
+            }
+        }
+    } else if a.pop == BOARDS_POP_FRAME {
+        boards_layer_place(mut v, "popframe", 284.0, 606.0 - 136.0, 235.0, 136.0) { mut v =>
+            kit.col(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 10.0, pt: 6.0, pb: 6.0, pl: 6.0, pr: 6.0, gap: 2.0 }) { mut v =>
+                let labels: [str; 3] = ["Link preview", "Post", "Story"]
+                let sizes: [str; 3] = ["1200×630", "1080×1350", "1080×1920"]
+                for i in 0..3u64 {
+                    kit.tap(mut v, "pr${i}", kit.Style { w: .Fill, h: .Px(28.0), radius: 4.0, pl: 10.0, pr: 10.0, hover_bg: BOARDS_INPUT, align: .Center, gap: 12.0 }, true, .BoardsArea(.PopFramePreset(i))) { mut v =>
+                        kit.text(mut v, "l", labels[i], kit.Style { w: .Fill, size: 12.0, fg: BOARDS_TEXT })
+                        kit.text(mut v, "s", sizes[i], kit.Style { size: 12.0, fg: BOARDS_FAINT })
+                    }
+                }
+                kit.row(mut v, "custom", kit.Style { w: .Fill, h: .Px(34.0), pl: 4.0, pt: 4.0, gap: 6.0, align: .Center }) { mut v =>
+                    kit.field(mut v, "w", "W", a.pop_w, kit.Style { w: .Px(60.0), h: .Px(28.0), size: 12.0, fg: BOARDS_TEXT, bg: BOARDS_INPUT, border: BOARDS_LINE, border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .BoardsArea(.PopW(move t)) })
+                    kit.text(mut v, "x", "×", kit.Style { size: 12.0, fg: BOARDS_DIM })
+                    kit.field(mut v, "h", "H", a.pop_h, kit.Style { w: .Px(60.0), h: .Px(28.0), size: 12.0, fg: BOARDS_TEXT, bg: BOARDS_INPUT, border: BOARDS_LINE, border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .BoardsArea(.PopH(move t)) })
+                    kit.tap(mut v, "addf", kit.Style { w: .Fill, h: .Px(28.0), radius: 4.0, hover_bg: BOARDS_INPUT, align: .Center, justify: .Center }, true, .BoardsArea(.PopFrameCustom)) { mut v =>
+                        kit.text(mut v, "t", "Add", kit.Style { size: 12.0, fg: BOARDS_TEXT })
+                    }
+                    v.on_key(.Enter, ui.Mods {}, .BoardsArea(.PopFrameCustom))
+                }
+            }
+        }
+    } else if a.pop == BOARDS_POP_COMPONENT {
+        let shown = boards_comp_match(a, a.comp_query)
+        let list_h = if shown.len() == 0 { 28.0 } else { std.f32.min(shown.len().to_f32(), 7.0) * 36.0 }
+        let ph = 24.0 + 28.0 + 4.0 + list_h
+        boards_layer_place(mut v, "popcomp", 292.0, 606.0 - ph, 304.0, ph) { mut v =>
+            kit.col(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 10.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
+                kit.field(mut v, "q", "Search components", a.comp_query, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: BOARDS_TEXT, bg: BOARDS_INPUT, border: BOARDS_BLUE, border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .BoardsArea(.CompQuery(move t)) })
+                if shown.len() == 0 {
+                    let msg = if a.comps.len() == 0 { "No components found in this project." } else { "No component matches." }
+                    kit.text(mut v, "none", msg, kit.Style { w: .Fill, size: 11.0, fg: BOARDS_DIM, pl: 8.0, pt: 8.0, pb: 8.0 })
+                } else {
+                    let limit = std.num.min(shown.len(), 7u64)
+                    for i in 0..limit {
+                        let one = shown[i]
+                        kit.tap(mut v, "c${i}", kit.Style { w: .Fill, h: .Px(36.0), radius: 4.0, pl: 8.0, pr: 8.0, pt: 4.0, pb: 4.0, hover_bg: BOARDS_INPUT }, false, .BoardsArea(.CompPick { name: one.name.clone(), file: one.file.clone() })) { mut v =>
+                            kit.text(mut v, "n", one.name, kit.Style { w: .Fill, size: 12.0, line: 15.0, fg: BOARDS_TEXT })
+                            kit.text(mut v, "f", one.file, kit.Style { w: .Fill, size: 11.0, line: 13.0, fg: BOARDS_FAINT })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn boards_arrange_btn(mut v: ui.View<Msg>, key: str, code: u64, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, hover_bg: BOARDS_INPUT, align: .Center, justify: .Center }, true, move msg) { mut v =>
+        boards_canvas_icon(mut v, "i", code, 15.0, BOARDS_DIM)
+    }
+}
+
+fn boards_arrange(a: BoardsArea, board: BoardsBoard, mut v: ui.View<Msg>) {
+    if a.selected.len() == 0 || a.editing.len() > 0 { return }
+    let n = 0u64
+    let tx0 = 0.0f32
+    let ty0 = 0.0f32
+    let tx1 = 0.0f32
+    let ty1 = 0.0f32
+    let named = false
+    let sole_kind = 99u64
+    let chosen = 0u64
+    for item in board.items {
+        if item.hidden || !boards_selected(a, item.id) { continue }
+        let x = a.cam_x + item.x * a.zoom
+        let y = a.cam_y + item.y * a.zoom
+        let w = item.w * a.zoom
+        let h = item.h * a.zoom
+        if n == 0 {
+            tx0 = x
+            ty0 = y
+            tx1 = x + w
+            ty1 = y + h
+        } else {
+            tx0 = std.f32.min(tx0, x)
+            ty0 = std.f32.min(ty0, y)
+            tx1 = std.f32.max(tx1, x + w)
+            ty1 = std.f32.max(ty1, y + h)
+        }
+        if boards_is_tile(item.kind) { named = true }
+        sole_kind = item.kind
+        n += 1
+        chosen += 1
+    }
+    if n == 0 { return }
+    let single = n == 1
+    let bw: f32 = if n < 2 { 146.0 } else if n < 3 { 257.0 } else { 317.0 }
+    if single && (sole_kind == BOARDS_KIND_IMAGE || boards_is_tile(sole_kind)) { bw += 125.0 }
+    if single && a.export_open { bw += 60.0 }
+    let bh = 36.0f32
+    let above = ty0 - 10.0 - (if named { 26.0 } else { 0.0 }) - bh
+    let below = ty1 + 10.0
+    let fits_above = above >= 8.0
+    let fits_below = below + bh <= BOARDS_H - 64.0
+    let use_above = fits_above || !fits_below
+    let wanted = if use_above { above } else { below }
+    let max_y = std.f32.max(BOARDS_H - 64.0 - bh, 8.0)
+    let centred = tx0 + (tx1 - tx0) / 2.0 - bw / 2.0
+    let bx = std.f32.max(8.0, std.f32.min(centred, BOARDS_W - bw - 8.0))
+    let by = std.f32.max(8.0, std.f32.min(wanted, max_y))
+    boards_layer_place(mut v, "arrange", bx, by, bw, bh) { mut v =>
+        kit.row(mut v, "a", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 2.0, align: .Center }) { mut v =>
+            if n >= 2 {
+                boards_arrange_btn(mut v, "al", 10u64, .BoardsArea(.Align(0)))
+                boards_arrange_btn(mut v, "ac", 11u64, .BoardsArea(.Align(1)))
+                boards_arrange_btn(mut v, "ar", 12u64, .BoardsArea(.Align(2)))
+                boards_arrange_btn(mut v, "at", 13u64, .BoardsArea(.Align(3)))
+                boards_arrange_btn(mut v, "am", 14u64, .BoardsArea(.Align(4)))
+                boards_arrange_btn(mut v, "ab", 15u64, .BoardsArea(.Align(5)))
+                if n >= 3 {
+                    boards_arrange_btn(mut v, "dh", 22u64, .BoardsArea(.Distribute(0)))
+                    boards_arrange_btn(mut v, "dv", 23u64, .BoardsArea(.Distribute(1)))
+                }
+                kit.col(mut v, "sp1", kit.Style { w: .Px(1.0), h: .Px(16.0), bg: BOARDS_LINE, ml: 4.0, mr: 4.0 }) { _v => }
+            }
+            boards_arrange_btn(mut v, "fr", 20u64, .BoardsArea(.BringFront))
+            boards_arrange_btn(mut v, "bk", 21u64, .BoardsArea(.SendBack))
+            if single {
+                kit.col(mut v, "sp2", kit.Style { w: .Px(1.0), h: .Px(16.0), bg: BOARDS_LINE, ml: 4.0, mr: 4.0 }) { _v => }
+                kit.tap(mut v, "exp", kit.Style { h: .Px(28.0), radius: 4.0, pl: 6.0, pr: 6.0, gap: 4.0, hover_bg: BOARDS_INPUT, align: .Center }, true, .BoardsArea(.ExportOpen)) { mut v =>
+                    boards_icon(mut v, "i", .Download, 14.0, BOARDS_DIM)
+                    kit.text(mut v, "t", "Export", kit.Style { size: 12.0, fg: BOARDS_DIM })
+                }
+                if a.export_open {
+                    kit.tap(mut v, "e1", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, hover_bg: BOARDS_INPUT, align: .Center, justify: .Center }, true, .BoardsArea(.ExportRun(1))) { mut v =>
+                        kit.text(mut v, "t", "1x", kit.Style { size: 12.0, fg: BOARDS_DIM })
+                    }
+                    kit.tap(mut v, "e2", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, hover_bg: BOARDS_INPUT, align: .Center, justify: .Center }, true, .BoardsArea(.ExportRun(2))) { mut v =>
+                        kit.text(mut v, "t", "2x", kit.Style { size: 12.0, fg: BOARDS_DIM })
+                    }
+                }
+                if sole_kind == BOARDS_KIND_IMAGE || boards_is_tile(sole_kind) {
+                    kit.tap(mut v, "tab", kit.Style { h: .Px(28.0), radius: 4.0, pl: 6.0, pr: 6.0, gap: 4.0, hover_bg: BOARDS_INPUT, align: .Center }, true, .BoardsArea(.OpenSolo)) { mut v =>
+                        boards_canvas_icon(mut v, "i", 30u64, 15.0, BOARDS_DIM)
+                        kit.text(mut v, "t", "Open in a tab", kit.Style { size: 12.0, fg: BOARDS_DIM })
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+fn boards_arrange_rect(a: BoardsArea, board: BoardsBoard) -> (f32, f32, f32, f32) {
+    let n = 0u64
+    let tx0 = 0.0f32
+    let ty0 = 0.0f32
+    let tx1 = 0.0f32
+    let ty1 = 0.0f32
+    let named = false
+    let sole_kind = 99u64
+    for item in board.items {
+        if item.hidden || !boards_selected(a, item.id) { continue }
+        let x = a.cam_x + item.x * a.zoom
+        let y = a.cam_y + item.y * a.zoom
+        let w = item.w * a.zoom
+        let h = item.h * a.zoom
+        if n == 0 {
+            tx0 = x
+            ty0 = y
+            tx1 = x + w
+            ty1 = y + h
+        } else {
+            tx0 = std.f32.min(tx0, x)
+            ty0 = std.f32.min(ty0, y)
+            tx1 = std.f32.max(tx1, x + w)
+            ty1 = std.f32.max(ty1, y + h)
+        }
+        if boards_is_tile(item.kind) { named = true }
+        sole_kind = item.kind
+        n += 1
+    }
+    if n == 0 { return (0.0, 0.0, 0.0, 0.0) }
+    let single = n == 1
+    let bw: f32 = if n < 2 { 146.0 } else if n < 3 { 257.0 } else { 317.0 }
+    if single && (sole_kind == BOARDS_KIND_IMAGE || boards_is_tile(sole_kind)) { bw += 125.0 }
+    if single && a.export_open { bw += 60.0 }
+    let bh = 36.0f32
+    let above = ty0 - 10.0 - (if named { 26.0 } else { 0.0 }) - bh
+    let below = ty1 + 10.0
+    let fits_above = above >= 8.0
+    let fits_below = below + bh <= BOARDS_H - 64.0
+    let use_above = fits_above || !fits_below
+    let wanted = if use_above { above } else { below }
+    let max_y = std.f32.max(BOARDS_H - 64.0 - bh, 8.0)
+    let centred = tx0 + (tx1 - tx0) / 2.0 - bw / 2.0
+    let bx = std.f32.max(8.0, std.f32.min(centred, BOARDS_W - bw - 8.0))
+    let by = std.f32.max(8.0, std.f32.min(wanted, max_y))
+    (bx, by, bw, bh)
+}
+
+fn boards_back_w(a: BoardsArea) -> f32 {
+    if a.solo.len() == 0 { return 98.0 }
+    let at = boards_cur_index(a)
+    if at < 0 { return 98.0 }
+    let len = a.boards[at.to_u64()].title.len().to_f32()
+    std.f32.min(286.0, 50.0 + len * 8.2)
+}
+
+fn boards_over_ui(a: BoardsArea, x: f32, y: f32) -> bool {
+    let back_w = boards_back_w(a)
+    if x >= 16.0 && x <= 16.0 + back_w && y >= 16.0 && y <= 52.0 { return true }
+    if a.solo.len() > 0 {
+        if x >= 231.0 && x <= 365.0 && y >= 610.0 && y <= 654.0 { return true }
+        return false
+    }
+    if x >= 120.0 && x <= 476.0 && y >= 610.0 && y <= 654.0 { return true }
+    if a.pop != 0u64 {
+        let p = boards_pop_bounds(a)
+        if p.2 > 0.0 && x >= p.0 && x <= p.0 + p.2 && y >= p.1 && y <= p.1 + p.3 { return true }
+    }
+    if a.selected.len() > 0 && a.editing.len() == 0 && a.pop == 0u64 {
+        let at = boards_cur_index(a)
+        if at >= 0 {
+            let r = boards_arrange_rect(a, a.boards[at.to_u64()])
+            if r.2 > 0.0 && x >= r.0 && x <= r.0 + r.2 && y >= r.1 && y <= r.1 + r.3 { return true }
+        }
+    }
+    if a.selected.len() == 1 && a.editing.len() == 0 {
+        let at = boards_cur_index(a)
+        if at >= 0 {
+            let ii = boards_find_item(a.boards[at.to_u64()], a.selected[0])
+            if ii >= 0 && a.boards[at.to_u64()].items[ii.to_u64()].kind == BOARDS_KIND_FRAME {
+                if x >= 152.0 && x <= 444.0 && y >= 520.0 && y <= 606.0 { return true }
+            }
+        }
+    }
+    false
+}
+
+fn boards_frame_size_box(a: BoardsArea, board: BoardsBoard, mut v: ui.View<Msg>) {
+    if a.selected.len() != 1 || a.editing.len() > 0 || a.pop != 0u64 { return }
+    let ii = boards_find_item(board, a.selected[0])
+    if ii < 0 { return }
+    let item = board.items[ii.to_u64()]
+    if item.kind != BOARDS_KIND_FRAME { return }
+    boards_layer_place(mut v, "framesize", 152.0, 520.0, 292.0, 82.0) { mut v =>
+        kit.col(mut v, "f", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 10.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 6.0 }) { mut v =>
+            kit.row(mut v, "r1", kit.Style { w: .Fill, h: .Px(28.0), gap: 4.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", "Frame size", kit.Style { size: 12.0, fg: BOARDS_DIM })
+                kit.field(mut v, "fw", "${item.w.round().to_i64()}", a.frame_w, kit.Style { w: .Px(50.0), h: .Px(28.0), size: 12.0, fg: BOARDS_TEXT, bg: BOARDS_INPUT, border: BOARDS_LINE, border_w: 1.0, radius: 4.0, pl: 6.0, pr: 6.0 }, { move t => .BoardsArea(.FrameW(move t)) })
+                kit.text(mut v, "x", "×", kit.Style { size: 12.0, fg: BOARDS_DIM })
+                kit.field(mut v, "fh", "${item.h.round().to_i64()}", a.frame_h, kit.Style { w: .Px(50.0), h: .Px(28.0), size: 12.0, fg: BOARDS_TEXT, bg: BOARDS_INPUT, border: BOARDS_LINE, border_w: 1.0, radius: 4.0, pl: 6.0, pr: 6.0 }, { move t => .BoardsArea(.FrameH(move t)) })
+                kit.tap(mut v, "fa", kit.Style { h: .Px(28.0), radius: 4.0, pl: 8.0, pr: 8.0, hover_bg: BOARDS_INPUT, align: .Center }, true, .BoardsArea(.FrameSize(3))) { mut v =>
+                    kit.text(mut v, "t", "Apply", kit.Style { size: 12.0, fg: BOARDS_TEXT })
+                }
+                v.on_key(.Enter, ui.Mods {}, .BoardsArea(.FrameSize(3)))
+            }
+            kit.row(mut v, "r2", kit.Style { w: .Fill, h: .Px(24.0), gap: 6.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "p0", kit.Style { h: .Px(24.0), radius: 12.0, pl: 8.0, pr: 8.0, bg: BOARDS_INPUT, hover_bg: BOARDS_HOVER, align: .Center }, true, .BoardsArea(.FrameSize(0))) { mut v =>
+                    kit.text(mut v, "t", "Link preview", kit.Style { size: 11.0, fg: BOARDS_DIM })
+                }
+                kit.tap(mut v, "p1", kit.Style { h: .Px(24.0), radius: 12.0, pl: 8.0, pr: 8.0, bg: BOARDS_INPUT, hover_bg: BOARDS_HOVER, align: .Center }, true, .BoardsArea(.FrameSize(1))) { mut v =>
+                    kit.text(mut v, "t", "Post", kit.Style { size: 11.0, fg: BOARDS_DIM })
+                }
+                kit.tap(mut v, "p2", kit.Style { h: .Px(24.0), radius: 12.0, pl: 8.0, pr: 8.0, bg: BOARDS_INPUT, hover_bg: BOARDS_HOVER, align: .Center }, true, .BoardsArea(.FrameSize(2))) { mut v =>
+                    kit.text(mut v, "t", "Story", kit.Style { size: 11.0, fg: BOARDS_DIM })
+                }
+            }
+        }
+    }
+}
+
+
+fn boards_emit_hole(mut v: ui.View<Msg>, key: str, slot: u64, x: f32, y: f32, w: f32, h: f32) {
+    boards_place(mut v, key, x, y, w, h) { mut v =>
+        v.surface("h", slot.to_u32(), ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: h })
+    }
+}
+
+fn boards_pop_bounds(a: BoardsArea) -> (f32, f32, f32, f32) {
+    if a.pop == BOARDS_POP_LINK { return (194.0, 564.0, 250.0, 42.0) }
+    if a.pop == BOARDS_POP_VIEW {
+        let routes = a.routes
+        let route = a.pop_route.clone()
+        if route.len() == 0 {
+            route = if routes.len() > 0 { routes[0].clone() } else { "/".clone() }
+        }
+        let rw = std.f32.max(34.0, route.len().to_f32() * 6.5 + 18.0)
+        let pw = 12.0 + rw + 2.0 + 62.0 + 2.0 + 39.0 + 4.0
+        return (254.0, 566.0, pw, 40.0)
+    }
+    if a.pop == BOARDS_POP_FRAME { return (284.0, 470.0, 235.0, 136.0) }
+    if a.pop == BOARDS_POP_COMPONENT {
+        let shown = boards_comp_match(a, a.comp_query)
+        let list_h = if shown.len() == 0 { 28.0 } else { std.f32.min(shown.len().to_f32(), 7.0) * 36.0 }
+        let ph = 24.0 + 28.0 + 4.0 + list_h
+        return (292.0, 606.0 - ph, 304.0, ph)
+    }
+    (0.0, 0.0, 0.0, 0.0)
+}
+
+fn boards_emit_holes(a: BoardsArea, board: BoardsBoard, mut v: ui.View<Msg>) {
+    boards_emit_hole(mut v, "hole-back", 226u64, 16.0, 16.0, boards_back_w(a), 36.0)
+    if a.solo.len() > 0 {
+        boards_emit_hole(mut v, "hole-tools", 225u64, 235.0, 614.0, 126.0, 36.0)
+        return
+    }
+    boards_emit_hole(mut v, "hole-tools", 225u64, 123.0, 614.0, 350.0, 36.0)
+    if a.selected.len() > 0 && a.editing.len() == 0 && a.pop == 0u64 {
+        let r = boards_arrange_rect(a, board)
+        if r.2 > 0.0 {
+            boards_emit_hole(mut v, "hole-arr", 227u64, r.0, r.1, r.2, r.3)
+        }
+        if a.selected.len() == 1 {
+            let ii = boards_find_item(board, a.selected[0])
+            if ii >= 0 && board.items[ii.to_u64()].kind == BOARDS_KIND_FRAME {
+                boards_emit_hole(mut v, "hole-fsize", 228u64, 152.0, 520.0, 292.0, 82.0)
+            }
+        }
+    }
+    if a.pop != 0u64 {
+        let p = boards_pop_bounds(a)
+        if p.2 > 0.0 {
+            boards_emit_hole(mut v, "hole-pop", 229u64, p.0, p.1, p.2, p.3)
+        }
+    }
+}
+
+fn boards_board_view(s: State, mut v: ui.View<Msg>) {
+    let a = s.boards
+    let at = boards_cur_index(a)
+    if at < 0 { return }
+    let board = a.boards[at.to_u64()]
+    boards_state_dots(mut v)
+    boards_emit_holes(a, board, mut v)
+    let solo_idx = if a.solo.len() > 0 { boards_find_item(board, a.solo) } else { -1 }
+    if solo_idx >= 0 {
+        let si = solo_idx.to_u64()
+        boards_draw_item(a, si, board.items[si], mut v)
+        boards_toolbar_solo(a, mut v)
+        let back_w = boards_back_w(a)
+        boards_place(mut v, "back", 16.0, 16.0, back_w, 36.0) { mut v =>
+            kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 18.0, bg: BOARDS_CARD, hover_bg: BOARDS_HOVER, align: .Center, justify: .Center, gap: 6.0, pl: 10.0, pr: 14.0 }, true, .BoardsArea(.SoloBack)) { mut v =>
+                boards_canvas_icon(mut v, "arrow", 0u64, 16.0, BOARDS_TEXT)
+                kit.text(mut v, "t", board.title, kit.Style { size: 15.0, fg: BOARDS_TEXT })
+            }
+        }
+        return
+    }
+    for i in 0..board.items.len() {
+        boards_draw_item(a, i, board.items[i], mut v)
+    }
+    for item in board.items {
+        if boards_selected(a, item.id) && !item.hidden && a.editing != item.id {
+            boards_outline(item, a, mut v)
+        }
+    }
+    if board.items.len() == 0 && a.editing.len() == 0 {
+        kit.col(mut v, "emptyboard", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 0.0 }) { mut v =>
+            kit.col(mut v, "e", kit.Style { w: .Px(360.0), align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+                boards_clipboard(mut v, 20.0, BOARDS_DIM)
+                kit.text(mut v, "title", board.title, kit.Style { w: .Fill, size: 12.0, line: 17.0, weight: .Semibold, fg: BOARDS_TEXT, text: .Center })
+                kit.text(mut v, "line1", "Start with a note: add text from the bar below.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: BOARDS_DIM, text: .Center, mt: 2.0 })
+                kit.text(mut v, "line2", "Paste an image or a link, or add a page of your app.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: BOARDS_DIM, text: .Center })
+            }
+        }
+    }
+    boards_toolbar(a, mut v)
+    boards_frame_size_box(a, board, mut v)
+    boards_popovers(a, mut v)
+    boards_arrange(a, board, mut v)
+    boards_place(mut v, "back", 16.0, 16.0, 98.0, 36.0) { mut v =>
+        kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 18.0, bg: BOARDS_CARD, hover_bg: BOARDS_HOVER, align: .Center, justify: .Center, gap: 6.0, pl: 10.0, pr: 14.0 }, true, .BoardsArea(.Back)) { mut v =>
+            boards_canvas_icon(mut v, "arrow", 0u64, 16.0, BOARDS_TEXT)
+            kit.text(mut v, "t", "boards", kit.Style { size: 15.0, fg: BOARDS_TEXT })
+        }
+    }
+    if a.note.len() > 0 {
+        boards_place(mut v, "note", 180.0, 24.0, 300.0, 30.0) { mut v =>
+            kit.col(mut v, "n", kit.Style { w: .Fill, h: .Fill, bg: BOARDS_PANEL, border: BOARDS_CARD_LINE, border_w: 1.0, radius: 8.0, align: .Center, justify: .Center, pl: 10.0, pr: 10.0 }) { mut v =>
+                kit.text(mut v, "t", a.note, kit.Style { size: 12.0, fg: BOARDS_TEXT })
+            }
+        }
+    }
+}
+
 pub fn boards_pane(s: State, mut v: ui.View<Msg>) {
+    v.key(.F { n: 9u8 }, ui.Mods {}, .BoardsArea(.Open))
+    if !s.boards.open { return }
+    let a = s.boards
+    let is_grid = a.current.len() == 0 || boards_cur_index(a) < 0
+    let bg = if is_grid { BOARDS_PANEL } else { BOARDS_CANVAS }
+    let first_sel = if a.selected.len() > 0 { a.selected[0].clone() } else { "".clone() }
+    let ui_key = "boards|${a.current}|${a.pop}|${a.selected.len()}|${first_sel}|${a.menu_board}|${a.renaming}|${a.editing}|${a.export_open}"
+    let clip = v.style(ui.Style { bg: .Some(boards_ink(bg)), clip_children: true, radius: 22.0 })
+    v.stack(ui_key, ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
+        v.surface("hole", BOARDS_PANEL_SLOT, .Fill, .Fill)
+        if is_grid {
+            boards_grid(s, mut v)
+            boards_grid_menu(s, mut v)
+        } else {
+            boards_board_view(s, mut v)
+        }
+    }
+    v.on_input({ move e => match e.kind {
+        .Wheel { dx, dy, .. } => .Send(.BoardsArea(.Wheel { x: e.x, y: e.y, dx, dy, zoom: e.mods.cmd || e.mods.ctrl, shift: e.mods.shift }))
+        .Down { button, clicks } => if button == .Right { .Send(.BoardsArea(.Down { x: e.x, y: e.y, shift: e.mods.shift, clicks, right: true, time: e.time_ns })) } else {
+            let a = s.boards
+            if a.current.len() == 0 || boards_cur_index(a) < 0 {
+                if a.renaming.len() > 0 { .Pass } else if a.menu_board.len() > 0 {
+                    if e.x >= a.menu_x && e.x <= a.menu_x + 150.0 && e.y >= a.menu_y && e.y <= a.menu_y + 96.0 { .Pass } else { .Send(.BoardsArea(.MenuClose)) }
+                } else if a.boards.len() == 0 { .Pass } else if e.x >= 536.0 && e.x <= 582.0 && e.y >= 48.0 && e.y <= 96.0 { .Pass } else { .Send(.BoardsArea(.Down { x: e.x, y: e.y, shift: e.mods.shift, clicks, right: false, time: e.time_ns })) }
+            } else if boards_over_ui(a, e.x, e.y) { .Pass } else { .Send(.BoardsArea(.Down { x: e.x, y: e.y, shift: e.mods.shift, clicks, right: false, time: e.time_ns })) }
+        },
+        .Move => if s.boards.current.len() == 0 || boards_cur_index(s.boards) < 0 || boards_over_ui(s.boards, e.x, e.y) { .Pass } else { .Send(.BoardsArea(.Move { x: e.x, y: e.y })) },
+        .Up { .. } => if s.boards.current.len() == 0 || boards_cur_index(s.boards) < 0 { .Pass } else { .Send(.BoardsArea(.Up)) },
+        .Cancel => if s.boards.current.len() == 0 || boards_cur_index(s.boards) < 0 { .Pass } else { .Send(.BoardsArea(.Up)) },
+        .Key { key, .. } => .Send(.BoardsArea(boards_key_msg(key, e.mods)))
+        _ => .Pass
+    } })
+    v.key(.Escape, ui.Mods {}, .BoardsArea(.Escape))
+    v.key(.Delete, ui.Mods {}, .BoardsArea(.DeleteSelected))
+    v.key(.Backspace, ui.Mods {}, .BoardsArea(.DeleteSelected))
+    v.key(.Left, ui.Mods {}, .BoardsArea(.Nudge { dx: -1.0, dy: 0.0 }))
+    v.key(.Right, ui.Mods {}, .BoardsArea(.Nudge { dx: 1.0, dy: 0.0 }))
+    v.key(.Up, ui.Mods {}, .BoardsArea(.Nudge { dx: 0.0, dy: -1.0 }))
+    v.key(.Down, ui.Mods {}, .BoardsArea(.Nudge { dx: 0.0, dy: 1.0 }))
+    v.key(.Left, ui.Mods { shift: true }, .BoardsArea(.Nudge { dx: -10.0, dy: 0.0 }))
+    v.key(.Right, ui.Mods { shift: true }, .BoardsArea(.Nudge { dx: 10.0, dy: 0.0 }))
+    v.key(.Up, ui.Mods { shift: true }, .BoardsArea(.Nudge { dx: 0.0, dy: -10.0 }))
+    v.key(.Down, ui.Mods { shift: true }, .BoardsArea(.Nudge { dx: 0.0, dy: 10.0 }))
+    v.key(.Char { ch: 122u32 }, ui.Mods { cmd: true }, .BoardsArea(.Undo))
+    v.key(.Char { ch: 122u32 }, ui.Mods { ctrl: true }, .BoardsArea(.Undo))
+    v.key(.Char { ch: 122u32 }, ui.Mods { cmd: true, shift: true }, .BoardsArea(.Redo))
+    v.key(.Char { ch: 122u32 }, ui.Mods { ctrl: true, shift: true }, .BoardsArea(.Redo))
+    v.key(.Char { ch: 90u32 }, ui.Mods { cmd: true, shift: true }, .BoardsArea(.Redo))
+    v.key(.Char { ch: 121u32 }, ui.Mods { cmd: true }, .BoardsArea(.Redo))
+    v.key(.Char { ch: 100u32 }, ui.Mods { cmd: true }, .BoardsArea(.DuplicateSelected))
+    v.key(.Char { ch: 100u32 }, ui.Mods { ctrl: true }, .BoardsArea(.DuplicateSelected))
+    v.key(.Char { ch: 97u32 }, ui.Mods { cmd: true }, .BoardsArea(.SelectAll))
+    v.key(.Char { ch: 97u32 }, ui.Mods { ctrl: true }, .BoardsArea(.SelectAll))
+    v.key(.Char { ch: 93u32 }, ui.Mods { cmd: true }, .BoardsArea(.BringFront))
+    v.key(.Char { ch: 91u32 }, ui.Mods { cmd: true }, .BoardsArea(.SendBack))
 }
