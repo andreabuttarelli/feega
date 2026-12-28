@@ -1,6 +1,6 @@
-import { type FaceColor } from '../../../packages/swipe-model/src/face-colors';
+import { FACE_COLORS, FEEGO_COLOR, type FaceColor } from '../../../packages/swipe-model/src/face-colors';
 
-export { FACE_COLORS, FEEGO_COLOR, type FaceColor } from '../../../packages/swipe-model/src/face-colors';
+export { FACE_COLORS, FEEGO_COLOR, type FaceColor };
 
 const BEFORE_THE_GRAIN: Record<string, string> = {
   '#f97316': '#ff5100',
