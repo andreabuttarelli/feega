@@ -44,6 +44,7 @@ import { childEnvOf } from '../child-env';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
+import { keepUndo, type UndoFile } from '../proposals/undo-store';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
@@ -478,9 +479,32 @@ export function aiChat(deps: AiChatDeps) {
       for (const { path, before, after } of (await watch?.settle()) ?? []) {
         await deps.record(path, before, after, labelOf(chat.record.agent));
       }
+      watch && rootOf(chat) === deps.root() && (await offerTakeBack(chat, watch.takeBack()));
     } catch (error) {
       failed(error instanceof Error ? error.message : String(error), chat.record.id);
     }
+  };
+
+  const marked = (chat: Chat, asked: Item, takeBack: string | undefined) => {
+    chat.record.items = chat.record.items.map((item) => (item === asked ? { ...item, takeBack } : item));
+    persist();
+    snapshot(chat);
+  };
+
+  const offerTakeBack = async (chat: Chat, files: UndoFile[] | null) => {
+    const asked = chat.record.items.findLast((item) => item.kind === ItemKind.User);
+    if (!asked || files?.length === 0) {
+      return;
+    }
+    const id = files && asked.takeBack === undefined ? `turn-${chat.record.id}-${deps.now()}` : '';
+    id && (await keepUndo(deps.root(), id, files!, null));
+    marked(chat, asked, id);
+  };
+
+  const takenBack = (chatId: string, id: string) => {
+    const chat = chats.get(chatId);
+    const asked = chat?.record.items.find((item) => item.kind === ItemKind.User && item.takeBack === id);
+    chat && asked && marked(chat, asked, undefined);
   };
 
   const runEnded = async (chat: Chat) => {
@@ -2218,6 +2242,7 @@ export function aiChat(deps: AiChatDeps) {
     setup,
     endRun,
     announce,
+    takenBack,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,
     activeId: (): string | undefined => target()?.record.id,

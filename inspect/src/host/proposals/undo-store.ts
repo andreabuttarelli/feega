@@ -10,12 +10,15 @@ const VARIANT_COPY = 'variant';
 
 export type UndoFile = { path: string; before: string | null; after: string };
 
+export const changedSince = (path: string): string => `${path} changed since. Nothing was put back.`;
+
 const dirOf = (root: string, id: string): string => join(root, UNDO_DIR, plainName(id));
 
 export async function keepUndo(root: string, id: string, files: UndoFile[], variant: string | null): Promise<void> {
   const dir = dirOf(root, id);
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
+  await writeFile(join(root, UNDO_DIR, '.gitignore'), '*\n');
   await writeFile(join(dir, RECORD), JSON.stringify({ files }));
   if (variant) {
     await cp(join(root, VARIANTS_DIR, plainName(variant)), join(dir, VARIANT_COPY), { recursive: true });

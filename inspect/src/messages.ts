@@ -489,6 +489,7 @@ export enum ToHost {
   AppsDisconnect = 'apps-disconnect',
   Impact = 'impact',
   Undo = 'undo',
+  TurnUndo = 'turnUndo',
   Open = 'open',
   Picked = 'picked',
   Restart = 'restart',
@@ -1387,6 +1388,7 @@ export type HostMessage =
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
+  | { kind: ToHost.TurnUndo; chat: string; id: string }
   | { kind: ToHost.Active }
   | { kind: ToHost.Stay }
   | { kind: ToHost.CloudWork; act: CloudAct }

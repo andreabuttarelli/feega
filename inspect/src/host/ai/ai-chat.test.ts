@@ -1,9 +1,10 @@
+import { readUndo } from '../proposals/undo-store';
 import { viewBlock } from './view-block';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
 import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
@@ -1750,5 +1751,21 @@ describe('an answer cut off by a restart', () => {
 
     expect(t.saved()[0]!.items.some((item) => item.kind === ItemKind.Note)).toBe(false);
     t.chat.close();
+  });
+});
+
+describe('undo under a turn', () => {
+  it('keeps what the files the agent wrote held, under the message that asked', async () => {
+    const t = setup();
+    writeFileSync(join(t.root, 'page.html'), '<h1>Mine</h1>');
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('disk page.html', null);
+    await done(t, 1);
+    t.chat.close();
+
+    const asked = t.saved()[0]!.items.find((item) => item.kind === ItemKind.User);
+    const id = asked?.kind === ItemKind.User ? asked.takeBack! : '';
+    expect(await readUndo(t.root, id)).toMatchObject([{ path: 'page.html', before: '<h1>Mine</h1>' }]);
   });
 });

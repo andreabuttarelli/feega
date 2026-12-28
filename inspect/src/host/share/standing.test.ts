@@ -127,7 +127,7 @@ describe('private chats of the owners of a Cloud machine', () => {
 
 const EDIT_KINDS: string[] = [
   ToHost.SetMotion, ToHost.Edit, ToHost.Font, ToHost.SaveVariable, ToHost.Move, ToHost.Structure, ToHost.AddImage, ToHost.ImageReplace, ToHost.IconSwap, ToHost.IconMarkup, ToHost.IconGet,
-  ToHost.Link, ToHost.Attribute, ToHost.Go, ToHost.Undo, ToHost.AgentUndo, ToHost.AgentPause, ToHost.Redo, ToHost.Revert, ToHost.ImageUpload, ToHost.ContentSet, ToHost.ContentSubmit,
+  ToHost.Link, ToHost.Attribute, ToHost.Go, ToHost.Undo, ToHost.AgentUndo, ToHost.TurnUndo, ToHost.AgentPause, ToHost.Redo, ToHost.Revert, ToHost.ImageUpload, ToHost.ContentSet, ToHost.ContentSubmit,
   ToHost.ContentMake, ToHost.TranslationWrite, ToHost.SeoWrite, ToHost.SeoUpload, ToHost.FormMessageWrite, ToHost.Entry, ToHost.Boards, ToHost.ContentInsert, ToHost.ContentMedia, ToHost.ContentUpload
 ];
 
