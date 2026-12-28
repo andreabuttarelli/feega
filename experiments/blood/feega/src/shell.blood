@@ -7,7 +7,6 @@ const SH_CARD: kit.Color = kit.rgb(0x1C1C1C)
 const SH_FIELD: kit.Color = kit.rgb(0x1F1F1F)
 const SH_RAISED: kit.Color = kit.rgb(0x2A2A2A)
 const SH_HOVER: kit.Color = kit.rgb(0x333333)
-const SH_TRIGGER: kit.Color = kit.rgb(0x111111)
 const SH_LINE: kit.Color = kit.rgb(0x2E2E2E)
 const SH_TEXT: kit.Color = kit.rgb(0xF1EFE9)
 const SH_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
@@ -302,15 +301,6 @@ priv fn sh_pill(mut v: ui.View<Msg>, key: str, label: str, primary: u64, on: boo
     }
 }
 
-priv fn sh_trigger(mut v: ui.View<Msg>) {
-    let over = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("shelltriggerwrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .End, style: over, pad: ui.Insets { left: 11.0, top: 0.0, right: 0.0, bottom: 92.0 } }) { mut v =>
-        kit.tap(mut v, "shelltrigger", kit.Style { w: .Px(30.0), h: .Px(30.0), radius: 10.0, align: .Center, justify: .Center, bg: SH_TRIGGER, hover_bg: SH_HOVER }, true, .ShellArea(.Open)) { mut v =>
-            app.icons.draw(mut v, "i", .Menu, 15.0, sh_ink(SH_TEXT2))
-        }
-    }
-}
-
 priv fn shell_head(mut v: ui.View<Msg>) {
     kit.row(mut v, "shellhead", kit.Style { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
         kit.text(mut v, "t", "Shell", kit.Style { w: .Fill, size: 16.0, weight: .Semibold, fg: SH_TEXT })
@@ -434,10 +424,7 @@ priv fn shell_desktop(a: ShellArea, mut v: ui.View<Msg>) {
 
 pub fn shell_pane(s: State, mut v: ui.View<Msg>) {
     let a = s.shell
-    if !a.open {
-        sh_trigger(mut v)
-        return
-    }
+    if !a.open { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("shelllayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "shellscrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.45) }, true, .ShellArea(.Close)) { _v => () }
