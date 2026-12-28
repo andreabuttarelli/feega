@@ -12,7 +12,6 @@
   import ChatGrip from './ChatGrip.svelte';
   import type { ChatActivity } from './chats-dot';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
-  import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { ChatSide } from '../view-places';
@@ -40,7 +39,6 @@
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if onchats}<button type="button" class="bar-button chats" title="All chats" aria-label="All chats" data-testid="all-chats-open" onclick={onchats}><MessagesSquare size={14} />{#if activity}<i class="activity {activity}" data-testid="chats-activity" aria-label="A chat is {activity}"></i>{/if}</button>{/if}
   {#if floatBar.on}
-    <button type="button" class="bar-button" aria-label="Shrink chat" data-testid="float-shrink" onclick={floatBar.onshrink}><Minus size={14} /></button>
     <button type="button" class="bar-button" aria-label="Back to the side" data-testid="float-back" onclick={floatBar.onback}><Dock size={14} /></button>
   {/if}
   {#if chatDock.onside}<ChatGrip onside={chatDock.onside} />{/if}

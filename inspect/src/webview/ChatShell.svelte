@@ -331,7 +331,6 @@
 
   $effect(() => {
     floatBar.on = floating && (!float.shrunk || raised);
-    floatBar.onshrink = shrink;
     floatBar.onback = onback;
 
     return () => (floatBar.on = false);
