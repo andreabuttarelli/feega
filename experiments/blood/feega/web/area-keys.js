@@ -1,3 +1,5 @@
+import { browseHistory } from './route-history.js'
+
 export {}
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -19,22 +21,11 @@ function letterOf(e) {
   return String(e.key || '').toLowerCase()
 }
 
-const historyList = []
-let historyAt = -1
+const history = browseHistory((route) => fire([`route\t${route}`]))
 
-function visited(route) {
-  if (!route || historyList[historyAt] === route) return
-  historyList.splice(historyAt + 1)
-  historyList.push(route)
-  historyAt = historyList.length - 1
-}
+function visited(route) { history.visited(route) }
 
-function stepHistory(step) {
-  const next = historyAt + step
-  if (next < 0 || next >= historyList.length) return
-  historyAt = next
-  fire([`route\t${historyList[historyAt]}`])
-}
+function stepHistory(step) { step < 0 ? history.back() : history.forward() }
 
 function routeOfFrame(frame) {
   if (!frame || frame.closest?.('.play-page')) return null

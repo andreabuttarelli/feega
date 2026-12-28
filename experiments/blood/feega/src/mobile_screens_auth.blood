@@ -212,7 +212,7 @@ fn screen_callback(s: State, mut v: ui.View<Msg>) {
         kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, justify: .Center, align: .Stretch, pl: GUTTER, pr: GUTTER, gap: 16.0 }) { mut v =>
             kit.text(mut v, "t", if s.callback_problem.len() > 0u64 { s.callback_problem } else { "Signing you in…" }, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, line: 18.0, fg: TEXT })
             if s.callback_problem.len() > 0u64 {
-                m_button(mut v, "back", "Back to sign in", .Secondary, false, .Go(.Login))
+                m_button(mut v, "back", "Back to sign in", .Secondary, false, .CallbackBack)
             }
         }
     }

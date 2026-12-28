@@ -173,3 +173,10 @@ test('a local engine page keeps the canvas at the root', () => {
   assert.equal(isLocalCanvas('localhost', '/login', ''), false)
   assert.equal(isLocalCanvas('localhost', '/', '?code=abc'), false)
 })
+
+test('Stripe portal return lands on billing and keeps the billing query rules', () => {
+  assert.equal(redirectOf({ path: '/app/settings/billing', search: '', signedIn: true }), null)
+  assert.equal(dashboardGateFor('/app/settings/billing'), '/login?next=%2Fapp%2Fsettings%2Fbilling')
+  assert.equal(returnPathOf('/app/settings/billing?checkout=canceled'), '/app/settings/billing?checkout=canceled')
+  assert.deepEqual(billingOutcomeOf(''), { outcome: '', sessionId: '' })
+})

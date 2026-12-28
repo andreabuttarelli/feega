@@ -338,3 +338,149 @@ test "thread send and model, policy, rename and delete update state" {
     on(mut c, .ConfirmDelete)
     assert c.threads.len() == 0u64
 }
+
+test "gate Start and paired land in the app" {
+    assert m_gate_of(true, false, false, 0u64, false) == .Start
+    assert m_gate_of(false, false, false, 0u64, false) == .Onboarding
+    assert m_gate_of(true, false, false, 1u64, false) == .App
+    assert m_gate_of(false, false, true, 0u64, false) == .App
+    let guest = State { onboarded: true }
+    assert guest.gate_now() == .Start
+    assert guest.landing() == .Login
+    let paired = State { onboarded: true, connected: true }
+    assert paired.gate_now() == .App
+    assert paired.landing() == .Tabs
+    let machine = State { onboarded: true, linked: [Link { id: "l1" }] }
+    assert machine.gate_now() == .App
+    assert machine.landing() == .Tabs
+    let recover = State { recovering: true, signed_in: true }
+    assert recover.gate_now() == .NewPassword
+    assert recover.landing() == .NewPassword
+}
+
+test "back follows the parent table of the phone routes" {
+    assert m_parent_path("/settings", true, true) == .Some("/".clone())
+    assert m_parent_path("/paywall", true, true) == .Some("/settings".clone())
+    assert m_parent_path("/paywall", false, true) == .Some("/connect".clone())
+    assert m_parent_path("/login", true, true) == .Some("/".clone())
+    assert m_parent_path("/login", false, false) == .None
+    assert m_parent_path("/connect", true, true) == .Some("/settings".clone())
+    assert m_parent_path("/connect", false, true) == .None
+    assert m_parent_path("/connect", false, false) == .Some("/login".clone())
+    assert m_parent_path("/delete-account", true, true) == .Some("/settings".clone())
+    assert m_parent_path("/email", false, false) == .Some("/login".clone())
+    assert m_parent_path("/new-password", true, true) == .None
+    assert m_back_step("/paywall", true, true, false) == .Replace("/settings".clone())
+    assert m_back_step("/thread/abc", true, true, true) == .Pop
+    assert m_back_step("/", true, true, false) == .Stay
+    let pay = State { screen: .Paywall, signed_in: true, connected: true }
+    on(mut pay, .PaywallBack)
+    assert pay.screen == .Settings
+    let guest_pay = State { screen: .Paywall, onboarded: true }
+    on(mut guest_pay, .PaywallBack)
+    assert guest_pay.screen == .Connect
+    let login = State { screen: .Login, onboarded: true, signed_in: true, connected: true }
+    on(mut login, .Back)
+    assert login.screen == .Tabs
+    assert login.tab == .Projects
+    let conn = State { screen: .Connect, signed_in: true, connected: true }
+    on(mut conn, .Back)
+    assert conn.screen == .Settings
+    let guest_conn = State { screen: .Connect, onboarded: true }
+    on(mut guest_conn, .Back)
+    assert guest_conn.screen == .Login
+    let wait = State { screen: .NewPassword, recovering: true }
+    on(mut wait, .Back)
+    assert wait.screen == .NewPassword
+    assert wait.recovering
+    let gone = State { screen: .DeleteAccount, connected: true }
+    on(mut gone, .Back)
+    assert gone.screen == .Settings
+    let thread = State { screen: .Thread, thread_id: "t1", tab: .Chats, back_tab: .Chats }
+    on(mut thread, .Back)
+    assert thread.screen == .Tabs
+    assert thread.tab == .Chats
+}
+
+test "callback links rebuild sessions and errors like the original" {
+    let params = Vec.new<RouteParam>()
+    params.push(RouteParam { key: "error", value: "access_denied" })
+    params.push(RouteParam { key: "error_description", value: "Test denied" })
+    let built = m_callback_link_of(params, .None)
+    assert built is .Some(_)
+    match m_session_from_callback(built ?? "") {
+        .Error(msg) => { assert msg == "Test denied" }
+        _ => { assert false }
+    }
+    let code_params = Vec.new<RouteParam>()
+    code_params.push(RouteParam { key: "code", value: "abc" })
+    match m_session_from_callback(m_callback_link_of(code_params, .None) ?? "") {
+        .Code(code) => { assert code == "abc" }
+        _ => { assert false }
+    }
+    assert m_callback_link_of([], .Some("feega-mobile://auth/callback#access_token=a&refresh_token=b")) == .Some("feega-mobile://auth/callback#access_token=a&refresh_token=b".clone())
+    assert m_callback_link_of([], .None) is .None
+    match m_session_from_callback("feega://auth/callback#access_token=a&refresh_token=r&token_type=bearer") {
+        .Tokens(a, r) => { assert a == "a"; assert r == "r" }
+        _ => { assert false }
+    }
+    match m_session_from_callback("feega://auth/callback?code=abc") {
+        .Code(code) => { assert code == "abc" }
+        _ => { assert false }
+    }
+    match m_session_from_callback("feega://auth/callback?error=access_denied&error_description=Nope") {
+        .Error(msg) => { assert msg == "Nope" }
+        _ => { assert false }
+    }
+    match m_session_from_callback("feega-mobile://auth/callback") {
+        .Error(msg) => { assert msg == "The sign-in link had no session." }
+        _ => { assert false }
+    }
+    match m_session_from_callback("not a url") {
+        .Error(msg) => { assert msg == "The sign-in link had no session." }
+        _ => { assert false }
+    }
+    assert m_redirect_for(.Web, "http://localhost:8081", "exp://x") == "http://localhost:8081/auth/callback"
+    assert m_redirect_for(.ExpoGo, "http://x", "exp://192.168.1.130:8081/--/auth/callback") == "exp://192.168.1.130:8081/--/auth/callback"
+    assert m_redirect_for(.Own, "http://x", "exp://x") == "feega-mobile://auth/callback"
+    assert m_is_callback("feega-mobile://auth/callback?code=abc", "feega-mobile://auth/callback")
+    assert !m_is_callback("feega://auth/callback?code=abc", "feega-mobile://auth/callback")
+    assert !m_is_callback("feega-mobile://pair?host=h", "feega-mobile://auth/callback")
+}
+
+test "incoming links open protected routes and fall back to landing" {
+    let guest = State { onboarded: true }
+    assert m_open_path(mut guest, "/settings")
+    assert guest.screen == .Login
+    assert guest.route_now() == "/login"
+    let app = State { onboarded: true, signed_in: true }
+    assert m_open_path(mut app, "/thread/t1?x=1")
+    assert app.screen == .Thread
+    assert app.thread_id == "t1"
+    let sw = State { onboarded: true, signed_in: true }
+    assert m_open_path(mut sw, "/swipes")
+    assert sw.screen == .Tabs
+    assert sw.tab == .Swipes
+    let unknown = State { onboarded: true, signed_in: true, screen: .Settings }
+    assert !m_open_path(mut unknown, "/nowhere")
+    assert unknown.screen == .Settings
+    let recover = State { recovering: true, signed_in: true }
+    assert m_open_path(mut recover, "/settings")
+    assert recover.screen == .NewPassword
+    let cb = State { screen: .Login, signed_in: true }
+    assert m_open_incoming(mut cb, "feega-mobile://auth/callback?error=access_denied&error_description=Test+denied")
+    assert cb.screen == .Callback
+    assert cb.callback_problem == "Test denied"
+    on(mut cb, .CallbackBack)
+    assert cb.screen == .Tabs
+    let typed = State { screen: .Login, onboarded: true }
+    assert m_open_incoming(mut typed, "feega-mobile://auth/callback#access_token=a&refresh_token=r")
+    assert typed.callback_problem == "Sign-in is not connected in this build."
+    let pair = State { onboarded: true, signed_in: true }
+    assert m_open_incoming(mut pair, "https://oh.feega.app/pair?host=10.0.0.2&port=4000&token=t&hk=k&hid=h")
+    assert pair.screen == .Pair
+    assert pair.pair_pasted.contains("oh.feega.app/pair")
+    let signed = State { onboarded: true, signed_in: true }
+    on(mut signed, .Incoming("https://oh.feega.app/settings".clone()))
+    assert signed.screen == .Settings
+}

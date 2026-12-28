@@ -1,0 +1,284 @@
+namespace app.routes
+
+pub const SCHEME: str = "feega"
+const SIGN_IN_HOST: str = "signin"
+const OPEN_HOST: str = "open"
+const PROPOSAL_HOST: str = "proposal"
+
+@derive(Eq) pub struct RouteOpen { pub repo: str, pub branch: Option<str> }
+
+@derive(Eq) pub enum DesktopLink { None, SignIn(str), Open(RouteOpen), Proposal(str, str) }
+
+@derive(Eq) pub struct RouteHistory { priv routes: Vec<str>, priv at: i64 }
+
+pub fn route_history() -> RouteHistory {
+    RouteHistory { routes: [], at: -1i64 }
+}
+
+pub fn RouteHistory.visited(mut h: RouteHistory, route: str) {
+    if h.at >= 0i64 && h.routes[h.at.to_u64()] == route {
+        return
+    }
+    let kept: Vec<str> = []
+    let end = if h.at >= 0i64 { h.at.to_u64() + 1u64 } else { 0u64 }
+    for i in 0..std.num.min(end, h.routes.len()) {
+        kept.push(h.routes[i].clone())
+    }
+    kept.push(route.clone())
+    h.routes = kept
+    h.at = h.routes.len().to_i64() - 1i64
+}
+
+pub fn RouteHistory.back(mut h: RouteHistory) -> Option<str> {
+    if h.at <= 0i64 {
+        return .None
+    }
+    h.at -= 1i64
+    .Some(h.routes[h.at.to_u64()].clone())
+}
+
+pub fn RouteHistory.forward(mut h: RouteHistory) -> Option<str> {
+    let next = h.at + 1i64
+    if next < 0i64 || next >= h.routes.len().to_i64() {
+        return .None
+    }
+    h.at = next
+    .Some(h.routes[h.at.to_u64()].clone())
+}
+
+pub fn RouteHistory.can_back(h: RouteHistory) -> bool { h.at > 0i64 }
+
+pub fn RouteHistory.can_forward(h: RouteHistory) -> bool {
+    h.at >= 0i64 && h.at + 1i64 < h.routes.len().to_i64()
+}
+
+pub fn RouteHistory.current(h: RouteHistory) -> str {
+    if h.at >= 0i64 && h.at.to_u64() < h.routes.len() {
+        return h.routes[h.at.to_u64()].clone()
+    }
+    "/".clone()
+}
+
+fn query_get(raw: str, key: str) -> Option<str> {
+    let q = if raw.starts_with("?") { raw[1..raw.len()].clone() } else { raw.clone() }
+    if q.len() == 0u64 {
+        return .None
+    }
+    for pair in std.text.split(q, "&") {
+        if pair.len() == 0u64 {
+            continue
+        }
+        let at: Option<u64> = try { .Some(pair.find("=")?) } catch { std.NotFound {} => .None }
+        let name_raw = if at is .Some(i) { pair[0..i].clone() } else { pair.clone() }
+        let value_raw = if at is .Some(i) { pair[i + 1u64..pair.len()].clone() } else { "" }
+        let name = ""
+        let ok_n = try { std.url.decode_component(name_raw.replace("+", " ").clone(), mut name)?; true } catch { std.Malformed {} => false }
+        let decoded_name = if ok_n { name } else { name_raw }
+        if decoded_name != key {
+            continue
+        }
+        let value = ""
+        let ok_v = try { std.url.decode_component(value_raw.replace("+", " ").clone(), mut value)?; true } catch { std.Malformed {} => false }
+        return .Some(if ok_v { value } else { value_raw })
+    }
+    .None
+}
+
+fn url_of(raw: str) -> Option<std.url.Url> {
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(raw)?) } catch { std.Malformed {} => .None }
+    parsed
+}
+
+pub fn sign_in_query_of(raw: str) -> Option<str> {
+    let parsed = url_of(raw)
+    let u = match parsed {
+        .Some(v) => v
+        .None => return .None
+    }
+    if std.text.lower(u.scheme.clone()) != SCHEME || std.text.lower(u.host.clone()) != SIGN_IN_HOST {
+        return .None
+    }
+    match u.query {
+        .Some(q) => .Some(q.clone())
+        .None => .Some("".clone())
+    }
+}
+
+fn repo_valid(repo: str) -> bool {
+    let parts = std.text.split(repo, "/")
+    if parts.len() != 2u64 {
+        return false
+    }
+    for part in parts {
+        if part.len() == 0u64 || part == "." || part == ".." {
+            return false
+        }
+        for i in 0..part.len() {
+            let b = part.byte(i)
+            let letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+            let digit = b >= '0' && b <= '9'
+            if !(letter || digit || b == '_' || b == '.' || b == '-') {
+                return false
+            }
+        }
+    }
+    true
+}
+
+pub fn open_request_of(raw: str) -> Option<RouteOpen> {
+    let parsed = url_of(raw)
+    let u = match parsed {
+        .Some(v) => v
+        .None => return .None
+    }
+    if std.text.lower(u.scheme.clone()) != SCHEME || std.text.lower(u.host.clone()) != OPEN_HOST {
+        return .None
+    }
+    let query = match u.query {
+        .Some(q) => q.clone()
+        .None => "".clone()
+    }
+    let repo = query_get(query.clone(), "repo") ?? ""
+    if !repo_valid(repo.clone()) {
+        return .None
+    }
+    let branch = query_get(query, "branch")
+    .Some(RouteOpen { repo, branch })
+}
+
+fn id_valid(id: str) -> bool {
+    if id.len() == 0u64 {
+        return false
+    }
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        let letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+        let digit = b >= '0' && b <= '9'
+        if !(letter || digit || b == '_' || b == '-') {
+            return false
+        }
+    }
+    true
+}
+
+pub fn proposal_target_of(raw: str) -> Option<(str, str)> {
+    let parsed = url_of(raw)
+    let u = match parsed {
+        .Some(v) => v
+        .None => return .None
+    }
+    if std.text.lower(u.scheme.clone()) != SCHEME || std.text.lower(u.host.clone()) != PROPOSAL_HOST {
+        return .None
+    }
+    let query = match u.query {
+        .Some(q) => q.clone()
+        .None => "".clone()
+    }
+    let dir = query_get(query.clone(), "dir") ?? ""
+    let id = query_get(query, "id") ?? ""
+    if !dir.starts_with("/") || !id_valid(id.clone()) {
+        return .None
+    }
+    .Some((dir, id))
+}
+
+pub fn link_of_argv(argv: Vec<str>) -> Option<str> {
+    for arg in argv {
+        if arg.starts_with("feega://") {
+            return .Some(arg.clone())
+        }
+    }
+    .None
+}
+
+pub fn sign_in_state_of(query: str) -> Option<str> {
+    query_get(query, "state")
+}
+
+pub fn accept_sign_in(pending: str, query: str) -> bool {
+    if pending.len() == 0u64 {
+        return false
+    }
+    match sign_in_state_of(query) {
+        .Some(state) => state == pending
+        .None => false
+    }
+}
+
+pub fn desktop_link_of(raw: str) -> DesktopLink {
+    if sign_in_query_of(raw.clone()) is .Some(query) {
+        return .SignIn(query)
+    }
+    if open_request_of(raw.clone()) is .Some(open) {
+        return .Open(open)
+    }
+    if proposal_target_of(raw.clone()) is .Some(target) {
+        return .Proposal(target.0, target.1)
+    }
+    .None
+}
+
+test "desktop history remembers routes and walks back and forward" {
+    let h = route_history()
+    assert h.current() == "/"
+    assert !h.can_back() && !h.can_forward()
+    h.visited("/")
+    h.visited("/about")
+    h.visited("/about")
+    assert h.current() == "/about"
+    assert h.can_back() && !h.can_forward()
+    assert h.back() == .Some("/".clone())
+    assert h.forward() == .Some("/about".clone())
+    assert h.forward() is .None
+    assert h.back() == .Some("/".clone())
+    h.visited("/pricing")
+    assert h.current() == "/pricing"
+    assert !h.can_forward()
+    assert h.back() == .Some("/".clone())
+    assert h.forward() == .Some("/pricing".clone())
+}
+
+test "signin links keep their query and nothing else is accepted" {
+    assert sign_in_query_of("feega://signin?state=app.1&access_token=a") == .Some("state=app.1&access_token=a".clone())
+    assert sign_in_query_of("feega://signin") == .Some("".clone())
+    assert sign_in_query_of("feega://other?state=app.1") is .None
+    assert sign_in_query_of("https://oh.feega.app/signin?state=app.1") is .None
+    assert sign_in_query_of("not a url") is .None
+    assert accept_sign_in("app.1", "state=app.1&access_token=a")
+    assert !accept_sign_in("app.1", "state=app.forged")
+    assert !accept_sign_in("", "state=app.1")
+    assert accept_sign_in("app.1", "state=app.1&state=app.2")
+    assert !accept_sign_in("app.2", "state=app.1&state=app.2")
+}
+
+test "open links accept only a valid owner and repo" {
+    assert open_request_of("feega://open?repo=acme/shop&branch=dev") == .Some(RouteOpen { repo: "acme/shop".clone(), branch: .Some("dev".clone()) })
+    assert open_request_of("feega://open?repo=acme%2Fshop") == .Some(RouteOpen { repo: "acme/shop".clone(), branch: .None })
+    assert open_request_of("feega://open") is .None
+    assert open_request_of("feega://open?repo=../../etc") is .None
+    for repo in ["../..", "acme/..", "../shop", "./shop", "acme/.", "acme/a/b"] {
+        let link = "feega://open?repo=${repo}"
+        assert open_request_of(link) is .None
+    }
+    assert open_request_of("feega://signin?repo=acme/shop") is .None
+    assert open_request_of("not a url") is .None
+}
+
+test "proposal links and argv pick the deep link" {
+    assert proposal_target_of("feega://proposal?dir=/tmp/project&id=p-1") == .Some(("/tmp/project".clone(), "p-1".clone()))
+    assert proposal_target_of("feega://proposal?dir=relative&id=p-1") is .None
+    assert proposal_target_of("feega://proposal?dir=/tmp/project&id=../x") is .None
+    assert proposal_target_of("feega://open?dir=/tmp/project&id=p-1") is .None
+    let argv = Vec.new<str>()
+    argv.push("/app/Feega".clone())
+    argv.push("--flag".clone())
+    argv.push("feega://signin?state=x".clone())
+    assert link_of_argv(argv) == .Some("feega://signin?state=x".clone())
+    let plain = Vec.new<str>()
+    plain.push("/app/Feega".clone())
+    assert link_of_argv(plain) is .None
+    assert desktop_link_of("feega://signin?state=x") == .SignIn("state=x".clone())
+    assert desktop_link_of("feega://open?repo=acme/shop") is .Open(_)
+    assert desktop_link_of("feega://proposal?dir=/tmp/p&id=w1") == .Proposal("/tmp/p".clone(), "w1".clone())
+    assert desktop_link_of("feega://other") == .None
+}

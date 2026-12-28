@@ -242,6 +242,7 @@ const SHEET_TALL: f32 = 0.88
     pub screen: Screen = .Onboarding
     pub tab: Tab = .Projects
     pub back_screen: Screen = .Tabs
+    pub back_tab: Tab = .Projects
     pub phone_qr: bool = false
     pub os_kind: str = "ios"
     pub expo_go: bool = false
@@ -461,7 +462,8 @@ const SHEET_TALL: f32 = 0.88
     AccountPlan, AccountSettings, AccountConnect, AccountHelp, AccountSignOut, AccountSignIn,
     ViewerClose, ViewerPrev, ViewerNext, CameraClose, CameraAllow, CameraShoot,
     ProjectSwitchPick(str), ProjectSwitchOpen, CopyCommand, CloseConnect,
-    LinkDrop(str), QueueEditStart(str), QueueEditText(str), QueueEditSave, QueueEditCancel, ChatQuery(str)
+    LinkDrop(str), QueueEditStart(str), QueueEditText(str), QueueEditSave, QueueEditCancel, ChatQuery(str),
+    Incoming(str), CallbackBack
 }
 
 pub fn m_ink(c: kit.Color) -> ui.Color {
@@ -473,20 +475,244 @@ fn m_has_text(t: str) -> bool { t.trim().len() > 0u64 }
 pub fn m_gate_of(onboarded: bool, signed_in: bool, paired: bool, machines: u64, recovering: bool) -> Gate {
     if recovering { return .NewPassword }
     if paired || machines > 0u64 || signed_in { return .App }
-    if onboarded { return .Onboarding } else { .Onboarding }
+    if onboarded { .Start } else { .Onboarding }
 }
+
+pub fn m_in_app(s: State) -> bool { s.connected || s.linked.len() > 0u64 }
 
 pub fn State.gate_now(s: State) -> Gate {
     if s.recovering { return .NewPassword }
-    if s.signed_in || s.linked.len() > 0u64 { return .App }
-    .Onboarding
+    if s.connected || s.linked.len() > 0u64 || s.signed_in { return .App }
+    if s.onboarded { .Start } else { .Onboarding }
 }
 
 pub fn State.landing(s: State) -> Screen {
     if s.recovering { return .NewPassword }
-    if s.signed_in || s.linked.len() > 0u64 { return .Tabs }
+    if s.connected || s.linked.len() > 0u64 || s.signed_in { return .Tabs }
     if !s.onboarded { return .Onboarding }
     .Login
+}
+
+@derive(Eq) pub enum BackStep { Pop, Stay, Replace(str) }
+
+@derive(Eq) pub struct RouteParam { pub key: str, pub value: str }
+
+@derive(Eq) pub enum CallbackResult { Tokens(str, str), Code(str), Error(str) }
+
+@derive(Copy, Eq) pub enum RouteRuntime { Web, ExpoGo, Own }
+
+pub fn m_route_head(path: str) -> str {
+    let clean = m_path_only(path)
+    let parts = std.text.split(clean, "/")
+    for part in parts {
+        if part.len() > 0u64 { return part.clone() }
+    }
+    ""
+}
+
+fn m_path_only(path: str) -> str {
+    let t = path.trim()
+    let end = t.len()
+    for i in 0..t.len() {
+        let b = t.byte(i)
+        if b == '?' || b == '#' {
+            end = i
+            break
+        }
+    }
+    let base = t[0..end].clone()
+    if base.len() == 0u64 { return "/".clone() }
+    if base == "/" { return base }
+    let keep = base.len()
+    let mut_end = keep
+    while mut_end > 1u64 && base.byte(mut_end - 1u64) == '/' { mut_end -= 1u64 }
+    base[0..mut_end].clone()
+}
+
+pub fn m_parent_path(path: str, in_app: bool, signed_in: bool) -> Option<str> {
+    let head = m_route_head(path)
+    if head == "login" { if in_app { return .Some("/".clone()) } else { return .None } }
+    if head == "email" { return .Some("/login".clone()) }
+    if head == "settings" || head == "thread" || head == "run" || head == "page" { return .Some("/".clone()) }
+    if head == "paywall" { if in_app { return .Some("/settings".clone()) } else { return .Some("/connect".clone()) } }
+    if head == "delete-account" { return .Some("/settings".clone()) }
+    if head == "connect" {
+        if in_app { return .Some("/settings".clone()) }
+        if signed_in { return .None }
+        return .Some("/login".clone())
+    }
+    .None
+}
+
+pub fn m_back_step(path: str, in_app: bool, signed_in: bool, can_go_back: bool) -> BackStep {
+    let parent = m_parent_path(path, in_app, signed_in)
+    if parent is .None { return .Stay }
+    if can_go_back { return .Pop }
+    .Replace(parent ?? "/".clone())
+}
+
+pub fn State.route_now(s: State) -> str {
+    if s.screen == .Onboarding { return "/onboarding".clone() }
+    if s.screen == .NewPassword { return "/new-password".clone() }
+    if s.screen == .Login { return "/login".clone() }
+    if s.screen == .Email { return "/email".clone() }
+    if s.screen == .Connect { return "/connect".clone() }
+    if s.screen == .Pair { return "/pair".clone() }
+    if s.screen == .Paywall { return "/paywall".clone() }
+    if s.screen == .Tabs {
+        if s.tab == .Chats { return "/".clone() }
+        if s.tab == .Swipes { return "/swipes".clone() }
+        return "/projects".clone()
+    }
+    if s.screen == .Thread { return "/thread/${s.thread_id}".clone() }
+    if s.screen == .Run { return "/run/${s.run_id}".clone() }
+    if s.screen == .Editor { return "/editor".clone() }
+    if s.screen == .Page { return "/page".clone() }
+    if s.screen == .Settings { return "/settings".clone() }
+    if s.screen == .DeleteAccount { return "/delete-account".clone() }
+    if s.screen == .Callback { return "/auth/callback".clone() }
+    "/".clone()
+}
+
+fn m_land(mut s: State, gate: Gate) -> bool {
+    if gate == .NewPassword { s.screen = .NewPassword }
+    else if gate == .Onboarding { s.screen = .Onboarding }
+    else if gate == .Start { s.screen = .Login }
+    else { s.screen = .Tabs; s.tab = .Projects }
+    true
+}
+
+pub fn m_open_path(mut s: State, path: str) -> bool {
+    let clean = m_path_only(path)
+    let gate = s.gate_now()
+    if clean == "/" || clean == "/projects" || clean == "/swipes" || clean == "/settings" || clean == "/delete-account" || clean == "/editor" || clean == "/page" || m_route_head(clean.clone()) == "thread" || m_route_head(clean.clone()) == "run" {
+        if gate != .App { return m_land(mut s, gate) }
+        if clean == "/" || clean == "/projects" { s.screen = .Tabs; s.tab = .Projects; return true }
+        if clean == "/swipes" { s.screen = .Tabs; s.tab = .Swipes; return true }
+        if clean == "/settings" { s.screen = .Settings; return true }
+        if clean == "/delete-account" { s.screen = .DeleteAccount; return true }
+        if clean == "/editor" { s.screen = .Editor; return true }
+        if clean == "/page" { s.screen = .Page; return true }
+        let segs = std.text.split(clean.clone(), "/")
+        let id = if segs.len() > 2u64 { segs[2].clone() } else { "" }
+        if id.len() == 0u64 { return false }
+        if m_route_head(clean.clone()) == "thread" { m_open_thread(mut s, id); return true }
+        s.run_id = id
+        s.screen = .Run
+        return true
+    }
+    if clean == "/onboarding" { if gate == .Onboarding { s.screen = .Onboarding; return true } ; return m_land(mut s, gate) }
+    if clean == "/new-password" { if gate == .NewPassword { s.screen = .NewPassword; return true } ; return m_land(mut s, gate) }
+    if clean == "/login" { if !s.signed_in { s.screen = .Login; return true } ; return m_land(mut s, gate) }
+    if clean == "/email" { if !s.signed_in { s.screen = .Email; return true } ; return m_land(mut s, gate) }
+    if clean == "/connect" { s.screen = .Connect; return true }
+    if clean == "/pair" { s.screen = .Pair; return true }
+    if clean == "/paywall" { s.screen = .Paywall; s.bought = false; return true }
+    if clean == "/auth/callback" { s.screen = .Callback; return true }
+    false
+}
+
+fn m_query_get(raw: str, key: str) -> Option<str> {
+    let q = if raw.starts_with("?") { raw[1..raw.len()].clone() } else { raw.clone() }
+    if q.len() == 0u64 { return .None }
+    for pair in std.text.split(q, "&") {
+        if pair.len() == 0u64 { continue }
+        let at: Option<u64> = try { .Some(pair.find("=")?) } catch { std.NotFound {} => .None }
+        let name_raw = if at is .Some(i) { pair[0..i].clone() } else { pair.clone() }
+        let value_raw = if at is .Some(i) { pair[i + 1u64..pair.len()].clone() } else { "" }
+        let name = ""
+        let ok_n = try { std.url.decode_component(name_raw.replace("+", " ").clone(), mut name)?; true } catch { std.Malformed {} => false }
+        let decoded_name = if ok_n { name } else { name_raw }
+        if decoded_name != key { continue }
+        let value = ""
+        let ok_v = try { std.url.decode_component(value_raw.replace("+", " ").clone(), mut value)?; true } catch { std.Malformed {} => false }
+        return .Some(if ok_v { value } else { value_raw })
+    }
+    .None
+}
+
+pub fn m_session_from_callback(link: str) -> CallbackResult {
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(link)?) } catch { std.Malformed {} => .None }
+    let u = match parsed {
+        .Some(v) => v
+        .None => return .Error("The sign-in link had no session.".clone())
+    }
+    let query = match u.query { .Some(q) => q.clone(), .None => "".clone() }
+    let fragment = match u.fragment { .Some(f) => f.clone(), .None => "".clone() }
+    let failure = m_query_get(query.clone(), "error")
+    if failure is .None { failure = m_query_get(fragment.clone(), "error") }
+    if failure is .Some(code) {
+        let q_desc = m_query_get(query.clone(), "error_description")
+        if q_desc is .Some(d) { return .Error(d) }
+        let f_desc = m_query_get(fragment.clone(), "error_description")
+        if f_desc is .Some(d) { return .Error(d) }
+        return .Error(code)
+    }
+    let access = m_query_get(fragment.clone(), "access_token")
+    let refresh = m_query_get(fragment.clone(), "refresh_token")
+    if access is .Some(a) && refresh is .Some(r) { return .Tokens(a, r) }
+    if m_query_get(query.clone(), "code") is .Some(code) { return .Code(code) }
+    .Error("The sign-in link had no session.".clone())
+}
+
+pub fn m_callback_link_of(params: Vec<RouteParam>, opened: Option<str>) -> Option<str> {
+    if params.len() == 0u64 { return opened.clone() }
+    let q = ""
+    for i in 0..params.len() {
+        if i > 0u64 { q.push("&") }
+        std.url.encode_form(mut q, params[i].key.clone())
+        q.push("=")
+        std.url.encode_form(mut q, params[i].value.clone())
+    }
+    .Some("feega-mobile://auth/callback?${q}")
+}
+
+pub fn m_redirect_for(runtime: RouteRuntime, origin: str, expo_url: str) -> str {
+    if runtime == .Web { return "${origin}/auth/callback" }
+    if runtime == .ExpoGo { return expo_url.clone() }
+    "feega-mobile://auth/callback".clone()
+}
+
+pub fn m_is_callback(link: str, redirect: str) -> bool { link.starts_with(redirect) }
+
+fn m_callback_link(raw: str) -> bool {
+    raw.starts_with("feega-mobile://auth/callback") || raw.starts_with("feega://auth/callback")
+}
+
+pub fn m_open_incoming(mut s: State, raw: str) -> bool {
+    let link = raw.trim()
+    if link.len() == 0u64 { return false }
+    if link.starts_with("/") { return m_open_path(mut s, link) }
+    if m_callback_link(link.clone()) {
+        s.screen = .Callback
+        match m_session_from_callback(link.clone()) {
+            .Error(msg) => { s.callback_problem = msg }
+            .Tokens(_, _) => { s.callback_problem = "Sign-in is not connected in this build." }
+            .Code(_) => { s.callback_problem = "Sign-in is not connected in this build." }
+        }
+        return true
+    }
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(link.clone())?) } catch { std.Malformed {} => .None }
+    let u = match parsed {
+        .Some(v) => v
+        .None => return false
+    }
+    let scheme = std.text.lower(u.scheme.clone())
+    let host = std.text.lower(u.host.clone())
+    if scheme == "feega" && host == "pair" {
+        s.screen = .Pair
+        s.pair_mode = .Intro
+        s.pair_pasted = link
+        return true
+    }
+    if (scheme == "https" || scheme == "http") && host == "oh.feega.app" && m_path_only(u.path.clone()) == "/pair" {
+        s.screen = .Pair
+        s.pair_mode = .Intro
+        s.pair_pasted = link
+        return true
+    }
+    if (scheme == "https" || scheme == "http") && host == "oh.feega.app" { return m_open_path(mut s, u.path.clone()) }
+    false
 }
 
 pub fn m_policy_name(p: Policy) -> str {
@@ -992,7 +1218,7 @@ pub fn on(mut s: State, move msg: Msg) {
         .PaywallBuy => { m_buy(mut s) }
         .PaywallRestore => { s.billing_note = if s.store == .Unlinked { "Purchases are unavailable in this build until the store SDK is linked." } else { "No purchase to restore on this account." } }
         .PaywallRetry => { s.gave_up = false; s.billing_note = ""; s.plan_problem = .Ok }
-        .PaywallBack => { s.screen = .Tabs }
+        .PaywallBack => { s.screen = if m_in_app(s) { .Settings } else { .Connect } }
         .PaywallSignIn => { s.screen = .Login }
         .SettingsAgents => { s.sheet = .Agents }
         .SettingsConnect => { s.screen = .Connect }
@@ -1029,8 +1255,15 @@ pub fn on(mut s: State, move msg: Msg) {
         .CameraShoot => { s.sheet = .None; s.notice = "Camera capture is not connected in this build." }
         .ProjectSwitchOpen => { s.sheet = .ProjectSwitch }
         .ProjectSwitchPick(p) => { s.project = move p; s.sheet = .None }
-        .CloseConnect => { s.screen = .Tabs; s.sheet = .None; s.own_role = .None }
+        .CloseConnect => {
+            s.sheet = .None
+            s.own_role = .None
+            if m_in_app(s) { s.screen = .Settings }
+            else if !s.signed_in { s.screen = .Login }
+        }
         .LinkDrop(id) => { s.linked.retain { x => x.id != id }; if s.linked.len() == 0u64 { s.connected = false } }
+        .Incoming(t) => { let _ = m_open_incoming(mut s, t) }
+        .CallbackBack => { s.callback_problem = ""; if s.signed_in || m_in_app(s) { s.screen = .Tabs; s.tab = .Projects } else { s.screen = .Login } }
         .QueueEditStart(id) => {
             s.queue_editing = move id
             s.queue_edit_text = ""
@@ -1113,19 +1346,22 @@ fn m_back(mut s: State) {
         return
     }
     match s.screen {
-        .Thread => { s.screen = if s.back_screen == .Tabs { .Tabs } else { .Tabs } }
-        .Run => { s.screen = .Tabs }
-        .Settings => { s.screen = .Tabs }
+        .Thread => { s.screen = .Tabs; s.tab = s.back_tab }
+        .Run => { s.screen = .Tabs; s.tab = .Projects }
+        .Settings => { s.screen = .Tabs; s.tab = .Projects }
         .DeleteAccount => { s.screen = .Settings }
-        .Page => { s.screen = .Tabs }
-        .Paywall => { s.screen = .Tabs }
+        .Page => { s.screen = .Tabs; s.tab = .Projects }
+        .Paywall => { s.screen = if m_in_app(s) { .Settings } else { .Connect } }
         .Email => { m_email_back(mut s) }
-        .NewPassword => { s.recovering = false; s.screen = .Login }
+        .NewPassword => {}
         .Onboarding => {}
-        .Login => { s.screen = if s.linked.len() > 0u64 { .Connect } else { .Tabs } }
-        .Connect => { s.screen = .Tabs }
-        .Pair => { s.screen = .Tabs }
-        .Callback => { s.screen = .Login }
+        .Login => { if m_in_app(s) { s.screen = .Tabs; s.tab = .Projects } }
+        .Connect => {
+            if m_in_app(s) { s.screen = .Settings }
+            else if !s.signed_in { s.screen = .Login }
+        }
+        .Pair => { s.screen = .Tabs; s.tab = .Projects }
+        .Callback => {}
         .Editor => { s.screen = .Tabs; s.tab = .Projects }
         _ => {}
     }
@@ -1162,6 +1398,7 @@ fn m_pair_back(mut s: State) {
 }
 
 fn m_open_thread(mut s: State, id: str) {
+    if s.screen == .Tabs { s.back_tab = s.tab }
     s.screen = .Thread
     s.thread_id = id.clone()
     s.thread_items = []
