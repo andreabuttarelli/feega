@@ -152,6 +152,7 @@ static void feEnsureMenu(void);
 @end
 
 static FeegaMark *mark;
+static const CGFloat FRAME_CORNER = 10.0;
 
 static NSURL *resolvedURL(NSString *route);
 static void reloadLive(NSString *route);
@@ -981,17 +982,19 @@ void feega_hole(float x, float y, float w, float h) {
 static CAShapeLayer *applyMask(NSView *clip, NSView *host, CAShapeLayer *mask) {
     if (!clip || !host) { return mask; }
     CGMutablePathRef path = CGPathCreateMutable();
-    CGPathAddRect(path, NULL, clip.bounds);
     double top = host.isFlipped ? clip.frame.origin.y : host.bounds.size.height - NSMaxY(clip.frame);
     for (NSValue *hole in holes) {
         NSRect r = NSIntersectionRect(NSOffsetRect(hole.rectValue, -clip.frame.origin.x, -top), clip.bounds);
         if (!NSIsEmptyRect(r)) { CGPathAddRect(path, NULL, r); }
     }
+    CGPathRef whole = CGPathCreateWithRect(clip.bounds, NULL);
+    CGPathRef shape = CGPathCreateCopyBySubtractingPath(whole, path, false);
     if (!mask) { mask = [CAShapeLayer layer]; }
     mask.frame = clip.bounds;
-    mask.fillRule = kCAFillRuleEvenOdd;
-    mask.path = path;
+    mask.path = shape;
     clip.layer.mask = mask;
+    CGPathRelease(shape);
+    CGPathRelease(whole);
     CGPathRelease(path);
     return mask;
 }
@@ -1085,6 +1088,8 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
         clips[slot].layer.masksToBounds = YES;
         frames[slot] = [[FeegaPass alloc] initWithFrame:NSZeroRect];
         frames[slot].wantsLayer = YES;
+        frames[slot].layer.cornerRadius = FRAME_CORNER;
+        frames[slot].layer.masksToBounds = YES;
         WKWebViewConfiguration *config = [WKWebViewConfiguration new];
         unlockRate(config.preferences);
         [config.userContentController addScriptMessageHandler:loader name:@"feega"];

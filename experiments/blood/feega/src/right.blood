@@ -4,6 +4,11 @@ namespace app
 const DOCK_BG: kit.Color = kit.rgb(0x0A0A0A)
 const DEVICE_GAP: f32 = 80.0
 const FRAME_CORNER: f32 = 10.0
+const OUTLINE_W: f32 = 2.0
+const LABEL_H: f32 = 18.0
+const LABEL_ROOM: f32 = 1200.0
+const CRUMB_SEP: str = " › "
+const CRUMBS_SHOWN: u64 = 3
 const FRAME_DIMS: kit.Color = kit.rgb(0x6B6862)
 priv const PAGE_MENU: str = "__page_menu"
 priv const MENU_ROW_H: f32 = 30.0
@@ -113,9 +118,11 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
                     }
                 }
             }
-            right_place(mut v, "d${d.slot}", x, s.pan_y, w, h) { mut v =>
-                let frame = v.style(ui.Style { bg: .Some(right_ink(kit.rgb(0xFFFFFF))), radius: FRAME_CORNER * z, clip_children: true })
-                v.col("f", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h }, style: frame }) { mut v =>
+            let picked = if s.pick is .Some(p) { p.slot == d.slot } else { false }
+            let bw: f32 = if picked { 2.0 } else { 0.0 }
+            right_place(mut v, "d${d.slot}", x - bw, s.pan_y - bw, w + bw * 2.0, h + bw * 2.0) { mut v =>
+                let frame = v.style(ui.Style { bg: .Some(right_ink(kit.rgb(0xFFFFFF))), radius: FRAME_CORNER * z, border: if picked { .Some(right_ink(ACCENT_BLUE)) } else { .None }, border_w: bw, clip_children: true })
+                v.col("f", ui.Box { w: ui.Sizing.Fixed { pt: w + bw * 2.0 }, h: ui.Sizing.Fixed { pt: h + bw * 2.0 }, align: .Center, justify: .Center, style: frame }) { mut v =>
                     v.surface("page", d.slot.to_u32(), ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: h })
                 }
             }
@@ -153,18 +160,45 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
     kit.cursor(mut v, if s.mode == 0u64 { .Grab } else { .Default })
 }
 
+priv fn right_crumbs(crumbs: str) -> str {
+    let parts = std.text.split(crumbs, CRUMB_SEP)
+    if parts.len() <= CRUMBS_SHOWN { return crumbs.clone() }
+    let out = "…".clone()
+    for i in parts.len() - CRUMBS_SHOWN..parts.len() {
+        out.push(CRUMB_SEP)
+        out.push(parts[i])
+    }
+    out
+}
+
+priv fn right_outline(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32) {
+    let edges: [ui.Rect; 4] = [
+        ui.Rect { x, y, w, h: OUTLINE_W },
+        ui.Rect { x, y: y + h - OUTLINE_W, w, h: OUTLINE_W },
+        ui.Rect { x, y: y + OUTLINE_W, w: OUTLINE_W, h: h - OUTLINE_W * 2.0 },
+        ui.Rect { x: x + w - OUTLINE_W, y: y + OUTLINE_W, w: OUTLINE_W, h: h - OUTLINE_W * 2.0 },
+    ]
+    for i in 0..4u64 {
+        let e = edges[i]
+        canvas_mark(mut v, "edge${i}", i.to_u32(), e.x, e.y, e.w, e.h, |mut v| {
+            kit.col(mut v, "l", kit.Style { w: .Fill, h: .Fill, bg: ACCENT_BLUE }) { _v => }
+        })
+    }
+}
+
 priv fn right_select(s: State, p: Pick, mut v: ui.View<Msg>) {
     let x = s.pan_x
     for d in s.devices {
         if d.slot == p.slot {
             let left = x + p.x * s.zoom
             let top = s.pan_y + p.y * s.zoom
-            right_place(mut v, "pick", left - 1.0, top - 1.0, p.w * s.zoom + 2.0, p.h * s.zoom + 2.0) { mut v =>
-                kit.col(mut v, "o", kit.Style { w: .Px(p.w * s.zoom + 2.0), h: .Px(p.h * s.zoom + 2.0), border: ACCENT_BLUE, border_w: 2.0 }) { _v => }
-            }
-            right_place(mut v, "name", left - 1.0, std.f32.max(top - 21.0, 0.0), 320.0, 20.0) { mut v =>
-                kit.row(mut v, "t", kit.Style { h: .Px(20.0), w: .Px(320.0) }) { mut v =>
-                    kit.text(mut v, "n", p.crumbs, kit.Style { size: 11.5, weight: .Medium, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE, pl: 5.0, pr: 5.0, pt: 2.0, pb: 2.0 })
+            right_outline(mut v, left - 1.0, top - 1.0, p.w * s.zoom + 2.0, p.h * s.zoom + 2.0)
+            right_place(mut v, "name", left - 1.0, std.f32.max(top - LABEL_H - 1.0, 0.0), LABEL_ROOM, LABEL_H) { mut v =>
+                kit.row(mut v, "t", kit.Style { h: .Px(LABEL_H), w: .Px(LABEL_ROOM) }) { mut v =>
+                    v.stack("tag", ui.Box { w: .Hug, h: ui.Sizing.Fixed { pt: LABEL_H } }) { mut v =>
+                        v.surface("hole", MARK_SLOT + MARK_LABEL, .Fill, .Fill)
+                        kit.text(mut v, "n", right_crumbs(p.crumbs), kit.Style { size: 12.0, weight: .Medium, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE, pl: 4.0, pr: 4.0, pt: 1.0, pb: 1.0 })
+                    }
                 }
             }
         }
@@ -288,4 +322,37 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
             canvas_structure_menu(s, mut v, sw, sh)
         }
     }
+}
+
+priv fn right_marks_probe(s: State, mut v: ui.View<Msg>) {
+    v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        if s.pick is .Some(p) { right_select(s, p, mut v) }
+        canvas_spacing_overlay(s, mut v)
+    }
+}
+
+test "the selection marks are holes in the native pages" {
+    let s = State {}
+    s.mode = EDIT
+    s.pan_x = 100.0
+    s.pan_y = 100.0
+    s.zoom = 1.0
+    s.pick = .Some(Pick { slot: 0u64, id: "a.svelte:1:1".clone(), label: "div".clone(), x: 10.0, y: 40.0, w: 200.0, h: 120.0, text: "", crumbs: "div".clone(), pad: "", font: "", round: "", press: false })
+    s.inspector.loaded = true
+    s.inspector.source = "a.svelte:1:1".clone()
+    s.inspector.styles.push(KV { key: "padding-top".clone(), val: "16px".clone() })
+
+    let w = ui.Scene.open<Msg>(4096u64, 1024.0, 720.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, right_marks_probe)
+
+    let holes = 0u64
+    let top = false
+    for p in w.surfaces() {
+        if p.slot_id < MARK_SLOT || p.slot_id >= MARK_SLOT + MARK_SLOTS || !p.visible { continue }
+        holes += 1u64
+        if p.slot_id == MARK_SLOT { top = p.rect.x == 109.0 && p.rect.y == 139.0 && p.rect.w == 202.0 && p.rect.h == 2.0 }
+    }
+    assert top
+    assert holes == 6u64
 }
