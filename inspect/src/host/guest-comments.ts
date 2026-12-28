@@ -10,6 +10,7 @@ export const DEFAULT_GUEST_NAME = 'Guest';
 export const GUEST_SELECTOR_MAX_CHARS = 500;
 export const GUEST_FILE_MAX_CHARS = 300;
 export const GUEST_KEPT_MAX = 200;
+export const GUEST_COMMENTS_FILE = 'guest-comments.json';
 
 const FILE_VERSION = 1;
 const TEMP_SUFFIX = '.tmp';

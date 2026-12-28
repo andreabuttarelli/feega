@@ -142,7 +142,7 @@ import { problemOf } from './start-problem';
 import { siteNode } from './own-node';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
-import { guestComments } from './guest-comments';
+import { GUEST_COMMENTS_FILE, guestComments } from './guest-comments';
 import { appendDesignRule } from './design-rule';
 import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
@@ -1844,7 +1844,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await appendDesignRule(root, line);
     await post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) });
   };
-  const comments = commentsHost(platform.cloud, post, () => edits.history(), saveRule, guestComments({ now: Date.now, newId: randomUUID }));
+  const comments = commentsHost(platform.cloud, post, () => edits.history(), saveRule, guestComments({ now: Date.now, newId: randomUUID, root, file: platform.flowsCacheDir ? join(dirname(platform.flowsCacheDir), GUEST_COMMENTS_FILE) : undefined }));
   const contentNow = () =>
     contentHost({
       root,
