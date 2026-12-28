@@ -18,11 +18,15 @@ export function previewOf(facts: PreviewFacts): Preview {
   if (facts.bridged) {
     return Preview.Ready;
   }
-  if (facts.stalled && !facts.pageLoaded) {
-    return Preview.PageNotLoaded;
+  if (facts.pageLoaded && facts.graceOver) {
+    return Preview.NoBridge;
   }
-  return facts.pageLoaded && facts.graceOver ? Preview.NoBridge : Preview.Loading;
+  return facts.stalled ? Preview.PageNotLoaded : Preview.Loading;
 }
+
+const HOST_BUSY = new Set([ServerState.Installing, ServerState.Starting, ServerState.Restarting]);
+
+export const waitLimitRuns = ({ bridged, server }: { bridged: boolean; server: ServerState }): boolean => !bridged && !HOST_BUSY.has(server);
 
 const EMPTY_TEXT: Record<Preview, string> = {
   [Preview.Loading]: 'Waiting for the page to load…',
