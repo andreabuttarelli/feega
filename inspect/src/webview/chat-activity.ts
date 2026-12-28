@@ -74,6 +74,12 @@ export const changesAt = (items: Item[]): Map<number, DiffView[]> => {
   return turns;
 };
 
+export const takeBackAt = (items: Item[], at: number): string | undefined => {
+  const asked = items.slice(0, at + 1).findLast((item) => item.kind === ItemKind.User);
+
+  return asked?.kind === ItemKind.User ? asked.takeBack : undefined;
+};
+
 export const connectsAt = (items: Item[]): Map<number, ConnectAction[][]> => {
   const cards = new Map<number, ConnectAction[][]>();
   let waiting: { at: number; connect: ConnectAction[]; byFeega: boolean }[] = [];

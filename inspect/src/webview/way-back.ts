@@ -16,6 +16,7 @@ const strict = (text: string) => encodeURIComponent(text).replace(LEFT_BY_ENCODI
 
 const UNTRACKED_NAMES: Partial<Record<ToHost, string>> = {
   [ToHost.Undo]: 'undo',
+  [ToHost.TurnUndo]: 'undo',
   [ToHost.Redo]: 'redo',
   [ToHost.Revert]: 'a discarded change',
   [ToHost.SeoWrite]: 'page SEO',
