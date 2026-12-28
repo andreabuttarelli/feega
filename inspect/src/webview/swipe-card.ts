@@ -1,4 +1,4 @@
-import type { Scene } from '../../../packages/swipe-model/src/pixel-scene';
+import type { Brief } from '../../../packages/swipe-model/src';
 
 export enum Tone {
   Orange = 'orange',
@@ -13,8 +13,8 @@ export enum Verdict {
 export type Chip = { label: string; tone: Tone };
 
 export type CardView = {
-  scene: Scene;
-  seed: string;
+  project: string;
+  brief?: Brief;
   color: string;
   agent: string;
   title: string;

@@ -27,6 +27,7 @@ import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
 import { delegateTools } from './delegate-tools';
 import { memoryTools } from './memory-tools';
+import { neverTools } from './never-tools';
 import { notifyTools } from './notify-tools';
 import { outboxTools } from './outbox-tools';
 import { deployTools } from './deploy-tools';
@@ -181,6 +182,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...delegateTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
+    ...neverTools({ ask: (path, project, body) => answer(path, wantOf({ project }), body), hasEditor: (project) => editorFor(registry.list(), wantOf({ project })) !== null, cwd }),
     ...notifyTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...outboxTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),

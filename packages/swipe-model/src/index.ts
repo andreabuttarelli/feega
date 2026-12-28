@@ -8,3 +8,5 @@ export * from './estimate';
 export * from './field';
 export * from './sign';
 export * from './compare';
+export * from './face-colors';
+export * from './stage';

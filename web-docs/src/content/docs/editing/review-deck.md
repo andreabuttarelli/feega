@@ -13,9 +13,9 @@ Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, 
 
 ![A Swipes card with a live page preview](/swipes/card.png)
 
-A pixel strip on top, a progress line with how many are left (yes and no lower it, later keeps it), chips with real numbers (files, checks, errors), the title, who prepared it and why in grey with the page in orange, and a box with the agent and the thing itself:
+The agent, the project and **Details** on top, one whole picture, then the question, what happens if you say yes and the risk or undo line. The ground takes the project's colour and turns orange or blue as you drag. Wide windows put the picture and the text side by side. The thing you decide on:
 
-- **Page change:** a live thumbnail of the page. Click it to open it large with **Before** and **After** and a **Desktop** or **Phone** switch.
+- **Page change:** the page as it is **Now**, wiping once to **New**. Switch under the picture, or hold the picture or Space to see Now. With reduced motion it rests on New. Click it to open it large with **Before** and **After** and a **Desktop** or **Phone** switch.
 - **Problem:** what broke and a suggested fix, with the page thumbnail and the element boxed when it is known.
 - **Finished run:** the summary, a thumbnail for each page it changed, and **2 files** to open each file's diff, as in the Changes panel. A run with no diff shows the count as plain text.
 - **Message:** to, subject and text, scrolling in the box. Nothing is sent until you say yes.
@@ -40,6 +40,8 @@ Tap the bell over the cards to allow notices. The app icon then shows how many d
 | Drag up | ↑ | The refresh arrows | Change: the box becomes a field. What you type goes to the agent's chat with the card attached. |
 | Drag down | ↓ | The clock | Later: moves it to the end. |
 
+Enter opens **Details**, the agent's longer explanation, when it wrote one. Esc closes it.
+
 Z or the quiet **Undo** in the corner undoes the last decision for real: an accepted change puts the files back, a discarded one comes back as ready. Things that cannot be undone, such as a sent message, say so. A risky yes asks once more and never on a fast swipe. If a yes fails, the card stays with the reason.
 
 Right-click, or press and hold, the agent's face to hush that agent or a kind of card. Hushed cards stop appearing.
@@ -53,3 +55,7 @@ Each chat turn tells the agent which cards still wait for you, with their id, ti
 Agent runs that finished work in their own worktree appear as cards too. Yes merges the run into your checkout, No removes its worktree and branch.
 
 When the project has a GitHub remote and `gh` is signed in, a finished run opens a pull request into your current branch, with the summary and the files as its description. Yes squash-merges it, pulls your branch and removes the worktree.
+
+## Don't suggest this again
+
+On a card, **Don't suggest this again** tells every Feega agent to stop proposing that idea in this project. Saying the same in chat does it too. The list is in the agent's settings, where you can remove a line. It is kept in `.feega/never-again.json`.

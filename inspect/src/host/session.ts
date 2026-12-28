@@ -294,6 +294,7 @@ import { memoryFor } from './memory/memory-files';
 import { chatFacts } from './memory/chat-facts';
 import { chatFilesOf } from './chats/chat-files';
 import { memoryHost } from './memory/memory-host';
+import { neverAgainStore } from './never-again/never-again-store';
 import { notifyHost } from './notify/notify-host';
 import { newlyReady, phonePush, phonePushEnabled, viewingBoard } from './push/phone-push';
 import { PushKind } from '../../../packages/share-protocol/src/push';
@@ -765,6 +766,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat;
   const titlesOfTurns = turnTitles();
   const recentWords: string[] = [];
+  const neverAgain = neverAgainStore(() => root);
+  const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
@@ -810,6 +813,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
+    neverAgain: () => neverAgain.prompt(),
     showing: () => seeingNow !== null,
     archive: chatsOnDisk,
     skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
@@ -2201,6 +2205,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       memory: { write: agentMemory.write, list: agentMemory.list, search: chatsOnDisk.search },
+      neverAgain: {
+        add: async (ask) => {
+          const entry = await neverAgain.add(ask);
+          if (entry) {
+            void neverAgainShown();
+          }
+
+          return entry;
+        }
+      },
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
@@ -2651,6 +2665,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     personasWatching = personasNow.watch();
     flowsWatching.dispose();
     flowsWatching = flowsNow.watch();
+    void neverAgainShown();
   }
 
   async function useApp(next: string) {
@@ -3605,6 +3620,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.MemoryAsk]: (m) => void agentMemory.view(m.slug).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemorySave]: (m) => void agentMemory.edit(m).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemoryDecide]: (m) => void agentMemory.decide(m.id, m.approve).then(() => agentMemory.view(m.slug)).then((memory) => post({ kind: ToView.Memory, memory })),
+    [ToHost.NeverAgainList]: () => void neverAgainShown(),
+    [ToHost.NeverAgainAdd]: async (m) => {
+      await neverAgain.add({ text: m.text, where: m.where });
+      await neverAgainShown();
+    },
+    [ToHost.NeverAgainRemove]: async (m) => {
+      await neverAgain.remove(m.id);
+      await neverAgainShown();
+    },
     [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 
