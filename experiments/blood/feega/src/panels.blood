@@ -22,7 +22,6 @@ pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     page_pane(s, mut v)
     add_pane(s, mut v)
     share_pane(s, mut v)
-    views_pane(s, mut v)
     if !s.flows.open || tabs_is_active(s, "flows") { flows_pane(s, mut v) }
     motion_panel(s, mut v)
     doc_pane(s, mut v)

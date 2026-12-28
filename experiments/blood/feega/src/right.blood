@@ -286,6 +286,21 @@ pub fn canvas_clear(s: State) -> bool {
     tabs_canvas(s) && !welcome_covers(s)
 }
 
+priv fn right_tools(s: State, mut v: ui.View<Msg>) {
+    if !s.checks.open && !s.imports.open { right_dock(s, mut v) }
+}
+
+priv fn right_chrome(s: State, mut v: ui.View<Msg>) {
+    canvas_forced_state(s, mut v)
+    views_pane(s, mut v)
+    right_tools(s, mut v)
+    canvas_missing_fonts(s, mut v)
+    canvas_variant_band(s, mut v)
+    canvas_peers_layer(s, mut v)
+    canvas_live_strip(s, mut v)
+    canvas_preview_bar(s, mut v)
+}
+
 pub fn right_pane(s: State, mut v: ui.View<Msg>) {
     kit.col(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
         right_top(s, mut v)
@@ -305,21 +320,19 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                         canvas_spacing_overlay(s, mut v)
                     }
                 }
-                if clear { canvas_forced_state(s, mut v) }
+                if clear { right_chrome(s, mut v) }
             }
-            stage_panels(s, mut v)
-            if !canvas { return }
-            if !s.checks.open && !s.imports.open { right_dock(s, mut v) }
-            if !clear { return }
-            canvas_missing_fonts(s, mut v)
-            canvas_variant_band(s, mut v)
-            canvas_peers_layer(s, mut v)
-            canvas_live_strip(s, mut v)
-            canvas_preview_bar(s, mut v)
-            if s.project.connected && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
-            canvas_more_menu(s, mut v, DOCK_W)
-            canvas_device_menu(s, mut v)
-            canvas_structure_menu(s, mut v, sw, sh)
+            let top = v.style(ui.Style { overlay: true, blocks_input: false })
+            v.stack("menus", ui.Box { w: .Fill, h: .Fill, style: top }) { mut v =>
+                stage_panels(s, mut v)
+                if canvas && !clear { right_tools(s, mut v) }
+                if canvas && clear {
+                    if s.project.connected && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
+                    canvas_more_menu(s, mut v, DOCK_W)
+                    canvas_device_menu(s, mut v)
+                    canvas_structure_menu(s, mut v, sw, sh)
+                }
+            }
         }
     }
 }
@@ -355,4 +368,21 @@ test "the selection marks are holes in the native pages" {
     }
     assert top
     assert holes == 6u64
+}
+
+priv fn right_names(s: State) -> str {
+    let w = ui.Scene.open<Msg>(4096u64, 1440.0, 900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, right_pane)
+    let bytes = w.a11y.curr.name_bytes()
+    std.text.from_utf8_lossy(bytes)
+}
+
+test "an open menu is drawn after the canvas chrome, so above it" {
+    let s = State {}
+    s.project.connected = true
+    s.share.open = 1u64
+    let parts = std.text.split(right_names(s), "Loading")
+    assert parts.len() > 1u64
+    assert parts[0].contains("+ Tablet".clone())
 }

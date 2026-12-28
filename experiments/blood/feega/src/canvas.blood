@@ -858,6 +858,10 @@ priv fn canvas_toggle_row(mut v: ui.View<Msg>, key: str, label: str, on: bool, w
 }
 
 priv fn canvas_panel(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    canvas_holed(mut v, "phole", CANVAS_MENU_HOLE, CANVAS_MENU_W, |mut v| canvas_panel_box(mut v, title.clone(), |mut v| body(mut v)))
+}
+
+priv fn canvas_panel_box(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
     kit.col(mut v, "panel", kit.Style { w: .Px(CANVAS_MENU_W), bg: CANVAS_PANEL_BG, radius: 14.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 6.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
         if title.len() > 0 {
             kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
@@ -1338,6 +1342,18 @@ priv fn spacing_bar(mut v: ui.View<Msg>, w: f32, h: f32, fill: kit.Color) {
     kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: std.f32.min(w, h) / 2.0, bg: fill, border: CANVAS_WHITE, border_w: SPACING_RING }) { _v => }
 }
 
+priv const CANVAS_MENU_HOLE: u32 = 246u32
+priv const CANVAS_SUB_HOLE: u32 = 247u32
+priv const CANVAS_PAGE_HOLE: u32 = 248u32
+priv const CANVAS_PAGE_W: f32 = 292.0
+
+priv fn canvas_holed(mut v: ui.View<Msg>, key: str, slot: u32, w: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { w: ui.Sizing.Fixed { pt: w }, h: .Hug }) { mut v =>
+        v.surface("hole", slot, .Fill, .Fill)
+        body(mut v)
+    }
+}
+
 pub const MARK_SLOT: u32 = 226u32
 pub const MARK_SLOTS: u32 = 13u32
 pub const MARK_LABEL: u32 = 4u32
@@ -1475,7 +1491,11 @@ pub fn canvas_peers_layer(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn canvas_struct_panel(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+priv fn canvas_struct_panel(mut v: ui.View<Msg>, slot: u32, title: str, body: |mut ui.View<Msg>| -> ()) {
+    canvas_holed(mut v, "shole", slot, CANVAS_STRUCT_W, |mut v| canvas_struct_box(mut v, title.clone(), |mut v| body(mut v)))
+}
+
+priv fn canvas_struct_box(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
     kit.col(mut v, "sp", kit.Style { w: .Px(190.0), bg: CANVAS_PANEL_BG, radius: 10.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0, clip: false }) { mut v =>
         if title.len() > 0 {
             kit.text(mut v, "heading", title, kit.Style { w: .Fill, size: 11.0, fg: CANVAS_DIM, pl: 8.0, pt: 4.0, pb: 4.0 })
@@ -1494,7 +1514,7 @@ pub fn canvas_structure_menu(s: State, mut v: ui.View<Msg>, sw: f32, sh: f32) {
     v.stack("cstructwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "csback", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
         v.col("cspos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: at.x, top: at.y, right: 0.0, bottom: 0.0 } }) { mut v =>
-            canvas_struct_panel(mut v, "", |mut v| {
+            canvas_struct_panel(mut v, CANVAS_MENU_HOLE, "", |mut v| {
                 if c.canvas_ask_defs.len() > 0 { canvas_icon_row(mut v, "ask", "Ask agent", "", "", true, .ViewsArea(.CanvasStructSub("ask".clone()))) }
                 canvas_icon_row(mut v, "copy", "Copy for agent", "", "", false, .ViewsArea(.CanvasCopyAgent))
                 canvas_icon_row(mut v, "flows", "Show in flows", "", "", false, .ViewsArea(.CanvasShowFlows))
@@ -1516,7 +1536,7 @@ pub fn canvas_structure_menu(s: State, mut v: ui.View<Msg>, sw: f32, sh: f32) {
     let sx = if to_right { at.x + step } else { std.f32.max(at.x - step, CANVAS_MENU_EDGE) }
     let sy = canvas_inside(at.y, sub_h, room_h)
     v.col("cssubpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: sx, top: sy, right: 0.0, bottom: 0.0 } }) { mut v =>
-        canvas_struct_panel(mut v, "", |mut v| {
+        canvas_struct_panel(mut v, CANVAS_SUB_HOLE, "", |mut v| {
             if sub == "ask" {
                 for i in 0..c.canvas_ask_defs.len() {
                     let label = c.canvas_ask_defs[i].clone()
@@ -1719,6 +1739,100 @@ priv fn canvas_route_match(route: str, q: str) -> bool {
     std.text.lower(route.clone()).contains(std.text.lower(q))
 }
 
+priv fn canvas_page_box(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    let q = if c.canvas_route_editing { c.canvas_route_query.trim() } else { "" }
+    kit.col(mut v, "pm", kit.Style { w: .Px(CANVAS_PAGE_W), bg: CANVAS_PANEL_BG, radius: 12.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 7.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
+        kit.row(mut v, "route", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+            canvas_icon(mut v, "i", .File, 14.0, TEXT_2)
+            kit.field(mut v, "in", "Search or enter a path", if c.canvas_route_editing { c.canvas_route_query.clone() } else { s.project.route.clone() }, kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 7.0, pl: 8.0, pr: 8.0 }, { move t => .ViewsArea(.CanvasRouteType(move t)) })
+            v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasRouteGo))
+            kit.tap(mut v, "go", kit.Style { h: .Px(26.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasRouteGo)) { mut v =>
+                kit.text(mut v, "t", "Go", kit.Style { size: 11.5, fg: TEXT_1 })
+            }
+        }
+        let pattern = canvas_pattern_of(s, s.project.route)
+        let pnames = canvas_param_names(pattern.clone())
+        let active_param = c.canvas_param.clone()
+        if pnames.len() > 0 && !c.canvas_route_editing {
+            kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 5.0, pl: 8.0, pr: 8.0, pb: 5.0, align: .Center }) { mut v =>
+                for j in 0..pnames.len() {
+                    let nm = pnames[j].clone()
+                    let val = canvas_param_value(pattern.clone(), s.project.route.clone(), nm.clone())
+                    let picked = active_param == nm
+                    kit.tap(mut v, "chip_${j}", kit.Style { h: .Px(23.0), radius: 6.0, pl: 7.0, pr: 5.0, gap: 4.0, align: .Center, bg: if picked { CANVAS_ROW_HOVER } else { CANVAS_ROW_HOVER }, border: if picked { ACCENT_BLUE } else { CANVAS_PANEL_LINE }, border_w: 1.0, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParam(nm.clone()))) { mut v =>
+                        kit.text(mut v, "t", "${nm}: ${canvas_param_label(val)}", kit.Style { size: 11.0, fg: TEXT_1 })
+                        canvas_glyph(mut v, "c", "chev", 11.0, CANVAS_DIM)
+                    }
+                }
+            }
+        }
+        canvas_sep(mut v, "pms1")
+        if active_param.len() > 0 && pnames.contains(active_param.clone()) {
+            let row_examples: Vec<str> = []
+            for row in c.canvas_routes {
+                if row.route == pattern { row_examples = row.examples.clone() }
+            }
+            if row_examples.len() > 0 {
+                for j in 0..row_examples.len() {
+                    let ex = row_examples[j].clone()
+                    canvas_row(mut v, "pex_${j}", canvas_param_value(pattern.clone(), ex.clone(), active_param.clone()), if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
+                }
+                canvas_sep(mut v, "pms_ex")
+            }
+            canvas_row(mut v, "p_nf", "Not found (404)", "", .ViewsArea(.CanvasOpenRoute(canvas_param_fill(pattern.clone(), active_param.clone(), "feega-not-found".clone()))))
+            canvas_row(mut v, "p_err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
+            kit.row(mut v, "p_in", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+                kit.field(mut v, "pfield", "Type a ${active_param.clone()}…", c.canvas_param_query.clone(), kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 6.0, pl: 7.0, pr: 7.0 }, { move t => .ViewsArea(.CanvasParamType(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasParamGo))
+                kit.tap(mut v, "pgo", kit.Style { h: .Px(24.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParamGo)) { mut v =>
+                    kit.text(mut v, "t", "Open", kit.Style { size: 11.5, fg: TEXT_1 })
+                }
+            }
+            kit.row(mut v, "p_samples", kit.Style { w: .Fill, gap: 4.0, pl: 8.0, pr: 8.0, pb: 4.0, pt: 4.0, align: .Center }) { mut v =>
+                let sk: [str; 4] = ["uuid", "short", "slug", "number"]
+                let sl: [str; 4] = ["UUID", "Short id", "Slug", "Number"]
+                for j in 0..4u64 {
+                    kit.tap(mut v, "ps_${j}", kit.Style { h: .Px(21.0), radius: 6.0, pl: 6.0, pr: 6.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasOpenRoute(canvas_sample_apply(pattern.clone(), active_param.clone(), sk[j].clone(), j)))) { mut v =>
+                        kit.text(mut v, "t", sl[j].clone(), kit.Style { size: 10.5, fg: CANVAS_DIM })
+                    }
+                }
+            }
+        } else {
+            let shown = 0u64
+            for i in 0..s.project.routes.len() {
+                let route = s.project.routes[i]
+                if !canvas_route_match(route.clone(), q.clone()) { continue }
+                shown += 1u64
+                let on = route == s.project.route
+                canvas_row(mut v, "pr_${i}", canvas_route_title(route.clone()), if on { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(route.clone())))
+            }
+            let dyn_shown = 0u64
+            for i in 0..c.canvas_routes.len() {
+                let row = c.canvas_routes[i]
+                if !row.dynamic { continue }
+                if s.project.routes.contains(row.route.clone()) { continue }
+                if !canvas_route_match(row.route.clone(), q.clone()) { continue }
+                dyn_shown += 1u64
+                let on = row.route == s.project.route
+                let go = if row.examples.len() > 0 { row.examples[0].clone() } else { row.route.clone() }
+                canvas_row(mut v, "dr_${i}", row.route.clone(), if on { "current" } else { "dynamic" }, .ViewsArea(.CanvasOpenRoute(go)))
+                for j in 0..row.examples.len() {
+                    let ex = row.examples[j]
+                    canvas_row(mut v, "dx_${i}_${j}", "  ${ex.clone()}", if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
+                }
+            }
+            if s.project.routes.len() == 0 && c.canvas_routes.len() == 0 {
+                kit.text(mut v, "none", "no pages reported by the engine", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 6.0, pb: 6.0 })
+            }
+        }
+        canvas_sep(mut v, "pms2")
+        canvas_row(mut v, "nf", "Not found (404)", "", .ViewsArea(.CanvasPageState("not-found".clone())))
+        canvas_row(mut v, "err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
+        canvas_row(mut v, "more", "More page options", "", .ViewsArea(.CanvasMenu("more".clone())))
+    }
+}
+
 pub fn canvas_page_menu(s: State, mut v: ui.View<Msg>) {
     if !s.folded.contains("__page_menu") || s.page_area.playing { return }
     let c = s.views.canvas
@@ -1727,95 +1841,7 @@ pub fn canvas_page_menu(s: State, mut v: ui.View<Msg>) {
     v.stack("pagemenuwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "pmbackdrop", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
         v.col("pmpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: 6.0, top: 6.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-            kit.col(mut v, "pm", kit.Style { w: .Px(292.0), bg: CANVAS_PANEL_BG, radius: 12.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 7.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
-                kit.row(mut v, "route", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
-                    canvas_icon(mut v, "i", .File, 14.0, TEXT_2)
-                    kit.field(mut v, "in", "Search or enter a path", if c.canvas_route_editing { c.canvas_route_query.clone() } else { s.project.route.clone() }, kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 7.0, pl: 8.0, pr: 8.0 }, { move t => .ViewsArea(.CanvasRouteType(move t)) })
-                    v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasRouteGo))
-                    kit.tap(mut v, "go", kit.Style { h: .Px(26.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasRouteGo)) { mut v =>
-                        kit.text(mut v, "t", "Go", kit.Style { size: 11.5, fg: TEXT_1 })
-                    }
-                }
-                let pattern = canvas_pattern_of(s, s.project.route)
-                let pnames = canvas_param_names(pattern.clone())
-                let active_param = c.canvas_param.clone()
-                if pnames.len() > 0 && !c.canvas_route_editing {
-                    kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 5.0, pl: 8.0, pr: 8.0, pb: 5.0, align: .Center }) { mut v =>
-                        for j in 0..pnames.len() {
-                            let nm = pnames[j].clone()
-                            let val = canvas_param_value(pattern.clone(), s.project.route.clone(), nm.clone())
-                            let picked = active_param == nm
-                            kit.tap(mut v, "chip_${j}", kit.Style { h: .Px(23.0), radius: 6.0, pl: 7.0, pr: 5.0, gap: 4.0, align: .Center, bg: if picked { CANVAS_ROW_HOVER } else { CANVAS_ROW_HOVER }, border: if picked { ACCENT_BLUE } else { CANVAS_PANEL_LINE }, border_w: 1.0, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParam(nm.clone()))) { mut v =>
-                                kit.text(mut v, "t", "${nm}: ${canvas_param_label(val)}", kit.Style { size: 11.0, fg: TEXT_1 })
-                                canvas_glyph(mut v, "c", "chev", 11.0, CANVAS_DIM)
-                            }
-                        }
-                    }
-                }
-                canvas_sep(mut v, "pms1")
-                if active_param.len() > 0 && pnames.contains(active_param.clone()) {
-                    let row_examples: Vec<str> = []
-                    for row in c.canvas_routes {
-                        if row.route == pattern { row_examples = row.examples.clone() }
-                    }
-                    if row_examples.len() > 0 {
-                        for j in 0..row_examples.len() {
-                            let ex = row_examples[j].clone()
-                            canvas_row(mut v, "pex_${j}", canvas_param_value(pattern.clone(), ex.clone(), active_param.clone()), if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
-                        }
-                        canvas_sep(mut v, "pms_ex")
-                    }
-                    canvas_row(mut v, "p_nf", "Not found (404)", "", .ViewsArea(.CanvasOpenRoute(canvas_param_fill(pattern.clone(), active_param.clone(), "feega-not-found".clone()))))
-                    canvas_row(mut v, "p_err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
-                    kit.row(mut v, "p_in", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
-                        kit.field(mut v, "pfield", "Type a ${active_param.clone()}…", c.canvas_param_query.clone(), kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 6.0, pl: 7.0, pr: 7.0 }, { move t => .ViewsArea(.CanvasParamType(move t)) })
-                        v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasParamGo))
-                        kit.tap(mut v, "pgo", kit.Style { h: .Px(24.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParamGo)) { mut v =>
-                            kit.text(mut v, "t", "Open", kit.Style { size: 11.5, fg: TEXT_1 })
-                        }
-                    }
-                    kit.row(mut v, "p_samples", kit.Style { w: .Fill, gap: 4.0, pl: 8.0, pr: 8.0, pb: 4.0, pt: 4.0, align: .Center }) { mut v =>
-                        let sk: [str; 4] = ["uuid", "short", "slug", "number"]
-                        let sl: [str; 4] = ["UUID", "Short id", "Slug", "Number"]
-                        for j in 0..4u64 {
-                            kit.tap(mut v, "ps_${j}", kit.Style { h: .Px(21.0), radius: 6.0, pl: 6.0, pr: 6.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasOpenRoute(canvas_sample_apply(pattern.clone(), active_param.clone(), sk[j].clone(), j)))) { mut v =>
-                                kit.text(mut v, "t", sl[j].clone(), kit.Style { size: 10.5, fg: CANVAS_DIM })
-                            }
-                        }
-                    }
-                } else {
-                    let shown = 0u64
-                    for i in 0..s.project.routes.len() {
-                        let route = s.project.routes[i]
-                        if !canvas_route_match(route.clone(), q.clone()) { continue }
-                        shown += 1u64
-                        let on = route == s.project.route
-                        canvas_row(mut v, "pr_${i}", canvas_route_title(route.clone()), if on { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(route.clone())))
-                    }
-                    let dyn_shown = 0u64
-                    for i in 0..c.canvas_routes.len() {
-                        let row = c.canvas_routes[i]
-                        if !row.dynamic { continue }
-                        if s.project.routes.contains(row.route.clone()) { continue }
-                        if !canvas_route_match(row.route.clone(), q.clone()) { continue }
-                        dyn_shown += 1u64
-                        let on = row.route == s.project.route
-                        let go = if row.examples.len() > 0 { row.examples[0].clone() } else { row.route.clone() }
-                        canvas_row(mut v, "dr_${i}", row.route.clone(), if on { "current" } else { "dynamic" }, .ViewsArea(.CanvasOpenRoute(go)))
-                        for j in 0..row.examples.len() {
-                            let ex = row.examples[j]
-                            canvas_row(mut v, "dx_${i}_${j}", "  ${ex.clone()}", if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
-                        }
-                    }
-                    if s.project.routes.len() == 0 && c.canvas_routes.len() == 0 {
-                        kit.text(mut v, "none", "no pages reported by the engine", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 6.0, pb: 6.0 })
-                    }
-                }
-                canvas_sep(mut v, "pms2")
-                canvas_row(mut v, "nf", "Not found (404)", "", .ViewsArea(.CanvasPageState("not-found".clone())))
-                canvas_row(mut v, "err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
-                canvas_row(mut v, "more", "More page options", "", .ViewsArea(.CanvasMenu("more".clone())))
-            }
+            canvas_holed(mut v, "pmhole", CANVAS_PAGE_HOLE, CANVAS_PAGE_W, |mut v| canvas_page_box(s, mut v))
         }
     }
 }
