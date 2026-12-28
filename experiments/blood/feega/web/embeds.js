@@ -823,7 +823,6 @@ function overDock(x, y) {
 }
 const overPanel = (x, y) => panels.some(([l, t, w, h]) => x >= l && x <= l + w && y >= t && y <= t + h)
 const zoomable = (x, y) => x >= stage.l && x <= stage.l + stage.w && y >= stage.t && y <= stage.t + stage.h && !overDock(x, y) && !overPanel(x, y)
-globalThis.feegaUncovered = zoomable
 const wheelFactor = e => Math.exp(-e.deltaY * 0.01)
 function zoomAt(by, x, y) { if (zoomable(x, y)) { noteMove(); say(['zoom', by, x, y].join('\t')) } }
 function panBy(dx, dy) { if (dx || dy) { noteMove(); say(['pan', dx, dy].join('\t')) } }
