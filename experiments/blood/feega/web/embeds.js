@@ -4,8 +4,6 @@ const PLAY_SLOT = 300
 const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
-const dots = document.createElement('div'); box.append(dots)
-dots.append(document.createElement('div'))
 const sheet = document.createElement('div'), world = document.createElement('div')
 sheet.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;pointer-events:none'
 world.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform'
@@ -652,7 +650,6 @@ function updatePlay(surf) {
     resetPlay()
   }
   play.last = surf
-  dots.style.display = 'none'
   const one = ensurePlay()
   applyPlayGeometry(one, surf)
   for (const [k, other] of all) { if (k !== PLAY_SLOT) other.p.style.visibility = 'hidden' }
@@ -665,7 +662,6 @@ function stopPlay() {
   if (play.close) { play.close.remove(); play.close = null }
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
   if (play.entry) play.entry.w.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;background:#fff;pointer-events:auto;visibility:hidden'
-  dots.style.display = ''
   clearHover()
   sayPage(['playhist\t0\t0'])
 }
@@ -745,9 +741,8 @@ globalThis.placeSurfaces = list => {
       j = i
     }
   }
-  if (!list.some(s => s.slotId === 100)) dots.style.display = 'none'
   for (const s of list) {
-    if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; stage = { l, t, w, h }; placeDots(x, y, z, l, t, w, h); continue }
+    if (s.slotId === 100) { const [l, t, w, h] = s.clip; stage = { l, t, w, h }; continue }
     if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
@@ -790,22 +785,6 @@ function placeWorld(slots) {
     if (moved(e.left, left, z) || moved(e.top, top, z)) { e.left = left; e.top = top; e.p.style.left = Math.round(left) + 'px'; e.p.style.top = Math.round(top) + 'px' }
     if (moved(e.height, height, z)) { e.height = height; e.p.style.width = width + 'px'; e.p.style.height = Math.round(height) + 'px' }
   }
-}
-let dotSize = 0
-function placeDots(x, y, z, l, t, w, h) {
-  const size = Math.max(8, z)
-  if (!dots.style.position) dots.style.cssText = 'position:absolute;overflow:hidden;border-radius:24px'
-  if (dots.style.display) dots.style.display = ''
-  if (size !== dotSize) {
-    dotSize = size
-    dots.firstChild.style.cssText = `position:absolute;left:0;top:0;right:${-size}px;bottom:${-size}px;will-change:transform;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) 0 0/${size}px ${size}px`
-  }
-  const box = `${l},${t},${w},${h}`
-  if (dots.box !== box) { dots.box = box; dots.style.left = l + 'px'; dots.style.top = t + 'px'; dots.style.width = w + 'px'; dots.style.height = h + 'px' }
-  const cutKey = `${box}|${panels.map(p => p.join(',')).join(';')}`
-  if (dots.cutKey !== cutKey) { dots.cutKey = cutKey; dots.style.clipPath = panelHoles(l, t, w, h) || 'none' }
-  const shift = (v) => ((v % size) + size) % size - size
-  dots.firstChild.style.transform = `translate3d(${shift(x - l - z / 2)}px,${shift(y - t - z / 2)}px,0)`
 }
 const FREEZE_AFTER_MS = 1500
 const tellPage = (f, message) => f.contentWindow?.postMessage(message, '*')
