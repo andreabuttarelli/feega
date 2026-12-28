@@ -111,6 +111,7 @@ namespace app
     queue_text: str = "",
     seen: str = "",
     loose: bool = false,
+    settle: u64 = 0,
     linked_apps: Vec<str> = [],
 }
 
@@ -177,6 +178,7 @@ pub const TALK_FOLLOW_SLOT: u32 = 96u32
 pub struct TalkScroll { pub x: f32 = 0.0, pub y: f32 = 0.0, pub dy: f32 = 0.0 }
 
 const TALK_NEAR_BOTTOM: f32 = 80.0
+const TALK_SETTLE_FRAMES: u64 = 4u64
 
 priv fn talk_stamp(t: Talk) -> str {
     let last = if t.items.len() > 0 { t.items[t.items.len() - 1].text.len() } else { 0u64 }
@@ -188,11 +190,15 @@ pub fn talk_follow(mut t: Talk, surfaces: [ui.engine.SurfacePlacement]) -> Optio
         if p.slot_id != TALK_FOLLOW_SLOT { continue }
         let gap = p.rect.y + p.rect.h - p.clip.y - p.clip.h
         let stamp = talk_stamp(t)
-        if stamp == t.seen {
+        if stamp != t.seen {
+            t.seen = stamp
+            t.settle = TALK_SETTLE_FRAMES
+        }
+        if t.settle == 0u64 {
             t.loose = gap > TALK_NEAR_BOTTOM
             return .None
         }
-        t.seen = stamp
+        t.settle -= 1u64
         if t.loose || gap < 0.5 { return .None }
         return .Some(TalkScroll { x: p.clip.x + p.clip.w / 2.0, y: p.clip.y + p.clip.h / 2.0, dy: gap })
     }
@@ -2520,8 +2526,19 @@ test "a new message scrolls the pinned thread to its end" {
     if first is .Some(c) { talk_test_wheel(mut w, mut s, c.x, c.y, c.dy) }
     talk_test_draw(mut w, mut s, mut shell)
     assert talk_test_gap(w.surfaces()) < 1.0
-    assert talk_follow(mut s.talk, w.surfaces()) is .None
+    for _i in 0..6u64 { assert talk_follow(mut s.talk, w.surfaces()) is .None }
     assert !s.talk.loose
+}
+
+test "a thread whose height settles a frame late still reaches its end" {
+    let w = ui.Scene.open<Msg>(8192, 1280.0, 800.0)
+    let shell = ui.Window.headless(.Dark)
+    let s = State {}
+    s.talk.hear(talk_test_rows(60u64))
+    talk_test_draw(mut w, mut s, mut shell)
+    assert talk_follow(mut s.talk, w.surfaces()) is .Some(_)
+    talk_test_draw(mut w, mut s, mut shell)
+    assert talk_follow(mut s.talk, w.surfaces()) is .Some(_)
 }
 
 test "a thread scrolled up stays where it was left" {
@@ -2533,7 +2550,10 @@ test "a thread scrolled up stays where it was left" {
     let first = talk_follow(mut s.talk, w.surfaces())
     if first is .Some(c) {
         talk_test_wheel(mut w, mut s, c.x, c.y, c.dy)
-        talk_test_draw(mut w, mut s, mut shell)
+        for _i in 0..8u64 {
+            talk_test_draw(mut w, mut s, mut shell)
+            let _ = talk_follow(mut s.talk, w.surfaces())
+        }
         talk_test_wheel(mut w, mut s, c.x, c.y, -600.0)
     }
     talk_test_draw(mut w, mut s, mut shell)
