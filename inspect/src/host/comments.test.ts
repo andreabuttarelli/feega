@@ -53,4 +53,13 @@ describe('commentsHost with guests', () => {
     expect(last().refusal?.text).toMatch(/off/i);
     expect(last().guestsOn).toBe(false);
   });
+
+  it('keeps a host reply to a guest comment on the host, not in the cloud', async () => {
+    const { host, api, last } = setup();
+    await host.add(draft, guest);
+    await host.add({ ...draft, body: 'Done, thanks', parentId: 'g1' }, { userId: 'u1', name: 'Ada' });
+
+    expect(api.addComment).not.toHaveBeenCalled();
+    expect(last().comments.map((c) => [c.authorName, c.parentId, c.guest])).toEqual([['Ana', null, true], ['Ada', 'g1', undefined]]);
+  });
 });

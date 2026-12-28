@@ -1936,7 +1936,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return post({ kind: ToView.Account, state, email });
   };
 
-  async function showAccount() {
+  async function showAccount(again = false) {
+    accountShown = again ? '' : accountShown;
     const epoch = ++accountEpoch;
     const account = await platform.account.read();
     if (epoch !== accountEpoch) {
@@ -3151,7 +3152,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
     [ToHost.ChatReady]: () => void firstRequestHandedOff(),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(true), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),

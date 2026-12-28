@@ -151,6 +151,18 @@ export function guestComments({ now, newId, file, root }: { now: () => number; n
 
       return { answer: GuestAnswer.Added, comment };
     },
+    reply(by: { userId: string; name: string }, parentId: string, body: string, sessionId: string): CloudComment | null {
+      const parent = kept.find((c) => c.id === parentId && c.parentId === null);
+      const text = body.trim();
+      if (!parent || !text || text.length > GUEST_COMMENT_MAX_CHARS || kept.length >= GUEST_KEPT_MAX) {
+        return null;
+      }
+      const comment: CloudComment = { ...parent, id: newId(), sessionId, authorId: by.userId, authorName: guestNameOf(by.name), body: text, parentId, createdAt: new Date(now()).toISOString(), resolvedAt: null, resolvedBy: null, guest: undefined, rect: undefined };
+      kept.push(comment);
+      save();
+
+      return comment;
+    },
     resolve(id: string): boolean {
       const found = kept.find((c) => c.id === id);
       if (!found) {

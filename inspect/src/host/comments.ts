@@ -81,9 +81,17 @@ export function commentsHost(cloud: CommentsCloud | undefined, post: (message: V
     await show();
   }
 
+  async function replyToGuest(by: Author, draft: CommentDraft) {
+    const session = cloud?.sessionId();
+    if (session && draft.parentId) {
+      guests?.reply(by, draft.parentId, draft.body, session);
+    }
+    await show();
+  }
+
   return {
     show,
-    add: (draft: CommentDraft, by?: Author) => (by && isGuest(by.userId) ? addGuest(by, draft) : change((api, session) => api.addComment(session, draft, by?.userId))),
+    add: (draft: CommentDraft, by?: Author) => (by && isGuest(by.userId) ? addGuest(by, draft) : by && draft.parentId && isGuestComment(draft.parentId) ? replyToGuest(by, draft) : change((api, session) => api.addComment(session, draft, by?.userId))),
     guestsOff: () => setGuests(false),
     guestsOn: () => setGuests(true),
     remove: async (id: string) => {
