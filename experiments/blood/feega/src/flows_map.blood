@@ -464,7 +464,7 @@ fn flows_notice(a: FlowsArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
 }
 
 pub fn flows_pane(s: State, mut v: ui.View<Msg>) {
-    if !s.flows.open { return }
+    if !s.flows.open || !tabs_is_active(s, "flows") { return }
     let vp = v.vp()
     let chat_w = if s.chat { s.width() } else { 0.0 }
     let gap = if s.chat { 8.0 } else { 0.0 }

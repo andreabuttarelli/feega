@@ -55,29 +55,8 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
             }
         } else {
             server_dot(s, mut v)
-            let title = plus_route_title(s.project.route)
-            let flows = s.flows.open
-            let flows_tab = flows || s.plus.flows_tab
-            kit.row(mut v, "tabs", kit.Style { w: .Hug, h: .Px(KNOB), gap: PLUS_TAB_GAP, align: .Center }) { mut v =>
-                kit.tap(mut v, "tab_home", kit.Style { w: .Px(plus_chip_w(title)), h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, bg: if flows { kit.NONE } else { HOVER_BG }, hover_bg: if flows { CARD } else { HOVER_BG }, align: .Center }, true, if flows { .FlowsArea(.Close) } else { plus_chip_msg(s) }) { mut v =>
-                    kit.col(mut v, "lead", kit.Style { w: .Px(20.0), h: .Px(20.0), align: .Center, justify: .Center }) { mut v =>
-                        right_icon(mut v, "ico", .File, ICON_S, if flows { TEXT_2 } else { TEXT_1 })
-                    }
-                    kit.text(mut v, "name", title, kit.Style { w: .Fill, size: TEXT_BASE, fg: if flows { TEXT_2 } else { TEXT_1 } })
-                    kit.col(mut v, "chev", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
-                        right_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3)
-                    }
-                }
-                if flows_tab {
-                    kit.tap(mut v, "tab_flows", kit.Style { w: .Px(plus_flows_w()), h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, bg: if flows { HOVER_BG } else { kit.NONE }, hover_bg: if flows { HOVER_BG } else { CARD }, align: .Center }, true, if flows { .FlowsArea(.Idle) } else { .FlowsArea(.Toggle) }) { mut v =>
-                        kit.col(mut v, "lead", kit.Style { w: .Px(20.0), h: .Px(20.0), align: .Center, justify: .Center }) { mut v =>
-                            right_icon(mut v, "ico", .Workflow, ICON_S, if flows { TEXT_1 } else { TEXT_2 })
-                        }
-                        kit.text(mut v, "name", "app flows", kit.Style { w: .Fill, size: TEXT_BASE, fg: if flows { TEXT_1 } else { TEXT_2 } })
-                    }
-                }
-                right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))
-            }
+            tabs_bar(s, mut v)
+            right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))
         }
         kit.grow(mut v, "g")
         kit.row(mut v, "acts", kit.Style { w: .Hug, h: .Px(KNOB), gap: 6.0, align: .Center }) { mut v =>
