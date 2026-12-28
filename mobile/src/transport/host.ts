@@ -42,6 +42,7 @@ const REFUSED_AS: Record<string, string> = {
   comments: UPDATE_FEEGA,
   'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
   'phone-show': 'Your computer would not open that file.',
+  'never-again-add': 'Your computer would not save that rule.',
   'ai-switch': 'Your computer would not switch the agent. It is not installed or turned on.'
 };
 
@@ -550,9 +551,18 @@ export class HostTransport implements Transport {
       return this.discardRun(card.id);
     }
 
+    if (card.kind === CardKind.Run && verdict === Verdict.Never) {
+      const text = (say ?? card.title).trim();
+      if (text) {
+        this.link.send({ kind: 'never-again-add', text, where: 'phone' });
+      }
+
+      return this.discardRun(card.id);
+    }
+
     const messages = messagesFor(card, verdict, say);
-    const settling = verdict === Verdict.Accept || verdict === Verdict.Discard;
-    const settled = settling ? this.settled(messages[0].kind, (rows) => !rows.some((row) => row.id === card.id)) : Promise.resolve();
+    const settling = verdict === Verdict.Accept || verdict === Verdict.Discard || (verdict === Verdict.Never && card.kind === CardKind.Proposal);
+    const settled = settling ? this.settled(messages[messages.length - 1].kind, (rows) => !rows.some((row) => row.id === card.id)) : Promise.resolve();
     messages.forEach((message) => this.link.send(message));
 
     await settled;

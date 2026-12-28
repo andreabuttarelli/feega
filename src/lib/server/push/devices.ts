@@ -49,6 +49,14 @@ export const deviceStore = (db: () => SupabaseClient, now: () => number) => {
   const own = (userId: string, id: string) => db().from(TABLE).select('*').eq('id', id).eq('user_id', userId).maybeSingle();
 
   return {
+    list: (userId: string) =>
+      guarded(async () => {
+        const { data, error } = await db().from(TABLE).select('id, platform, settings, last_seen_at').eq('user_id', userId);
+        check(error);
+
+        return json({ devices: ((data ?? []) as Row[]).map(view) });
+      }),
+
     register: (caller: Caller, raw: unknown) =>
       guarded(async () => {
         const body = objectOf(raw);

@@ -31,6 +31,7 @@ export class Unreachable extends Error {}
 export enum Verdict {
   Accept = 'accept',
   Discard = 'discard',
+  Never = 'never',
   Tweak = 'tweak',
   Another = 'another'
 }

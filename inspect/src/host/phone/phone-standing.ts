@@ -2,6 +2,7 @@ import { guardedPath, protectedPath, Access } from '../../../../packages/share-p
 import { AgentState } from '../../agents/agent-state';
 import { ChatDetail } from '../../chat-detail';
 import { SettingKey } from '../../settings';
+import { NEVER_AGAIN_MAX_CHARS, NeverWhere } from '../../never-again/never-again';
 import { AcpId } from '../ai/acp-agents';
 import { ImportSource } from '../import-chat/sources';
 import { Policy } from '../ai/permission-policy';
@@ -165,6 +166,8 @@ const commentReply: Said = (message) => {
   return says && placed ? { kind: message.kind, draft: pick(draft, REPLY_FIELDS) } : null;
 };
 
+const neverAdd: Said = (message) => (isShort(message.text, NEVER_AGAIN_MAX_CHARS) && message.text.trim() !== '' ? { kind: message.kind, text: message.text.trim(), where: NeverWhere.Phone } : null);
+
 const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(message, ['kind', 'policy']) : null);
 
 const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);
@@ -234,6 +237,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'proposals-list': passing,
     'proposal-accept': cardId,
     'proposal-discard': cardId,
+    'never-again-add': neverAdd,
     'agent-run-approve': cardId,
     'agent-run-reject': cardId,
     'proposal-undo': cardId,

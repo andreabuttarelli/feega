@@ -108,6 +108,11 @@ export function DeckView({ card, empty = null }: Props) {
     deck.undo();
   };
 
+  const neverAgain = () => {
+    feel(Feel.Light);
+    deck.neverAgain();
+  };
+
   const remaining = Math.max(0, total - done);
   const left = timeLeft(measuredMs, remaining);
   const count = `${done + 1} of ${total}${left ? ` · ${left}` : ''}`;
@@ -185,42 +190,52 @@ export function DeckView({ card, empty = null }: Props) {
                 </View>
               </View>
             ) : (
-              <View style={styles.actions}>
-                {deck.undoBy !== null ? (
+              <View style={styles.actionsWrap}>
+                <View style={styles.actions}>
+                  {deck.undoBy !== null ? (
+                    <Pressable
+                      style={styles.undo}
+                      onPress={undo}
+                      accessibilityRole="button"
+                      accessibilityLabel="Undo the last decision"
+                    >
+                      <Undo2 size={stageSize.undoIcon} color={color.bright} strokeWidth={2.2} />
+                    </Pressable>
+                  ) : null}
                   <Pressable
-                    style={styles.undo}
-                    onPress={undo}
+                    style={styles.no}
+                    onPress={() => card.current?.fling(Decision.No)}
                     accessibilityRole="button"
-                    accessibilityLabel="Undo the last decision"
+                    accessibilityLabel="No"
                   >
-                    <Undo2 size={stageSize.undoIcon} color={color.bright} strokeWidth={2.2} />
+                    <X size={stageSize.actionIcon} color={color.bright} strokeWidth={2.2} />
                   </Pressable>
-                ) : null}
-                <Pressable
-                  style={styles.no}
-                  onPress={() => card.current?.fling(Decision.No)}
-                  accessibilityRole="button"
-                  accessibilityLabel="No"
-                >
-                  <X size={stageSize.actionIcon} color={color.bright} strokeWidth={2.2} />
-                </Pressable>
-                <Pressable
-                  style={styles.yes}
-                  onPress={() => card.current?.fling(Decision.Yes)}
-                  accessibilityRole="button"
-                  accessibilityLabel={top.yesLabel}
-                >
-                  <Text
-                    style={styles.yesText}
-                    numberOfLines={cramped ? 1 : 2}
-                    onTextLayout={(event) => {
-                      if (event.nativeEvent.lines.length > 1) {
-                        setCramped(true);
-                      }
-                    }}
+                  <Pressable
+                    style={styles.yes}
+                    onPress={() => card.current?.fling(Decision.Yes)}
+                    accessibilityRole="button"
+                    accessibilityLabel={top.yesLabel}
                   >
-                    {cramped ? shortYes(top.kind) : top.yesLabel}
-                  </Text>
+                    <Text
+                      style={styles.yesText}
+                      numberOfLines={cramped ? 1 : 2}
+                      onTextLayout={(event) => {
+                        if (event.nativeEvent.lines.length > 1) {
+                          setCramped(true);
+                        }
+                      }}
+                    >
+                      {cramped ? shortYes(top.kind) : top.yesLabel}
+                    </Text>
+                  </Pressable>
+                </View>
+                <Pressable
+                  style={styles.never}
+                  onPress={neverAgain}
+                  accessibilityRole="button"
+                  accessibilityLabel="Don't suggest this again"
+                >
+                  <Text style={styles.neverText}>Don't suggest this again</Text>
                 </Pressable>
               </View>
             )}
@@ -267,7 +282,10 @@ const styles = StyleSheet.create({
   },
   confirmBox: { gap: stageSpace.lg },
   confirmText: { ...type.body, color: color.bright, textAlign: 'center' },
+  actionsWrap: { gap: stageSpace.sm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: stageSpace.lg },
+  never: { alignSelf: 'flex-start', paddingVertical: space.s1, paddingHorizontal: stageSpace.xs },
+  neverText: { fontFamily: face.body, fontSize: stageFont.badge, lineHeight: stageLeading.badge, color: color.text3 },
   undo: {
     width: stageSize.undo,
     height: stageSize.action,

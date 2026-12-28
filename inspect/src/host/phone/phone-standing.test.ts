@@ -352,3 +352,16 @@ describe('versions and comments on the phone', () => {
     expect(heard).toEqual({ kind: 'comments', enabled: true, comments: [{ id: 'k1', authorName: 'Vera', body: 'Tighter' }] });
   });
 });
+
+describe('a phone saving a never-suggest rule', () => {
+  it('allows never-again-add with trimmed text and marks it as from the phone', () => {
+    expect(phoneMaySay('never-again-add')).toBe(true);
+    expect(phoneSays({ kind: 'never-again-add', text: '  Dark mode toggle  ', where: 'chat', extra: 1 })).toEqual({ kind: 'never-again-add', text: 'Dark mode toggle', where: 'phone' });
+  });
+
+  it('refuses blank, non-text or overly long text', () => {
+    expect(phoneSays({ kind: 'never-again-add', text: '   ' })).toBeNull();
+    expect(phoneSays({ kind: 'never-again-add', text: 5 })).toBeNull();
+    expect(phoneSays({ kind: 'never-again-add', text: 'x'.repeat(501) })).toBeNull();
+  });
+});

@@ -200,6 +200,7 @@ export type AiChatDeps = {
   reviewSkills?: () => void;
   skills?: (agent: AcpId, project: string) => Promise<string | null>;
   memory?: (slug: string | null) => Promise<string | null>;
+  neverAgain?: () => Promise<string | null>;
   showing?: () => boolean;
   archive?: ChatArchive;
   alerts: AlertSink;
@@ -1168,10 +1169,11 @@ export function aiChat(deps: AiChatDeps) {
     }
     const earlier = record.handoff ? handoffPrompt(record.handoff, record.items, deps.archive?.pathOf(record.id) ?? null) : null;
     const memory = await remembered(record, Boolean(starting));
+    const neverAgain = (await deps.neverAgain?.()) || null;
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
-    return [role, memory, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, memory, neverAgain, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {
