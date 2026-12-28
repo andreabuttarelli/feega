@@ -390,6 +390,28 @@ describe('chat parity with the editor', () => {
 });
 
 describe('starting a chat from the phone', () => {
+  it('names the project when the chat is to start in one', () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).start('make it blue', { provider: 'claude', project: 'landing' });
+
+    expect(sent[0]).toMatchObject({ kind: 'ai-start', project: 'landing' });
+  });
+
+  it('fails with a plain note when the computer does not have the project open', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).start('make it blue', { provider: 'claude', project: 'landing' });
+    hear({ kind: 'ai-chat', request: sent[0].request, chat: null, refused: 'landing', items: [] });
+
+    await expect(pending).rejects.toThrow('This computer does not have landing open.');
+  });
+
+  it('names no project when none is chosen', () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).start('make it blue');
+
+    expect(sent[0]).not.toHaveProperty('project');
+  });
+
   it('sends the first message to Claude and returns the new chat id', async () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).start('make it blue');

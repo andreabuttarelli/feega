@@ -70,7 +70,7 @@ import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
 import { ShowSource, type Seeing, type StepResult, type Who } from '../agents/show-steps';
 
 const SHOW_ANSWER_MS = 12000;
-import { AccountState, Browser, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AiState, AccountState, Browser, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { AgentEventKind } from './ai/agent-session';
 import { LayoutChoice, SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
@@ -239,6 +239,7 @@ import { SUPPORT_ITEMS } from '../support';
 import { adapters, npmBundledCli, npmVersions, primeOwnClis, runNpm } from './ai/adapters';
 import { smokeTest } from './ai/adapter-smoke';
 import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
+import { Where, whereOf } from './ai/project-dir';
 import { importHost } from './import-chat/import-host';
 import { talkHost } from './talk/talk-host';
 import { partialOf, transcriberOf, type WhisperPort } from './dictation/whisper';
@@ -1753,6 +1754,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   let firstChat: string | null = null;
+
+  const startedIn = async (m: Extract<HostMessage, { kind: ToHost.AiStart }>) => {
+    const placing = whereOf(m.project, await projectRoots());
+    if (placing.kind === Where.Refused) {
+      return post({ kind: ToView.AiChat, chat: null, request: m.request, state: AiState.Idle, items: [], modes: [], mode: null, configs: [], refused: placing.project });
+    }
+
+    return ai.hold(m.agent, await roleOf(m.slug), m.request, placing.kind === Where.Folder ? placing.folder : undefined);
+  };
 
   const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
 
@@ -3437,7 +3447,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ImportText]: (m) => void chatImport.text(m),
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
-    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : ai.hold(m.agent, await roleOf(m.slug), m.request)),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : startedIn(m)),
     [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug)).then(firstRequestHandedOff)),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),

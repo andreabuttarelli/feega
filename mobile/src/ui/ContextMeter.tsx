@@ -1,45 +1,18 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
-import { Tone, compactTokens, contextRows, numberShown, toneOf, usedPercent, type Usage } from '../state/usage';
+import { StyleSheet, Text, View } from 'react-native';
+import { Tone, compactTokens, contextRows, toneOf, usedPercent, type Usage } from '../state/usage';
 import { color, face, font, radius, space } from '../theme';
 import { Sheet } from './Sheet';
 import { TAP } from './SheetRow';
 
 const TONE_COLOR: Record<Tone, string> = { [Tone.Ok]: color.accent, [Tone.Warn]: color.statusInk, [Tone.Danger]: color.primary };
 
-const RING = 20;
-const STROKE = 3;
-const RADIUS = (RING - STROKE) / 2;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-
 const FREE_COLOR = color.lineStrong;
 
-type Props = { usage: Usage; model: string | null };
+type Props = { usage: Usage; model: string | null; onClose: () => void };
 
-export function ContextMeter({ usage, model }: Props) {
-  const [open, setOpen] = useState(false);
+export function ContextSheet({ usage, model, onClose }: Props) {
   const percent = usedPercent(usage);
   const tint = TONE_COLOR[toneOf(percent)];
-
-  return (
-    <>
-      <Pressable style={styles.tap} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Context ${percent} percent used. Show the breakdown`}>
-        <Svg width={RING} height={RING}>
-          <Circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke={color.lineStrong} strokeWidth={STROKE} fill="none" />
-          <Circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke={tint} strokeWidth={STROKE} fill="none" strokeLinecap="round" strokeDasharray={`${(CIRCUMFERENCE * percent) / 100} ${CIRCUMFERENCE}`} transform={`rotate(-90 ${RING / 2} ${RING / 2})`} />
-        </Svg>
-        {numberShown(percent) ? <Text style={[styles.percent, { color: tint }]}>{percent}%</Text> : null}
-      </Pressable>
-      {open ? <ContextSheet usage={usage} model={model} tint={tint} onClose={() => setOpen(false)} /> : null}
-    </>
-  );
-}
-
-type SheetProps = { usage: Usage; model: string | null; tint: string; onClose: () => void };
-
-function ContextSheet({ usage, model, tint, onClose }: SheetProps) {
-  const percent = usedPercent(usage);
   const rows = contextRows(usage);
   const swatch = [tint, FREE_COLOR];
 
@@ -66,8 +39,6 @@ function ContextSheet({ usage, model, tint, onClose }: SheetProps) {
 }
 
 const styles = StyleSheet.create({
-  tap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s1, minHeight: TAP, minWidth: TAP, paddingHorizontal: space.s1, flexShrink: 0 },
-  percent: { color: color.text2, fontFamily: face.body, fontSize: font.label },
   model: { color: color.text2, fontFamily: face.body, fontSize: font.body },
   total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   big: { color: color.text, fontFamily: face.strong, fontSize: font.title },

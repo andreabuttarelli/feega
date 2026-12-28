@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ArrowDown } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { firstOf, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
@@ -20,7 +20,7 @@ import { bytesOf } from '../state/photo-fit';
 import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
-import type { Choice } from '../state/new-chat';
+import { choicesOf, suggested, type Choice } from '../state/new-chat';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
@@ -30,12 +30,14 @@ import { AiConsentSheet } from './AiConsentSheet';
 import { useAiConsent } from './use-ai-consent';
 import { AskCard, AskSize } from './AskCard';
 import { BackgroundLine } from './BackgroundLine';
-import { ChatBar } from './ChatBar';
+import { FeegoMenu, useFeegoDot } from './FeegoMenu';
 import { EmptyChat } from './EmptyChat';
 import { SwitchSheet } from './SwitchSheet';
 import { UpgradeLine } from './UpgradeLine';
-import { useSetup, useWho } from './use-crew';
-import { Composer } from './Composer';
+import { useRoster, useSetup, useThreads, useWho } from './use-crew';
+import { Start, startOf } from '../state/home-start';
+import { WhereSheet } from './WhereSheet';
+import { Composer, Delivery } from './Composer';
 import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
 import { PhotoStrip } from './PhotoStrip';
@@ -47,7 +49,6 @@ import { ChangesChip } from './ChangesChip';
 import { ItemRow } from './rows/registry';
 import { picturesOfChat, type Artifact } from '../state/artifacts';
 import { RowContext } from './rows/env';
-import { ThreadMenu } from './ThreadMenu';
 import { PlaceLine } from './PlaceLine';
 import { Viewer } from './Viewer';
 import { useDetail } from './use-detail';
@@ -78,15 +79,16 @@ const aboveLineOf = ({ working, inWorktree, saved }: { working: boolean; inWorkt
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
+const WAIT_NOTE = 'Still looking for your agents. Try again in a moment.';
 const SHEET_SETTLE_MS = 450;
 
 type Sent = { text: string; chips: Context[]; photos: Photo[] };
 
 let lastChoice: string | null = null;
 
-type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+type Props = { id: string; project?: string; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
-export function ThreadView({ id, onThread, onStatus }: Props) {
+export function ThreadView({ id, project, onThread, onStatus }: Props) {
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
@@ -96,6 +98,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [chips, setChips] = useState<Context[]>([]);
   const [plus, setPlus] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [viewer, setViewer] = useState<{ start: number; pictures: Artifact[] } | null>(null);
@@ -104,6 +107,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [looking, setLooking] = useState<number | null>(null);
   const [shooting, setShooting] = useState(false);
   const setup = useSetup(id === NEW_CHAT ? null : id);
+  const feegoDot = useFeegoDot(setup);
   const lastSent = useRef<Sent | null>(null);
   const draftNow = useRef(draft);
   draftNow.current = draft;
@@ -116,7 +120,12 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [detail] = useDetail();
   const [info, setInfo] = useState<Thread | null>(null);
   const [target, setTarget] = useState<Choice | null>(null);
-  const [picking, setPicking] = useState(id === NEW_CHAT);
+  const [picking, setPicking] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const { roster, ready } = useRoster();
+  const known = useThreads();
+  const { connected, linked } = useApp();
   const [managing, setManaging] = useState(false);
   const following = useRef(true);
   const dragging = useRef(false);
@@ -285,7 +294,38 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
 
-  const send = async (text: string) => {
+  const suggestion = suggested(choicesOf(roster.team, roster.providers, ''), known);
+  const start = startOf({ connected, online: linked.some((link) => link.online), ready, agent: (target ?? suggestion) !== null });
+
+  useEffect(() => {
+    if (id !== NEW_CHAT) {
+      return;
+    }
+
+    target === null && suggestion !== null && setTarget(suggestion);
+  }, [id, target, suggestion]);
+
+  useEffect(() => {
+    id === NEW_CHAT && start === Start.Ask && setChoosing(true);
+  }, [id, start]);
+
+  useEffect(() => {
+    id === NEW_CHAT && field.current?.focus();
+  }, [id]);
+
+  const send = (text: string) => {
+    if (id !== NEW_CHAT || start === Start.Go) {
+      void sendNow(text);
+
+      return;
+    }
+
+    start === Start.Ask ? setChoosing(true) : setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: WAIT_NOTE }));
+
+    return Delivery.Kept;
+  };
+
+  const sendNow = async (text: string) => {
     if (consentNeeded({ provider: chatProvider, granted: consent.granted })) {
       setConsenting(text);
 
@@ -317,7 +357,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target?.target, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
 
       return;
     }
@@ -361,7 +401,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
             </View>
           )}
           ListFooterComponent={<Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>}
-          ListEmptyComponent={loaded && !working ? <EmptyChat name={who.name} seed={who.seed} onSuggest={setDraft} /> : undefined}
+          ListEmptyComponent={loaded && !working ? <EmptyChat onSuggest={setDraft} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
@@ -393,20 +433,32 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       <Composer
         value={draft}
         onChange={setDraft}
-        bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} setup={setup} onPickAgent={() => setPicking(true)} onSwitchAgent={() => (setSwitchFailure(''), setSwitching(true))} />}
+        dot={feegoDot}
         above={
           <>
             <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
             <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
           </>
         }
-        tools={<ThreadMenu chat={id === NEW_CHAT ? null : id} />}
+        inputRef={field}
         onSend={send}
         onStop={() => transport.stop(id)}
-        onPlus={() => setPlus(true)}
+        onFace={() => setMenu(true)}
         working={working}
         placeholder={working ? 'Add a message for the agent' : undefined}
       />
+      {menu && (
+        <FeegoMenu
+          thread={id === NEW_CHAT ? null : id}
+          info={info}
+          target={target}
+          setup={setup}
+          onAdd={() => setTimeout(() => setPlus(true), SHEET_SETTLE_MS)}
+          onPickAgent={() => setTimeout(() => setPicking(true), SHEET_SETTLE_MS)}
+          onSwitchAgent={() => setTimeout(() => (setSwitchFailure(''), setSwitching(true)), SHEET_SETTLE_MS)}
+          onClose={() => setMenu(false)}
+        />
+      )}
       {plus && (
         <PlusSheet
           chips={chips}
@@ -418,6 +470,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         />
       )}
     </KeyboardAvoidingView>
+    {choosing && <WhereSheet onClose={() => setChoosing(false)} />}
     {picking && !managing && (
       <NewChatSheet
         selected={target?.id ?? lastChoice}

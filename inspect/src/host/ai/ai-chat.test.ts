@@ -482,6 +482,30 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
+  it('starts a chat in the project it is given', () => {
+    const t = setup({ projects: ['/work/landing'] });
+    const id = t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing');
+
+    expect(t.chat.rows().find((row) => row.id === id)?.cwd).toBe('/work/landing');
+    t.chat.close();
+  });
+
+  it('keeps the project of a chat after a restart', () => {
+    const t = setup({ projects: ['/work/landing'] });
+    t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing');
+
+    expect(t.saved().map((record) => record.cwd)).toEqual(['/work/landing']);
+    t.chat.close();
+  });
+
+  it('starts a chat in the workspace root when no project is given', () => {
+    const t = setup({ projects: ['/work/landing'] });
+    const id = t.chat.hold(AcpId.OpenCode);
+
+    expect(t.chat.rows().find((row) => row.id === id)?.cwd).toBe(t.root);
+    t.chat.close();
+  });
+
   it('starts the agent with the editor tools', async () => {
     const t = setup();
 

@@ -1,18 +1,18 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SUGGESTIONS, emptyLine } from '../state/empty-chat';
 import { color, radius, space, type } from '../theme';
-import { Avatar } from './Avatar';
+import { FeegoFace } from './FeegoFace';
 import { TAP } from './SheetRow';
 
 const FACE_SIZE = 64;
 
-type Props = { name: string; seed: string; onSuggest: (text: string) => void };
+type Props = { onSuggest: (text: string) => void };
 
-export function EmptyChat({ name, seed, onSuggest }: Props) {
+export function EmptyChat({ onSuggest }: Props) {
   return (
     <View style={styles.box}>
-      {seed ? <Avatar name={seed} size={FACE_SIZE} /> : null}
-      <Text style={styles.line}>{emptyLine(name)}</Text>
+      <FeegoFace size={FACE_SIZE} />
+      <Text style={styles.line}>{emptyLine()}</Text>
       <View style={styles.chips}>
         {SUGGESTIONS.map((suggestion) => (
           <Pressable key={suggestion} style={styles.chip} onPress={() => onSuggest(suggestion)} accessibilityRole="button" accessibilityLabel={suggestion}>

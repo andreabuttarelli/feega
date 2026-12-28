@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { color } from '../theme';
-import { arcPath, decalTransform, inkOn, lookOf } from './agent-face';
+import { FACES, arcPath, decalTransform, inkOn, lookOf } from './agent-face';
 
 describe('agent face', () => {
   it('gives the same agent the same look every time', () => {
@@ -24,5 +24,11 @@ describe('agent face', () => {
   it('writes in dark ink on a light ball only', () => {
     expect(inkOn('#fdba74')).toBe('#111111');
     expect(inkOn(color.primary)).toBe('#ffffff');
+  });
+});
+
+describe('expressions', () => {
+  it('has the fourteen of the desktop avatar', () => {
+    expect(Object.keys(FACES)).toHaveLength(14);
   });
 });

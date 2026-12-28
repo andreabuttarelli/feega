@@ -18,8 +18,10 @@ import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, 
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
-import { color, space, type } from '../src/theme';
+import { color, radius, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
+import { HeaderAction } from '../src/ui/kit/Header';
+import { MessageSquare } from 'lucide-react-native';
 
 type Source = { url: string; origins: string[]; site: string };
 
@@ -31,7 +33,7 @@ const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'lig
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string }>();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string }>();
   const { api } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
@@ -318,6 +320,13 @@ export default function Editor() {
           webviewDebuggingEnabled={__DEV__}
         />
       ) : null}
+      {chat && !showing ? (
+        <View style={[styles.back, { top: insets.top + space.s2 }]}>
+          <HeaderAction label="Back to the chat" onPress={leave}>
+            <MessageSquare size={22} color={color.text} />
+          </HeaderAction>
+        </View>
+      ) : null}
       {showing ? (
         <View style={styles.cover} accessibilityLabel="editor status">
           {reopening?.limit ? (
@@ -342,6 +351,7 @@ export default function Editor() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.panel },
   web: { flex: 1, backgroundColor: color.panel },
+  back: { position: 'absolute', right: space.s3, backgroundColor: color.card, borderRadius: radius.full },
   cover: { ...StyleSheet.absoluteFill, backgroundColor: color.panel },
   limit: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter },

@@ -48,7 +48,7 @@ export function Sidebar() {
           <ChatList selected={openChat} onPick={setOpenChat} />
         </View>
       ) : null}
-      <View style={styles.spacer} />
+      {path === '/' ? null : <View style={styles.spacer} />}
       <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.navigate('/settings')} style={({ pressed }) => [styles.account, pressed && styles.hover]}>
         <View style={styles.face}>
           <Text style={styles.initial}>{who.trim().slice(0, 1).toUpperCase()}</Text>

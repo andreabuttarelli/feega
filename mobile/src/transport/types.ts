@@ -197,7 +197,7 @@ export type Provider = { id: string; label: string; installed: boolean; install:
 
 export type Roster = { team: TeamAgent[]; providers: Provider[] };
 
-export type StartTarget = { provider: string; slug?: string };
+export type StartTarget = { provider: string; slug?: string; project?: string };
 
 export type Subagent = { id: string; chat: string; name: string; startedAt: number; status: string };
 

@@ -1,4 +1,4 @@
-import { Check, Clock, Pencil, Undo2, X } from 'lucide-react-native';
+import { Check, Clock, MessageSquare, Pencil, Undo2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -36,6 +36,15 @@ function Countdown() {
   return <Animated.View style={[styles.countdown, { width: left.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />;
 }
 
+function OpenChat({ chat }: { chat: string }) {
+  return (
+    <Pressable style={styles.chat} onPress={() => router.push(`/thread/${chat}`)} accessibilityRole="button" accessibilityLabel="Open the chat">
+      <MessageSquare size={14} color={color.text} />
+      <Text style={styles.undoText}>Open the chat</Text>
+    </Pressable>
+  );
+}
+
 export default function Swipes() {
   const { connected } = useApp();
   const deck = useDeck();
@@ -55,7 +64,7 @@ export default function Swipes() {
   ];
 
   return (
-    <Screen title="swipes" lead={Lead.None} actions={top ? [...actions, <AccountPill key="account" />] : [<AccountPill key="account" />]} body={Body.Fixed}>
+    <Screen lead={Lead.Back} actions={top ? [...actions, <AccountPill key="account" />] : [<AccountPill key="account" />]} body={Body.Fixed}>
       <Centered width={Column.Form} style={styles.screen}>
         {top ? (
           <>
@@ -72,6 +81,7 @@ export default function Swipes() {
                 <Text style={styles.undoText}>Undo</Text>
               </Pressable>
             ) : null}
+            {deck.lastChat ? <OpenChat chat={deck.lastChat} /> : null}
             <View style={styles.stack}>
               {behind
                 .slice(0, STACK_SHOWN - 1)
@@ -102,6 +112,7 @@ export default function Swipes() {
             action={connected ? undefined : { label: 'Get started', onPress: () => router.push('/connect') }}
           />
         )}
+        {!top && deck.lastChat ? <OpenChat chat={deck.lastChat} /> : null}
         {deck.trouble ? (
           <Pressable style={styles.trouble} onPress={deck.dismissTrouble} accessibilityRole="alert" accessibilityLabel="Dismiss">
             <Text style={styles.troubleText}>Could not apply it: {deck.trouble}</Text>
@@ -145,6 +156,7 @@ const styles = StyleSheet.create({
   countdown: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: color.lineStrong },
   undo: { overflow: 'hidden', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.dialog },
   undoText: type.small,
+  chat: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
   trouble: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.statusBg },
   troubleText: { ...type.small, color: color.statusInk }
 });

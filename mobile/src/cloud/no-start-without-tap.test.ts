@@ -25,11 +25,15 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(using('openCloud(')).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts'].sort());
   });
 
+  it('opens a project machine only from the projects screen press', () => {
+    expect(using('useOpenProject(').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/ui/use-open-project.tsx']);
+  });
+
   it('calls the hook from a press handler, never from an effect', () => {
-    const calls = readFileSync(join(ROOT, 'app/(tabs)/projects.tsx'), 'utf8').split('\n').filter((line) => line.includes('tapProject('));
+    const calls = readFileSync(join(ROOT, 'src/ui/use-open-project.tsx'), 'utf8').split('\n').filter((line) => line.includes('tapProject('));
 
     expect(calls).toHaveLength(1);
-    expect(using('tapProject(')).toEqual(['app/(tabs)/projects.tsx']);
+    expect(using('tapProject(')).toEqual(['src/ui/use-open-project.tsx']);
     expect(using('useOpenCloud').sort()).toEqual(['app/editor.tsx', 'src/cloud/use-open.ts']);
     expect(readFileSync(join(ROOT, 'app/editor.tsx'), 'utf8')).toContain('tap ? openAgain() : leave()');
   });

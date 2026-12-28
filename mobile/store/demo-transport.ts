@@ -20,14 +20,19 @@ const SKETCH_URI = `${origin()}/pages/sketch.png`;
 
 const THREADS: Thread[] = [
   { id: 'mac|hero', agent: 'Claude Code', title: 'Say it in one line', last: 'Editing the hero', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
-  { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Two proposals are waiting for you.', updatedAt: NOW - 4 * MINUTE_MS, running: true, project: 'shop' },
+  { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Which payment methods should it show first?', updatedAt: NOW - 4 * MINUTE_MS, running: true, waiting: true, project: 'shop' },
   { id: 'mac|sketch', agent: 'Claude Code', title: 'Match the sketch', last: 'Done. Take a look at the page.', updatedAt: NOW - 24 * MINUTE_MS, running: false, project: 'feega-site' },
   { id: 'mac|contrast', agent: 'Gemini', title: 'Contrast pass', last: 'Fixed 9 low contrast labels.', updatedAt: NOW - 3 * HOUR_MS, running: false, project: 'shop' },
   { id: 'mac|seo', agent: 'Claude Code', title: 'Add titles to every page', last: 'Eleven pages have a title now.', updatedAt: NOW - 5 * HOUR_MS, running: false, project: 'atlas-docs' },
   { id: 'mac|footer', agent: 'Codex', title: 'Tidy the footer links', last: 'Merged the two link lists into one.', updatedAt: NOW - 8 * HOUR_MS, running: false, project: 'journal' },
   { id: 'mac|grid', agent: 'Designer', title: 'Check the page grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - 20 * HOUR_MS, running: false, project: 'feega-site' },
   { id: 'mac|dark', agent: 'Claude Code', title: 'Add a dark theme', last: 'Colours are variables now.', updatedAt: NOW - 26 * HOUR_MS, running: false, project: 'studio-pages' },
-  { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 40 * HOUR_MS, running: true, project: 'feega-site' },
+  { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 12 * MINUTE_MS, running: true, project: 'feega-site' },
+  { id: 'mac|pricing', agent: 'Codex', title: 'Rework the pricing page so the three plans line up on small screens and the yearly toggle stays visible', last: 'Both plans now share one card height and the toggle sticks under the header.', updatedAt: NOW - 6 * HOUR_MS, running: false, project: 'shop' },
+  { id: 'mac|mail', agent: 'Claude Code', title: 'Fix the unsubscribe link', last: 'Link now works in every client.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'mail' },
+  { id: 'mac|blog', agent: 'Codex', title: 'Add reading time to posts', last: 'Shown under every title.', updatedAt: NOW - 31 * HOUR_MS, running: false, project: 'blog' },
+  { id: 'mac|kit', agent: 'Claude Code', title: 'Split the button variants', last: 'Three files instead of one.', updatedAt: NOW - 32 * HOUR_MS, running: false, project: 'landing-kit' },
+  { id: 'mac|api', agent: 'Gemini', title: 'Rename the status field', last: 'Renamed in 14 places.', updatedAt: NOW - 33 * HOUR_MS, running: false, project: 'api' },
   { id: 'mac|forms', agent: 'Gemini', title: 'Label every form field', last: 'Seven fields had no label.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'notes-app' }
 ];
 
@@ -84,10 +89,10 @@ const HISTORY: Record<string, Item[]> = {
   ]
 };
 
-const proposalOf = (id: string, title: string, summary: string, route: string, pages: { before: string; after: string }, agent: string, project: string): Proposal => ({
+const proposalOf = (id: string, title: string, summary: string, route: string, pages: { before: string; after: string }, agent: string, project: string, chat: string | null = null): Proposal => ({
   id,
   kind: CardKind.Proposal,
-  chat: null,
+  chat,
   files: 3,
   added: 18,
   removed: 11,
@@ -107,16 +112,28 @@ const proposalOf = (id: string, title: string, summary: string, route: string, p
 const comparing = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('view') === 'compare';
 
 const PROPOSALS: Proposal[] = [
-  proposalOf('p1', 'Say there is a team in the first line', 'A team in every project, in one line.', '/agents', AGENTS_PHONE, 'Claude Code', 'feega-site'),
-  proposalOf('p2', 'Name what Feega does besides editing', 'The headline now says what the page covers.', '/features', FEATURES_PHONE, 'Codex', 'feega-site'),
+  proposalOf('p1', 'Say there is a team in the first line', 'A team in every project, in one line.', '/agents', AGENTS_PHONE, 'Claude Code', 'feega-site', 'mac|sketch'),
+  proposalOf('p2', 'Name what Feega does besides editing', 'The headline now says what the page covers.', '/features', FEATURES_PHONE, 'Codex', 'feega-site', 'mac|sketch'),
   proposalOf('p3', 'Shorter title on the agents page', 'Cuts the title to one line on phones.', '/docs', AGENTS_PHONE, 'Gemini', 'shop'),
   proposalOf('p4', 'Lead the features page with the team', 'Moves the team line above the list.', '/blog', FEATURES_PHONE, 'Claude Code', 'atlas-docs'),
   proposalOf('p5', 'One line on top of the agents page', 'Removes the second paragraph.', '/community', AGENTS_PHONE, 'Designer', 'journal')
 ];
 
+const waitingAsked = (): number | null => {
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('waiting');
+
+  return asked === null ? null : Number(asked);
+};
+
+const withWaiting = (threads: Thread[]): Thread[] => {
+  const count = waitingAsked();
+
+  return count === null ? threads : threads.map((thread, at) => ({ ...thread, waiting: at < count }));
+};
+
 export class DemoTransport extends FixtureTransport {
   async listThreads(): Promise<Thread[]> {
-    return THREADS;
+    return withWaiting(THREADS);
   }
 
   async history(threadId: string): Promise<Item[]> {
@@ -124,7 +141,9 @@ export class DemoTransport extends FixtureTransport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    return comparing() ? PROPOSALS.map((each) => ({ ...each, afterUrl: '' })) : PROPOSALS;
+    const shown = waitingAsked() === null ? PROPOSALS : PROPOSALS.map((each) => ({ ...each, chat: null }));
+
+    return comparing() ? shown.map((each) => ({ ...each, afterUrl: '' })) : shown;
   }
 
   async pictures(_proposalId: string): Promise<Pictures> {

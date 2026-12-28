@@ -17,7 +17,11 @@ export const FACES: Record<string, FaceSpec> = {
   visor: { yaw: 6.2, roll: 4, features: [{ kind: 'capsule', x: 0, y: -2.6, w: 18, h: 8.4 }] },
   squint: { yaw: 7.4, roll: 5, features: [{ kind: 'capsule', x: -5.9, y: -2.8, w: 6.8, h: 3.2, tilt: -24 }, { kind: 'capsule', x: 5.9, y: -2.8, w: 6.8, h: 3.2, tilt: 24 }] },
   curious: { yaw: 7.6, roll: 9, features: [{ kind: 'dot', x: -6.2, y: -3.2, r: 4.6 }, { kind: 'dot', x: 6.2, y: -3.2, r: 2.6 }] },
-  focus: { yaw: 6.4, roll: 4, features: [{ kind: 'capsule', x: 0, y: -2.6, w: 17, h: 4.4 }] }
+  focus: { yaw: 6.4, roll: 4, features: [{ kind: 'capsule', x: 0, y: -2.6, w: 17, h: 4.4 }] },
+  surprise: { yaw: 8, roll: 5, features: [{ kind: 'dot', x: -5.6, y: -5.2, r: 2.9 }, { kind: 'dot', x: 5.6, y: -5.2, r: 2.9 }, { kind: 'dot', x: 0.4, y: 4.6, r: 3.2 }] },
+  grin: { yaw: 7.2, roll: 4, features: [{ kind: 'dot', x: -5.8, y: -4.6, r: 2.9 }, { kind: 'dot', x: 5.8, y: -4.6, r: 2.9 }, { kind: 'capsule', x: 0.2, y: 4.8, w: 10.6, h: 6 }] },
+  laugh: { yaw: 7.4, roll: 5, features: [{ kind: 'arc', x: -5.8, y: -4.8, w: 7.4, h: 3.4, up: true, weight: 3 }, { kind: 'arc', x: 5.8, y: -4.8, w: 7.4, h: 3.4, up: true, weight: 3 }, { kind: 'dot', x: 0.4, y: 5, r: 3.4 }] },
+  sad: { yaw: 7, roll: 4, features: [{ kind: 'dot', x: -5.8, y: -3.6, r: 3 }, { kind: 'dot', x: 5.8, y: -3.6, r: 3 }, { kind: 'arc', x: 0, y: 6.2, w: 11, h: 3.2, up: true, weight: 3 }] }
 };
 
 const FACE_NAMES = Object.keys(FACES);

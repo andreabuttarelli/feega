@@ -15,8 +15,8 @@ const CONNECT = '/connect';
 
 const PARENTS: Record<string, Parent> = {
   '': null,
-  swipes: null,
-  projects: null,
+  swipes: HOME,
+  projects: HOME,
   login: ({ inApp }) => (inApp ? HOME : null),
   email: LOGIN,
   'new-password': null,
