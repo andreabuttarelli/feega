@@ -2,7 +2,6 @@
   import { onDestroy, untrack, type ComponentProps } from 'svelte';
   import { fade } from 'svelte/transition';
   import X from '@lucide/svelte/icons/x';
-  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PictureInPicture2 from '@lucide/svelte/icons/picture-in-picture-2';
   import { ToHost, type ChatRow } from '../messages';
@@ -10,11 +9,14 @@
   import ChatFace from './ChatFace.svelte';
   import { markSideChat } from './side-chat';
   import ChatStrip from './ChatStrip.svelte';
+  import ChatGrip from './ChatGrip.svelte';
+  import { dropSide } from './chat-drop';
+  import { ChatSide } from '../view-places';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, pick, rectsOf, setMode, setSide, type Panel, type Viewport } from './chat-panels';
+  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, pick, rectsOf, setMode, setSide, type Panel, type Viewport, dropPanel, type Point } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
@@ -22,12 +24,15 @@
   let { shared, defs, fallback, chats, listed, main }: Props = $props();
 
   const HEAD_FACE_PX = 20;
+  const RAIL_PX = 52;
+  const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
   markSideChat();
 
   let width = $state(0);
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
-  let dragging = $state<{ key: number; dx: number; dy: number } | null>(null);
+  let dragging = $state<{ key: number; dx: number; dy: number; fromGrip: boolean } | null>(null);
+  let landing = $state<ChatSide | null>(null);
   let stores = $state.raw(new Map<string, ChatState>());
 
   const view = $derived<Viewport>({ w: width, h: height, main: column });
@@ -36,10 +41,11 @@
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
 
   function measure() {
-    const box = document.querySelector('[data-testid="chat-column"]')?.getBoundingClientRect();
-    if (!box) {
+    const found = document.querySelector('[data-testid="chat-column"]');
+    if (!found) {
       return;
     }
+    const box = found.closest('.chat-shell.floating') ? { left: RAIL_PX, width: 0 } : found.getBoundingClientRect();
     const side = box.left + box.width / 2 > width / 2 ? PanelSide.Right : PanelSide.Left;
     const next = { x: box.left, w: box.width, side };
     if (next.x !== column.x || next.w !== column.w) {
@@ -115,33 +121,45 @@
 
   function grab(panel: Panel, event: PointerEvent) {
     const rect = rects.get(panel.key)!;
-    if (rect.docked || (event.target as HTMLElement).closest('button')) {
+    const target = event.target as HTMLElement;
+    const fromGrip = target.closest('[data-chat-grip]') !== null;
+    if (!fromGrip && (rect.docked || target.closest('button'))) {
       return;
     }
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     chatPanels.held.add(panel.key);
-    dragging = { key: panel.key, dx: event.clientX - rect.x, dy: event.clientY - rect.y };
+    dragging = { key: panel.key, dx: event.clientX - rect.x, dy: event.clientY - rect.y, fromGrip };
   }
 
+  const atPointer = (event: PointerEvent): Point => ({ x: event.clientX - dragging!.dx, y: event.clientY - dragging!.dy });
+
+  const sideAt = (event: PointerEvent): ChatSide | null => (dragging?.fromGrip ? dropSide(event.clientX, { x: 0, w: width }) : null);
+
   function drag(event: PointerEvent) {
-    if (dragging) {
-      chatPanels.set(move(chatPanels.layout, dragging.key, { x: event.clientX - dragging.dx, y: event.clientY - dragging.dy }));
+    if (!dragging) {
+      return;
     }
+    chatPanels.set(move(setMode(chatPanels.layout, dragging.key, PanelMode.Overlay), dragging.key, atPointer(event)));
+    landing = canDock(chatPanels.layout) ? sideAt(event) : null;
   }
 
   function drop(panel: Panel, event: PointerEvent) {
+    const side = sideAt(event);
+    if (dragging && side !== null) {
+      chatPanels.set(dropPanel(chatPanels.layout, dragging.key, PANEL_SIDE[side], atPointer(event)));
+    }
     dragging = null;
+    landing = null;
     if (!(event.currentTarget as HTMLElement).closest('section')!.contains(document.activeElement)) {
       chatPanels.held.delete(panel.key);
     }
   }
-
-  const flip = (side: PanelSide) => (side === PanelSide.Left ? PanelSide.Right : PanelSide.Left);
 </script>
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
 <div class="panels" data-testid="chat-panels">
+  {#if landing}<div class="landing" class:right={landing === ChatSide.Right} data-testid="panel-landing" data-side={landing}></div>{/if}
   {#each ordered as panel (panel.key)}
     {@const rect = rects.get(panel.key)!}
     {@const store = stores.get(panel.chat)}
@@ -166,7 +184,7 @@
       <header role="toolbar" tabindex="-1" onpointerdown={(event) => grab(panel, event)} onpointermove={drag} onpointerup={(event) => drop(panel, event)} onpointercancel={(event) => drop(panel, event)}>
         <PersonaAvatar seed={faceSeed(chats, panel.chat)} size={HEAD_FACE_PX} />
         <span class="title">{titleOf(panel.chat)}</span>
-        <button type="button" aria-label="Move to the {flip(panel.side)}" data-testid="panel-side" onclick={() => chatPanels.set(setSide(chatPanels.layout, panel.key, flip(panel.side)))}><ArrowLeftRight size={14} /></button>
+        <ChatGrip onside={(side) => chatPanels.set(dropPanel(chatPanels.layout, panel.key, PANEL_SIDE[side], rects.get(panel.key)!))} />
         {#if panel.mode === PanelMode.Docked}
           <button type="button" aria-label="Float over the page" data-testid="panel-float" onclick={() => chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Overlay))}><PictureInPicture2 size={14} /></button>
         {:else}
@@ -193,6 +211,22 @@
     z-index: 43;
     pointer-events: none;
     isolation: isolate;
+  }
+
+  .landing {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: 380px;
+    border: 2px solid #ff5100;
+    border-radius: var(--sh-r-pane, 14px);
+    background: rgba(255, 81, 0, 0.12);
+  }
+
+  .landing.right {
+    right: 8px;
+    left: auto;
   }
 
   .panel {

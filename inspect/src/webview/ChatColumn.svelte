@@ -53,8 +53,8 @@
 </script>
 
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
-  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} {branch} {apps} {update} /></div>
-  {#if panels && column.face === Kind.Chat}<ChatStrip chats={ai.chats} {current} onpick={pickChat} onall={() => (allOpen = true)} />{/if}
+  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} {branch} {apps} {update} onchats={panels && column.face === Kind.Chat ? () => (allOpen = true) : undefined} /></div>
+  {#if panels && column.face === Kind.Chat}<ChatStrip chats={ai.chats} {current} onpick={pickChat} />{/if}
   <SwipesOverlay {def} {store} {shared} {room} />
   <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat && !raised}><ChatFace {def} {store} {shared} /></div>
   {#if raised}<div class="overlay" style:--head-h="{headH}px"><Face {def} {store} {shared} {controls} /></div>

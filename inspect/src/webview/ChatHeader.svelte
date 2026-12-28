@@ -9,19 +9,19 @@
   import PeerAvatars from './PeerAvatars.svelte';
   import { presence } from './header-presence.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
+  import ChatGrip from './ChatGrip.svelte';
+  import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { ChatSide } from '../view-places';
 
-  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet; update?: Snippet };
+  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet; update?: Snippet; onchats?: () => void };
 
-  let { project, folders, logo, branch, apps, update }: Props = $props();
+  let { project, folders, logo, branch, apps, update, onchats }: Props = $props();
   onMount(start);
 
   const Dock = $derived(chatDock.side === ChatSide.Left ? PanelLeft : PanelRight);
-  const Flip = $derived(chatDock.side === ChatSide.Left ? PanelRight : PanelLeft);
-  const flipLabel = $derived(chatDock.side === ChatSide.Left ? 'Move the chat to the right' : 'Move the chat to the left');
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
 
@@ -37,12 +37,12 @@
   {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   {@render update?.()}
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
+  {#if onchats}<button type="button" class="bar-button" title="All chats" aria-label="All chats" data-testid="all-chats-open" onclick={onchats}><MessagesSquare size={14} /></button>{/if}
   {#if floatBar.on}
     <button type="button" class="bar-button" aria-label="Shrink chat" data-testid="float-shrink" onclick={floatBar.onshrink}><Minus size={14} /></button>
     <button type="button" class="bar-button" aria-label="Back to the side" data-testid="float-back" onclick={floatBar.onback}><Dock size={14} /></button>
-  {:else if chatDock.onflip}
-    <button type="button" class="bar-button" title="{flipLabel}. Drag to move it" aria-label={flipLabel} data-chat-grip data-testid="chat-flip" onclick={chatDock.onflip}><Flip size={14} /></button>
   {/if}
+  {#if chatDock.onside}<ChatGrip onside={chatDock.onside} />{/if}
 </header>
 
 <style>

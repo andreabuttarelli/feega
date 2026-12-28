@@ -12,7 +12,7 @@
   import ImportDialog from './ImportDialog.svelte';
   import ChatStrip from './ChatStrip.svelte';
   import { agoOf } from './ai-view';
-  import { faceSeed, open, searchChats } from './chat-panels';
+  import { faceSeed, openBeside, searchChats } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { chats: ChatRow[]; current: string | null; agent: string | null; onpick: (chat: string) => void; onnew: () => void; onclose: () => void; tohost: (message: HostMessage) => void };
@@ -42,7 +42,7 @@
   }
 
   function beside(chat: string) {
-    chatPanels.set(open(chatPanels.layout, chat));
+    chatPanels.set(openBeside(chatPanels.layout, chat));
     onclose();
   }
 
