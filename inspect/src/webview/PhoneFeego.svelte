@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DiffView } from '../host/ai/agent-session';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import History from '@lucide/svelte/icons/history';
   import { offsetTopOf, undoScroll } from './phone-element';
@@ -12,7 +13,7 @@
   import { Height, Pull, heightAfterPull, keyboardOf, sheetPx } from './phone-feego';
 
   type Shared = Pick<ComponentProps<typeof AiPanel>, 'where' | 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'offer'>;
-  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onsee: (paths: string[]) => void; onclose: () => void };
+  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onsee: (diffs: DiffView[]) => void; onclose: () => void };
 
   let { open, def, store, cloud = null, onundo = () => undefined, onsee, onclose, ...shared }: Props = $props();
 
@@ -78,9 +79,9 @@
     MOVES[heightAfterPull(height, moved)]();
   };
 
-  const see = (paths: string[]) => {
+  const see = (diffs: DiffView[]) => {
     height = Height.Strip;
-    onsee(paths);
+    onsee(diffs);
   };
 </script>
 

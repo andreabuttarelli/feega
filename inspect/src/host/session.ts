@@ -1,3 +1,4 @@
+import { spotOf } from './change-spot';
 import { readRolesCache, rolesCacheFile, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
 import { publish, publishInfo } from './deploy/publish';
@@ -3192,6 +3193,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),
     [ToHost.Undo]: undo,
     [ToHost.AgentUndo]: (m) => agentUndoStep(m.id),
+    [ToHost.ChangeSpot]: async (m) => {
+      const spot = await spotOf(appRootNow(), m.diff);
+      spot && (await post({ kind: ToView.ChangeSpot, ...spot }));
+    },
     [ToHost.AgentPause]: (m) => agentSteps.pause(m.on),
     [ToHost.EmailAnswer]: (m) => emailAnswered(m.email),
     [ToHost.Open]: (m) => platform.openSource(root, m.at),

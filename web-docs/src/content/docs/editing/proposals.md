@@ -19,6 +19,10 @@ Each row shows one line about the change, the agent that made it and the page. T
 
 In Flows, a dot next to a page name means a proposal is ready for it.
 
+## See it before you decide
+
+In the chat layout, open the proposal from the stack count above the chat and choose **see before and after**. Your page and the proposal open next to each other, at the same width and the same scroll. Accept or close the proposal from there. The view is described in [Before and after](/editing/undo-and-changes/#before-and-after).
+
 ## Where they live
 
 Proposals are JSON files in `.feega/proposals/` in your project. Accepted and discarded ones stay there as a record.
