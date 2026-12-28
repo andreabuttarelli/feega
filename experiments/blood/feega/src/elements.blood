@@ -696,3 +696,32 @@ test "an ignored problem offers only restore" {
     assert acts.len() == 1u64
     assert acts[0] == "restore"
 }
+
+test "checks, personas and design offer the agent and ignore" {
+    let origins: [str; 3] = ["check".clone(), "persona".clone(), "design".clone()]
+    for origin in origins {
+        let acts = el_actions(ElProblem { origin: origin.clone() })
+        assert acts.len() == 2u64
+        assert acts[0] == "agent"
+        assert acts[1] == "ignore"
+    }
+}
+
+test "a copy problem without a fix offers only the agent and ignore" {
+    let acts = el_actions(ElProblem { origin: "copy".clone() })
+    assert acts.len() == 2u64
+    assert acts[0] == "agent"
+    assert acts[1] == "ignore"
+}
+
+test "a drift problem offers link only when a token is there" {
+    let with_token = el_actions(ElProblem { origin: "drift".clone(), drift_token: "--white".clone() })
+    assert with_token.len() == 3u64
+    assert with_token[0] == "link"
+    assert with_token[1] == "agent"
+    assert with_token[2] == "ignore"
+    let without = el_actions(ElProblem { origin: "drift".clone() })
+    assert without.len() == 2u64
+    assert without[0] == "agent"
+    assert without[1] == "ignore"
+}

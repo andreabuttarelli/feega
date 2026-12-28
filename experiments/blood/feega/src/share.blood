@@ -1789,3 +1789,19 @@ pub fn share_pane(s: State, mut v: ui.View<Msg>) {
         if a.open == 4u64 { sharegaps_inv_card(s, a, mut v) }
     }
 }
+
+test "maps a right to the team role" {
+    assert share_team_role(0u64) == "viewer"
+    assert share_team_role(1u64) == "content_editor"
+}
+
+test "maps a role to what the share panel says it may do" {
+    assert share_role_word("editor".clone()) == "edit"
+    assert share_role_word("client".clone()) == "look"
+    assert share_role_word("viewer".clone()) == "look"
+}
+
+test "switches a visitor between looking and editing" {
+    assert share_other_role("viewer".clone()) == "editor"
+    assert share_other_role("editor".clone()) == "viewer"
+}

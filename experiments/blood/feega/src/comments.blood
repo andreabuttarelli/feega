@@ -675,3 +675,124 @@ pub fn comments_pane(s: State, mut v: ui.View<Msg>) {
     }
     if a.open { v.key(.Escape, ui.Mods {}, .CommentsArea(.Esc)) }
 }
+
+test "review line names the latest round and its status" {
+    let a = CommentsArea {}
+    assert comments_review_line(a.clone()) == "No round published yet"
+    a.review_count = 1u64
+    a.review_number = 2u64
+    a.review_status = "changes_requested".clone()
+    assert comments_review_line(a.clone()) == "Round 2: Changes requested"
+    a.review_status = "approved".clone()
+    assert comments_review_line(a.clone()) == "Round 2: Approved"
+    a.review_status = "open".clone()
+    assert comments_review_line(a) == "Round 2: Awaiting review"
+}
+
+test "verdict statuses read as plain words" {
+    assert comments_status_text("changes_requested") == "Changes requested"
+    assert comments_status_text("approved") == "Approved"
+    assert comments_status_text("open") == "Awaiting review"
+}
+
+test "unread counts comments and replies newer than the last seen one" {
+    let a = CommentsArea {}
+    a.seen_ready = true
+    a.seen_at = "2026-11-21T10:00:00Z".clone()
+    a.items.push(CommentsItem { id: "a".clone(), created: "2026-11-21T10:00:00Z".clone() })
+    a.items.push(CommentsItem { id: "b".clone(), created: "2026-11-21T11:00:00Z".clone() })
+    a.items.push(CommentsItem { id: "r".clone(), parent: "a".clone(), created: "2026-11-21T12:00:00Z".clone() })
+    assert comments_count_unread(a) == 2u64
+}
+
+test "unread counts nothing before a baseline exists" {
+    let a = CommentsArea {}
+    a.items.push(CommentsItem { id: "a".clone(), created: "2026-11-21T10:00:00Z".clone() })
+    assert comments_count_unread(a) == 0u64
+}
+
+test "takes the comments already there as seen on the first load" {
+    let a = CommentsArea {}
+    let rows: Vec<str> = ["head".clone(), "info\t1\thost\t0\t".clone(), "comment\tc1\tAda\tTighter\tsel\tfile\t4\t2\t\t2026-11-21T10:00:00Z\t\t\t".clone()]
+    a.hear(rows)
+    assert a.seen_ready
+    assert a.seen_at == "2026-11-21T10:00:00Z"
+    assert a.unread == 0u64
+}
+
+test "makes the first comment unread when there were none on the first load" {
+    let a = CommentsArea {}
+    a.hear(["head".clone(), "info\t1\thost\t0\t".clone()])
+    assert a.seen_ready
+    assert a.seen_at == ""
+    a.hear(["head".clone(), "info\t1\thost\t0\t".clone(), "comment\tc1\tAda\tTighter\tsel\tfile\t4\t2\t\t2026-11-21T10:00:00Z\t\t\t".clone()])
+    assert a.seen_at == ""
+    assert a.unread == 1u64
+}
+
+test "keeps the last seen while the tab is closed" {
+    let a = CommentsArea {}
+    a.seen_ready = true
+    a.seen_at = "2026-11-21T10:00:00Z".clone()
+    a.hear(["head".clone(), "info\t1\thost\t0\t".clone(), "comment\tc1\tAda\tTighter\tsel\tfile\t4\t2\t\t2026-11-21T11:00:00Z\t\t\t".clone()])
+    assert a.seen_at == "2026-11-21T10:00:00Z"
+    assert a.unread == 1u64
+}
+
+test "catches up to the newest comment while the tab is open" {
+    let a = CommentsArea {}
+    a.seen_ready = true
+    a.seen_at = "2026-11-21T10:00:00Z".clone()
+    let _ = a.update(.Open)
+    a.hear(["head".clone(), "info\t1\thost\t0\t".clone(), "comment\tc1\tAda\tTighter\tsel\tfile\t4\t2\t\t2026-11-21T11:00:00Z\t\t\t".clone()])
+    assert a.seen_at == "2026-11-21T11:00:00Z"
+    assert a.unread == 0u64
+}
+
+test "never moves the last seen back" {
+    let a = CommentsArea {}
+    a.seen_ready = true
+    a.seen_at = "2026-11-21T12:00:00Z".clone()
+    let _ = a.update(.Open)
+    a.hear(["head".clone(), "info\t1\thost\t0\t".clone(), "comment\tc1\tAda\tTighter\tsel\tfile\t4\t2\t\t2026-11-21T11:00:00Z\t\t\t".clone()])
+    assert a.seen_at == "2026-11-21T12:00:00Z"
+    assert a.unread == 0u64
+}
+
+test "a new comment writes the trimmed body and the picked element source" {
+    let a = CommentsArea {}
+    a.enabled = true
+    let _ = a.update(.Dock { picked: true, label: "button.btn.primary".clone(), source: "src/Hero.tsx:12:5".clone(), crumbs: "".clone(), text: "".clone() })
+    let _ = a.update(.Compose("  Make it bigger ".clone()))
+    let out = a.update(.Send)
+    assert out.contains("\"kind\":\"comment-add\"")
+    assert out.contains("\"body\":\"Make it bigger\"")
+    assert out.contains("\"selector\":\"button.btn.primary\"")
+    assert out.contains("\"sourceFile\":\"src/Hero.tsx\"")
+    assert out.contains("\"sourceLine\":12")
+    assert out.contains("\"sourceCol\":5")
+    assert a.composing == false
+}
+
+test "blank comment text writes nothing" {
+    let a = CommentsArea {}
+    a.enabled = true
+    let _ = a.update(.Dock { picked: true, label: "btn".clone(), source: "src/Hero.tsx:12:5".clone(), crumbs: "".clone(), text: "".clone() })
+    let _ = a.update(.Compose("   ".clone()))
+    let out = a.update(.Send)
+    assert out == ""
+    assert a.composing
+}
+
+test "a reply carries its comment id and the comment source" {
+    let a = CommentsArea {}
+    a.items.push(CommentsItem { id: "c1".clone(), selector: "div.card".clone(), file: "src/Card.svelte".clone(), line: 4u64, col: 2u64 })
+    let _ = a.update(.ReplyStart("c1".clone()))
+    let _ = a.update(.ReplyText("Agreed".clone()))
+    let out = a.update(.ReplySend)
+    assert out.contains("\"parentId\":\"c1\"")
+    assert out.contains("\"selector\":\"div.card\"")
+    assert out.contains("\"sourceFile\":\"src/Card.svelte\"")
+    assert out.contains("\"sourceLine\":4")
+    assert out.contains("\"sourceCol\":2")
+}
