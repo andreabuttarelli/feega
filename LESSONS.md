@@ -2776,3 +2776,9 @@ positions every menu (`position`, `bottom`, `left`) and outranks each component'
 **Signal:** the tunnels printed their URLs and registered, but the names answer NXDOMAIN, even on
 1.1.1.1. **Cause:** a quick tunnel can come up without its DNS record. **Move:** `tunnels-down.ts`,
 `tunnels-up.ts`, and check the app answers through the public URL before opening any machine.
+
+## A saved tree does not prove a stopped disk is stored
+
+**Signal:** `holderOf` says held, yet the disk has `.env`, chats or an edit autosave never saw.
+**Cause:** the record only moves when autosave looks, and it never carries secrets or chats.
+**Move:** never delete a machine that keeps its disk without reading the disk itself.
