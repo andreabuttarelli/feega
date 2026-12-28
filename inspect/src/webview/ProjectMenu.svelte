@@ -3,8 +3,7 @@
   import { holdOpen } from './open-panels';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
-  import { withLooks } from '../../../packages/faces/src';
-  import ProjectFace from './ProjectFace.svelte';
+  import Folder from '@lucide/svelte/icons/folder';
   import type { Layout, Project } from '../host/workspace-model';
 
   type Props = { workspace: { layout: Layout; projects: Project[]; current: string | null } | null; onpick: (path: string) => void };
@@ -23,11 +22,6 @@
 
   const current = $derived(workspace?.projects.find((project) => project.path === workspace.current) ?? workspace?.projects[0]);
 
-  const TRIGGER_FACE_PX = 16;
-  const ROW_FACE_PX = 22;
-
-  const looks = $derived(withLooks({}, (workspace?.projects ?? []).map((project) => project.name)));
-
   function pick(path: string) {
     open = false;
     onpick(path);
@@ -37,7 +31,7 @@
 {#if workspace && current}
   <Popover.Root bind:open>
     <Popover.Trigger class="project-trigger" title="Switch project" aria-label={`Project ${current.name}`} data-testid="project-button">
-      <ProjectFace look={looks[current.name]} size={TRIGGER_FACE_PX} /><span class="project-name" data-testid="project-name">{current.name}</span><ChevronDown size={12} class="project-chevron" />
+      <Folder size={12} /><span class="project-name" data-testid="project-name">{current.name}</span><ChevronDown size={12} class="project-chevron" />
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content class="review-popover project-popover" align="start" sideOffset={4} data-testid="project-popover">
@@ -47,7 +41,6 @@
             <li>
               <button type="button" class="row" class:current={here} disabled={here} data-testid="project-item" data-project={project.path} onclick={() => pick(project.path)}>
                 <span class="mark">{#if here}<Check size={12} />{/if}</span>
-                <ProjectFace look={looks[project.name]} size={ROW_FACE_PX} />
                 <span class="grow"><span class="title">{project.name}</span><span class="meta">{project.path || '.'}</span></span>
                 <span class="meta">{project.framework}</span>
               </button>
