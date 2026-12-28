@@ -8,12 +8,13 @@ import { stampedTree, type Reader, type Stamped } from './frame-tree';
 import { compilerOf, readHtmlTree, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { pictureSize, sizeAsked } from './picture';
+import { markOf, type DirectionMark } from './prototype';
 import { unfurl,type Fetch } from './unfurl';
 import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
 
-export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[] };
+export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[]; direction?: DirectionMark };
 
-export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; hidden?: boolean; locked?: boolean; base?: string };
+export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; hidden?: boolean; locked?: boolean; base?: string; direction?: Partial<DirectionMark> };
 
 export type Ask =
   | { op: 'list' }
@@ -40,6 +41,12 @@ const namedBy = (name: string | undefined): { name?: string } => {
   const clean = name?.trim().slice(0, MAX_NAME);
 
   return clean ? { name: clean } : {};
+};
+
+const markedBy = (direction: Partial<DirectionMark> | undefined): { direction?: DirectionMark } => {
+  const mark = markOf(direction);
+
+  return mark ? { direction: mark } : {};
 };
 
 const fail = (reason: string): Reply => ({ ok: false, reason });
@@ -217,7 +224,7 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   const free = neighbours.length ? nextToBox(neighbours, layout.items, size) : nextSlot(layout.items);
   const asked = { x: input.x ?? free.x, y: input.y ?? free.y };
   const slot = clearSpot(layout.items, asked, size);
-  const placed: Placement = { id, kind: input.kind, x: slot.x, y: slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name) };
+  const placed: Placement = { id, kind: input.kind, x: slot.x, y: slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name), ...markedBy(input.direction) };
   await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? input.content);
   await saveLayout(root, board, { ...layout, items: [...layout.items, placed] });
 
@@ -259,7 +266,7 @@ async function update(root: string, board: string, id: string, patch: Patch): Pr
   const hidden = patch.hidden === undefined ? placed.hidden : patch.hidden || undefined;
   const locked = patch.locked === undefined ? placed.locked : patch.locked || undefined;
   const name = patch.name === undefined ? placed.name : patch.name.trim().slice(0, MAX_NAME);
-  const next: Placement = { ...unnamed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author, ...(name && { name }), ...(hidden && { hidden: true as const }), ...(locked && { locked: true as const }) };
+  const next: Placement = { ...unnamed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author, ...(name && { name }), ...(hidden && { hidden: true as const }), ...(locked && { locked: true as const }), ...markedBy({ ...placed.direction, ...patch.direction }) };
   if (patch.content !== undefined) {
     if (!KINDS[placed.kind].valid(patch.content)) {
       return fail(`Invalid ${placed.kind} content`);

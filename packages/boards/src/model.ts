@@ -1,3 +1,5 @@
+import { markOf, type DirectionMark } from './prototype';
+
 export enum ItemKind {
   Text = 'text',
   Image = 'image',
@@ -8,7 +10,7 @@ export enum ItemKind {
   Component = 'component'
 }
 
-export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string; name?: string; hidden?: true; locked?: true };
+export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string; name?: string; hidden?: true; locked?: true; direction?: DirectionMark };
 
 export type Item = Placement & { content: string };
 
@@ -43,8 +45,9 @@ function placementOf(raw: any): Placement | null {
   }
 
   const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, MAX_NAME) : '';
+  const direction = markOf(raw.direction);
 
-  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source, ...(name && { name }), ...(raw.hidden === true && { hidden: true as const }), ...(raw.locked === true && { locked: true as const }) };
+  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source, ...(name && { name }), ...(raw.hidden === true && { hidden: true as const }), ...(raw.locked === true && { locked: true as const }), ...(direction && { direction }) };
 }
 
 export function parseLayout(text: string, fallbackTitle: string): Layout {
@@ -69,7 +72,7 @@ export function parseLayout(text: string, fallbackTitle: string): Layout {
 }
 
 export function serializeLayout(layout: Layout): string {
-  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source, ...(item.name && { name: item.name }), ...(item.hidden && { hidden: true }), ...(item.locked && { locked: true }) })}`);
+  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source, ...(item.name && { name: item.name }), ...(item.hidden && { hidden: true }), ...(item.locked && { locked: true }), ...(item.direction && { direction: item.direction }) })}`);
   const body = rows.length ? `\n${rows.join(',\n')}\n  ` : '';
 
   return `{\n  "title": ${JSON.stringify(layout.title)},\n  "items": [${body}]\n}\n`;

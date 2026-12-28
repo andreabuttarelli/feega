@@ -18,6 +18,13 @@ export function forgetBoards(at: BoardsAt, existing: string[]): BoardsAt {
   return { open: at.open !== null && existing.includes(at.open) ? at.open : null, views };
 }
 
+export enum BoardRestore {
+  Replace = 'replace',
+  Keep = 'keep'
+}
+
+export const boardsAfterRestore = (saved: BoardsAt, current: BoardsAt, mode: BoardRestore): BoardsAt => (mode === BoardRestore.Keep ? current : saved);
+
 export function parseBoardsAt(raw: unknown): BoardsAt {
   const source = raw as { open?: unknown; views?: Record<string, unknown> } | null | undefined;
   const views = Object.entries(source?.views ?? {}).flatMap(([board, view]) => {

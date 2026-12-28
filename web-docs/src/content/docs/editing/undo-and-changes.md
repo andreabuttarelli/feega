@@ -22,7 +22,7 @@ In the **changes** tab of the chat layout, **before and after** shows the whole 
 
 When a side cannot start or load, its half says why. When two versions of a page look the same, the view says so.
 
-To compare two worktrees this way, open Compare and choose **Slider**.
+To compare two worktrees this way, open Compare and choose **Slider**. On a [prototype board](/editing/boards/#prototype-directions), **Before and after** compares a direction with the live page, and **Compare with…** compares any two finished directions (pages or graphic frames).
 
 ## Visual diff
 
