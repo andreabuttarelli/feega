@@ -94,10 +94,62 @@ function hearHeight(e) {
   const h = Math.round(d.documentHeight)
   if (pageHeights.get(slot) === h) { return }
   pageHeights.set(slot, h)
+  wantStill(slot)
   say(`engine\nheight\t${slot}\t${h}`)
 }
 addEventListener('message', hearHeight)
+const STILL_SCALE = 0.5, STILL_MAX_HEIGHT = 30000, STILL_REST_MS = 200, STILL_STALE_MS = 15000
+const STILL_TIMEOUT_MS = 30000, STILL_FIT = 0.05
+const stillQueue = new Set()
+let stillBusy = false, stillTimer = 0
+function wantStill(slot) { stillQueue.add(slot); nextStill() }
+function nextStill() {
+  if (stillBusy || stillTimer) return
+  const slot = stillQueue.values().next().value
+  if (slot === undefined) return
+  stillQueue.delete(slot)
+  if (!all.get(slot)?.f?.getAttribute('src')) { nextStill(); return }
+  stillBusy = true
+  const id = ++captureSeq
+  const timer = setTimeout(() => { captures.delete(id); stillDone() }, STILL_TIMEOUT_MS)
+  captures.set(id, { slot, timer, still: true })
+  postSlot(slot, { type: 'feega:capture', id, full: true, scale: STILL_SCALE, maxHeight: STILL_MAX_HEIGHT })
+}
+function stillDone() { stillBusy = false; nextStill() }
+function keepStill(slot, data) {
+  const e = all.get(slot)
+  if (!e || !data.png) { stillDone(); return }
+  if (!e.still) {
+    e.still = document.createElement('img')
+    e.still.alt = ''
+    e.still.style.cssText = 'position:absolute;left:0;top:0;width:100%;visibility:hidden;pointer-events:none'
+    e.f.after(e.still)
+  }
+  e.still.src = data.png.startsWith('data:') ? data.png : `data:image/png;base64,${data.png}`
+  e.stillHeight = data.height
+  e.stillAt = performance.now()
+  e.still.decode().catch(() => {}).then(stillDone)
+}
+function showStills(on) {
+  for (const e of all.values()) {
+    if (!e.still) continue
+    const use = on && Math.abs(e.stillHeight - e.height) <= e.height * STILL_FIT
+    if (e.stilled === use) continue
+    e.stilled = use
+    e.still.style.visibility = use ? '' : 'hidden'
+    e.f.style.visibility = use ? 'hidden' : ''
+  }
+}
+function stillsRest() {
+  stillTimer = 0
+  showStills(false)
+  for (const [slot, e] of all) { if (slot !== PLAY_SLOT && e.shown && !(performance.now() - e.stillAt < STILL_STALE_MS)) stillQueue.add(slot) }
+  nextStill()
+}
 function noteMove() {
+  showStills(true)
+  clearTimeout(stillTimer)
+  stillTimer = setTimeout(stillsRest, STILL_REST_MS)
   if (!movingNow) {
     movingNow = true
     hoverWant = null
@@ -695,7 +747,7 @@ globalThis.placeSurfaces = list => {
       f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0;width:100%;height:100%;background:#fff'
       note.textContent = 'engine not connected'
       note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'
-      f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f); setTimeout(() => { tellPage(f, { type: 'feega:freeze' }); tellPage(f, { type: 'feega:height-ask' }) }, FREEZE_AFTER_MS) }
+      f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f); setTimeout(() => { tellPage(f, { type: 'feega:freeze' }); tellPage(f, { type: 'feega:height-ask' }); wantStill(s.slotId) }, FREEZE_AFTER_MS) }
       p.append(f, note, shield(s.slotId)); world.append(p); all.set(s.slotId, e = { p, f, note }); sync()
     }
   }
@@ -895,6 +947,7 @@ addEventListener('message', event => {
     if (!job) return
     captures.delete(data.id)
     clearTimeout(job.timer)
+    if (job.still) { keepStill(job.slot, data); return }
     if (data.error) { sayViews(['snapshot\tfailed']); return }
     showSnap(data.png ?? '', job.slot)
     return
