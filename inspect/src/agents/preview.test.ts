@@ -41,6 +41,7 @@ describe('shapeOf', () => {
     expect(shapeOf({ kind: PreviewKind.Page, target: '/', extra: 'desktop' })).toBe(PreviewShape.Wide);
     expect(shapeOf({ kind: PreviewKind.Canvas, target: '/' })).toBe(PreviewShape.Wide);
     expect(shapeOf({ kind: PreviewKind.Frame, target: 'b', extra: 'f' })).toBe(PreviewShape.Square);
+    expect(shapeOf({ kind: PreviewKind.Board, target: 'b' })).toBe(PreviewShape.Wide);
   });
 });
 

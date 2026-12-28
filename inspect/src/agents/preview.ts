@@ -22,7 +22,7 @@ const SEPARATOR = '--';
 const KINDS = new Set<string>(Object.values(PreviewKind));
 const PHONE = 'phone';
 const ALL_DEVICES = 'all';
-const SLASH = '~';
+const SLASH = '+';
 
 const flat = (part: string): string => part.replaceAll('/', SLASH);
 const nested = (part: string): string => part.replaceAll(SLASH, '/');
@@ -58,7 +58,7 @@ export function previewAsk({ kind, target, extra }: PreviewSpec): CanvasShotAsk 
 }
 
 export function shapeOf({ kind, extra }: PreviewSpec): PreviewShape {
-  if (kind === PreviewKind.Frame || kind === PreviewKind.Board) {
+  if (kind === PreviewKind.Frame) {
     return PreviewShape.Square;
   }
 
