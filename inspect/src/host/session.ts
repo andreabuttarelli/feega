@@ -3213,7 +3213,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.DraftSave]: (m) => platform.store(Stored.Work, withDraft(platform.stored(Stored.Work), m.text)),
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
-    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
+    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),

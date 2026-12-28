@@ -37,6 +37,11 @@ export enum ElementMode {
   Outline = 'outline'
 }
 
+export enum PanelMode {
+  Docked = 'docked',
+  Overlay = 'overlay'
+}
+
 export enum ShowSource {
   Feego = 'feega',
   Outside = 'outside'
@@ -50,7 +55,9 @@ export type ShowStep = {
   language?: string;
   route?: string;
   selector?: string;
-  mode?: ElementMode;
+  mode?: ElementMode | PanelMode;
+  x?: number;
+  y?: number;
   value?: string;
   on?: boolean;
   label?: string;

@@ -8,12 +8,20 @@
   import ChatFace from './ChatFace.svelte';
   import { Face as Kind, FACES, column, type FaceProps } from './chat-registry.svelte';
   import SwipesOverlay from './swipes/SwipesOverlay.svelte';
+  import ChatStrip from './ChatStrip.svelte';
+  import AllChats from './AllChats.svelte';
+  import ChatPanels from './ChatPanels.svelte';
+  import { ai } from './ai-state.svelte';
+  import { freshIn, openIn } from './chat-actions';
+  import { front, remember } from './chat-panels';
+  import { chatPanels } from './chat-panels-state.svelte';
+  import { untrack } from 'svelte';
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean; panels?: boolean; defs?: AgentDef[] };
 
-  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, ...shared }: Props = $props();
+  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
   const raised = $derived(sheet && column.face === Kind.Controls);
   let columnH = $state(0);
@@ -24,16 +32,36 @@
     scroll !== null && pane?.querySelector('[data-chat-scroller]')?.scrollTo(0, scroll);
   });
 
+  let allOpen = $state(false);
+  const current = $derived(store?.chat ?? null);
+
+  $effect(() => {
+    const chat = current;
+    chat && untrack(() => chatPanels.set(remember(chatPanels.layout, chat)));
+  });
+
+  function pickChat(chat: string) {
+    const shown = chatPanels.layout.panels.find((one) => one.chat === chat);
+    if (shown) {
+      chatPanels.set(front(chatPanels.layout, shown.key));
+      return;
+    }
+    store && openIn(store, shared.tohost, chat);
+  }
+
   const room = $derived(Math.max(columnH - headH - OVERLAY_GAP_PX, 0));
 </script>
 
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
   <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} {branch} {apps} {update} /></div>
+  {#if panels && column.face === Kind.Chat}<ChatStrip chats={ai.chats} {current} onpick={pickChat} onall={() => (allOpen = true)} />{/if}
   <SwipesOverlay {def} {store} {shared} {room} />
   <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat && !raised}><ChatFace {def} {store} {shared} /></div>
   {#if raised}<div class="overlay" style:--head-h="{headH}px"><Face {def} {store} {shared} {controls} /></div>
   {:else if column.face !== Kind.Chat}<Face {def} {store} {shared} {controls} {comments} {oncloseface} />{/if}
+  {#if panels && allOpen}<AllChats chats={ai.chats} {current} agent={store?.agent ?? null} onpick={pickChat} onnew={() => store && freshIn(store, shared.tohost, def)} onclose={() => (allOpen = false)} tohost={shared.tohost} />{/if}
 </section>
+{#if panels}<ChatPanels {shared} {defs} fallback={def} chats={ai.chats} listed={ai.listed} main={current} />{/if}
 
 <style>
   .chat-column {

@@ -269,3 +269,11 @@ A choice applies the next time an agent starts; chats already running keep their
 ## Feego's look
 
 Click Feego in the chat. **Avatar** changes its shape, colour and face for this project, and **Reset** brings the blue circle back. The choice is saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.
+
+## Several chats at once
+
+Your open chats sit on top of the chat as tiles, with an orange dot on the ones at work. The menu button next to them lists every chat, with search.
+
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column, on the left or the right. Drag a floating panel by its title. Closing a panel keeps the chat.
+
+Feego can arrange the panels too. A panel you are using stays put.
