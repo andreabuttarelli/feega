@@ -2296,6 +2296,7 @@ priv fn changes_hold_button(a: ChangesArea, mut v: ui.View<Msg>) {
             .Cancel => .Send(.ChangesArea(.StageHold(false)))
             _ => .Pass
         } })
+        kit.cursor(mut v, .Pointer)
     }
 }
 

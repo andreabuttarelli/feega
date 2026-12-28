@@ -65,6 +65,7 @@ pub fn left_rail_of(s: State, mut v: ui.View<Msg>) {
             if p.name.len() > 0 {
                 kit.button(mut v, "p", project_initials(p.name), kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, size: 14.5, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: HOVER_BG }, .Fit)
             }
+            crew_rail_mark(s.crew, mut v)
         }
         kit.col(mut v, "bottom", kit.Style { gap: 6.0, align: .Center }) { mut v =>
             if desktop {

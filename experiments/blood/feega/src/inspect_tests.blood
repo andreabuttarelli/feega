@@ -1,0 +1,36 @@
+namespace app
+
+fn insp_keys(mut s: State, cmd: str) {
+    let rows: Vec<str> = ["keys".clone(), cmd.clone()]
+    keys_hear(mut s, rows)
+}
+
+fn insp_near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.001 }
+
+test "the layers strip starts closed, as on dev" {
+    let s = State {}
+    assert !s.tree.strip_open
+}
+
+test "the layers shortcut toggles the strip and keeps the tool" {
+    let s = State {}
+    insp_keys(mut s, "layers")
+    assert s.tree.strip_open
+    assert s.mode == 0u64
+    insp_keys(mut s, "layers")
+    assert !s.tree.strip_open
+    assert s.mode == 0u64
+}
+
+test "minus, plus and zero zoom the canvas by the step of dev" {
+    let s = State {}
+    s.zoom = 0.5
+    insp_keys(mut s, "zoom\tin")
+    assert insp_near(s.zoom, 0.625)
+    insp_keys(mut s, "zoom\tout")
+    assert insp_near(s.zoom, 0.5)
+    insp_keys(mut s, "zoom\tactual")
+    assert insp_near(s.zoom, 1.0)
+    insp_keys(mut s, "zoom\tfit")
+    assert insp_near(s.zoom, 0.39)
+}

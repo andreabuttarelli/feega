@@ -870,6 +870,7 @@ pub fn tabs_bar(s: State, mut v: ui.View<Msg>) {
         .Cancel => if s.tabs.press_kind.len() > 0 { .Send(.TabsArea(.Cancel)) } else { .Pass }
         _ => .Pass
     } })
+    kit.cursor(mut v, if s.tabs.hover.len() > 0 { .Pointer } else { .Default })
 }
 
 priv fn tabs_menu_style(mut v: ui.View<Msg>) -> ui.StyleId {
