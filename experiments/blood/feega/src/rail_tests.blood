@@ -26,3 +26,8 @@ test "routines in the logo menu asks for the routines panel" {
     s.hear("changes\ntool\t3")
     assert rt_names(s).contains("routines")
 }
+
+test "the logo menu veils what floats above the canvas" {
+    let s = wt_fresh()
+    assert s.rail.update(.Logo).contains("\"veil\":true")
+}
