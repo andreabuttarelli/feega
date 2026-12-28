@@ -8,16 +8,21 @@
   import { ToHost, type ChatRow } from '../messages';
   import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
   import ChatFace from './ChatFace.svelte';
+  import { markSideChat } from './side-chat';
   import ChatStrip from './ChatStrip.svelte';
+  import PersonaAvatar from './PersonaAvatar.svelte';
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, canDock, close, dockedInsets, forgetChat, front, move, pick, rectsOf, setMode, setSide, type Panel, type Viewport } from './chat-panels';
+  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, pick, rectsOf, setMode, setSide, type Panel, type Viewport } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
 
   let { shared, defs, fallback, chats, listed, main }: Props = $props();
+
+  const HEAD_FACE_PX = 20;
+  markSideChat();
 
   let width = $state(0);
   let height = $state(0);
@@ -159,6 +164,7 @@
       onfocusout={(event) => leave(panel, event)}
     >
       <header role="toolbar" tabindex="-1" onpointerdown={(event) => grab(panel, event)} onpointermove={drag} onpointerup={(event) => drop(panel, event)} onpointercancel={(event) => drop(panel, event)}>
+        <PersonaAvatar seed={faceSeed(chats, panel.chat)} size={HEAD_FACE_PX} />
         <span class="title">{titleOf(panel.chat)}</span>
         <button type="button" aria-label="Move to the {flip(panel.side)}" data-testid="panel-side" onclick={() => chatPanels.set(setSide(chatPanels.layout, panel.key, flip(panel.side)))}><ArrowLeftRight size={14} /></button>
         {#if panel.mode === PanelMode.Docked}
@@ -224,6 +230,7 @@
     align-items: center;
     gap: 2px;
     padding: 6px 6px 2px 12px;
+    column-gap: 4px;
     cursor: grab;
     touch-action: none;
   }

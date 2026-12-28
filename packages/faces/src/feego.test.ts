@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FACE_COLORS, colorOf } from './colors';
-import { DEFAULT_FEEGO, FEEGO_FACES, parseFeego } from './feego';
+import { DEFAULT_FEEGO, FEEGO_FACES, parseFeego, lookForChat } from './feego';
 
 describe('the Feego of a project', () => {
   it('is the blue circle with two pill eyes until someone changes it', () => {
@@ -22,5 +22,20 @@ describe('the Feego of a project', () => {
     expect(colorOf('#f97316').base).toBe('#ff5100');
     expect(colorOf('#2b5cff')).toBe(FACE_COLORS[1]);
     expect(colorOf('nope').base).toBe('#2b5cff');
+  });
+});
+
+describe('the face of a chat', () => {
+  const ids = Array.from({ length: 60 }, (_, at) => `chat-${at}-7f3a`);
+
+  it('is the same every time and varies between chats', () => {
+    expect(lookForChat('a1b2')).toEqual(lookForChat('a1b2'));
+    expect(new Set(ids.map((id) => `${lookForChat(id).shape}${lookForChat(id).color}`)).size).toBeGreaterThan(30);
+  });
+
+  it('only uses known shapes, colours and faces', () => {
+    for (const look of ids.map(lookForChat)) {
+      expect(parseFeego(look)).toEqual(look);
+    }
   });
 });

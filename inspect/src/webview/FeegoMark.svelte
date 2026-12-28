@@ -5,6 +5,8 @@
   import GrainBody from './GrainBody.svelte';
   import FaceFeatures from './FaceFeatures.svelte';
   import { feegoFace } from './feego-face.svelte';
+  import { lookBook } from './look-book.svelte';
+  import { chatFaceSeed } from './chat-face-context';
 
   type Props = { size: number; life?: Life };
 
@@ -14,7 +16,13 @@
   let hidden = $state(typeof document !== 'undefined' && document.hidden);
   let typing = $state(false);
   let dragging = $state(false);
-  const row = $derived(shapeOf(feegoFace.look.shape));
+  const seedOf = chatFaceSeed();
+  const look = $derived.by(() => {
+    const seed = seedOf();
+
+    return seed === null ? feegoFace.look : lookBook.lookOf(seed);
+  });
+  const row = $derived(shapeOf(look.shape));
   let calm = $state(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const running = $derived(life === Life.Alive && !hidden && !typing && !dragging && !calm);
@@ -53,8 +61,8 @@
 
 <span class="mark" style:--size="{size}px" style:--x="{(eyes.x * BALL) / size}px" style:--y="{(eyes.y * BALL) / size}px" style:--squash={eyes.squash} style:--ms="{eyes.ms}ms" aria-hidden="true">
   <svg width={size} height={size} viewBox={`0 0 ${BALL} ${BALL}`}>
-    <GrainBody shape={row.id} color={feegoFace.look.color} seed={FEEGO_SEED} {size} />
-    <g transform={fitTransform(row)}><g class="eyes"><FaceFeatures spec={FEEGO_FACES[feegoFace.look.face]} /></g></g>
+    <GrainBody shape={row.id} color={look.color} seed={FEEGO_SEED} {size} />
+    <g transform={fitTransform(row)}><g class="eyes"><FaceFeatures spec={FEEGO_FACES[look.face]} /></g></g>
   </svg>
 </span>
 

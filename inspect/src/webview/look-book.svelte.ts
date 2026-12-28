@@ -1,6 +1,8 @@
 import { assignLooks, homeLookOf, type AvatarLook } from '../agents/avatar-look';
 import { LEAD, QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
 import { feegoFace } from './feego-face.svelte';
+import { lookForChat } from '../../../packages/faces/src';
+import { chatOfSeed } from './chat-seed';
 
 export const FEEGO_FACE_SEED = 'feego';
 
@@ -30,6 +32,10 @@ export function lookBookOf() {
     lookOf(seed: string): ShownLook {
       if (this.isFeego(seed)) {
         return feegoFace.look;
+      }
+      const chat = chatOfSeed(seed);
+      if (chat !== null) {
+        return lookForChat(chat);
       }
 
       return agents[seed] ?? personas[seed] ?? homeLookOf(seed);
