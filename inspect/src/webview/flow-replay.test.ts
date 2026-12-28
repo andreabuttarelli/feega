@@ -390,3 +390,15 @@ describe('replayFlow on a flow that ends with an action', () => {
     expect((await replayFlow(ending(), driver(), 0)).inserted).toEqual([]);
   });
 });
+
+describe('a gesture read from reactive state', () => {
+  it('reaches the page as plain data a message can carry', async () => {
+    const held = new Proxy({ type: 'key' as const, keys: new Proxy(['Escape'], {}) }, {});
+    const sent: unknown[] = [];
+    const taking = driver();
+
+    await replayFlow({ ...flow(), steps: [{ ...step(1), gesture: held }] }, { ...taking, act: async (action) => (sent.push(structuredClone(action)), { ok: true }) });
+
+    expect(sent).toMatchObject([{ gesture: { type: 'key', keys: ['Escape'] } }]);
+  });
+});

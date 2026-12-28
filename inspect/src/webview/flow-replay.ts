@@ -144,7 +144,7 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
       streamed();
       continue;
     }
-    const done = await driver.act({ kind: step.kind, src: step.src, value: step.value, nth: step.nth, name: nameOf(step), scroll: step.scroll, gesture: step.gesture, until: flow.steps[i + 1]?.url });
+    const done = await driver.act({ kind: step.kind, src: step.src, value: step.value, nth: step.nth, name: nameOf(step), scroll: step.scroll, gesture: step.gesture && (JSON.parse(JSON.stringify(step.gesture)) as Step['gesture']), until: flow.steps[i + 1]?.url });
     if (aimed(step)) {
       boxes[at] = boxOf(done.hit ?? waiting, flow.viewport);
     }
