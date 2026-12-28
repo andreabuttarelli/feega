@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { tapped } from '../editor/layer';
+import { lastRouteOf } from '../editor/place';
 import { Reach, changedSince, editorFor } from '../state/editor-link';
 import { markSeen, type Seen } from '../state/seen';
 import { persisted } from '../persisted';
@@ -23,6 +24,7 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
   const { linked, transport, reconnect } = useApp();
   const link = editorFor(chat, linked);
   const [changed, setChanged] = useState(false);
+  const [route, setRoute] = useState<string | undefined>(undefined);
   const [off, setOff] = useState(false);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
 
     const read = () =>
       void Promise.all([transport.proposals(), transport.listThreads(), readLooked()]).then(
-        ([rows, threads, looked]) => setChanged(changedSince(rows, chat, threads.find((thread) => thread.id === chat)?.updatedAt ?? 0, looked[chat])),
+        ([rows, threads, looked]) => (setRoute(lastRouteOf(rows, chat)), setChanged(changedSince(rows, chat, threads.find((thread) => thread.id === chat)?.updatedAt ?? 0, looked[chat]))),
         () => undefined
       );
     read();
@@ -55,7 +57,7 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
     void readLooked().then((looked) => persisted.set(LOOKED_KEY, JSON.stringify(markSeen(looked, chat, Date.now()))).catch(() => undefined));
     setChanged(false);
     tapped(Date.now());
-    router.push({ pathname: '/editor', params: { host: link.host, chat, where: project } });
+    router.push({ pathname: '/editor', params: { host: link.host, chat, where: project, ...(route && { route }) } });
   };
 
   return (

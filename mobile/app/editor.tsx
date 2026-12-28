@@ -17,6 +17,7 @@ import { openingOf } from '../src/editor/opening';
 import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { backDriven, driveScript } from '../src/editor/drive';
+import { placeBack } from '../src/editor/place';
 import { Leave, dismiss, keptFor, layerRef, present, reload, sinceTap } from '../src/editor/layer';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
@@ -33,12 +34,12 @@ const HAPTIC_FEEL: Record<Haptic, Feel> = { [Haptic.Select]: Feel.Select, [Hapti
 const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'light', [StatusBar.Dark]: 'dark' };
 
 const BACK_DRIVE_MS = 4000;
-const LEAVE_READY = Leave.Free;
+const LEAVE_READY = Leave.Keep;
 
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string }>();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
   const { api } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
@@ -88,7 +89,7 @@ export default function Editor() {
 
     setPhase(Phase.Opening);
     if (LOCAL) {
-      setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin], site: '' });
+      setSource({ url: withBack(LOCAL.url, placeBack(route)), origins: [LOCAL.editorOrigin], site: '' });
       setPhase(Phase.Loading);
       setRound((was) => was + 1);
       reload();
@@ -132,7 +133,7 @@ export default function Editor() {
       return;
     }
 
-    setSource({ url: withBack(session.url, comeBack.current), origins: allowedOrigins(current.base, session.editorOrigin), site: new URL(current.base).origin });
+    setSource({ url: withBack(session.url, comeBack.current || placeBack(route)), origins: allowedOrigins(current.base, session.editorOrigin), site: new URL(current.base).origin });
     comeBack.current = '';
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
