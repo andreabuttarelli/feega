@@ -76,6 +76,7 @@ const PAGE_SIGNIN: u64 = 7
     shortcuts: Vec<RailShortcut> = [],
     helps: Vec<RailHelp> = [],
     qr: Vec<str> = [],
+    keys_hidden: bool = false,
 }
 
 @derive(Eq) pub enum RailAreaMsg {
@@ -697,6 +698,7 @@ priv fn rail_hit(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, 
 }
 
 pub fn rail_pane(s: State, mut v: ui.View<Msg>) {
+    if s.rail.keys_hidden { return }
     let a = s.rail
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     let wh = v.height()
