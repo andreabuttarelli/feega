@@ -15,6 +15,24 @@ Da fare, in ordine:
 5. **La prima domanda appare due volte:** schermata iniziale, poi di nuovo dopo "Not now".
 6. **Etichetta della selezione:** nella nativa il percorso lungo va su due righe e copre il titolo.
 
+### La UI nativa è ancora molto indietro rispetto a dev
+
+Detto dall'utente il 28/12. Sopra dev (`f630ac3`), sotto la nativa, stessa pagina e stessa finestra. Le tue modifiche in arrivo possono averne già chiuse alcune: rifare questo confronto dopo ogni unione.
+
+| Punto | Dev | Nativa |
+|---|---|---|
+| Colonna della chat | Circa 340 px | Circa 240 px |
+| Barra in alto | Scheda, più, share, publish, schermo intero | In più indietro, avanti, ricarica, livelli, campo dell'indirizzo fuori riga. Manca schermo intero |
+| Angolo del canvas | Vuoto | Due icone e un "14" |
+| Rail | Logo, progetto, account in fondo | Logo sotto i pulsanti della finestra, due più, puntini, menu, telefono |
+| Chat | Solo il campo | Avviso arancione "Choose an agent" e riga del branch in fondo |
+| Prima vista | Solo desktop, grande | Desktop, telefono e tablet, piccoli |
+| Canvas | Punti, spazio attorno, segno dei problemi sul frame | Niente punti, bordo blu sempre acceso |
+| Barra in basso | Tonda, staccata | Angoli chiari visibili dietro |
+| Etichetta della selezione | Una riga | Due righe, copre il titolo |
+
+![Dev sopra, nativa sotto](../ref/verify-macos/dev-vs-native.jpg)
+
 ## Corretto e unito
 
 | Cosa | Causa |
