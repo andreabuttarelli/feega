@@ -126,7 +126,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
 
   async function measured(project: string | undefined, board: string, id: string): Promise<Measured> {
     try {
-      await answer(`/boards/show?${new URLSearchParams({ board, item: id })}`, { project });
+      await answer(`/boards/show?${new URLSearchParams({ board, item: id, open: '1' })}`, { project });
       const reply = await answer(`/canvas-shot?${canvasShotQuery({ target: CanvasTarget.Board, focus: `${board}/${id}`, facts: true })}`, { project });
       const read = typeof reply.note === 'string' ? (JSON.parse(reply.note) as { ok: boolean; facts?: unknown[]; reason?: string }) : null;
 
@@ -232,6 +232,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
         const body = image?.content ?? (startsEmpty ? '' : kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : content!);
         const stated = kind === ItemKind.Frame && body !== '' ? sizeOfFrameSource(body) : null;
         const boxed = device ? DEVICE_SIZE[device] : null;
+        idea !== undefined && void answer(`/boards/show?${new URLSearchParams({ board, open: '1' })}`, { project }).catch(() => undefined);
         const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, nextTo, w: w ?? stated?.w ?? boxed?.w, h: h ?? stated?.h ?? boxed?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext, name, idea, now, device } })).item!;
         kind === ItemKind.Link && (await ask(project, { op: 'unfurl', board, id: added.id }).catch(() => undefined));
 
@@ -345,7 +346,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
       description: 'A picture of a board, or of one item when you pass item, as the user sees it in the running Feega editor. The editor opens that board and brings the item into view. Needs Feega open in this project.',
       input: { board: BOARD, item: z.string().optional().describe('Item id to focus'), project: PROJECT },
       run: async ({ board, item, project }: { board: string; item?: string; project?: string }) => {
-        await answer(`/boards/show?${new URLSearchParams({ board, ...(item && { item }) })}`, { project });
+        await answer(`/boards/show?${new URLSearchParams({ board, ...(item && { item }), open: '1' })}`, { project });
         const { png, note } = await answer(`/canvas-shot?${canvasShotQuery({ target: CanvasTarget.Board, focus: item ? `${board}/${item}` : board })}`, { project });
         if (typeof png !== 'string') {
           throw new Error(typeof note === 'string' ? note : CAPTURE_FAILED);

@@ -47,7 +47,7 @@ describe('board tools', () => {
 
     await tools.feega_board_screenshot.run({ board: 'b', item: 'i1' });
 
-    expect(shown[0]).toBe('/boards/show?board=b&item=i1');
+    expect(shown[0]).toBe('/boards/show?board=b&item=i1&open=1');
     expect(shown[1]).toBe('/canvas-shot?target=board&focus=b%2Fi1');
   });
 
@@ -263,7 +263,7 @@ describe('board tools', () => {
   });
 
   describe('directions', () => {
-    it('one call adds a named empty direction of the device size and measures nothing', async () => {
+    it('one call adds a named empty direction of the device size, opens the board and measures nothing', async () => {
       const { tools, shown } = await rig();
       const { board } = (await tools.feega_board_create.run({ title: 'Music' })) as { board: { id: string } };
 
@@ -272,7 +272,7 @@ describe('board tools', () => {
 
       expect([one.w, one.h, one.idea, one.device, one.facts]).toEqual([390, 844, 'dark and dense', 'phone', undefined]);
       expect(two.x).toBeGreaterThan(390);
-      expect(shown).toEqual([]);
+      expect(shown.every((path) => path.startsWith('/boards/show?') && path.includes('open=1'))).toBe(true);
     });
 
     it('feega_board_check measures every frame and says which one', async () => {

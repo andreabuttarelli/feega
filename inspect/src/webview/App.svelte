@@ -3390,8 +3390,8 @@ import { canvasSurface } from './canvas-surface';
     item && void tick().then(() => revealItem(item));
   }
 
-  function showAgentBoard(board: string, item: string | null) {
-    if (follows.state.mode === Following.On && !seesOnBoard(board, item)) {
+  function showAgentBoard(board: string, item: string | null, force: boolean) {
+    if ((force || follows.state.mode === Following.On) && !seesOnBoard(board, item)) {
       showBoardItem(board, item ?? undefined);
     }
   }
@@ -5246,7 +5246,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Welcome]: (m) => heardWelcome(m.welcome),
     [ToView.BoardsReply]: (m) => heardBoards(m.id, m),
     [ToView.BoardsChanged]: () => (markChanged(), boardsChanged()),
-    [ToView.BoardOpen]: (m) => showAgentBoard(m.board, m.item),
+    [ToView.BoardOpen]: (m) => showAgentBoard(m.board, m.item, m.force === true),
     [ToView.StarPrompt]: (m) => (starAllowed = m.allowed),
     [ToView.Support]: (m) => (support = m.done),
     [ToView.Agents]: (m) => (agents = m.found),

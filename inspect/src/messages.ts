@@ -1827,7 +1827,7 @@ export type ViewMessage =
   | ({ kind: ToView.EntryReply; id: number } & EntryReply)
   | ({ kind: ToView.BoardsReply; id: number } & BoardReply)
   | { kind: ToView.BoardsChanged }
-  | { kind: ToView.BoardOpen; board: string; item: string | null }
+  | { kind: ToView.BoardOpen; board: string; item: string | null; force?: true }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
