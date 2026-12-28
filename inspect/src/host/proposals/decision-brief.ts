@@ -1,4 +1,6 @@
-export type DecisionBrief = { asks: string; onYes: string; consequences: string; details: string };
+import type { Brief } from '../../../../packages/swipe-model/src';
+
+export type DecisionBrief = Brief;
 
 const MAX_CHARS: Record<keyof DecisionBrief, number> = { asks: 140, onYes: 200, consequences: 400, details: 20_000 };
 
