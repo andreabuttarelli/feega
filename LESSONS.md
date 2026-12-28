@@ -2782,3 +2782,10 @@ positions every menu (`position`, `bottom`, `left`) and outranks each component'
 **Signal:** `holderOf` says held, yet the disk has `.env`, chats or an edit autosave never saw.
 **Cause:** the record only moves when autosave looks, and it never carries secrets or chats.
 **Move:** never delete a machine that keeps its disk without reading the disk itself.
+
+## Cloud journey: a seeded 0.9.1 chat is never listed
+
+**Signal:** the chat is in `state.json` yet History shows only "New chat", or the chat window says
+it stopped working. **Cause:** 0.9.1 lists chats per teammate (`slug`), a user item needs
+`context: null`, and a locally run `npx feega@0.9.1` updates itself. **Move:** seed
+`slug: 'designer'`, and prove it on screen with `FEEGA_NO_UPDATE=1` before opening a machine.
