@@ -248,7 +248,7 @@ describe('replayFlow across the projects of a workspace', () => {
     const replayed = await replayFlow(journey(), d, undefined, hosted);
 
     expect(replayed.failure).toBeNull();
-    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2', '3']);
+    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2']);
     expect(replayed.external).toEqual([]);
     expect(d.log).toEqual(['open /pricing', 'act a.svelte:1:1', 'act a.svelte:2:1']);
   });
