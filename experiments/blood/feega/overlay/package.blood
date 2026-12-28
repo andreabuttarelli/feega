@@ -4,5 +4,5 @@ Package {
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
         Dep { name: "webhost", source: .Path { path: "../uiweb" } },
     ]
-    ffi: Ffi { symbols: ["host_say", "host_ask", "open_surface", "close_surface", "step_surface", "surface_dark", "edit_surface", "read_surface_*"] }
+    ffi: Ffi { symbols: ["host_say", "host_ask", "read_state", "write_state", "open_surface", "close_surface", "step_surface", "surface_dark", "edit_surface", "read_surface_*"] }
 }
