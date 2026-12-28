@@ -386,3 +386,13 @@ describe('cloud api client lease line', () => {
     expect(calls[0].body).toEqual({ mode: 'peek' });
   });
 });
+
+describe('cloud api client mobile devices', () => {
+  it('lists the registered mobile devices of the signed in user', async () => {
+    const devices = [{ id: 'd1', platform: 'ios', lastSeenAt: '2026-12-28T10:00:00Z' }];
+    const { api, calls } = recorder(200, { devices });
+
+    expect(await api.mobileDevices()).toEqual(devices);
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/devices', method: 'GET', auth: 'Bearer jwt-1' });
+  });
+});

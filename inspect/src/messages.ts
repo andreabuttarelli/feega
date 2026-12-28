@@ -28,6 +28,7 @@ import type { QueuedView } from './host/ai/message-queue';
 import type { Upgrade } from './host/ai/model-upgrade';
 import type { Scope as MemoryScope } from './memory/memory-log';
 import type { MemoryView } from './memory/memory-view';
+import type { NeverEntry, NeverWhere } from './never-again/never-again';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
@@ -750,6 +751,9 @@ export enum ToHost {
   MemoryAsk = 'memory-ask',
   MemorySave = 'memory-save',
   MemoryDecide = 'memory-decide',
+  NeverAgainList = 'never-again-list',
+  NeverAgainAdd = 'never-again-add',
+  NeverAgainRemove = 'never-again-remove',
   AiOpen = 'ai-open',
   OpenFile = 'open-file',
   ArtifactGet = 'artifact-get',
@@ -1200,6 +1204,7 @@ export enum ToView {
   SkillProposals = 'skill-proposals',
   AgentTools = 'agent-tools',
   Memory = 'memory',
+  NeverAgain = 'never-again',
   Located = 'located',
   ChangeSpot = 'changeSpot',
   Undone = 'undone',
@@ -1670,6 +1675,9 @@ export type HostMessage =
   | { kind: ToHost.MemoryAsk; slug: string }
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
+  | { kind: ToHost.NeverAgainList }
+  | { kind: ToHost.NeverAgainAdd; text: string; where: NeverWhere }
+  | { kind: ToHost.NeverAgainRemove; id: string }
   | { kind: ToHost.AiOpen; chat: string; request?: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
@@ -1902,6 +1910,7 @@ export type ViewMessage =
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }
+  | { kind: ToView.NeverAgain; entries: NeverEntry[] }
   | { kind: ToView.Located; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.ChangeSpot; file: string; line: number | null }
   | { kind: ToView.Patch; at: string; css?: Record<string, string>; text?: string; state?: ElementState; route?: string }

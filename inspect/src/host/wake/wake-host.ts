@@ -12,6 +12,7 @@ import { adapters, runNpm } from '../ai/adapters';
 import { openAcpAgent } from '../ai/acp-session';
 import { editorMcp } from '../ai/editor-mcp';
 import { memoryFor } from '../memory/memory-files';
+import { neverAgainStore } from '../never-again/never-again-store';
 import { Attach, startDev } from '../dev-server';
 import { runnerOf } from '../git-runner';
 import { InstallPolicy } from '../install-policy';
@@ -108,6 +109,7 @@ async function launchFor(provider: AcpId, env: NodeJS.ProcessEnv) {
 export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): WakePorts {
   const git = runnerOf('git');
   const budget = storedSpend(() => root, now);
+  const neverAgain = neverAgainStore(() => root);
 
   return {
     project: root.split(/[\\/]/).pop() ?? root,
@@ -137,7 +139,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
         const def = await agentOf(root, job.request.agent);
         const launch = await launchFor(def.provider as AcpId, env);
 
-        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: def.provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage }, promptOf(def.instructions, job, await memoryFor(root, def.slug)));
+        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: def.provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage }, promptOf(def.instructions, job, await memoryFor(root, def.slug), await neverAgain.prompt()));
       }
     },
     save: (proposal) => saveProposal(root, proposal),
