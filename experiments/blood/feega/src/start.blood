@@ -2025,11 +2025,24 @@ fn st_home_dropdown(s: State, mut v: ui.View<Msg>) {
     let a = s.start
     kit.col(mut v, "proj", kit.Style { w: .Px(260.0), bg: CARD, radius: R_MENU, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, mt: 4.0 }) { mut v =>
         if a.app_heard { st_menu_row(mut v, "p0", 24u64, a.project.clone(), "", false, st_m(StartMsg.OpenProject)) }
-        st_menu_row(mut v, "p1", 24u64, "open a folder", "", false, st_m(StartMsg.OpenFolder))
+        st_menu_row(mut v, "p1", 24u64, "open a folder", "", false, .WelcomeArea(.HomeOpenFolder))
         st_menu_row(mut v, "p2", 22u64, "cloud projects", "sign in", true, st_m(StartMsg.MenuAct(200u64)))
         st_menu_row(mut v, "p3", 8u64, "new project", "", false, st_m(StartMsg.NewProject))
         st_menu_row(mut v, "p4", 23u64, "clone a repository", "", false, st_m(StartMsg.MenuAct(201u64)))
+        let known = s.welcome.recents
+        if known.len() > WELCOME_SEARCH_ABOVE {
+            kit.field(mut v, "find", "find a project", s.welcome.search.clone(), kit.Style { w: .Fill, h: .Px(30.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD }, { move t => .WelcomeArea(.HomeSearch(move t)) })
+        }
+        let rows = welcome_matching(known.clone(), s.welcome.search.clone())
+        for i in 0..std.num.min(rows.len(), 8u64) {
+            let r = rows[i].clone()
+            st_menu_row(mut v, "rec${i}", 24u64, r.name.clone(), if r.exists { r.ago.clone() } else { "not found".clone() }, false, .WelcomeArea(.HomeRecent(r.dir.clone())))
+        }
+        if rows.len() == 0u64 && s.welcome.search.trim().len() > 0u64 {
+            kit.text(mut v, "none", "no project matches", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, pl: ROW_PAD, pt: 4.0 })
+        }
     }
+    if s.welcome.line.len() > 0 { kit.text(mut v, "wl", s.welcome.line.clone(), kit.Style { size: 12.0, fg: TEXT_3 }) }
     if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { size: 12.0, fg: TEXT_3 }) }
 }
 
@@ -2093,15 +2106,16 @@ fn st_home(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "h1", "design in any folder", kit.Style { w: .Fill, text: .Center, size: 51.0, weight: .Semibold, line: 54.0, fg: TEXT_1 })
                 kit.text(mut v, "p", "an empty one, or the one with your app.", kit.Style { w: .Fill, text: .Center, size: 15.0, fg: TEXT_2 })
                 kit.row(mut v, "two", kit.Style { w: .Hug, gap: 8.0, mt: 16.0, align: .Center }) { mut v =>
-                    st_btn(mut v, "open", "open a folder", WARM, kit.rgb(0xFFFFFF), st_m(StartMsg.OpenFolder))
+                    st_btn(mut v, "open", "open a folder", WARM, kit.rgb(0xFFFFFF), .WelcomeArea(.HomeOpenFolder))
                     st_btn(mut v, "new", "new project", RAISED_BG, TEXT_1, st_m(StartMsg.NewProject))
                 }
-                if a.app_heard {
+                if a.app_heard || s.welcome.recents.len() > 0u64 {
                     kit.tap(mut v, "your", kit.Style { h: .Px(28.0), pl: 16.0, pr: 16.0, radius: 14.0, align: .Center, justify: .Center, hover_bg: CARD }, true, st_m(StartMsg.Projects)) { mut v =>
                         kit.text(mut v, "t", "your projects", kit.Style { size: 13.0, fg: TEXT_2 })
                     }
                 }
                 if a.projects_open { st_home_dropdown(s, mut v) }
+                else if s.welcome.line.len() > 0 { kit.text(mut v, "ln", s.welcome.line.clone(), kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_2 }) }
                 else if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_2 }) }
             }
             st_notice(s, mut v)
@@ -2291,7 +2305,9 @@ pub fn start_menu(s: State, mut v: ui.View<Msg>) {
 
 pub fn start_pane(s: State, mut v: ui.View<Msg>) {
     v.stack("st_root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
-        if s.start.settings_over {
+        if welcome_desk_busy(s.welcome) {
+            welcome_desk_screen(s, mut v)
+        } else if s.start.settings_over {
             if s.start.settings_panel == SETTINGS_PANEL_ROUTINES {
                 settings_panel(s, mut v)
             } else {
