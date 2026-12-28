@@ -30,6 +30,12 @@ static const NSTimeInterval FE_UPDATE_EVERY = 6.0 * 60.0 * 60.0;
 static const NSTimeInterval FE_PROPOSAL_EVERY = 5.0;
 static const int FE_BENCH_FRAMES = 240;
 static const CGFloat FE_TOP_STRIP = 28.0;
+static const NSUInteger FE_ENGINE_RETRIES = 3u;
+static const NSTimeInterval FE_ENGINE_WINDOW = 60.0;
+static const NSTimeInterval FE_ENGINE_DRAIN = 0.2;
+static const NSUInteger FE_ENGINE_TAIL = 20u;
+static NSString *const FE_STOPPED_EARLY = @"it stopped before it was ready.";
+static NSString *const FE_KEEPS_STOPPING = @"Feega keeps stopping on this project. Your saved edits are in your files. Retry, or see why in the log.";
 static NSString *const FE_SCHEME = @"feega-blood";
 static NSString *const FE_LINK_PREFIX = @"feega-blood://";
 static NSString *const FE_UPDATE_MANIFEST = @"https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/latest-mac.json";
@@ -105,6 +111,9 @@ static pid_t enginePid = -1;
 static pid_t servePid = -1;
 static int engineStdin = -1;
 static int serveStdin = -1;
+static BOOL engineAnswered;
+static NSMutableArray<NSString *> *engineTail;
+static NSMutableArray<NSDate *> *engineExits;
 static NSString *cliPath;
 static NSString *servePath;
 static NSString *distDir;
@@ -172,6 +181,62 @@ static NSView *root(void) {
         if (window.isVisible && window.contentView) { return feContentOf(window); }
     }
     return nil;
+}
+
+static void say(NSString *text);
+static void feRestartEngine(NSString *folder);
+static void feChooseFolderAsync(void);
+
+static void feSayDesktop(NSString *mode, NSString *message) {
+    NSString *folder = currentFolder ?: @"";
+    NSString *name = folder.length ? folder.lastPathComponent : @"Feega";
+    say([NSString stringWithFormat:@"welcome\ndesktop\t%@\t%@\t%@\t%@\t\t", mode, name, folder, message]);
+}
+
+static BOOL feFail(NSString *reason) {
+    fprintf(stderr, "blood: %s\n", reason.UTF8String);
+    feSayDesktop(@"failed", reason);
+    return NO;
+}
+
+static void feKeepOutput(NSString *text) {
+    NSRegularExpression *colours = [NSRegularExpression regularExpressionWithPattern:@"\x1b\\[[0-9;]*[A-Za-z]|\t" options:0 error:nil];
+    for (NSString *raw in [text componentsSeparatedByString:@"\n"]) {
+        NSString *line = [colours stringByReplacingMatchesInString:raw options:0 range:NSMakeRange(0, raw.length) withTemplate:@""];
+        line = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if ([line hasPrefix:@"feega: "]) { line = [line substringFromIndex:7]; }
+        if (!line.length) { continue; }
+        if ([line containsString:@"editor ready on"]) { engineAnswered = YES; }
+        @synchronized (engineTail) {
+            [engineTail addObject:line];
+            if (engineTail.count > FE_ENGINE_TAIL) { [engineTail removeObjectAtIndex:0]; }
+        }
+    }
+}
+
+static void feTeeEngine(int fd) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        char chunk[4096];
+        ssize_t n = 0;
+        while ((n = read(fd, chunk, sizeof(chunk))) > 0) {
+            fwrite(chunk, 1, (size_t)n, stderr);
+            feKeepOutput([[NSString alloc] initWithBytes:chunk length:(NSUInteger)n encoding:NSUTF8StringEncoding] ?: @"");
+        }
+        close(fd);
+    });
+}
+
+static NSString *feEngineReason(void) {
+    NSArray<NSString *> *lines = nil;
+    @synchronized (engineTail) { lines = [engineTail copy]; }
+    NSString *all = [lines componentsJoinedByString:@" "].lowercaseString;
+    if ([all containsString:@"eaddrinuse"] || [all containsString:@"address already in use"]) {
+        return @"another program is using the port this project asks for. close it, then try again.";
+    }
+    for (NSString *line in lines.reverseObjectEnumerator) {
+        if ([line containsString:@"Error"]) { return line; }
+    }
+    return lines.lastObject ?: FE_STOPPED_EARLY;
 }
 
 static void say(NSString *text) {
@@ -564,7 +629,7 @@ static void freeEnv(char **env) {
     free(env);
 }
 
-static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NSString *> *env, int *stdinOut) {
+static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NSString *> *env, int *stdinOut, int *outputOut) {
     int fds[2];
     if (pipe(fds) != 0) { return -1; }
     fcntl(fds[1], F_SETFD, FD_CLOEXEC);
@@ -573,6 +638,13 @@ static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NS
     posix_spawn_file_actions_adddup2(&actions, fds[0], STDIN_FILENO);
     posix_spawn_file_actions_addclose(&actions, fds[0]);
     posix_spawn_file_actions_addclose(&actions, fds[1]);
+    int said[2] = {-1, -1};
+    if (outputOut && pipe(said) == 0) {
+        fcntl(said[0], F_SETFD, FD_CLOEXEC);
+        posix_spawn_file_actions_adddup2(&actions, said[1], STDOUT_FILENO);
+        posix_spawn_file_actions_adddup2(&actions, said[1], STDERR_FILENO);
+        posix_spawn_file_actions_addclose(&actions, said[1]);
+    }
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
@@ -589,13 +661,55 @@ static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NS
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attr);
     close(fds[0]);
+    if (said[1] >= 0) { close(said[1]); }
     if (rc != 0) {
+        if (said[0] >= 0) { close(said[0]); }
         close(fds[1]);
         fprintf(stderr, "blood: spawn %s: %s\n", argv[0].UTF8String, strerror(rc));
         return -1;
     }
     *stdinOut = fds[1];
+    if (outputOut) { *outputOut = said[0]; }
     return pid;
+}
+
+static void feEngineExited(void) {
+    if (!engineAnswered) {
+        feFail(feEngineReason());
+        return;
+    }
+    NSDate *now = NSDate.date;
+    if (!engineExits) { engineExits = [NSMutableArray new]; }
+    while (engineExits.count && [now timeIntervalSinceDate:engineExits.firstObject] > FE_ENGINE_WINDOW) { [engineExits removeObjectAtIndex:0]; }
+    [engineExits addObject:now];
+    if (engineExits.count > FE_ENGINE_RETRIES) {
+        feFail(FE_KEEPS_STOPPING);
+        return;
+    }
+    feRestartEngine(currentFolder);
+}
+
+static BOOL feStartEngine(NSString *folder) {
+    engineAnswered = NO;
+    engineTail = [NSMutableArray new];
+    int said = -1;
+    NSArray<NSString *> *argv = @[nodeBinary(), cliPath, folder, @"--no-open", @"--port", [NSString stringWithFormat:@"%d", enginePort]];
+    enginePid = spawnProgram(argv, shellEnv(), &engineStdin, &said);
+    if (enginePid <= 0) { return feFail(@"Node.js could not be started."); }
+    if (said >= 0) { feTeeEngine(said); }
+    pid_t pid = enginePid;
+    dispatch_source_t watch = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, (uintptr_t)pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(watch, ^{
+        dispatch_source_cancel(watch);
+        if (enginePid != pid) { return; }
+        int status = 0;
+        waitpid(pid, &status, 0);
+        enginePid = -1;
+        if (engineStdin >= 0) { close(engineStdin); engineStdin = -1; }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(FE_ENGINE_DRAIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ feEngineExited(); });
+    });
+    dispatch_resume(watch);
+    return YES;
 }
 
 static const int BRIDGE_PORT = 24790;
@@ -689,32 +803,29 @@ static BOOL startRuntime(void) {
     cliPath = (cliOverride && strlen(cliOverride)) ? [NSString stringWithUTF8String:cliOverride] : findFile(roots, @[@"npx/dist/cli.cjs", @"../../npx/dist/cli.cjs"]);
     servePath = findFile(roots, @[@"feega/web/serve.mjs", @"../feega/web/serve.mjs", @"serve.mjs"]);
     distDir = findDist(roots, @[@"feega/build/web/dist", @"experiments/blood/feega/build/web/dist", @"../feega/build/web/dist", @"web"]);
-    if (!cliPath) { fprintf(stderr, "blood: npx/dist/cli.cjs not found\n"); return NO; }
-    if (!servePath) { fprintf(stderr, "blood: feega/web/serve.mjs not found\n"); return NO; }
-    if (!distDir) { fprintf(stderr, "blood: feega/build/web/dist not found\n"); return NO; }
     NSString *folder = currentFolder ?: shellStartFolder();
     currentFolder = folder;
     if (!folder) {
         if (feBenchOnValue()) { printf("bench: no project folder\n"); fflush(stdout); exit(2); }
-        fprintf(stderr, "blood: no project folder\n");
-        return NO;
+        return feFail(@"no folder is open.");
     }
+    if (!cliPath) { return feFail(@"the Feega engine (npx/dist/cli.cjs) was not found."); }
+    if (!servePath) { return feFail(@"the bridge server (serve.mjs) was not found."); }
+    if (!distDir) { return feFail(@"the editor files (web) were not found."); }
     int fd1 = -1, fd2 = -1;
     enginePort = listenPort(0, &fd1);
     bridgePort = listenPort(BRIDGE_PORT, &fd2);
     if (fd1 >= 0) { close(fd1); }
     if (fd2 >= 0) { close(fd2); }
     if (!enginePort || !bridgePort || enginePort == bridgePort) {
-        fprintf(stderr, "blood: no free port\n");
-        return NO;
+        return feFail(@"no free port on this Mac.");
     }
     NSString *node = nodeBinary();
     NSDictionary<NSString *, NSString *> *env = shellEnv();
-    enginePid = spawnProgram(@[node, cliPath, folder, @"--no-open", @"--port", [NSString stringWithFormat:@"%d", enginePort]], env, &engineStdin);
-    if (enginePid <= 0) { fprintf(stderr, "blood: engine did not start\n"); return NO; }
-    servePid = spawnProgram(@[node, servePath, distDir, [NSString stringWithFormat:@"%d", bridgePort]], env, &serveStdin);
-    if (servePid <= 0) { fprintf(stderr, "blood: bridge server did not start\n"); stopRuntime(); return NO; }
-    if (!waitPort(bridgePort, READY_WAIT, &servePid)) { fprintf(stderr, "blood: bridge server did not answer\n"); stopRuntime(); return NO; }
+    if (!feStartEngine(folder)) { return NO; }
+    servePid = spawnProgram(@[node, servePath, distDir, [NSString stringWithFormat:@"%d", bridgePort]], env, &serveStdin, NULL);
+    if (servePid <= 0) { stopRuntime(); return feFail(@"the bridge server did not start."); }
+    if (!waitPort(bridgePort, READY_WAIT, &servePid)) { stopRuntime(); return feFail(@"the bridge server did not answer."); }
     bridgeURL = [NSString stringWithFormat:@"http://127.0.0.1:%d/bridge.html", bridgePort];
     if (!atexitDone) {
         atexitDone = YES;
@@ -915,13 +1026,28 @@ void feega_mode(uint32_t m) {
     if (viewMode != 1) { clearHoverNative(YES); }
 }
 
+static BOOL feDesktopAsk(NSString *what) {
+    if (![what hasPrefix:@"send\t"]) { return NO; }
+    NSData *data = [[what substringFromIndex:5] dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *message = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![message isKindOfClass:NSDictionary.class] || ![message[@"kind"] isEqual:@"welcome-desktop"]) { return NO; }
+    if ([message[@"act"] isEqual:@"retry"]) {
+        [engineExits removeAllObjects];
+        feRestartEngine(currentFolder);
+        return YES;
+    }
+    if ([message[@"act"] isEqual:@"pick"]) {
+        feChooseFolderAsync();
+        return YES;
+    }
+    return NO;
+}
+
 void feega_ask(const uint8_t *text, size_t n) {
     feegaListenRuntime();
     openBridge();
     NSString *ask = [[NSString alloc] initWithBytes:text length:n encoding:NSUTF8StringEncoding];
     if (!ask || [ask isEqualToString:asked]) { return; }
-    if (!bridge || bridge.loading) { return; }
-    asked = ask;
     NSString *what = ask;
     NSRange first = [ask rangeOfString:@"|"];
     if (first.location != NSNotFound) {
@@ -930,6 +1056,12 @@ void feega_ask(const uint8_t *text, size_t n) {
         if (second.location != NSNotFound) { what = [ask substringFromIndex:NSMaxRange(second)]; }
         else { what = [ask substringFromIndex:start]; }
     }
+    if (feDesktopAsk(what)) {
+        asked = ask;
+        return;
+    }
+    if (!bridge || bridge.loading) { return; }
+    asked = ask;
     handleCommand(what);
     NSData *json = [NSJSONSerialization dataWithJSONObject:@[ask] options:0 error:nil];
     NSString *args = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
@@ -1611,6 +1743,7 @@ static NSString *shellStartFolder(void) {
 }
 
 static void feRestartEngine(NSString *folder) {
+    feSayDesktop(@"off", @"");
     if (!runtimeReady || bridgePort <= 0) {
         runtimeStarted = NO;
         runtimeReady = NO;
@@ -1621,12 +1754,9 @@ static void feRestartEngine(NSString *folder) {
     pageURL = nil;
     engineRoute = @"/";
     for (int slot = 0; slot < FEEGA_SLOTS; slot++) { pageLoaded[slot] = NO; }
-    NSString *node = nodeBinary();
-    NSDictionary<NSString *, NSString *> *env = shellEnv();
     if (!cliPath.length) { cliPath = findFile(searchRoots(), @[@"npx/dist/cli.cjs", @"../../npx/dist/cli.cjs"]); }
-    if (!cliPath.length) { feNotify(@"The engine could not be found.", nil, nil); return; }
-    enginePid = spawnProgram(@[node, cliPath, folder, @"--no-open", @"--port", [NSString stringWithFormat:@"%d", enginePort]], env, &engineStdin);
-    if (enginePid <= 0) { feNotify(@"The engine did not start.", nil, nil); return; }
+    if (!cliPath.length) { feFail(@"the Feega engine (npx/dist/cli.cjs) was not found."); return; }
+    if (!feStartEngine(folder)) { return; }
     if (bridge) { [bridge reload]; }
     feWriteDiagnostics(@"engine-restart", folder);
 }
