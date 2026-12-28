@@ -2760,3 +2760,7 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 ### A homepage mockup is an empty window
 
 **Signal:** a black window with only the three dots, and `Cannot read properties of undefined` in the console, while deploy and CI are green. **Cause:** the landing draws the real editor components from `inspect/`, and one of them gained a required prop. **Move:** compare the props in `landing/src/lib/site/home-v3/real/AppShell.svelte` with the component. `landing/e2e/home-windows.spec.ts` opens the built page before every landing deploy.
+
+## The Mac freezes at boot on "(dirhelper) Doing boot task"
+
+**Signal:** `launchd.log` stops on dirhelper; `/private/var/folders/*/*/T` holds tens of thousands of `feega-test-home-*`, `ai-chat-*`, `feega-remote-*` and `tmp.*` folders of ~665 MB. **Cause:** the Vitest setup made one home per test file and tests `mkdtemp` without removing; agents ran `HOME=$(mktemp -d) node cli.cjs` with no cleanup, and an empty HOME reinstalls the ACP adapters (456 MB) and the npm cache (207 MB) every run. **Move:** the setup now puts `TMPDIR` inside the test home and removes it in `afterAll`, sweeping homes older than 24 h. For a clean HOME by hand: `H=$(mktemp -d); trap 'rm -rf "$H"' EXIT` and keep `XDG_CACHE_HOME="$HOME/.cache"` so adapters are reused.
