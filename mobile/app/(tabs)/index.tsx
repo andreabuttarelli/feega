@@ -16,7 +16,6 @@ import { SearchPanel } from '../../src/ui/SearchPanel';
 import { SwipesButton } from '../../src/ui/SwipesButton';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useOpenChat } from '../../src/ui/use-open-chat';
-import { EditorAction } from '../../src/ui/EditorAction';
 
 const ICON = 20;
 const ROUND = 40;
@@ -46,7 +45,6 @@ export default function Chats() {
         </HeaderAction>
       ]
     : [
-        ...(project ? [<EditorAction key="editor" name={project} />] : []),
         <SwipesButton key="swipes" />,
         <HeaderAction key="search" label="Search" onPress={() => setSearching(true)}>
           <Round>

@@ -382,7 +382,19 @@ export class HostTransport implements Transport {
     const named = { ...(target.slug && { slug: target.slug }), ...(target.project && { project: target.project }) };
 
     const request = nextRequest();
-    const chat = await this.ask({ kind: 'ai-start', agent: target.provider, request, ...named }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? message.chat : undefined));
+    const answer = await this.ask({ kind: 'ai-start', agent: target.provider, request, ...named }, (message) => {
+      if (message.kind !== 'ai-chat' || message.request !== request) {
+        return undefined;
+      }
+
+      return message.refused ? { refused: String(message.refused) } : (message.chat ?? undefined);
+    });
+
+    if (typeof answer !== 'string') {
+      throw new Error(`This computer does not have ${answer.refused} open.`);
+    }
+
+    const chat = answer;
     await this.send(chat, text, attach);
 
     return chat;

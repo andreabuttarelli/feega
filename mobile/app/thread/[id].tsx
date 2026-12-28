@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ChatStatus } from '../../src/state/status';
 import type { Thread } from '../../src/transport/types';
 import { Body, Screen } from '../../src/ui/kit/Screen';
+import { ChatEditorButton } from '../../src/ui/ChatEditorButton';
 import { ThreadHeader } from '../../src/ui/ThreadHeader';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useOpenChat } from '../../src/ui/use-open-chat';
@@ -14,7 +15,7 @@ export default function ThreadScreen() {
   useOpenChat(id === 'new' ? null : id);
 
   return (
-    <Screen body={Body.Fixed} center={<ThreadHeader id={id} thread={thread} status={status} />}>
+    <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} />]} center={<ThreadHeader id={id} thread={thread} status={status} />}>
       <ThreadView id={id} project={project} onThread={setThread} onStatus={setStatus} />
     </Screen>
   );

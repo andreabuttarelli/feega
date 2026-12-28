@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { persisted } from '../persisted';
 import { withLooks, type Looks } from '../state/project-face';
 
@@ -12,29 +12,41 @@ const parsed = (raw: string | null): Looks => {
   }
 };
 
+let shared: Looks | null = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+const load = (): Promise<void> => {
+  loading ??= persisted.get(KEY).then((raw) => {
+    shared = parsed(raw);
+    listeners.forEach((listener) => listener());
+  });
+
+  return loading;
+};
+
 export function useLooks(projects: string[]): Looks {
-  const [stored, setStored] = useState<Looks | null>(null);
-  const saved = useRef('');
+  const [, refresh] = useState(0);
 
   useEffect(() => {
-    void persisted.get(KEY).then((raw) => {
-      saved.current = raw ?? '';
-      setStored(parsed(raw));
-    });
+    const again = () => refresh((count) => count + 1);
+    listeners.add(again);
+    void load();
+
+    return () => void listeners.delete(again);
   }, []);
 
-  const looks = stored === null ? null : withLooks(stored, projects);
-  const text = looks === null ? '' : JSON.stringify(looks);
+  const next = shared === null ? null : withLooks(shared, projects);
 
   useEffect(() => {
-    if (looks === null || text === saved.current) {
+    if (next === null || shared === null || Object.keys(next).length === Object.keys(shared).length) {
       return;
     }
 
-    saved.current = text;
-    setStored(looks);
-    void persisted.set(KEY, text);
-  }, [looks, text]);
+    shared = next;
+    void persisted.set(KEY, JSON.stringify(next));
+    listeners.forEach((listener) => listener());
+  });
 
-  return looks ?? {};
+  return next ?? {};
 }

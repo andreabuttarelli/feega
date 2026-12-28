@@ -25,11 +25,8 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(using('openCloud(')).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts'].sort());
   });
 
-  it('offers the editor only from a button press in the editor action', () => {
-    const bar = readFileSync(join(ROOT, 'src/ui/EditorAction.tsx'), 'utf8');
-
-    expect(bar).toContain('onPress={() => open(item)}');
-    expect(using('useOpenProject(')).toEqual(['src/ui/EditorAction.tsx', 'src/ui/use-open-project.tsx']);
+  it('opens a project machine only from the projects screen press', () => {
+    expect(using('useOpenProject(').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/ui/use-open-project.tsx']);
   });
 
   it('calls the hook from a press handler, never from an effect', () => {

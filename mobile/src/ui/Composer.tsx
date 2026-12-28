@@ -4,12 +4,11 @@ import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dot } from '../state/feego-dot';
 import { color, face, font, radius, space } from '../theme';
-import { FeegoEyes } from './kit/FeegoEyes';
+import { FeegoFace } from './FeegoFace';
 
 const KNOB = 44;
 const PILL = 52;
 const FACE = 32;
-const EYES_SCALE = 0.5;
 const DOT = 8;
 const LINE_HEIGHT = 22.5;
 const MAX_LINES = 6;
@@ -69,11 +68,7 @@ export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSen
         {above}
         <View style={styles.row}>
           <Pressable style={styles.face} onPress={onFace} accessibilityRole="button" accessibilityLabel={dot === Dot.Shown ? 'Feego menu, needs a look' : 'Feego menu'}>
-            <View style={styles.ball}>
-              <View style={styles.eyes}>
-                <FeegoEyes />
-              </View>
-            </View>
+            <FeegoFace size={FACE} />
             {dot === Dot.Shown ? <View style={styles.dot} /> : null}
           </Pressable>
           <TextInput
@@ -109,8 +104,6 @@ const styles = StyleSheet.create({
   pill: { minHeight: PILL, justifyContent: 'center', paddingHorizontal: space.s1, borderRadius: PILL / 2, backgroundColor: color.card },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s1 },
   face: { width: KNOB, height: KNOB, alignItems: 'center', justifyContent: 'center' },
-  ball: { width: FACE, height: FACE, borderRadius: radius.full, backgroundColor: color.feego, alignItems: 'center', justifyContent: 'center' },
-  eyes: { transform: [{ scale: EYES_SCALE }] },
   dot: { position: 'absolute', top: space.s2, right: space.s2, width: DOT, height: DOT, borderRadius: radius.full, backgroundColor: color.statusInk },
   input: { flex: 1, minWidth: 0, padding: 0, outlineWidth: 0, color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
   round: { width: KNOB, height: KNOB, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },

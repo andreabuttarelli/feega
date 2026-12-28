@@ -357,7 +357,7 @@ export function ThreadView({ id, project, onThread, onStatus }: Props) {
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
 
       return;
     }
@@ -401,7 +401,7 @@ export function ThreadView({ id, project, onThread, onStatus }: Props) {
             </View>
           )}
           ListFooterComponent={<Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>}
-          ListEmptyComponent={loaded && !working ? <EmptyChat name={who.name} seed={who.seed} onSuggest={setDraft} /> : undefined}
+          ListEmptyComponent={loaded && !working ? <EmptyChat onSuggest={setDraft} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);

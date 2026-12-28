@@ -17,6 +17,7 @@ import { Lead } from '../../src/ui/kit/Header';
 import { Art } from '../../src/ui/Art';
 import { AccountPill } from '../../src/ui/AccountPill';
 import { Body, Screen } from '../../src/ui/kit/Screen';
+import { useOpenProject } from '../../src/ui/use-open-project';
 import { Button, ButtonLook } from '../../src/ui/Button';
 import { OwnComputerSheet } from '../../src/ui/OwnComputerSheet';
 
@@ -98,7 +99,15 @@ export default function Projects() {
 
   const listed = [...threads, ...proposals];
 
+  const opener = useOpenProject();
+
   const open = (item: ProjectRow) => {
+    if (item.where === Home.Cloud) {
+      opener.open(item);
+
+      return;
+    }
+
     setProject(item.name);
     router.navigate('/');
   };
@@ -110,6 +119,7 @@ export default function Projects() {
 
   return (
     <Screen title="projects" lead={Lead.Back} actions={actions} body={Body.Fixed} column={Column.List}>
+      {opener.sheet}
       <Centered width={Column.List}>
         {load === Load.Loading && rows.length === 0 ? (
           <ActivityIndicator accessibilityLabel="loading projects" color={color.primary} style={styles.loading} />
