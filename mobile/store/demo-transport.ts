@@ -120,7 +120,7 @@ const PROPOSALS: Proposal[] = [
 ];
 
 const waitingAsked = (): number | null => {
-  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('waiting');
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('waiting') ?? process.env.EXPO_PUBLIC_DEMO_WAITING ?? null;
 
   return asked === null ? null : Number(asked);
 };
@@ -133,7 +133,7 @@ const withWaiting = (threads: Thread[]): Thread[] => {
 
 export class DemoTransport extends FixtureTransport {
   async listThreads(): Promise<Thread[]> {
-    return withWaiting(THREADS);
+    return withWaiting(THREADS).slice(0, Number(process.env.EXPO_PUBLIC_DEMO_CHATS ?? THREADS.length));
   }
 
   async history(threadId: string): Promise<Item[]> {

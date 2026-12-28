@@ -40,8 +40,14 @@ const BODY_OF: Record<string, unknown> = {
   '/api/v1/billing/credit-plan': { data: { orgId: 'org-demo', canBuy: true, managedOn: 'web' } }
 };
 
-const send: Api['send'] = (url) => {
-  const body = BODY_OF[new URL(String(url)).pathname];
+const LIVE_PATHS = ['/api/v1/apps'];
+
+const send: Api['send'] = (url, init) => {
+  const path = new URL(String(url)).pathname;
+  if (LIVE_PATHS.includes(path)) {
+    return fetch(String(url), init) as unknown as ReturnType<Api['send']>;
+  }
+  const body = BODY_OF[path];
 
   return (body ? reply(HTTP_OK, body) : reply(HTTP_NOT_FOUND, {})) as unknown as ReturnType<Api['send']>;
 };
