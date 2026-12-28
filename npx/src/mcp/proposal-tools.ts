@@ -46,7 +46,7 @@ export function proposalTools(root: string): Record<string, Tool> {
       input: { variant: z.string().optional().describe('Variant id, from feega_variant_create or feega_variant_list'), goal: GOAL.optional(), agent: z.string().describe('Name of the agent offering it, e.g. Designer'), line: z.string().describe('One line: what changed and why, naming the project goal it serves'), brief: BRIEF.optional() },
       run: async ({ variant, goal, agent, line, brief }: { variant?: string; goal?: GoalChange; agent: string; line: string; brief?: DecisionBrief }) => {
         if (goal) {
-          const out = await proposeGoal(root, goal, { agent, line, brief });
+          const out = await proposeGoal(root, goal, { agent, line });
           if (!out.ok) {
             throw new Error(out.reason);
           }

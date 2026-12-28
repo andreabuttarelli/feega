@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { changeGoals, isStale, GoalOp, GOAL_REVIEW_DAYS, type Goal, type GoalChange } from '../../goals/goals';
+import { changeGoals, isStale, GoalOp, GOAL_REVIEW_DAYS, type Goal, type GoalChange, type GoalRoutine } from '../../goals/goals';
+import { billingOf, Billing, type AcpId } from '../ai/acp-agents';
 import { dashboardStore } from '../data/dashboard-store';
 import { forNewPage } from '../data/page-update';
 import { parseDashboard } from '../data/dashboard-spec';
@@ -8,7 +9,7 @@ import type { DecisionBrief } from '../proposals/decision-brief';
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import { listProposals, saveProposal } from '../proposals/proposal-store';
 import { compose } from '../routines/compose';
-import { serializeRoutine, type Routine } from '../routines/routine';
+import { serializeRoutine, TRIGGERS, type Routine, type Trigger, type TriggerKind } from '../routines/routine';
 import { loadRoutines } from '../routines/store';
 import { GOALS_FILE, loadGoals, newGoalId, serializeGoals } from './goals-store';
 
@@ -45,11 +46,17 @@ const ON_YES: Record<GoalOp, string> = {
   [GoalOp.Review]: 'The goal stays and is not asked about again for a while.'
 };
 
+const costOf = (provider: string): string => (billingOf(provider as AcpId) === Billing.ByUse ? 'metered' : 'included');
+
+export const modelText = ({ provider, model }: GoalRoutine): string => (provider ? `${model ?? 'default model'} on ${provider}, ${costOf(provider)}` : (model ?? "the agent's model"));
+
+export const cadenceText = ({ trigger }: GoalRoutine): string => TRIGGERS[trigger.kind as TriggerKind]?.label(trigger as unknown as Trigger) ?? String(trigger.kind);
+
 const briefFor = (change: GoalChange, head: string): DecisionBrief => {
   const also = [
-    change.apps?.length ? `You connect ${change.apps.join(', ')} yourself; Feega never grants access for you.` : '',
-    change.view ? `The view "${change.view.id}" is added. It stays empty until its data is there.` : '',
-    change.routine ? `The routine "${change.routine.name}" is added and switched on. Each run still asks you first.` : ''
+    change.routine ? `Routine "${change.routine.name}" switches on: ${cadenceText(change.routine)}, ${modelText(change.routine)}.` : '',
+    change.apps?.length ? `You connect ${change.apps.join(', ')} yourself.` : '',
+    change.view ? `Adds the view "${change.view.id}".` : ''
   ].filter(Boolean);
   const review = change.op === GoalOp.Review ? `No one touched it for ${GOAL_REVIEW_DAYS} days. No leaves it as it is.` : 'Nothing changes if you say no.';
 
@@ -85,7 +92,7 @@ async function problemOf(root: string, change: GoalChange): Promise<string | nul
   return parsed.ok ? null : parsed.problem;
 }
 
-export async function proposeGoal(root: string, change: GoalChange, { agent, line, brief }: { agent: string; line?: string; brief?: DecisionBrief }, { now = Date.now }: Clock = {}): Promise<Proposed> {
+export async function proposeGoal(root: string, change: GoalChange, { agent, line }: { agent: string; line?: string }, { now = Date.now }: Clock = {}): Promise<Proposed> {
   const goals = await loadGoals(root);
   const out = changeGoals(goals, change, { now: now(), newId: newGoalId });
   if (!out.ok) {
@@ -117,7 +124,7 @@ export async function proposeGoal(root: string, change: GoalChange, { agent, lin
     signal: { kind: GOAL_SIGNAL, fingerprint },
     state: ProposalState.Ready,
     at: new Date(now()).toISOString(),
-    brief: brief ?? briefFor(change, head),
+    brief: briefFor(change, head),
     data: { finding: GOAL_SIGNAL, view: GOAL_VIEW, files: [], goal: change, was: goal?.text }
   };
   await saveProposal(root, proposal);

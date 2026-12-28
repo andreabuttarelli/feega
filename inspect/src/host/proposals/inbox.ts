@@ -2,6 +2,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { applyPlan } from '../../../../packages/source-map/src/variants-store';
 import type { Applied } from '../page-variants';
+import { billingOf, type AcpId } from '../ai/acp-agents';
+import { allowedByDefault } from '../ai/helper-choice';
 import { resolveGoal } from '../goals/goal-proposal';
 import { applyDataProposal } from './data-apply';
 import { ProposalState, moveTo, type Proposal } from './proposal';
@@ -19,7 +21,7 @@ const NOTHING_TO_UNDO = 'There is nothing to undo here';
 
 const read = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null);
 
-export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString(), allows: (provider: string) => boolean = () => false) {
+export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString(), allows: (provider: string) => boolean = (provider) => allowedByDefault(billingOf(provider as AcpId))) {
   async function ready(): Promise<Proposal[]> {
     const open = (await listProposals(root())).filter((p) => p.state === ProposalState.Ready);
     const present = await Promise.all(open.map((p) => (p.data ? true : variants.has(p.variant))));
