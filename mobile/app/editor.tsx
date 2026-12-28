@@ -3,7 +3,7 @@ import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
 import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { LimitScreen } from '../src/cloud/LimitScreen';
@@ -16,7 +16,8 @@ import { OpeningScreen } from '../src/editor/OpeningScreen';
 import { openingOf } from '../src/editor/opening';
 import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
-import { driveScript } from '../src/editor/drive';
+import { backDriven, driveScript } from '../src/editor/drive';
+import { Leave, dismiss, keptFor, layerRef, present, reload, sinceTap } from '../src/editor/layer';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
@@ -31,10 +32,13 @@ const APP_FLAG_SCRIPT = appFlagScript();
 const HAPTIC_FEEL: Record<Haptic, Feel> = { [Haptic.Select]: Feel.Select, [Haptic.Save]: Feel.Success };
 const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'light', [StatusBar.Dark]: 'dark' };
 
+const BACK_DRIVE_MS = 4000;
+const LEAVE_READY = Leave.Free;
+
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string }>();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string }>();
   const { api } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
@@ -43,14 +47,16 @@ export default function Editor() {
   const started = useRef(false);
   const appChosen = useRef<string | undefined>(undefined);
   const reached = useRef(0);
-  const web = useRef<WebView<object>>(null);
+  const web = layerRef;
+  const place = { computer: host || 'local', project: project || where || chat || firstSid };
+  const reuse = useRef(keptFor(place));
   const stopPrevent = useRef<() => void>(() => undefined);
   const [sid, setSid] = useState(firstSid);
   const [attempt, setAttempt] = useState(0);
   const insets = useSafeAreaInsets();
-  const [phase, setPhase] = useState(Phase.Opening);
+  const [phase, setPhase] = useState(reuse.current ? Phase.Ready : Phase.Opening);
   const [failure, setFailure] = useState('');
-  const [source, setSource] = useState<Source | null>(null);
+  const [source, setSource] = useState<Source | null>(reuse.current ? { url: reuse.current.uri, origins: reuse.current.origins, site: reuse.current.site } : null);
   const [round, setRound] = useState(0);
 
   const openProject = useRef(cloud.open);
@@ -74,11 +80,18 @@ export default function Editor() {
   }, [project, name]);
 
   const open = useCallback(async (): Promise<void> => {
+    if (reuse.current) {
+      reuse.current = null;
+
+      return;
+    }
+
     setPhase(Phase.Opening);
     if (LOCAL) {
       setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin], site: '' });
       setPhase(Phase.Loading);
       setRound((was) => was + 1);
+      reload();
 
       return;
     }
@@ -123,6 +136,7 @@ export default function Editor() {
     comeBack.current = '';
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
+    reload();
   }, [api, host, sid, attempt, project, openAgain]);
 
   useEffect(() => {
@@ -216,6 +230,7 @@ export default function Editor() {
         reopened.current = false;
         reached.current = 0;
         setPhase(Phase.Ready);
+        __DEV__ && console.log('[editor-open] ready ms since tap', sinceTap(Date.now()), 'reused', false);
       },
       back: asking.left,
       haptic: (style) => feel(HAPTIC_FEEL[style]),
@@ -291,44 +306,64 @@ export default function Editor() {
   reached.current = Math.max(reached.current, step.progress);
   const showing = phase !== Phase.Ready || reopening !== null;
 
+  const webProps: WebViewProps = {
+    injectedJavaScriptBeforeContentLoaded: APP_FLAG_SCRIPT,
+    injectedJavaScript: driveScript(drive, __DEV__),
+    originWhitelist: ['https://*', 'http://*', 'about:*'],
+    onShouldStartLoadWithRequest: allow,
+    onMessage,
+    onError: failPage,
+    onHttpError: failPage,
+    onContentProcessDidTerminate: recover,
+    bounces: false,
+    overScrollMode: 'never',
+    automaticallyAdjustContentInsets: false,
+    contentInsetAdjustmentBehavior: 'never',
+    allowsBackForwardNavigationGestures: false,
+    allowsLinkPreview: false,
+    allowsInlineMediaPlayback: true,
+    mediaPlaybackRequiresUserAction: false,
+    dataDetectorTypes: 'none',
+    hideKeyboardAccessoryView: true,
+    sharedCookiesEnabled: true,
+    setSupportMultipleWindows: false,
+    webviewDebuggingEnabled: __DEV__
+  };
+
+  const overlay = chat ? (
+    <View style={[styles.back, { top: insets.top + space.s2 }]}>
+      <HeaderAction label="Back to the chat" onPress={leave}>
+        <MessageSquare size={22} color={color.text} />
+      </HeaderAction>
+    </View>
+  ) : null;
+
+  const reusedAtMount = useRef(reuse.current !== null);
+  useEffect(() => void (__DEV__ && reusedAtMount.current && console.log('[editor-open] ready ms since tap', sinceTap(Date.now()), 'reused', true)), []);
+
+  useEffect(() => {
+    if (phase !== Phase.Ready || !backDriven(drive, __DEV__)) {
+      return;
+    }
+
+    const timer = setTimeout(leave, BACK_DRIVE_MS);
+
+    return () => clearTimeout(timer);
+  }, [phase, drive]);
+
+  const phaseNow = useRef(phase);
+  phaseNow.current = phase;
+
+  useEffect(() => {
+    if (source) {
+      present({ place, uri: source.url, origins: source.origins, site: source.site, props: webProps, overlay }, !showing);
+    }
+  });
+
+  useEffect(() => () => dismiss(phaseNow.current === Phase.Ready ? LEAVE_READY : Leave.Free), []);
+
   return (
     <View style={styles.root}>
-      {source ? (
-        <WebView
-          key={round}
-          ref={web}
-          source={{ uri: source.url }}
-          style={styles.web}
-          injectedJavaScriptBeforeContentLoaded={APP_FLAG_SCRIPT}
-          injectedJavaScript={driveScript(drive, __DEV__)}
-          originWhitelist={['https://*', 'http://*', 'about:*']}
-          onShouldStartLoadWithRequest={allow}
-          onMessage={onMessage}
-          onError={failPage}
-          onHttpError={failPage}
-          onContentProcessDidTerminate={recover}
-          bounces={false}
-          overScrollMode="never"
-          automaticallyAdjustContentInsets={false}
-          contentInsetAdjustmentBehavior="never"
-          allowsBackForwardNavigationGestures={false}
-          allowsLinkPreview={false}
-          allowsInlineMediaPlayback
-          mediaPlaybackRequiresUserAction={false}
-          dataDetectorTypes="none"
-          hideKeyboardAccessoryView
-          sharedCookiesEnabled
-          setSupportMultipleWindows={false}
-          webviewDebuggingEnabled={__DEV__}
-        />
-      ) : null}
-      {chat && !showing ? (
-        <View style={[styles.back, { top: insets.top + space.s2 }]}>
-          <HeaderAction label="Back to the chat" onPress={leave}>
-            <MessageSquare size={22} color={color.text} />
-          </HeaderAction>
-        </View>
-      ) : null}
       {showing ? (
         <View style={styles.cover} accessibilityLabel="editor status">
           {reopening?.limit ? (

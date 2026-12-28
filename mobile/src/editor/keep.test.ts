@@ -24,7 +24,7 @@ describe('the editor kept alive behind the chat', () => {
     const hidden = { ...A, hiddenAt: 10 };
 
     expect(held(hidden, { moment: Moment.Opened, computer: 'mac', project: 'blog' }, 20)).toEqual({ computer: 'mac', project: 'blog', hiddenAt: null });
-    expect(held(hidden, { moment: Moment.Opened, computer: 'studio', project: 'site' }, 20).computer).toBe('studio');
+    expect(held(hidden, { moment: Moment.Opened, computer: 'studio', project: 'site' }, 20)?.computer).toBe('studio');
   });
 
   it('frees it on a memory warning only while hidden', () => {

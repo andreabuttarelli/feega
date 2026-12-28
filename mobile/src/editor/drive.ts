@@ -8,3 +8,5 @@ export function driveScript(tab: string | undefined, development: boolean): stri
 
   return `setTimeout(function(){var b=document.querySelector('[data-testid="phone-tab-${tab}"]');if(b){b.click();}},${SETTLE_MS});true;`;
 }
+
+export const backDriven = (drive: string | undefined, development: boolean): boolean => development && drive === 'back';

@@ -3,6 +3,7 @@ import { PanelTop } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
+import { tapped } from '../editor/layer';
 import { Reach, changedSince, editorFor } from '../state/editor-link';
 import { markSeen, type Seen } from '../state/seen';
 import { persisted } from '../persisted';
@@ -18,7 +19,7 @@ const LOOKED_KEY = 'feega.editor.looked';
 
 const readLooked = (): Promise<Seen> => persisted.get(LOOKED_KEY).then((text) => (text ? (JSON.parse(text) as Seen) : {}), () => ({}));
 
-export function ChatEditorButton({ chat }: { chat: string }) {
+export function ChatEditorButton({ chat, project = '' }: { chat: string; project?: string }) {
   const { linked, transport, reconnect } = useApp();
   const link = editorFor(chat, linked);
   const [changed, setChanged] = useState(false);
@@ -53,7 +54,8 @@ export function ChatEditorButton({ chat }: { chat: string }) {
 
     void readLooked().then((looked) => persisted.set(LOOKED_KEY, JSON.stringify(markSeen(looked, chat, Date.now()))).catch(() => undefined));
     setChanged(false);
-    router.push({ pathname: '/editor', params: { host: link.host, chat } });
+    tapped(Date.now());
+    router.push({ pathname: '/editor', params: { host: link.host, chat, where: project } });
   };
 
   return (
