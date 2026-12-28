@@ -9,6 +9,7 @@ extern service Pages {
     fn hole(x: f32, y: f32, w: f32, h: f32) = "feega_hole"
     fn mode(m: u32) = "feega_mode"
     fn end() = "feega_end"
+    fn attach(host: u64) = "feega_attach"
 }
 
 fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
@@ -49,6 +50,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
         if !opened {
             if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
             opened = true
+            Pages.attach(r.window_handle(ui.app.MAIN))
         }
         let pump = r.begin_pre_shell()
         loop {
