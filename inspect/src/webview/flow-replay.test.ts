@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Reveal, StepKind, type Flow } from '../host/flow-record';
+import { Reveal, StepKind, insertedFlow, type Flow } from '../host/flow-record';
 import { NO_EXTERNAL_BROWSER, ReplayKind, replayFlow, type ExternalPicture, type ReplayDriver } from './flow-replay';
 import { Fault } from './flow-status';
 
@@ -84,7 +84,7 @@ describe('replayFlow on a step that starts on another page', () => {
     const replayed = await replayFlow(back, d);
 
     expect(d.log).toEqual(['open /', 'act a.svelte:1:1', `external ${LOGIN}`, 'open /b', 'act a.svelte:3:1']);
-    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2']);
+    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2', '3']);
     expect(replayed.failure).toBeNull();
   });
 
@@ -248,7 +248,7 @@ describe('replayFlow across the projects of a workspace', () => {
     const replayed = await replayFlow(journey(), d, undefined, hosted);
 
     expect(replayed.failure).toBeNull();
-    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2']);
+    expect(Object.keys(replayed.images)).toEqual(['0', '1', '2', '3']);
     expect(replayed.external).toEqual([]);
     expect(d.log).toEqual(['open /pricing', 'act a.svelte:1:1', 'act a.svelte:2:1']);
   });
@@ -370,5 +370,23 @@ describe('replayFlow handing over each picture as it is taken', () => {
 
     expect(heard.map((h) => h.split(':')[0])).toEqual(['0', '1', '2']);
     expect(Number(heard[0].split(':')[2])).toBeLessThan(d.log.length);
+  });
+});
+
+describe('replayFlow on a flow that ends with an action', () => {
+  const ending = (): Flow => ({ name: 'E', slug: 'e', start: '/', viewport: { w: 1000, h: 500 }, steps: [{ ...step(1), url: '/' }] });
+
+  it('keeps the picture of what appeared as a last step, once however often it is replayed', async () => {
+    const first = await replayFlow(ending(), driver());
+    const saved = insertedFlow(ending(), first.inserted!);
+    const second = await replayFlow(saved, driver());
+
+    expect(saved.steps.map((one) => one.kind)).toEqual([StepKind.Click, StepKind.Navigate]);
+    expect(first.images[1]).toBeDefined();
+    expect(second.inserted).toEqual([]);
+  });
+
+  it('adds none when only one step was asked for', async () => {
+    expect((await replayFlow(ending(), driver(), 0)).inserted).toEqual([]);
   });
 });
