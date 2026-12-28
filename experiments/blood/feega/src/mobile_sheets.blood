@@ -323,8 +323,14 @@ fn sheet_context(s: State, mut v: ui.View<Msg>) {
 }
 
 fn m_tokens(n: u64) -> str {
-    if n >= 1000000u64 { return "${std.num.min(n, 0u64)}M" }
-    if n >= 1000u64 { return "${(n + 50u64) / 100u64 / 10u64}K" }
+    if n >= 1000000u64 {
+        let v = (n.to_f64() / 1000000.0 * 10.0).round() / 10.0
+        return "${kit.num(v)}M"
+    }
+    if n >= 1000u64 {
+        let v = (n.to_f64() / 1000.0 * 10.0).round() / 10.0
+        return "${kit.num(v)}K"
+    }
     "${n}"
 }
 
@@ -337,6 +343,32 @@ fn m_context_row(mut v: ui.View<Msg>, key: str, swatch: kit.Color, name: str, to
     }
 }
 
+const MOBILE_PROVIDER_ORDER: [str; 8] = ["claude", "codex", "opencode", "gemini", "antigravity", "cursor", "copilot", "kimi"]
+
+fn m_provider_rank(id: str) -> u64 {
+    for i in 0..MOBILE_PROVIDER_ORDER.len() {
+        if MOBILE_PROVIDER_ORDER[i] == id { return i }
+    }
+    MOBILE_PROVIDER_ORDER.len()
+}
+
+fn m_ordered_providers(providers: Vec<Provider>) -> Vec<Provider> {
+    let out: Vec<Provider> = []
+    for i in 0..providers.len() {
+        let p = providers[i].clone()
+        if !p.installed { continue }
+        out.push(p)
+        let k = out.len() - 1u64
+        while k > 0u64 && m_provider_rank(out[k - 1u64].id.clone()) > m_provider_rank(out[k].id.clone()) {
+            let tmp = out[k - 1u64].clone()
+            out[k - 1u64] = out[k].clone()
+            out[k] = tmp
+            k -= 1u64
+        }
+    }
+    out
+}
+
 fn m_choices(s: State, query: str) -> Vec<ChoiceItem> {
     let out: Vec<ChoiceItem> = []
     let q = std.text.lower(query.trim())
@@ -344,13 +376,13 @@ fn m_choices(s: State, query: str) -> Vec<ChoiceItem> {
         let a = s.roster[i]
         if a.state == .Off { continue }
         let text = std.text.lower("${a.name} ${a.role}")
-        if q.len() > 0u64 && !text.contains(q) { continue }
+        if q.len() > 0u64 && !text.contains(q.clone()) { continue }
         out.push(ChoiceItem { id: "team:${a.slug}", kind: .Team, name: a.name.clone(), note: a.role.clone(), seed: a.slug.clone(), provider: a.provider.clone(), slug: a.slug.clone() })
     }
-    for i in 0..s.providers.len() {
-        let p = s.providers[i]
-        if !p.installed { continue }
-        if q.len() > 0u64 && !std.text.lower(p.label).contains(q) { continue }
+    let ordered = m_ordered_providers(s.providers.clone())
+    for i in 0..ordered.len() {
+        let p = ordered[i]
+        if q.len() > 0u64 && !std.text.lower(p.label.clone()).contains(q.clone()) { continue }
         out.push(ChoiceItem { id: "provider:${p.id}", kind: .Provider, name: p.label.clone(), note: "", seed: p.id.clone(), provider: p.id.clone(), slug: "" })
     }
     out

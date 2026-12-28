@@ -77,9 +77,12 @@ fn m_project_view(s: State) -> u8 {
 fn m_project_rows(s: State) -> Vec<Project> {
     let out: Vec<Project> = []
     for i in 0..s.projects.len() {
-        let p = s.projects[i]
-        if !p.cloud && !s.connected { continue }
-        out.push(p.clone())
+        if s.projects[i].cloud { out.push(s.projects[i].clone()) }
+    }
+    if s.connected {
+        for i in 0..s.projects.len() {
+            if !s.projects[i].cloud { out.push(s.projects[i].clone()) }
+        }
     }
     out
 }
@@ -182,12 +185,13 @@ fn m_status_label(st: ThreadStatus) -> str {
 
 fn m_visible_threads(s: State) -> Vec<Thread> {
     let out: Vec<Thread> = []
-    let q = s.chat_query.trim()
+    let q = std.text.lower(s.chat_query.trim())
     for i in 0..s.threads.len() {
         let t = s.threads[i].clone()
         if s.project.len() > 0u64 && t.project != s.project { continue }
         if q.len() > 0u64 {
-            if !"${t.title} ${t.last} ${t.agent}".clone().contains(q) { continue }
+            let hay = std.text.lower("${t.title}\n${t.last}")
+            if !hay.contains(q.clone()) { continue }
         }
         out.push(t.clone())
     }

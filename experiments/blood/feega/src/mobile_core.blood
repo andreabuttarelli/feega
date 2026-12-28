@@ -36,6 +36,7 @@ const FIELD_H: f32 = 48.0
 const PHONE_MAX: f32 = 460.0
 const SHEET_SHORT: f32 = 0.55
 const SHEET_TALL: f32 = 0.88
+const MOBILE_TITLE_MAX: u64 = 200u64
 
 @derive(Copy, Eq, std.Json) pub enum Screen { Loading, Onboarding, NewPassword, Login, Email, Connect, Pair, Paywall, Tabs, Thread, Run, Editor, Page, Settings, DeleteAccount, Callback }
 @derive(Copy, Eq, std.Json) pub enum Tab { Projects, Chats, Swipes }
@@ -1425,7 +1426,8 @@ fn m_thread_send(mut s: State) {
     if text.len() == 0u64 { return }
     s.draft = ""
     s.thread_items.push(ChatItem { kind: .User, text: text.clone() })
-    if s.thread_id.len() == 0u64 || s.thread_id == "new" {
+    if s.thread_id == "new" { return }
+    if s.thread_id.len() == 0u64 {
         s.thread_items.push(ChatItem { kind: .Error, text: "No agent is connected. Connect your computer or Feega Cloud first." })
         return
     }
@@ -1439,6 +1441,9 @@ fn m_thread_send(mut s: State) {
 fn m_save_rename(mut s: State) {
     let title = s.rename_text.trim()
     if title.len() == 0u64 { s.rename_failure = "Type a chat name."; return }
+    let current = m_thread_title(s, s.chat_menu_id.clone())
+    if title == current { s.rename_failure = "That is already its name."; return }
+    if title.len() > MOBILE_TITLE_MAX { s.rename_failure = "Chat names can be up to 200 characters."; return }
     for i in 0..s.threads.len() {
         if s.threads[i].id == s.chat_menu_id { s.threads[i].title = title.clone() }
     }
@@ -1447,6 +1452,7 @@ fn m_save_rename(mut s: State) {
 }
 
 fn m_confirm_delete(mut s: State) {
+    if s.sheet != .Delete { return }
     let id = s.chat_menu_id.clone()
     let kept: Vec<Thread> = []
     for i in 0..s.threads.len() {

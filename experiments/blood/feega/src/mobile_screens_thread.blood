@@ -310,9 +310,23 @@ fn m_run_status_line(st: RunStatus) -> str {
     else { "Stopped before it could be applied." }
 }
 
+fn m_named_list(names: Vec<str>) -> str {
+    let limit = std.num.min(names.len(), 3u64)
+    let out = ""
+    for i in 0..limit {
+        if i > 0u64 { out.push(", ") }
+        out.push(names[i].clone())
+    }
+    if names.len() > 3u64 { out.push(" and ${names.len() - 3u64} more") }
+    out
+}
+
 fn m_run_refuse(r: RunRec) -> str {
     if r.status == .Conflict {
-        if r.conflicts.len() > 0u64 { return "Your project changed ${r.conflicts[0]} since this started. It cannot be applied on its own. Open it on your computer." }
+        if r.conflicts.len() > 0u64 {
+            let names = m_named_list(r.conflicts.clone())
+            return "Your project changed ${names} since this started. It cannot be applied on its own. Open it on your computer."
+        }
         return "Your project changed since this started. It cannot be applied on its own. Open it on your computer."
     }
     if r.status == .Failed {
