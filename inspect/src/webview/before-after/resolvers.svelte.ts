@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { PreviewState, ToHost } from '../../messages';
 import { checkpoints } from '../checkpoints.svelte';
 import { toHost } from '../host';
@@ -12,7 +13,7 @@ export type Resolver = { name: (ref: string) => string; start?: (ref: string) =>
 
 const PNG_PREFIX = 'data:image/png;base64,';
 const NOW = 'now';
-const NO_APP = 'The app is not running, so there is no page to show.';
+const NO_APP = 'The current page is not available. Start the app, or go back to the original if a variant is on.';
 const NO_VARIANT = 'This version is gone.';
 const NO_PREVIEW = 'This version has no preview yet. Close another variant and try again.';
 const NO_PICTURE = 'No picture was taken for this change.';
@@ -46,10 +47,40 @@ function checkpointSide(ref: string): Side {
   return peeked.path ? previewSide(peeked.path) : missing(`This checkpoint could not open: ${peeked.reason}`);
 }
 
-function closeCheckpoint(ref: string) {
+const leaving = new Map<string, () => void>();
+
+function stayOpen(ref: string) {
+  leaving.get(ref)?.();
+  leaving.delete(ref);
+}
+
+function openCheckpoint(ref: string) {
+  stayOpen(ref);
+  toHost({ kind: ToHost.TreePeek, branch: ref });
+}
+
+function release(ref: string) {
   const path = trees.peeked[ref]?.path;
   path && toHost({ kind: ToHost.TreeUnpeek, paths: [path] });
   trees.peeked = Object.fromEntries(Object.entries(trees.peeked).filter(([each]) => each !== ref));
+}
+
+function closeCheckpoint(ref: string) {
+  if (trees.peeked[ref]) {
+    release(ref);
+    return;
+  }
+
+  const stopWaiting = $effect.root(() => {
+    $effect(() => {
+      if (!trees.peeked[ref]) {
+        return;
+      }
+      untrack(() => release(ref));
+      stayOpen(ref);
+    });
+  });
+  leaving.set(ref, stopWaiting);
 }
 
 const askPicture = (ref: string) => visual.shots[Number(ref)] === undefined && toHost({ kind: ToHost.VisualGet, change: Number(ref) });
@@ -66,12 +97,14 @@ const changeSide = (moment: keyof ShotPair) => (ref: string): Side => {
 
 const proposalOf = (id: string) => facts.proposals.find((one) => one.id === id);
 
+const branchOf = (path: string) => trees.view?.trees.find((row) => row.path === path)?.branch ?? Object.values(trees.peeked).find((one) => one.path === path)?.branch ?? 'worktree';
+
 export const RESOLVERS: Record<SourceKind, Resolver> = {
   [SourceKind.Page]: { name: () => NOW, read: () => (appPages.url ? live(appPages.url) : missing(NO_APP)) },
   [SourceKind.Variant]: { name: (ref) => rowOf(ref)?.name ?? 'variant', read: variantSide },
   [SourceKind.Proposal]: { name: () => 'proposal', read: (ref) => variantSide(proposalOf(ref)?.variant ?? '') },
-  [SourceKind.Checkpoint]: { name: (ref) => checkpoints.list.find((one) => one.ref === ref)?.title ?? 'checkpoint', start: (ref) => toHost({ kind: ToHost.TreePeek, branch: ref }), read: checkpointSide, stop: closeCheckpoint },
-  [SourceKind.Worktree]: { name: (ref) => trees.view?.trees.find((row) => row.path === ref)?.branch ?? 'worktree', start: (ref) => toHost({ kind: ToHost.TreeCompare, paths: [ref] }), read: previewSide },
+  [SourceKind.Checkpoint]: { name: (ref) => checkpoints.list.find((one) => one.ref === ref)?.title ?? 'checkpoint', start: openCheckpoint, read: checkpointSide, stop: closeCheckpoint },
+  [SourceKind.Worktree]: { name: branchOf, start: (ref) => toHost({ kind: ToHost.TreeCompare, paths: [ref] }), read: previewSide },
   [SourceKind.ChangeBefore]: { name: () => 'before', start: askPicture, read: changeSide('before') },
   [SourceKind.ChangeAfter]: { name: () => NOW, start: askPicture, read: changeSide('after') }
 };

@@ -5,6 +5,12 @@ export enum SideState {
   Missing = 'missing'
 }
 
+export enum Load {
+  Loading = 'loading',
+  Ready = 'ready',
+  Failed = 'failed'
+}
+
 export type Side = { state: SideState.Live; url: string } | { state: SideState.Picture; src: string } | { state: SideState.Waiting; line: string } | { state: SideState.Missing; line: string };
 
 export const live = (url: string): Side => ({ state: SideState.Live, url });

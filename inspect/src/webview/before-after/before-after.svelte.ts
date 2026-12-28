@@ -14,6 +14,15 @@ export const beforeAfter = $state<{ shown: BeforeAfter | null }>({ shown: null }
 
 export const appPages = $state<{ url: string; route: string; variants: VariantRow[] }>({ url: '', route: '/', variants: [] });
 
+export function pagesAre(url: string, route: string, variants: VariantRow[]) {
+  const ofVariant = (address: string) => variants.some((row) => row.url === address);
+  const known = ofVariant(appPages.url) ? '' : appPages.url;
+
+  appPages.url = ofVariant(url) ? known : url;
+  appPages.route = route;
+  appPages.variants = variants;
+}
+
 export function openBeforeAfter(shown: BeforeAfter) {
   beforeAfter.shown = shown;
 }
