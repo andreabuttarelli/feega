@@ -1,296 +1,839 @@
 namespace app
 
-const SRV_W: f32 = 300.0
-const SRV_PAD: f32 = 12.0
-const SRV_RADIUS: f32 = 14.0
-const SRV_GREY: kit.Color = kit.rgb(0x8E8E93)
-const SRV_AMBER: kit.Color = kit.rgb(0xFF9F0A)
-const SRV_GREEN: kit.Color = kit.rgb(0x30D158)
-const SRV_RED: kit.Color = kit.rgb(0xFF453A)
-const SRV_ERR_BG: kit.Color = kit.rgba(0xFF453A, 0.12)
-const SRV_LINE: f32 = 17.0
+const SERVER_AMBER: kit.Color = kit.rgb(0xFF9F0A)
+const SERVER_WARN: kit.Color = kit.rgb(0xB7791F)
+const SERVER_DANGER: kit.Color = kit.rgb(0xE5484D)
+const SERVER_SWITCH_ON: kit.Color = kit.rgb(0x0A84FF)
+const SERVER_SWITCH_OFF: kit.Color = kit.rgb(0x3A3A3A)
+const SERVER_PICKED: kit.Color = kit.rgb(0x575757)
+const SERVER_SKELETON: kit.Color = kit.rgb(0x232323)
 
-@derive(Eq) pub enum ServerAreaMsg { Idle, Open, Close, Toggle, Action(str), Copy, OpenUrl(str), Esc }
+const SERVER_MENU_W: f32 = 260.0
+const SERVER_MENU_PAD: f32 = 5.0
+const SERVER_MENU_R: f32 = 14.0
+const SERVER_ROW_H: f32 = 30.0
+const SERVER_ROW_R: f32 = 8.0
+const SERVER_ROW_PAD: f32 = 10.0
+const SERVER_ROW_GAP: f32 = 10.0
+const SERVER_GROUP_GAP: f32 = 15.0
+const SERVER_SCROLL_GAP: f32 = 10.0
+const SERVER_ROOT_H: f32 = 417.0
+const SERVER_MENU_RIGHT: f32 = 153.0
+const SERVER_MENU_BOTTOM: f32 = 72.0
+const SERVER_NOTE_PAD: f32 = 14.0
+const SERVER_NOTE_LINE: f32 = 17.0
+const SERVER_NOTE_TOP: f32 = 8.0
+const SERVER_NOTE_BOTTOM: f32 = 4.0
+const SERVER_NOTE_COLS: f32 = 33.0
+const SERVER_LOGS_H: f32 = 242.0
+const SERVER_LOGS_BOTTOM: f32 = 70.0
+const SERVER_LOGS_BAR: f32 = 34.0
+const SERVER_LOG_LINE: f32 = 17.25
+const SERVER_LOG_SIZE: f32 = 11.5
+const SERVER_LOGS_SHOWN: u64 = 11
+const SERVER_LOG_MAX: u64 = 1000
+const SERVER_G_COLS: u64 = 50
+const SERVER_G_ROWS: u64 = 45
+const SERVER_G_CELL: f32 = 2.5
+const SERVER_G_DOT: f32 = 1.5
+const SERVER_G_BAND_ROWS: u64 = 3
+const SERVER_G_BANDS: u64 = 15
+const SERVER_G_BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
-@derive(Eq, std.Json) pub struct ServerArea {
-    open: bool = false,
-    state: str = "detecting",
-    reason: str = "",
-    reach: str = "any",
-    has_info: bool = false,
+const SERVER_G_HALO_1: kit.Color = kit.rgb(0x13224D)
+const SERVER_G_HALO_2: kit.Color = kit.rgb(0x1C3B94)
+const SERVER_G_HALO_3: kit.Color = kit.rgb(0x2A5BE0)
+const SERVER_G_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const SERVER_G_BLUE_TOP: kit.Color = kit.rgb(0x4C80FF)
+const SERVER_G_BLUE_LOW: kit.Color = kit.rgb(0x1747C9)
+const SERVER_G_ORANGE_TOP: kit.Color = kit.rgb(0xFF7A3D)
+const SERVER_G_ORANGE: kit.Color = kit.rgb(0xFF5100)
+const SERVER_G_ORANGE_LOW: kit.Color = kit.rgb(0xC93F00)
+const SERVER_G_ORANGE_EDGE_TOP: kit.Color = kit.rgb(0xE65F20)
+const SERVER_G_ORANGE_EDGE: kit.Color = kit.rgb(0xD94500)
+const SERVER_G_GLOW: kit.Color = kit.rgb(0xFFB48F)
+const SERVER_G_SHOULDER_TOP: kit.Color = kit.rgb(0xE64900)
+const SERVER_G_SHOULDER_BOTTOM: kit.Color = kit.rgb(0xB83A00)
+const SERVER_G_SHADOW: kit.Color = kit.rgb(0x191919)
+
+@derive(Copy, Eq) priv enum ServerMark { None, External, Refresh, Sparkles, Checks, Play, Alert, Clapper, Terminal, Back, Check }
+
+@derive(Eq, std.Json) pub struct ServerNote {
+    id: str = "",
+    text: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ServerAction {
+    id: str = "",
+    label: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ServerInfo {
     url: str = "",
     framework: str = "",
     command: str = "",
     pid: str = "",
     port: str = "",
     attached: bool = false,
-    kept: f32 = 0.0,
-    last_error: str = "",
-    uptime: str = "",
+    kept: u64 = 0,
 }
 
-@derive(Eq, std.Json) priv struct SrvAsk { kind: str, action: str }
-
-@derive(Eq, std.Json) priv struct SrvCopy { kind: str, op: str, text: str }
-
-@derive(Eq, std.Json) priv struct SrvOpen { kind: str, url: str }
-
-@derive(Eq, std.Json) priv struct SrvAct {
-    id: str,
-    label: str,
-    danger: bool,
+@derive(Eq, std.Json) pub struct ServerLog {
+    id: str = "",
+    level: str = "",
+    text: str = "",
 }
 
-priv fn srv_num(t: str) -> f32 {
+@derive(Eq, std.Json) pub struct ServerProblem {
+    present: bool = false,
+    sentence: str = "",
+    label: str = "",
+    action: str = "",
+    file: str = "",
+    line: str = "",
+    col: str = "",
+    url: str = "",
+}
+
+@derive(Eq, std.Json) priv struct ServerAsk {
+    kind: str,
+}
+
+@derive(Eq, std.Json) priv struct ServerAskOp {
+    kind: str,
+    op: str,
+}
+
+@derive(Eq, std.Json) priv struct ServerAskAction {
+    kind: str,
+    action: str,
+}
+
+@derive(Eq, std.Json) priv struct ServerAskUrl {
+    kind: str,
+    url: str,
+}
+
+@derive(Eq) pub enum ServerAreaMsg {
+    Idle,
+    Open,
+    Close,
+    ToggleMenu,
+    CloseMenu,
+    OpenServer,
+    Back,
+    Action(str),
+    Fix,
+    ShowLogs,
+    LogsToggle,
+    LogsClose,
+    LogsClear,
+    LogsJump,
+    LogsUp(u64),
+    LogsDown(u64),
+    Browser,
+    Refresh,
+    Unavailable(str),
+    Note(str),
+    ClearNote,
+}
+
+@derive(Eq, std.Json) pub struct ServerArea {
+    open: bool = false,
+    server: str = "detecting",
+    label: str = "Looking for a dev server",
+    dot: str = "grey",
+    value: str = "looking for a dev server",
+    reach: str = "any",
+    reason: str = "",
+    restarting: bool = false,
+    phase: str = "",
+    has_info: bool = false,
+    info: ServerInfo = ServerInfo {},
+    notes: Vec<ServerNote> = [],
+    actions: Vec<ServerAction> = [],
+    problem: ServerProblem = ServerProblem {},
+    has_stop: bool = false,
+    stop_headline: str = "",
+    stop_detail: str = "",
+    stop_action: str = "",
+    stop_label: str = "",
+    stop_lines: Vec<str> = [],
+    logs: Vec<ServerLog> = [],
+    logs_open: bool = false,
+    logs_offset: u64 = 0,
+    menu_open: bool = false,
+    menu_page: str = "root",
+    app_url: str = "",
+    note: str = "",
+}
+
+priv fn server_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+priv fn server_f(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { f[i].clone() } else { "" }
+}
+
+priv fn server_u(t: str) -> u64 {
     let x = kit.parse(t)
-    if x.is_nan() { 0.0 } else { x.to_f32() }
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
 }
 
-priv fn srv_u(t: str) -> u64 {
-    let x = kit.parse(t)
-    if x.is_nan() || x <= 0.0 { 0u64 } else { x.to_u64() }
+priv fn server_jesc(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+priv fn server_ask_action(out: str) -> str {
+    std.json.encode(ServerAskAction { kind: "server", action: out.clone() })
+}
+
+priv fn server_ask_url(out: str) -> str {
+    std.json.encode(ServerAskUrl { kind: "external", url: out.clone() })
+}
+
+priv fn server_reset(mut a: ServerArea) {
+    a.open = false
+    a.server = "detecting"
+    a.label = "Looking for a dev server"
+    a.dot = "grey"
+    a.value = "looking for a dev server"
+    a.reach = "any"
+    a.reason = ""
+    a.restarting = false
+    a.phase = ""
+    a.has_info = false
+    a.info = ServerInfo {}
+    a.notes = []
+    a.actions = []
+    a.problem = ServerProblem {}
+    a.has_stop = false
+    a.stop_headline = ""
+    a.stop_detail = ""
+    a.stop_action = ""
+    a.stop_label = ""
+    a.stop_lines = []
+    a.logs = []
+    a.logs_open = false
+    a.logs_offset = 0
+    a.menu_open = false
+    a.menu_page = "root"
+    a.app_url = ""
+    a.note = ""
+}
+
+priv fn server_note_height(note: ServerNote) -> f32 {
+    let lines = std.f32.max(1.0, (note.text.len().to_f32() / SERVER_NOTE_COLS).ceil())
+    lines * SERVER_NOTE_LINE + SERVER_NOTE_TOP + SERVER_NOTE_BOTTOM
+}
+
+priv fn server_notes_height(a: ServerArea) -> f32 {
+    let total = 0.0
+    for note in a.notes { total += server_note_height(note) }
+    total
+}
+
+priv fn server_actions_height(a: ServerArea) -> f32 {
+    a.actions.len().to_f32() * SERVER_ROW_H
+}
+
+priv fn server_fix_line(a: ServerArea) -> str {
+    if a.problem.present && a.problem.sentence.len() > 0 { return a.problem.sentence.clone() }
+    "the project does not start.".clone()
+}
+
+priv fn server_fix_label(a: ServerArea) -> str {
+    if a.problem.present && a.problem.label.len() > 0 { return a.problem.label.clone() }
+    "try again".clone()
 }
 
 fn ServerArea.hear(mut a: ServerArea, rows: Vec<str>) {
+    let added = 0u64
+    let replaced = false
     for i in 1..rows.len() {
         let f = std.text.split(rows[i], "\t")
         if f.len() == 0 { continue }
-        if f[0] == "srv" && f.len() >= 4 {
-            a.state = f[1].clone()
-            a.reason = f[2].clone()
-            a.reach = f[3].clone()
-        } else if f[0] == "info" && f.len() >= 10 {
+        let tag = f[0].clone()
+        if tag == "reset" {
+            server_reset(mut a)
+        } else if tag == "state" {
+            a.server = server_f(f, 1)
+            a.label = server_f(f, 2)
+            a.dot = server_f(f, 3)
+            a.value = server_f(f, 4)
+            a.reach = server_f(f, 5)
+            a.reason = server_f(f, 6)
+        } else if tag == "restart" {
+            a.restarting = server_f(f, 1) == "1"
+        } else if tag == "phase" {
+            a.phase = server_f(f, 1)
+        } else if tag == "info" {
             a.has_info = true
-            a.url = f[1].clone()
-            a.framework = f[2].clone()
-            a.command = f[3].clone()
-            a.pid = f[4].clone()
-            a.port = f[5].clone()
-            a.attached = f[6] == "1"
-            a.kept = srv_num(f[7])
-            a.last_error = f[8].clone()
-            a.uptime = f[9].clone()
-        } else if f[0] == "close" {
-            a.open = false
-        } else if f[0] == "noinfo" {
-            a.has_info = false
-            a.url = ""
-            a.framework = ""
-            a.command = ""
-            a.pid = ""
-            a.port = ""
-            a.attached = false
-            a.kept = 0.0
-            a.last_error = ""
-            a.uptime = ""
+            a.info = ServerInfo {
+                url: server_f(f, 1),
+                framework: server_f(f, 2),
+                command: server_f(f, 3),
+                pid: server_f(f, 4),
+                port: server_f(f, 5),
+                attached: server_f(f, 6) == "1",
+                kept: server_u(server_f(f, 7)),
+            }
+        } else if tag == "notes" {
+            a.notes = []
+        } else if tag == "note" && f.len() >= 3 {
+            a.notes.push(ServerNote { id: server_f(f, 1), text: server_f(f, 2) })
+        } else if tag == "actions" {
+            a.actions = []
+        } else if tag == "action" && f.len() >= 3 {
+            a.actions.push(ServerAction { id: server_f(f, 1), label: server_f(f, 2) })
+        } else if tag == "problem" && f.len() >= 2 {
+            let present = server_f(f, 1) == "1"
+            a.problem = ServerProblem {
+                present: present,
+                sentence: if present { server_f(f, 2) } else { "" },
+                label: if present { server_f(f, 3) } else { "" },
+                action: if present { server_f(f, 4) } else { "" },
+                file: if present { server_f(f, 5) } else { "" },
+                line: if present { server_f(f, 6) } else { "" },
+                col: if present { server_f(f, 7) } else { "" },
+                url: if present { server_f(f, 8) } else { "" },
+            }
+        } else if tag == "logsreplace" {
+            a.logs = []
+            a.logs_offset = 0
+            replaced = true
+        } else if tag == "logsappend" {
+        } else if tag == "log" && f.len() >= 4 {
+            a.logs.push(ServerLog { id: server_f(f, 1), level: server_f(f, 2), text: server_f(f, 3) })
+            added += 1u64
+        } else if tag == "devstop" {
+            if server_f(f, 1) == "1" {
+                a.has_stop = true
+                a.stop_headline = server_f(f, 2)
+                a.stop_detail = server_f(f, 3)
+                a.stop_action = server_f(f, 4)
+                a.stop_label = server_f(f, 5)
+                a.stop_lines = []
+            } else {
+                a.has_stop = false
+                a.stop_headline = ""
+                a.stop_detail = ""
+                a.stop_action = ""
+                a.stop_label = ""
+                a.stop_lines = []
+            }
+        } else if tag == "stopline" {
+            a.stop_lines.push(server_f(f, 1))
+        } else if tag == "app" {
+            a.app_url = server_f(f, 1)
+        } else if tag == "logs-up" {
+            let max_off = if a.logs.len() > SERVER_LOGS_SHOWN { a.logs.len() - SERVER_LOGS_SHOWN } else { 0u64 }
+            let next = a.logs_offset + server_u(server_f(f, 1))
+            a.logs_offset = if next > max_off { max_off } else { next }
+        } else if tag == "logs-down" {
+            let n = server_u(server_f(f, 1))
+            if a.logs_offset > n { a.logs_offset -= n } else { a.logs_offset = 0 }
+        } else if tag == "menu-toggle" {
+            a.menu_open = !a.menu_open
+            a.menu_page = "root"
+            a.note = ""
+        } else if tag == "menu-close" {
+            a.menu_open = false
+            a.menu_page = "root"
+            a.note = ""
         }
+    }
+    if !replaced && added > 0u64 && a.logs_offset > 0u64 { a.logs_offset += added }
+    if a.logs.len() > SERVER_LOG_MAX {
+        let keep: Vec<ServerLog> = []
+        let start = a.logs.len() - SERVER_LOG_MAX
+        for i in start..a.logs.len() { keep.push(a.logs[i].clone()) }
+        a.logs = keep
     }
 }
 
 fn ServerArea.update(mut a: ServerArea, move m: ServerAreaMsg) -> str {
-    match m {
-        .Idle => ""
-        .Open => { a.open = true; "" }
-        .Close => { a.open = false; "" }
-        .Toggle => { a.open = !a.open; "" }
-        .Esc => { a.open = false; "" }
-        .Action(action) => { a.open = false; std.json.encode(SrvAsk { kind: "server", action }) }
-        .Copy => {
-            if a.has_info && a.url.len() > 0 { std.json.encode(SrvCopy { kind: "__pickers", op: "copy", text: a.url.clone() }) } else { "" }
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Open => { a.menu_open = true; a.menu_page = "root"; a.note = "" }
+        .Close => { a.menu_open = false; a.menu_page = "root"; a.note = "" }
+        .ToggleMenu => {
+            a.menu_open = !a.menu_open
+            a.menu_page = "root"
+            a.note = ""
         }
-        .OpenUrl(url) => { if url.len() > 0 { std.json.encode(SrvOpen { kind: "external", url }) } else { "" } }
-    }
-}
-
-pub fn server_look(state: str) -> (str, str) {
-    if state == "installing" { ("amber".clone(), "Installing dependencies (first run)".clone()) }
-    else if state == "starting" { ("amber".clone(), "Starting the dev server".clone()) }
-    else if state == "restarting" { ("amber".clone(), "Restarting dev server…".clone()) }
-    else if state == "running" { ("green".clone(), "Dev server running".clone()) }
-    else if state == "reloading" { ("amber".clone(), "Reloading".clone()) }
-    else if state == "stopped" { ("red".clone(), "Dev server stopped".clone()) }
-    else { ("grey".clone(), "Looking for a dev server".clone()) }
-}
-
-pub fn server_dot_color(state: str) -> kit.Color {
-    let (dot, _label) = server_look(state)
-    if dot == "amber" { SRV_AMBER } else if dot == "green" { SRV_GREEN } else if dot == "red" { SRV_RED } else { SRV_GREY }
-}
-
-pub fn server_dot(s: State, mut v: ui.View<Msg>) {
-    let c = server_dot_color(s.server.state.clone())
-    kit.tap(mut v, "srvdot", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ServerArea(.Toggle)) { mut v =>
-        kit.col(mut v, "d", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: c }) { _v => }
-    }
-}
-
-priv fn srv_label(t: str) -> str {
-    if t == "start" { "Start with Feega".clone() }
-    else if t == "restart" { "Restart app".clone() }
-    else if t == "stop" { "Stop now".clone() }
-    else if t == "reload-page" { "Reload page".clone() }
-    else if t == "clear-cache" { "Clear cache & restart".clone() }
-    else if t == "reinstall-deps" { "Reinstall dependencies & restart".clone() }
-    else if t == "show-logs" { "Show logs".clone() }
-    else if t == "change-command" { "Change command…".clone() }
-    else if t == "restart-under-feega" { "Restart under Feega".clone() }
-    else if t == "cancel" { "Cancel".clone() }
-    else if t == "choose-app" { "Choose app…".clone() }
-    else if t == "look-again" { "My app is ready".clone() }
-    else { t.clone() }
-}
-
-priv fn srv_push(mut out: Vec<SrvAct>, id: str) {
-    out.push(SrvAct { id: id.clone(), label: srv_label(id), danger: id == "stop" })
-}
-
-fn server_actions(state: str, attached: bool) -> Vec<SrvAct> {
-    let out: Vec<SrvAct> = []
-    if state == "running" {
-        if attached {
-            srv_push(mut out, "reload-page")
-            srv_push(mut out, "restart-under-feega")
-        } else {
-            srv_push(mut out, "reload-page")
-            srv_push(mut out, "restart")
-            srv_push(mut out, "clear-cache")
-            srv_push(mut out, "reinstall-deps")
-            srv_push(mut out, "stop")
+        .CloseMenu => { a.menu_open = false; a.menu_page = "root"; a.note = "" }
+        .OpenServer => { a.menu_open = true; a.menu_page = "server"; a.note = "" }
+        .Back => { a.menu_page = "root"; a.note = "" }
+        .LogsToggle => {
+            a.logs_open = !a.logs_open
+            a.logs_offset = 0
+            a.note = ""
         }
-        srv_push(mut out, "show-logs")
-        srv_push(mut out, "change-command")
-        srv_push(mut out, "choose-app")
-    } else if state == "stopped" {
-        srv_push(mut out, "start")
-        if !attached {
-            srv_push(mut out, "clear-cache")
-            srv_push(mut out, "reinstall-deps")
+        .LogsClose => { a.logs_open = false; a.logs_offset = 0 }
+        .LogsClear => { out = std.json.encode(ServerAsk { kind: "logs-clear" }) }
+        .LogsJump => { a.logs_offset = 0 }
+        .LogsUp(n) => {
+            let max_off = if a.logs.len() > SERVER_LOGS_SHOWN { a.logs.len() - SERVER_LOGS_SHOWN } else { 0u64 }
+            let next = a.logs_offset + n
+            a.logs_offset = if next > max_off { max_off } else { next }
         }
-        srv_push(mut out, "show-logs")
-        srv_push(mut out, "change-command")
-        srv_push(mut out, "choose-app")
-    } else if state == "installing" {
-        if !attached { srv_push(mut out, "cancel") }
-        srv_push(mut out, "show-logs")
-    } else {
-        srv_push(mut out, "show-logs")
+        .LogsDown(n) => { if a.logs_offset > n { a.logs_offset -= n } else { a.logs_offset = 0 } }
+        .Action(id) => {
+            let act = move id
+            a.menu_open = false
+            a.menu_page = "root"
+            a.note = ""
+            if act == "show-logs" {
+                a.logs_open = true
+                a.logs_offset = 0
+            } else {
+                out = server_ask_action(act)
+            }
+        }
+        .ShowLogs => {
+            a.menu_open = false
+            a.menu_page = "root"
+            a.logs_open = true
+            a.logs_offset = 0
+            a.note = ""
+        }
+        .Fix => {
+            a.menu_open = false
+            a.menu_page = "root"
+            a.note = ""
+            let p = a.problem.clone()
+            let what = if p.present && p.action.len() > 0 { p.action.clone() } else { "retry".clone() }
+            if what == "logs" {
+                a.logs_open = true
+                a.logs_offset = 0
+            } else if what == "install" {
+                out = server_ask_action("reinstall-deps")
+            } else if what == "other-port" {
+                out = server_ask_action("change-command")
+            } else if what == "link" {
+                if p.url.len() > 0 { out = server_ask_url(p.url) } else { a.note = "there is no link to open" }
+            } else if what == "open" {
+                if p.file.len() > 0 {
+                    out = "{\"kind\":\"open\",\"at\":{\"file\":\"${server_jesc(p.file)}\",\"line\":${server_u(p.line)},\"col\":${server_u(p.col)}}}"
+                } else {
+                    a.note = "there is no file to open"
+                }
+            } else {
+                out = server_ask_action("restart-under-feega")
+            }
+        }
+        .Browser => {
+            a.menu_open = false
+            a.menu_page = "root"
+            if a.app_url.len() > 0 {
+                out = server_ask_url(a.app_url)
+            } else {
+                a.note = "the app has no address yet"
+            }
+        }
+        .Refresh => {
+            a.menu_open = false
+            a.menu_page = "root"
+            a.note = ""
+            out = std.json.encode(ServerAskOp { kind: "blood-server", op: "refresh" })
+        }
+        .Unavailable(text) => {
+            a.menu_open = false
+            a.menu_page = "root"
+            a.note = move text
+        }
+        .Note(text) => { a.note = move text }
+        .ClearNote => { a.note = "" }
     }
     out
 }
 
-priv fn srv_ink(c: kit.Color) -> ui.Color {
-    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0)
-}
-
-priv fn srv_dot_view(mut v: ui.View<Msg>, key: str, c: kit.Color) {
-    kit.col(mut v, key, kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: c }) { _v => }
-}
-
-priv fn srv_error(a: ServerArea) -> str {
-    if a.state != "stopped" { return "" }
-    if a.reason.len() > 0 { return a.reason.clone() }
-    if a.has_info { return a.last_error.clone() }
-    ""
-}
-
-fn server_pop_h(a: ServerArea) -> f32 {
-    let (dot, label) = server_look(a.state.clone())
-    let err = srv_error(a)
-    let acts = server_actions(a.state.clone(), a.attached)
-    let h = SRV_PAD * 2.0 + 18.0 + 8.0 + 18.0
-    if a.has_info && a.attached { h += 22.0 }
-    if a.has_info && !a.attached && a.kept > 0.0 { h += 22.0 }
-    if err.len() > 0 { h += 34.0 }
-    if a.has_info { h += 28.0 + 8.0 + 56.0 }
-    h + srv_act_rows(acts).to_f32() * 30.0 + 4.0
-}
-
-priv fn srv_act_w(act: SrvAct) -> f32 {
-    act.label.len().to_f32() * 6.5 + 21.0
-}
-
-priv fn srv_act_rows(acts: Vec<SrvAct>) -> u64 {
-    let rows = 0u64
-    let i = 0u64
-    while i < acts.len() {
-        rows += 1u64
-        let used = srv_act_w(acts[i])
-        if i + 1u64 < acts.len() && used + 4.0 + srv_act_w(acts[i + 1u64]) <= 276.0 { i += 2u64 } else { i += 1u64 }
+priv fn server_icon(mut v: ui.View<Msg>, key: str, mark: ServerMark, size: f32, c: kit.Color) {
+    match mark {
+        .None => {}
+        .External => app.icons.draw(mut v, key, .ExternalLink, size, server_ink(c))
+        .Refresh => app.icons.draw(mut v, key, .RefreshCw, size, server_ink(c))
+        .Sparkles => app.icons.draw(mut v, key, .Sparkles, size, server_ink(c))
+        .Checks => app.icons.draw(mut v, key, .ListChecks, size, server_ink(c))
+        .Play => app.icons.draw(mut v, key, .Play, size, server_ink(c))
+        .Alert => server_glyph(mut v, key, 1u64, size, c)
+        .Clapper => server_glyph(mut v, key, 2u64, size, c)
+        .Terminal => server_glyph(mut v, key, 3u64, size, c)
+        .Back => server_glyph(mut v, key, 4u64, size, c)
+        .Check => server_glyph(mut v, key, 5u64, size, c)
     }
-    rows
 }
 
-priv fn srv_action_btn(a: ServerArea, act: SrvAct, mut v: ui.View<Msg>) {
-    kit.tap(mut v, "a_${act.id}", kit.Style { h: .Px(26.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: INPUT, hover_bg: RAISED_BG }, true, .ServerArea(.Action(act.id.clone()))) { mut v =>
-        kit.text(mut v, "t", act.label, kit.Style { size: 11.0, fg: if act.danger { SRV_RED } else { TEXT_1 } })
+priv fn server_glyph(mut v: ui.View<Msg>, key: str, id: u64, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 24.0
+        let st = ui.canvas.StrokeStyle { width: k * 1.9, ink: server_ink(c) }
+        if id == 1u64 {
+            cv.line(ui.canvas.Pt { x: 10.3 * k, y: 3.9 * k }, ui.canvas.Pt { x: 1.8 * k, y: 18.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 1.8 * k, y: 18.0 * k }, ui.canvas.Pt { x: 22.2 * k, y: 18.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 22.2 * k, y: 18.0 * k }, ui.canvas.Pt { x: 13.7 * k, y: 3.9 * k }, st)
+            cv.line(ui.canvas.Pt { x: 13.7 * k, y: 3.9 * k }, ui.canvas.Pt { x: 10.3 * k, y: 3.9 * k }, st)
+            cv.line(ui.canvas.Pt { x: 12.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 13.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 12.0 * k, y: 16.4 * k }, ui.canvas.Pt { x: 12.0 * k, y: 16.8 * k }, st)
+        } else if id == 2u64 {
+            cv.line(ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 20.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 3.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 20.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 21.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 8.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 3.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 5.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 10.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 9.0 * k, y: 5.5 * k }, ui.canvas.Pt { x: 12.0 * k, y: 8.5 * k }, st)
+            cv.line(ui.canvas.Pt { x: 15.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 18.0 * k, y: 7.0 * k }, st)
+        } else if id == 3u64 {
+            cv.line(ui.canvas.Pt { x: 4.0 * k, y: 17.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 11.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 10.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 5.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 12.0 * k, y: 19.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 19.0 * k }, st)
+        } else if id == 4u64 {
+            cv.line(ui.canvas.Pt { x: 15.0 * k, y: 18.0 * k }, ui.canvas.Pt { x: 9.0 * k, y: 12.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 9.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 15.0 * k, y: 6.0 * k }, st)
+        } else if id == 5u64 {
+            cv.line(ui.canvas.Pt { x: 20.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 9.0 * k, y: 17.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 9.0 * k, y: 17.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 12.0 * k }, st)
+        }
+    }
+}
+
+priv fn server_chevron(mut v: ui.View<Msg>, key: str) {
+    app.icons.draw(mut v, key, .ChevronRight, 16.0, server_ink(TEXT_3))
+}
+
+priv fn server_plain_row(mut v: ui.View<Msg>, key: str, mark: ServerMark, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(SERVER_ROW_H), radius: SERVER_ROW_R, pl: SERVER_ROW_PAD, pr: SERVER_ROW_PAD, gap: SERVER_ROW_GAP, align: .Center, hover_bg: HOVER_BG }, true, msg) { mut v =>
+        if mark != .None { server_icon(mut v, "m", mark, 16.0, TEXT_2) }
+        kit.text(mut v, "n", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+}
+
+priv fn server_link_row(mut v: ui.View<Msg>, key: str, mark: ServerMark, label: str, value: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(SERVER_ROW_H), radius: SERVER_ROW_R, pl: SERVER_ROW_PAD, pr: SERVER_ROW_PAD, gap: SERVER_ROW_GAP, align: .Center, hover_bg: HOVER_BG }, true, msg) { mut v =>
+        if mark != .None { server_icon(mut v, "m", mark, 16.0, TEXT_2) }
+        kit.text(mut v, "n", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", value, kit.Style { size: 13.0, fg: TEXT_3 }) }
+        server_chevron(mut v, "c")
+    }
+}
+
+priv fn server_toggle_row(mut v: ui.View<Msg>, key: str, mark: ServerMark, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(SERVER_ROW_H), radius: SERVER_ROW_R, pl: SERVER_ROW_PAD, pr: SERVER_ROW_PAD, gap: SERVER_ROW_GAP, align: .Center, hover_bg: HOVER_BG }, true, msg) { mut v =>
+        if mark != .None { server_icon(mut v, "m", mark, 16.0, TEXT_2) }
+        kit.text(mut v, "n", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        let track_bg = if on { SERVER_SWITCH_ON } else { SERVER_SWITCH_OFF }
+        let justify: kit.Justify = if on { .End } else { .Start }
+        kit.row(mut v, "sw", kit.Style { w: .Px(29.5), h: .Px(18.0), radius: 11.0, bg: track_bg, align: .Center, justify: justify, pl: 3.0, pr: 3.0 }) { mut v =>
+            kit.col(mut v, "k", kit.Style { w: .Px(12.0), h: .Px(12.0), radius: 6.0, bg: WHITE }) { _v => }
+        }
+    }
+}
+
+priv fn server_segmented(mut v: ui.View<Msg>, key: str, labels: Vec<str>, picked: u64) {
+    kit.row(mut v, key, kit.Style { w: .Px(146.0), h: .Px(32.0), radius: 16.0, bg: INPUT, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+        for i in 0..labels.len() {
+            let on = i == picked
+            let bg = if on { SERVER_PICKED } else { kit.NONE }
+            let fg = if on { WHITE } else { TEXT_2 }
+            kit.tap(mut v, "o${i}", kit.Style { w: .Px(46.0), h: .Px(28.0), radius: 16.0, bg: bg, hover_bg: bg, align: .Center, justify: .Center }, true, .ServerArea(.Note("theme is not connected in this version".clone()))) { mut v =>
+                kit.text(mut v, "t", labels[i].clone(), kit.Style { size: 12.0, fg: fg })
+            }
+        }
+    }
+}
+
+priv fn server_theme_row(mut v: ui.View<Msg>) {
+    kit.row(mut v, "theme", kit.Style { w: .Fill, h: .Px(32.0), radius: SERVER_ROW_R, pl: SERVER_ROW_PAD, pr: SERVER_ROW_PAD, gap: SERVER_ROW_GAP, align: .Center }) { mut v =>
+        kit.text(mut v, "n", "theme", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        let labels: Vec<str> = ["light".clone(), "dark".clone(), "auto".clone()]
+        server_segmented(mut v, "seg", labels, 2u64)
+    }
+}
+
+priv fn server_action_row(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(SERVER_ROW_H), radius: SERVER_ROW_R, pl: SERVER_ROW_PAD, pr: SERVER_ROW_PAD, gap: SERVER_ROW_GAP, align: .Center, hover_bg: HOVER_BG }, true, msg) { mut v =>
+        kit.text(mut v, "n", std.text.lower(label), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+}
+
+priv fn server_menu_frame(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    let look = v.style(ui.Style {
+        bg: .Some(server_ink(CARD)),
+        radius: SERVER_MENU_R,
+        shadow_blur: 60.0,
+        shadow_dy: 20.0,
+        shadow_alpha: 0.5,
+    })
+    v.col("menubox", ui.Box {
+        w: .Fill,
+        h: .Fill,
+        style: look,
+        pad: ui.Insets { left: SERVER_MENU_PAD, top: SERVER_MENU_PAD, right: SERVER_MENU_PAD, bottom: SERVER_MENU_PAD },
+    }) { mut v => body(mut v) }
+}
+
+priv fn server_menu_root(a: ServerArea, w: f32, h: f32, mut v: ui.View<Msg>) {
+    let mx = w / 2.0 + SERVER_MENU_RIGHT - SERVER_MENU_W
+    let my = h - SERVER_MENU_BOTTOM - SERVER_ROOT_H
+    panel_box(mut v, "serverroot", 10u32, mx, my, SERVER_MENU_W, SERVER_ROOT_H) { mut v =>
+        server_menu_frame(mut v) { mut v =>
+            server_plain_row(mut v, "browser", .External, "open in browser", .ServerArea(.Browser))
+            server_plain_row(mut v, "refresh", .Refresh, "refresh", .ServerArea(.Refresh))
+            server_plain_row(mut v, "review", .Sparkles, "ask agents to review", .ServerArea(.Unavailable("agents are not connected in this version".clone())))
+            server_plain_row(mut v, "checks", .Checks, "page checks", .ServerArea(.Unavailable("page checks open from their own button on the stage".clone())))
+            server_plain_row(mut v, "tests", .Play, "agent tests", .ServerArea(.Unavailable("agent tests are not connected in this version".clone())))
+            kit.col(mut v, "gap1", kit.Style { w: .Fill, h: .Px(SERVER_GROUP_GAP) }) { _v => }
+            server_link_row(mut v, "state", .None, "page state", "default", .ServerArea(.Unavailable("page state is not connected in this version".clone())))
+            server_link_row(mut v, "height", .None, "page height", "Full page", .ServerArea(.Unavailable("page height is not connected in this version".clone())))
+            server_toggle_row(mut v, "motion", .Clapper, "motion", false, .ServerArea(.Note("motion is not connected in this version".clone())))
+            server_toggle_row(mut v, "logs", .Terminal, "logs", a.logs_open, .ServerArea(.LogsToggle))
+            server_toggle_row(mut v, "warnings", .Alert, "warnings", true, .ServerArea(.Note("warnings are not connected in this version".clone())))
+            server_toggle_row(mut v, "badges", .None, "outline badges", true, .ServerArea(.Note("outline badges are not connected in this version".clone())))
+            server_link_row(mut v, "server", .None, "dev server", a.value.clone(), .ServerArea(.OpenServer))
+            server_theme_row(mut v)
+        }
+    }
+}
+
+priv fn server_menu_server(a: ServerArea, w: f32, h: f32, mut v: ui.View<Msg>) {
+    let notes_h = server_notes_height(a)
+    let actions_h = server_actions_height(a)
+    let gap = if a.notes.len() > 0u64 && a.actions.len() > 0u64 { SERVER_SCROLL_GAP } else { 0.0 }
+    let want = SERVER_MENU_PAD * 2.0 + SERVER_ROW_H + notes_h + gap + actions_h
+    let mh = std.f32.min(want, std.f32.max(SERVER_ROW_H + SERVER_MENU_PAD * 2.0, h - 20.0))
+    let mx = w / 2.0 + SERVER_MENU_RIGHT - SERVER_MENU_W
+    let my = h - SERVER_MENU_BOTTOM - mh
+    panel_box(mut v, "serverpage", 10u32, mx, my, SERVER_MENU_W, mh) { mut v =>
+        server_menu_frame(mut v) { mut v =>
+            kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(SERVER_ROW_H), radius: SERVER_ROW_R, pl: SERVER_ROW_PAD, pr: SERVER_ROW_PAD, gap: SERVER_ROW_GAP, align: .Center, hover_bg: HOVER_BG }, true, .ServerArea(.Back)) { mut v =>
+                server_icon(mut v, "i", .Back, 16.0, TEXT_2)
+                kit.text(mut v, "t", "dev server", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            }
+            for i in 0..a.notes.len() {
+                let note = a.notes[i].clone()
+                kit.text(mut v, "note${i}", note.text, kit.Style { w: .Fill, size: 13.0, line: SERVER_NOTE_LINE, fg: TEXT_3, mt: SERVER_NOTE_TOP, mb: SERVER_NOTE_BOTTOM, ml: SERVER_NOTE_PAD, mr: SERVER_NOTE_PAD })
+            }
+            if gap > 0.0 {
+                kit.col(mut v, "gap2", kit.Style { w: .Fill, h: .Px(gap) }) { _v => }
+            }
+            for i in 0..a.actions.len() {
+                let action = a.actions[i].clone()
+                server_action_row(mut v, "act${i}", action.label.clone(), .ServerArea(.Action(action.id.clone())))
+            }
+        }
+    }
+}
+
+priv fn server_tool_icon(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, msg) { mut v =>
+        app.icons.draw(mut v, "i", icon, 14.0, server_ink(TEXT_2))
+    }
+}
+
+priv fn server_logs_body(a: ServerArea, mut v: ui.View<Msg>) {
+    let len = a.logs.len()
+    let max_off = if len > SERVER_LOGS_SHOWN { len - SERVER_LOGS_SHOWN } else { 0u64 }
+    let off = std.num.min(a.logs_offset, max_off)
+    let end = len - off
+    let start = if end > SERVER_LOGS_SHOWN { end - SERVER_LOGS_SHOWN } else { 0u64 }
+    kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pt: 6.0, pb: 6.0, pl: 10.0, pr: 10.0, clip: true, gap: 0.0 }) { mut v =>
+        if len == 0u64 {
+            kit.text(mut v, "empty", "The dev server printed nothing yet.", kit.Style { w: .Fill, size: SERVER_LOG_SIZE, line: SERVER_LOG_LINE, mono: true, fg: TEXT_3 })
+        } else {
+            for i in start..end {
+                let line = a.logs[i].clone()
+                let fg = if line.level == "error" { SERVER_DANGER } else if line.level == "warn" { SERVER_WARN } else { TEXT_2 }
+                let bg = if line.level == "error" { kit.rgba(0xE5484D, 0.10) } else { kit.NONE }
+                kit.text(mut v, "ln${i}", line.text, kit.Style { w: .Fill, size: SERVER_LOG_SIZE, line: SERVER_LOG_LINE, mono: true, fg: fg, bg: bg })
+            }
+        }
+    }
+}
+
+priv fn server_logs_panel(a: ServerArea, w: f32, h: f32, mut v: ui.View<Msg>) {
+    let pw = w - 24.0
+    let py = h - SERVER_LOGS_BOTTOM - SERVER_LOGS_H
+    panel_box(mut v, "serverlogs", 11u32, 12.0, py, pw, SERVER_LOGS_H) { mut v =>
+        let frame = v.style(ui.Style {
+            bg: .Some(server_ink(PANEL)),
+            border: .Some(server_ink(kit.rgba(0xFFFFFF, 0.12))),
+            border_w: 1.0,
+            radius: 6.0,
+            clip_children: true,
+            shadow_blur: 32.0,
+            shadow_dy: 12.0,
+            shadow_alpha: 0.28,
+        })
+        v.col("logs", ui.Box { w: .Fill, h: .Fill, style: frame }) { mut v =>
+            kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(SERVER_LOGS_BAR), pl: 8.0, pr: 8.0, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Logs", kit.Style { size: 12.0, weight: .Bold, fg: TEXT_1 })
+                if a.logs_offset > 0u64 {
+                    kit.tap(mut v, "follow", kit.Style { h: .Px(24.0), radius: 4.0, pl: 6.0, pr: 6.0, gap: 4.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ServerArea(.LogsJump)) { mut v =>
+                        kit.text(mut v, "f", "Paused, jump to latest", kit.Style { size: 12.0, fg: TEXT_2 })
+                    }
+                }
+                kit.grow(mut v, "g")
+                server_tool_icon(mut v, "clear", .Trash2, .ServerArea(.LogsClear))
+                server_tool_icon(mut v, "close", .X, .ServerArea(.LogsClose))
+            }
+            kit.col(mut v, "rule", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgba(0xFFFFFF, 0.12) }) { _v => }
+            server_logs_body(a, mut v)
+        }
+    }
+}
+
+priv fn server_ghost_halo(i: u64, j: u64) -> u64 {
+    if j >= 36u64 { return 0u64 }
+    let dx = i.to_f32() - 24.5
+    let dy = j.to_f32() - 24.0
+    let r = std.f32.hypot(dx, dy * 1.05)
+    if r <= 11.0 { return 0u64 }
+    let a = std.f32.atan2(dy, dx)
+    let w = std.f32.max(0.0, std.f32.cos(r / 2.6 + std.f32.sin(a * 2.0) * 0.8))
+    let wave = w * w * std.f32.max(0.0, 1.0 - (r - 9.0) / 15.0)
+    let b = SERVER_G_BAYER[(j % 4u64) * 4u64 + (i % 4u64)]
+    let n = std.f32.floor(wave * 2.6 + (b.to_f32() + 0.5) / 16.0)
+    if n < 1.0 { return 0u64 }
+    std.num.min(n.to_u64(), 3u64)
+}
+
+priv fn server_ghost_color(i: u64, j: u64) -> kit.Color {
+    if j == 42u64 && i >= 13u64 && i < 37u64 && (i + 42u64) % 2u64 != 0u64 { return SERVER_G_SHADOW }
+    for q in 0..5u64 {
+        let x = if i == 10u64 - q { true } else { i == 39u64 + q }
+        if x {
+            if j == 26u64 + q / 2u64 { return SERVER_G_SHOULDER_TOP }
+            if j == 27u64 + q / 2u64 { return SERVER_G_SHOULDER_BOTTOM }
+        }
+    }
+    if j >= 27u64 && j < 41u64 && i >= 11u64 && i < 39u64 {
+        if i >= 23u64 && i <= 26u64 && j > 28u64 && j < 35u64 { return SERVER_G_GLOW }
+        let top = j < 29u64
+        let base = if j > 38u64 { SERVER_G_ORANGE_LOW } else if top { SERVER_G_ORANGE_TOP } else { SERVER_G_ORANGE }
+        if i > 35u64 { return if top { SERVER_G_ORANGE_EDGE_TOP } else { SERVER_G_ORANGE_EDGE } }
+        return base
+    }
+    if j >= 17u64 && j <= 21u64 && ((i >= 21u64 && i <= 22u64) || (i >= 26u64 && i <= 27u64)) { return WHITE }
+    if j >= 8u64 && j <= 33u64 && i >= 12u64 && i <= 37u64 {
+        let dx = i.to_f32() - 24.5
+        let dy = j.to_f32() - 20.0
+        let r = std.f32.hypot(dx, dy)
+        if r < 9.6 {
+            if r > 8.7 && j > 20u64 { return SERVER_G_BLUE_LOW }
+            if dx + dy < -9.5 { return SERVER_G_BLUE_TOP }
+            return SERVER_G_BLUE
+        }
+    }
+    let n = server_ghost_halo(i, j)
+    if n == 1u64 { return SERVER_G_HALO_1 }
+    if n == 2u64 { return SERVER_G_HALO_2 }
+    if n == 3u64 { return SERVER_G_HALO_3 }
+    kit.NONE
+}
+
+priv fn server_feego(mut v: ui.View<Msg>) {
+    v.stack("server_feego", ui.Box { w: ui.Sizing.Fixed { pt: 125.0 }, h: ui.Sizing.Fixed { pt: 112.5 } }) { mut v =>
+        for band in 0..SERVER_G_BANDS {
+            v.canvas_static("g${band}", ui.Size { w: 125.0, h: 112.5 }) { mut c =>
+                let first = band * SERVER_G_BAND_ROWS
+                for r in first..std.num.min(first + SERVER_G_BAND_ROWS, SERVER_G_ROWS) {
+                    for col in 0..SERVER_G_COLS {
+                        let color = server_ghost_color(col, r)
+                        if color.argb == 0 { continue }
+                        let x = col.to_f32() * SERVER_G_CELL
+                        let y = r.to_f32() * SERVER_G_CELL
+                        c.line(ui.canvas.Pt { x: x, y: y }, ui.canvas.Pt { x: x + SERVER_G_DOT, y: y }, ui.canvas.StrokeStyle { width: SERVER_G_DOT, ink: server_ink(color) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn server_fail(a: ServerArea, w: f32, h: f32, mut v: ui.View<Msg>) {
+    panel_box(mut v, "serverfail", 12u32, 0.0, 0.0, w, h) { mut v =>
+        kit.col(mut v, "fail", kit.Style { w: .Fill, h: .Fill, bg: STAGE, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+            server_feego(mut v)
+            kit.text(mut v, "line", server_fix_line(a), kit.Style { max_w: 340.0, size: 15.0, line: 18.0, fg: TEXT_2, text: .Center })
+            let fix_label = server_fix_label(a)
+            kit.col(mut v, "fixwrap", kit.Style { w: .Fill, mt: 8.0, align: .Center }) { mut v =>
+                kit.button(mut v, "fix", fix_label.clone(), kit.Style { h: .Px(28.0), pl: 18.0, pr: 18.0, radius: 20.0, size: 13.0, bg: WARM, hover_bg: WARM_HOVER, fg: WHITE }, .ServerArea(.Fix))
+            }
+            if fix_label != "show logs" {
+                kit.col(mut v, "logswrap", kit.Style { w: .Fill, mt: 8.0, align: .Center }) { mut v =>
+                    kit.button(mut v, "showlogs", "show logs", kit.Style { h: .Px(28.0), pl: 18.0, pr: 18.0, radius: 20.0, size: 13.0, bg: kit.NONE, hover_bg: kit.NONE, fg: TEXT_3 }, .ServerArea(.ShowLogs))
+                }
+            }
+        }
+    }
+}
+
+priv fn server_wait(a: ServerArea, w: f32, h: f32, mut v: ui.View<Msg>) {
+    panel_box(mut v, "serverwait", 13u32, 0.0, 0.0, w, h) { mut v =>
+        kit.col(mut v, "wait", kit.Style { w: .Fill, h: .Fill, bg: STAGE, align: .Center }) { mut v =>
+            let rw = std.f32.max(0.0, w - 88.0)
+            let rh = rw / 1.6
+            kit.col(mut v, "top", kit.Style { w: .Fill, h: .Px((h - rh) / 2.0) }) { _v => }
+            kit.col(mut v, "box", kit.Style { w: .Px(rw), h: .Px(rh), bg: SERVER_SKELETON, radius: 4.0 }) { _v => }
+            kit.col(mut v, "gap", kit.Style { w: .Fill, h: .Px(14.0) }) { _v => }
+            let line = if a.phase.trim().len() > 0 { std.text.lower(a.phase.trim().clone()) } else { "starting your site".clone() }
+            kit.text(mut v, "line", line, kit.Style { w: .Px(w), size: 13.0, fg: TEXT_3, text: .Center })
+        }
+    }
+}
+
+priv fn server_toast(a: ServerArea, w: f32, mut v: ui.View<Msg>) {
+    let tw = std.f32.min(340.0, w - 16.0)
+    let tx = (w - tw) / 2.0
+    panel_box(mut v, "servertoast", 14u32, tx, 10.0, tw, 28.0) { mut v =>
+        kit.tap(mut v, "toast", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: kit.rgba(0xFFFFFF, 0.12), border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Start }, true, .ServerArea(.ClearNote)) { mut v =>
+            kit.text(mut v, "m", a.note, kit.Style { size: 11.0, fg: TEXT_2 })
+        }
+    }
+}
+
+priv fn server_restarting(w: f32, h: f32, mut v: ui.View<Msg>) {
+    let pw = 220.0
+    let ph = 36.0
+    let px = (w - pw) / 2.0
+    let py = (h - ph) / 2.0
+    panel_box(mut v, "serverrestart", 15u32, px, py, pw, ph) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x141414, 0.86), radius: 18.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+            kit.col(mut v, "d", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: SERVER_AMBER }) { _v => }
+            kit.text(mut v, "t", "Restarting dev server…", kit.Style { size: 13.0, fg: TEXT_1 })
+        }
     }
 }
 
 pub fn server_pane(s: State, mut v: ui.View<Msg>) {
     let a = s.server
-    if !a.open { return }
-    let (dot, label) = server_look(a.state.clone())
-    let dc = server_dot_color(a.state.clone())
-    let err = srv_error(a)
-    let acts = server_actions(a.state.clone(), a.attached)
-    let ph = server_pop_h(a)
-    panel_box(mut v, "srvpanel", 90u32, 56.0, 2.0, SRV_W, ph) { mut v =>
-        let panel = v.style(ui.Style { bg: .Some(srv_ink(PANEL)), radius: SRV_RADIUS, border: .Some(srv_ink(kit.rgba(0xFFFFFF, 0.1))), border_w: 1.0, overlay: true, blocks_input: true })
-        v.col("p", ui.Box { w: .Fill, h: .Fill, style: panel, pad: ui.Insets { left: SRV_PAD, top: SRV_PAD, right: SRV_PAD, bottom: SRV_PAD }, gap: 8.0 }) { mut v =>
-            kit.text(mut v, "h3", "Dev server", kit.Style { size: 12.0, weight: .Semibold, fg: TEXT_1 })
-            kit.row(mut v, "status", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                srv_dot_view(mut v, "d", dc)
-                let txt = if a.uptime.len() > 0 && a.state == "running" { "${label} · ${a.uptime}" } else { label }
-                kit.text(mut v, "l", txt, kit.Style { size: 12.0, fg: TEXT_1 })
-            }
-            if a.has_info && a.attached {
-                kit.text(mut v, "att", "Attached to a server Feega did not start.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_2 })
-            }
-            if a.has_info && !a.attached && a.kept > 0.0 {
-                kit.text(mut v, "kept", "Keeps running ${a.kept.to_i64()} min after the panel closes.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_2 })
-            }
-            if err.len() > 0 {
-                kit.col(mut v, "errbox", kit.Style { w: .Fill, max_h: 96.0, bg: SRV_ERR_BG, radius: 6.0, pl: 8.0, pr: 8.0, pt: 6.0, pb: 6.0 }) { mut v =>
-                    kit.text(mut v, "err", err, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_1 })
-                }
-            }
-            if a.has_info {
-                kit.row(mut v, "url", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
-                    kit.text(mut v, "u", a.url, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
-                    kit.tap(mut v, "copy", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ServerArea(.Copy)) { mut v =>
-                        app.icons.draw(mut v, "i", .Copy, 13.0, srv_ink(TEXT_2))
-                    }
-                    kit.tap(mut v, "open", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ServerArea(.OpenUrl(a.url.clone()))) { mut v =>
-                        app.icons.draw(mut v, "i", .ExternalLink, 13.0, srv_ink(TEXT_2))
-                    }
-                }
-                srv_dl_row("Framework", a.framework.clone(), mut v)
-                srv_dl_row("Command", a.command.clone(), mut v)
-                let port = if a.pid.len() > 0 { "${a.port} · PID ${a.pid}" } else { a.port.clone() }
-                srv_dl_row("Port", port, mut v)
-            }
-            kit.col(mut v, "acts", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
-                let i = 0u64
-                let r = 0u64
-                while i < acts.len() {
-                    let used = srv_act_w(acts[i])
-                    let two = i + 1u64 < acts.len() && used + 4.0 + srv_act_w(acts[i + 1u64]) <= 276.0
-                    kit.row(mut v, "ar${r}", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
-                        srv_action_btn(a, acts[i].clone(), mut v)
-                        if two { srv_action_btn(a, acts[i + 1u64].clone(), mut v) }
-                    }
-                    i += if two { 2u64 } else { 1u64 }
-                    r += 1u64
-                }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    let win_w = v.width()
+    let win_h = v.height()
+    let left = 52.0 + if s.chat { 368.0 } else { 0.0 }
+    let w = win_w - left - 8.0
+    let h = win_h - 52.0
+    v.stack("serverlayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        if s.project.connected && s.project.url.len() == 0 {
+            if a.server == "stopped" {
+                server_fail(a, w, h, mut v)
+            } else {
+                server_wait(a, w, h, mut v)
             }
         }
-    }
-    v.on_key(.Escape, ui.Mods {}, .ServerArea(.Esc))
-}
-
-priv fn srv_dl_row(label: str, value: str, mut v: ui.View<Msg>) {
-    kit.row(mut v, "dl_${label}", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
-        kit.text(mut v, "k", label, kit.Style { size: 11.0, fg: TEXT_3 })
-        kit.text(mut v, "v", value, kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+        if a.restarting && s.project.url.len() > 0 { server_restarting(w, h, mut v) }
+        if a.logs_open { server_logs_panel(a, w, h, mut v) }
+        if a.menu_open {
+            kit.tap(mut v, "menuback", kit.Style { w: .Fill, h: .Fill }, true, .ServerArea(.CloseMenu)) { _v => }
+            if a.menu_page == "server" {
+                server_menu_server(a, w, h, mut v)
+            } else {
+                server_menu_root(a, w, h, mut v)
+            }
+        }
+        if a.note.len() > 0 { server_toast(a, w, mut v) }
     }
 }

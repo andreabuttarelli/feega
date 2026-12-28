@@ -922,7 +922,7 @@ priv fn canvas_more_body(s: State, mut v: ui.View<Msg>) {
     canvas_icon_toggle(mut v, "logs", "logs", "logs", c.canvas_logs, "logs")
     canvas_icon_toggle(mut v, "warnings", "warnings", "warn", s.checks.open, "warnings")
     canvas_icon_toggle(mut v, "badges", "outline badges", "", c.canvas_badges, "badges")
-    if c.canvas_dev_state.len() > 0 { canvas_icon_row(mut v, "dev", "dev server", "", c.canvas_dev_state.clone(), true, .ViewsArea(.CanvasOpenBrowser)) }
+    if c.canvas_dev_state.len() > 0 { canvas_icon_row(mut v, "dev", "dev server", "", c.canvas_dev_state.clone(), true, .ServerArea(.OpenServer)) }
     canvas_sep(mut v, "ms2")
     canvas_theme_seg(s, mut v)
     if c.canvas_themes.len() > 0 {

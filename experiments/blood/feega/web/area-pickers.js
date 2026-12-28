@@ -7,7 +7,7 @@ const enc = (s) => { const t = clean(s); return t === '' ? '~' : t }
 const flag = (b) => (b ? '1' : '0')
 const send = (message) => { globalThis.feegaSend?.(JSON.stringify(message)) }
 const say = (rows) => { globalThis.feegaSay?.('pickers', rows) }
-const sayServer = (rows) => { globalThis.feegaSay?.('server', rows) }
+const sayServer = (rows) => { globalThis.feegaSay?.('serverpop', rows) }
 
 const state = {
   pick: null,

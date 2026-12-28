@@ -1,0 +1,296 @@
+namespace app
+
+const SRV_W: f32 = 300.0
+const SRV_PAD: f32 = 12.0
+const SRV_RADIUS: f32 = 14.0
+const SRV_GREY: kit.Color = kit.rgb(0x8E8E93)
+const SRV_AMBER: kit.Color = kit.rgb(0xFF9F0A)
+const SRV_GREEN: kit.Color = kit.rgb(0x30D158)
+const SRV_RED: kit.Color = kit.rgb(0xFF453A)
+const SRV_ERR_BG: kit.Color = kit.rgba(0xFF453A, 0.12)
+const SRV_LINE: f32 = 17.0
+
+@derive(Eq) pub enum ServerPopMsg { Idle, Open, Close, Toggle, Action(str), Copy, OpenUrl(str), Esc }
+
+@derive(Eq, std.Json) pub struct ServerPop {
+    open: bool = false,
+    state: str = "detecting",
+    reason: str = "",
+    reach: str = "any",
+    has_info: bool = false,
+    url: str = "",
+    framework: str = "",
+    command: str = "",
+    pid: str = "",
+    port: str = "",
+    attached: bool = false,
+    kept: f32 = 0.0,
+    last_error: str = "",
+    uptime: str = "",
+}
+
+@derive(Eq, std.Json) priv struct SrvAsk { kind: str, action: str }
+
+@derive(Eq, std.Json) priv struct SrvCopy { kind: str, op: str, text: str }
+
+@derive(Eq, std.Json) priv struct SrvOpen { kind: str, url: str }
+
+@derive(Eq, std.Json) priv struct SrvAct {
+    id: str,
+    label: str,
+    danger: bool,
+}
+
+priv fn srv_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn srv_u(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x <= 0.0 { 0u64 } else { x.to_u64() }
+}
+
+fn ServerPop.hear(mut a: ServerPop, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "srv" && f.len() >= 4 {
+            a.state = f[1].clone()
+            a.reason = f[2].clone()
+            a.reach = f[3].clone()
+        } else if f[0] == "info" && f.len() >= 10 {
+            a.has_info = true
+            a.url = f[1].clone()
+            a.framework = f[2].clone()
+            a.command = f[3].clone()
+            a.pid = f[4].clone()
+            a.port = f[5].clone()
+            a.attached = f[6] == "1"
+            a.kept = srv_num(f[7])
+            a.last_error = f[8].clone()
+            a.uptime = f[9].clone()
+        } else if f[0] == "close" {
+            a.open = false
+        } else if f[0] == "noinfo" {
+            a.has_info = false
+            a.url = ""
+            a.framework = ""
+            a.command = ""
+            a.pid = ""
+            a.port = ""
+            a.attached = false
+            a.kept = 0.0
+            a.last_error = ""
+            a.uptime = ""
+        }
+    }
+}
+
+fn ServerPop.update(mut a: ServerPop, move m: ServerPopMsg) -> str {
+    match m {
+        .Idle => ""
+        .Open => { a.open = true; "" }
+        .Close => { a.open = false; "" }
+        .Toggle => { a.open = !a.open; "" }
+        .Esc => { a.open = false; "" }
+        .Action(action) => { a.open = false; std.json.encode(SrvAsk { kind: "server", action }) }
+        .Copy => {
+            if a.has_info && a.url.len() > 0 { std.json.encode(SrvCopy { kind: "__pickers", op: "copy", text: a.url.clone() }) } else { "" }
+        }
+        .OpenUrl(url) => { if url.len() > 0 { std.json.encode(SrvOpen { kind: "external", url }) } else { "" } }
+    }
+}
+
+pub fn srvpop_look(state: str) -> (str, str) {
+    if state == "installing" { ("amber".clone(), "Installing dependencies (first run)".clone()) }
+    else if state == "starting" { ("amber".clone(), "Starting the dev server".clone()) }
+    else if state == "restarting" { ("amber".clone(), "Restarting dev server…".clone()) }
+    else if state == "running" { ("green".clone(), "Dev server running".clone()) }
+    else if state == "reloading" { ("amber".clone(), "Reloading".clone()) }
+    else if state == "stopped" { ("red".clone(), "Dev server stopped".clone()) }
+    else { ("grey".clone(), "Looking for a dev server".clone()) }
+}
+
+pub fn srvpop_color(state: str) -> kit.Color {
+    let (dot, _label) = srvpop_look(state)
+    if dot == "amber" { SRV_AMBER } else if dot == "green" { SRV_GREEN } else if dot == "red" { SRV_RED } else { SRV_GREY }
+}
+
+pub fn server_dot(s: State, mut v: ui.View<Msg>) {
+    let c = srvpop_color(s.srvpop.state.clone())
+    kit.tap(mut v, "srvdot", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ServerPop(.Toggle)) { mut v =>
+        kit.col(mut v, "d", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: c }) { _v => }
+    }
+}
+
+priv fn srv_label(t: str) -> str {
+    if t == "start" { "Start with Feega".clone() }
+    else if t == "restart" { "Restart app".clone() }
+    else if t == "stop" { "Stop now".clone() }
+    else if t == "reload-page" { "Reload page".clone() }
+    else if t == "clear-cache" { "Clear cache & restart".clone() }
+    else if t == "reinstall-deps" { "Reinstall dependencies & restart".clone() }
+    else if t == "show-logs" { "Show logs".clone() }
+    else if t == "change-command" { "Change command…".clone() }
+    else if t == "restart-under-feega" { "Restart under Feega".clone() }
+    else if t == "cancel" { "Cancel".clone() }
+    else if t == "choose-app" { "Choose app…".clone() }
+    else if t == "look-again" { "My app is ready".clone() }
+    else { t.clone() }
+}
+
+priv fn srv_push(mut out: Vec<SrvAct>, id: str) {
+    out.push(SrvAct { id: id.clone(), label: srv_label(id), danger: id == "stop" })
+}
+
+fn srvpop_actions(state: str, attached: bool) -> Vec<SrvAct> {
+    let out: Vec<SrvAct> = []
+    if state == "running" {
+        if attached {
+            srv_push(mut out, "reload-page")
+            srv_push(mut out, "restart-under-feega")
+        } else {
+            srv_push(mut out, "reload-page")
+            srv_push(mut out, "restart")
+            srv_push(mut out, "clear-cache")
+            srv_push(mut out, "reinstall-deps")
+            srv_push(mut out, "stop")
+        }
+        srv_push(mut out, "show-logs")
+        srv_push(mut out, "change-command")
+        srv_push(mut out, "choose-app")
+    } else if state == "stopped" {
+        srv_push(mut out, "start")
+        if !attached {
+            srv_push(mut out, "clear-cache")
+            srv_push(mut out, "reinstall-deps")
+        }
+        srv_push(mut out, "show-logs")
+        srv_push(mut out, "change-command")
+        srv_push(mut out, "choose-app")
+    } else if state == "installing" {
+        if !attached { srv_push(mut out, "cancel") }
+        srv_push(mut out, "show-logs")
+    } else {
+        srv_push(mut out, "show-logs")
+    }
+    out
+}
+
+priv fn srv_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0)
+}
+
+priv fn srv_dot_view(mut v: ui.View<Msg>, key: str, c: kit.Color) {
+    kit.col(mut v, key, kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: c }) { _v => }
+}
+
+priv fn srv_error(a: ServerPop) -> str {
+    if a.state != "stopped" { return "" }
+    if a.reason.len() > 0 { return a.reason.clone() }
+    if a.has_info { return a.last_error.clone() }
+    ""
+}
+
+fn srvpop_h(a: ServerPop) -> f32 {
+    let (dot, label) = srvpop_look(a.state.clone())
+    let err = srv_error(a)
+    let acts = srvpop_actions(a.state.clone(), a.attached)
+    let h = SRV_PAD * 2.0 + 18.0 + 8.0 + 18.0
+    if a.has_info && a.attached { h += 22.0 }
+    if a.has_info && !a.attached && a.kept > 0.0 { h += 22.0 }
+    if err.len() > 0 { h += 34.0 }
+    if a.has_info { h += 28.0 + 8.0 + 56.0 }
+    h + srv_act_rows(acts).to_f32() * 30.0 + 4.0
+}
+
+priv fn srv_act_w(act: SrvAct) -> f32 {
+    act.label.len().to_f32() * 6.5 + 21.0
+}
+
+priv fn srv_act_rows(acts: Vec<SrvAct>) -> u64 {
+    let rows = 0u64
+    let i = 0u64
+    while i < acts.len() {
+        rows += 1u64
+        let used = srv_act_w(acts[i])
+        if i + 1u64 < acts.len() && used + 4.0 + srv_act_w(acts[i + 1u64]) <= 276.0 { i += 2u64 } else { i += 1u64 }
+    }
+    rows
+}
+
+priv fn srv_action_btn(a: ServerPop, act: SrvAct, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "a_${act.id}", kit.Style { h: .Px(26.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: INPUT, hover_bg: RAISED_BG }, true, .ServerPop(.Action(act.id.clone()))) { mut v =>
+        kit.text(mut v, "t", act.label, kit.Style { size: 11.0, fg: if act.danger { SRV_RED } else { TEXT_1 } })
+    }
+}
+
+pub fn srvpop_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.srvpop
+    if !a.open { return }
+    let (dot, label) = srvpop_look(a.state.clone())
+    let dc = srvpop_color(a.state.clone())
+    let err = srv_error(a)
+    let acts = srvpop_actions(a.state.clone(), a.attached)
+    let ph = srvpop_h(a)
+    panel_box(mut v, "srvpanel", 90u32, 56.0, 2.0, SRV_W, ph) { mut v =>
+        let panel = v.style(ui.Style { bg: .Some(srv_ink(PANEL)), radius: SRV_RADIUS, border: .Some(srv_ink(kit.rgba(0xFFFFFF, 0.1))), border_w: 1.0, overlay: true, blocks_input: true })
+        v.col("p", ui.Box { w: .Fill, h: .Fill, style: panel, pad: ui.Insets { left: SRV_PAD, top: SRV_PAD, right: SRV_PAD, bottom: SRV_PAD }, gap: 8.0 }) { mut v =>
+            kit.text(mut v, "h3", "Dev server", kit.Style { size: 12.0, weight: .Semibold, fg: TEXT_1 })
+            kit.row(mut v, "status", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                srv_dot_view(mut v, "d", dc)
+                let txt = if a.uptime.len() > 0 && a.state == "running" { "${label} · ${a.uptime}" } else { label }
+                kit.text(mut v, "l", txt, kit.Style { size: 12.0, fg: TEXT_1 })
+            }
+            if a.has_info && a.attached {
+                kit.text(mut v, "att", "Attached to a server Feega did not start.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_2 })
+            }
+            if a.has_info && !a.attached && a.kept > 0.0 {
+                kit.text(mut v, "kept", "Keeps running ${a.kept.to_i64()} min after the panel closes.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_2 })
+            }
+            if err.len() > 0 {
+                kit.col(mut v, "errbox", kit.Style { w: .Fill, max_h: 96.0, bg: SRV_ERR_BG, radius: 6.0, pl: 8.0, pr: 8.0, pt: 6.0, pb: 6.0 }) { mut v =>
+                    kit.text(mut v, "err", err, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_1 })
+                }
+            }
+            if a.has_info {
+                kit.row(mut v, "url", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "u", a.url, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                    kit.tap(mut v, "copy", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ServerPop(.Copy)) { mut v =>
+                        app.icons.draw(mut v, "i", .Copy, 13.0, srv_ink(TEXT_2))
+                    }
+                    kit.tap(mut v, "open", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ServerPop(.OpenUrl(a.url.clone()))) { mut v =>
+                        app.icons.draw(mut v, "i", .ExternalLink, 13.0, srv_ink(TEXT_2))
+                    }
+                }
+                srv_dl_row("Framework", a.framework.clone(), mut v)
+                srv_dl_row("Command", a.command.clone(), mut v)
+                let port = if a.pid.len() > 0 { "${a.port} · PID ${a.pid}" } else { a.port.clone() }
+                srv_dl_row("Port", port, mut v)
+            }
+            kit.col(mut v, "acts", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                let i = 0u64
+                let r = 0u64
+                while i < acts.len() {
+                    let used = srv_act_w(acts[i])
+                    let two = i + 1u64 < acts.len() && used + 4.0 + srv_act_w(acts[i + 1u64]) <= 276.0
+                    kit.row(mut v, "ar${r}", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                        srv_action_btn(a, acts[i].clone(), mut v)
+                        if two { srv_action_btn(a, acts[i + 1u64].clone(), mut v) }
+                    }
+                    i += if two { 2u64 } else { 1u64 }
+                    r += 1u64
+                }
+            }
+        }
+    }
+    v.on_key(.Escape, ui.Mods {}, .ServerPop(.Esc))
+}
+
+priv fn srv_dl_row(label: str, value: str, mut v: ui.View<Msg>) {
+    kit.row(mut v, "dl_${label}", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+        kit.text(mut v, "k", label, kit.Style { size: 11.0, fg: TEXT_3 })
+        kit.text(mut v, "v", value, kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+    }
+}
