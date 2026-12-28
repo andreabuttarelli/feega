@@ -122,7 +122,7 @@
       <strong data-testid="review-line">{reviewLine(cloud.review)}</strong>
       {#each verdictLines(cloud.review) as line (line)}<span class="meta">{line}</span>{/each}
       {#if access === CommentsAccess.Host}
-        <input bind:value={roundSummary} placeholder="What changed in this round" aria-label="Round summary" data-testid="round-summary" onkeydown={(e) => submitOnEnter(e, publish)} />
+        <input class="name" bind:value={roundSummary} placeholder="What changed in this round" aria-label="Round summary" data-testid="round-summary" onkeydown={(e) => submitOnEnter(e, publish)} />
         <button type="button" class="send" data-testid="round-publish" disabled={!roundSummary.trim()} onclick={publish}>Publish new round</button>
       {/if}
     </section>{/if}

@@ -13,7 +13,7 @@ import { memoryOnboardingStore } from '../../inspect/src/host/onboarding';
 import type { Platform } from '../../inspect/src/host/platform';
 import { inspectSession } from '../../inspect/src/host/session';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
-import { SettingKey } from '../../inspect/src/settings';
+import { LayoutChoice, SettingKey } from '../../inspect/src/settings';
 import { SOCKET_PATH, ServerAction, ShareState, ToHost, ToView, type HostMessage, type ViewMessage } from '../../inspect/src/messages';
 import { BOOT_MS, HOUR_S, LOOPBACK, TICKET_TTL_S, bootRelay, hostTicket, sleep, token, until, type Relay } from './rig';
 
@@ -67,7 +67,7 @@ describe.skipIf(!APP)('guest comments in two real browsers through the real rela
       launcher: LAUNCHER,
       send: editor.transport.send,
       receive: editor.transport.receive,
-      settings: () => ({ [SettingKey.DevCommand]: '' }),
+      settings: () => ({ [SettingKey.DevCommand]: '', [SettingKey.Layout]: LayoutChoice.Chat }),
       stored: () => undefined,
       store: async () => undefined,
       log: () => undefined,
@@ -139,6 +139,10 @@ describe.skipIf(!APP)('guest comments in two real browsers through the real rela
 
     await sleep(3000);
     await shot(owner, 'real-owner-0-after.png');
+    for (const f of owner.frames()) {
+      process.stdout.write(`dpr-probe ${f.url().slice(0, 50)} ${JSON.stringify(await f.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]).catch(() => null))}\n`);
+    }
+    process.stdout.write(`dpr-frames ${JSON.stringify(await owner.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => [f.getBoundingClientRect().width, f.getBoundingClientRect().height, f.getAttribute('style')?.slice(0, 200)])))}\n`);
     process.stdout.write(`ids ${(await owner.locator('[data-testid]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).filter((id) => /comment|pill|pin|share/.test(String(id))).join(',')}\n`);
     
     await owner.locator('[data-testid=comment-pin]').first().waitFor({ timeout: 20_000 });
