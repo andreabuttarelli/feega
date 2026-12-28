@@ -192,6 +192,25 @@ describe('HostTransport', () => {
     expect(link.sent).toEqual([{ kind: 'proposal-accept', id: 'p1' }, { kind: 'agent-run-approve', id: 'r1' }, { kind: 'proposal-discard', id: 'p1' }, { kind: 'agent-run-reject', id: 'r1' }]);
   });
 
+  it('saves a never-suggest rule and declines a proposal or a run', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    link.sent.length = 0;
+    const droppedProposal = transport.decide('p1', Verdict.Never, 'Fewer clicks');
+    link.hear({ kind: 'proposals', proposals: [] });
+    await droppedProposal;
+    const droppedRun = transport.decide('r1', Verdict.Never, 'Add dark mode');
+    link.hear({ kind: 'agent-runs', runs: [] });
+    await droppedRun;
+
+    expect(link.sent).toEqual([
+      { kind: 'never-again-add', text: 'Fewer clicks', where: 'phone' },
+      { kind: 'proposal-discard', id: 'p1' },
+      { kind: 'never-again-add', text: 'Add dark mode', where: 'phone' },
+      { kind: 'agent-run-reject', id: 'r1' }
+    ]);
+  });
+
   it('fails an accept when the computer refuses it, with its reason', async () => {
     const link = fakeLink();
     const { transport } = await deckOf(link);

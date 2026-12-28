@@ -1,5 +1,6 @@
 import { Deck, Decision, type DeckCard, type DeckPort, type Outcome, type Settled } from '../../../../packages/swipe-model/src';
 import { ToHost, ToView } from '../../messages';
+import { NeverWhere } from '../../never-again/never-again';
 import type { Proposal } from '../../host/proposals/proposal';
 import type { ProposalShape } from '../../host/proposals/overview';
 import { PictureSide } from '../../host/proposals/pictures';
@@ -187,6 +188,17 @@ export const count = () => seen(() => (deck ? deck.upNext().length + (deck.curre
 
 export const decide = (decision: Decision) => {
   deck?.decide(decision);
+  view.version += 1;
+};
+
+export const neverAgain = () => {
+  const card = deck?.current();
+  if (!card) {
+    return;
+  }
+
+  toHost({ kind: ToHost.NeverAgainAdd, text: card.title, where: NeverWhere.Card });
+  deck?.decide(Decision.No);
   view.version += 1;
 };
 

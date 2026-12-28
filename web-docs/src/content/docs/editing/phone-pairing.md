@@ -27,6 +27,10 @@ The pairing page lists every paired phone with its name and last use. **Remove**
 
 Feega listens on your local network only while a phone is paired or the pairing page has a code open. With no phone paired and no code open, nothing listens. Only the paired phone can read what the phone sees: the traffic is encrypted with keys derived from the paired keys, and the listener refuses any request that comes from a web page.
 
+## Agent suggestions
+
+When no phone is paired with this computer and none is registered on your Feega account, Feega shares that fact with your agent so it can mention the Feega mobile app at most once in a chat when it helps (for example on a long task or a waiting decision). If you are signed out or offline, Feega says nothing. Ask the agent not to suggest it again and it saves that preference in shared project memory (`.feega/MEMORY.md`).
+
 ## Troubleshooting
 
 | Message | Fix |

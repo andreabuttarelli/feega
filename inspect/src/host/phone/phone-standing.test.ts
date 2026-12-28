@@ -328,3 +328,16 @@ describe('pictures the phone asks for and gets', () => {
     expect(JSON.parse(phoneHears(text)!)).toEqual({ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', tooBig: true });
   });
 });
+
+describe('a phone saving a never-suggest rule', () => {
+  it('allows never-again-add with trimmed text and marks it as from the phone', () => {
+    expect(phoneMaySay('never-again-add')).toBe(true);
+    expect(phoneSays({ kind: 'never-again-add', text: '  Dark mode toggle  ', where: 'chat', extra: 1 })).toEqual({ kind: 'never-again-add', text: 'Dark mode toggle', where: 'phone' });
+  });
+
+  it('refuses blank, non-text or overly long text', () => {
+    expect(phoneSays({ kind: 'never-again-add', text: '   ' })).toBeNull();
+    expect(phoneSays({ kind: 'never-again-add', text: 5 })).toBeNull();
+    expect(phoneSays({ kind: 'never-again-add', text: 'x'.repeat(501) })).toBeNull();
+  });
+});

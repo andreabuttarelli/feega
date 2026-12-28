@@ -34,6 +34,7 @@ const REFUSED_AS: Record<string, string> = {
   'proposal-pictures': 'Your computer would not send the pictures of that proposal.',
   'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
   'phone-show': 'Your computer would not open that file.',
+  'never-again-add': 'Your computer would not save that rule.',
   'ai-switch': 'Your computer would not switch the agent. It is not installed or turned on.'
 };
 
@@ -503,7 +504,16 @@ export class HostTransport implements Transport {
       return this.discardRun(card.id);
     }
 
-    const settling = (verdict === Verdict.Accept || verdict === Verdict.Discard) && card.kind === CardKind.Proposal;
+    if (card.kind === CardKind.Run && verdict === Verdict.Never) {
+      const text = (say ?? card.title).trim();
+      if (text) {
+        this.link.send({ kind: 'never-again-add', text, where: 'phone' });
+      }
+
+      return this.discardRun(card.id);
+    }
+
+    const settling = (verdict === Verdict.Accept || verdict === Verdict.Discard || verdict === Verdict.Never) && card.kind === CardKind.Proposal;
     const settled: Promise<Wire> | null = settling ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
     messagesFor(card, verdict, say).forEach((message) => this.link.send(message));
 

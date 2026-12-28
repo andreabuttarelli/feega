@@ -9,7 +9,7 @@
   import { toHost } from './host';
   import CardBody from './swipes/CardBody.svelte';
   import { Shape, wordsOf } from './swipes/card-words';
-  import { canUndo, close, confirm, current, decide, facts, failure, progress, proposalOf, shapeOf, start, undo, unsure, upNext, wantPictures } from './swipes/swipe-deck.svelte';
+  import { canUndo, close, confirm, current, decide, facts, failure, neverAgain, progress, proposalOf, shapeOf, start, undo, unsure, upNext, wantPictures } from './swipes/swipe-deck.svelte';
   import type { FaceProps } from './chat-registry.svelte';
 
   let { def }: FaceProps = $props();
@@ -140,12 +140,15 @@
           {#if proposal && words?.shape === Shape.Change}
             <button type="button" class="hold" class:on={showingBefore} data-testid="swipes-hold" onpointerdown={() => hold(true)} onpointerup={() => hold(false)} onpointerleave={() => showingBefore && hold(false)}>hold to see before on the page</button>
           {/if}
-          <div class="actions">
-            <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={16} /></button>
-            <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}{words?.yes}</button>
-            <button type="button" class="feego" aria-label="Talk to Feego about this" data-testid="swipes-talk" onclick={talk}>
-              <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={44} badge={Badge.Hidden} still />
-            </button>
+          <div class="foot">
+            <div class="actions">
+              <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={16} /></button>
+              <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}{words?.yes}</button>
+              <button type="button" class="feego" aria-label="Talk to Feego about this" data-testid="swipes-talk" onclick={talk}>
+                <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={44} badge={Badge.Hidden} still />
+              </button>
+            </div>
+            <button type="button" class="never" data-testid="swipes-never" onclick={neverAgain}>Don't suggest this again</button>
           </div>
         </article>
       {/key}
@@ -280,10 +283,32 @@
     color: #fff;
   }
 
+  .foot {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .actions {
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .never {
+    align-self: flex-start;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: #9a968e;
+    font: inherit;
+    font-size: var(--sh-t12);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .never:hover {
+    color: #f1efe9;
   }
 
   .no,

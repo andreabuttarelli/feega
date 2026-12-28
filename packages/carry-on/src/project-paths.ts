@@ -35,6 +35,7 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'ignored.json': saved('what the person chose to ignore'),
   'reviews.json': saved('persona review notes'),
   'swipes.json': saved('swipe decisions'),
+  'never-again.json': saved('what the person asked agents not to suggest again'),
   'deploys.json': saved('last deploy of each target; a local project commits it'),
   'deploy.sh': saved('deploy command of the project; secret-looking content is held back'),
   'deploy-staging.sh': saved('staging deploy command; secret-looking content is held back'),
