@@ -35,3 +35,12 @@ test('a pill shaped hole leaves the page visible at its corners', () => {
   assert.equal(shown(path, 103, 120), false)
   assert.equal(shown(path, 200, 102), false)
 })
+
+test('selection marks never punch the web page, which draws them on top', () => {
+  const rule = source.match(/const MARK_FIRST[\s\S]*?const cutsPage[^\n]*\n/)[0]
+  const cutsPage = new Function(`const PANEL_FIRST = 200, PANEL_LAST = 299; ${rule}; return cutsPage`)()
+
+  assert.equal(cutsPage({ slotId: 297, visible: true }), true)
+  assert.equal(cutsPage({ slotId: 226, visible: true }), false)
+  assert.equal(cutsPage({ slotId: 238, visible: true }), false)
+})

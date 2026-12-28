@@ -1298,7 +1298,6 @@ pub fn canvas_spacing_overlay(s: State, mut v: ui.View<Msg>) {
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("spacing", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         spacing_draw(s, mut v)
-        spacing_impact(s, mut v)
     }
 }
 
@@ -1313,7 +1312,7 @@ priv fn spacing_draw(s: State, mut v: ui.View<Msg>) {
         let edge = spacing_colour(h.kind, 0.55)
         canvas_place(mut v, "area", r.x, r.y, r.w, r.h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 2.0, bg: fill, border: edge, border_w: 1.0 }) { _v => } })
         let text = "${h.value.to_i64()}px"
-        canvas_place(mut v, "readout", r.x + r.w / 2.0 - 24.0, r.y + r.h / 2.0 - 9.0, 48.0, 18.0, |mut v| {
+        canvas_mark(mut v, "readout", MARK_READOUT, r.x + r.w / 2.0 - 24.0, r.y + r.h / 2.0 - 9.0, 48.0, 18.0, |mut v| {
             kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 5.0, bg: kit.rgba(0x0F172A, 0.92), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
                     kit.text(mut v, "t", text, kit.Style { size: 11.0, weight: .Semibold, fg: CANVAS_WHITE })
@@ -1321,26 +1320,38 @@ priv fn spacing_draw(s: State, mut v: ui.View<Msg>) {
             }
         })
     }
-    for h in handles {
+    for i in 0..handles.len() {
+        let h = handles[i]
         let r = spacing_bar_screen(s, h)
         let grow: f32 = if h.id == lit { SPACING_HOT_SCALE } else { 1.0 }
         let fill = spacing_colour(h.kind, 1.0)
-        canvas_place(mut v, "bar-${h.id}", r.x - r.w * (grow - 1.0) / 2.0, r.y - r.h * (grow - 1.0) / 2.0, r.w * grow, r.h * grow, |mut v| {
-            kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: std.f32.min(r.w, r.h) * grow / 2.0, bg: fill, border: CANVAS_WHITE, border_w: if grow > 1.0 { 2.0 } else { 1.5 } }) { _v => }
-        })
+        let bw = r.w * grow + SPACING_RING * 2.0
+        let bh = r.h * grow + SPACING_RING * 2.0
+        let x = r.x + r.w / 2.0 - bw / 2.0
+        let y = r.y + r.h / 2.0 - bh / 2.0
+        let slot = MARK_BARS + i.to_u32()
+        if slot < MARK_SLOTS { canvas_mark(mut v, "bar-${h.id}", slot, x, y, bw, bh, |mut v| spacing_bar(mut v, bw, bh, fill)) } else { canvas_place(mut v, "bar-${h.id}", x, y, bw, bh, |mut v| spacing_bar(mut v, bw, bh, fill)) }
     }
 }
 
-priv fn spacing_impact(s: State, mut v: ui.View<Msg>) {
-    if s.pick is .Some(p) {
-        let r = spacing_screen(s, SpacingRect { x: 0.0, y: p.h, w: 0.0, h: 0.0 })
-        let impact = if s.sheet.instances > 1u64 { "This file only · ×${s.sheet.instances}" } else { "This element only" }
-        canvas_place(mut v, "impact", r.x, r.y + 6.0, 160.0, 18.0, |mut v| {
-            kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 4.0, bg: kit.rgba(0x0F172A, 0.86), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
-                kit.text(mut v, "t", impact, kit.Style { size: 10.5, fg: CANVAS_WHITE })
-            }
-        })
-    }
+priv fn spacing_bar(mut v: ui.View<Msg>, w: f32, h: f32, fill: kit.Color) {
+    kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: std.f32.min(w, h) / 2.0, bg: fill, border: CANVAS_WHITE, border_w: SPACING_RING }) { _v => }
+}
+
+pub const MARK_SLOT: u32 = 226u32
+pub const MARK_SLOTS: u32 = 13u32
+pub const MARK_LABEL: u32 = 4u32
+priv const MARK_READOUT: u32 = 5u32
+priv const MARK_BARS: u32 = 6u32
+priv const SPACING_RING: f32 = 1.5
+
+pub fn canvas_mark(mut v: ui.View<Msg>, key: str, slot: u32, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    canvas_place(mut v, key, x, y, w, h, |mut v| {
+        v.stack("m", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.surface("hole", MARK_SLOT + slot, .Fill, .Fill)
+            body(mut v)
+        }
+    })
 }
 
 priv fn canvas_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {

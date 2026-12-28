@@ -1,6 +1,8 @@
 const W = { 0: 1440, 1: 390, 2: 768, 3: 1920 }
 const PANEL_FIRST = 200, PANEL_LAST = 299, DOCK_HOLE = 299
 const PLAY_SLOT = 300
+const MARK_FIRST = 226, MARK_LAST = 238
+const cutsPage = s => s.visible && s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST && (s.slotId < MARK_FIRST || s.slotId > MARK_LAST)
 const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
@@ -749,7 +751,7 @@ globalThis.placeSurfaces = list => {
   sheet.style.visibility = ''
   panels = []
   for (const s of list) {
-    if (s.slotId < PANEL_FIRST || s.slotId > PANEL_LAST || !s.visible) continue
+    if (!cutsPage(s)) continue
     const [x, y, w, h] = s.rect
     if (w > 0 && h > 0) panels.push([x, y, w, h, s.slotId === DOCK_HOLE ? h / 2 : 0])
   }
