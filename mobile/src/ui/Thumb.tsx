@@ -1,31 +1,18 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { ShellLayout } from '../layout';
 import { openPage } from '../state/open-page';
 import { color, face, font, radius, space } from '../theme';
-import { useLayout } from './Centered';
 import { PageFrame } from './PageFrame';
-import { useViewTabs } from './ViewTabsProvider';
 
 const DESKTOP_WIDTH = 1280;
 const DESKTOP_HEIGHT = 800;
 
-type Props = { url: string; title: string; route?: string; label?: string };
+type Props = { url: string; title: string; label?: string };
 
-export function Thumb({ url, title, route, label }: Props) {
-  const { mode } = useLayout();
-  const { openPageTab } = useViewTabs();
+export function Thumb({ url, title, label }: Props) {
   const [width, setWidth] = useState(0);
   const scale = width / DESKTOP_WIDTH;
-  const open = () => {
-    if (mode === ShellLayout.Desktop) {
-      openPageTab({ url, title, route });
-
-      return;
-    }
-
-    openPage({ url, title });
-  };
+  const open = () => openPage({ url, title });
   const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
   return (

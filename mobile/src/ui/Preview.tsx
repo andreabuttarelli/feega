@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { ShellLayout } from '../layout';
 import { persisted } from '../persisted';
 import { openPage } from '../state/open-page';
 import { color, radius, space, type } from '../theme';
-import { useLayout } from './Centered';
 import { PageFrame } from './PageFrame';
-import { useViewTabs } from './ViewTabsProvider';
 
 const DESKTOP_WIDTH = 1280;
 const DESKTOP_HEIGHT = 800;
@@ -21,11 +18,9 @@ export enum Fit {
   Phone = 'phone'
 }
 
-type Props = { beforeUrl: string; afterUrl: string; title: string; fit?: Fit; onOpen?: () => void };
+type Props = { beforeUrl: string; afterUrl: string; title: string; fit?: Fit };
 
-export function Preview({ beforeUrl, afterUrl, title, fit = Fit.Desktop, onOpen }: Props) {
-  const { mode } = useLayout();
-  const { openPageTab } = useViewTabs();
+export function Preview({ beforeUrl, afterUrl, title, fit = Fit.Desktop }: Props) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   const { width } = box;
   const phone = fit === Fit.Phone;
@@ -49,24 +44,9 @@ export function Preview({ beforeUrl, afterUrl, title, fit = Fit.Desktop, onOpen 
   const pageHeight = phone ? box.height / scale : DESKTOP_HEIGHT;
   const measure = (event: LayoutChangeEvent) => setBox(event.nativeEvent.layout);
   const shown = holdBefore ? beforeUrl : afterUrl;
-  const open = () => {
-    if (onOpen) {
-      onOpen();
-
-      return;
-    }
-
-    if (mode === ShellLayout.Desktop) {
-      openPageTab({ url: afterUrl, title });
-
-      return;
-    }
-
-    openPage({ url: afterUrl, title });
-  };
 
   return (
-    <Pressable style={phone && styles.fill} onPress={open} delayLongPress={HOLD_MS} onLongPress={learn} onPressOut={() => setHoldBefore(false)} accessibilityLabel={`Open ${title} full screen. Hold to see before`}>
+    <Pressable style={phone && styles.fill} onPress={() => openPage({ url: afterUrl, title })} delayLongPress={HOLD_MS} onLongPress={learn} onPressOut={() => setHoldBefore(false)} accessibilityLabel={`Open ${title} full screen. Hold to see before`}>
       <View style={[styles.preview, phone && styles.fill]} onLayout={measure}>
         {width > 0 && pageHeight > 0 ? (
           <View pointerEvents="none" style={{ width: pageWidth, height: pageHeight, transform: [{ scale }], transformOrigin: 'top left' }}>

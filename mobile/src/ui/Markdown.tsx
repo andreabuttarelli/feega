@@ -6,12 +6,9 @@ import { BlockKind, InlineKind, parseMarkdown, type Block, type Inline } from '.
 import { chipOf, fileInProject, type Chip, type FileAt } from '../state/links';
 import { CodeLook, chipTextOf, codeLookOf } from '../state/inline-code';
 import { sameBlock } from '../state/stream';
-import { ShellLayout } from '../layout';
-import { useLayout } from './Centered';
 import { FileSheet } from './FileSheet';
 import { useRow } from './rows/env';
 import { Sheet } from './Sheet';
-import { useViewTabs } from './ViewTabsProvider';
 import { MONO, color, face, font, leading, radius, space } from '../theme';
 
 type Open = (what: Chip | FileAt) => void;
@@ -141,23 +138,9 @@ function Blocks({ block, open }: { block: Block; open: Open }) {
 const BlockView = memo(Blocks, (a, b) => sameBlock(a.block, b.block));
 
 export function Markdown({ source }: { source: string }) {
-  const { mode } = useLayout();
-  const { chat } = useRow();
-  const { openFileTab } = useViewTabs();
   const blocks = useMemo(() => parseMarkdown(source), [source]);
   const [shown, setShown] = useState<Chip | FileAt | null>(null);
-  const open = useCallback<Open>(
-    (what) => {
-      if (!isChip(what) && mode === ShellLayout.Desktop && chat) {
-        openFileTab({ chat, path: what.path, line: what.line ?? 1 });
-
-        return;
-      }
-
-      setShown(what);
-    },
-    [mode, chat, openFileTab]
-  );
+  const open = useCallback<Open>((what) => setShown(what), []);
 
   return (
     <View style={styles.root}>

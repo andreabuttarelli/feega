@@ -2,19 +2,15 @@ import { FileText, Globe, ImageOff } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArtifactKind, artifactsOf, previewOf, type Artifact } from '../state/artifacts';
-import { ShellLayout } from '../layout';
 import { pageHtml, pictureHtml } from '../state/safe-html';
-import { ArtifactTabShape } from '../state/view-tabs';
 import { useTransport } from '../transport/context';
 import { FileShape } from '../transport/types';
 import { color, face, font, leading, radius, space } from '../theme';
-import { useLayout } from './Centered';
 import { Markdown } from './Markdown';
 import { SafeFrame } from './SafeFrame';
 import { Sheet, SheetSize } from './Sheet';
 import { useRow } from './rows/env';
 import { Load, useFile } from './use-file';
-import { useViewTabs } from './ViewTabsProvider';
 
 const THUMB = 88;
 const THUMB_MAX = 6;
@@ -57,8 +53,6 @@ function Thumb({ chat, one, open }: { chat: string; one: Artifact; open: () => v
 }
 
 function NoteCard({ chat, one }: { chat: string; one: Artifact }) {
-  const { mode } = useLayout();
-  const { openArtifactTab } = useViewTabs();
   const { loaded } = useFile(chat, one.path);
   const [reading, setReading] = useState(false);
   const preview = useMemo(() => (loaded.load === Load.Shown ? previewOf(loaded.view.data) : null), [loaded]);
@@ -71,20 +65,9 @@ function NoteCard({ chat, one }: { chat: string; one: Artifact }) {
     ) : null;
   }
 
-  const title = preview.title ?? nameOf(one.path);
-  const open = () => {
-    if (mode === ShellLayout.Desktop) {
-      openArtifactTab({ chat, path: one.path, title, shape: ArtifactTabShape.Note });
-
-      return;
-    }
-
-    setReading(true);
-  };
-
   return (
     <>
-      <Pressable style={styles.card} onPress={open} accessibilityRole="button" accessibilityLabel={`Open note ${nameOf(one.path)}`}>
+      <Pressable style={styles.card} onPress={() => setReading(true)} accessibilityRole="button" accessibilityLabel={`Open note ${nameOf(one.path)}`}>
         <View style={styles.cardHead}>
           <FileText size={14} color={color.text2} />
           <Text style={styles.cardTitle} numberOfLines={1}>{preview.title ?? nameOf(one.path)}</Text>
@@ -103,8 +86,6 @@ function NoteCard({ chat, one }: { chat: string; one: Artifact }) {
 
 function PageCard({ chat, one }: { chat: string; one: Artifact }) {
   const transport = useTransport();
-  const { mode } = useLayout();
-  const { openArtifactTab } = useViewTabs();
   const { loaded } = useFile(chat, one.path);
   const [reading, setReading] = useState(false);
 
@@ -112,19 +93,9 @@ function PageCard({ chat, one }: { chat: string; one: Artifact }) {
     return null;
   }
 
-  const open = () => {
-    if (mode === ShellLayout.Desktop) {
-      openArtifactTab({ chat, path: one.path, title: nameOf(one.path), shape: ArtifactTabShape.Page });
-
-      return;
-    }
-
-    setReading(true);
-  };
-
   return (
     <>
-      <Pressable style={styles.card} onPress={open} accessibilityRole="button" accessibilityLabel={`Open page ${nameOf(one.path)}`}>
+      <Pressable style={styles.card} onPress={() => setReading(true)} accessibilityRole="button" accessibilityLabel={`Open page ${nameOf(one.path)}`}>
         <View style={styles.cardHead}>
           <Globe size={14} color={color.text2} />
           <Text style={styles.cardTitle} numberOfLines={1}>{nameOf(one.path)}</Text>

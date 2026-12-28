@@ -3,13 +3,9 @@ import { useCallback, useRef } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Decision } from '../../../packages/swipe-model/src';
-import { ShellLayout } from '../../src/layout';
-import { ViewTabKind } from '../../src/state/view-tabs';
 import { color } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
-import { useLayout } from '../../src/ui/Centered';
 import { DeckView } from '../../src/ui/DeckView';
-import { DesktopShell } from '../../src/ui/DesktopShell';
 import { useDeck } from '../../src/ui/DeckProvider';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
@@ -20,7 +16,6 @@ const ICON = 22;
 const MIN_TO_DEFER = 2;
 
 export default function Swipes() {
-  const { mode } = useLayout();
   const { connected } = useApp();
   const deck = useDeck();
   const card = useRef<CardHandle>(null);
@@ -28,10 +23,6 @@ export default function Swipes() {
   const visit = useRef(deck.visit);
   visit.current = deck.visit;
   useFocusEffect(useCallback(() => () => visit.current(), []));
-
-  if (mode === ShellLayout.Desktop) {
-    return <DesktopShell initialTab={ViewTabKind.Swipes} />;
-  }
 
   const actions = [
     <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
