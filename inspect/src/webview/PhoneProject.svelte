@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import Workflow from '@lucide/svelte/icons/workflow';
@@ -79,7 +80,7 @@
     <li>
       <button type="button" class="item" class:on={item.current} data-testid="project-item" onclick={() => onopen(tab, item.id)}>
         <span class="thumb" style:--tile-bg={tone.bg} style:--tile-ink={tone.ink}>
-          {#if item.image}<img src={item.image} alt="" loading="lazy" decoding="async" draggable="false" />{:else if tab === NavTab.Flows}<Workflow size={28} />{:else if tab === NavTab.Pages}<span class="title">{item.name}</span>{/if}
+          {#if item.image}<img src={item.image} alt="" loading="lazy" decoding="async" draggable="false" />{:else if tab === NavTab.Flows}<Workflow size={28} />{:else if tab === NavTab.Boards && item.sketch?.length}<span class="sketch" aria-hidden="true">{#each item.sketch as box}<span class="piece {box.kind}" style:left="{box.left}%" style:top="{box.top}%" style:width="{box.width}%" style:height="{box.height}%">{box.words}</span>{/each}</span>{:else if tab === NavTab.Boards}<LayoutDashboard size={28} />{:else if tab === NavTab.Pages}<span class="title">{item.name}</span>{/if}
         </span>
         <b>{item.name}</b>
         {#if item.note}<small>{item.note}</small>{/if}
@@ -198,6 +199,35 @@
     inset: 0;
     border-radius: inherit;
     box-shadow: inset 0 0 0 2.5px var(--phone-pick);
+  }
+
+  .sketch {
+    position: relative;
+    width: 84%;
+    aspect-ratio: 1;
+  }
+
+  .piece {
+    position: absolute;
+    display: block;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--ui-line-strong);
+    color: var(--ui-text);
+    font-size: 9px;
+    line-height: 1.15;
+    padding: 2px 3px;
+    box-sizing: border-box;
+  }
+
+  .piece.text,
+  .piece.doc {
+    background: var(--ui-input-hover, var(--ui-line-strong));
+  }
+
+  .piece.frame {
+    background: var(--phone-pick);
+    opacity: 0.55;
   }
 
   .title {

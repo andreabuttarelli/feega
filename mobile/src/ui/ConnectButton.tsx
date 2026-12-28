@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { Blocks } from 'lucide-react-native';
 import { Pressable, StyleSheet } from 'react-native';
-import { TAP, color, radius, space } from '../theme';
+import { color, radius, space } from '../theme';
 
+const SIZE = 40;
 const ICON = 20;
 
 export function ConnectButton() {
@@ -14,5 +15,5 @@ export function ConnectButton() {
 }
 
 const styles = StyleSheet.create({
-  button: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card }
+  button: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card }
 });

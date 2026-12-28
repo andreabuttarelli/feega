@@ -9,14 +9,14 @@ import { ThreadView } from '../../src/ui/ThreadView';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 
 export default function ThreadScreen() {
-  const { id, project } = useLocalSearchParams<{ id: string; project?: string }>();
+  const { id, project, draft, scroll } = useLocalSearchParams<{ id: string; project?: string; draft?: string; scroll?: string }>();
   const [thread, setThread] = useState<Thread | null>(null);
   const [status, setStatus] = useState(ChatStatus.Idle);
   useOpenChat(id === 'new' ? null : id);
 
   return (
-    <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} />]} center={<ThreadHeader id={id} thread={thread} status={status} />}>
-      <ThreadView id={id} project={project} onThread={setThread} onStatus={setStatus} />
+    <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} project={thread?.project} />]} center={<ThreadHeader id={id} thread={thread} status={status} />}>
+      <ThreadView id={id} project={project} seed={{ draft, scroll: scroll ? Number(scroll) : undefined }} onThread={setThread} onStatus={setStatus} />
     </Screen>
   );
 }
