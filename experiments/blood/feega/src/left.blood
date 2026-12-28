@@ -52,9 +52,14 @@ pub fn left_rail(mut v: ui.View<Msg>) {
     left_rail_of(State {}, mut v)
 }
 
+pub fn rail_top(s: State) -> f32 {
+    if s.shell.host == "macos" { 8.0 } else { 16.0 }
+}
+
 pub fn left_rail_of(s: State, mut v: ui.View<Msg>) {
     let p = s.project
-    kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: 16.0, pb: 12.0, align: .Center }) { mut v =>
+    let top = rail_top(s)
+    kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: top, pb: 12.0, align: .Center }) { mut v =>
         kit.col(mut v, "logo", kit.Style { w: .Px(36.0), h: .Px(36.0), mb: 6.0, align: .Center, justify: .Center }) { mut v =>
             app.brand.mark(mut v, "m", 20.0, app.brand.orange())
         }
