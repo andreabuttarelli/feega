@@ -1,5 +1,22 @@
 namespace app
 
+fn oa_row(mut o: WebappOauth, line: str) {
+    o.hear(std.text.split(line, "\t"))
+}
+
+fn oa_one(line: str) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone(), line.clone()]
+    rows
+}
+
+fn oa_many(lines: Vec<str>) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone()]
+    for line in lines {
+        rows.push(line.clone())
+    }
+    rows
+}
+
 @derive(Eq) pub enum WebappOauthMsg {
     Idle, Retry, Allow, Deny, ConfirmResend
 }
@@ -89,37 +106,78 @@ fn WebappOauth.update(mut a: WebappOauth, move m: WebappOauthMsg) -> str {
     }
 }
 
+const OAUTH_BG: kit.Color = kit.rgb(0x000000)
+const OAUTH_CARD: kit.Color = kit.rgb(0x1F1F1F)
+const OAUTH_LINE: kit.Color = kit.rgb(0x2A2A2A)
+const OAUTH_INK: kit.Color = kit.rgb(0xF0EEE9)
+const OAUTH_INK2: kit.Color = kit.rgb(0xB4B1AB)
+const OAUTH_PILL: kit.Color = kit.rgba(0xFFFFFF, 0.1)
+const OAUTH_ACCENT: kit.Color = kit.rgb(0xFF5100)
+
+fn oauth_pill(mut v: ui.View<Msg>, key: str, label: str, solid: bool, move msg: Msg) {
+    let bg = if solid { kit.rgb(0xFFFFFF) } else { kit.NONE }
+    let hover = if solid { kit.rgb(0xE8E8E8) } else { kit.rgba(0xFFFFFF, 0.07) }
+    let fg = if solid { kit.rgb(0x000000) } else { kit.rgb(0xFFFFFF) }
+    let border = if solid { kit.NONE } else { kit.rgba(0xFFFFFF, 0.3) }
+    let bw: f32 = if solid { 0.0 } else { 1.0 }
+    kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(48.0), radius: 24.0, size: 17.0, weight: .Semibold, bg: bg, hover_bg: hover, fg: fg, border: border, border_w: bw, pl: 26.0, pr: 26.0 }, move msg)
+}
+
 pub fn webapp_oauth_view(a: WebappArea, mut v: ui.View<Msg>) {
     let o = a.oauth
-    webapp_centered(mut v, "wa_oauth", 440.0, { mut v =>
-        webapp_brand(mut v, 22.0, true)
-        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 14.0 }) { mut v =>
-            if o.state == "loading" || o.state == "idle" {
-                kit.text(mut v, "h", "Cannot connect", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
-                kit.text(mut v, "s", "Checking this request…", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
-                return
-            }
-            if o.failure.len() > 0 || o.state == "error" {
-                kit.text(mut v, "h", "Cannot connect", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
-                webapp_notice(mut v, "fail", if o.failure.len() > 0 { o.failure.clone() } else { o.error.clone() }, 2)
-                webapp_btn(mut v, "home", "back to Feega", 1, .WebappArea(.Navigate("/".clone())))
-                return
-            }
-            webapp_email_pill(mut v, o.email)
-            let who = if o.client_name.len() > 0 { o.client_name.clone() } else { "an app".clone() }
-            kit.text(mut v, "h", "Connect ${who} to Feega", kit.Style { w: .Fill, size: 26.0, weight: .Semibold, line: 29.0, fg: WA_TEXT })
-            kit.text(mut v, "lead", "${who} will act as you, with the same access as your account.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
-            kit.col(mut v, "grants", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
-                kit.text(mut v, "g1", "· See the projects of your teams", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
-                kit.text(mut v, "g2", "· Read files from their GitHub repos", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
-                kit.text(mut v, "g3", "· Commit edits to the project's branch", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
-                kit.text(mut v, "g4", "· See the selection and changes of a session you have open", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
-            }
-            webapp_notice(mut v, "err", o.error, 2)
-            webapp_btn_w(mut v, "allow", if o.busy { "please wait…" } else { "allow" }, 0, .WebappArea(.Oauth(.Allow)))
-            webapp_btn_w(mut v, "deny", "cancel", 1, .WebappArea(.Oauth(.Deny)))
-        }
-    })
+    kit.col(mut v, "wa_oauth", kit.Style { w: .Fill, h: .Fill, bg: OAUTH_BG }) { mut v =>
+        kit.scroll(mut v, "sc", kit.Style { w: .Fill, h: .Fill, pt: 24.0, pb: 24.0, pl: 16.0, pr: 16.0 }, { mut v =>
+            kit.col(mut v, "inner", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 32.0 }, { mut v =>
+                kit.tap(mut v, "brand", kit.Style { w: .Hug, h: .Px(30.0), align: .Center, gap: 8.0 }, true, .WebappArea(.Navigate("/".clone()))) { mut v =>
+                    kit.row(mut v, "mark", kit.Style { w: .Px(22.0), h: .Px(22.0), gap: 2.0, align: .Center, justify: .Center }) { mut v =>
+                        for r in 0..2u64 {
+                            v.row_ix(r, ui.Box { gap: 2.0 }) { mut v =>
+                                for c in 0..2u64 {
+                                    let side = 22.0 * 0.34
+                                    kit.col(mut v, "d${c}", kit.Style { w: .Px(side), h: .Px(side), radius: side / 2.0, bg: if r == 0 { OAUTH_ACCENT } else { kit.rgb(0xFF8A3D) } }) { _v => () }
+                                }
+                            }
+                        }
+                    }
+                    kit.text(mut v, "w", "feega", kit.Style { size: 22.0, weight: .Medium, fg: kit.rgb(0xFFFFFF) })
+                }
+                kit.col(mut v, "card", kit.Style { w: .Px(440.0), max_w: 440.0, bg: OAUTH_CARD, border: OAUTH_LINE, border_w: 1.0, radius: 16.0, pt: 32.0, pb: 32.0, pl: 32.0, pr: 32.0, gap: 12.0 }) { mut v =>
+                    if o.state == "loading" || o.state == "idle" {
+                        kit.text(mut v, "s", "Checking this request…", kit.Style { w: .Fill, size: 15.0, fg: OAUTH_INK2 })
+                        return
+                    }
+                    if o.failure.len() > 0u64 || o.state == "error" {
+                        let failed = if o.failure.len() > 0u64 { o.failure.clone() } else if o.error.len() > 0u64 { o.error.clone() } else { "This request could not be completed.".clone() }
+                        kit.text(mut v, "h", "Cannot connect", kit.Style { w: .Fill, size: 32.0, weight: .Regular, line: 34.0, fg: OAUTH_INK })
+                        kit.text(mut v, "lead", failed, kit.Style { w: .Fill, size: 15.0, line: 23.0, fg: OAUTH_INK2 })
+                        oauth_pill(mut v, "home", "back to Feega", false, .WebappArea(.Navigate("/".clone())))
+                        return
+                    }
+                    if o.email.len() > 0u64 {
+                        kit.row(mut v, "who", kit.Style { w: .Fill, align: .Start }) { mut v =>
+                            kit.text(mut v, "e", o.email, kit.Style { size: 13.0, mono: true, fg: OAUTH_INK2, bg: OAUTH_PILL, radius: 14.0, pl: 12.0, pr: 12.0, pt: 4.0, pb: 4.0 })
+                        }
+                    }
+                    let who = o.client_name.clone()
+                    kit.text(mut v, "h", "Connect ${who} to Feega", kit.Style { w: .Fill, size: 32.0, weight: .Regular, line: 34.0, fg: OAUTH_INK, pt: 8.0 })
+                    kit.text(mut v, "lead", "${who} will act as you, with the same access as your account.", kit.Style { w: .Fill, size: 15.0, line: 23.0, fg: OAUTH_INK2 })
+                    kit.col(mut v, "grants", kit.Style { w: .Fill, gap: 6.0, pl: 8.0, pt: 4.0, pb: 4.0 }) { mut v =>
+                        kit.text(mut v, "g1", "•  See the projects of your teams", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: OAUTH_INK2 })
+                        kit.text(mut v, "g2", "•  Read files from their GitHub repos", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: OAUTH_INK2 })
+                        kit.text(mut v, "g3", "•  Commit edits to the project's branch", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: OAUTH_INK2 })
+                        kit.text(mut v, "g4", "•  See the selection and changes of a session you have open", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: OAUTH_INK2 })
+                    }
+                    if o.error.len() > 0u64 {
+                        kit.text(mut v, "err", o.error, kit.Style { w: .Fill, size: 15.0, line: 23.0, fg: OAUTH_INK, bg: kit.rgba(0xFF5100, 0.08), radius: 6.0, pl: 16.0, pr: 16.0, pt: 12.0, pb: 12.0 })
+                    }
+                    kit.col(mut v, "stack", kit.Style { w: .Fill, gap: 8.0, pt: 8.0 }) { mut v =>
+                        oauth_pill(mut v, "allow", "allow", true, .WebappArea(.Oauth(.Allow)))
+                        oauth_pill(mut v, "deny", "cancel", false, .WebappArea(.Oauth(.Deny)))
+                    }
+                }
+            })
+        })
+    }
 }
 
 pub fn webapp_confirm_notice(a: WebappArea, mut v: ui.View<Msg>) {
@@ -153,4 +211,20 @@ test "confirm resend sends the confirm kind only" {
     let out = o.update(.ConfirmResend)
     assert out == "{\"kind\":\"webapp-confirm-resend\"}"
     assert o.confirm_state == "sending"
+}
+
+test "oauth rows with a failure keep the failure and no client name" {
+    let o = WebappOauth {}
+    oa_row(mut o, "oauth\terror\tunknown client\tada@example.com\t\tredirect_uri is not registered for this client.\t\t\t\t\t\t\t")
+    assert o.state == "error"
+    assert o.failure.len() > 0u64
+    assert o.client_name == ""
+}
+
+test "oauth allow refuses a second click while in flight" {
+    let o = WebappOauth { client_name: "Claude".clone(), response_type: "code".clone() }
+    let first = o.update(.Allow)
+    let second = o.update(.Allow)
+    assert first.contains("\"client_id\":\"\"")
+    assert second == ""
 }

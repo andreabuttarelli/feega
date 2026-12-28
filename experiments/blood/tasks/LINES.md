@@ -17,4 +17,6 @@ Source lines are the original TypeScript or Svelte without tests. Approximate.
 
 Logic package: 112 files, 36606 Blood lines with tests, 1199 tests.
 
+| Web studio editor, admin stats/CRM, public share, OAuth consent | | ~3600 | ~3500 | done core; collections/SEO simplified |
+
 Totals to port: UI logic ~25000, state and browser ~13000, screens ~87000 (29000 logic), shared packages ~46000, local engine ~66000.
