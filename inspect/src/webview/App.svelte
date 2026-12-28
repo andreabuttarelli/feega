@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DiffView } from '../host/ai/agent-session';
   import { accountLogin } from './account-login';
   import { loginRouteOf } from './flow-gates';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
@@ -3642,9 +3643,15 @@ import { canvasSurface } from './canvas-surface';
 
   const SEE_TOP_PX = 120;
 
-  async function seeChange(files: string[]) {
-    const selector = targetSelector({ agent: '', file: files[0] });
-    const found = selector && liveFrame ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
+  const seeChange = (diffs: DiffView[]) => toHost({ kind: ToHost.ChangeSpot, diff: diffs[0] });
+
+  async function showSpot(file: string, line: number | null) {
+    const selector = targetSelector({ agent: '', file, line: line ?? undefined });
+    if (!selector || (shown === ViewKind.PagesCanvas && (await flashOnCanvas(selector)))) {
+      return;
+    }
+
+    const found = liveFrame ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
     found && bridge.scroll(0, found.y - SEE_TOP_PX);
   }
 
@@ -5207,6 +5214,7 @@ import { canvasSurface } from './canvas-surface';
         go(m.route);
       }
     },
+    [ToView.ChangeSpot]: (m) => void showSpot(m.file, m.line),
     [ToView.Patch]: (m) => patchFrame(m),
     [ToView.Undone]: (m) => void showUndone(m),
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
@@ -8628,7 +8636,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null || panelUp}
-  <ChatColumn onsee={(paths: string[]) => void flashChange(paths[0])} update={deskNow.state?.updateReady && !(wide && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn onsee={seeChange} update={deskNow.state?.updateReady && !(wide && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
 
