@@ -15,6 +15,7 @@ const SETTLE_MS = 250
 const HOLD_QUIET_MS = 120, HOLD_REDRAW_MS = 100, HOLD_RENEW_MS = 1500, HOLD_REDRAW_RATIO = 1.8
 const HOLDS = globalThis.feegaDesktop?.stretchesPages === true
 let movingNow = false, settleTimer = 0, lastZoom = 0
+const resting = new Set()
 let wheelPanX = 0, wheelPanY = 0, wheelZoom = 1, wheelAt = null, wheelRaf = 0
 const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
@@ -78,11 +79,23 @@ function noteMove() {
   }
   clearTimeout(settleTimer)
   settleTimer = setTimeout(moveSettled, SETTLE_MS)
+  restPages(true)
 }
 function moveSettled() {
   settleTimer = 0
   movingNow = false
+  restPages(false)
   sayPage(['moving\t0'])
+}
+function restPages(on) {
+  for (const [slot, one] of all) {
+    if (!on || slot === PLAY_SLOT || !one.f?.getAttribute('src') || resting.has(one.f)) continue
+    resting.add(one.f)
+    tellPage(one.f, { type: 'feega:rest', on: true })
+  }
+  if (on) return
+  for (const f of resting) tellPage(f, { type: 'feega:rest', on: false })
+  resting.clear()
 }
 globalThis.feegaCalm = { moving: () => movingNow }
 function zoomHold() {
