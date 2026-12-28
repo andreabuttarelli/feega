@@ -318,3 +318,10 @@ fn pair_screen(s: State, mut v: ui.View<Msg>, on_connect_screen: bool) {
         m_button(mut v, "cloud", "or work in Cloud", .Plain, false, .PairCloud)
     }
 }
+
+test "email canSubmit original asks password only where needed" {
+    assert m_email_needs_password(.SignIn)
+    assert m_email_needs_password(.Create)
+    assert !m_email_can_submit(State { email_mode: .SignIn, email_address: "a@b.c", email_password: "" })
+    assert m_email_can_submit(State { email_mode: .Forgot, email_address: "a@b.c", email_password: "" })
+}

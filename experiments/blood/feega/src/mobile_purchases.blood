@@ -327,3 +327,162 @@ test "credit copy lines are exact" {
     assert billed_of("P1M") == "monthly"
     assert billed_of("P1Y") == "yearly"
 }
+
+test "purchase mode original ios android preview and skips" {
+    let keys = PurchaseKeys { ios: "appl_x", android: "goog_x", test_key: "test_x" }
+    let ios = purchase_mode_of("ios", false, keys.clone())
+    assert ios.mode == .Store
+    assert ios.key == "appl_x"
+    let android = purchase_mode_of("android", false, keys.clone())
+    assert android.mode == .Store
+    assert android.key == "goog_x"
+    let preview = purchase_mode_of("ios", true, keys.clone())
+    assert preview.mode == .Preview
+    assert preview.key == "test_x"
+    assert purchase_mode_of("ios", true, PurchaseKeys { ios: "appl_x" }).mode == .Unavailable
+    assert purchase_mode_of("web", false, keys.clone()).mode == .Unavailable
+    assert purchase_mode_of("android", false, PurchaseKeys { ios: "appl_x" }).mode == .Unavailable
+    assert purchase_mode_of("ios", false, PurchaseKeys { ios: "  " }).mode == .Unavailable
+}
+
+fn m_test_monthly_product() -> StoreProduct {
+    StoreProduct { identifier: "small", title: "Small", price_string: "€11.99", subscription_period: "P1M", intro_price: 0.0, intro_cycles: 1u64, intro_period_unit: "WEEK", intro_period_units: 1u64 }
+}
+
+test "offer original names the trial and the price" {
+    let offer = offer_of(m_test_monthly_product(), true, "your Apple subscriptions")
+    assert offer.trial == "7 days"
+    assert offer.price == "€11.99 a month"
+    assert offer.button == "Start 7 day free trial"
+    assert offer.terms == "Free for 7 days, then €11.99 a month. Cancel any time in your Apple subscriptions."
+}
+
+test "offer original follows the length the store gives" {
+    let product = StoreProduct { intro_price: 0.0, intro_cycles: 1u64, intro_period_unit: "DAY", intro_period_units: 3u64, ..m_test_monthly_product() }
+    assert offer_of(product, true, "your Apple subscriptions").button == "Start 3 day free trial"
+}
+
+test "offer original subscribes when ineligible" {
+    let offer = offer_of(m_test_monthly_product(), false, "your Apple subscriptions")
+    assert offer.trial == ""
+    assert offer.price == "€11.99 a month"
+    assert offer.button == "Subscribe"
+    assert offer.terms == "€11.99 a month. Cancel any time in your Apple subscriptions."
+}
+
+test "offer original subscribes without a trial or with a paid one" {
+    let none = StoreProduct { intro_price: -1.0, ..m_test_monthly_product() }
+    assert offer_of(none, true, "your Apple subscriptions").button == "Subscribe"
+    let paid = StoreProduct { intro_price: 1.0, ..m_test_monthly_product() }
+    assert offer_of(paid, true, "your Apple subscriptions").trial == ""
+}
+
+test "offer original reads the billing period from the store" {
+    let yearly = StoreProduct { subscription_period: "P1Y", intro_price: -1.0, ..m_test_monthly_product() }
+    assert offer_of(yearly, false, "your Apple subscriptions").terms.contains("€11.99 a year.")
+    let quarterly = StoreProduct { subscription_period: "P3M", intro_price: -1.0, ..m_test_monthly_product() }
+    assert offer_of(quarterly, false, "your Apple subscriptions").terms.contains("€11.99 every 3 months.")
+}
+
+test "paywall original waits sells managed and owner" {
+    let plan = CreditPlan { org_id: "o1", can_buy: true, managed_on: .None }
+    assert paywall_view_of(.None, .Store, .Some(3u64), true, false, .Ok) == .Loading
+    assert paywall_view_of(.Some(plan.clone()), .Store, .Some(3u64), true, false, .Ok) == .Sell
+    assert paywall_view_of(.Some(CreditPlan { managed_on: .Web, ..plan.clone() }), .Store, .Some(3u64), true, false, .Ok) == .ManagedOnWeb
+    assert paywall_view_of(.Some(CreditPlan { managed_on: .Web, ..plan.clone() }), .Unavailable, .Some(0u64), true, false, .Ok) == .ManagedOnWeb
+    assert paywall_view_of(.Some(CreditPlan { managed_on: .Store, ..plan.clone() }), .Store, .Some(3u64), true, false, .Ok) == .ManagedInStore
+    assert paywall_view_of(.Some(CreditPlan { can_buy: false, ..plan.clone() }), .Store, .Some(3u64), true, false, .Ok) == .OwnerOnly
+}
+
+test "paywall original hides no store or no product" {
+    let plan = CreditPlan { org_id: "o1", can_buy: true, managed_on: .None }
+    assert paywall_view_of(.Some(plan.clone()), .Unavailable, .None, true, false, .Ok) == .Hidden
+    assert paywall_view_of(.Some(plan.clone()), .Store, .Some(0u64), true, false, .Ok) == .Hidden
+}
+
+test "paywall original never stays loading once it gave up" {
+    let plan = CreditPlan { org_id: "o1", can_buy: true, managed_on: .None }
+    assert paywall_view_of(.None, .Store, .None, true, true, .Ok) == .Hidden
+    assert paywall_view_of(.Some(plan.clone()), .Store, .None, true, true, .Ok) == .Hidden
+    assert paywall_view_of(.None, .Store, .None, false, true, .Ok) == .Hidden
+}
+
+test "paywall original missing and failed plan routes" {
+    assert paywall_view_of(.None, .Store, .Some(3u64), true, false, .Missing) == .NotOpen
+    assert paywall_view_of(.None, .Store, .Some(3u64), true, false, .Failed) == .Unreachable
+}
+
+test "paywall original shows entry only to sell or manage" {
+    assert shows_entry(.Sell)
+    assert shows_entry(.ManagedInStore)
+    assert !shows_entry(.Hidden)
+    assert !shows_entry(.Loading)
+    assert !shows_entry(.ManagedOnWeb)
+    assert !shows_entry(.OwnerOnly)
+}
+
+test "paywall original guest with products signs in to buy" {
+    assert paywall_view_of(.None, .Store, .Some(3u64), false, false, .Ok) == .SignInToBuy
+    assert shows_entry(.SignInToBuy)
+}
+
+test "paywall original guest with no product hides" {
+    assert paywall_view_of(.None, .Store, .Some(0u64), false, false, .Ok) == .Hidden
+    assert paywall_view_of(.None, .Unavailable, .None, false, false, .Ok) == .Hidden
+}
+
+test "paywall original guest waits while products load" {
+    assert paywall_view_of(.None, .Store, .None, false, false, .Ok) == .Loading
+}
+
+test "paywall original plan after failure sells" {
+    let plan = CreditPlan { org_id: "o1", can_buy: true, managed_on: .None }
+    assert paywall_view_of(.Some(plan), .Store, .Some(3u64), true, false, .Missing) == .Sell
+}
+
+test "paywall note original says why Cloud is closed" {
+    assert paywall_note_of(.NotOpen, "", true) == "Feega Cloud isn’t open yet."
+}
+
+test "paywall note original is gone when the view sells" {
+    assert paywall_note_of(.Sell, "", true) == ""
+    assert paywall_note_of(.SignInToBuy, "", true) == ""
+}
+
+test "paywall note original puts a purchase problem before the view note" {
+    assert paywall_note_of(.Sell, "Something went wrong. Try again.", true) == "Something went wrong. Try again."
+}
+
+test "plan copy original credits multiple ticks and billing" {
+    assert multiple_of(3250u64, 1300u64) == "2.5x"
+    assert multiple_of(6500u64, 1300u64) == "5x"
+    assert multiple_of(3100u64, 1300u64) == "2.5x"
+    assert ticks_of(1u64, .Some(3250u64), .Some(1300u64), .None)[0] == "2.5x the credits of Small"
+    assert ticks_of(0u64, .Some(1300u64), .Some(1300u64), .None)[0] == "Agents work with your computer off"
+    assert ticks_of(0u64, .Some(1300u64), .Some(1300u64), .Some(15u64)).len() == 4u64
+    assert ticks_of(0u64, .Some(1300u64), .Some(1300u64), .None).len() == 3u64
+    assert ticks_of(2u64, .None, .None, .None).len() == 3u64
+    assert billed_of("P1M") == "monthly"
+    assert billed_of("") == ""
+}
+
+test "storefront original details and delete warning" {
+    let google = storefront_of("android")
+    assert google == GOOGLE
+    assert google.subscriptions == "https://play.google.com/store/account/subscriptions"
+    let apple = storefront_of("ios")
+    assert apple == APPLE
+    assert apple.subscriptions == "https://apps.apple.com/account/subscriptions"
+    assert in_app_storefront("android") is .Some(_)
+    assert in_app_storefront("ios") is .Some(_)
+    assert in_app_storefront("web") is .None
+    assert delete_warning_of(GOOGLE).contains("your Google Play subscriptions")
+    assert delete_warning_of(APPLE).contains("your Apple subscriptions")
+}
+
+test "credit plan original machine hours" {
+    let costs = CreditCosts { machine_hour_credits: 20u64, small_edit_credits: 2u64, trial_credits: 300u64 }
+    assert hours_of(300u64, costs) == 15u64
+    assert hours_of(1300u64, costs) == 65u64
+    assert hours_of(3250u64, costs) == 162u64
+}

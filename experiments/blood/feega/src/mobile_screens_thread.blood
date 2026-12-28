@@ -522,3 +522,50 @@ fn screen_page(s: State, mut v: ui.View<Msg>) {
         }
     }
 }
+
+test "detail original hides and shows item kinds per level" {
+    let items: Vec<ChatItem> = [ChatItem { kind: .User, text: "go" }, ChatItem { kind: .Thought, text: "hmm" }, ChatItem { kind: .Plan, title: "Plan", text: "one" }, ChatItem { kind: .Tool, title: "Edit a.ts", state: "done" }, ChatItem { kind: .Agent, text: "hi" }]
+    let conv = m_displayed_items(State { detail: .Conversation, thread_items: items.clone() })
+    assert conv.len() == 2u64
+    assert conv[0].kind == .User
+    assert conv[1].kind == .Agent
+    let steps = m_displayed_items(State { detail: .Steps, thread_items: items.clone() })
+    assert steps.len() == 4u64
+    assert steps[0].kind == .User
+    assert steps[1].kind == .Plan
+    assert steps[2].kind == .Tool
+    assert steps[3].kind == .Agent
+    let full = m_displayed_items(State { detail: .Full, thread_items: items.clone() })
+    assert full.len() == 5u64
+    assert State {}.detail == .Conversation
+}
+
+test "runs original totals add the lines of every file" {
+    let r = RunRec { files: [RunFile { path: "a", added: 3u64, removed: 1u64 }, RunFile { path: "b", added: 2u64, removed: 4u64 }] }
+    let totals = m_run_totals(r)
+    assert totals.0 == 2u64
+    assert totals.1 == 5u64
+    assert totals.2 == 5u64
+}
+
+test "runs original refusal names the conflicts" {
+    let two = RunRec { status: .Conflict, conflicts: ["src/a.ts", "src/b.ts"] }
+    assert m_run_refuse(two).contains("src/a.ts, src/b.ts")
+    let many = RunRec { status: .Conflict, conflicts: ["a", "b", "c", "d", "e"] }
+    assert m_run_refuse(many).contains("a, b, c and 2 more")
+}
+
+test "runs original refusal gives the failed note and nothing when review" {
+    let failed = RunRec { status: .Failed, note: "git said no" }
+    assert m_run_refuse(failed) == "git said no"
+    let review = RunRec { status: .Review }
+    assert m_run_refuse(review) == ""
+}
+
+test "editor opening original moves forward and says the step" {
+    let a = m_editor_step(.Opening)
+    let b = m_editor_step(.Loading)
+    assert a.1 < b.1
+    assert a.0 == "Starting your project"
+    assert b.0 == "Opening the editor"
+}
