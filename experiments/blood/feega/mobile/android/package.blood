@@ -1,0 +1,16 @@
+Package {
+    name: "feega-android"
+    entry: "app.mobile.blood_android_open"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+    ]
+    ffi: Ffi {
+        symbols: ["blood_android_*", "blood_ui_*", "Java_app_feega_mobile_*", "JNI_OnLoad"]
+        common: Link {
+            c_sources: ["host/android_host.c"]
+            include_dirs: ["include"]
+            c_flags: ["-std=c11"]
+            libs: ["m"]
+        }
+    }
+}

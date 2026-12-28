@@ -1,0 +1,78 @@
+namespace app.mobile
+
+struct AndroidModel {
+    model: app.mobile.State
+    surface: ui.ios.Surface<app.mobile.Msg>
+}
+
+fn android_draw(s: app.mobile.State, mut v: ui.View<app.mobile.Msg>) { app.mobile.draw(s, mut v) }
+
+fn android_on(mut s: app.mobile.State, move msg: app.mobile.Msg, move cmds: ui.Cmds<app.mobile.Msg>) -> ui.Cmds<app.mobile.Msg> {
+    app.mobile.on(mut s, move msg)
+    cmds
+}
+
+@export("blood_android_open")
+pub fn blood_android_open(data: [u8]) -> u64 {
+    let model = if data.len() > 0u64 {
+        let text = std.text.from_utf8_lossy(data)
+        try { std.json.decode<app.mobile.State>(text)? } catch { std.json.Bad { .. } => app.mobile.State {} }
+    } else {
+        app.mobile.State {}
+    }
+    model.os_kind = "android"
+    std.hot.box_new<AndroidModel>(AndroidModel {
+        model
+        surface: ui.ios.Surface.new<app.mobile.Msg>(2048u64, ui.tokens.Theme.Dark)
+    })
+}
+
+@export("blood_android_close")
+pub fn blood_android_close(handle: u64) -> bool {
+    std.hot.try_box_drop<AndroidModel>(handle)
+}
+
+@export("blood_android_event")
+pub fn blood_android_event(
+    handle: u64,
+    kind: u32,
+    mods: u32,
+    a: i32,
+    b: i32,
+    now: u64,
+    _reduced: bool,
+    data: [u8],
+) -> u32 {
+    let .Some(s) = std.hot.try_box_take<AndroidModel>(handle) else { return 0u32 }
+    defer { std.hot.box_put<AndroidModel>(handle, move s) }
+    let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now }
+    provide { ui.WindowHost } {
+        ui.ios.route_with(mut s.surface.window, mut s.model, ev, android_draw, android_on)
+        s.surface.frame_with(s.model, handle, android_draw)
+        s.surface.requests(0u32, true)
+    }
+}
+
+@export("blood_android_snapshot")
+pub fn blood_android_snapshot(handle: u64, mut out: [u8]) -> u64 {
+    let .Some(s) = std.hot.try_box_take<AndroidModel>(handle) else { return 0u64 }
+    defer { std.hot.box_put<AndroidModel>(handle, move s) }
+    let json = std.json.encode(s.model.clone())
+    let raw = std.bytes.of_str(json)
+    let n = raw.len()
+    let cap = out.len()
+    let take = std.num.min(n, cap)
+    for i in 0..take { out[i] = raw[i] }
+    n
+}
+
+test "the Android entry opens, draws and snapshots state" {
+    let h = blood_android_open([])
+    assert h > 0u64
+    let req = blood_android_event(h, ui.engine.EV_RESIZE, 0u32, 390 * 16, 844 * 16, 1u64, false, [])
+    assert (req & ui.ios.REQ_SNAPSHOT) == ui.ios.REQ_SNAPSHOT
+    let buf = [0u8; 4096]
+    let n = blood_android_snapshot(h, mut buf)
+    assert n > 2u64
+    assert blood_android_close(h)
+}
