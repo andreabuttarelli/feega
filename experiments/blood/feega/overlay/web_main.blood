@@ -189,6 +189,11 @@ pub fn host_say(handle: u64, data: [u8]) -> bool {
     defer { std.hot.box_put<State>(handle, move s) }
     let t = std.text.from_utf8_lossy(data)
     let rows = std.text.split(t, "\n")
+    if rows.len() >= 2 && rows[0] == "theme" {
+        s.model.dark = rows[1].trim() == "dark"
+        s.surface.win.invalidate()
+        return true
+    }
     if rows.len() == 1 && rows[0].starts_with("zoom\t") {
         let f = std.text.split(rows[0], "\t")
         if f.len() >= 4 {
@@ -214,4 +219,64 @@ pub fn host_ask(handle: u64, mut out: [u8]) -> u32 {
     let n = std.num.min(t.len(), out.len())
     for i in 0..n { out[i] = std.text.byte(t, i) }
     n.to_u32()
+}
+
+@derive(Eq, std.Json) struct HostsLine { me: bool = false, text: str = "" }
+@derive(Copy, Eq, std.Json) struct HostsDevice { slot: u64 = 0, w: f32 = 0.0, h: f32 = 0.0 }
+@derive(Eq, std.Json) struct HostsSnapshot {
+    draft: str = "", talk_draft: str = "", lines: Vec<HostsLine> = [], route: str = "", mode: u64 = 0, chat: bool = true, page: u64 = 0,
+    devices: Vec<HostsDevice> = [], pan_x: f32 = 17.0, pan_y: f32 = 135.0, zoom: f32 = 0.39, dark: bool = true
+}
+
+fn hosts_apply(mut model: app.State, move snap: HostsSnapshot) {
+    model.draft = snap.draft
+    model.talk.draft = snap.talk_draft
+    model.lines = []
+    for l in snap.lines {
+        model.lines.push(app.Line { me: l.me, text: l.text })
+    }
+    model.project.route = snap.route
+    model.mode = snap.mode
+    model.chat = snap.chat
+    model.page = snap.page
+    model.devices = []
+    for d in snap.devices {
+        model.devices.push(app.Device { slot: d.slot, w: d.w, h: d.h })
+    }
+    model.pan_x = snap.pan_x
+    model.pan_y = snap.pan_y
+    model.zoom = snap.zoom
+    model.dark = snap.dark
+}
+
+@export("read_state")
+pub fn read_state(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let lines: Vec<HostsLine> = []
+    for i in 0..s.model.lines.len() {
+        lines.push(HostsLine { me: s.model.lines[i].me, text: s.model.lines[i].text.clone() })
+    }
+    let devices: Vec<HostsDevice> = []
+    for d in s.model.devices {
+        devices.push(HostsDevice { slot: d.slot, w: d.w, h: d.h })
+    }
+    let t = std.json.encode(HostsSnapshot {
+        draft: s.model.draft.clone(), talk_draft: s.model.talk.draft.clone(), lines, route: s.model.project.route.clone(), mode: s.model.mode,
+        chat: s.model.chat, page: s.model.page, devices, pan_x: s.model.pan_x, pan_y: s.model.pan_y,
+        zoom: s.model.zoom, dark: s.model.dark
+    })
+    let n = std.num.min(t.len(), out.len())
+    for i in 0..n { out[i] = std.text.byte(t, i) }
+    t.len().to_u32()
+}
+
+@export("write_state")
+pub fn write_state(handle: u64, data: [u8]) -> bool {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return false }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let t = std.text.from_utf8_lossy(data)
+    let ok = try { let snap = std.json.decode<HostsSnapshot>(t)?; hosts_apply(mut s.model, move snap); true } catch { std.json.Bad { .. } => false }
+    s.surface.win.invalidate()
+    ok
 }

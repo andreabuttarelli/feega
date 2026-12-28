@@ -262,3 +262,27 @@ test "nothing of the canvas shows over another tab" {
     assert !names.contains("Variant A")
     assert !names.contains("+ Tablet")
 }
+
+fn rt_act(mut s: State, move m: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let sink = move cmds
+    on(mut s, move m, mut sink)
+    sink
+}
+
+fn rt_click(mut w: ui.Scene<Msg>, mut s: State, x: f32, y: f32) {
+    w.input_with(mut s, .Move { x: x, y: y }, draw, { mut s: State, move m: Msg, move cmds: ui.Cmds<Msg> => rt_act(mut s, move m, move cmds) })
+    w.input_with(mut s, .Down { x: x, y: y }, draw, { mut s: State, move m: Msg, move cmds: ui.Cmds<Msg> => rt_act(mut s, move m, move cmds) })
+    w.input_with(mut s, .Up { x: x, y: y }, draw, { mut s: State, move m: Msg, move cmds: ui.Cmds<Msg> => rt_act(mut s, move m, move cmds) })
+}
+
+test "the wide view icon sits at the right edge of a native window" {
+    let s = rt_waypoint()
+    s.chat = true
+    s.hear("chatwin\nview\t1440.0\t900.0")
+    s.hear("chatwin\nstate\tleft\t0\t0\t-1\t-1\t360\t480\t0")
+    let w = ui.Scene.open<Msg>(8192, 1440.0, 900.0)
+    let shell = ui.Window.headless(.Dark)
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    rt_click(mut w, mut s, 1418.0, 22.0)
+    assert s.chatwin.floating
+}

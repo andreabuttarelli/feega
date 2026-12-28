@@ -1,9 +1,7 @@
+import { openLink } from './transport.js'
+
 const enc = new TextEncoder()
 const clean = (s) => String(s ?? '').replace(/[\t\n]+/g, ' ').trim()
-const RECONNECT_BASE_MS = 500
-const RECONNECT_MAX_MS = 15000
-const CONNECT_LIMIT_MS = 10000
-const SOCKET_PATH = '/feega-host'
 
 const state = { linked: false, ended: false, url: '', name: '', route: '', branch: '', routes: [] }
 globalThis.feegaEngine = state
@@ -26,9 +24,12 @@ function write(text) {
 }
 
 function drain() {
-  if (!globalThis.blood) { setTimeout(drain, 25); return }
-  draining = false
-  while (pending.length > 0) write(pending.shift())
+  if (!globalThis.blood) { draining = false; setTimeout(() => { if (pending.length > 0) { draining = true; drain() } }, 25); return }
+  try {
+    while (pending.length > 0) write(pending.shift())
+  } finally {
+    draining = false
+  }
 }
 
 function say(text) {
@@ -47,9 +48,7 @@ function reset() {
   state.routes = []
 }
 
-function hear(text) {
-  let message
-  try { message = JSON.parse(text) } catch { return }
+function hear(message) {
   if (!message || typeof message !== 'object') return
   dispatchEvent(new CustomEvent('feega-message', { detail: message }))
   if (message.kind === 'app') {
@@ -72,64 +71,38 @@ function hear(text) {
   }
 }
 
-let socket = null
+let link = null
 globalThis.feegaSay = (head, rows) => say([head, ...rows].join('\n'))
 globalThis.feegaWire = (json) => {
-  if (socket?.readyState === WebSocket.OPEN) { socket.send(json); return }
-  const message = JSON.parse(json)
-  if (message.kind === 'external') { globalThis.open?.(message.url, '_blank', 'noopener') }
-}
-let attempt = 0
-let retry = 0
-
-function schedule() {
-  clearTimeout(retry)
-  retry = setTimeout(connect, Math.min(RECONNECT_BASE_MS * 2 ** attempt++, RECONNECT_MAX_MS))
-}
-
-function connect() {
-  const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  let current
-  try {
-    current = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`)
-  } catch {
-    schedule()
+  if (!link) return
+  let message = json
+  if (typeof json === 'string') {
+    try { message = JSON.parse(json) } catch { return }
+  }
+  if (!message || typeof message !== 'object') return
+  if (!state.linked && message.kind === 'external' && /^https?:/i.test(message.url)) {
+    globalThis.open?.(message.url, '_blank', 'noopener')
     return
   }
-  socket = current
-  const limit = setTimeout(() => {
-    if (current.readyState !== WebSocket.OPEN) current.close()
-  }, CONNECT_LIMIT_MS)
-  current.addEventListener('open', () => {
-    clearTimeout(limit)
-    if (socket !== current) return
-    attempt = 0
+  link.send(message)
+}
+
+link = openLink({
+  onOpen() {
     state.linked = true
     state.ended = false
     send(['link\topen'])
     tell()
-    current.send(JSON.stringify({ kind: 'ready' }))
-    current.send(JSON.stringify({ kind: 'git-branches' }))
-  })
-  current.addEventListener('message', (event) => {
-    if (socket === current) hear(String(event.data))
-  })
-  current.addEventListener('close', (event) => {
-    clearTimeout(limit)
-    if (socket !== current) return
-    socket = null
+    link.send({ kind: 'ready' })
+    link.send({ kind: 'git-branches' })
+  },
+  onMessage: hear,
+  onClose(event) {
     state.linked = false
     reset()
     send(['link\tclosed'])
-    if (event.code === 4004) {
-      state.ended = true
-      tell()
-      return
-    }
+    state.ended = Boolean(event?.ended)
     tell()
-    schedule()
-  })
-  current.addEventListener('error', () => {})
-}
-
-connect()
+  }
+})
+globalThis.feegaLink = link
