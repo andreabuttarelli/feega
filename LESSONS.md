@@ -2756,3 +2756,17 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 ### Mac release fails with "couldn't eject disk: Resource busy"
 
 **Signal:** `mac-tauri / build` ends in `bundle_dmg.sh` with `hdiutil: couldn't eject "disk4" - Resource busy`, after the app was signed and notarised. **Cause:** the runner still holds the mounted image; it is not the app. **Move:** `gh run rerun <id> --failed` keeps the other builds. `experiments/tauri/release/build.sh` now bundles a second time by itself; cargo output is kept, so the retry only bundles again.
+
+### A homepage mockup is an empty window
+
+**Signal:** a black window with only the three dots, and `Cannot read properties of undefined` in the console, while deploy and CI are green. **Cause:** the landing draws the real editor components from `inspect/`, and one of them gained a required prop. **Move:** compare the props in `landing/src/lib/site/home-v3/real/AppShell.svelte` with the component. `landing/e2e/home-windows.spec.ts` opens the built page before every landing deploy.
+
+## The Mac freezes at boot on "(dirhelper) Doing boot task"
+
+**Signal:** `launchd.log` stops on dirhelper; `/private/var/folders/*/*/T` holds tens of thousands of `feega-test-home-*`, `ai-chat-*`, `feega-remote-*` and `tmp.*` folders of ~665 MB. **Cause:** the Vitest setup made one home per test file and tests `mkdtemp` without removing; agents ran `HOME=$(mktemp -d) node cli.cjs` with no cleanup, and an empty HOME reinstalls the ACP adapters (456 MB) and the npm cache (207 MB) every run. **Move:** the setup now puts `TMPDIR` inside the test home and removes it in `afterAll`, sweeping homes older than 24 h. For a clean HOME by hand: `H=$(mktemp -d); trap 'rm -rf "$H"' EXIT` and keep `XDG_CACHE_HOME="$HOME/.cache"` so adapters are reused.
+
+## A menu covers the sidebar and is taller than its content
+
+**Signal:** rail menus open at x=0, stretched to `max-height`. **Cause:** a shared `.fmenu` rule
+positions every menu (`position`, `bottom`, `left`) and outranks each component's own `top`/`left`.
+**Move:** placement belongs to the anchor selector (`.fm-anchor > .fmenu`), never to the shared class.

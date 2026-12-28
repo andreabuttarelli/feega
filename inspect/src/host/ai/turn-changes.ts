@@ -3,6 +3,8 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { SKIPPED_DIRS } from '../project-scan';
+import type { ChangedFile } from '@feega/live-edit/turn-findings';
+import type { UndoFile } from '../proposals/undo-store';
 
 const run = promisify(execFile);
 
@@ -19,7 +21,15 @@ export type TurnWatch = {
   begin: () => Promise<void>;
   wrote: (path: string, content: string) => void;
   settle: () => Promise<TurnChange[]>;
+  changed: () => ChangedFile[];
+  takeBack: () => UndoFile[] | null;
 };
+
+type Running = { alone: boolean };
+
+const running = new Map<string, Set<Running>>();
+
+export const spoilTurns = (root: string): void => running.get(root)?.forEach((turn) => (turn.alone = false));
 
 type Seen = { text: string; mtimeMs: number; size: number };
 
@@ -52,7 +62,7 @@ async function read(root: string, path: string, room: number): Promise<Seen | nu
     return null;
   }
   const text = await readFile(join(root, path), 'utf8').catch(() => null);
-  if (text === null || text.includes(BINARY_MARK)) {
+  if (text === null || text.includes(BINARY_MARK) || Buffer.byteLength(text) !== info.size) {
     return null;
   }
   return { text, mtimeMs: info.mtimeMs, size: info.size };
@@ -61,23 +71,66 @@ async function read(root: string, path: string, room: number): Promise<Seen | nu
 export function turnWatch(root: string): TurnWatch {
   let baseline = new Map<string, Seen>();
   const wrote = new Map<string, string>();
+  const unkept = new Map<string, string>();
+  const turn: Running = { alone: true };
+  let kept: UndoFile[] | null = null;
+  let moved: ChangedFile[] = [];
+
+  const stampOf = async (path: string): Promise<string> => {
+    const info = await stat(join(root, path)).catch(() => null);
+    return info ? `${info.mtimeMs}:${info.size}` : '';
+  };
+
+  const entered = () => {
+    const others = running.get(root) ?? new Set<Running>();
+    turn.alone = others.size === 0;
+    others.forEach((other) => (other.alone = false));
+    running.set(root, others.add(turn));
+  };
 
   const begin = async () => {
     baseline = new Map();
     wrote.clear();
+    unkept.clear();
+    kept = null;
+    moved = [];
+    entered();
     let total = 0;
     const paths = await listed(root);
     for (let at = 0; at < paths.length; at += BASELINE_BATCH) {
       const batch = paths.slice(at, at + BASELINE_BATCH);
       const found = await Promise.all(batch.map((path) => read(root, path, MAX_TOTAL_BYTES - total)));
+      const over: string[] = [];
       found.forEach((seen, i) => {
         if (!seen || total + seen.size > MAX_TOTAL_BYTES) {
+          over.push(batch[i]!);
           return;
         }
         baseline.set(batch[i]!, seen);
         total += seen.size;
       });
+      await Promise.all(over.map(async (path) => unkept.set(path, await stampOf(path))));
     }
+  };
+
+  const netOf = async (path: string): Promise<UndoFile | 'lost' | null> => {
+    const unread = unkept.get(path);
+    if (unread !== undefined) {
+      return (await stampOf(path)) === unread ? null : 'lost';
+    }
+    const was = baseline.get(path);
+    const info = await stat(join(root, path)).catch(() => null);
+    if (was && info?.mtimeMs === was.mtimeMs && info.size === was.size) {
+      return null;
+    }
+    const now = info ? await read(root, path, MAX_FILE_BYTES) : null;
+    if (info && !now) {
+      return 'lost';
+    }
+    const before = was?.text ?? null;
+    const after = now?.text ?? '';
+
+    return (before ?? '') === after && (before === null) === (info === null) ? null : { path, before, after };
   };
 
   const changeOf = async (path: string): Promise<TurnChange | null> => {
@@ -96,10 +149,18 @@ export function turnWatch(root: string): TurnWatch {
   };
 
   const settle = async () => {
-    const paths = new Set([...baseline.keys(), ...(await listed(root))]);
-    const found = await Promise.all([...paths].sort().map(changeOf));
+    const paths = new Set([...baseline.keys(), ...unkept.keys(), ...(await listed(root))]);
+    const sorted = [...paths].sort();
+    const found = await Promise.all(sorted.map(changeOf));
+    const net = await Promise.all(sorted.map(netOf));
+    const files = net.filter((file): file is UndoFile => file !== null && file !== 'lost');
+    const unseen = [...wrote.keys()].some((path) => !paths.has(path));
+    kept = turn.alone && !unseen && !net.includes('lost') ? files : null;
+    running.get(root)?.delete(turn);
+    moved = files.filter((file) => turn.alone || wrote.has(file.path));
+
     return found.filter((change): change is TurnChange => change !== null);
   };
 
-  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle };
+  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved };
 }

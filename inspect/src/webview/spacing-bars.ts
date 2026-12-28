@@ -1,4 +1,6 @@
+import type { Step } from '@feega/live-edit/theme-scales';
 import type { Rect } from '../messages';
+import { Snap, snap } from './snap';
 
 export enum SpacingKind {
   Padding = 'padding',
@@ -54,6 +56,15 @@ export function dragValueOf(startValue: number, deltaPx: number, direction: 1 | 
   const safeScale = scale > 0 ? scale : 1;
   const next = Math.round(startValue + (deltaPx / safeScale) * direction);
   return kind === SpacingKind.Margin ? next : Math.max(0, next);
+}
+
+export function snappedDrag(px: number, steps: Step[] | null, mode: Snap): { px: number; step: Step | null } {
+  if (!steps) {
+    return { px, step: null };
+  }
+  const found = snap(Math.abs(px), steps, mode);
+
+  return { px: px < 0 ? -found.px : found.px, step: found.step };
 }
 
 export function spacingHandlesOf(box: Rect, styles: Record<string, string>, override?: { id: string; value: number } | null, elements = 0): SpacingHandle[] {

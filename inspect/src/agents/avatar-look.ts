@@ -1,10 +1,14 @@
+import { FACE_COLORS, SHAPE_IDS, knownColor } from '../../../packages/faces/src';
+
 export const AVATAR_FACES = ['wide', 'dot', 'wink', 'sleepy', 'squint', 'curious', 'smile', 'grin', 'happy', 'laugh', 'sad', 'visor', 'focus', 'surprise'] as const;
 
 export type AvatarFace = (typeof AVATAR_FACES)[number];
 
-export type AvatarLook = { face: AvatarFace; color: string };
+export type AvatarLook = { face: AvatarFace; color: string; shape: string };
 
-export const AVATAR_COLORS = ['#f97316', '#2563eb', '#64748b', '#fdba74', '#1e40af', '#cbd5e1', '#c2410c', '#93c5fd', '#3f3f46'] as const;
+export const AVATAR_COLORS: string[] = FACE_COLORS.map((one) => one.base);
+
+const SHAPE_STRIDE = 5;
 
 export const LOOK_COUNT = AVATAR_FACES.length * AVATAR_COLORS.length;
 
@@ -23,7 +27,9 @@ function hashOf(seed: string): number {
   return hash;
 }
 
-const lookAt = (slot: number): AvatarLook => ({ face: AVATAR_FACES[slot % AVATAR_FACES.length], color: AVATAR_COLORS[slot % AVATAR_COLORS.length] });
+const shapeAt = (slot: number): string => SHAPE_IDS[(slot * SHAPE_STRIDE + Math.floor(slot / AVATAR_FACES.length)) % SHAPE_IDS.length];
+
+const lookAt = (slot: number): AvatarLook => ({ face: AVATAR_FACES[slot % AVATAR_FACES.length], color: AVATAR_COLORS[(slot + Math.floor(slot / AVATAR_FACES.length)) % AVATAR_COLORS.length], shape: shapeAt(slot) });
 
 const homeOf = (seed: string): number => hashOf(seed) % LOOK_COUNT;
 
@@ -63,4 +69,4 @@ export function nextSeed(seeds: string[], at: number): string {
 
 export const faceFrom = (raw: string | undefined): AvatarFace | undefined => AVATAR_FACES.find((face) => face === raw?.trim().toLowerCase());
 
-export const colorFrom = (raw: string | undefined): string | undefined => AVATAR_COLORS.find((color) => color === raw?.trim().toLowerCase());
+export const colorFrom = (raw: string | undefined): string | undefined => knownColor(raw?.trim().toLowerCase() ?? '')?.base;

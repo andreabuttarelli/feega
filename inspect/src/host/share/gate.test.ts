@@ -223,4 +223,24 @@ describe('editGate', () => {
       }
     }
   });
+
+  it('keeps chat pictures to the owner: a guest or editor cannot ask for one', () => {
+    const gate = editGate(() => 0);
+    const ask = { kind: ToHost.PreviewRefresh, from: 'a', spec: { kind: 'board', target: 'b' } };
+
+    expect(gate.check(ada, ask)).toMatchObject({ ok: false });
+    expect(gate.check(viewer, ask)).toMatchObject({ ok: false });
+    expect(gate.check({ userId: 'guest-1', name: 'G', role: 'viewer' as const }, ask)).toMatchObject({ ok: false });
+  });
+
+  it('keeps connected apps to the owner: nobody in a shared session can list, connect or disconnect them', () => {
+    const gate = editGate(() => 0);
+    const guest = { userId: 'guest-1', name: 'G', role: 'viewer' as const };
+    const asks = [{ kind: ToHost.AppsList, filter: { search: '', category: 'all' } }, { kind: ToHost.AppsConnect, toolkit: 'github' }, { kind: ToHost.AppsDisconnect, toolkit: 'github' }, { kind: ToHost.ConnectApp, toolkit: 'github' }];
+
+    for (const ask of asks) {
+      expect(gate.check(ada, ask)).toMatchObject({ ok: false });
+      expect(gate.check(guest, ask)).toMatchObject({ ok: false });
+    }
+  });
 });

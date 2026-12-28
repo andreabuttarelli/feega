@@ -16,6 +16,7 @@ export enum ShowAction {
   Separate = 'separate',
   Bar = 'bar',
   Close = 'close',
+  Present = 'present',
   Now = 'now'
 }
 
@@ -36,6 +37,11 @@ export enum ElementMode {
   Outline = 'outline'
 }
 
+export enum PanelMode {
+  Docked = 'docked',
+  Overlay = 'overlay'
+}
+
 export enum ShowSource {
   Feego = 'feega',
   Outside = 'outside'
@@ -49,7 +55,9 @@ export type ShowStep = {
   language?: string;
   route?: string;
   selector?: string;
-  mode?: ElementMode;
+  mode?: ElementMode | PanelMode;
+  x?: number;
+  y?: number;
   value?: string;
   on?: boolean;
   label?: string;
@@ -72,7 +80,7 @@ export enum Outcome {
   NotPossible = 'not-possible'
 }
 
-export type StepResult = { action: ShowAction; outcome: Outcome; note?: string };
+export type StepResult = { action: ShowAction; outcome: Outcome; note?: string; path?: string };
 
 export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: ShowSource; askedAgoMs: number | null };
 

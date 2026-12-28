@@ -6,9 +6,11 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
   import { toHost } from './host';
-  import { fullShotOf } from './canvas-shot';
   import { Ask } from './compare-ask';
-  import type { Raster } from './pixel-diff';
+  import { openBeforeAfter } from './before-after/before-after.svelte';
+  import { frameSync } from './before-after/frame-sync';
+  import { rasterOfFrame } from './before-after/raster';
+  import { SourceKind } from './before-after/source';
   import { diffOffThread } from './pixel-diff-thread';
   import { previewOf, trees } from './worktree-panel.svelte';
   import { componentUrlOf, inScope, missingOn } from './compare-component';
@@ -18,12 +20,10 @@
   import { shownControls } from './prop-widgets';
   import PropRow from './PropRow.svelte';
   import { Side, SideKind, choicesOf, discardable, kindOf, mergeOf, reviewOf, swapped } from './compare-sides';
-  import { BranchOutcome, LOCATION, MergeMode, PreviewState, SCROLL_AT, SCROLL_SYNC, SCROLL_TO, ToHost, type TreeRow } from '../messages';
+  import { BranchOutcome, MergeMode, PreviewState, ToHost, type TreeRow } from '../messages';
 
   let { route, onclose, env = EMPTY_ENV }: { route: string; onclose: () => void; env?: PropEnv } = $props();
 
-  const SHOT_SCALE = 1;
-  const SHOT_MAX_HEIGHT = 6000;
   const SETTLE_MS = 400;
 
   const target = $derived(trees.compare!);
@@ -67,50 +67,17 @@
     props = value === undefined ? rest : { ...rest, [name]: value };
   }
 
-  const originOf = (frame: HTMLIFrameElement | undefined) => (frame?.src ? new URL(frame.src).origin : null);
-
   const frameOf = (side: string) => root?.querySelector<HTMLIFrameElement>(`[data-side=${side}] iframe`) ?? undefined;
 
-  const other = (frame: Window | null): HTMLIFrameElement | undefined => (frame === frameOf('base')?.contentWindow ? frameOf('tree') : frame === frameOf('tree')?.contentWindow ? frameOf('base') : undefined);
-
-  function follow(frame: HTMLIFrameElement | undefined) {
-    const origin = originOf(frame);
-    origin && frame?.contentWindow?.postMessage({ type: SCROLL_SYNC }, origin);
-  }
-
-  const PLACE_AFTER_MS = [0, 400, 1200];
-
-  function place(frame: HTMLIFrameElement | undefined) {
-    const origin = originOf(frame);
-    const y = target.scrollY;
-    if (!origin || !y) {
-      return;
-    }
-
-    PLACE_AFTER_MS.forEach((wait) => setTimeout(() => frame?.contentWindow?.postMessage({ type: SCROLL_TO, y }, origin), wait));
-  }
-
-  function loaded(frame: HTMLIFrameElement | undefined) {
-    follow(frame);
-    place(frame);
-  }
+  const sync = frameSync({ frames: () => [frameOf('base'), frameOf('tree')], scroll: () => target.scrollY ?? 0, moved: (path) => (shared = path) });
 
   function heard(event: MessageEvent) {
     const status = statusOf(event.data);
     status && status.kind !== 'failed' && status.controls && (controls = status.controls as unknown as PropControl[]);
-    const twin = other(event.source as Window | null);
-    if (!twin || !event.data) {
-      return;
-    }
-
-    const origin = originOf(twin);
-    if (event.data.type === LOCATION && event.data.path !== shared) {
-      shared = event.data.path;
-    }
-    if (event.data.type === SCROLL_AT && origin) {
-      twin.contentWindow?.postMessage({ type: SCROLL_TO, ratio: event.data.ratio }, origin);
-    }
+    sync.heard(event);
   }
+
+  const wipe = () => openBeforeAfter({ from: { kind: SourceKind.Worktree, ref: target.base.path! }, to: { kind: SourceKind.Worktree, ref: target.tree.path! }, route: shared, title: 'compare worktrees', scroll: target.scrollY });
 
   onMount(() => {
     window.addEventListener('message', heard);
@@ -170,24 +137,14 @@
     waiting = null;
   });
 
-  async function rasterOf(frame: HTMLIFrameElement): Promise<Raster | null> {
-    const shot = await fullShotOf(frame, { scale: SHOT_SCALE, maxHeight: SHOT_MAX_HEIGHT });
-    if (!('snap' in shot)) {
-      diffError = shot.reason;
-
-      return null;
+  async function rasterOf(frame: HTMLIFrameElement) {
+    const read = await rasterOfFrame(frame);
+    if ('raster' in read) {
+      return read.raster;
     }
+    diffError = read.reason;
 
-    const image = new Image();
-    image.src = shot.snap.url;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const context = canvas.getContext('2d')!;
-    context.drawImage(image, 0, 0);
-
-    return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+    return null;
   }
 
   async function toggleDiff() {
@@ -270,6 +227,7 @@
     {:else}
       <label class="route">Route <input type="text" bind:value={shared} aria-label="Route" data-testid="compare-route" /></label>
     {/if}
+    {#if !component && target.base.path && target.tree.path}<button type="button" class="chip" data-testid="compare-slider" onclick={wipe}>Slider</button>{/if}
     <button type="button" class="chip" class:on={diffing} disabled={measuring} data-testid="compare-diff" onclick={toggleDiff}>{measuring ? 'Measuring…' : diffing ? 'Hide pixel diff' : 'Pixel diff'}</button>
     {#if measured && diffing}<span class="stat" data-testid="compare-stat">{percent(measured.share)} of pixels changed</span>{/if}
     {#if diffError}<span class="stat err">{diffError}</span>{/if}
@@ -312,7 +270,6 @@
               {...canvasFrame}
               title={pane.row.branch}
               src={urlOf(pane.preview?.url)}
-              onload={() => loaded(frameOf(pane.side))}
               data-testid="compare-frame"
             ></iframe>
           {/if}

@@ -1,4 +1,7 @@
 import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reached, type Seeing, type SeenLayout, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
+import { ai } from './ai-state.svelte';
+import { arranged } from './chat-panels';
+import { chatPanels } from './chat-panels-state.svelte';
 import type { BarItem } from '../agents/top-bar';
 import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
@@ -220,7 +223,21 @@ const no = (action: ShowAction, note: string): StepResult => ({ action, outcome:
 const CHAT_SIDES: string[] = Object.values(ChatSide);
 const LONE_CANVAS = 'it is placed, but only one page or board is live at a time: the other shows a button to bring it back';
 
-function moveChat({ action, value }: ShowStep, driver: ViewDriver): StepResult {
+function arrangeChat(step: ShowStep): StepResult {
+  const { layout, problem } = arranged(chatPanels.layout, ai.chats, step, chatPanels.held);
+  if (problem) {
+    return no(step.action, problem);
+  }
+  chatPanels.set(layout);
+
+  return done(step.action);
+}
+
+function moveChat(step: ShowStep, driver: ViewDriver): StepResult {
+  const { action, value } = step;
+  if (step.target) {
+    return arrangeChat(step);
+  }
   if (!value || !CHAT_SIDES.includes(value)) {
     return no(action, `give left or right in value`);
   }
@@ -361,6 +378,7 @@ async function run(step: ShowStep): Promise<StepResult> {
       return problem ? no(action, problem) : done(action);
     },
     [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab Feego opened can be closed')),
+    [ShowAction.Present]: () => no(action, 'drawn by the editor host'),
     [ShowAction.Now]: () => done(action)
   };
 

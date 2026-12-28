@@ -21,6 +21,7 @@ import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { NoticeSurface, TERMINAL_NOTICE, noticeOnce } from '../../inspect/src/host/telemetry-notice';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { homeAi, waitTransport, type HomeAi } from '../../inspect/src/host/ai/home-ai';
+import { homeApps } from '../../inspect/src/host/home/home-apps';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
 import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
@@ -609,7 +610,8 @@ async function main(): Promise<number> {
 
   if (args.waits) {
     waitingAi = homeAi({ post: (message) => void transport.send(message) });
-    const waiting = waitTransport(transport, waitingAi);
+    const post = (message: ViewMessage) => void transport.send(message);
+    const waiting = waitTransport(transport, waitingAi, homeApps({ api: accountApi.apps, signedIn: async () => Boolean(await account.read()), post, openExternal: openUrl, log: say }));
     say(upLine(editor.url));
     const ask = await folderFrom(process.stdin);
     process.env.PATH = ask.path;

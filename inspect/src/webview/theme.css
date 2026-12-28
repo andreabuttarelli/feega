@@ -1,5 +1,6 @@
 :root {
   --ui-accent: #0a84ff;
+  --dock-hint: #1f5eff;
   --ui-accent-ink: #ffffff;
   --ui-orange: #ff9f0a;
   --phone-pick: #ff5100;
@@ -252,4 +253,10 @@ select[aria-busy='true'],
 
 body[style*='pointer-events: none'] :is([data-testid='mode-rail'], [data-testid='toolbar'], [data-testid='strip']) {
   pointer-events: auto;
+}
+
+.dock-hint {
+  border: 1.5px solid var(--dock-hint);
+  border-radius: var(--sh-r-pane, 14px);
+  background: color-mix(in srgb, var(--dock-hint) 24%, transparent);
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { chatPanels } from './chat-panels-state.svelte';
   import { untrack, type Snippet } from 'svelte';
   import { Drop } from '../view-places';
   import { evened, isSplit, openViews, pulled, rectsOf, type Layout, type PaneRect, type Views } from './pane-layout';
@@ -143,7 +144,7 @@
   const focus = (tab: string) => split && views.focus !== tab && onfocus(tab);
 </script>
 
-<section class="view-area" data-testid="view-area">
+<section style:--dock-l="{chatPanels.insets.left}px" style:--dock-r="{chatPanels.insets.right}px" class="view-area" data-testid="view-area">
   <div class="strip" data-testid="view-strip">{@render strip()}</div>
   <div class="frames" class:headed bind:this={frames} style="--over-x:{leadRect.x + leadRect.w / 2};--over-y:{1 - leadRect.y - leadRect.h}">
     {#if headed}
@@ -197,7 +198,7 @@
     grid-row: 1 / -1;
     min-width: 0;
     min-height: 0;
-    margin: 0 var(--pad) var(--pad);
+    margin: 0 calc(var(--pad) + var(--dock-r, 0px)) var(--pad) calc(var(--pad) + var(--dock-l, 0px));
   }
 
   .strip {

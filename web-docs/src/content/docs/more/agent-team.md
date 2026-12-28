@@ -82,7 +82,7 @@ Click the three dots under the agents in the rail. The menu lists every agent on
 | Hidden | no | yes | run |
 | Off | no | no, they get "not available" | never start |
 
-The state is one line in the agent file (`state: hidden` or `state: off`), so your team shares it through git. No line means Active. Turning an agent Off lets its current turn finish, then stops anything new. Feega tells you first if it has queued messages or running delegated work. Its chat history stays, and you can turn it on again from the menu. You can still run an Off agent's routine by hand. If a hidden agent needs your answer, the three dots show an orange dot.
+The state is one line in the agent file (`state: hidden` or `state: off`), so your team shares it through git. No line means Active. Turning an agent Off lets its current turn finish, then stops anything new. Feega tells you first if it has queued messages or running delegated work. Its chat history stays, and you can turn it on again from the menu. If a hidden agent needs your answer, the three dots show an orange dot.
 
 Agents found in Claude Code and other apps appear in an **Import from** row at the bottom of the same menu. It opens the list: click an agent to read its description, model, tools and full instructions, then import it or ignore it. Ignored agents can be found again under **Ignored** there. Feega never imports by itself.
 

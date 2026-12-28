@@ -64,7 +64,7 @@ const preferenceRank = (id: string): number => {
 export const byPreference = (agents: AcpAgent[]): AcpAgent[] => [...agents].sort((a, b) => preferenceRank(a.id) - preferenceRank(b.id));
 
 export const defaultAgent = (agents: AcpAgent[], chats: ChatRow[]): string | null => {
-  const detected = byPreference(agents.filter((a) => a.installed));
+  const detected = byPreference(agents.filter((a) => a.installed && !a.failing));
   const lastUsed = [...chats].sort((a, b) => b.updatedAt - a.updatedAt).find((chat) => detected.some((a) => a.id === chat.agent));
   return lastUsed?.agent ?? detected[0]?.id ?? null;
 };
@@ -255,7 +255,8 @@ export enum Sheet {
   Mode,
   Agent,
   Models,
-  Effort
+  Effort,
+  Stills
 }
 
 const PERCENT = 100;

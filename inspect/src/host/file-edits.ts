@@ -1,3 +1,4 @@
+import { changedSince, type UndoFile } from './proposals/undo-store';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { sourceCache } from './source-cache';
@@ -46,6 +47,7 @@ import { scanTypography } from '@feega/live-edit/type-styles';
 import { scanButtons } from '@feega/live-edit/detached-buttons';
 import { isSettings } from './settings-safe/settings-path';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
+import { scanUnlinkedScales } from '@feega/live-edit/unlinked-scales';
 import { planLink, scanUnlinked, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
 import { homeOf } from '@feega/live-edit/token-home';
 import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
@@ -98,7 +100,7 @@ export const ALREADY_SET = 'Already set';
 
 export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; instance?: number; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
-export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
+export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; scale: ReturnType<typeof scanUnlinkedScales>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
 
 type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -183,6 +185,7 @@ const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
 const BOARD_LAYOUT = /^\.feega\/boards\/[^/]+\/board\.json$/;
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
+const TURN_UNDONE = 'undid a turn';
 const FONT_CLASS = /^font-\['(.+)'\]$/;
 const fontNameOf = (value = '') => value.match(FONT_CLASS)?.[1].replaceAll('_', ' ') ?? value;
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
@@ -439,7 +442,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return null;
     }
 
-    return resultOf(`pass${JSON.stringify(exceptions)}`, sources, () => ({ items: scanDesign(sources), colour: scanUnlinked(sources, []), text: scanUnlinkedText(sources, []), buttons: scanButtons(sources, exceptions), types: scanTypography(sources) }));
+    return resultOf(`pass${JSON.stringify(exceptions)}`, sources, () => ({ items: scanDesign(sources), colour: scanUnlinked(sources, []), text: scanUnlinkedText(sources, []), scale: scanUnlinkedScales(sources, []), buttons: scanButtons(sources, exceptions), types: scanTypography(sources) }));
   }
 
   async function designApplied(edit: DesignEdit): Promise<Written> {
@@ -1028,6 +1031,19 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll([{ path, before, after }], '', undefined, Commit.Record);
   }
 
+  async function turnTakenBack(files: UndoFile[]): Promise<Written> {
+    for (const file of files) {
+      if (((await readNow()(file.path)) ?? '') !== file.after) {
+        return { ok: false, reason: changedSince(file.path) };
+      }
+    }
+    meta = { at: files[0]!.path, prop: 'agent', value: TURN_UNDONE, scope: '' };
+    const changes = files.map((file) => ({ path: file.path, before: file.after, after: file.before ?? '' }));
+    const created = files.filter((file) => file.before === null).map((file) => file.path);
+
+    return writtenAll(changes, '', undefined, Commit.Write, Kind.Edit, created);
+  }
+
   async function sessionDiscarded(): Promise<Written> {
     meta = { at: '', prop: 'discard', value: 'session', scope: '' };
     const plan = await checkpoints!.discardPlan();
@@ -1092,6 +1108,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     figma: (at: string, html: string, place: OpPlace) => inTurn(() => figmaPasted(at, html, place)),
     penpot: (at: string, scene: PenpotScene, place: OpPlace) => inTurn(() => penpotPasted(at, scene, place)),
     agentWrite: (path: string, content: string, agent: string) => inTurn(() => agentWritten(path, content, agent)),
+    turnUndo: (files: UndoFile[]) => inTurn(() => turnTakenBack(files)),
     agentRecord: (path: string, before: string, after: string, agent: string) => inTurn(() => agentRecorded(path, before, after, agent)),
     agentApply: (deltas: AgentDelta[], agent: string, summary: string) => inTurn(() => agentApplied(deltas, agent, summary)),
     saveVariable: (ask: EditAsk, name: string) => inTurn(() => variableSaved(ask, name)),
@@ -1116,6 +1133,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     driftExceptions: (op: ExceptionOp, list: Exception[]) => inTurn(() => exceptionsEdited(op, list)),
     problemsIgnored: (op: IgnoreOp, list: Ignored[]) => inTurn(() => ignoredEdited(op, list)),
     textDrift: (exceptions: Exception[]) => inTurn(() => scanned(`text${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedText(sources, exceptions))),
+    scaleDrift: (exceptions: Exception[]) => inTurn(() => scanned(`scale${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedScales(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
     tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma) => inTurn(() => tokensImported(rows, drafts, fonts, from)),

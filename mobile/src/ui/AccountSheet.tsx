@@ -20,7 +20,7 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
   const { session, account, linked, signOut } = useApp();
   const { view } = useBilling();
   const known = account?.reach === Reach.Ok ? account.account : null;
-  const go = (path: '/paywall' | '/connect' | '/settings' | '/login') => () => (onClose(), router.push(path));
+  const go = (path: '/paywall' | '/connect' | '/settings' | '/login' | '/projects') => () => (onClose(), router.push(path));
 
   const out = () => (onClose(), void signOut());
 
@@ -40,6 +40,7 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
       <SheetGroup>
         {session ? <SheetRow title="Plan" note={PLAN_OF[view] ?? 'No plan'} chevron onPress={go('/paywall')} /> : null}
         <SheetRow title="Where Feega runs" note={where} chevron onPress={go('/connect')} />
+        <SheetRow title="Projects" chevron onPress={go('/projects')} />
         {session ? <SheetRow title="Settings" chevron onPress={go('/settings')} /> : null}
         <SheetRow title="Help" chevron onPress={() => void Linking.openURL(LEGAL.support)} />
       </SheetGroup>

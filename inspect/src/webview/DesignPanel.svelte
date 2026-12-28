@@ -18,6 +18,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import DesignSample from './DesignSample.svelte';
   import DriftList from './DriftList.svelte';
+  import ScaleDrift from './ScaleDrift.svelte';
   import Paged from './Paged.svelte';
   import TypographyPreview from './TypographyPreview.svelte';
   import type { PropValue } from './prop-controls';
@@ -27,9 +28,9 @@
   import { driftFor, styleBadge, totalLabel, unlinkedTotal } from './design-drift';
   import { tokenPreview } from './token-preview';
 
-  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; onpenpot: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void; components?: ComponentRow[]; onfocus?: (row: ComponentRow, props?: Record<string, PropValue>) => void; previews?: ComponentPreviews };
+  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; onpenpot: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; scaleDrift?: DriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void; components?: ComponentRow[]; onfocus?: (row: ComponentRow, props?: Record<string, PropValue>) => void; previews?: ComponentPreviews };
 
-  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, onpenpot, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined, components = [], onfocus = () => undefined, previews: componentShots = NO_PREVIEWS }: Props = $props();
+  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, onpenpot, drift = null, typography = [], textDrift = null, scaleDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined, components = [], onfocus = () => undefined, previews: componentShots = NO_PREVIEWS }: Props = $props();
 
   const KEEPS_OPEN = '[data-testid=design-card], [data-testid=design-editor], [role=dialog], .fill-popover';
 
@@ -207,6 +208,7 @@
       {/if}
     {/each}
     <TypographyPreview rows={typography} {palette} {onopen} drift={textDrift} onlink={(token, at) => onlink(DriftScope.Text, token, at)} onexcept={(token, at) => onexcept(DriftScope.Text, token, at)} onrestore={(token, at) => onrestore(DriftScope.Text, token, at)} {onagent} />
+    <ScaleDrift drift={scaleDrift} {onopen} onlink={(token, at) => onlink(DriftScope.Scale, token, at)} onexcept={(token, at) => onexcept(DriftScope.Scale, token, at)} onrestore={(token, at) => onrestore(DriftScope.Scale, token, at)} />
     <ComponentsGallery rows={components} {onfocus} previews={componentShots} />
     <ComponentsSection report={buttons} {onopen} {onagent} onexcept={onbutton} />
   </div>

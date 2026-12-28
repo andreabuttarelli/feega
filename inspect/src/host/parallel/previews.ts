@@ -54,14 +54,17 @@ export function previews({ start, ports, post }: PreviewDeps) {
     return entry.pending;
   }
 
-  function release(dir: string) {
-    held.get(dir)?.stop?.();
+  async function release(dir: string) {
+    const entry = held.get(dir);
     held.delete(dir);
-    ports.release(dir);
     publish();
+
+    await entry?.pending;
+    entry?.stop?.();
+    ports.release(dir);
   }
 
-  const stopAll = () => [...held.keys()].forEach(release);
+  const stopAll = () => [...held.keys()].forEach((dir) => void release(dir));
 
   return { ensure, release, stopAll, list };
 }

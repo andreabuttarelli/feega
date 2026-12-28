@@ -830,43 +830,51 @@ function hasAuthoredLength(element, prop) {
   return Boolean(cached[prop]);
 }
 
-function collectAuthored(element, rules, out) {
+const resolvedSelector = (selector, parent) => {
+  if (!parent) {
+    return selector;
+  }
+
+  return selector.includes('&') ? selector.replaceAll('&', `:is(${parent})`) : `:is(${parent}) ${selector}`;
+};
+
+function matchesSafely(element, selector) {
+  try {
+    return element.matches(selector);
+  } catch {
+    return false;
+  }
+}
+
+function markAuthored(rule, out) {
+  const w = !out.width ? rule.style.getPropertyValue('width')?.trim() : '';
+  const h = !out.height ? rule.style.getPropertyValue('height')?.trim() : '';
+  out.width = out.width || Boolean(w && w !== 'auto');
+  out.height = out.height || Boolean(h && h !== 'auto');
+}
+
+export function collectAuthored(element, rules, out, parent = null) {
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i];
-    if (rule.cssRules) {
+    if (out.width && out.height) {
+      return;
+    }
+    if (!rule.selectorText && rule.cssRules) {
       const media = rule.media?.mediaText;
       if (!media || element.ownerDocument.defaultView.matchMedia(media).matches) {
-        collectAuthored(element, rule.cssRules, out);
-        if (out.width && out.height) {
-          return;
-        }
+        collectAuthored(element, rule.cssRules, out, parent);
       }
       continue;
     }
     if (!rule.selectorText || !rule.style) {
       continue;
     }
-    const w = !out.width ? rule.style.getPropertyValue('width')?.trim() : '';
-    const h = !out.height ? rule.style.getPropertyValue('height')?.trim() : '';
-    const hasW = Boolean(w && w !== 'auto');
-    const hasH = Boolean(h && h !== 'auto');
-    if (!hasW && !hasH) {
-      continue;
+    const selector = resolvedSelector(rule.selectorText, parent);
+    if (matchesSafely(element, selector)) {
+      markAuthored(rule, out);
     }
-    try {
-      if (element.matches(rule.selectorText)) {
-        if (hasW) {
-          out.width = true;
-        }
-        if (hasH) {
-          out.height = true;
-        }
-        if (out.width && out.height) {
-          return;
-        }
-      }
-    } catch {
-      continue;
+    if (rule.cssRules?.length) {
+      collectAuthored(element, rule.cssRules, out, selector);
     }
   }
 }

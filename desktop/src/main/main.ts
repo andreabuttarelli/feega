@@ -39,6 +39,7 @@ import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
 import { chatLayoutOn, deskState, homeView } from './desk';
+import { editorSource } from './editor-recents';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { arrivalOf } from './arrival';
 import { stageStore } from './stage-store';
@@ -169,6 +170,8 @@ app.whenReady().then(() => {
 
   let usage: number | null = null;
 
+  const editors = editorSource({ platform: process.platform, env: process.env, home: homedir(), isFolder: existsSync });
+
   const state = (): ShellState => ({
     usage,
     tabs: tabs.list(),
@@ -229,7 +232,7 @@ app.whenReady().then(() => {
     const now = state();
     window.webContents.send(Channel.State, now);
     pushDesk(now);
-    tabs.sendHome(Channel.HomeState, homeView(now));
+    tabs.sendHome(Channel.HomeState, homeView(now, editors()));
     if (accountMenu.state() === MenuState.Open) {
       menuView.webContents.send(Channel.State, state());
     }
@@ -539,7 +542,7 @@ app.whenReady().then(() => {
     return picked.canceled || !picked.filePaths[0] ? null : openWithThread(picked.filePaths[0], lines);
   };
   ipcMain.handle(Channel.PickFolder, (_event, lines: Line[] = []) => pickFolder(lines));
-  ipcMain.handle(Channel.HomeState, () => homeView(state()));
+  ipcMain.handle(Channel.HomeState, () => homeView(state(), editors()));
   ipcMain.on(Channel.Landing, (event) => (event.returnValue = tabs.landed(event.sender)));
   ipcMain.on(Channel.KeepStage, (event, key: unknown, spots: unknown) => {
     const root = tabs.shownRoot(event.sender);

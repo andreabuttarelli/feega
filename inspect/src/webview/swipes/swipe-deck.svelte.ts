@@ -1,8 +1,10 @@
 import { Deck, Decision, type DeckCard, type DeckPort, type Outcome, type Settled } from '../../../../packages/swipe-model/src';
 import { ToHost, ToView } from '../../messages';
+import { NeverWhere } from '../../never-again/never-again';
 import type { Proposal } from '../../host/proposals/proposal';
 import type { ProposalShape } from '../../host/proposals/overview';
 import { PictureSide } from '../../host/proposals/pictures';
+import type { PartChoice, ProposalParts } from '../../host/proposals/parts';
 import { fromHost, toHost } from '../host';
 import { swipe } from '../swipe-state.svelte';
 import { cropChange, type Framed } from './crop-change';
@@ -15,11 +17,17 @@ export enum Shot {
 
 export type Picture = { state: Shot; png?: string; reason?: string };
 
-export const facts = $state<{ proposals: Proposal[]; shapes: Record<string, ProposalShape>; open: (proposal: Proposal) => void; leave: () => void; talk: (card: DeckCard) => void }>({ proposals: [], shapes: {}, open: () => undefined, leave: () => undefined, talk: () => undefined });
+export const facts = $state<{ project: string; proposals: Proposal[]; shapes: Record<string, ProposalShape>; open: (proposal: Proposal) => void; leave: () => void; talk: (card: DeckCard, note?: string) => void }>({ project: '', proposals: [], shapes: {}, open: () => undefined, leave: () => undefined, talk: () => undefined });
 
 export const pictures = $state<Record<string, Partial<Record<PictureSide, Picture>>>>({});
 
 export const framed = $state<Record<string, Framed>>({});
+
+export const parted = $state<Record<string, { parts?: ProposalParts; reason?: string }>>({});
+
+export const wantParts = (id: string) => toHost({ kind: ToHost.ProposalParts, id });
+
+export const acceptParts = (id: string, choice: PartChoice) => toHost({ kind: ToHost.ProposalAccept, id, choice });
 
 export const ui = $state({ open: false, dot: false });
 
@@ -48,11 +56,9 @@ const forget = (card: DeckCard) => {
 
 const visible = (cards: DeckCard[]): DeckCard[] => cards.filter((card) => !card.members.every((member) => dismissed.has(member)));
 
-export const proposalOf = (card: DeckCard): Proposal | null => {
-  const id = card.members.find((member) => member.startsWith(PROPOSAL))?.slice(PROPOSAL.length);
+export const proposalsOf = (card: DeckCard): Proposal[] => card.members.flatMap((member) => facts.proposals.filter((one) => member === `${PROPOSAL}${one.id}`));
 
-  return facts.proposals.find((one) => one.id === id) ?? null;
-};
+export const proposalOf = (card: DeckCard): Proposal | null => proposalsOf(card)[0] ?? null;
 
 export const shapeOf = (card: DeckCard): ProposalShape | undefined => {
   const proposal = proposalOf(card);
@@ -147,13 +153,16 @@ export const start = () => {
       pictures[message.id] = { ...pictures[message.id], [message.side]: shot };
       void framePictures(message.id);
     }
+    if (message.kind === ToView.ProposalParts) {
+      parted[message.id] = { parts: message.parts, reason: message.reason };
+    }
     if (message.kind !== ToView.SwipesOutcome) {
       return;
     }
     const done = waiting.get(message.rid);
     waiting.delete(message.rid);
     done?.(message.ok ? { ok: true } : { ok: false, reason: message.reason ?? '' });
-    view.version += 1;
+    setTimeout(() => (view.version += 1));
   });
   $effect.root(() => {
     $effect(() => {
@@ -189,6 +198,17 @@ export const count = () => seen(() => (deck ? deck.upNext().length + (deck.curre
 
 export const decide = (decision: Decision) => {
   deck?.decide(decision);
+  view.version += 1;
+};
+
+export const neverAgain = () => {
+  const card = deck?.current();
+  if (!card) {
+    return;
+  }
+
+  toHost({ kind: ToHost.NeverAgainAdd, text: card.title, where: NeverWhere.Card });
+  deck?.decide(Decision.No);
   view.version += 1;
 };
 

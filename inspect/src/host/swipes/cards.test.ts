@@ -80,3 +80,10 @@ describe('cards from the host', () => {
     expect([MessageState.Sending, MessageState.Sent, MessageState.Unknown, MessageState.Discarded].map((s) => fromOutgoing(at(s)))).toEqual([null, null, null, null]);
   });
 });
+
+it('carries the brief of a proposal onto its card', () => {
+  const brief = { asks: 'Bolder hero?', onYes: 'The hero is saved.', consequences: 'Nothing goes online.', details: '# Why' };
+
+  expect(fromProposal({ ...proposal, brief }).preview).toMatchObject({ brief });
+  expect(fromProposal(proposal).preview).not.toHaveProperty('brief');
+});

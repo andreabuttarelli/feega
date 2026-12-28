@@ -85,9 +85,11 @@ export function compose(draft: Draft, { taken, agents, apps }: Context): Compose
 }
 
 export function amend(routine: Routine, changes: Changes, agents: string[], apps?: AppCatalog | null): Composed {
-  const { id, enabled, name, agent, prompt, trigger, scope, limits } = routine;
+  const { id, enabled, name, agent, prompt, trigger, scope, limits, provider, model } = routine;
 
-  return validated(id, enabled, { name, agent, prompt, scope, limits, trigger: trigger as unknown as Raw, ...definedOnly(changes) }, agents, changes.trigger === undefined ? SKIP : apps);
+  const made = validated(id, enabled, { name, agent, prompt, scope, limits, trigger: trigger as unknown as Raw, ...definedOnly(changes) }, agents, changes.trigger === undefined ? SKIP : apps);
+
+  return 'problem' in made ? made : { routine: { ...made.routine, ...(provider && { provider }), ...(model && { model }) } };
 }
 
 const definedOnly = (changes: Changes): Changes => Object.fromEntries(Object.entries(changes).filter(([key, value]) => value !== undefined && ['name', 'agent', 'prompt', 'trigger', 'scope', 'limits'].includes(key)));

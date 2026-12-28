@@ -1,20 +1,11 @@
-import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
-import { useTransport } from '../transport/context';
 import type { Picture, Pictures as Both } from '../transport/types';
 import { color, face, font, leading, radius, space } from '../theme';
+import { Load } from './use-load';
+import { usePictures, type Shots } from './use-pictures';
 
 const PANEL_ASPECT = 390 / 600;
 const MAKING = 'Making the pictures';
-
-const asked = new Map<string, Promise<Both>>();
-
-enum Phase {
-  Making = 'making',
-  Done = 'done'
-}
-
-type Shown = { phase: Phase.Making } | { phase: Phase.Done; pictures: Both };
 
 function Panel({ label, picture }: { label: string; picture: Picture | null }) {
   return (
@@ -29,37 +20,29 @@ function Panel({ label, picture }: { label: string; picture: Picture | null }) {
   );
 }
 
-export function Pictures({ id }: { id: string }) {
-  const transport = useTransport();
-  const [shown, setShown] = useState<Shown>({ phase: Phase.Making });
+const pairOf = (shots: Shots): Both | null => {
+  if (shots.state === Load.Loading) {
+    return null;
+  }
 
-  useEffect(() => {
-    let current = true;
-    const known = asked.get(id) ?? transport.pictures(id);
-    asked.set(id, known);
-    known.then(
-      (pictures) => current && setShown({ phase: Phase.Done, pictures }),
-      (error: Error) => {
-        asked.delete(id);
-        const reason = { reason: error.message };
-        current && setShown({ phase: Phase.Done, pictures: { before: reason, after: reason } });
-      }
-    );
-    setShown({ phase: Phase.Making });
+  return shots.state === Load.Ready ? shots.pictures : { before: { reason: shots.reason }, after: { reason: shots.reason } };
+};
 
-    return () => {
-      current = false;
-    };
-  }, [transport, id]);
-
-  const done = shown.phase === Phase.Done;
+export function PicturePair({ shots }: { shots: Shots }) {
+  const pair = pairOf(shots);
 
   return (
-    <View style={styles.pair} accessibilityLabel={done ? 'Before and after' : MAKING}>
-      <Panel label="Before" picture={done ? shown.pictures.before : null} />
-      <Panel label="After" picture={done ? shown.pictures.after : null} />
+    <View style={styles.pair} accessibilityLabel={pair ? 'Before and after' : MAKING}>
+      <Panel label="Before" picture={pair?.before ?? null} />
+      <Panel label="After" picture={pair?.after ?? null} />
     </View>
   );
+}
+
+export function Pictures({ id }: { id: string }) {
+  const { shots } = usePictures(id);
+
+  return <PicturePair shots={shots} />;
 }
 
 const styles = StyleSheet.create({

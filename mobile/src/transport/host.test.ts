@@ -166,6 +166,12 @@ describe('HostTransport', () => {
     expect(cards[1]).toMatchObject({ files: 1, added: 4, removed: 1, chat: 'c9' });
   });
 
+  it('gives the chat that made a proposal its card', async () => {
+    const { cards } = await deckOf(fakeLink(), [{ ...ROW, chat: 'c1' }], []);
+
+    expect(cards.map((card) => card.chat)).toEqual(['c1']);
+  });
+
   it('leaves out a run that is still working', async () => {
     const { cards } = await deckOf(fakeLink(), [], [{ ...RUN, status: 'working' }]);
 
@@ -190,6 +196,25 @@ describe('HostTransport', () => {
     await discarded;
 
     expect(link.sent).toEqual([{ kind: 'proposal-accept', id: 'p1' }, { kind: 'agent-run-approve', id: 'r1' }, { kind: 'proposal-discard', id: 'p1' }, { kind: 'agent-run-reject', id: 'r1' }]);
+  });
+
+  it('saves a never-suggest rule and declines a proposal or a run', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    link.sent.length = 0;
+    const droppedProposal = transport.decide('p1', Verdict.Never, 'Fewer clicks');
+    link.hear({ kind: 'proposals', proposals: [] });
+    await droppedProposal;
+    const droppedRun = transport.decide('r1', Verdict.Never, 'Add dark mode');
+    link.hear({ kind: 'agent-runs', runs: [] });
+    await droppedRun;
+
+    expect(link.sent).toEqual([
+      { kind: 'never-again-add', text: 'Fewer clicks', where: 'phone' },
+      { kind: 'proposal-discard', id: 'p1' },
+      { kind: 'never-again-add', text: 'Add dark mode', where: 'phone' },
+      { kind: 'agent-run-reject', id: 'r1' }
+    ]);
   });
 
   it('fails an accept when the computer refuses it, with its reason', async () => {
@@ -390,6 +415,28 @@ describe('chat parity with the editor', () => {
 });
 
 describe('starting a chat from the phone', () => {
+  it('names the project when the chat is to start in one', () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).start('make it blue', { provider: 'claude', project: 'landing' });
+
+    expect(sent[0]).toMatchObject({ kind: 'ai-start', project: 'landing' });
+  });
+
+  it('fails with a plain note when the computer does not have the project open', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).start('make it blue', { provider: 'claude', project: 'landing' });
+    hear({ kind: 'ai-chat', request: sent[0].request, chat: null, refused: 'landing', items: [] });
+
+    await expect(pending).rejects.toThrow('This computer does not have landing open.');
+  });
+
+  it('names no project when none is chosen', () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).start('make it blue');
+
+    expect(sent[0]).not.toHaveProperty('project');
+  });
+
   it('sends the first message to Claude and returns the new chat id', async () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).start('make it blue');

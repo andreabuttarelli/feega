@@ -62,6 +62,11 @@ describe('what the phone sends for each way to decide', () => {
     expect(messagesFor(cardOfRun(run()), Verdict.Discard)).toEqual([{ kind: 'agent-run-reject', id: 'r1' }]);
   });
 
+  it('saves a never-suggest rule and declines for both proposals and runs', () => {
+    expect(messagesFor(card(), Verdict.Never)).toEqual([{ kind: 'never-again-add', text: 'Bolder hero', where: 'phone' }, { kind: 'proposal-discard', id: 'p1' }]);
+    expect(messagesFor(cardOfRun(run()), Verdict.Never, 'Dark mode toggle')).toEqual([{ kind: 'never-again-add', text: 'Dark mode toggle', where: 'phone' }, { kind: 'agent-run-reject', id: 'r1' }]);
+  });
+
   it('asks for another version with a plain message to the run chat', () => {
     expect(messagesFor(cardOfRun(run()), Verdict.Another)).toEqual([{ kind: 'ai-send', text: 'Make another version of "Add a dark mode toggle".', context: null, images: [], chat: 'c9' }]);
   });

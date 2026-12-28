@@ -1,6 +1,7 @@
 <script lang="ts">
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import FileText from '@lucide/svelte/icons/file-text';
   import ImageIcon from '@lucide/svelte/icons/image';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
@@ -19,9 +20,9 @@
   import { boards } from './boards-state.svelte';
   import ComponentPicker from './ComponentPicker.svelte';
 
-  type Props = { room: number; adds?: boolean };
+  type Props = { room: number; adds?: boolean; onchat?: () => void };
 
-  let { room, adds = true }: Props = $props();
+  let { room, adds = true, onchat }: Props = $props();
 
   const MORE = 'more';
   const EDGE_PX = 8;
@@ -229,6 +230,9 @@
   {/if}
 </div>
 <span class="sep" aria-hidden="true"></span>
+{/if}
+{#if onchat}
+  <button type="button" class="tip" aria-label="Add to chat" data-tip="Add to chat" data-testid="board-add-chat" onclick={onchat}><MessageSquarePlus size={15} /></button>
 {/if}
 <button type="button" class="tip" aria-label="Undo" data-tip="Undo (⌘Z)" data-testid="board-undo" onclick={() => api?.undo()}><Undo2 size={15} /></button>
 <button type="button" class="tip" aria-label="Redo" data-tip="Redo (⇧⌘Z)" data-testid="board-redo" onclick={() => api?.redo()}><Redo2 size={15} /></button>

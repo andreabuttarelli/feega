@@ -62,6 +62,20 @@ const toSelf = (_message: View, origin: string, visitor: VisitorInfo, webUrl: st
 
 const hidden = (): Filtered => ({ text: null });
 
+const GUEST_COMMENT_FIELDS = ['id', 'parentId', 'authorName', 'body', 'createdAt', 'resolvedAt'];
+
+const pickFields = (comment: Record<string, unknown>) => Object.fromEntries(GUEST_COMMENT_FIELDS.filter((field) => field in comment).map((field) => [field, comment[field]]));
+
+const toCommentsFor: Filter = (message, _origin, visitor) => {
+  if (!isGuest(visitor.userId)) {
+    return { text: JSON.stringify(message) };
+  }
+  const { enabled, error } = message as { enabled?: unknown; error?: unknown };
+  const comments = ((message.comments as Record<string, unknown>[] | undefined) ?? []).map(pickFields);
+
+  return { text: JSON.stringify({ kind: ToView.Comments, enabled, comments, ...(error !== undefined && { error }) }) };
+};
+
 const toVisitorStop = (message: View): Filtered => {
   const stop = message.stop as Record<string, unknown> | null;
   return { text: JSON.stringify({ ...message, stop: stop && { ...stop, detail: '', output: '', action: null } }) };
@@ -96,6 +110,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Drift]: Show.Everyone,
   [ToView.Ignored]: Show.Everyone,
   [ToView.TextDrift]: Show.Everyone,
+  [ToView.ScaleDrift]: Show.Everyone,
   [ToView.Buttons]: Show.Everyone,
   [ToView.Typography]: Show.Everyone,
   [ToView.Pick]: Show.Everyone,
@@ -106,7 +121,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.IconPreview]: Show.Everyone,
   [ToView.Wiring]: Show.Everyone,
   [ToView.Classes]: Show.Everyone,
-  [ToView.Comments]: Show.Everyone,
+  [ToView.Comments]: toCommentsFor,
   [ToView.Flows]: Show.Editors,
   [ToView.FlowsCache]: Show.Editors,
   [ToView.BoardViews]: Show.Editors,
@@ -158,9 +173,11 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.PageVariants]: Show.Editors,
   [ToView.Proposals]: Show.Editors,
   [ToView.ProposalPicture]: Show.Nobody,
+  [ToView.ProposalParts]: Show.Nobody,
   [ToView.Swipes]: Show.Nobody,
   [ToView.SwipesOutcome]: Show.Nobody,
   [ToView.SwipesChange]: Show.Nobody,
+  [ToView.FeegoFace]: Show.Everyone,
   [ToView.PhoneFileData]: Show.Nobody,
   [ToView.Routines]: Show.Nobody,
   [ToView.Impact]: Show.Editors,
@@ -234,6 +251,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.AgentTools]: Show.Nobody,
   [ToView.Memory]: Show.Nobody,
   [ToView.Located]: Show.Nobody,
+  [ToView.ChangeSpot]: Show.Nobody,
   [ToView.Undone]: Show.Nobody,
   [ToView.SkillProposals]: Show.Nobody,
   [ToView.AiState]: Show.Nobody,
@@ -255,8 +273,11 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.FilesFound]: Show.Nobody,
   [ToView.MessageRefused]: Show.Nobody,
   [ToView.ArtifactData]: Show.Nobody,
+  [ToView.PreviewFresh]: Show.Nobody,
   [ToView.AiChats]: Show.Nobody,
   [ToView.ImportSessions]: Show.Nobody,
+  [ToView.NeverAgain]: Show.Nobody,
+  [ToView.Goals]: Show.Nobody,
   [ToView.ImportResult]: Show.Nobody,
   [ToView.Approvals]: Show.Nobody,
   [ToView.AiChat]: Show.Nobody,

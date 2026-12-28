@@ -1,13 +1,13 @@
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { HIDDEN_FROM_READERS } from './hidden';
-import { FACES, arcPath, decalTransform, inkOn, lookOf, type Feature } from './agent-face';
+import { FACES, arcPath, decalTransform, inkOn, lookOf, type Feature } from '../../../packages/faces/src';
 
 const VIEW = 40;
 const BALL_RADIUS = 20;
 
 type Props = { name: string; size?: number };
 
-const drawn = (feature: Feature, yaw: number, ink: string, at: number) => {
+export const drawn = (feature: Feature, yaw: number, ink: string, at: number) => {
   const transform = decalTransform(feature.x + yaw, feature.y, feature.kind === 'capsule' ? feature.tilt : 0);
   if (feature.kind === 'arc') {
     return (

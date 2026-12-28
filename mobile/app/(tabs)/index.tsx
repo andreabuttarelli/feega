@@ -1,46 +1,144 @@
 import { router } from 'expo-router';
-import { SquarePen } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { Clock, Plus, X } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
 import { Column, Nav } from '../../src/layout';
-import { color, space, type } from '../../src/theme';
+import { countOf } from '../../src/swipes/count';
+import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
-import { ChatList } from '../../src/ui/ChatList';
+import { ChatList, ListLook } from '../../src/ui/ChatList';
+import { ConnectButton } from '../../src/ui/ConnectButton';
 import { Centered, useLayout } from '../../src/ui/Centered';
+import { DeckView } from '../../src/ui/DeckView';
+import { TroubleNote, UndoPill } from '../../src/ui/DeckNotices';
+import { useDeck } from '../../src/ui/DeckProvider';
+import { HIDDEN_FROM_READERS } from '../../src/ui/hidden';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
+import { SearchField } from '../../src/ui/kit/Inputs';
 import { Body, Screen } from '../../src/ui/kit/Screen';
-import { ProjectSwitch } from '../../src/ui/ProjectSwitch';
+import { NoticeButton } from '../../src/ui/NoticeButton';
+import { QuietLine } from '../../src/ui/QuietLine';
+import { SearchPanel } from '../../src/ui/SearchPanel';
+import type { CardHandle } from '../../src/ui/SwipeCard';
+import { SwipesButton } from '../../src/ui/SwipesButton';
 import { ThreadView } from '../../src/ui/ThreadView';
+import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 
-const ICON = 22;
+const ICON = 20;
+const ROUND = 40;
+const MAX_SCALE = 1.2;
+
+function Round({ children }: { children: React.ReactNode }) {
+  return <View style={styles.round}>{children}</View>;
+}
 
 export default function Chats() {
   const { nav } = useLayout();
-  const { openChat } = useApp();
-  useOpenChat(nav === Nav.Sidebar ? openChat : null);
+  const { openChat, project, setProject } = useApp();
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const { waiting, dismissTrouble } = useDeck();
+  const { over, open, putAside } = useHomeDeck(openChat);
+  const { bottom } = useSafeAreaInsets();
+  const card = useRef<CardHandle>(null);
+  useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
+
+  const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
+  const deckActions = [
+    <NoticeButton key="notify" />,
+    <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
+      <Clock size={ICON} color={color.text} />
+    </HeaderAction>,
+    <Pressable key="chats" style={styles.aside} onPress={putAside} accessibilityRole="button">
+      <Text style={type.label} maxFontSizeMultiplier={MAX_SCALE}>Show chats</Text>
+    </Pressable>
+  ];
+
+  if (nav === Nav.Sidebar && over) {
+    return (
+      <Screen lead={Lead.None} center={deckTitle} actions={deckActions} body={Body.Fixed} column={Column.Form}>
+        <DeckView card={card} />
+      </Screen>
+    );
+  }
 
   if (nav === Nav.Sidebar) {
     return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
   }
 
-  const actions = [
-    <HeaderAction key="new" label="New chat" onPress={() => router.push('/thread/new')}>
-      <SquarePen size={ICON} color={color.text} />
-    </HeaderAction>,
-    <AccountPill key="account" />
-  ];
+  const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
+  const choose = (next: string | null) => (setProject(next), stop());
+
+  const actions = searching
+    ? [
+        <HeaderAction key="cancel" label="Close search" onPress={stop}>
+          <X size={ICON} color={color.text} />
+        </HeaderAction>
+      ]
+    : [
+        <ConnectButton key="apps" />,
+        <SwipesButton key="swipes" onPress={open} />,
+        <HeaderAction key="new" label="New chat" onPress={() => router.push(project ? { pathname: '/thread/[id]', params: { id: 'new', project } } : '/thread/new')}>
+          <Round>
+            <Plus size={ICON} color={color.text} />
+          </Round>
+        </HeaderAction>
+      ];
+
+  const center = (
+    <View style={styles.heading}>
+      {searching ? null : <AccountPill />}
+      <Text style={type.title} accessibilityRole="header">{searching ? 'Search' : 'Chats'}</Text>
+    </View>
+  );
 
   return (
-    <Screen title="chats" lead={Lead.None} actions={actions} body={Body.Fixed}>
-      <Centered width={Column.List}>
-        <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} header={<ProjectSwitch />} />
-      </Centered>
+    <Screen lead={Lead.None} center={over ? deckTitle : center} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
+      <KeyboardAvoidingView style={styles.chats} behavior={Platform.OS === 'ios' ? 'padding' : undefined} {...(over ? HIDDEN_FROM_READERS : {})}>
+        <Centered width={Column.List}>
+          {project && !searching ? (
+            <Pressable style={styles.chip} onPress={() => setProject(null)} accessibilityRole="button" accessibilityLabel={`Remove the filter ${project}`}>
+              <Text style={styles.chipText} numberOfLines={1}>{project}</Text>
+              <X size={14} color={color.text2} />
+            </Pressable>
+          ) : null}
+          {over ? null : <QuietLine />}
+          {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
+          <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} />
+          <View style={[styles.foot, over && styles.covered, { paddingBottom: Math.max(bottom, space.s3) }]}>
+            {over ? null : (
+              <>
+                <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
+                <UndoPill />
+              </>
+            )}
+            <SearchField value={query} onChange={setQuery} onFocus={() => setSearching(true)} placeholder="Search chats" />
+          </View>
+        </Centered>
+      </KeyboardAvoidingView>
+      {over ? (
+        <View style={[styles.over, { paddingBottom: bottom }]} accessibilityViewIsModal>
+          <DeckView card={card} />
+        </View>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  chats: { flex: 1 },
+  aside: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s2 },
+  over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.scrim },
+  covered: { opacity: 0 },
   pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
-  hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter }
+  hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
+  round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  foot: { gap: space.s2, paddingHorizontal: space.gutter, paddingTop: space.s2 },
+  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
+  chipText: { ...type.label, color: color.text, maxWidth: 220 }
 });

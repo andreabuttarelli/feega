@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Gate, gateOf, landingOf } from '../src/gate';
+import { EditorLayer } from '../src/editor/EditorLayer';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
 import { color } from '../src/theme';
@@ -66,6 +67,7 @@ export default function RootLayout() {
         <BillingProvider>
           <StatusBar style="light" />
           <Routes />
+          <EditorLayer />
         </BillingProvider>
       </AppStateProvider>
     </GestureHandlerRootView>

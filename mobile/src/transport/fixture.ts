@@ -19,7 +19,12 @@ import {
   type ChatSetup,
   type Imported,
   type Item,
+  type Comment,
+  type Comments,
+  type DirectionSet,
   type Proposal,
+  type Restored,
+  type Versions,
   type Queued,
   type Roster,
   type Session,
@@ -61,6 +66,22 @@ const BOARDS: BoardRef[] = [
 
 const FILES = ['src/components/Hero.tsx', 'src/components/PriceSlider.tsx', 'src/components/PlanCard.tsx', 'src/routes/pricing.tsx', 'src/routes/index.tsx', 'src/styles/pricing.css', 'README.md'];
 
+const VERSIONS: Versions = {
+  possible: true,
+  say: null,
+  versions: [
+    { ref: 'refs/feega/checkpoints/2-b', title: 'Shorter pricing page', line: 'One slider instead of three steps.', at: NOW - 20 * MINUTE_MS },
+    { ref: 'refs/feega/checkpoints/1-a', title: 'Where you started', line: 'Your project before Feega changed anything.', at: NOW - 26 * 60 * MINUTE_MS }
+  ]
+};
+
+const COMMENTS: Comment[] = [
+  { id: 'k1', author: 'Vera', body: 'Can the headline be shorter?', selector: 'h1', file: 'src/components/Hero.tsx', line: 12, column: 4, parent: null, at: NOW - 50 * MINUTE_MS, resolved: false },
+  { id: 'k2', author: 'Ana', body: 'Yes, I will cut it to one line.', selector: 'h1', file: 'src/components/Hero.tsx', line: 12, column: 4, parent: 'k1', at: NOW - 40 * MINUTE_MS, resolved: false }
+];
+
+const setOf = (proposal: Proposal): DirectionSet => ({ id: proposal.id, chat: proposal.chat, title: proposal.title, directions: [{ ...proposal, name: proposal.title }] });
+
 const SESSIONS: Session[] = [
   { source: SessionSource.ClaudeCode, id: 'cc-1', title: 'Fix the checkout total', at: NOW - 40 * MINUTE_MS, count: 14, agent: 'claude' },
   { source: SessionSource.Codex, id: 'cx-1', title: 'Refactor the price slider', at: NOW - 5 * 60 * MINUTE_MS, count: 8, agent: 'codex' },
@@ -73,7 +94,7 @@ const PROPOSALS: Proposal[] = [
   {
     id: 'p-pricing',
     kind: CardKind.Proposal,
-    chat: null,
+    chat: 'pricing',
     files: 3,
     added: 48,
     removed: 31,
@@ -203,8 +224,7 @@ const HISTORY: Record<string, Item[]> = {
     { kind: ItemKind.Tool, tool: { id: 't2', title: 'Edit PriceSlider.tsx', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
     { kind: ItemKind.Tool, tool: { id: 't3', title: 'Edit pricing.tsx', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
     { kind: ItemKind.Agent, text: 'One slider replaces three steps. Take a look.' },
-    { kind: ItemKind.Preview, preview: PRICING_PREVIEW },
-    { kind: ItemKind.Proposal, proposal: PROPOSALS[0] }
+    { kind: ItemKind.Preview, preview: PRICING_PREVIEW }
   ],
   hero: [
     { kind: ItemKind.User, text: 'The hero says nothing. Rewrite it.' },
@@ -213,8 +233,7 @@ const HISTORY: Record<string, Item[]> = {
   ],
   checkout: [
     { kind: ItemKind.User, text: 'Checkout feels long.' },
-    { kind: ItemKind.Agent, text: 'It has four steps. I made two versions.' },
-    { kind: ItemKind.Proposal, proposal: PROPOSALS[2] }
+    { kind: ItemKind.Agent, text: 'It has four steps. I made two versions.' }
   ],
   a11y: [
     { kind: ItemKind.User, text: 'Check contrast on the shop.' },
@@ -235,6 +254,8 @@ const REPLY_STEPS: ThreadEvent[] = [
 export class FixtureTransport implements Transport {
   readonly route = Route.Cloud;
   private readonly listeners = new Map<string, Set<(event: ThreadEvent) => void>>();
+  private reviewers = new Set<() => void>();
+  private said = COMMENTS;
   private proposalStates = new Map<string, ProposalState>();
   private detailers = new Set<(level: string) => void>();
   private level = 'conversation';
@@ -407,8 +428,49 @@ export class FixtureTransport implements Transport {
     return this.applyRun(runId);
   }
 
+  protected stated(proposals: Proposal[]): Proposal[] {
+    return proposals.map((proposal) => ({ ...proposal, state: this.proposalStates.get(proposal.id) ?? proposal.state }));
+  }
+
   async proposals(): Promise<Proposal[]> {
-    return PROPOSALS.map((proposal) => ({ ...proposal, state: this.proposalStates.get(proposal.id) ?? proposal.state }));
+    return this.stated(PROPOSALS);
+  }
+
+  reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe {
+    const tell = () => void this.proposals().then((rows) => onChange(rows.filter((row) => row.chat === threadId).map(setOf)));
+    this.reviewers.add(tell);
+    tell();
+
+    return () => {
+      this.reviewers.delete(tell);
+    };
+  }
+
+  private move(proposalId: string, state: ProposalState): void {
+    this.proposalStates.set(proposalId, state);
+    this.reviewers.forEach((tell) => tell());
+  }
+
+  async undo(proposalId: string): Promise<void> {
+    this.move(proposalId, ProposalState.Ready);
+  }
+
+  async versions(): Promise<Versions> {
+    return VERSIONS;
+  }
+
+  async restore(_threadId: string, ref: string): Promise<Restored> {
+    return { text: `Back to ${VERSIONS.versions.find((one) => one.ref === ref)?.title}. You can undo this.`, undo: VERSIONS.versions[0].ref };
+  }
+
+  async comments(): Promise<Comments> {
+    return { enabled: true, comments: this.said };
+  }
+
+  async answerComment(_threadId: string, comment: Comment, text: string): Promise<Comments> {
+    this.said = [...this.said, { ...comment, id: `k${this.said.length + 1}`, author: 'You', body: text, parent: comment.id, at: Date.now() }];
+
+    return this.comments();
   }
 
   async retry(threadId: string): Promise<void> {
@@ -498,9 +560,10 @@ export class FixtureTransport implements Transport {
       [Verdict.Accept]: ProposalState.Accepted,
       [Verdict.Discard]: ProposalState.Discarded,
       [Verdict.Tweak]: ProposalState.Redoing,
-      [Verdict.Another]: ProposalState.Redoing
+      [Verdict.Another]: ProposalState.Redoing,
+      [Verdict.Never]: ProposalState.Discarded
     };
-    this.proposalStates.set(proposalId, next[verdict]);
+    this.move(proposalId, next[verdict]);
   }
 
   private emit(threadId: string, event: ThreadEvent): void {

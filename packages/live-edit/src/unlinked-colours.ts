@@ -94,19 +94,21 @@ function literalsIn(value: string, property: string): { index: number; literal: 
 const cssFound = (value: string, property: string, at: number): Found[] =>
   literalsIn(value, property).map(({ index, literal }) => ({ offset: at + index, text: literal, literal, syntax: Syntax.Css, prefix: '' }));
 
-function declarationsIn(css: string, base: number): Found[] {
-  const found: Found[] = [];
+export type Declaration = { property: string; value: string; offset: number };
+
+function declarationsIn(css: string, base: number): Declaration[] {
+  const found: Declaration[] = [];
   for (const m of blanked(css).matchAll(DECLARATION)) {
     if (!m[1].startsWith('--')) {
-      found.push(...cssFound(m[2], m[1], base + m.index! + m[0].length - m[2].length));
+      found.push({ property: m[1], value: m[2], offset: base + m.index! + m[0].length - m[2].length });
     }
   }
 
   return found;
 }
 
-function inlineStyles(text: string): Found[] {
-  const found: Found[] = [];
+function inlineDeclarations(text: string): Declaration[] {
+  const found: Declaration[] = [];
   for (const m of text.matchAll(STYLE_ATTRIBUTE)) {
     const value = m[1] ?? m[2];
     found.push(...declarationsIn(value, m.index! + m[0].indexOf(value)));
@@ -114,11 +116,17 @@ function inlineStyles(text: string): Found[] {
   for (const m of text.matchAll(STYLE_OBJECT)) {
     const base = m.index! + m[0].indexOf(m[1]);
     for (const pair of m[1].matchAll(OBJECT_STRING)) {
-      found.push(...cssFound(pair[3], kebab(pair[1]), base + pair.index! + pair[0].length - pair[3].length - 1));
+      found.push({ property: kebab(pair[1]), value: pair[3], offset: base + pair.index! + pair[0].length - pair[3].length - 1 });
     }
   }
 
   return found;
+}
+
+export function declarationsOf(file: Sheet): Declaration[] {
+  const styled = stylesIn(file.path, file.text).flatMap(({ offset, css }) => declarationsIn(css, offset));
+
+  return MARKUP_FILE.test(file.path) ? [...styled, ...inlineDeclarations(file.text)] : styled;
 }
 
 const svgAttributes = (text: string): Found[] =>
@@ -138,12 +146,12 @@ function arbitraryClasses(text: string): Found[] {
 }
 
 function foundIn(file: Sheet): Found[] {
-  const styled = stylesIn(file.path, file.text).flatMap(({ offset, css }) => declarationsIn(css, offset));
+  const declared = declarationsOf(file).flatMap(({ property, value, offset }) => cssFound(value, property, offset));
   if (!MARKUP_FILE.test(file.path)) {
-    return styled;
+    return declared;
   }
 
-  return [...styled, ...inlineStyles(file.text), ...svgAttributes(file.text), ...arbitraryClasses(file.text)];
+  return [...declared, ...svgAttributes(file.text), ...arbitraryClasses(file.text)];
 }
 
 function stylesOf(files: Sheet[]): Style[] {
@@ -200,7 +208,9 @@ export function scanUnlinked(files: Sheet[], exceptions: Exception[]): Drift {
   return { styles: [...by.values()].sort((a, b) => b.occurrences.length - a.occurrences.length || a.token.localeCompare(b.token)), excepted };
 }
 
-export async function planLink(read: ReadFile, occurrences: Occurrence[]): Promise<Planned> {
+export type Rewritable = Pick<Occurrence, 'file' | 'line' | 'col' | 'text' | 'replacement'>;
+
+export async function planLink(read: ReadFile, occurrences: Rewritable[]): Promise<Planned> {
   const changes = [];
   for (const file of [...new Set(occurrences.map((o) => o.file))].sort()) {
     const before = (await read(file)) ?? '';

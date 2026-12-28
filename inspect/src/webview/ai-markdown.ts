@@ -1,6 +1,7 @@
 import { FOLD_LINES, langOf } from './code-lang';
 import { FileKind, fileKindOf } from '../file-kind';
 import { fileChip } from './file-chip';
+import { parsePreviewFile } from '../agents/preview';
 import { CHAT_LINK, linkChip, refChip } from './chat-links';
 import { codeToken, proseTokens, safeToken, type RefFact } from '../git-ref';
 import { codeRef, linkRef, proseRefs, type FileRef } from './file-ref';
@@ -82,8 +83,14 @@ const refsProsed = (text: string, slot: (html: string) => string): string => {
   return out + refsIn(text.slice(at), slot);
 };
 
+const HIDDEN_CHIP = '<span hidden></span>';
+
 const chipOf = (ref: FileRef | null): string | null => {
   const resolved = ref && files?.(ref.path);
+
+  if (typeof resolved === 'string' && parsePreviewFile(resolved)) {
+    return HIDDEN_CHIP;
+  }
 
   return ref && typeof resolved === 'string' ? fileChip(resolved, ref) : null;
 };

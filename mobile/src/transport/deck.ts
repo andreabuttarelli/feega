@@ -1,4 +1,4 @@
-import { CardKind, ProposalState, Verdict, type Proposal } from './types';
+import { CardKind, ProposalState, Verdict, type DirectionSet, type Proposal } from './types';
 
 export type Wire = { kind: string; [key: string]: any };
 
@@ -6,6 +6,7 @@ type Row = Record<string, any>;
 
 const TITLE_MAX = 90;
 const CONTEXT_TITLE_MAX = 40;
+const NEVER_WHERE_PHONE = 'phone';
 const REVIEWABLE = ['review', 'conflict'];
 
 const PROPOSAL_STATE: Record<string, ProposalState> = {
@@ -27,7 +28,7 @@ export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
   return {
     id: row.id,
     kind: CardKind.Proposal,
-    chat: null,
+    chat: row.chat ?? null,
     files: shape?.files ?? 0,
     added: shape?.added ?? null,
     removed: shape?.removed ?? null,
@@ -41,8 +42,23 @@ export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
     state: PROPOSAL_STATE[row.state] ?? ProposalState.Ready,
     beforeUrl: '',
     afterUrl: '',
-    project: row.project
+    project: row.project,
+    ...(row.brief ? { brief: row.brief } : {})
   };
+}
+
+const byTime = (a: Row, b: Row): number => String(a.at).localeCompare(String(b.at));
+
+const titleOf = (rows: Row[]): string => (rows.length === 1 ? rows[0].line : `${rows.length} directions`);
+
+export function directionSets(rows: Row[], shape: Record<string, Row>, chat: string): DirectionSet[] {
+  const asks = new Map<string, Row[]>();
+  rows
+    .filter((row) => row.chat === chat)
+    .sort(byTime)
+    .forEach((row) => asks.set(row.ask ?? row.id, [...(asks.get(row.ask ?? row.id) ?? []), row]));
+
+  return [...asks].map(([id, asked]) => ({ id, chat, title: titleOf(asked), directions: asked.map((row) => ({ ...cardOfProposal(row, shape[row.id]), name: row.name ?? row.line })) }));
 }
 
 export const reviewableRuns = (runs: Row[]): Row[] => runs.filter((run) => REVIEWABLE.includes(run.status));
@@ -100,6 +116,13 @@ const anotherText = (card: Proposal): string => (card.kind === CardKind.Run ? `M
 export function messagesFor(card: Proposal, verdict: Verdict, say?: string): Wire[] {
   if (verdict === Verdict.Accept || verdict === Verdict.Discard) {
     return [{ kind: SETTLE[card.kind][verdict], id: card.id }];
+  }
+
+  if (verdict === Verdict.Never) {
+    const text = (say ?? card.title).trim();
+    const save = text ? [{ kind: 'never-again-add', text, where: NEVER_WHERE_PHONE }] : [];
+
+    return [...save, { kind: SETTLE[card.kind][Verdict.Discard], id: card.id }];
   }
 
   if (verdict === Verdict.Another) {

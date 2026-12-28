@@ -7,6 +7,10 @@ sidebar:
 
 On a screen up to 600 px wide, or a phone turned sideways, the editor is laid out for the phone. Wider screens keep the desktop editor. It is the same editor: from Feega Cloud, from a host you paired, or from the Feega app.
 
+## On iPad
+
+In the Feega app on iPad, a window wider than 600 px opens the desktop editor with chat and views when you open the app with a paired computer online, or open a chat from it. Resizing never switches screens: the open chat or editor stays, and the editor changes to its phone layout when the window gets narrow.
+
 ## The page
 
 Your page fills the screen at the phone's own width, live, not a shrunken canvas. It opens in **use** mode: scroll and follow links as a visitor would. The pen button at the top right switches to **edit** mode, where a tap selects an element, and the hand returns to use mode.
@@ -37,4 +41,6 @@ The **more** sheet holds the page name and address, back, forward and reload, a 
 
 The back gesture on iPhone and the back button on Android close the open sheet first. Only with no sheet open do they leave the page.
 
-In the desktop sidebar, the mobile app popover includes an **iOS / Android** switch: **iOS** shows the TestFlight QR code and link actions, and **Android** shows a **coming soon** placeholder until the Android store link is published.
+In the desktop sidebar, the mobile app popover includes an **iOS / Android** switch: **iOS** shows a QR code and link actions, and **Android** shows a **coming soon** placeholder until the Android store link is published.
+
+The iOS code and links connect the app to this computer when both use the same Feega account, and the popover says **iPhone connected**. Without the app, the page they open offers TestFlight: install, then scan the code on your computer again. Before you sign in on the computer, they only get the app from TestFlight.

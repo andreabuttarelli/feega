@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Feego from '../../../packages/faces/src/Feego.svelte';
   import { DOT, STAGE, STEPS_PER_SECOND, TONE_RGB, WaveMood, eyeAt, stepOf, waveOf, type Frame } from '../../../packages/pixel-wave/src/wave';
 
   type Props = { mood?: WaveMood; lifted?: boolean };
@@ -87,7 +88,7 @@
 
 <div class="stage" class:lifted aria-hidden="true">
   <canvas bind:this={canvas} width={STAGE.width * DENSITY} height={STAGE.height * DENSITY}></canvas>
-  <div class="face" style="--x: {eye.x}px; --y: {eye.y}px"><i></i><i></i></div>
+  <div class="face"><Feego size={96} x={eye.x} y={eye.y} /></div>
 </div>
 
 <style>
@@ -119,22 +120,6 @@
     width: 96px;
     height: 96px;
     border-radius: 50%;
-    background: #1f5eff;
     box-shadow: 0 0 70px rgba(31, 94, 255, 0.35);
-  }
-
-  .face i {
-    position: absolute;
-    top: 33px;
-    left: 32px;
-    width: 12px;
-    height: 21px;
-    border-radius: 7px;
-    background: #fff;
-    transform: translate(var(--x, 0), var(--y, 0));
-  }
-
-  .face i + i {
-    left: 52px;
   }
 </style>

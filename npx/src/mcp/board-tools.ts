@@ -19,7 +19,7 @@ import { heldNotes } from '../../../packages/boards/src/view-replay';
 import { CanvasTarget, canvasShotQuery } from '../../../inspect/src/agents/canvas-shot';
 import { Picture, type Tool } from './tools';
 
-type Answer = (path: string, ask: { project?: string }) => Promise<Record<string, unknown>>;
+export type Answer = (path: string, ask: { project?: string }) => Promise<Record<string, unknown>>;
 
 const PROJECT = z.string().optional().describe('Project folder; defaults to the folder of the current editor');
 const BOARD = z.string().describe('Board id, the folder name under .feega/boards');
@@ -66,7 +66,7 @@ const stepOf = ({ kind, name, value, nth, label }: StepInput): ViewStep => ({ ki
 
 const scrollOf = (scroll: number | { text: string }): ViewState['scroll'] => (typeof scroll === 'number' ? { top: Math.max(0, Math.round(scroll)), inner: [] } : { top: 0, inner: [], to: scroll.text });
 
-function boxOf(device: string): { w: number; h: number } {
+export function boxOf(device: string): { w: number; h: number } {
   const box = VIEW_DEVICES[device];
   if (!box) {
     throw new Error(`device must be one of ${Object.keys(VIEW_DEVICES).join(', ')}`);
@@ -87,12 +87,14 @@ const guideOfSupport = (support: FrameSupport | undefined) => (support?.ok ? { f
 
 const okOr = (reply: Reply): Extract<Reply, { ok: true }> => (reply.ok ? reply : problemOf(reply));
 
-export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fetch): Record<string, Tool> {
-  async function rootOf(project?: string): Promise<string> {
-    const reply = await answer('/root', { project }).catch(() => ({}) as Record<string, unknown>);
+export const projectRoot = (answer: Answer, cwd: string) => async (project?: string): Promise<string> => {
+  const reply = await answer('/root', { project }).catch(() => ({}) as Record<string, unknown>);
 
-    return typeof reply.root === 'string' && reply.root !== '' ? reply.root : (project ?? cwd);
-  }
+  return typeof reply.root === 'string' && reply.root !== '' ? reply.root : (project ?? cwd);
+};
+
+export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fetch): Record<string, Tool> {
+  const rootOf = projectRoot(answer, cwd);
 
   const ask = async (project: string | undefined, request: Ask) => okOr(await boardAnswer(await rootOf(project), request, send as never));
 
@@ -306,7 +308,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
         if (!old) {
           throw new Error('This is not an app view of that board');
         }
-        const state: ViewState = { route: route ? (route.startsWith('/') ? route : `/${route}`) : old.route, device: device ?? old.device, scroll: scroll === undefined ? old.scroll : scrollOf(scroll), steps: steps ? steps.map(stepOf) : old.steps };
+        const state: ViewState = { ...old, route: route ? (route.startsWith('/') ? route : `/${route}`) : old.route, device: device ?? old.device, scroll: scroll === undefined ? old.scroll : scrollOf(scroll), steps: steps ? steps.map(stepOf) : old.steps };
         const box = device ? boxOf(device) : {};
 
         return viewAnswer((await ask(project, { op: 'update', board, id, patch: { content: serializeView(state), name, ...box } })).item!);

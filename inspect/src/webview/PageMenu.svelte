@@ -10,6 +10,8 @@
   import PageVariantDialogs from './PageVariantDialogs.svelte';
   import PageVariantSwitch from './PageVariantSwitch.svelte';
   import ProposalsMenu from './ProposalsMenu.svelte';
+  import Lightbulb from '@lucide/svelte/icons/lightbulb';
+  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import UserRound from '@lucide/svelte/icons/user-round';
 
   type Props = {
@@ -20,6 +22,8 @@
     variantRefused?: string | null;
     onstate: (state: PageStateChoice) => void;
     onreview: () => void;
+    onideas: () => void;
+    onchat: () => void;
     onproposalopen: (proposal: Proposal) => void;
     onproposalaccept: (id: string) => void;
     onproposaldiscard: (id: string) => void;
@@ -31,7 +35,7 @@
     onvariantsave: (id: string, route: string, shared: SharedChoice, dynamic: DynamicChoice) => void;
   };
 
-  let { pageState, proposals, proposalRefused = null, variantView, variantRefused = null, onstate, onreview, onproposalopen, onproposalaccept, onproposaldiscard, onvariantuse, onvariantnew, onvariantapply, onvariantdiscard, onvariantshare, onvariantsave }: Props = $props();
+  let { pageState, proposals, proposalRefused = null, variantView, variantRefused = null, onstate, onreview, onideas, onchat, onproposalopen, onproposalaccept, onproposaldiscard, onvariantuse, onvariantnew, onvariantapply, onvariantdiscard, onvariantshare, onvariantsave }: Props = $props();
 
   let saving = $state(false);
   let confirming = $state(false);
@@ -46,7 +50,9 @@
   <DropdownMenu.Portal>
     <DropdownMenu.Content class="dropdown-menu state-menu more-menu" sideOffset={4} align="end">
       <PageStateSwitch active={pageState} onpick={onstate} />
+      <DropdownMenu.Item class="dropdown-item" onSelect={onchat} data-testid="page-add-chat"><MessageSquarePlus size={14} />Add to chat</DropdownMenu.Item>
       <DropdownMenu.Item class="dropdown-item" onSelect={onreview} data-testid="review-page"><UserRound size={14} />Ask agents to review</DropdownMenu.Item>
+      <DropdownMenu.Item class="dropdown-item" onSelect={onideas} data-testid="page-ideas"><Lightbulb size={14} />Show me ideas</DropdownMenu.Item>
       <PageVariantSwitch view={variantView} bind:saving bind:confirming onuse={onvariantuse} onnew={onvariantnew} onapply={onvariantapply} ondiscard={onvariantdiscard} onshare={onvariantshare} />
       <ProposalsMenu {proposals} onopen={onproposalopen} onaccept={onproposalaccept} ondiscard={onproposaldiscard} />
     </DropdownMenu.Content>

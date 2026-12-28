@@ -1,0 +1,61 @@
+import type { Api } from './transport/relay';
+
+export enum AppCategory {
+  All = 'all',
+  Productivity = 'productivity',
+  Communication = 'communication',
+  Design = 'design',
+  Analytics = 'analytics',
+  More = 'more'
+}
+
+export type AppRow = { slug: string; name: string; description: string; logo: string | null; category: AppCategory; connected: boolean };
+
+export type AppsList = { team: string; canManage: boolean; toolkits: AppRow[] };
+
+export const NOT_SIGNED_IN_APPS = 'Sign in to connect apps.';
+
+export const APPS_UNREACHABLE = 'The apps are not answering. Try again in a moment.';
+
+const HTTPS = 'https:';
+
+const headers = (api: Api): Record<string, string> => ({ authorization: `Bearer ${api.token}`, 'content-type': 'application/json' });
+
+async function answered<T>(reply: { ok: boolean; status: number; json: () => Promise<any> }): Promise<T> {
+  const body = await reply.json().catch(() => ({}));
+  if (!reply.ok) {
+    throw new Error(APPS_UNREACHABLE);
+  }
+
+  return body as T;
+}
+
+export async function listApps(api: Api | null): Promise<AppsList> {
+  if (!api) {
+    throw new Error(NOT_SIGNED_IN_APPS);
+  }
+
+  return answered<AppsList>(await api.send(`${api.base}/api/v1/apps?search=&category=${AppCategory.All}`, { method: 'GET', headers: headers(api) }));
+}
+
+export async function startConnect(api: Api, toolkit: string): Promise<string> {
+  const { redirectUrl } = await answered<{ redirectUrl: string }>(await api.send(`${api.base}/api/v1/apps`, { method: 'POST', headers: headers(api), body: JSON.stringify({ toolkit }) }));
+
+  return redirectUrl;
+}
+
+export function connectUrl(url: string): string | null {
+  try {
+    return new URL(url).protocol === HTTPS ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+export const connectedFirst = (rows: AppRow[]): AppRow[] => [...rows.filter((row) => row.connected), ...rows.filter((row) => !row.connected)];
+
+export const filterApps = (rows: AppRow[], search: string, category: AppCategory): AppRow[] => {
+  const needle = search.trim().toLowerCase();
+
+  return rows.filter((row) => (category === AppCategory.All || row.category === category) && (!needle || row.name.toLowerCase().includes(needle)));
+};

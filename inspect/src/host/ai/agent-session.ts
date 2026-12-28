@@ -36,7 +36,7 @@ export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; input?: Record<string, unknown>; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
 
 export type PlanEntryView = { content: string; status: string };
 
@@ -49,7 +49,7 @@ export enum ConfigCategory {
 
 export type ConfigView = { id: string; name: string; category: ConfigCategory; current: string; values: ModeView[] };
 
-export type OptionView = { id: string; name: string; allows: boolean };
+export type OptionView = { id: string; name: string; allows: boolean; always?: boolean };
 
 export type ChatUsage = { used: number; size: number };
 
@@ -96,6 +96,6 @@ export const RULES_OFF_MODES = new Set(['auto', 'bypassPermissions']);
 
 export const ASKING_MODE = 'default';
 
-export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; abort?: AbortSignal; probe?: true; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

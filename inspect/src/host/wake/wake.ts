@@ -1,3 +1,4 @@
+import { splitReply } from '../proposals/decision-brief';
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
 import { Delivery } from './announce';
@@ -17,7 +18,7 @@ export type WorkRequest = { agent: string; signal: { kind: string; route: string
 
 export type Brief = { task: string; context: string; untrusted?: string; scope: string[] };
 
-export type Extra = { brief?: Brief; routine?: string; onUsage?: (tokens: number) => void };
+export type Extra = { brief?: Brief; routine?: string; provider?: string; model?: string; onUsage?: (tokens: number) => void };
 
 export type Job = Extra & { request: WorkRequest; variant: string; tokenCap: number };
 
@@ -90,7 +91,8 @@ export async function work(ports: WakePorts, request: WorkRequest, tokenCap: num
 
     return null;
   }
-  const offered = recordOf(ports, job, variant, lineOf(reply), ProposalState.Ready);
+  const { said, brief } = splitReply(reply);
+  const offered = { ...recordOf(ports, job, variant, lineOf(said), ProposalState.Ready), ...(brief ? { brief } : {}) };
   await ports.save(offered);
 
   return offered;

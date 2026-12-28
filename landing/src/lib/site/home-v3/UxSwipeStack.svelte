@@ -5,7 +5,6 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import X from '@lucide/svelte/icons/x';
   import PersonaAvatar from '../../../../../inspect/src/webview/PersonaAvatar.svelte';
-  import { Idle } from '../../../../../inspect/src/webview/avatar-motion';
   import Backdrop from './Backdrop.svelte';
   import { Scene } from '../home/dither';
 
@@ -119,7 +118,7 @@
         <div class="agent-row">
           <span class="who">
             {#if mounted}
-              <PersonaAvatar seed={card.seed} color={card.color} label={card.agent} size={20} idle={Idle.Alive} />
+              <PersonaAvatar seed={card.seed} color={card.color} label={card.agent} size={20} />
             {/if}
             {card.agent}
           </span>

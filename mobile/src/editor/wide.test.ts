@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { chatOf, landsWide, surfaceHost } from './wide';
+
+const at = (path: string, wide = true, host = 'mac') => ({ path, wide, host });
+const computers = [
+  { id: 'off', online: false },
+  { id: 'mac', online: true }
+];
+
+describe('landsWide', () => {
+  it('lands on opening the app, on a chat and on widening', () => {
+    expect(landsWide(null, at('/'))).toBe(true);
+    expect(landsWide(at('/'), at('/thread/a'))).toBe(true);
+    expect(landsWide(at('/', false), at('/'))).toBe(true);
+    expect(landsWide(at('/', true, ''), at('/'))).toBe(true);
+  });
+
+  it('never swaps surfaces when a chat is resized', () => {
+    expect(landsWide(at('/thread/a', false), at('/thread/a'))).toBe(false);
+    expect(landsWide(at('/thread/a', true, ''), at('/thread/a'))).toBe(false);
+  });
+
+  it('leaves narrow windows, other screens and the way back alone', () => {
+    expect(landsWide(null, at('/', false))).toBe(false);
+    expect(landsWide(null, at('/', true, ''))).toBe(false);
+    expect(landsWide(null, at('/settings'))).toBe(false);
+    expect(landsWide(at('/editor'), at('/'))).toBe(false);
+    expect(landsWide(at('/editor'), at('/thread/a'))).toBe(false);
+    expect(landsWide(at('/thread/a', false), at('/editor'))).toBe(false);
+  });
+});
+
+describe('chatOf', () => {
+  it('names the chat on its computer', () => {
+    expect(chatOf('/thread/mac|c1')).toBe('c1');
+    expect(chatOf('/thread/mac%7Cc1')).toBe('c1');
+    expect(chatOf('/thread/new')).toBeUndefined();
+    expect(chatOf('/')).toBeUndefined();
+  });
+});
+
+describe('surfaceHost', () => {
+  it('takes the online computer of the chat, or the first online one', () => {
+    expect(surfaceHost('/', computers)).toBe('mac');
+    expect(surfaceHost('/thread/mac|1', computers)).toBe('mac');
+    expect(surfaceHost('/thread/off|1', computers)).toBe('');
+    expect(surfaceHost('/', [])).toBe('');
+  });
+});

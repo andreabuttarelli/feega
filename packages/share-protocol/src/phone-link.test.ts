@@ -67,9 +67,9 @@ describe('the phone link', () => {
     expect(parsePhoneLink(phoneLinkOf(WEB, { ...made, keyPrint: 'AAAA' }))).toBeNull();
   });
 
-  it('is off unless the switch is exactly 1', () => {
-    expect(phoneQrOn(undefined)).toBe(false);
-    expect(phoneQrOn('true')).toBe(false);
+  it('is on unless the switch is exactly 0', () => {
+    expect(phoneQrOn(undefined)).toBe(true);
+    expect(phoneQrOn('0')).toBe(false);
     expect(phoneQrOn('1')).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { ActionClass, type ToolFacts } from '../governance/action-class';
+import { ActionClass, isMultiAction, type ToolFacts } from '../governance/action-class';
 import { decide } from '../governance/decide';
 import { reviewed, type Review } from '../governance/auto-reviewer';
 import type { TaintSource } from '../governance/taint';
@@ -44,7 +44,8 @@ export const isPolicy = (value: unknown): value is Policy => POLICY_ROWS.some((r
 export function answerOf(stance: Stance, tool: ToolFacts, options: OptionView[], taint: TaintSource[] = [], review?: Review): Answer {
   const decision = decide(rulesOf(stance), tool, taint);
   const { mode, reason } = review ? reviewed(decision, review) : decision;
-  const allowing = options.find((o) => o.allows)?.id ?? null;
+  const once = options.find((o) => o.allows && !o.always)?.id ?? null;
+  const allowing = once ?? (isMultiAction(tool) ? null : (options.find((o) => o.allows)?.id ?? null));
   const rejecting = options.find((o) => !o.allows)?.id ?? null;
   if (mode === Mode.Allow && allowing !== null) {
     return { mode, optionId: allowing };

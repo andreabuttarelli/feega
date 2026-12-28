@@ -35,6 +35,16 @@ Click it for the list. Each row shows the task, its kind, the chat it belongs to
 
 A Claude Code subagent (its Task or Agent call) runs inside the agent's turn, so the agent is busy until the subagent finishes. To keep the agent free, ask it to hand long or independent work to a delegated agent. Feega gives agents the `feega_delegate` tool and tells them to prefer it for long work, never for a small edit.
 
+The agent can also manage the helpers it started, by id: stop one, continue it with a new task in the same chat, or read its whole result in pages (replies in the chat are cut). It cannot touch another chat's helpers, and a helper never has more permissions than the chat that started it. If Feega restarts while a helper is working, the helper is marked as interrupted and is not run again. Stopping a chat stops its helpers and says how many.
+
+Start a message with `@provider` (or `@provider:model`) to have the agent hand that message's work to a helper on that provider. Typing `@` lists the providers helpers may use. It applies to that message only.
+
+A helper can run on a different provider, model and reasoning level than the chat. Say what you want ("one with Claude, one with Codex") and the agent picks them. Otherwise it takes the cheapest model that does the job well, from any provider you allow, and keeps a strong one for planning and hard problems. The agent first lists what is installed and signed in on your computer, with the real model names. A wrong choice is refused with the valid ones, never switched silently. If the provider hits its limit, the helper stops and says so.
+
+Feega keeps one record per chat turn on your computer: provider, model, effort, chat or helper, context used, duration, and whether it failed or you stopped, undid, retried or changed the model. No message, file name or code is in it, and Feega does not upload it. Only the newest 500 are kept. When an agent lists providers for a helper, it sees the counts per model.
+
+Providers billed by use (Feega credits, API keys, OpenCode) are off for helpers until you turn them on: open the agent's settings and use the **Helpers may use** rows. Subscriptions are on. A chat already running on one of those providers may still start helpers on itself. The chat list shows each helper's provider logo, model and reasoning.
+
 A delegated agent is another chat of the same agent, started in the background in its own worktree. The call returns at once, so the main agent answers you, or ends its turn, while the delegated one works. It shows in the background count as a delegated agent, and its chat is in the list.
 
 When it finishes, its summary arrives in the chat that started it as a message with an **Open run** chip. If that agent is idle, the message becomes a new turn and it carries on with the result. If it is busy, the message waits for the end of its turn. The delegated agent's changes stay in its worktree for you to review, as for any worktree run. A delegated agent cannot delegate again, and at most three run at once.
@@ -143,7 +153,7 @@ Agent replies render Markdown: tables, headings, lists, links, quotes, inline co
 
 By default the chat shows the conversation: your messages, the agent's replies, messages between agents, permission prompts and errors. While the agent works, one line under the last message says what it is doing, such as "Editing +page.svelte…", and files it changed appear as one "Changed 2 files" chip that opens the diff. Messages from other agents collapse to one line; click it to read them.
 
-In the chat layout, the changes of a turn are one line, **1 file changed**: click it for the files and their diffs, with **undo** on the same line.
+In the chat layout, the changes of a turn are one line, **1 file changed**: click it for the files and their diffs, with **undo** on the same line. **Undo** takes back just the files that turn changed; if one changed since, nothing is touched and Feega names it. It is not shown when the turn cannot be taken back, for example when two chats were working at once. Files you edit in another editor while a turn is running count as the turn's, and go back too.
 
 Change it with **Chat detail** in the agent settings (the gear in the chat header) or with `feegaInspect.chatDetail`: **Conversation**, **Steps** (adds one collapsed row per tool call, without output) or **Full** (everything the agent does, with its output).
 
@@ -236,6 +246,10 @@ Every agent gets Feega's own tools plus the MCP servers you already set up.
 
 Open an agent's settings (the gear in its header) to see **Skills** and **MCP servers** for the provider it runs on. Each skill shows where it lives and whether the agent loads it itself or Feega lists it in the first message. Each server shows its config file and whether Feega adds it, the agent reads it itself, it needs your approval in Claude Code, or you disabled it. The list is read only and never shows env values or headers.
 
+## Don't suggest this again
+
+Tell any agent in chat, in any language, never to suggest something again, or choose **Don't suggest this again** next to **No** on a decision card on desktop or phone. Feega saves it for the project in `.feega/never-again.json` and passes the list to every agent turn and wakeup as standing instructions. Open **Agent settings** to see the list and remove an entry at any time.
+
 ## Dictation
 
 On macOS, Windows and Linux, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
@@ -250,3 +264,24 @@ Nothing is downloaded until you click Talk. A card then lists what will be downl
 2. downloads the multilingual `ggml-small.bin` model (about 470 MB) into `~/.feega/whisper/` and checks its size and hash. A larger model already in that folder, or the file named by `FEEGA_WHISPER_MODEL`, is used instead.
 
 When it finishes, click again to record. On a Mac where Whisper is needed and no shipped helper is there, setup also asks you to run `xcode-select --install` if the command line tools are missing. Recognition runs on your computer, no audio leaves it. The first time you record, your system asks to allow microphone access: on macOS for "Feega Dictation", on Windows and Linux for your editor or terminal. The button is hidden in Feega Cloud.
+
+
+## Compact conversations automatically
+
+In the agent settings, under Compact at, choose when a conversation is compacted: 300K, 400K or 500K tokens, a number of your own (250k and 250000 both work, at least 100k), or the agent's limit, which is the default and sets nothing. One choice covers all agents, and each agent can have its own. Choices above the model's context size are hidden. Claude Code, Codex and OpenCode accept the setting. For the others the settings say who decides, and offer no choice.
+
+A choice applies the next time an agent starts; chats already running keep their limit. The context meter in the chat footer shows where the chat compacts and lets you change it for that chat. Helpers start with the chat's choice when it fits their model. If you move a chat to a smaller model, a choice above its size falls back to the agent's limit and the meter says so.
+
+## Feego's look
+
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. Click Feego in the chat, then **Avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.
+
+## Several chats at once
+
+The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
+
+Drag the dots next to it to move the chat: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. With the dots focused, the arrow keys dock it.
+
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its dots. Closing a panel keeps the chat.
+
+Feego can arrange the panels too. A panel you are using stays put.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PixelFeego from '../PixelFeego.svelte';
+  import FeegoMark from '../FeegoMark.svelte';
   import ProjectDropdown from '../ProjectDropdown.svelte';
   import type { DeskBridge, DeskState } from '../project-menu';
 
@@ -12,7 +12,7 @@
 </script>
 
 <section class="home-start" aria-label="feega" data-testid="home-start">
-  <PixelFeego width={FEEGO_PX} />
+  <FeegoMark size={FEEGO_PX} />
   <h1>design in any folder</h1>
   <p>an empty one, or the one with your app.</p>
   <div class="two">
@@ -26,16 +26,16 @@
 
 <style>
   .home-start {
-    position: fixed;
-    z-index: 20;
-    inset: 12px 12px 12px var(--home-left, 12px);
+    position: absolute;
+    inset: 0;
+    overflow: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 16px;
     padding: 24px;
-    border-radius: 26px;
+    border-radius: inherit;
     background: radial-gradient(circle, color-mix(in srgb, var(--ui-text) 14%, transparent) 1px, transparent 1.5px) 0 0 / 24px 24px, var(--sh-stage);
     color: var(--ui-text);
     text-align: center;

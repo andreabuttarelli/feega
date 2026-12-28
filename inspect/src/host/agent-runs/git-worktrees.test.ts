@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { gitWorktrees } from './git-worktrees';
+import { CHECKPOINT_REF } from '../checkpoints/snapshot';
 import { isPeekPath } from './peek-path';
 import { WorktreeKind } from './worktrees';
 
@@ -533,6 +534,18 @@ describe('gitWorktrees', () => {
       expect(sh(top, 'branch', '--list', 'idea')).toContain('idea');
       await expect(worktrees.unpeek(checkout.home)).rejects.toThrow();
       expect(existsSync(checkout.home)).toBe(true);
+    });
+
+    it('removes a peek of a checkpoint, whose commit lives on no branch', async () => {
+      const { top, root } = repo();
+      const ref = `${CHECKPOINT_REF}one`;
+      sh(top, 'update-ref', ref, sh(top, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'checkpoint'));
+      const worktrees = gitWorktrees(root, ENV);
+      const peeked = await worktrees.peek(ref);
+
+      await worktrees.unpeek(peeked);
+
+      expect(existsSync(peeked)).toBe(false);
     });
 
     it('keeps a peek that holds an edit or a commit of its own', async () => {

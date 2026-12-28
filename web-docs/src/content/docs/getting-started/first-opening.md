@@ -9,6 +9,10 @@ The first time you open Feega you see your own app in the Editor, with the chat 
 
 No model runs for this. The greeting comes from files on your computer, and you can use the editor right away.
 
+## Desktop app with no project
+
+The chat is on the left, with bring in a design, clone, template and your recent folders. On the right, **open a folder** or **new project**. Recent folders include the ones recently opened in VS Code, Cursor or Windsurf on this computer. Feega only reads that list.
+
 ## Pick what you want to do
 
 Six tiles, two by two, each with an icon, a name and one line.

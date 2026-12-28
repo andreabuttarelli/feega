@@ -71,3 +71,41 @@ it('measures the chat from the right edge when it sits there', () => {
 
   expect(column()).toBe('500px');
 });
+
+it('opening the edit controls does not resize the chat', () => {
+  const props = shell(null);
+  const before = column();
+
+  props.panel = true;
+  flushSync();
+
+  expect(column()).toBe(before);
+});
+
+it.each([true, false])('a dragged chat hints only at the sides (floating: %s)', (floating) => {
+  const props = shell(null);
+  props.floating = floating;
+  flushSync();
+
+  const main = document.querySelector<HTMLElement>('[data-testid=chat-shell]')!;
+  main.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1400, width: 1400 }) as DOMRect;
+  main.insertAdjacentHTML('beforeend', '<div class="head-slot"><button data-chat-grip></button></div>');
+  const at = (target: EventTarget, type: string, clientX: number) => {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 300 }));
+    flushSync();
+  };
+  const hint = () => document.querySelector<HTMLElement>('[data-testid=chat-landing]')?.dataset.side ?? null;
+
+  at(document.querySelector('[data-chat-grip]')!, 'pointerdown', 100);
+  at(window, 'pointermove', 700);
+  expect(hint()).toBeNull();
+
+  at(window, 'pointermove', 40);
+  expect(hint()).toBe(ChatSide.Left);
+
+  at(window, 'pointermove', 1380);
+  expect(hint()).toBe(ChatSide.Right);
+
+  at(window, 'pointerup', 700);
+  expect(hint()).toBeNull();
+});

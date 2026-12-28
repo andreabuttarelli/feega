@@ -4,7 +4,6 @@
   import { ramp, reveal } from './ramps';
   import { scopedTheme } from './real/scope-theme';
   import PersonaAvatar from '../../../../../inspect/src/webview/PersonaAvatar.svelte';
-  import { Idle } from '../../../../../inspect/src/webview/avatar-motion';
 
   const theme = scopedTheme();
   const ENTER_SPAN = 0.85;
@@ -126,9 +125,9 @@
             </div>
           </div>
           <p>
-            <span class="chip blue">{#if mounted}<PersonaAvatar seed="growth-agent" color={COLOR.blue} label="growth agent" size={16} idle={Idle.Alive} />{/if}growth agent</span>
+            <span class="chip blue">{#if mounted}<PersonaAvatar seed="growth-agent" color={COLOR.blue} label="growth agent" size={16} />{/if}growth agent</span>
             and
-            <span class="chip orange">{#if mounted}<PersonaAvatar seed="feega" color={COLOR.orange} label="ux agent" size={16} idle={Idle.Alive} />{/if}ux agent</span>
+            <span class="chip orange">{#if mounted}<PersonaAvatar seed="feega" color={COLOR.orange} label="ux agent" size={16} />{/if}ux agent</span>
             read drop-offs and simulated user sessions, ship the fix, and learn from what you keep.
           </p>
         </div>
@@ -162,7 +161,7 @@
             <div class="text">
               <h3>{card.title}</h3>
               <span class="label {card.tint}">{card.label}</span>
-              <p><span class="chip {card.tint}">{#if mounted}<PersonaAvatar seed={card.seed} color={COLOR[card.tint]} label={card.agent} size={16} idle={Idle.Alive} />{/if}{card.agent}</span> {card.body}</p>
+              <p><span class="chip {card.tint}">{#if mounted}<PersonaAvatar seed={card.seed} color={COLOR[card.tint]} label={card.agent} size={16} />{/if}{card.agent}</span> {card.body}</p>
             </div>
           </article>
         {/each}

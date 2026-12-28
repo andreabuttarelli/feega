@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { nameOf } from './chat-face';
+  import { chatFaces } from './chat-faces.svelte';
   import { canvasFrame } from '../page-effects';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import PanelRight from '@lucide/svelte/icons/panel-right';
@@ -39,7 +41,7 @@
     {#if def}<AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={24} badge={Badge.Hidden} busy={row.status === AgentStatus.Working} />{/if}
     <span class="text">
       <span class="name">{def?.name ?? row.slug}</span>
-      <span class="title">{row.title || 'New chat'}</span>
+      <span class="title">{row.title || nameOf(chatFaces.rows, row.id)}</span>
     </span>
     <span class="meta">
       <span class="state {row.status}">

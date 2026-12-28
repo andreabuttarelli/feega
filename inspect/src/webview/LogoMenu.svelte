@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mark } from '../../../packages/home-ui/src/mark';
   import type { Snippet } from 'svelte';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -22,7 +23,7 @@
   import { AccountState, ToHost } from '../messages';
   import { groupedSettings, helpLinks, LINKS, type ReportFacts, type SettingKey, type SettingRow, type SettingValue, type Settings as SettingsMap } from '../settings';
   import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
-  import { LogoPage, LogoPlace, PLAN_URL, SHORTCUTS } from './logo-menu';
+  import { LogoPage, LogoPlace, PLAN_URL, HostShell, shortcutRows } from './logo-menu';
 
   import { holdOpen } from './open-panels';
   import MenuRows from './MenuRows.svelte';
@@ -51,9 +52,10 @@
     summon?: number;
     bare?: boolean;
     rows?: MenuGroup[];
+    pages?: Partial<Record<LogoPage, Snippet>>;
   };
 
-  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [] }: Props = $props();
+  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [], pages = {} }: Props = $props();
 
   let open = $state(false);
   let page = $state<LogoPage>(LogoPage.Root);
@@ -74,7 +76,12 @@
     page = next;
   }
 
-  function close() {
+  export function openAt(next: LogoPage) {
+    page = next;
+    open = true;
+  }
+
+  export function close() {
     open = false;
     page = LogoPage.Root;
   }
@@ -145,7 +152,7 @@
 </script>
 
 <button type="button" class="mark" class:bare aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" bind:this={markEl} onclick={toggle}>
-  <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
+  {@html mark(28)}
 </button>
 
 {#if open}
@@ -181,6 +188,7 @@
         <span>{page === LogoPage.Group ? groupName.toLowerCase() : page === LogoPage.Choice ? (choiceRow?.label ?? '').toLowerCase() : page}</span>
       </div>
       <div class="fm-scroll">
+        {@render pages[page]?.()}
         {#if page === LogoPage.Settings}
           <div class="fm-group">
             <div class="fm-row" data-testid="menu-version"><span class="fm-name">version</span><span class="fm-value">{facts?.version ?? ''}</span></div>
@@ -227,7 +235,7 @@
           </div>
         {:else if page === LogoPage.Shortcuts}
           <div class="fm-group">
-            {#each SHORTCUTS as row (row.name)}
+            {#each shortcutRows(onsettings ? HostShell.Desktop : HostShell.Browser) as row (row.name)}
               <div class="fm-row"><span class="fm-name">{row.name}</span><span class="fm-value">{keysOf(row.keys)}</span></div>
             {/each}
           </div>

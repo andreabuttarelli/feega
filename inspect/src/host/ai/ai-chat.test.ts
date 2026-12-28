@@ -1,15 +1,19 @@
+import { dropUndo, keepUndo, readUndo } from '../proposals/undo-store';
 import { viewBlock } from './view-block';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
 import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
+import { FindingKind } from '@feega/live-edit/turn-findings';
+import { WriteRoute } from '../proposals/chat-route';
 import { chatFiles, type ChatFiles } from '../chats/chat-files';
-import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type ChatRuns, type GatewayAccess } from './ai-chat';
+import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type AiChatDeps, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
+import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
@@ -41,11 +45,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
+type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose'] };
 
 let runnerAutos = 0;
 
-function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -55,6 +59,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
   const created: [number, number][] = [];
   const configured: [string, string][] = [];
   let stored: ChatRecord[] = saved;
+  let logged: TurnEntry[] = [];
   let clock = 1000;
   let ids = 0;
   const raised: Alert[] = [];
@@ -100,9 +105,12 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
     post: (message) => void sent.push(message),
     write: async (path) => void writes.push(path),
     record: async (path) => void recorded.push(path),
+    check,
+    propose,
     runs,
     policy: { get: () => Policy.Ask, set: () => undefined, runnerAuto: () => void (runnerAutos += 1) },
     spend,
+    turns: { load: () => logged, save: (turns) => void (logged = turns) },
     approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: () => ++clock,
@@ -120,6 +128,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
     archive,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
+    face: () => ({ shape: 'dome', color: '#ff5100', face: 'happy' }),
     credits: async () => {
       signedIn = feegaOnCredits ?? signedIn;
 
@@ -130,7 +139,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, turns: () => logged, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -138,6 +147,17 @@ const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.
 let viewShown: string | null = null;
 
 describe('attachments', () => {
+  it('gives the chat the face on screen at its first message and keeps it', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.rows()[0]!.face).toEqual({ shape: 'dome', color: '#ff5100', face: 'happy' });
+    expect(t.rows()[0]!.name).toBeTruthy();
+  });
+
   it('hands the agent the paths of the attached files, named like @file mentions', async () => {
     const t = setup();
     await t.chat.start(AcpId.OpenCode);
@@ -479,6 +499,30 @@ describe('what the agent can see', () => {
     await done(t, 1);
 
     expect(JSON.parse(said(t))).toEqual(['/work/landing']);
+    t.chat.close();
+  });
+
+  it('starts a chat in the project it is given', () => {
+    const t = setup({ projects: ['/work/landing'] });
+    const id = t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing');
+
+    expect(t.chat.rows().find((row) => row.id === id)?.cwd).toBe('/work/landing');
+    t.chat.close();
+  });
+
+  it('keeps the project of a chat after a restart', () => {
+    const t = setup({ projects: ['/work/landing'] });
+    t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing');
+
+    expect(t.saved().map((record) => record.cwd)).toEqual(['/work/landing']);
+    t.chat.close();
+  });
+
+  it('starts a chat in the workspace root when no project is given', () => {
+    const t = setup({ projects: ['/work/landing'] });
+    const id = t.chat.hold(AcpId.OpenCode);
+
+    expect(t.chat.rows().find((row) => row.id === id)?.cwd).toBe(t.root);
     t.chat.close();
   });
 
@@ -1725,6 +1769,144 @@ describe('an answer cut off by a restart', () => {
     await t.chat.reattach();
 
     expect(t.saved()[0]!.items.some((item) => item.kind === ItemKind.Note)).toBe(false);
+    t.chat.close();
+  });
+});
+
+describe('undo under a turn', () => {
+  it('keeps what the files the agent wrote held, under the message that asked', async () => {
+    const t = setup();
+    writeFileSync(join(t.root, 'page.html'), '<h1>Mine</h1>');
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('disk page.html', null);
+    await done(t, 1);
+    t.chat.close();
+
+    const asked = t.saved()[0]!.items.find((item) => item.kind === ItemKind.User);
+    const id = asked?.kind === ItemKind.User ? asked.takeBack! : '';
+    expect(await readUndo(t.root, id)).toMatchObject([{ path: 'page.html', before: '<h1>Mine</h1>' }]);
+  });
+});
+
+describe('the turn record a message points to', () => {
+  async function turned() {
+    const t = setup();
+    writeFileSync(join(t.root, 'page.html'), '<h1>Mine</h1>');
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('disk page.html', null);
+    await done(t, 1);
+    const [record] = t.saved();
+    const asked = record!.items.find((item) => item.kind === ItemKind.User);
+
+    return { t, chat: record!.id, id: asked?.kind === ItemKind.User ? asked.takeBack! : '' };
+  }
+
+  it('is the only one that message can apply', async () => {
+    const { t, chat } = await turned();
+    await keepUndo(t.root, 'a-proposal', [{ path: 'page.html', before: 'x', after: 'y' }], null);
+    const apply = vi.fn();
+
+    expect(await t.chat.takeBack(chat, 'a-proposal', apply)).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+    expect(await readUndo(t.root, 'a-proposal')).not.toBeNull();
+    t.chat.close();
+  });
+
+  it('is taken back once, however fast the button is pressed', async () => {
+    const { t, chat, id } = await turned();
+    const apply = vi.fn(async () => ({ ok: true as const }));
+
+    await Promise.all([t.chat.takeBack(chat, id, apply), t.chat.takeBack(chat, id, apply)]);
+
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(await readUndo(t.root, id)).toBeNull();
+    t.chat.close();
+  });
+
+  it('says so in the chat when it is gone', async () => {
+    const { t, chat, id } = await turned();
+    await dropUndo(t.root, id);
+
+    expect(await t.chat.takeBack(chat, id, vi.fn())).toMatchObject({ ok: false });
+    expect(t.saved()[0]!.items.at(-1)).toMatchObject({ kind: ItemKind.Note, text: 'This turn can no longer be undone.' });
+    t.chat.close();
+  });
+
+  it('says a refusal once, however often it is pressed', async () => {
+    const { t, chat, id } = await turned();
+    const refuse = async () => ({ ok: false as const, reason: 'page.html changed since. Nothing was put back.' });
+
+    await t.chat.takeBack(chat, id, refuse);
+    await t.chat.takeBack(chat, id, refuse);
+
+    expect(t.saved()[0]!.items.filter((item) => item.kind === ItemKind.Note)).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('is dropped with its chat', async () => {
+    const { t, chat, id } = await turned();
+
+    await t.chat.remove(chat);
+
+    expect(await readUndo(t.root, id)).toBeNull();
+    t.chat.close();
+  });
+});
+
+describe('the design check at the end of a turn', () => {
+  const invented = { kind: FindingKind.Scale, file: 'src/a.svelte', line: 3, col: 5, literal: '17px', text: '17px', context: 'padding: 17px;', replacement: 'var(--spacing-4)', message: '17px is not from the design system: use var(--spacing-4)' };
+  const asked = (t: ReturnType<typeof setup>) => t.saved()[0]!.items.filter((item) => item.kind === ItemKind.User) as { text: string }[];
+  const proposals = () => {
+    const resume = vi.fn(async () => undefined);
+    const explain = vi.fn(async () => undefined);
+
+    return { resume, explain, write: async () => WriteRoute.Direct, read: async () => null, settle: async () => ({ proposal: 'p1', changes: [] }) };
+  };
+
+  it('hands the agent the list once and keeps its reply on the proposal', async () => {
+    const check = vi.fn(async () => [invented]);
+    const propose = proposals();
+    const t = setup({ check, propose });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+
+    expect(asked(t)).toHaveLength(2);
+    expect(asked(t)[1]!.text).toContain('src/a.svelte:3');
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(propose.resume).toHaveBeenCalledWith('chat-1', 'p1');
+    expect(propose.explain).toHaveBeenCalledWith('p1', [invented], expect.any(String));
+  });
+
+  it('asks nothing when the turn holds', async () => {
+    const t = setup({ check: async () => [], propose: proposals() });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+
+    expect(asked(t)).toHaveLength(1);
+  });
+});
+
+describe('the record of a turn', () => {
+  it('keeps how it ran and what the user did after, never what was said', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('usage', null);
+    await done(t, 1);
+    await t.chat.setConfig('model', 'haiku');
+
+    expect(t.turns()).toEqual([{ chat: 'chat-1', provider: AcpId.OpenCode, model: 'sonnet', effort: 'medium', helper: false, context: 53000, ms: expect.any(Number), end: TurnEnd.Done, verdict: TurnVerdict.Switched }]);
+
+    const sending = t.chat.send('wait', null);
+    await eventually(() => t.rows()[0]?.running === true);
+    await new Promise((resolve) => setTimeout(resolve, SLOW_DISK_MS));
+    await t.chat.cancel();
+    await sending;
+
+    expect(t.turns()[1]).toMatchObject({ model: 'haiku', end: TurnEnd.Stopped });
+    expect(JSON.stringify(t.turns())).not.toMatch(/wait|a\.txt/);
     t.chat.close();
   });
 });

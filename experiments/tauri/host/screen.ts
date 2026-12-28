@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import type { sharedAccount } from '../../../desktop/src/main/account-session';
 import type { RunGit } from '../../../desktop/src/main/clone';
 import { homeView } from '../../../desktop/src/main/desk';
+import type { EditorRecent } from '../../../desktop/src/main/editor-recents';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
 import type { Recent, settingsStore } from '../../../desktop/src/main/store';
 import { TabStatus } from '../../../desktop/src/main/types';
@@ -28,6 +29,7 @@ export type HomeDeps = {
   desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare'>;
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
+  editors: () => EditorRecent[];
   documents: string;
   web: string;
   agents: () => Pick<HomeView, 'agents' | 'moreAgents'>;
@@ -42,7 +44,7 @@ const REFUSED = 'only an editor window may ask this';
 const FLUSH_TIMEOUT_MS = 600;
 const STUDIOS_PATH = '/app/studios';
 
-export function homeService({ store, desk, account, cloudProjects, documents, web, agents, git, send, arrival, channels }: HomeDeps) {
+export function homeService({ store, desk, account, cloudProjects, editors, documents, web, agents, git, send, arrival, channels }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
@@ -66,8 +68,8 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
     return homeRows({ recents: local, projects: listed, now: Date.now() });
   };
 
-  const view = async (): Promise<HomeView> =>
-    homeView({
+  const view = async (): Promise<HomeView> => {
+    const now = {
       tabs: desk.projects().map(({ label, dir }) => ({ id: label, dir, name: basename(dir), status: TabStatus.Ready, message: '', log: [], url: '', views: [], view: '' })),
       recents: recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: '', exists: existsSync(dir) })),
       home: rows(),
@@ -76,7 +78,10 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
       documents,
       agent: store.get().agent,
       ...agents()
-    });
+    };
+
+    return homeView(now, editors());
+  };
 
   const publish = () => {
     const label = desk.spare();

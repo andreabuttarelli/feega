@@ -51,6 +51,8 @@ const seoRoute = (message: Message) => (typeof message.route === 'string' ? `seo
 
 const RULES: Partial<Record<string, Rule>> = {
   [ToHost.Ready]: READ,
+  [ToHost.FeegoFaceGet]: READ,
+  [ToHost.FeegoFaceSet]: EDIT,
   [ToHost.Active]: MEMBER,
   [ToHost.FreePages]: MEMBER,
   [ToHost.Stay]: MEMBER,
@@ -89,6 +91,7 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.AiSend]: AGENT,
   [ToHost.Undo]: EDIT,
   [ToHost.AgentUndo]: EDIT,
+  [ToHost.TurnUndo]: EDIT,
   [ToHost.AgentPause]: EDIT,
   [ToHost.Redo]: EDIT,
   [ToHost.Revert]: EDIT,

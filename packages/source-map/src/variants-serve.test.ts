@@ -156,4 +156,26 @@ describe('serving a design variant from the same dev server', () => {
     expect(body).toContain('Bold hero');
     expect(body).toContain('Terms text');
   });
+
+  const STYLED = (color: string) => `<h1>Hero</h1>\n<style>h1 { color: ${color}; }</style>\n`;
+  const STYLE_IMPORT = /import "([^"]*type=style[^"]*)"/;
+
+  const loadedStyles = async (s: Awaited<ReturnType<typeof site>>, headers: Record<string, string> = {}) => {
+    const { text } = await s.get('/src/Hero.svelte', headers);
+    const style = STYLE_IMPORT.exec(text)?.[1];
+
+    return `${text}${style ? (await s.get(style, headers)).text : ''}`;
+  };
+
+  it('serves a variant that changes only the styles of a component', async () => {
+    const s = await site({ 'src/Hero.svelte': STYLED('red') });
+    const made = await createVariant(s.root, { name: 'green', routes: [] });
+    await writeOverride(s.root, made.id, 'src/Hero.svelte', STYLED('green'));
+    await loadedStyles(s);
+
+    const variant = await loadedStyles(s, { [VARIANT_HEADER]: made.id });
+
+    expect(variant).toContain('color: green');
+    expect(variant).not.toContain('color: red');
+  });
 });

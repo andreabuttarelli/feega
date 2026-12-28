@@ -10,8 +10,8 @@ const pkg = JSON.parse(readFileSync(`${mobileRoot}/package.json`, 'utf8'));
 const eas = JSON.parse(readFileSync(`${mobileRoot}/eas.json`, 'utf8'));
 
 describe('app.json ios', () => {
-  it('is iPhone only in version 1', () => {
-    expect(ios.supportsTablet).toBe(false);
+  it('runs on iPhone and iPad', () => {
+    expect(ios.supportsTablet).toBe(true);
   });
 
   it('declares that the app uses only the encryption built into iOS', () => {

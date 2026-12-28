@@ -30,10 +30,11 @@ export enum Check {
   Sitemap = 'sitemap',
   StyleDrift = 'style-drift',
   TextDrift = 'text-drift',
+  ScaleDrift = 'scale-drift',
   DetachedButtons = 'detached-buttons'
 }
 
-export type Facts = { seo: Seo | null; h1: number | null; paths: string[]; drift?: number; textDrift?: number; detached?: number };
+export type Facts = { seo: Seo | null; h1: number | null; paths: string[]; drift?: number; textDrift?: number; scaleDrift?: number; detached?: number };
 
 export type Finding = { check: Check; severity: Severity; label: string; fix: Fix };
 
@@ -86,6 +87,7 @@ const RULES: Record<Check, Rule> = {
   [Check.Sitemap]: { severity: Severity.Suggestion, label: 'Add a sitemap', fix: Fix.None, fails: absentFile(SITEMAP_FILE) },
   [Check.StyleDrift]: { severity: Severity.Warning, label: (facts) => `Style drift: ${facts.drift} unlinked ${facts.drift === 1 ? 'colour' : 'colours'}`, fix: Fix.None, fails: (facts) => (facts.drift ?? 0) > 0 },
   [Check.TextDrift]: { severity: Severity.Warning, label: (facts) => `Style drift: ${facts.textDrift} text ${facts.textDrift === 1 ? 'style' : 'styles'} written by hand`, fix: Fix.None, fails: (facts) => (facts.textDrift ?? 0) > 0 },
+  [Check.ScaleDrift]: { severity: Severity.Warning, label: (facts) => `Style drift: ${facts.scaleDrift} ${facts.scaleDrift === 1 ? 'value' : 'values'} off the spacing, radius, height or shadow scale`, fix: Fix.None, fails: (facts) => (facts.scaleDrift ?? 0) > 0 },
   [Check.DetachedButtons]: { severity: Severity.Warning, label: (facts) => `${facts.detached} ${facts.detached === 1 ? 'button does' : 'buttons do'} not use the shared Button`, fix: Fix.None, fails: (facts) => (facts.detached ?? 0) > 0 }
 };
 

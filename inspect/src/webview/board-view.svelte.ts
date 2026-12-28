@@ -7,7 +7,7 @@ import { BRIDGE_READY, RECORD, STEP, TREE, TREE_RESULT, ToHost, type LayerNode }
 import { toHost } from './host';
 import { Load, answered, unanswered, type ItemTree } from './board-tree';
 import { setViewTree, trees } from './board-tree.svelte';
-import { REPLAYING, Phase, runOf, stepOf, unreachable, viewOf, viewUrlOf, type Run } from './board-view';
+import { REPLAYING, Phase, runOf, stepOf, unreachable, viewOf, viewUrlOf, type Run, type VariantUrls } from './board-view';
 import { boardOf, checkpoint, writeContent } from './boards-state.svelte';
 import { insideFrameOf } from './board-inside';
 import { originOfFrame, replayOnFrame, shotOf } from './canvas-shot';
@@ -28,7 +28,7 @@ const SETTLED = new Set([Phase.Ready, Phase.Held, Phase.Failed, Phase.Outdated])
 
 const settle = (frame: HTMLIFrameElement) => replayOnFrame(frame, { kind: 'restore', scroll: 0, inner: [] }, PROBE_TIMEOUT_MS);
 
-export const views = $state({ runs: {} as Record<string, Run>, using: null as string | null, reload: {} as Record<string, number>, stale: null as { keys: string[] } | null, serverDown: false, drafts: {} as Record<string, ViewStep[]> });
+export const views = $state({ runs: {} as Record<string, Run>, using: null as string | null, reload: {} as Record<string, number>, stale: null as { keys: string[] } | null, serverDown: false, drafts: {} as Record<string, ViewStep[]>, variants: {} as VariantUrls });
 
 const RECOVERY_ROUNDS = 3;
 const RECOVERY_WAIT_MS = 4000;
@@ -219,7 +219,7 @@ export async function saveState(board: string, item: Item) {
 const rowsOf = (id: string, board: string): ItemTree | undefined => trees[board]?.[id];
 
 async function background(board: string, item: Item, base: string, force: boolean): Promise<void> {
-  const url = viewUrlOf(base, item);
+  const url = viewUrlOf(base, item, views.variants);
   const mine = rowsOf(item.id, board);
   if (!url || views.serverDown || loading.has(item.id) || (!force && mine?.load === Load.Ready)) {
     return;

@@ -14,7 +14,7 @@ const ICON = 24;
 const BACK_GLYPH_INSET = 8;
 const GLYPH_LEFT = (TAP - ICON) / 2 + BACK_GLYPH_INSET;
 const PRESSED_OPACITY = 0.6;
-const MAX_ACTIONS = 2;
+const MAX_ACTIONS = 4;
 
 type LeadProps = { lead: Lead; onLead: () => void };
 

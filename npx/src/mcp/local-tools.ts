@@ -21,11 +21,13 @@ import { projectVars } from '../../../inspect/src/host/data/env-file';
 import { editTools } from './edit-tools';
 import { propTools } from './prop-tools';
 import { pluginTools } from './plugin-tools';
+import { prototypeTools } from './prototype-tools';
 import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
 import { delegateTools } from './delegate-tools';
 import { memoryTools } from './memory-tools';
+import { neverTools } from './never-tools';
 import { notifyTools } from './notify-tools';
 import { outboxTools } from './outbox-tools';
 import { deployTools } from './deploy-tools';
@@ -66,7 +68,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
       reply = await send(`http://127.0.0.1:${editor.port}${path}`, request);
     } catch {
       if (signal.aborted) {
-        throw new Error(`Feega did not answer within ${Math.round(editorMs / 1000)} s (${path.split('?')[0]}). The editor is open but busy or the page is not drawn.`);
+        throw new Error(`Feega did not answer within ${Math.round(editorMs / 1000)} s (${path.split('?')[0]}). The editor is running; this request did not finish in time. Try again.`);
       }
       registry.drop(editor);
       return answer(path, want, body);
@@ -172,6 +174,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...viewTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...boardTools((path, ask) => answer(path, wantOf(ask)), cwd, send),
+    ...prototypeTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...templateTools(cwd, () => catalogAt(__dirname)),
     ...navTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
@@ -179,6 +182,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...delegateTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
+    ...neverTools({ ask: (path, project, body) => answer(path, wantOf({ project }), body), hasEditor: (project) => editorFor(registry.list(), wantOf({ project })) !== null, cwd }),
     ...notifyTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...outboxTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),

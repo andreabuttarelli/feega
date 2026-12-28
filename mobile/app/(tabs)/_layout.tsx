@@ -1,17 +1,15 @@
-import { Tabs, router } from 'expo-router';
-import { useEffect } from 'react';
+import { Tabs } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dash } from '../../src/dashboard';
 import { Nav } from '../../src/layout';
-import { color } from '../../src/theme';
+import { color, space } from '../../src/theme';
 import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
-import { DeckProvider, useDeck } from '../../src/ui/DeckProvider';
+import { useWideSurface } from '../../src/editor/use-wide-surface';
+import { DeckProvider } from '../../src/ui/DeckProvider';
 import { useLayout } from '../../src/ui/Centered';
-import { TabBar } from '../../src/ui/kit/TabBar';
 import { Sidebar } from '../../src/ui/Sidebar';
-
-const BAR_HEIGHT = 92;
+import { useDecisionNotice } from '../../src/ui/use-decision-notice';
 
 export default function TabsLayout() {
   return (
@@ -22,12 +20,11 @@ export default function TabsLayout() {
 }
 
 function TabsWithBadge() {
-  const { waiting } = useDeck();
   const insets = useSafeAreaInsets();
   const { nav } = useLayout();
   const sidebar = nav === Nav.Sidebar;
-
-  useEffect(() => router.navigate('/projects'), []);
+  useDecisionNotice();
+  useWideSurface();
 
   return (
     <View style={styles.root}>
@@ -35,15 +32,13 @@ function TabsWithBadge() {
       <View style={styles.main}>
         <Tabs
           screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: sidebar ? dash.app : color.panel } }}
-          tabBar={({ state, navigateToTab }) =>
-            sidebar ? null : <TabBar routes={state.routes} index={state.index} onPick={navigateToTab} waiting={waiting} />
-          }
+          tabBar={() => null}
         >
-          <Tabs.Screen name="projects" options={{ title: 'Projects' }} />
           <Tabs.Screen name="index" options={{ title: 'Chats' }} />
+          <Tabs.Screen name="projects" options={{ title: 'Projects' }} />
           <Tabs.Screen name="swipes" options={{ title: 'Swipes' }} />
         </Tabs>
-        <ConnectionBanner style={{ bottom: sidebar ? 0 : BAR_HEIGHT + insets.bottom }} />
+        <ConnectionBanner style={{ paddingBottom: Math.max(sidebar ? 0 : insets.bottom, space.s2) }} />
       </View>
     </View>
   );

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { lookOf, type Folk } from '../personas/findings';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle } from './avatar-motion';
   import type { ReviewPin } from '../personas/review-pins';
   import { ReviewStatus, type ReviewNote } from '../personas/reviews';
   import type { Rect } from '../messages';
@@ -23,7 +22,7 @@
   {#if rect && note}
     {@const look = lookOf(pin.persona, folk)}
     <div class="review" data-testid="review-pin" data-status={note.status} style={`left:${rect.x * scale - PIN_PX / 2}px;top:${rect.y * scale - PIN_PX / 2 + pin.stack * STACK_PX}px`}>
-      <button type="button" class="avatar" class:maybe={pin.maybeFixed} title={`${look.name}: ${note.text}`} aria-label={`Review note by ${look.name}`} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => (e.stopPropagation(), (open = open === pin.id ? null : pin.id))}><PersonaAvatar idle={Idle.Hover} seed={look.seed} size={20} /></button>
+      <button type="button" class="avatar" class:maybe={pin.maybeFixed} title={`${look.name}: ${note.text}`} aria-label={`Review note by ${look.name}`} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => (e.stopPropagation(), (open = open === pin.id ? null : pin.id))}><PersonaAvatar seed={look.seed} size={20} /></button>
       {#if open === pin.id}
         <div class="card" data-testid="review-card" role="dialog" aria-label="Review note" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
           <b>{look.name}</b>

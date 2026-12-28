@@ -4,8 +4,12 @@
   import { ChatDetail, DETAIL_RULES } from '../chat-detail';
   import { chatDetail, chooseDetail } from './chat-detail.svelte';
   import AgentMemory from './AgentMemory.svelte';
+  import AgentGoals from './AgentGoals.svelte';
+  import AgentNeverAgain from './AgentNeverAgain.svelte';
   import AgentTools from './AgentTools.svelte';
   import { ToHost, type HostMessage } from '../messages';
+  import CompactChoice from './CompactChoice.svelte';
+  import { CompactChoice as Kind } from '../host/ai/auto-compact';
 
   type Props = { def: AgentDef; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; tohost?: (message: HostMessage) => void };
 
@@ -35,8 +39,38 @@
       {/each}
     </div>
   </div>
+  <div class="row">
+    <span class="caption" id="helpers-label">Helpers may use</span>
+    {#each providers as provider (provider.id)}
+      {@const on = provider.helpers !== false}
+      <div class="helper" data-testid="helper-row-{provider.id}">
+        <span class="grow">{provider.label}{#if provider.billing === 'by use'}<span class="note">billed by use</span>{:else if provider.billing === 'checking'}<span class="note">checking</span>{/if}</span>
+        <div class="levels small" role="radiogroup" aria-label="{provider.label} for helpers">
+          {#each [false, true] as allowed (allowed)}
+            <button type="button" role="radio" class:on={on === allowed} aria-checked={on === allowed} data-testid="helper-{provider.id}-{allowed ? 'on' : 'off'}" onclick={() => tohost({ kind: ToHost.AiHelper, provider: provider.id, allowed })}>{allowed ? 'On' : 'Off'}</button>
+          {/each}
+        </div>
+      </div>
+    {/each}
+  </div>
+  <div class="row">
+    <span class="caption" id="compact-label">Compact at</span>
+    <div class="helper" data-testid="compact-row-all">
+      <span class="grow">All agents</span>
+      <CompactChoice setting={ai.compact.all} limit={ai.usage?.size ?? null} supported={true} who="the agent" testid="compact-all" onchange={(setting) => tohost({ kind: ToHost.AiCompact, target: { scope: 'all' }, setting })} />
+    </div>
+    {#each providers as provider (provider.id)}
+      <div class="helper" data-testid="compact-row-{provider.id}">
+        <span class="grow">{provider.label}</span>
+        <CompactChoice setting={ai.compact.providers[provider.id] ?? { kind: Kind.Agent }} limit={ai.usage?.size ?? null} supported={provider.compacts === true} who={provider.label} testid="compact-{provider.id}" onchange={(setting) => tohost({ kind: ToHost.AiCompact, target: { scope: 'provider', provider: provider.id }, setting })} />
+      </div>
+    {/each}
+    <p class="note-line" data-testid="compact-when">Applies the next time an agent starts. Chats already running keep their limit.</p>
+  </div>
   <AgentTools tools={ai.tools[def.provider]} />
   <AgentMemory slug={def.slug} name={def.name} view={ai.memory[def.slug]} {tohost} />
+  <AgentGoals goals={ai.goals} {tohost} />
+  <AgentNeverAgain entries={ai.neverAgain} {tohost} />
   <button type="button" class="del" data-testid="agent-delete" onclick={() => onremove(def)}>Delete agent</button>
 </div>
 
@@ -122,6 +156,36 @@
     background: var(--ui-bg, var(--ui-input));
     color: var(--ui-text);
     box-shadow: 0 0 0 1px var(--ui-border, rgba(127, 127, 127, 0.3));
+  }
+
+  .helper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ui-text-sm);
+    color: var(--ui-text);
+  }
+
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .note-line {
+    margin: 4px 0 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .note {
+    margin-left: 6px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .levels.small {
+    width: 96px;
+    flex: none;
   }
 
   .del {

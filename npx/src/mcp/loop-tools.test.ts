@@ -206,3 +206,25 @@ describe('feega_unlinked_colors and feega_link_colors', () => {
     });
   });
 });
+
+describe('feega_unlinked_sizes and feega_link_sizes', () => {
+  function sized() {
+    const root = mkdtempSync(join(tmpdir(), 'drift-sizes-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(join(root, 'src/app.css'), ':root { --spacing-4: 16px; }\n.a { padding: 17px; }\n');
+
+    return root;
+  }
+
+  it('lists and links an invented size', async () => {
+    const root = sized();
+    const { tools } = rig({}, root);
+
+    const report = (await tools.feega_unlinked_sizes.run({})) as { total: number };
+    await tools.feega_link_sizes.run({ token: '--spacing-4' });
+
+    expect(report.total).toBe(1);
+    expect(readFileSync(join(root, 'src/app.css'), 'utf8')).toContain('.a { padding: var(--spacing-4); }');
+  });
+});

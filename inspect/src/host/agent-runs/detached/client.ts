@@ -109,6 +109,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
 
   const opened = async (launch: Launch, deps: AgentDeps): Promise<AgentSession> => {
     const files = filesOf(ports.dir, deps.chat);
+    deps.abort?.addEventListener('abort', () => void stop(deps.chat), { once: true });
     const { socket, from } = await started(files, launch, deps).catch(() => ({ socket: null, from: 0 }));
     if (!socket) {
       forgotten(files.spec);

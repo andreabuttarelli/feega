@@ -1,7 +1,11 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { AiState, ToHost, ToView, type HostMessage, type ViewMessage } from '../../messages';
+import { isCrowded } from '../crowded';
 import { AcpId } from './acp-agents';
 import { AgentEventKind, ConfigCategory, type AgentSession } from './agent-session';
+import { AppCategory, AppsStep } from '../apps-view';
+import { homeApps } from '../home/home-apps';
 import { homeAi, waitTransport } from './home-ai';
 import type { Transport } from '../platform';
 
@@ -79,6 +83,26 @@ describe('homeAi', () => {
     await home.stop();
   });
 
+  it('never starts an agent in the home folder, where its file search asks for music and photos', async () => {
+    const cwds: string[] = [];
+    const open = vi.fn(async (_launch, deps) => {
+      cwds.push(deps.cwd);
+
+      return fakeSession('sess-1', []);
+    });
+    const home = homeAi({ env: TEST_ENV, open, post: () => undefined });
+
+    await home.hear({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await home.hear({ kind: ToHost.AiWake });
+    await vi.waitFor(() => expect(cwds.length).toBeGreaterThan(0));
+
+    for (const cwd of cwds) {
+      expect(isCrowded(cwd)).toBe(false);
+      expect(readdirSync(cwd)).toEqual([]);
+    }
+    await home.stop();
+  });
+
   it('buffers non-AI messages while waiting and replays them on handoff to project session', async () => {
     const { transport, deliver } = fakeTransport();
     const handled: HostMessage[] = [];
@@ -103,5 +127,45 @@ describe('homeAi', () => {
     deliver({ kind: ToHost.AiList });
     expect(handled).toHaveLength(1);
     expect(projectReceived).toEqual([{ kind: ToHost.GitRefresh }, { kind: ToHost.AiList }]);
+  });
+});
+
+describe('the waiting home', () => {
+  const APPS_FILTER = { search: '', category: AppCategory.All };
+
+  function waitingHome(signedIn: boolean) {
+    const { transport, sent, deliver } = fakeTransport();
+    const list = vi.fn(async () => ({ team: 'acme', canManage: true, toolkits: [] }));
+    const connect = vi.fn(async () => ({ redirectUrl: 'https://apps.test/connect' }));
+    const openExternal = vi.fn();
+    const apps = homeApps({ api: { list, connect, disconnect: vi.fn(async () => null) }, signedIn: async () => signedIn, post: transport.send, openExternal });
+    waitTransport(transport, apps);
+
+    return { sent, deliver, list, openExternal };
+  }
+
+  it('offers sign in when the apps are asked signed out', async () => {
+    const { sent, deliver, list } = waitingHome(false);
+
+    deliver({ kind: ToHost.AppsList, filter: APPS_FILTER });
+
+    await vi.waitFor(() => expect(sent).toMatchObject([{ kind: ToView.ConnectedApps, view: { step: AppsStep.SignedOut } }]));
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('shows the apps when signed in', async () => {
+    const { sent, deliver } = waitingHome(true);
+
+    deliver({ kind: ToHost.AppsList, filter: APPS_FILTER });
+
+    await vi.waitFor(() => expect(sent).toMatchObject([{ kind: ToView.ConnectedApps, view: { step: AppsStep.Ready, team: 'acme' } }]));
+  });
+
+  it('opens the provider when an app is connected', async () => {
+    const { deliver, openExternal } = waitingHome(true);
+
+    deliver({ kind: ToHost.AppsConnect, toolkit: 'slack' });
+
+    await vi.waitFor(() => expect(openExternal).toHaveBeenCalledWith('https://apps.test/connect'));
   });
 });

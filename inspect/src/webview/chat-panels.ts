@@ -1,0 +1,202 @@
+import type { ChatRow } from '../messages';
+import { PanelMode } from '../agents/show-steps';
+import { QUICK_ASK_SLUG } from '../agents/agent-def';
+import { chatSeed } from './chat-seed';
+
+export { PanelMode };
+
+export enum PanelSide {
+  Left = 'left',
+  Right = 'right'
+}
+
+export type Point = { x: number; y: number };
+export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null };
+export type Panels = { panels: Panel[] };
+export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide } };
+export type PanelRect = { x: number; y: number; w: number; h: number; docked: boolean };
+export type Insets = { left: number; right: number };
+export type Arrangement = { chat: string; close?: boolean; mode?: PanelMode; side?: PanelSide; x?: number; y?: number };
+
+export const DOCKED_MAX = 2;
+export const PANEL_WIDTH = 380;
+export const EDGE = 8;
+export const RAIL_PX = 52;
+
+const EXTRA_DOCKED = DOCKED_MAX - 1;
+const STAGE_MIN = 420;
+const OVERLAY_HEIGHT = 640;
+const CASCADE = 28;
+
+export const EMPTY_PANELS: Panels = { panels: [] };
+
+const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), Math.max(low, high));
+
+export const forgetChat = (layout: Panels, chat: string): Panels => ({ panels: layout.panels.filter((one) => one.chat !== chat) });
+
+export const faceSeed = (chat: string | null): string => (chat === null ? QUICK_ASK_SLUG : chatSeed(chat));
+
+export function searchChats(chats: ChatRow[], query: string): ChatRow[] {
+  const needle = query.trim().toLowerCase();
+
+  return chats.filter((one) => !one.parent && `${one.name ?? ''} ${one.title} ${one.last ?? ''}`.toLowerCase().includes(needle)).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+const change = (layout: Panels, key: number, edit: (panel: Panel) => Panel): Panels => ({ ...layout, panels: layout.panels.map((one) => (one.key === key ? edit(one) : one)) });
+
+export function front(layout: Panels, key: number): Panels {
+  const panel = layout.panels.find((one) => one.key === key);
+  if (!panel || layout.panels.at(-1) === panel) {
+    return layout;
+  }
+
+  return { ...layout, panels: [...layout.panels.filter((one) => one !== panel), panel] };
+}
+
+export function open(layout: Panels, chat: string): Panels {
+  const shown = layout.panels.find((one) => one.chat === chat);
+  if (shown) {
+    return front(layout, shown.key);
+  }
+
+  const key = Math.max(0, ...layout.panels.map((one) => one.key)) + 1;
+  const panel: Panel = { key, chat, mode: PanelMode.Overlay, side: PanelSide.Left, at: null };
+
+  return { ...layout, panels: [...layout.panels, panel] };
+}
+
+export const close = (layout: Panels, key: number): Panels => ({ ...layout, panels: layout.panels.filter((one) => one.key !== key) });
+
+export const canDock = (layout: Panels): boolean => layout.panels.filter((one) => one.mode === PanelMode.Docked).length < EXTRA_DOCKED;
+
+export function setMode(layout: Panels, key: number, mode: PanelMode): Panels {
+  if (mode === PanelMode.Docked && !canDock(layout)) {
+    return layout;
+  }
+
+  return change(layout, key, (panel) => ({ ...panel, mode, at: null }));
+}
+
+export const setSide = (layout: Panels, key: number, side: PanelSide): Panels => change(layout, key, (panel) => ({ ...panel, side, at: null }));
+
+export const move = (layout: Panels, key: number, at: Point): Panels => change(front(layout, key), key, (panel) => ({ ...panel, at }));
+
+const fitsDocked = (view: Viewport): boolean => view.w - RAIL_PX - view.main.w - PANEL_WIDTH - EDGE >= STAGE_MIN;
+
+const spanOf = ({ w, main }: Viewport) => ({ left: main.side === PanelSide.Left ? main.x + main.w : RAIL_PX, right: main.side === PanelSide.Right ? main.x : w });
+
+function dockedX(side: PanelSide, width: number, view: Viewport): number {
+  const span = spanOf(view);
+  if (side !== PanelSide.Left) {
+    return span.right - width - EDGE;
+  }
+
+  return view.main.side === side ? span.left + EDGE : RAIL_PX;
+}
+
+export function placeChats(layout: Panels, view: Viewport): { rects: Map<number, PanelRect>; insets: Insets; stage: { x: number; w: number } } {
+  const span = spanOf(view);
+  const rects = new Map<number, PanelRect>();
+  const insets = { left: 0, right: 0 };
+
+  layout.panels.forEach((panel, at) => {
+    const w = Math.min(PANEL_WIDTH, view.w - EDGE * 2);
+    if (panel.mode === PanelMode.Docked && fitsDocked(view)) {
+      rects.set(panel.key, { x: dockedX(panel.side, w, view), y: EDGE, w, h: view.h - EDGE * 2, docked: true });
+      insets[panel.side] += w + EDGE;
+      return;
+    }
+
+    const h = Math.min(OVERLAY_HEIGHT, view.h - EDGE * 2);
+    const step = (panel.key - 1) * CASCADE;
+    const home = { x: panel.side === PanelSide.Left ? span.left + EDGE * 2 + step : span.right - w - EDGE * 2 - step, y: view.h - h - EDGE - (at * CASCADE) / 2 };
+    const wanted = panel.at ?? home;
+    rects.set(panel.key, { x: clamp(wanted.x, EDGE, view.w - w - EDGE), y: clamp(wanted.y, EDGE, view.h - h - EDGE), w, h, docked: false });
+  });
+
+  return { rects, insets, stage: { x: span.left + insets.left, w: span.right - insets.right - span.left - insets.left } };
+}
+
+export const rectsOf = (layout: Panels, view: Viewport): Map<number, PanelRect> => placeChats(layout, view).rects;
+
+export const dockedInsets = (layout: Panels, view: Viewport): Insets => placeChats(layout, view).insets;
+
+export function openBeside(layout: Panels, chat: string, side: PanelSide = PanelSide.Left): Panels {
+  const opened = open(layout, chat);
+  const key = opened.panels.find((one) => one.chat === chat)!.key;
+
+  return setMode(setSide(opened, key, side), key, PanelMode.Docked);
+}
+
+export function dropPanel(layout: Panels, key: number, side: PanelSide | null, at: Point): Panels {
+  const floated = setMode(layout, key, PanelMode.Overlay);
+  if (side !== null && canDock(floated)) {
+    return setMode(setSide(floated, key, side), key, PanelMode.Docked);
+  }
+
+  return move(floated, key, at);
+}
+
+export function dockHint(layout: Panels, key: number, side: PanelSide | null, at: Point, view: Viewport): PanelRect | null {
+  const landed = rectsOf(dropPanel(layout, key, side, at), view).get(key)!;
+
+  return landed.docked ? landed : null;
+}
+
+function arrangeOne(layout: Panels, wanted: Arrangement, held: ReadonlySet<number>): Panels {
+  const shown = layout.panels.find((one) => one.chat === wanted.chat);
+  if (shown && held.has(shown.key)) {
+    return layout;
+  }
+  if (wanted.close) {
+    return shown ? close(layout, shown.key) : layout;
+  }
+
+  const opened = shown ? layout : open(layout, wanted.chat);
+  const key = opened.panels.find((one) => one.chat === wanted.chat)!.key;
+  const sided = wanted.side ? setSide(opened, key, wanted.side) : opened;
+  const moded = wanted.mode ? setMode(sided, key, wanted.mode) : sided;
+  if (wanted.x === undefined || wanted.y === undefined) {
+    return moded;
+  }
+
+  return change(moded, key, (panel) => ({ ...panel, at: { x: wanted.x!, y: wanted.y! } }));
+}
+
+export const arrange = (layout: Panels, wanted: Arrangement[], held: ReadonlySet<number>): Panels => wanted.reduce((next, one) => arrangeOne(next, one, held), layout);
+
+export type ChatStep = { target?: string; value?: string; mode?: string; on?: boolean; x?: number; y?: number };
+export type Arranged = { layout: Panels; problem: string | null };
+
+const NAMES_SHOWN = 10;
+
+function refusal(layout: Panels, chat: ChatRow, step: ChatStep, held: ReadonlySet<number>): string | null {
+  const shown = layout.panels.find((one) => one.chat === chat.id);
+  if (shown && held.has(shown.key)) {
+    return 'the person is using that panel, leave it where it is';
+  }
+  if (step.mode === PanelMode.Docked && shown?.mode !== PanelMode.Docked && !canDock(layout)) {
+    return 'two chats are docked already, use overlay';
+  }
+
+  return null;
+}
+
+export function arranged(layout: Panels, chats: ChatRow[], step: ChatStep, held: ReadonlySet<number>): Arranged {
+  const top = searchChats(chats, '');
+  const wanted = step.target!.toLowerCase();
+  const chat = top.find((one) => one.id === step.target) ?? top.find((one) => one.title.toLowerCase() === wanted);
+  if (!chat) {
+    return { layout, problem: `no chat ${step.target}, the chats are: ${top.slice(0, NAMES_SHOWN).map((one) => one.title).join(', ')}` };
+  }
+
+  const problem = refusal(layout, chat, step, held);
+  if (problem) {
+    return { layout, problem };
+  }
+
+  const side = Object.values(PanelSide).find((one) => one === step.value);
+  const mode = Object.values(PanelMode).find((one) => one === step.mode);
+
+  return { layout: arrange(layout, [{ chat: chat.id, close: step.on === false, side, mode, x: step.x, y: step.y }], held), problem: null };
+}

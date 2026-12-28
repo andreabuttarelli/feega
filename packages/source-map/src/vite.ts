@@ -11,6 +11,7 @@ import { isMountModule, mountRoutes } from './mount-routes.ts';
 import { providersOf } from './providers-module.ts';
 import { routeEntries } from './route-entries-endpoint.ts';
 import { routeMatch } from './route-match-endpoint.ts';
+import { withOwnStyles } from './own-styles.ts';
 import { variantServing } from './variants-serve.ts';
 
 const BRIDGE_PATH = fileURLToPath(new URL('./bridge.js', import.meta.url));
@@ -71,7 +72,8 @@ export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: S
         const text = served.code ?? (await readFile(served.file, 'utf8').catch(() => null));
         const stamped = text === null ? null : injectSource(text, sourceId(root, served.file));
         const body = text === null ? null : (gateSource(stamped ?? text, served.file, { serverComponents: false }) ?? stamped ?? text);
-        const code = body === null || !options?.ssr ? body : await variants!.specifiers(body, id, async (spec) => (await this.resolve(spec, served.file))?.id ?? null);
+        const styled = body === null || served.code === null ? body : withOwnStyles(body, served.file, root);
+        const code = styled === null || !options?.ssr ? styled : await variants!.specifiers(styled, id, async (spec) => (await this.resolve(spec, served.file))?.id ?? null);
 
         return code === null ? null : { code, map: null };
       }

@@ -4,6 +4,8 @@ export type FieldChange = { label: string; before: string; after: string };
 
 export type PreviewDiff = { path: string; added: number; removed: number; hunks: { lines: { kind: string; old: number | null; now: number | null; text: string }[] }[]; truncated?: boolean };
 
+export type Brief = { asks: string; onYes: string; consequences: string; details: string };
+
 export type PageBox = { x: number; y: number; w: number; h: number };
 
 export const MAX_CHOICES = 5;
@@ -15,8 +17,8 @@ export const choicesOf = (options: ChoiceOption[]): ChoiceOption[] => options.sl
 export const keepPick = (options: ChoiceOption[], pickedId: string): ChoiceOption | null => options.find((option) => option.id === pickedId) ?? null;
 
 export type Preview =
-  | { kind: CardKind.PageChange; route: string; routes: string[]; files: number; sees?: string }
-  | { kind: CardKind.ContentChange; entry: string; fields: FieldChange[] }
+  | { kind: CardKind.PageChange; route: string; routes: string[]; files: number; sees?: string; brief?: Brief }
+  | { kind: CardKind.ContentChange; entry: string; fields: FieldChange[]; brief?: Brief }
   | { kind: CardKind.AgentWork; summary: string; pages: string[]; files: number; checks: { passed: number; total: number } | null; diffs?: PreviewDiff[] }
   | { kind: CardKind.Problem; screen: string; broke: string; fix: string; route?: string; box?: PageBox }
   | { kind: CardKind.Offer; summary: string; findings: string[]; routes?: string[] }

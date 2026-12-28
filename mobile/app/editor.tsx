@@ -3,8 +3,8 @@ import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
+import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
+import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf, openChatScript } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { LimitScreen } from '../src/cloud/LimitScreen';
 import { takeTap } from '../src/cloud/tap';
@@ -16,10 +16,15 @@ import { OpeningScreen } from '../src/editor/OpeningScreen';
 import { openingOf } from '../src/editor/opening';
 import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
+import { backDriven, driveScript } from '../src/editor/drive';
+import { moveScript, placeBack } from '../src/editor/place';
+import { Leave, dismiss, keptFor, layerRef, present } from '../src/editor/layer';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
-import { color, space, type } from '../src/theme';
+import { color, radius, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
+import { HeaderAction } from '../src/ui/kit/Header';
+import { MessageSquare } from 'lucide-react-native';
 
 type Source = { url: string; origins: string[]; site: string };
 
@@ -28,11 +33,12 @@ const APP_FLAG_SCRIPT = appFlagScript();
 const HAPTIC_FEEL: Record<Haptic, Feel> = { [Haptic.Select]: Feel.Select, [Haptic.Save]: Feel.Success };
 const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'light', [StatusBar.Dark]: 'dark' };
 
+const BACK_DRIVE_MS = 4000;
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string }>();
-  const { api } = useApp();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '', open: openChat = '' } = useLocalSearchParams<{ open?: string; host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
+  const { api, session } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
   const reopenedAt = useRef<number | null>(null);
@@ -40,15 +46,19 @@ export default function Editor() {
   const started = useRef(false);
   const appChosen = useRef<string | undefined>(undefined);
   const reached = useRef(0);
-  const web = useRef<WebView<object>>(null);
+  const mountedAt = useRef(Date.now());
+  const web = layerRef;
+  const place = { computer: host || 'local', project: project || where || chat || firstSid };
+  const owner = session?.user?.id ?? '';
+  const reuse = useRef(keptFor(place, owner));
   const stopPrevent = useRef<() => void>(() => undefined);
   const [sid, setSid] = useState(firstSid);
   const [attempt, setAttempt] = useState(0);
   const insets = useSafeAreaInsets();
-  const [phase, setPhase] = useState(Phase.Opening);
+  const [phase, setPhase] = useState(reuse.current ? Phase.Ready : Phase.Opening);
   const [failure, setFailure] = useState('');
-  const [source, setSource] = useState<Source | null>(null);
-  const [round, setRound] = useState(0);
+  const [source, setSource] = useState<Source | null>(reuse.current ? { url: reuse.current.uri, origins: reuse.current.origins, site: reuse.current.site } : null);
+  const [round, setRound] = useState(reuse.current?.epoch ?? 0);
 
   const openProject = useRef(cloud.open);
   openProject.current = cloud.open;
@@ -71,9 +81,15 @@ export default function Editor() {
   }, [project, name]);
 
   const open = useCallback(async (): Promise<void> => {
+    if (reuse.current) {
+      reuse.current = null;
+
+      return;
+    }
+
     setPhase(Phase.Opening);
     if (LOCAL) {
-      setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin], site: '' });
+      setSource({ url: withBack(LOCAL.url, placeBack(route)), origins: [LOCAL.editorOrigin], site: '' });
       setPhase(Phase.Loading);
       setRound((was) => was + 1);
 
@@ -116,7 +132,7 @@ export default function Editor() {
       return;
     }
 
-    setSource({ url: withBack(session.url, comeBack.current), origins: allowedOrigins(current.base, session.editorOrigin), site: new URL(current.base).origin });
+    setSource({ url: withBack(session.url, comeBack.current || placeBack(route)), origins: allowedOrigins(current.base, session.editorOrigin), site: new URL(current.base).origin });
     comeBack.current = '';
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
@@ -206,13 +222,13 @@ export default function Editor() {
 
   const reopenNow = useRef<() => void>(() => undefined);
 
-
   const ports: Ports = useMemo(
     () => ({
       ready: () => {
         reopened.current = false;
         reached.current = 0;
         setPhase(Phase.Ready);
+        __DEV__ && console.log('[editor-open] ready ms since open', Date.now() - mountedAt.current, 'reused', false);
       },
       back: asking.left,
       haptic: (style) => feel(HAPTIC_FEEL[style]),
@@ -288,36 +304,73 @@ export default function Editor() {
   reached.current = Math.max(reached.current, step.progress);
   const showing = phase !== Phase.Ready || reopening !== null;
 
+  const webProps: WebViewProps = {
+    injectedJavaScriptBeforeContentLoaded: APP_FLAG_SCRIPT,
+    injectedJavaScript: driveScript(drive, __DEV__),
+    originWhitelist: ['https://*', 'http://*', 'about:*'],
+    onShouldStartLoadWithRequest: allow,
+    onMessage,
+    onError: failPage,
+    onHttpError: failPage,
+    onContentProcessDidTerminate: recover,
+    bounces: false,
+    overScrollMode: 'never',
+    automaticallyAdjustContentInsets: false,
+    contentInsetAdjustmentBehavior: 'never',
+    allowsBackForwardNavigationGestures: false,
+    allowsLinkPreview: false,
+    allowsInlineMediaPlayback: true,
+    mediaPlaybackRequiresUserAction: false,
+    dataDetectorTypes: 'none',
+    hideKeyboardAccessoryView: true,
+    sharedCookiesEnabled: true,
+    setSupportMultipleWindows: false,
+    webviewDebuggingEnabled: __DEV__
+  };
+
+  const overlay = chat ? (
+    <View style={[styles.back, { top: insets.top + space.s2 }]}>
+      <HeaderAction label="Back to the chat" onPress={leave}>
+        <MessageSquare size={22} color={color.text} />
+      </HeaderAction>
+    </View>
+  ) : null;
+
+  useEffect(() => {
+    const script = reuse.current ? moveScript(reuse.current.route, route || undefined) : undefined;
+    script && web.current?.injectJavaScript(script);
+  }, []);
+
+  useEffect(() => {
+    openChat && phase === Phase.Ready && web.current?.injectJavaScript(openChatScript(openChat));
+  }, [phase, openChat]);
+
+  const reusedAtMount = useRef(reuse.current !== null);
+  useEffect(() => void (__DEV__ && reusedAtMount.current && console.log('[editor-open] ready ms since open', Date.now() - mountedAt.current, 'reused', true)), []);
+
+  useEffect(() => {
+    if (phase !== Phase.Ready || !backDriven(drive, __DEV__)) {
+      return;
+    }
+
+    const timer = setTimeout(leave, BACK_DRIVE_MS);
+
+    return () => clearTimeout(timer);
+  }, [phase, drive]);
+
+  const phaseNow = useRef(phase);
+  phaseNow.current = phase;
+
+  useEffect(() => {
+    if (source) {
+      present({ place, owner, route: route || undefined, epoch: round, onEdgeBack: leave, uri: source.url, origins: source.origins, site: source.site, props: webProps, overlay }, !showing);
+    }
+  });
+
+  useEffect(() => () => dismiss(phaseNow.current === Phase.Ready ? Leave.Keep : Leave.Free), []);
+
   return (
     <View style={styles.root}>
-      {source ? (
-        <WebView
-          key={round}
-          ref={web}
-          source={{ uri: source.url }}
-          style={styles.web}
-          injectedJavaScriptBeforeContentLoaded={APP_FLAG_SCRIPT}
-          originWhitelist={['https://*', 'http://*', 'about:*']}
-          onShouldStartLoadWithRequest={allow}
-          onMessage={onMessage}
-          onError={failPage}
-          onHttpError={failPage}
-          onContentProcessDidTerminate={recover}
-          bounces={false}
-          overScrollMode="never"
-          automaticallyAdjustContentInsets={false}
-          contentInsetAdjustmentBehavior="never"
-          allowsBackForwardNavigationGestures={false}
-          allowsLinkPreview={false}
-          allowsInlineMediaPlayback
-          mediaPlaybackRequiresUserAction={false}
-          dataDetectorTypes="none"
-          hideKeyboardAccessoryView
-          sharedCookiesEnabled
-          setSupportMultipleWindows={false}
-          webviewDebuggingEnabled={__DEV__}
-        />
-      ) : null}
       {showing ? (
         <View style={styles.cover} accessibilityLabel="editor status">
           {reopening?.limit ? (
@@ -342,6 +395,7 @@ export default function Editor() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.panel },
   web: { flex: 1, backgroundColor: color.panel },
+  back: { position: 'absolute', right: space.s3, backgroundColor: color.card, borderRadius: radius.full },
   cover: { ...StyleSheet.absoluteFill, backgroundColor: color.panel },
   limit: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter },

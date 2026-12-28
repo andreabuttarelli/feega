@@ -1,3 +1,6 @@
+import type { Panels } from './webview/chat-panels';
+import type { FeegoLook } from '../../packages/faces/src';
+import type { DiffView } from './host/ai/agent-session';
 import type { AppPresence } from './app-presence';
 import type { RefCard, RefFact, RefSee } from './git-ref';
 import type { CloudAct, CloudWork } from './cloud-work';
@@ -27,6 +30,8 @@ import type { QueuedView } from './host/ai/message-queue';
 import type { Upgrade } from './host/ai/model-upgrade';
 import type { Scope as MemoryScope } from './memory/memory-log';
 import type { MemoryView } from './memory/memory-view';
+import type { Goal } from './goals/goals';
+import type { NeverEntry, NeverWhere } from './never-again/never-again';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
@@ -46,6 +51,7 @@ import type { Proposal as ProposalRecord } from './host/proposals/proposal';
 import type { CardKind, DeckCard, Settled } from '../../packages/swipe-model/src';
 import type { ProposalOverview } from './host/proposals/overview';
 import type { PictureSide } from './host/proposals/pictures';
+import type { PartChoice, ProposalParts } from './host/proposals/parts';
 import type { RoutineRow } from './host/routines/rows';
 import type { RoutineProblem } from './host/routines/store';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
@@ -98,6 +104,7 @@ import type { SavedComponents } from './webview/component-props';
 import type { Saved as SavedChatWindows } from './webview/chat-windows';
 import type { LastSession } from './webview/last-session';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
+import type { CompactSetting, CompactSettings, CompactTarget } from './host/ai/auto-compact';
 import type { AgentEvent, ChatUsage, ConfigView, ImageRef, ModeView, Picture } from './host/ai/agent-session';
 import type { Attached } from './attachments';
 import type { Alert } from './host/ai/agent-alert';
@@ -347,7 +354,8 @@ export type Ignored = { id: string; text: string };
 
 export enum DriftScope {
   Colour = 'colour',
-  Text = 'text'
+  Text = 'text',
+  Scale = 'scale'
 }
 
 export enum PluginCall {
@@ -489,6 +497,8 @@ export enum ToHost {
   AppsDisconnect = 'apps-disconnect',
   Impact = 'impact',
   Undo = 'undo',
+  TurnUndo = 'turnUndo',
+  ChangeSpot = 'changeSpot',
   Open = 'open',
   Picked = 'picked',
   Restart = 'restart',
@@ -671,7 +681,10 @@ export enum ToHost {
   ProposalsList = 'proposals-list',
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
+  ProposalFix = 'proposal-fix',
+  ProposalUndo = 'proposal-undo',
   ProposalPictures = 'proposal-pictures',
+  ProposalParts = 'proposal-parts',
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
   SwipesRevert = 'swipes-revert',
@@ -680,7 +693,8 @@ export enum ToHost {
   PhoneFile = 'phone-file',
   PhoneShow = 'phone-show',
   RoutinesList = 'routines-list',
-  RoutineRun = 'routine-run',
+  FeegoFaceGet = 'feego-face-get',
+  FeegoFaceSet = 'feego-face-set',
   RoutineEnable = 'routine-enable',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
@@ -739,14 +753,21 @@ export enum ToHost {
   AiMode = 'ai-mode',
   AiConfig = 'ai-config',
   AiPolicy = 'ai-policy',
+  AiHelper = 'ai-helper',
+  AiCompact = 'ai-compact',
   SkillDecide = 'skill-decide',
   AgentToolsAsk = 'agent-tools-ask',
   MemoryAsk = 'memory-ask',
   MemorySave = 'memory-save',
   MemoryDecide = 'memory-decide',
+  GoalsList = 'goals-list',
+  NeverAgainList = 'never-again-list',
+  NeverAgainAdd = 'never-again-add',
+  NeverAgainRemove = 'never-again-remove',
   AiOpen = 'ai-open',
   OpenFile = 'open-file',
   ArtifactGet = 'artifact-get',
+  PreviewRefresh = 'preview-refresh',
   ShowFile = 'show-file',
   FileRefs = 'file-refs',
   GitRefs = 'git-refs',
@@ -974,9 +995,9 @@ export type ChangeEntryRow = { id: string; title: string; line: string | null; w
 
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
-export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
+export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; chatPanels?: Panels; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
+export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1104,6 +1125,7 @@ export enum ToView {
   Ignored = 'ignored',
   Drift = 'drift',
   TextDrift = 'text-drift',
+  ScaleDrift = 'scale-drift',
   Buttons = 'buttons',
   Typography = 'typography',
   Pick = 'pick',
@@ -1193,11 +1215,15 @@ export enum ToView {
   SkillProposals = 'skill-proposals',
   AgentTools = 'agent-tools',
   Memory = 'memory',
+  NeverAgain = 'never-again',
+  Goals = 'goals',
   Located = 'located',
+  ChangeSpot = 'changeSpot',
   Undone = 'undone',
   Patch = 'patch',
   AiPolicy = 'ai-policy',
   ArtifactData = 'artifact-data',
+  PreviewFresh = 'preview-fresh',
   FileRefs = 'file-refs',
   GitRefs = 'git-refs',
   GitRefCard = 'git-ref-card',
@@ -1233,9 +1259,11 @@ export enum ToView {
   PageVariants = 'page-variants',
   Proposals = 'proposals',
   ProposalPicture = 'proposal-picture',
+  ProposalParts = 'proposal-parts',
   Swipes = 'swipes',
   SwipesOutcome = 'swipes-outcome',
   SwipesChange = 'swipes-change-view',
+  FeegoFace = 'feego-face',
   PhoneFileData = 'phone-file-data',
   Routines = 'routines',
   Git = 'git',
@@ -1384,6 +1412,8 @@ export type HostMessage =
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
+  | { kind: ToHost.TurnUndo; chat: string; id: string }
+  | { kind: ToHost.ChangeSpot; diff: DiffView }
   | { kind: ToHost.Active }
   | { kind: ToHost.Stay }
   | { kind: ToHost.CloudWork; act: CloudAct }
@@ -1577,9 +1607,12 @@ export type HostMessage =
   | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.ProposalsList }
-  | { kind: ToHost.ProposalAccept; id: string }
+  | { kind: ToHost.ProposalAccept; id: string; choice?: PartChoice }
   | { kind: ToHost.ProposalDiscard; id: string }
+  | { kind: ToHost.ProposalFix; id: string }
+  | { kind: ToHost.ProposalUndo; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
+  | { kind: ToHost.ProposalParts; id: string }
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
   | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }
@@ -1588,7 +1621,8 @@ export type HostMessage =
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
-  | { kind: ToHost.RoutineRun; id: string }
+  | { kind: ToHost.FeegoFaceGet }
+  | { kind: ToHost.FeegoFaceSet; look: FeegoLook; chat?: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
   | { kind: ToHost.Publish; target: DeployTarget }
   | { kind: ToHost.PublishInfo }
@@ -1625,7 +1659,7 @@ export type HostMessage =
   | { kind: ToHost.AgentStateSet; slug: string; state: AgentState }
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
-  | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
+  | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string; project?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.Seeing; seeing: Seeing }
@@ -1652,11 +1686,17 @@ export type HostMessage =
   | { kind: ToHost.AiMode; id: string; chat?: string }
   | { kind: ToHost.AiConfig; id: string; value: string; chat?: string }
   | { kind: ToHost.AiPolicy; policy: Policy }
+  | { kind: ToHost.AiHelper; provider: string; allowed: boolean }
+  | { kind: ToHost.AiCompact; target: CompactTarget; setting: CompactSetting }
   | { kind: ToHost.SkillDecide; name: string; decision: SkillDecision }
   | { kind: ToHost.AgentToolsAsk; agent: string }
   | { kind: ToHost.MemoryAsk; slug: string }
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
+  | { kind: ToHost.GoalsList }
+  | { kind: ToHost.NeverAgainList }
+  | { kind: ToHost.NeverAgainAdd; text: string; where: NeverWhere }
+  | { kind: ToHost.NeverAgainRemove; id: string }
   | { kind: ToHost.AiOpen; chat: string; request?: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
@@ -1665,6 +1705,7 @@ export type HostMessage =
   | { kind: ToHost.GitRefSee; token: string; confirmed: boolean }
   | { kind: ToHost.FilesFind; query: string; request?: string }
   | { kind: ToHost.ArtifactGet; file: string }
+  | { kind: ToHost.PreviewRefresh; from: string; spec: { kind: string; target: string; extra?: string } }
   | { kind: ToHost.ShowFile; file: string; how: FileShow }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
@@ -1745,6 +1786,7 @@ export type ViewMessage =
   | { kind: ToView.Ignored; entries: Ignored[] }
   | ({ kind: ToView.Drift } & DriftView)
   | ({ kind: ToView.TextDrift } & TextDriftView)
+  | ({ kind: ToView.ScaleDrift } & DriftView)
   | { kind: ToView.Buttons; report: ButtonReport }
   | { kind: ToView.Typography; rows: TypeRow[] }
   | { kind: ToView.Visual; change: number; before: string | null; after: string | null }
@@ -1841,9 +1883,11 @@ export type ViewMessage =
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
   | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
+  | { kind: ToView.ProposalParts; id: string; parts?: ProposalParts; reason?: string }
   | { kind: ToView.Swipes; cards: DeckCard[] }
   | { kind: ToView.SwipesOutcome; rid: string; ok: boolean; reason?: string }
   | { kind: ToView.SwipesChange; card: DeckCard }
+  | { kind: ToView.FeegoFace; look: FeegoLook }
   | ({ kind: ToView.PhoneFileData } & PhoneFileReply)
   | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
@@ -1855,7 +1899,7 @@ export type ViewMessage =
   | { kind: ToView.Peers; peers: Present[] }
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
   | { kind: ToView.CloudState; state: CloudState }
-  | { kind: ToView.AiAgents; agents: AcpAgent[] }
+  | { kind: ToView.AiAgents; agents: AcpAgent[]; compact?: CompactSettings }
   | { kind: ToView.AiCredits; credits: AiCredits | null }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
@@ -1883,11 +1927,15 @@ export type ViewMessage =
   | { kind: ToView.GitRefSee; see: RefSee }
   | { kind: ToView.FilesFound; request: string | null; files: string[] }
   | { kind: ToView.MessageRefused; of: string; reason: string }
+  | { kind: ToView.PreviewFresh; from: string; path: string | null }
   | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }
+  | { kind: ToView.NeverAgain; entries: NeverEntry[] }
+  | { kind: ToView.Goals; goals: Goal[] }
   | { kind: ToView.Located; route?: string; viewport?: number; selector?: string }
+  | { kind: ToView.ChangeSpot; file: string; line: number | null }
   | { kind: ToView.Patch; at: string; css?: Record<string, string>; text?: string; state?: ElementState; route?: string }
   | { kind: ToView.Undone; redo: boolean; label: string; project?: string; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.AiImagePicked; name: string; data: string }
@@ -1925,7 +1973,7 @@ export type ViewMessage =
   | { kind: ToView.TreePeeked; peeked: TreePeeked }
   | { kind: ToView.TreeScoped; file: string; scopes: Record<string, string[]> }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade };
+  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade; refused?: string };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
