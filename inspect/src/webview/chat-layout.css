@@ -276,6 +276,12 @@ body:has(.shell.chat-layout) {
   box-shadow: var(--sh-shadow);
 }
 
+.shell.chat-layout .face-panel.fmenu {
+  position: fixed;
+  bottom: 12px;
+  left: 56px;
+}
+
 .shell.chat-layout .fmenu .fm-group {
   display: flex;
   flex-direction: column;
