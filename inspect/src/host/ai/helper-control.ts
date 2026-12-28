@@ -1,0 +1,22 @@
+export enum HelperVerb {
+  Stop = 'stop',
+  Continue = 'continue',
+  Result = 'result'
+}
+
+export type HelperAction = { from: string; helper: string; verb: HelperVerb; task?: string; page?: number };
+
+export type HelperDone = { ok: true; chat: string; state?: string; text?: string; page?: number; pages?: number } | { ok: false; error: string };
+
+export const RESULT_PAGE_CHARS = 8000;
+
+export const NOT_YOURS = 'That is not one of your helpers.';
+
+export function pageOf(text: string, page: number): { text: string; page: number; pages: number } | null {
+  const pages = Math.max(1, Math.ceil(text.length / RESULT_PAGE_CHARS));
+  if (!Number.isInteger(page) || page < 1 || page > pages) {
+    return null;
+  }
+
+  return { text: text.slice((page - 1) * RESULT_PAGE_CHARS, page * RESULT_PAGE_CHARS), page, pages };
+}

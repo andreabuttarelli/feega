@@ -2180,7 +2180,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
-      delegate: { start: ai.delegate, choices: ai.choices },
+      delegate: { start: ai.delegate, choices: ai.choices, helper: ai.helper },
       apps: platform.teams?.apps,
       routines: { tryOut: routinesNow.tryOut },
       loop: designLoop.loop,
