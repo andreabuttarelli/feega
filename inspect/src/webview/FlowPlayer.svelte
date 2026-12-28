@@ -149,8 +149,8 @@
       {/each}
       {#if frame.ring}
         <div class="ring" data-testid="player-ring" style={`left:${frame.ring.x * 100}%;top:${frame.ring.y * 100}%;width:${frame.ring.w * 100}%;height:${frame.ring.h * 100}%;opacity:${1 - frame.leave}`}></div>
-        {#if frame.typed !== null}
-          <div class="typed" class:above={frame.ring.y + frame.ring.h > TYPED_BELOW_LIMIT} data-testid="player-typed" style={`left:${frame.ring.x * 100}%;top:${(frame.ring.y + frame.ring.h > TYPED_BELOW_LIMIT ? frame.ring.y : frame.ring.y + frame.ring.h) * 100}%;opacity:${1 - frame.leave}`}>{frame.typed}<span class="caret"></span></div>
+        {#if (frame.typed ?? frame.keys) !== null}
+          <div class="typed" class:above={frame.ring.y + frame.ring.h > TYPED_BELOW_LIMIT} data-testid="player-typed" style={`left:${frame.ring.x * 100}%;top:${(frame.ring.y + frame.ring.h > TYPED_BELOW_LIMIT ? frame.ring.y : frame.ring.y + frame.ring.h) * 100}%;opacity:${1 - frame.leave}`}>{frame.typed ?? frame.keys}{#if frame.typed !== null}<span class="caret"></span>{/if}</div>
         {/if}
       {/if}
       {#if frame.pointer}

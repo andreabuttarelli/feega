@@ -157,11 +157,13 @@ type GestureRule<Type> = { valid: (gesture: GestureOf<Type>) => boolean; label: 
 
 const ARROW_PREFIX = /^Arrow/;
 
+export const keyNames = (keys: string[]): string[] => keys.map((key) => key.replace(ARROW_PREFIX, ''));
+
 const directionOf = ({ dx, dy }: GestureOf<'drag'>) => (Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down');
 
 const GESTURES: { [Type in Gesture['type']]: GestureRule<Type> } = {
   hover: { valid: () => true, label: (_, named) => `Hover ${named || 'element'}` },
-  key: { valid: ({ keys }) => Array.isArray(keys) && keys.every(isText), label: ({ keys }, named) => `Press ${keys.map((key) => key.replace(ARROW_PREFIX, '')).join(', ')}${named && ` in ${named}`}` },
+  key: { valid: ({ keys }) => Array.isArray(keys) && keys.every(isText), label: ({ keys }, named) => `Press ${keyNames(keys).join(', ')}${named && ` in ${named}`}` },
   scroll: { valid: ({ within, top, left }) => isText(within) && isNumber(top) && isNumber(left), label: (_, named) => `Scroll inside ${named || 'a list'}` },
   drag: { valid: ({ dx, dy }) => isNumber(dx) && isNumber(dy), label: (gesture, named) => `Drag ${named || 'element'} ${directionOf(gesture)}` }
 };

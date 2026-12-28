@@ -40,6 +40,29 @@ describe('flow player timing', () => {
     expect(frameAt(scenes, scenes[0].end).typed).toBe('hello');
   });
 
+  it('hovers and presses keys without a click, naming the keys', () => {
+    const scenes = scenesOf([step({ gesture: { type: 'hover' } }), step({ gesture: { type: 'key', keys: ['ArrowDown', 'Enter'] } })], viewport);
+
+    for (const scene of scenes) {
+      expect(frameAt(scenes, scene.start + scene.approach + 1)).toMatchObject({ down: false, ripple: null });
+    }
+    expect(frameAt(scenes, scenes[0].start + scenes[0].approach).keys).toBeNull();
+    expect(frameAt(scenes, scenes[1].start + scenes[1].approach).keys).toBe('Down Enter');
+  });
+
+  it('drags from the grabbed point by the recorded distance, held down on the way', () => {
+    const scenes = scenesOf([step({ gesture: { type: 'drag', dx: 400, dy: 0, from: { x: 0.25, y: 0.5 } } }), step()], viewport);
+    const aim = scenes[0].start + scenes[0].approach;
+    const grabbed = frameAt(scenes, aim).pointer!;
+    const onTheWay = frameAt(scenes, aim + 500);
+
+    expect([grabbed.x, grabbed.y]).toEqual([expect.closeTo(0.15), expect.closeTo(0.25)]);
+    expect(onTheWay.down).toBe(true);
+    expect(onTheWay.pointer!.x).toBeGreaterThan(grabbed.x);
+    expect(frameAt(scenes, aim + scenes[0].act)).toMatchObject({ down: false, pointer: { x: expect.closeTo(0.55) } });
+    expect(scenes[1].from.x).toBeCloseTo(0.55);
+  });
+
   it('runs at the chosen speed, stops at the end and jumps without motion when asked', () => {
     const scenes = scenesOf([step(), step()], viewport);
 
