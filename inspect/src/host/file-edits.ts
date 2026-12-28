@@ -1,3 +1,4 @@
+import { changedSince, type UndoFile } from './proposals/undo-store';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { sourceCache } from './source-cache';
@@ -183,6 +184,7 @@ const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
 const BOARD_LAYOUT = /^\.feega\/boards\/[^/]+\/board\.json$/;
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
+const TURN_UNDONE = 'undid a turn';
 const FONT_CLASS = /^font-\['(.+)'\]$/;
 const fontNameOf = (value = '') => value.match(FONT_CLASS)?.[1].replaceAll('_', ' ') ?? value;
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
@@ -1028,6 +1030,19 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll([{ path, before, after }], '', undefined, Commit.Record);
   }
 
+  async function turnTakenBack(files: UndoFile[]): Promise<Written> {
+    for (const file of files) {
+      if (((await readNow()(file.path)) ?? '') !== file.after) {
+        return { ok: false, reason: changedSince(file.path) };
+      }
+    }
+    meta = { at: files[0]!.path, prop: 'agent', value: TURN_UNDONE, scope: '' };
+    const changes = files.map((file) => ({ path: file.path, before: file.after, after: file.before ?? '' }));
+    const created = files.filter((file) => file.before === null).map((file) => file.path);
+
+    return writtenAll(changes, '', undefined, Commit.Write, Kind.Edit, created);
+  }
+
   async function sessionDiscarded(): Promise<Written> {
     meta = { at: '', prop: 'discard', value: 'session', scope: '' };
     const plan = await checkpoints!.discardPlan();
@@ -1092,6 +1107,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     figma: (at: string, html: string, place: OpPlace) => inTurn(() => figmaPasted(at, html, place)),
     penpot: (at: string, scene: PenpotScene, place: OpPlace) => inTurn(() => penpotPasted(at, scene, place)),
     agentWrite: (path: string, content: string, agent: string) => inTurn(() => agentWritten(path, content, agent)),
+    turnUndo: (files: UndoFile[]) => inTurn(() => turnTakenBack(files)),
     agentRecord: (path: string, before: string, after: string, agent: string) => inTurn(() => agentRecorded(path, before, after, agent)),
     agentApply: (deltas: AgentDelta[], agent: string, summary: string) => inTurn(() => agentApplied(deltas, agent, summary)),
     saveVariable: (ask: EditAsk, name: string) => inTurn(() => variableSaved(ask, name)),
