@@ -52,3 +52,5 @@ export const ACTION_LABEL: Record<ServerAction, string> = {
   [ServerAction.ChooseApp]: 'Choose app…',
   [ServerAction.LookAgain]: 'My app is ready'
 };
+
+export const mainActionOf = (actions: ServerAction[]): ServerAction => (actions.includes(ServerAction.Start) ? ServerAction.Start : ServerAction.ShowLogs);
