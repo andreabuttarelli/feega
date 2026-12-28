@@ -53,6 +53,94 @@ const emit = (rows) => {
 
 const notice = (text) => emit([`notice\t${clean(text)}`])
 
+const DOING = {
+  feega_show: 'Showing you something', feega_top_bar: 'Changing the top bar', feega_point: 'Pointing at the page',
+  feega_screenshot: 'Looking at the page', feega_context: 'Reading what you selected', feega_changes: 'Reading the edits',
+  feega_check: 'Checking the page', feega_design: 'Reading the design of the project', feega_skill_read: 'Reading a skill',
+  feega_git: 'Looking at the branch', feega_team: 'Talking to another agent', feega_swarm: 'Testing the pages',
+  feega_review: 'Reviewing the change', feega_worktree: 'Opening another copy of the project',
+  feega_delegate: 'Starting a background agent', feega_app_tools: 'Using a connected app', feega_penpot: 'Reading the Penpot file',
+  feega_variant: 'Working on a variant', feega_view: 'Making the table', feega_props: 'Changing the component',
+  feega_boards: 'Working on the board', feega_nav: 'Changing the navigation', feega_session: 'Checking the session',
+  feega_edit: 'Checking where edits go', feega_tokens: 'Linking colours and text styles', feega_deploy: 'Changing the deploy script',
+  feega_flow_save: 'Saving the flow', feega_routines: 'Setting up the routine', feega_plugin: 'Building the tool',
+  feega_outbox: 'Writing a message for you', feega_memory: 'Using its memory', feega_template_start: 'Starting the app',
+  feega_telegram: 'Writing to you on Telegram', ToolSearch: 'Getting the tools ready'
+}
+const FEEGA_NAME = /(?<![a-z])feega(_[a-z]+)+/g
+const SENT_PROMPTS = [
+  [/^Set up one-click \w+ deploys/, 'get this site ready to publish'],
+  [/^The Feega Publish panel ran/, 'fix the publish that failed'],
+  [/^Fix these problems:/, 'fix these problems'],
+  [/^Apply this review comment/, 'apply this review comment'],
+  [/^Map the main UI, MCP/, 'map the flows for AI agents'],
+  [/^Map the main user flows/, 'map the flows of this app'],
+  [/^Make me a new view/, 'make a new view'],
+  [/^On \S+ the .+ is .+\. Make it .+, the same as the other pages/, 'make this the same as the other pages']
+]
+const OFFER = /\bAbout \S+ tokens\./
+const SWITCHED = /^Switched to /
+const READ_BY_OTHERS = /^This run read (.+)\. Feega now asks before/
+const INTERRUPTED = 'This answer was interrupted'
+const SHORT_MAX = 140
+const FIRST_SENTENCE = /^(.+?[.!?])(?:\s+|$)([\s\S]*)$/
+const CHIP_WORDS = [[/^Heading \d$/, 'heading'], [/^(Paragraph|Text)$/, 'text'], [/^Icon$/, 'image'], [/^(List|List item|Navigation)$/, 'list']]
+
+const doingOf = (title) => DOING[(String(title ?? '').match(FEEGA_NAME) ?? []).find((name) => name in DOING) ?? title] ?? ''
+
+const askedAction = (tool) => {
+  const diffs = tool.diffs ?? []
+  if (diffs.length > 0) {
+    const names = diffs.map((diff) => diff.path.split('/').at(-1))
+    return { title: names.length === 1 ? `change ${names[0]}` : `change ${names.length} files`, quiet: diffs.map((diff) => diff.path).join(', ') }
+  }
+  const said = String(tool.title ?? '')
+  const title = doingOf(said).toLowerCase() || said.charAt(0).toLowerCase() + said.slice(1)
+  const quiet = tool.command ?? tool.paths?.join(', ') ?? ''
+  return { title, quiet: quiet === title ? '' : quiet }
+}
+
+const noteWords = (text) => {
+  if (SWITCHED.test(text) || OFFER.test(text)) return ''
+  const read = READ_BY_OTHERS.exec(text)
+  if (!read) return text
+  const where = /GitHub/.test(read[1]) ? 'on GitHub' : `in ${read[1]}`
+  return `Feego read text written by others ${where}, so it will ask before sending anything`
+}
+
+const noteRows = (text, cutOff) => {
+  const words = noteWords(String(text ?? ''))
+  return words ? [`item\tnote\t${enc(words)}\t${flag(cutOff)}`] : []
+}
+
+const errorRow = (text) => {
+  const lines = String(text ?? '').trim().split('\n')
+  const sentence = lines[0].match(FIRST_SENTENCE)
+  const first = sentence ? sentence[1] : lines[0]
+  const more = [sentence?.[2] ?? '', lines.slice(1).join('\n').trim()].filter(Boolean).join('\n')
+  const long = first.length > SHORT_MAX
+  const short = long ? `${first.slice(0, SHORT_MAX)}…` : first
+  const details = long ? String(text).trim() : more
+  const interrupted = text === INTERRUPTED
+  return `item\terror\t${enc(short)}\t${enc(details)}\t${flag(interrupted)}\t${flag(interrupted)}`
+}
+
+const chipWords = (chip) => {
+  if (chip.name === 'Page') return chip.place.replace(/[?#].*$/, '').replace(/^\/+|\/+$/g, '').split('/').join(' / ') || 'home'
+  if (/^\d+ elements$/.test(chip.name)) return chip.name
+  return CHIP_WORDS.find(([test]) => test.test(chip.name))?.[1] ?? chip.name.toLowerCase()
+}
+
+const userRows = (item) => {
+  const chip = chipOf(item.context)
+  const { words, pasted } = splitPaste(item.text)
+  const prompt = SENT_PROMPTS.find(([test]) => test.test(item.text ?? ''))
+  const rows = [`item\tuser\t${enc(prompt ? prompt[1] : words)}\t${chip ? enc(chipWords(chip)) : ''}\t\t${(item.images ?? []).length}`]
+  if (prompt) return [...rows, `sent\t${enc(item.text)}`]
+  for (const one of pasted) rows.push(`pasted\t${enc(one.first)}\t${one.lines}\t${clean(one.kind)}`)
+  return rows
+}
+
 const chipOf = (ctx) => {
   if (!ctx) return null
   const proposal = /^Proposal: (.+)$/m.exec(ctx)
@@ -133,13 +221,14 @@ const diffRows = (tag, owner, diffs) => {
   return rows
 }
 
-const toolRow = (tool) => `item\ttool\t${clean(tool.id)}\t${enc(tool.title)}\t${clean(tool.kind)}\t${clean(tool.status)}\t${enc(tool.command ?? '')}\t${pathsOf(tool)}\t${(tool.images ?? []).length}\t${enc(tool.subagent ?? '')}\t${clean(tool.parent ?? '')}`
+const toolRow = (tool) => `item\ttool\t${clean(tool.id)}\t${enc(doingOf(tool.title) || tool.title)}\t${clean(tool.kind)}\t${clean(tool.status)}\t${enc(tool.command ?? '')}\t${pathsOf(tool)}\t${(tool.images ?? []).length}\t${enc(tool.subagent ?? '')}\t${clean(tool.parent ?? '')}\t${enc(doingOf(tool.title))}`
 
 const toolRows = (tool) => [toolRow(tool), ...diffRows('tdiff', tool.id, tool.diffs)]
 
 const permissionRows = (id, tool, options, reason) => {
   const own = tool ?? {}
-  const rows = [`item\tpermission\t${clean(id)}\t${clean(own.id)}\t${enc(own.title ?? '')}\t${clean(own.kind)}\t${clean(own.status)}\t${enc(own.command ?? '')}\t${pathsOf(own)}\t${enc(reason ?? '')}`]
+  const asked = askedAction(own)
+  const rows = [`item\tpermission\t${clean(id)}\t${clean(own.id)}\t${enc(asked.title)}\t${clean(own.kind)}\t${clean(own.status)}\t${enc(asked.quiet)}\t${pathsOf(own)}\t${enc(reason ?? '')}`]
   for (const option of options ?? []) rows.push(`option\t${clean(option.id)}\t${enc(option.name)}\t${flag(option.allows)}`)
   rows.push(...diffRows('pdiff', id, own.diffs))
   return rows
@@ -147,14 +236,11 @@ const permissionRows = (id, tool, options, reason) => {
 
 const itemRows = (item) => {
   if (!item || typeof item !== 'object') return []
-  if (item.kind === 'user') {
-    const chip = chipOf(item.context)
-    const { words, pasted } = splitPaste(item.text)
-    const rows = [`item\tuser\t${enc(words)}\t${chip ? enc(chip.name) : ''}\t${chip ? enc(chip.place) : ''}\t${(item.images ?? []).length}`]
-    for (const one of pasted) rows.push(`pasted\t${enc(one.first)}\t${one.lines}\t${clean(one.kind)}`)
-    return rows
-  }
-  if (item.kind === 'agent' || item.kind === 'thought' || item.kind === 'error' || item.kind === 'note') return [`item\t${item.kind}\t${enc(item.text)}`]
+  if (item.kind === 'user') return userRows(item)
+  if (item.kind === 'agent') return OFFER.test(item.text ?? '') ? [] : [`item\tagent\t${enc(item.text)}`]
+  if (item.kind === 'thought') return [`item\tthought\t${enc(item.text)}`]
+  if (item.kind === 'note') return noteRows(item.text, item.cutOff)
+  if (item.kind === 'error') return [errorRow(item.text)]
   if (item.kind === 'tool') return toolRows(item.tool ?? {})
   if (item.kind === 'plan') {
     const rows = ['item\tplan']
@@ -491,6 +577,8 @@ const wrap = () => {
       pendingAttach.length = 0
       pendingPasted.length = 0
       clearDraft()
+      const chip = chipOf(m.context)
+      if (chip) emit([`chip\t${enc(chipWords(chip))}`])
       return rawSend(JSON.stringify(m))
     }
     rawSend(json)
@@ -572,10 +660,9 @@ const hear = (m) => {
     if (m.chat && currentChat && m.chat !== currentChat) return
     const event = m.event
     if (!event || typeof event !== 'object') return
-    if (event.kind === 'text' || event.kind === 'thought' || event.kind === 'notice') {
-      const rowKind = event.kind === 'text' ? 'agent' : event.kind === 'thought' ? 'thought' : 'note'
-      return emit([`item\t${rowKind}\t${enc(event.text)}`])
-    }
+    if (event.kind === 'text') return emit([`item\tagent\t${enc(event.text)}`])
+    if (event.kind === 'thought') return emit([`item\tthought\t${enc(event.text)}`])
+    if (event.kind === 'notice') return emit(noteRows(event.text, event.cutOff))
     if (event.kind === 'tool') return emit(toolRows(event.tool ?? {}))
     if (event.kind === 'plan') {
       const rows = ['item\tplan']
@@ -586,7 +673,7 @@ const hear = (m) => {
     if (event.kind === 'modes') return emit(modeRows(event.available, event.current))
     if (event.kind === 'config') return emit(configRows(event.options))
     if (event.kind === 'usage') return emit([`usage\t${num(event.used)}\t${num(event.size)}`])
-    if (event.kind === 'failed') return emit([`item\terror\t${enc(event.reason)}`])
+    if (event.kind === 'failed') return emit([errorRow(event.reason)])
     if (event.kind === 'done') return emit([`done\t${clean(event.reason)}`])
     return
   }
@@ -628,7 +715,7 @@ const hear = (m) => {
     if (m.chat) openChat(m.chat, `talk-${++reqN}`)
     return
   }
-  if (kind === 'message-refused') return emit([`item\terror\t${enc(m.reason ?? 'the message was refused')}`])
+  if (kind === 'message-refused') return emit([errorRow(m.reason ?? 'the message was refused')])
 }
 
 addEventListener('feega-message', (event) => hear(event.detail))
