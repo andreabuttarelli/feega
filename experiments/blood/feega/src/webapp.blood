@@ -356,16 +356,7 @@ pub fn webapp_jesc(s: str) -> str {
 
 pub fn webapp_brand(mut v: ui.View<Msg>, size: f32, with_word: bool) {
     kit.row(mut v, "wa_brand", kit.Style { h: .Px(size + 6.0), gap: 8.0, align: .Center }) { mut v =>
-        kit.col(mut v, "mark", kit.Style { w: .Px(size), h: .Px(size), gap: 2.0, align: .Center, justify: .Center }) { mut v =>
-            for r in 0..2u64 {
-                v.row_ix(r, ui.Box { gap: 2.0 }) { mut v =>
-                    for c in 0..2u64 {
-                        let side = size * 0.34
-                        kit.col(mut v, "d${c}", kit.Style { w: .Px(side), h: .Px(side), radius: side / 2.0, bg: if r == 0 { WA_ORANGE } else { kit.rgb(0xFF8A3D) } }) { _v => () }
-                    }
-                }
-            }
-        }
+        app.brand.mark(mut v, "mark", size, app.brand.orange())
         if with_word { kit.text(mut v, "w", "feega", kit.Style { size: size + 2.0, weight: .Medium, fg: WA_TEXT }) }
     }
 }

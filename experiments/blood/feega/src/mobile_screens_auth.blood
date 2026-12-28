@@ -38,14 +38,7 @@ fn m_empty_state(mut v: ui.View<Msg>, key: str, title: str, note: str, action: s
 }
 
 fn m_mark(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
-    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
-        let k = size / 300.0
-        let st = ui.canvas.StrokeStyle { width: std.f32.max(3.0, size * 0.12), ink: m_ink(c) }
-        cv.arc(ui.canvas.Pt { x: 88.0 * k, y: 150.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
-        cv.arc(ui.canvas.Pt { x: 212.0 * k, y: 150.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
-        cv.arc(ui.canvas.Pt { x: 150.0 * k, y: 88.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
-        cv.arc(ui.canvas.Pt { x: 150.0 * k, y: 212.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
-    }
+    app.brand.mark(mut v, key, size, m_ink(c))
 }
 
 fn m_stage_wrap(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
