@@ -324,7 +324,7 @@ jobs:
           echo "Cloud before: $(setting AGENT37_TEMPLATE), $(setting SANDBOX_HOST_PACKAGE)" >> "$GITHUB_STEP_SUMMARY"
           rm -f "$settings"
           export AGENT37_API_KEY AGENT37_REGION
-          env -u VERCEL_TOKEN npx vite-node scripts/cloud-image/build.ts "${GITHUB_REF_NAME#*-v}"
+          env -u VERCEL_TOKEN npx vite-node scripts/cloud-image/build.ts "${GITHUB_REF_NAME#*-v}" --reuse --max-usd 0.02
       - name: Point Cloud at the checked image
         env:
           TEMPLATE: ${{ steps.image.outputs.template }}
