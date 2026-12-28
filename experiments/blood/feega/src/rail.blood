@@ -97,11 +97,13 @@ const PAGE_PLUGINS: u64 = 4
 const PAGE_SHORTCUTS: u64 = 5
 const PAGE_FEEDBACK: u64 = 6
 const PAGE_SIGNIN: u64 = 7
+const PAGE_ACCOUNT: u64 = 8
 
 @derive(Copy, Eq) pub enum RI {
     Settings, CreditCard, Plug, KeyRound, Puzzle, Brain, Blocks, Repeat, Sparkles,
     Help, Keyboard, MsgText, ChevR, Check, ArrowL, LogIn, LogOut, UserPlus, Users,
     External, Copy, X, Smartphone, Bug, BookOpen, UserCog, CircleUser, GitBranch, Cloud,
+    RefreshCw, FolderOpen,
 }
 
 @derive(Eq, std.Json) pub struct RailTeam { id: str, name: str, active: bool, role: str }
@@ -130,6 +132,8 @@ const PAGE_SIGNIN: u64 = 7
     phone: bool = false,
     phone_tab: u64 = 0,
     copied: bool = false,
+    desk: bool = false,
+    desk_ready: bool = false,
     acct_state: str = "signed-out",
     acct_email: str = "",
     acct_role: str = "",
@@ -325,6 +329,7 @@ const PAGE_SIGNIN: u64 = 7
     Logo, Face, Phone, Close, Esc, Back,
     Page(u64), Group(str), Choice(str),
     Toggle(str), Pick(str, str), SetText(str, str),
+    Desk(str),
     Plan, ConnectAgent, AppSignIn, Plugins, Memory, Connectors, Routines, Github,
     Team(str), ManageTeam, WhatsNew, Help, FeedbackRow(u64), BrowsePlugins,
     SignIn, CancelSignIn, SignOut, Invite,
@@ -362,6 +367,7 @@ const PAGE_SIGNIN: u64 = 7
 @derive(Eq, std.Json) priv struct AskInvite { kind: str, emails: str, role: str }
 @derive(Eq, std.Json) priv struct AskStar { kind: str, clicked: bool }
 @derive(Eq, std.Json) priv struct AskRailLink { kind: str, url: str }
+@derive(Eq, std.Json) priv struct AskDesk { kind: str, act: str }
 
 priv fn rail_num(t: str) -> u64 {
     let x = kit.parse(t)
@@ -545,6 +551,9 @@ fn RailArea.hear(mut a: RailArea, rows: Vec<str>) {
         if f.len() == 0 { continue }
         if f[0] == "snap" {
             a.forget()
+        } else if f[0] == "desk" && f.len() >= 2 {
+            a.desk = true
+            a.desk_ready = f[1] == "1"
         } else if f[0] == "acct" && f.len() >= 3 {
             a.acct_state = f[1].clone()
             a.acct_email = f[2].clone()
@@ -874,7 +883,8 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
         .Plugins => { a.page = PAGE_PLUGINS; a.group = ""; a.choice_key = "" }
         .Memory => { a.unanchor(); out = "{\"kind\":\"agents-open-memory\"}" }
         .Connectors => { a.unanchor(); out = "{\"kind\":\"agents-open-connectors\"}" }
-        .Routines => { a.unanchor() }
+        .Routines => { a.unanchor(); out = "{\"kind\":\"rail-routines\"}" }
+        .Desk(act) => { a.unanchor(); out = std.json.encode(AskDesk { kind: "rail-desk", act: act.clone() }) }
         .Github => { a.unanchor(); out = std.json.encode(AskOne { kind: "manage-github" }) }
         .Team(id) => { out = std.json.encode(AskId { kind: "choose-team", id: id.clone() }) }
         .ManageTeam => { a.unanchor(); out = std.json.encode(AskOne { kind: "manage-team" }) }
@@ -1151,7 +1161,17 @@ priv fn rail_face_action(mut v: ui.View<Msg>, key: str, label: str, ic: RI, move
 priv fn rail_logo_root(a: RailArea, mut v: ui.View<Msg>) {
     rail_group(mut v, "g1", true) { mut v =>
         rail_item(mut v, "settings", .RailArea(.Page(PAGE_SETTINGS)), true, .Settings, "settings", "", 1)
+        if a.desk {
+            let act = if a.desk_ready { "install-update" } else { "check-updates" }
+            rail_item(mut v, "updates", .RailArea(.Desk(act.clone())), true, .RefreshCw, "updates", if a.desk_ready { "ready, restart" } else { "check now" }, 0)
+            rail_item(mut v, "account", .RailArea(.Page(PAGE_ACCOUNT)), true, .CircleUser, "account", rail_account_value(a), 1)
+        }
         rail_item(mut v, "plan", .RailArea(.Plan), true, .CreditCard, "plan", "", 0)
+    }
+    if a.desk {
+        rail_group(mut v, "gproj", false) { mut v =>
+            rail_item(mut v, "reveal", .RailArea(.Desk("reveal-folder".clone())), true, .FolderOpen, "show the folder", "", 0)
+        }
     }
     rail_group(mut v, "g2", false) { mut v =>
         rail_item(mut v, "connect", .RailArea(.ConnectAgent), true, .Plug, "connect your agent", "", 0)
@@ -1194,6 +1214,33 @@ priv fn rail_logo_root(a: RailArea, mut v: ui.View<Msg>) {
         rail_item(mut v, "help", .RailArea(.Help), true, .Help, "help", "", 0)
         rail_item(mut v, "shortcuts", .RailArea(.Page(PAGE_SHORTCUTS)), true, .Keyboard, "shortcuts", "", 1)
         rail_item(mut v, "feedback", .RailArea(.Page(PAGE_FEEDBACK)), true, .MsgText, "tell us something", "", 1)
+    }
+}
+
+priv fn rail_account_value(a: RailArea) -> str {
+    if a.acct_state == "signed-in" {
+        if a.acct_email.len() > 0 { a.acct_email.clone() } else { "signed in".clone() }
+    } else if a.acct_state == "waiting" {
+        "waiting for the browser".clone()
+    } else if a.acct_visitor {
+        "guest".clone()
+    } else {
+        "sign in".clone()
+    }
+}
+
+priv fn rail_logo_account(a: RailArea, mut v: ui.View<Msg>) {
+    rail_head(mut v, "account")
+    rail_group(mut v, "acc", true) { mut v =>
+        if a.acct_state == "signed-in" {
+            rail_static(mut v, "email", a.acct_email, a.acct_role)
+            rail_item(mut v, "signout", .RailArea(.SignOut), false, .LogOut, "sign out", "", 0)
+        } else if a.acct_state == "waiting" {
+            rail_static(mut v, "waiting", "waiting for the browser", "")
+            rail_item(mut v, "cancel", .RailArea(.CancelSignIn), false, .X, "cancel", "", 0)
+        } else {
+            rail_item(mut v, "signin", .RailArea(.SignIn), false, .LogIn, "sign in", "optional", 0)
+        }
     }
 }
 
@@ -1317,6 +1364,7 @@ priv fn rail_logo_menu(a: RailArea, mut v: ui.View<Msg>) {
             else if a.page == PAGE_SHORTCUTS { rail_logo_shortcuts(a, mut v) }
             else if a.page == PAGE_FEEDBACK { rail_logo_feedback(a, mut v) }
             else if a.page == PAGE_SIGNIN { rail_logo_signin(a, mut v) }
+            else if a.page == PAGE_ACCOUNT { rail_logo_account(a, mut v) }
             else { rail_logo_root(a, mut v) }
         }
     }

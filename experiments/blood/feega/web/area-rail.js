@@ -951,6 +951,15 @@ function forward(json, next) {
       copyTimer = setTimeout(() => say(['copyoff']), 1500)
       return
     }
+    if (message && message.kind === 'rail-desk') {
+      globalThis.feegaDesk?.(String(message.act ?? ''))
+      return
+    }
+    if (message && message.kind === 'rail-routines') {
+      globalThis.feegaSend?.(JSON.stringify({ kind: 'changes-local', op: 'open' }))
+      globalThis.feegaSay?.('changes', ['tool\t3'])
+      return
+    }
     if (message && message.kind === 'star-done') {
       starClick(Boolean(message.clicked))
       return

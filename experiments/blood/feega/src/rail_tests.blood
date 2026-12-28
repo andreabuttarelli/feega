@@ -1,0 +1,28 @@
+namespace app
+
+fn rl_menu(desk: bool) -> str {
+    let s = wt_fresh()
+    if desk { s.hear("rail\ndesk\t0") }
+    let _ = s.rail.update(.Logo)
+    rt_names(s)
+}
+
+test "the Mac logo menu offers account, updates and the project folder" {
+    let names = rl_menu(true)
+    assert names.contains("updates")
+    assert names.contains("show the folder")
+    assert names.contains("account")
+}
+
+test "the web logo menu has no Mac rows" {
+    let names = rl_menu(false)
+    assert !names.contains("updates")
+    assert !names.contains("show the folder")
+}
+
+test "routines in the logo menu asks for the routines panel" {
+    let s = wt_fresh()
+    assert s.rail.update(.Routines).contains("rail-routines")
+    s.hear("changes\ntool\t3")
+    assert rt_names(s).contains("routines")
+}
