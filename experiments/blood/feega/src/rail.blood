@@ -3262,7 +3262,7 @@ pub fn rail_pane(s: State, mut v: ui.View<Msg>) {
             v.on_click(.RailArea(.Close))
         }
         rail_hit(mut v, "logo_hit", 8.0, 16.0, 36.0, 36.0, 11.0, .RailArea(.Logo))
-        if rail_on_desktop(s) { rail_hit(mut v, "phone_hit", 10.0, wh - 76.0, 32.0, 32.0, 10.0, .RailArea(.Phone)) }
+        rail_hit(mut v, "phone_hit", 10.0, wh - 76.0, 32.0, 32.0, 10.0, .RailArea(.Phone))
         rail_hit(mut v, "face_hit", 13.0, wh - 38.0, 26.0, 26.0, 13.0, .RailArea(.Face))
         if a.open { rail_logo_menu(a, mut v) }
         if a.face { rail_face_menu(a, mut v) }
