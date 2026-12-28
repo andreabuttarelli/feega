@@ -517,7 +517,8 @@ export function aiChat(deps: AiChatDeps) {
       marked(chat, asked, undefined);
       await dropUndo(deps.root(), id);
     }
-    if (!out.ok) {
+    const last = chat.record.items.at(-1);
+    if (!out.ok && !(last?.kind === ItemKind.Note && last.text === out.reason)) {
       chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: out.reason }];
       persist();
       snapshot(chat);

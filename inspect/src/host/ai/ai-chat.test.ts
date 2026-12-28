@@ -1814,6 +1814,17 @@ describe('the turn record a message points to', () => {
     t.chat.close();
   });
 
+  it('says a refusal once, however often it is pressed', async () => {
+    const { t, chat, id } = await turned();
+    const refuse = async () => ({ ok: false as const, reason: 'page.html changed since. Nothing was put back.' });
+
+    await t.chat.takeBack(chat, id, refuse);
+    await t.chat.takeBack(chat, id, refuse);
+
+    expect(t.saved()[0]!.items.filter((item) => item.kind === ItemKind.Note)).toHaveLength(1);
+    t.chat.close();
+  });
+
   it('is dropped with its chat', async () => {
     const { t, chat, id } = await turned();
 
