@@ -19,6 +19,7 @@ const BEHIND_LIFT_PX = 8;
 const ICON = 22;
 const ACTION_SIZE = 56;
 const PRIMARY_SIZE = 56;
+const STACK_MAX = 760;
 
 function OpenChat({ chat }: { chat: string }) {
   return (
@@ -109,7 +110,7 @@ const styles = StyleSheet.create({
   confirmText: type.body,
   confirmRow: { flexDirection: 'row', gap: space.s3 },
   count: { ...type.small, color: color.text2 },
-  stack: { flex: 1 },
+  stack: { flex: 1, maxHeight: STACK_MAX },
   behind: { position: 'absolute', bottom: BEHIND_LIFT_PX, borderRadius: radius.lg, backgroundColor: color.tile },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   round: { width: PRIMARY_SIZE, height: PRIMARY_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },

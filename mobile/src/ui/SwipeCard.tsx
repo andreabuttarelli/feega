@@ -24,13 +24,14 @@ const MAX_SHOWN_FILES = 4;
 const MIN_NOTE_LINES = 1;
 const USEFUL_ARTIFACT_PX = 140;
 const TITLE_LINES = 3;
-const TITLE_LINES_TIGHT = 2;
 const FACT_LINES = 4;
-const FACT_LINES_TIGHT = 3;
+const FACT_LINES_TIGHT = 2;
 const MAX_SCALE = 1.6;
 const AVATAR = 24;
+const PICTURE_ASPECT = 390 / 600;
 const TITLE_SIZE = 30;
 const TITLE_LEADING = 33;
+const TITLE_TIGHT = { fontSize: 22, lineHeight: 26 };
 const TITLE_TRACK = -0.035;
 const READ = 'read';
 
@@ -39,6 +40,8 @@ const FLING_TO: Record<Exclude<Decision, Decision.Change>, { x: number; y: numbe
   [Decision.No]: { x: -FLING_PX, y: 0 },
   [Decision.Later]: { x: 0, y: FLING_PX }
 };
+
+const pairWidth = (room: number): number => 2 * (room - leading.s - space.s1) * PICTURE_ASPECT + space.s2;
 
 const ACTIONS = [
   { name: Decision.Yes, label: 'Yes' },
@@ -139,11 +142,11 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
           <Text style={styles.agent} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>{[model.agent, proposal?.route, together].filter(Boolean).join(' · ')}</Text>
           {proposal?.kind === CardKind.Run ? <Text style={styles.count} maxFontSizeMultiplier={MAX_SCALE}>{lines?.files}</Text> : null}
         </View>
-        <Text style={styles.title} numberOfLines={tight ? TITLE_LINES_TIGHT : TITLE_LINES} maxFontSizeMultiplier={MAX_SCALE}>{model.title}</Text>
+        <Text style={[styles.title, tight && TITLE_TIGHT]} numberOfLines={TITLE_LINES} maxFontSizeMultiplier={MAX_SCALE}>{model.title}</Text>
         <View style={styles.artifact} onLayout={measureArtifact}>
           {proposal && (showArtifact || proposal.note !== null) ? (
             <>
-          {proposal.note === null && proposal.afterUrl === '' ? <Pictures id={proposal.id} /> : null}
+          {proposal.note === null && proposal.afterUrl === '' && artifactRoom !== null ? <View style={[styles.pictures, { maxWidth: pairWidth(artifactRoom) }]}><Pictures id={proposal.id} /></View> : null}
           {proposal.note === null && proposal.afterUrl !== '' ? <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} fit={Fit.Phone} /> : null}
           {proposal.note !== null ? (
             <View style={styles.note}>
@@ -204,6 +207,7 @@ const styles = StyleSheet.create({
   added: { color: color.accent },
   removed: { color: color.statusInk },
   artifact: { flex: 1, overflow: 'hidden', borderRadius: radius.md },
+  pictures: { width: '100%', alignSelf: 'center' },
   note: { flex: 1, gap: space.s3 },
   noteRoom: { flex: 1, minHeight: leading.b, overflow: 'hidden', gap: space.s3 },
   noteBody: type.body,
