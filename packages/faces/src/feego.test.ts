@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FACE_COLORS, colorOf } from './colors';
-import { DEFAULT_FEEGO, FEEGO_FACES, parseFeego, lookForChat } from './feego';
+import { bornFace, DEFAULT_FEEGO, FEEGO_FACES, parseFeego, lookForChat } from './feego';
 
 describe('the Feego of a project', () => {
   it('is the blue circle with two pill eyes until someone changes it', () => {
@@ -37,5 +37,15 @@ describe('the face of a chat', () => {
     for (const look of ids.map(lookForChat)) {
       expect(parseFeego(look)).toEqual(look);
     }
+  });
+});
+
+describe('the face a chat is born with', () => {
+  const project = { shape: 'circle', color: DEFAULT_FEEGO.color, face: 'happy' };
+
+  it('is the project face while no chat exists, then one of its own that a relaunch repeats', () => {
+    expect(bornFace(project, 0)).toEqual(project);
+    expect(bornFace(project, 2)).toEqual(bornFace(project, 2));
+    expect(bornFace(project, 2)).not.toEqual(project);
   });
 });

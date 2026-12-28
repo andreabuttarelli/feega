@@ -19,7 +19,7 @@
     <div class="tiles">
       {#each tiles as chat (chat.id)}
         <button type="button" class="tile" class:on={chat.id === current} title={chat.title || NEW_CHAT} data-testid="chat-tile" data-chat={chat.id} aria-pressed={chat.id === current} onclick={() => onpick(chat.id)}>
-          <PersonaAvatar seed={faceSeed(chats, chat.id)} size={FACE_PX} busy={chat.running} />
+          <PersonaAvatar seed={faceSeed(chat.id)} size={FACE_PX} busy={chat.running} />
           <span class="name">{chat.title || NEW_CHAT}</span>
           {#if chat.running}<span class="dot" data-testid="chat-tile-working" aria-label="Working"></span>{/if}
         </button>

@@ -15,6 +15,7 @@
   import { freshIn, openIn } from './chat-actions';
   import { front, remember } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { chatFaces } from './chat-faces.svelte';
   import { untrack } from 'svelte';
 
   const OVERLAY_GAP_PX = 12;
@@ -39,6 +40,8 @@
     const chat = current;
     chat && untrack(() => chatPanels.set(remember(chatPanels.layout, chat)));
   });
+
+  $effect.pre(() => chatFaces.hear(ai.chats));
 
   function pickChat(chat: string) {
     const shown = chatPanels.layout.panels.find((one) => one.chat === chat);

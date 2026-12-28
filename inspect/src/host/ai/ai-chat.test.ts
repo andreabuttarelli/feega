@@ -125,6 +125,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
     archive,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
+    face: () => ({ shape: 'dome', color: '#ff5100', face: 'happy' }),
     credits: async () => {
       signedIn = feegaOnCredits ?? signedIn;
 
@@ -143,6 +144,16 @@ const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.
 let viewShown: string | null = null;
 
 describe('attachments', () => {
+  it('gives the chat the face on screen at its first message and keeps it', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.rows()[0]!.face).toEqual({ shape: 'dome', color: '#ff5100', face: 'happy' });
+  });
+
   it('hands the agent the paths of the attached files, named like @file mentions', async () => {
     const t = setup();
     await t.chat.start(AcpId.OpenCode);
