@@ -1,4 +1,7 @@
 import { LayoutChoice, SettingKey, type Settings } from '../settings';
+import { CHAT_DEFAULT_PX, CHAT_DOCK_SHARE, CHAT_EDIT_PX, CHAT_MAX_PX, CHAT_MIN_PX, CHAT_SHELL_SHARE, CHAT_SLIM_PX, clampChat, dockedWidth, plannedWidth } from '../../../packages/desktop-ui/src/shell';
+
+export { CHAT_DEFAULT_PX, CHAT_DOCK_SHARE, CHAT_EDIT_PX, CHAT_MAX_PX, CHAT_MIN_PX, CHAT_SHELL_SHARE, CHAT_SLIM_PX, clampChat, dockedWidth, plannedWidth };
 
 export enum SideTab {
   Designs = 'designs',
@@ -25,18 +28,6 @@ export enum ColumnWidth {
   Editing = 'editing',
   Slim = 'slim'
 }
-
-export const CHAT_DEFAULT_PX = 560;
-export const CHAT_MIN_PX = 300;
-export const CHAT_MAX_PX = 1600;
-export const CHAT_DOCK_SHARE = 0.37;
-export const CHAT_SHELL_SHARE = 0.6;
-export const CHAT_SLIM_PX = 340;
-export const CHAT_EDIT_PX = 320;
-
-export const clampChat = (px: number): number => Math.min(CHAT_MAX_PX, Math.max(CHAT_MIN_PX, Math.round(px)));
-export const dockedWidth = (shellPx: number): number => clampChat(shellPx * CHAT_DOCK_SHARE);
-export const plannedWidth = (planned: number, shellPx: number): number => (planned === CHAT_DEFAULT_PX ? dockedWidth(shellPx) : planned);
 
 const WIDTH_KEY = 'feega.chat.width';
 

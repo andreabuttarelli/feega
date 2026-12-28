@@ -42,7 +42,7 @@
   import X from '@lucide/svelte/icons/x';
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { Haptic } from '../../../packages/app-bridge/src/bridge';
+  import { Haptic, OPEN_CHAT } from '../../../packages/app-bridge/src/bridge';
   import { app as inApp, barOf, savedEdge } from './app-mode';
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
@@ -1014,6 +1014,14 @@ import { canvasSurface } from './canvas-surface';
       phoneStarted = true;
       setMode(Mode.Navigate);
     }
+  });
+  let chatWasOpen = false;
+  $effect(() => {
+    const open = windowW > 0 && !phone && chatLayout;
+    if (phone && chatWasOpen) {
+      untrack(showFeego);
+    }
+    chatWasOpen = open;
   });
   $effect(() => {
     if (phone && active === SwitchMode.Design && canvasShown === CanvasKind.Pages) {
@@ -2826,6 +2834,7 @@ import { canvasSurface } from './canvas-surface';
   const scanAgents = () => toHost({ kind: ToHost.AgentImportRescan });
 
   onMount(() => {
+    inApp && Object.assign(window, { [OPEN_CHAT]: showChat });
     inApp?.ready();
     toHost({ kind: ToHost.AiList });
     toHost({ kind: ToHost.AgentDefsList });

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
-import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
+import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf, openChatScript } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { LimitScreen } from '../src/cloud/LimitScreen';
 import { takeTap } from '../src/cloud/tap';
@@ -37,7 +37,7 @@ const BACK_DRIVE_MS = 4000;
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '', open: openChat = '' } = useLocalSearchParams<{ open?: string; host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
   const { api, session } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
@@ -222,7 +222,6 @@ export default function Editor() {
 
   const reopenNow = useRef<() => void>(() => undefined);
 
-
   const ports: Ports = useMemo(
     () => ({
       ready: () => {
@@ -341,6 +340,10 @@ export default function Editor() {
     const script = reuse.current ? moveScript(reuse.current.route, route || undefined) : undefined;
     script && web.current?.injectJavaScript(script);
   }, []);
+
+  useEffect(() => {
+    openChat && phase === Phase.Ready && web.current?.injectJavaScript(openChatScript(openChat));
+  }, [phase, openChat]);
 
   const reusedAtMount = useRef(reuse.current !== null);
   useEffect(() => void (__DEV__ && reusedAtMount.current && console.log('[editor-open] ready ms since open', Date.now() - mountedAt.current, 'reused', true)), []);

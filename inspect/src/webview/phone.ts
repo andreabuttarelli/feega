@@ -1,11 +1,7 @@
-export const PHONE_MAX_PX = 600;
-export const PHONE_SIDEWAYS_MAX_HEIGHT_PX = 500;
-export const SHEET_DRAG_PX = 80;
+import { PHONE_MAX_PX, PHONE_SIDEWAYS_MAX_HEIGHT_PX, Pointer, ShellLayout as Layout, shellLayoutOf } from '../../../packages/desktop-ui/src/shell';
 
-export enum Layout {
-  Phone = 'phone',
-  Desktop = 'desktop'
-}
+export { Layout, PHONE_MAX_PX, PHONE_SIDEWAYS_MAX_HEIGHT_PX };
+export const SHEET_DRAG_PX = 80;
 
 export enum Sheet {
   Open = 'open',
@@ -43,16 +39,8 @@ const HOME = 'home';
 const ROUTE_TAIL = /[?#].*$/;
 const SLASHES = /^\/+|\/+$/g;
 
-export const layoutOf = ({ width, height, coarse }: Screen) => {
-  if (width <= 0) {
-    return Layout.Desktop;
-  }
-  if (width <= PHONE_MAX_PX) {
-    return Layout.Phone;
-  }
-
-  return coarse && height <= PHONE_SIDEWAYS_MAX_HEIGHT_PX ? Layout.Phone : Layout.Desktop;
-};
+export const layoutOf = ({ width, height, coarse }: Screen) =>
+  shellLayoutOf({ width, height, pointer: coarse ? Pointer.Coarse : Pointer.Fine });
 
 export const pageNameOf = (route: string) => route.replace(ROUTE_TAIL, '').replace(SLASHES, '').split('/').join(' / ') || HOME;
 

@@ -9,12 +9,20 @@
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "app.feega.mobile",
-      "supportsTablet": false,
+      "supportsTablet": true,
+      "requireFullScreen": false,
       "buildNumber": "1",
       "associatedDomains": ["applinks:oh.feega.app"],
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Feega connects to your computer on this network to chat with your agents.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIRequiresFullScreen": false,
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
