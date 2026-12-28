@@ -151,9 +151,6 @@ export function leanActionsOf(tool: ToolFacts): string[] {
 }
 
 export const isMultiAction = (tool: ToolFacts): boolean => {
-  if (tool.kind === 'execute') {
-    return true;
-  }
   const lean = leanToolOf(tool.title);
 
   return lean !== undefined && !SAFE_ALWAYS.has(lean);
