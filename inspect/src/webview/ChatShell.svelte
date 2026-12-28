@@ -12,7 +12,7 @@
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
-  import { dropSide } from './chat-drop';
+  import { dropSide, ghostStyle, type Spot } from './chat-drop';
   import type { Room } from './pane-layout';
   import ViewArea from './ViewArea.svelte';
 
@@ -52,7 +52,8 @@
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
   const right = $derived(side === ChatSide.Right);
-  const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plannedWidth(plan.widths[width], shellPx))));
+  const dockPx = $derived(dragged ?? (panel ? panelPx : plannedWidth(plan.widths[width], shellPx)));
+  const columnPx = $derived(floating ? 0 : dockPx);
 
   $effect(() => {
     chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);
@@ -201,8 +202,9 @@
     const sideAt = (event: PointerEvent) => (docking ? dropSide(event.clientX, { x: docking.box.left, w: docking.box.width }) : null);
 
     const onmove = (event: PointerEvent) => {
-      landing = sideAt(event);
       last = move(event.clientX - from.x, event.clientY - from.y);
+      const chosen = sideAt(event);
+      landing = docking && (chosen === null ? { rect: last } : { side: chosen });
       if (raf !== 0) {
         return;
       }
@@ -232,18 +234,28 @@
     window.addEventListener('pointercancel', onup);
   }
 
-  let landing = $state<ChatSide | null>(null);
+  let landing = $state<Spot | null>(null);
 
   const dock = (chosen: ChatSide) => {
     chosen !== side && onside(chosen);
     floating && onback();
   };
 
-  function floatUnder(event: PointerEvent, box: DOMRect) {
+  function floatAtPointer(event: PointerEvent, box: DOMRect) {
     const area = areaOf();
     const start = defaultFloat(area, side);
-    const rect = moveBy(start, event.clientX - box.left - start.w / 2 - start.x, event.clientY - box.top - start.y, area);
-    saveFloat(floatKey, { ...rect, shrunk: false });
+
+    return moveBy(start, event.clientX - box.left - start.w / 2 - start.x, event.clientY - box.top - start.y, area);
+  }
+
+  const spotAt = (event: PointerEvent, box: DOMRect): Spot => {
+    const chosen = dropSide(event.clientX, { x: box.left, w: box.width });
+
+    return chosen === null ? { rect: floatAtPointer(event, box) } : { side: chosen };
+  };
+
+  function floatUnder(event: PointerEvent, box: DOMRect) {
+    saveFloat(floatKey, { ...floatAtPointer(event, box), shrunk: false });
     onfloat?.();
   }
 
@@ -258,7 +270,7 @@
       }
       !lifted && capturePointer(target, start.pointerId);
       lifted = true;
-      landing = dropSide(event.clientX, { x: box.left, w: box.width });
+      landing = spotAt(event, box);
     };
 
     const finish = () => {
@@ -378,7 +390,7 @@
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
   <ViewArea {...views} {stage} {over} />
-  {#if landing}<div class="lift-shield"></div><div class="landing" class:right={landing === ChatSide.Right} data-testid="chat-landing" data-side={landing}></div>{/if}
+  {#if landing}<div class="lift-shield"></div><div class="landing" style={ghostStyle(landing, dockPx)} data-testid="chat-landing" data-side={'side' in landing ? landing.side : 'float'}></div>{/if}
   {@render dialogs()}
 </main>
 
@@ -456,20 +468,17 @@
   .landing {
     position: absolute;
     z-index: 70;
-    top: var(--sh-gap);
-    bottom: var(--sh-gap);
-    left: var(--rail-gap);
-    width: min(var(--cl-chat), var(--cl-chat-max));
     box-sizing: border-box;
+    pointer-events: none;
+    transition:
+      left 0.18s ease,
+      top 0.18s ease,
+      width 0.18s ease,
+      height 0.18s ease;
     border: 1.5px solid var(--ui-accent);
     border-radius: var(--sh-r-pane);
     background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
     pointer-events: none;
-  }
-
-  .landing.right {
-    right: var(--sh-gap);
-    left: auto;
   }
 
   .chat-divider:hover,

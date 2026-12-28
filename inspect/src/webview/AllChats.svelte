@@ -10,7 +10,6 @@
   import { ToHost, type ChatRow, type HostMessage } from '../messages';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import ImportDialog from './ImportDialog.svelte';
-  import ChatStrip from './ChatStrip.svelte';
   import { agoOf } from './ai-view';
   import { faceSeed, openBeside, searchChats } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
@@ -70,7 +69,6 @@
     <button type="button" class="icon" aria-label="Close" data-testid="all-chats-close" onclick={onclose}><X size={16} /></button>
   </header>
   <input bind:this={field} bind:value={query} type="search" placeholder="Search chats" aria-label="Search chats" data-testid="all-chats-search" />
-  <ChatStrip {chats} {current} onpick={choose} />
   <ul>
     {#each rows as chat (chat.id)}
       <li class:on={chat.id === current}>

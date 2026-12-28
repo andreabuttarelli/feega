@@ -15,7 +15,7 @@
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type Viewport, dropPanel, type Point } from './chat-panels';
+  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, type Point } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
@@ -31,7 +31,7 @@
   let height = $state(0);
   let column = $state({ x: 0, w: 0, side: PanelSide.Left });
   let dragging = $state<{ key: number; dx: number; dy: number; fromGrip: boolean } | null>(null);
-  let landing = $state<ChatSide | null>(null);
+  let ghost = $state<PanelRect | null>(null);
   let stores = $state.raw(new Map<string, ChatState>());
 
   const view = $derived<Viewport>({ w: width, h: height, main: column });
@@ -139,7 +139,8 @@
       return;
     }
     chatPanels.set(move(setMode(chatPanels.layout, dragging.key, PanelMode.Overlay), dragging.key, atPointer(event)));
-    landing = canDock(chatPanels.layout) ? sideAt(event) : null;
+    const side = sideAt(event);
+    ghost = rectsOf(dropPanel(chatPanels.layout, dragging.key, side && PANEL_SIDE[side], atPointer(event)), view).get(dragging.key)!;
   }
 
   function drop(panel: Panel, event: PointerEvent) {
@@ -148,7 +149,7 @@
       chatPanels.set(dropPanel(chatPanels.layout, dragging.key, PANEL_SIDE[side], atPointer(event)));
     }
     dragging = null;
-    landing = null;
+    ghost = null;
     if (!(event.currentTarget as HTMLElement).closest('section')!.contains(document.activeElement)) {
       chatPanels.held.delete(panel.key);
     }
@@ -158,7 +159,7 @@
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
 <div class="panels" data-testid="chat-panels">
-  {#if landing}<div class="landing" class:right={landing === ChatSide.Right} data-testid="panel-landing" data-side={landing}></div>{/if}
+  {#if ghost}<div class="landing" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing" data-docked={ghost.docked}></div>{/if}
   {#each ordered as panel (panel.key)}
     {@const rect = rects.get(panel.key)!}
     {@const store = stores.get(panel.chat)}
@@ -213,18 +214,16 @@
 
   .landing {
     position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: 8px;
-    width: 380px;
+    z-index: 100;
+    box-sizing: border-box;
     border: 2px solid #ff5100;
     border-radius: var(--sh-r-pane, 14px);
     background: rgba(255, 81, 0, 0.12);
-  }
-
-  .landing.right {
-    right: 8px;
-    left: auto;
+    transition:
+      left 0.18s ease,
+      top 0.18s ease,
+      width 0.18s ease,
+      height 0.18s ease;
   }
 
   .panel {

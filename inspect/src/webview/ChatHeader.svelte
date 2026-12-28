@@ -10,15 +10,16 @@
   import { presence } from './header-presence.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import ChatGrip from './ChatGrip.svelte';
+  import type { ChatActivity } from './chats-dot';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { ChatSide } from '../view-places';
 
-  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet; update?: Snippet; onchats?: () => void };
+  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet; update?: Snippet; onchats?: () => void; activity?: ChatActivity | null };
 
-  let { project, folders, logo, branch, apps, update, onchats }: Props = $props();
+  let { project, folders, logo, branch, apps, update, onchats, activity = null }: Props = $props();
   onMount(start);
 
   const Dock = $derived(chatDock.side === ChatSide.Left ? PanelLeft : PanelRight);
@@ -37,7 +38,7 @@
   {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   {@render update?.()}
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
-  {#if onchats}<button type="button" class="bar-button" title="All chats" aria-label="All chats" data-testid="all-chats-open" onclick={onchats}><MessagesSquare size={14} /></button>{/if}
+  {#if onchats}<button type="button" class="bar-button chats" title="All chats" aria-label="All chats" data-testid="all-chats-open" onclick={onchats}><MessagesSquare size={14} />{#if activity}<i class="activity {activity}" data-testid="chats-activity" aria-label="A chat is {activity}"></i>{/if}</button>{/if}
   {#if floatBar.on}
     <button type="button" class="bar-button" aria-label="Shrink chat" data-testid="float-shrink" onclick={floatBar.onshrink}><Minus size={14} /></button>
     <button type="button" class="bar-button" aria-label="Back to the side" data-testid="float-back" onclick={floatBar.onback}><Dock size={14} /></button>
@@ -154,6 +155,24 @@
     line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .chats {
+    position: relative;
+  }
+
+  .activity {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #1f5eff;
+  }
+
+  .activity.waiting {
+    background: #ff5100;
   }
 
   .stack {

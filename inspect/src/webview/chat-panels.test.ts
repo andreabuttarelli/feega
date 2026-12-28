@@ -1,22 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, rectsOf, remember, setMode, setSide, searchChats, tilesOf } from './chat-panels';
+import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, rectsOf, setMode, setSide, searchChats } from './chat-panels';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
 const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
 
 describe('the open chats', () => {
-  it('lists what was opened in order, then the current one and whatever is working', () => {
-    const chats = [chat('a'), chat('b', { running: true }), chat('c'), chat('d'), chat('sub', { parent: 'a', running: true })];
-
-    expect(tilesOf(chats, ['c', 'gone'], 'a').map((one) => one.id)).toEqual(['c', 'a', 'b']);
-  });
-
-  it('remembers a chat once', () => {
-    expect(remember(remember(EMPTY_PANELS, 'a'), 'a').opened).toEqual(['a']);
-  });
-
   it('searches titles and last lines, newest first', () => {
     const chats = [chat('a', { title: 'Pricing', updatedAt: 1 }), chat('b', { title: 'Hero', last: 'pricing table fixed', updatedAt: 2 }), chat('c', { title: 'Seo' })];
 
@@ -66,12 +56,11 @@ describe('the chat panels', () => {
     expect(rect.x + rect.w).toBeLessThanOrEqual(800);
   });
 
-  it('brings the touched panel to the front and closes without losing the chat from the open list', () => {
+  it('brings the touched panel to the front and closes it', () => {
     const [a] = three.panels;
 
     expect(front(three, a.key).panels.at(-1)!.key).toBe(a.key);
     expect(close(three, a.key).panels).toHaveLength(2);
-    expect(close(three, a.key).opened).toEqual(['a', 'b', 'c']);
   });
 
   it('turns a chat step of feega_show into an arrangement, by id or title', () => {

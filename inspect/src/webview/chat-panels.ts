@@ -12,7 +12,7 @@ export enum PanelSide {
 
 export type Point = { x: number; y: number };
 export type Panel = { key: number; chat: string; mode: PanelMode; side: PanelSide; at: Point | null };
-export type Panels = { opened: string[]; panels: Panel[] };
+export type Panels = { panels: Panel[] };
 export type Viewport = { w: number; h: number; main: { x: number; w: number; side: PanelSide } };
 export type PanelRect = { x: number; y: number; w: number; h: number; docked: boolean };
 export type Arrangement = { chat: string; close?: boolean; mode?: PanelMode; side?: PanelSide; x?: number; y?: number };
@@ -25,27 +25,12 @@ const EXTRA_DOCKED = DOCKED_MAX - 1;
 const STAGE_MIN = 420;
 const OVERLAY_HEIGHT = 640;
 const CASCADE = 28;
-const TILES_MAX = 8;
-const OPENED_MAX = 20;
 
-export const EMPTY_PANELS: Panels = { opened: [], panels: [] };
+export const EMPTY_PANELS: Panels = { panels: [] };
 
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), Math.max(low, high));
 
-export const remember = (layout: Panels, chat: string): Panels => (layout.opened.includes(chat) ? layout : { ...layout, opened: [...layout.opened, chat].slice(-OPENED_MAX) });
-
-export const forgetChat = (layout: Panels, chat: string): Panels => ({ opened: layout.opened.filter((one) => one !== chat), panels: layout.panels.filter((one) => one.chat !== chat) });
-
-export function tilesOf(chats: ChatRow[], opened: string[], current: string | null): ChatRow[] {
-  const top = chats.filter((one) => !one.parent);
-  const active = top.filter((one) => one.running || one.waiting).map((one) => one.id);
-  const ids = [...new Set([...opened, ...(current ? [current] : []), ...active])];
-
-  return ids
-    .flatMap((id) => top.find((one) => one.id === id) ?? [])
-    .filter((one) => one.title || one.running || one.waiting)
-    .slice(0, TILES_MAX);
-}
+export const forgetChat = (layout: Panels, chat: string): Panels => ({ panels: layout.panels.filter((one) => one.chat !== chat) });
 
 export const faceSeed = (chat: string | null): string => (chat === null ? QUICK_ASK_SLUG : chatSeed(chat));
 
@@ -75,7 +60,7 @@ export function open(layout: Panels, chat: string): Panels {
   const key = Math.max(0, ...layout.panels.map((one) => one.key)) + 1;
   const panel: Panel = { key, chat, mode: PanelMode.Overlay, side: PanelSide.Left, at: null };
 
-  return remember({ ...layout, panels: [...layout.panels, panel] }, chat);
+  return { ...layout, panels: [...layout.panels, panel] };
 }
 
 export const close = (layout: Panels, key: number): Panels => ({ ...layout, panels: layout.panels.filter((one) => one.key !== key) });
