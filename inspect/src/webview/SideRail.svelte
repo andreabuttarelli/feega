@@ -486,7 +486,7 @@
   .phone-panel {
     display: flex;
     flex-direction: column;
-    min-height: 451.1875px;
+    min-height: min(451.1875px, 70vh);
   }
 
   .phone-panel .fm-group {
