@@ -9,8 +9,13 @@ struct State {
 
 fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
 fn on(mut s: app.State, move msg: app.Msg, move cmds: ui.Cmds<app.Msg>) -> ui.Cmds<app.Msg> {
-    app.on(mut s, move msg, mut cmds)
-    cmds
+    match move msg {
+        .Zoom { by, x, y } => { stage_zoom(mut s, by, x, y); cmds }
+        m => {
+            app.on(mut s, move m, mut cmds)
+            cmds
+        }
+    }
 }
 
 @export("open_surface")
@@ -151,12 +156,43 @@ pub fn read_surface_surfaces(handle: u64, mut out: [webhost.SurfaceWire]) -> u32
     s.surface.copy_surfaces(mut out[0u64..len])
 }
 
+const ZOOM_MIN: f32 = 0.02
+const ZOOM_MAX: f32 = 4.0
+
+fn stage_left(s: app.State) -> f32 {
+    let rail = 52.0
+    if !s.chat { return rail }
+    if s.chatwin.floating { return rail + 8.0 }
+    if s.chatwin.side == "right" { return rail }
+    rail + s.width() + 8.0
+}
+
+fn stage_zoom(mut s: app.State, by: f32, x: f32, y: f32) {
+    let to = std.f32.clamp(s.zoom * by, ZOOM_MIN, ZOOM_MAX)
+    let k = to / s.zoom
+    s.pan_x = x - (x - s.pan_x) * k
+    s.pan_y = y - (y - s.pan_y) * k
+    s.zoom = to
+}
+
 /// Text from the page host. The next step draws it.
 @export("host_say")
 pub fn host_say(handle: u64, data: [u8]) -> bool {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return false }
     defer { std.hot.box_put<State>(handle, move s) }
     let t = std.text.from_utf8_lossy(data)
+    let rows = std.text.split(t, "\n")
+    if rows.len() == 1 && rows[0].starts_with("zoom\t") {
+        let f = std.text.split(rows[0], "\t")
+        if f.len() >= 4 {
+            let left = stage_left(s.model)
+            let sx = app.number(f[2])
+            let sy = app.number(f[3])
+            if sx > left && sy > 44.0 { stage_zoom(mut s.model, app.number(f[1]), sx - left, sy - 44.0) }
+            s.surface.win.invalidate()
+            return true
+        }
+    }
     s.model.hear(t)
     s.surface.win.invalidate()
     true
