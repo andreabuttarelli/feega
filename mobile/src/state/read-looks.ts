@@ -1,4 +1,4 @@
-import { withLooks, type Looks } from './project-face';
+import { withLooks, type Looks } from '../../../packages/faces/src';
 
 export async function readLooks(read: () => Promise<string | null>): Promise<Looks | null> {
   let raw: string | null;

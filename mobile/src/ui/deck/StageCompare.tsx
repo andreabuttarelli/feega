@@ -23,7 +23,7 @@ import {
 } from '../../../../packages/swipe-model/src';
 import { Feel, feel } from '../../haptics';
 import { openPage } from '../../state/open-page';
-import type { Look } from '../../state/project-face';
+import type { Look } from '../../../../packages/faces/src';
 import { useTransport } from '../../transport/context';
 import type { Picture, Pictures } from '../../transport/types';
 import { PageFrame } from '../PageFrame';

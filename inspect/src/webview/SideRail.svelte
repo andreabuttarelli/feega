@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { withLooks } from '../../../packages/faces/src';
+  import ProjectFace from './ProjectFace.svelte';
   import type { Snippet } from 'svelte';
   import Blocks from '@lucide/svelte/icons/blocks';
   import Check from '@lucide/svelte/icons/check';
@@ -23,7 +25,7 @@
   import { COPIED_MS, showsPhoneMenu } from './phone-menu';
   import { qrOf } from './share-qr';
   import { IPHONE_LINK } from './iphone-link';
-  import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
+  import { DeskAct, TileDot, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
     projects: MenuProject[];
@@ -41,6 +43,7 @@
   };
 
   const ANDROID_APP_URL = '';
+  const TILE_FACE_PX = 30;
   const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
     { act: DeskAct.CloseProject, label: 'close' },
     { act: DeskAct.OpenBrowser, label: 'open in browser' },
@@ -90,7 +93,7 @@
   const add = () => (bridge?.foldersOnly ? onact(DeskAct.PickFolder) : (adding = !adding));
 
   const open = $derived(inRail(projects));
-  const letters = $derived(abbreviations(open.map((project) => project.name)));
+  const looks = $derived(withLooks({}, open.map((project) => project.name)));
 
   function context(event: MouseEvent, key: string) {
     event.preventDefault();
@@ -122,11 +125,11 @@
     <div class="inner">
       <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
       <div class="tiles" data-testid="rail-projects">
-        {#each open as project, at (project.key)}
+        {#each open as project (project.key)}
           {@const dot = dotOf(project)}
           <RailTip label={`${project.name}, ${stateWords(project)}`}>
             <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
-              {letters[at]}{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
+              <ProjectFace look={looks[project.name]} size={TILE_FACE_PX} />{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
             </button>
           </RailTip>
         {/each}

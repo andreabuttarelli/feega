@@ -121,6 +121,8 @@ import { overviewOf } from './proposals/overview';
 import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
+import { faceStore } from './faces/face-store';
+import { parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -1330,6 +1332,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     analyticsTriedAt = Date.now();
     await recordAnalytics(root, (await routesNow()).map((r) => r.route), run, Date.now());
   };
+  const faceNow = faceStore(() => root);
+  const faceShown = async () => post({ kind: ToView.FeegoFace, look: await faceNow.load() });
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   const signalsMemo = factsMemo();
   let projectVersion = () => 0;
@@ -3448,6 +3452,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.ProposalsList]: () => proposalsShown(),
     [ToHost.RoutinesList]: () => routinesShown(),
+    [ToHost.FeegoFaceGet]: () => faceShown(),
+    [ToHost.FeegoFaceSet]: async (m) => {
+      await faceNow.save(parseFeego(m.look));
+      await faceShown();
+    },
     [ToHost.RoutineRun]: (m) => routineRan(m.id),
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),

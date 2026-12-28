@@ -3,7 +3,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { AvatarFace } from '../agents/avatar-look';
-  import { AVATAR_FACE_SPECS, BALL_RADIUS, GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, inkOn, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
+  import { BALL, FEEGO_FACES, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
+  import GrainBody from './GrainBody.svelte';
+  import { GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
   import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphSpec } from './avatar-morph';
   import { Idle } from './avatar-motion';
   import { lookBook } from './look-book.svelte';
@@ -12,7 +14,8 @@
 
   let { seed, size = 22, label = '', idle = Idle.Off, face, color, busy = false, avoid = [], react }: Props = $props();
 
-  const VIEW = 40;
+  const HASH_PRIME = 31;
+  const SEED_BUCKETS = 14;
   const SEED_RANGE = 1e9;
   const GAZE_EASE = 0.16;
   const GAZE_SETTLED = 0.01;
@@ -33,11 +36,12 @@
   const look = $derived(lookBook.lookOf(seed));
   const active = $derived(idle === Idle.On || idle === Idle.Alive || (idle === Idle.Hover && hovered));
   const livelier = $derived(idle === Idle.Alive);
-  const resting = $derived(face ?? look.face);
+  const resting = $derived(face ?? (look.face as AvatarFace));
   const shape = $derived(beatFace ?? (active && !prefersReduced() ? cycleFaceAt(resting, step * LOADING_FACE_MS) : resting));
   const fill = $derived(color ?? look.color);
-  const ink = $derived(inkOn(fill));
-  const target = $derived(toMorphSpec(AVATAR_FACE_SPECS[shape]));
+  const row = $derived(shapeOf(look.shape));
+  const grain = $derived(lookBook.isFeego(seed) ? FEEGO_SEED : [...seed].reduce((sum, char) => (sum * HASH_PRIME + char.charCodeAt(0)) % SEED_BUCKETS, 0));
+  const target = $derived(toMorphSpec(FEEGO_FACES[shape]));
   const drawn = $derived(tween ?? target);
 
   const prefersReduced = (): boolean => window.matchMedia?.(REDUCED_MOTION).matches ?? false;
@@ -128,7 +132,7 @@
     }
     const first = shownShape === null;
     shownShape = next;
-    const to = toMorphSpec(AVATAR_FACE_SPECS[next]);
+    const to = toMorphSpec(FEEGO_FACES[next]);
     const from = untrack(() => (tween ? ($state.snapshot(tween) as MorphSpec) : shownSpec));
     shownSpec = to;
     if (first || !from || prefersReduced()) {
@@ -239,8 +243,9 @@
   });
 </script>
 
-<svg bind:this={element} class="persona-avatar" class:busy viewBox={`0 0 ${VIEW} ${VIEW}`} width={size} height={size} style={`--avatar-morph-ms: ${MORPH_MS}ms; color: ${fill}; --avatar-ink: ${ink}`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} data-testid="persona-avatar" data-face={look.face} data-color={fill} onpointerenter={() => ((hovered = true), pop())} onpointerleave={() => (hovered = false)}>
-  <circle cx={BALL_RADIUS} cy={BALL_RADIUS} r={BALL_RADIUS} fill="currentColor" />
+<svg bind:this={element} class="persona-avatar" class:busy viewBox={`0 0 ${BALL} ${BALL}`} width={size} height={size} style={`--avatar-morph-ms: ${MORPH_MS}ms`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} data-testid="persona-avatar" data-face={look.face} data-color={fill} data-shape={row.id} onpointerenter={() => ((hovered = true), pop())} onpointerleave={() => (hovered = false)}>
+  <GrainBody shape={row.id} color={fill} seed={grain} {size} />
+  <g transform={fitTransform(row)}>
   <g class="face" class:nod={move === 'nod'} class:tilt={move === 'tilt'} class:stretch={move === 'stretch'} class:pop={popped} onanimationend={() => ((move = null), (popped = false))}>
     <g transform={`rotate(${drawn.roll} 20 20)`}>
       {#each drawn.features as feature, at (at)}
@@ -248,25 +253,24 @@
           {#if feature.kind === 'blob'}
             <rect x={-feature.w / 2} y={-feature.h / 2} width={feature.w} height={feature.h} rx={Math.min(feature.w, feature.h) / 2} />
           {:else}
-            <path d={morphArcPath(feature)} fill="none" stroke="var(--avatar-ink)" stroke-width={feature.weight} stroke-linecap="round" />
+            <path d={morphArcPath(feature)} fill="none" stroke="#fff" stroke-width={feature.weight} stroke-linecap="round" />
           {/if}
         </g>
       {/each}
     </g>
   </g>
+  </g>
 </svg>
 
 <style>
   .persona-avatar {
-    --avatar-morph-ease: cubic-bezier(0.87, 0, 0.13, 1);
     display: block;
     flex: none;
-    transition: color var(--avatar-morph-ms) var(--avatar-morph-ease);
+    overflow: visible;
   }
 
   .face {
-    fill: var(--avatar-ink);
-    transition: fill var(--avatar-morph-ms) var(--avatar-morph-ease);
+    fill: #fff;
     transform-box: view-box;
     transform-origin: 20px 20px;
   }
@@ -357,11 +361,6 @@
     .face.stretch,
     .face.pop {
       animation: none;
-    }
-
-    .persona-avatar,
-    .face {
-      transition: none;
     }
   }
 </style>

@@ -629,6 +629,7 @@ import { canvasSurface } from './canvas-surface';
   import { HOST_PEER, type Point, type Present } from '../../../packages/share-protocol/src/frame';
   import PeerLayer from './PeerLayer.svelte';
   import PeerAvatars from './PeerAvatars.svelte';
+  import { feegoFace } from './feego-face.svelte';
   import { selfAvatar } from './avatars';
   import { peerIdOf, peerSlot, peerSourceOf, strangersOf } from './peers';
   import { jumpToPeer as jumpTo, viewOfState, viewSender, type JumpEnv } from './peer-view';
@@ -5077,6 +5078,10 @@ import { canvasSurface } from './canvas-surface';
 
   type AppSaid = Extract<ViewMessage, { kind: ToView.App }>;
   let appHeard: AppSaid | null = null;
+  $effect(() => {
+    void project;
+    toHost({ kind: ToHost.FeegoFaceGet });
+  });
   const openApp = (m: AppSaid) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(m.project), (route = pageBack() ?? m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList }));
 
   const handlers: { [K in Exclude<ToView, HeardElsewhere>]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
@@ -5125,6 +5130,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.PageReady]: (m) => reloadFramesOf(m.route),
     [ToView.PageVariants]: (m) => ((pageVariantView = m.view), (pageVariantRefused = m.refused ?? null)),
     [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null), (proposalOverview = m.overview ?? null)),
+    [ToView.FeegoFace]: (m) => feegoFace.hear(m.look),
     [ToView.Routines]: (m) => ((routineRows = m.routines), (routineProblems = m.problems ?? []), (routineNote = m.note ?? null), backgroundHeard(m)),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
     [ToView.Preview]: (m) => heldIn(heldOf(m)),

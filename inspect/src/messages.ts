@@ -1,3 +1,4 @@
+import type { FeegoLook } from '../../packages/faces/src';
 import type { DiffView } from './host/ai/agent-session';
 import type { AppPresence } from './app-presence';
 import type { RefCard, RefFact, RefSee } from './git-ref';
@@ -684,6 +685,8 @@ export enum ToHost {
   PhoneFile = 'phone-file',
   PhoneShow = 'phone-show',
   RoutinesList = 'routines-list',
+  FeegoFaceGet = 'feego-face-get',
+  FeegoFaceSet = 'feego-face-set',
   RoutineRun = 'routine-run',
   RoutineEnable = 'routine-enable',
   Plugin = 'plugin',
@@ -1245,6 +1248,7 @@ export enum ToView {
   Swipes = 'swipes',
   SwipesOutcome = 'swipes-outcome',
   SwipesChange = 'swipes-change-view',
+  FeegoFace = 'feego-face',
   PhoneFileData = 'phone-file-data',
   Routines = 'routines',
   Git = 'git',
@@ -1599,6 +1603,8 @@ export type HostMessage =
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
+  | { kind: ToHost.FeegoFaceGet }
+  | { kind: ToHost.FeegoFaceSet; look: FeegoLook }
   | { kind: ToHost.RoutineRun; id: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
   | { kind: ToHost.Publish; target: DeployTarget }
@@ -1858,6 +1864,7 @@ export type ViewMessage =
   | { kind: ToView.Swipes; cards: DeckCard[] }
   | { kind: ToView.SwipesOutcome; rid: string; ok: boolean; reason?: string }
   | { kind: ToView.SwipesChange; card: DeckCard }
+  | { kind: ToView.FeegoFace; look: FeegoLook }
   | ({ kind: ToView.PhoneFileData } & PhoneFileReply)
   | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }

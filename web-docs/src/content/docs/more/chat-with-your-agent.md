@@ -265,3 +265,7 @@ When it finishes, click again to record. On a Mac where Whisper is needed and no
 In the agent settings, under Compact at, choose when a conversation is compacted: 300K, 400K or 500K tokens, a number of your own (250k and 250000 both work, at least 100k), or the agent's limit, which is the default and sets nothing. One choice covers all agents, and each agent can have its own. Choices above the model's context size are hidden. Claude Code, Codex and OpenCode accept the setting. For the others the settings say who decides, and offer no choice.
 
 A choice applies the next time an agent starts; chats already running keep their limit. The context meter in the chat footer shows where the chat compacts and lets you change it for that chat. Helpers start with the chat's choice when it fits their model. If you move a chat to a smaller model, a choice above its size falls back to the agent's limit and the meter says so.
+
+## Feego's look
+
+Click Feego in the chat. **Avatar** changes its shape, colour and face for this project, and **Reset** brings the blue circle back. The choice is saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.

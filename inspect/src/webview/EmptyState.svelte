@@ -4,11 +4,11 @@
 
   const FEEGO_PX = 120;
 
-  let { line, testid, action, onaction, children }: { line: string; testid?: string; action?: string; onaction?: () => void; children?: Snippet } = $props();
+  let { line, testid, action, onaction, face, children }: { face?: Snippet; line: string; testid?: string; action?: string; onaction?: () => void; children?: Snippet } = $props();
 </script>
 
 <div class="empty" data-testid={testid}>
-  <PixelFeego width={FEEGO_PX} />
+  {#if face}{@render face()}{:else}<PixelFeego width={FEEGO_PX} />{/if}
   <p>{line}</p>
   {#if action}<button type="button" data-testid="empty-action" onclick={onaction}>{action}</button>{/if}
   {@render children?.()}

@@ -1,14 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { G } from 'react-native-svg';
-import { FACE_COLORS } from '../state/face-colors';
-import { SHAPES } from '../state/face-shapes';
-import type { Look } from '../state/project-face';
+import { CENTRE, FACES, FACE_COLORS, SHAPES, fitTransform, type Look } from '../../../packages/faces/src';
 import { ChatStatus } from '../state/status';
 import { color, radius } from '../theme';
-import { FACES } from './agent-face';
 import { drawn } from './Avatar';
-import { CENTRE, GrainBody } from './GrainBody';
+import { GrainBody } from './GrainBody';
 import { useMoving } from './pixel/use-moving';
 
 const INK = '#ffffff';
@@ -76,7 +73,7 @@ export function ProjectFace({ look, size, status = ChatStatus.Idle }: Props) {
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Beat working={working}>
         <GrainBody shape={row.id} color={FACE_COLORS[look.color]} seed={look.seed} size={size}>
-          <G transform={`translate(${CENTRE} ${CENTRE + row.lift}) scale(${row.fit}) translate(${-CENTRE} ${-CENTRE})`}>
+          <G transform={fitTransform(row)}>
             <G transform={`rotate(${spec.roll} ${CENTRE} ${CENTRE})`}>{spec.features.map((feature, at) => drawn(feature, spec.yaw, INK, at))}</G>
           </G>
         </GrainBody>

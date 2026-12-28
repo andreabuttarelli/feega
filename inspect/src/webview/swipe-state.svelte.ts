@@ -11,3 +11,8 @@ export const openSwipe = (view: SwipeView = SwipeView.Deck) => {
   swipe.view = view;
   swipe.open = true;
 };
+
+export function openRoutines(): void {
+  swipe.view = SwipeView.Routines;
+  swipe.open = true;
+}
