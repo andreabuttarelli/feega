@@ -147,7 +147,8 @@ pub fn button<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, labe
 pub fn field<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, hint: str, value: str, s: Style, send: |move str| -> Msg) {
     around(mut v, key, s, .Fill) { mut v =>
         let bg = if s.bg.argb >> 24 == 0 { ui.Color.clear() } else { ui.Color.from_rgb(s.bg.argb & 0x00FF_FFFF, (s.bg.argb >> 24).to_f32() / 255.0) }
-        let look = v.style(ui.Style { pad: ui.Insets { left: s.pl, top: s.pt, right: s.pr, bottom: s.pb }, bg: .Some(bg), ..s.look() })
+        let ink = if value.len() == 0 { paint(FG_HINT) } else { paint(s.fg) }
+        let look = v.style(ui.Style { pad: ui.Insets { left: s.pl, top: s.pt, right: s.pr, bottom: s.pb }, bg: .Some(bg), color: ink, ..s.look() })
         let h = if s.h is .Auto { ui.Sizing.Fixed { pt: std.f32.max(34.0, s.size * 1.4 + s.pt + s.pb) } } else { sizing(s.h, .Hug) }
         v.field(key, hint, value, ui.FieldSpec { w: sizing(s.w, .Fill), h, font: .Some(s.font()), style: look }, { move t => send(move t) })
     }
