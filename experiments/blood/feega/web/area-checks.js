@@ -73,6 +73,9 @@ let pickedSource = null
 let panelOpen = false
 let pinSig = ''
 let pinLayer = null
+let pinned = null
+const PIN_HALF = 9
+const PIN_FOLLOW_MS = 100
 let openPinId = ''
 let pickedInfo = null
 let impactSeq = 0
@@ -567,14 +570,16 @@ function pinLayerRoot() {
 
 function renderPins(route, problems) {
   const root = pinLayerRoot()
-  root.style.display = panelOpen || !badgesOn || !globalThis.feegaEngine?.linked ? 'none' : ''
-  if (panelOpen || !badgesOn || !globalThis.feegaEngine?.linked) return
   const frame = frameOf(0)
+  const off = panelOpen || !badgesOn || !globalThis.feegaEngine?.linked || (frame && getComputedStyle(frame).visibility === 'hidden')
+  root.style.display = off ? 'none' : ''
+  if (off) return
   if (!frame || !frame.src) { root.innerHTML = ''; pinSig = ''; return }
   const rect = frame.getBoundingClientRect()
   const styleW = parseFloat(frame.style.width || '') || 1440
   const scale = rect.width / styleW
-  const pins = pinsOf(problems, route)
+  const uncovered = globalThis.feegaUncovered ?? (() => true)
+  const pins = pinsOf(problems, route).map((pin) => ({ ...pin, x: rect.left + (pin.box.x + pin.box.w) * scale, y: rect.top + (pin.box.y + pin.box.h) * scale })).filter((pin) => uncovered(pin.x, pin.y))
   const sig = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(scale * 1000)},${pins.map((p) => `${p.id}:${p.box.x}:${p.box.y}:${p.problems.length}:${p.severity}`).join(';')}`
   if (sig === pinSig) return
   pinSig = sig
@@ -584,8 +589,8 @@ function renderPins(route, problems) {
     const el = document.createElement('div')
     el.className = 'checkgaps-pin'
     el.dataset.id = pin.id
-    el.style.left = `${Math.round(rect.left + (pin.box.x + pin.box.w) * scale - 9)}px`
-    el.style.top = `${Math.round(rect.top + (pin.box.y + pin.box.h) * scale - 9)}px`
+    el.style.left = `${Math.round(pin.x - PIN_HALF)}px`
+    el.style.top = `${Math.round(pin.y - PIN_HALF)}px`
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'checkgaps-dot'
@@ -614,7 +619,8 @@ function emit() {
   if (sig === lastEmit) return
   lastEmit = sig
   const routeNowForPins = slots.get(0)?.report?.path ?? globalThis.feegaEngine?.route ?? '/'
-  renderPins(routeNowForPins, buildProblems().filter((p) => !p.ignored))
+  pinned = [routeNowForPins, buildProblems().filter((p) => !p.ignored)]
+  renderPins(...pinned)
   globalThis.feegaSay('checks', rows)
 }
 
@@ -1091,3 +1097,4 @@ setInterval(() => {
   emit()
 }, 500)
 setTimeout(() => { installSend(); emit() }, 60)
+setInterval(() => { if (pinned) renderPins(...pinned) }, PIN_FOLLOW_MS)
