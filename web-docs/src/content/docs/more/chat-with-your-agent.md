@@ -35,6 +35,10 @@ Click it for the list. Each row shows the task, its kind, the chat it belongs to
 
 A Claude Code subagent (its Task or Agent call) runs inside the agent's turn, so the agent is busy until the subagent finishes. To keep the agent free, ask it to hand long or independent work to a delegated agent. Feega gives agents the `feega_delegate` tool and tells them to prefer it for long work, never for a small edit.
 
+A helper can run on a different provider, model and reasoning level than the chat. Say what you want ("one with Claude, one with Codex") and the agent picks them, or it chooses by the work. The agent first lists what is installed and signed in on your computer, with the real model names. A wrong choice is refused with the valid ones, never switched silently. If the provider hits its limit, the helper stops and says so.
+
+Providers billed by use (Feega credits, API keys, OpenCode) are off for helpers until you turn them on: open the agent's settings and use the **Helpers may use** rows. Subscriptions are on. A chat already running on one of those providers may still start helpers on itself. The chat list shows each helper's provider logo, model and reasoning.
+
 A delegated agent is another chat of the same agent, started in the background in its own worktree. The call returns at once, so the main agent answers you, or ends its turn, while the delegated one works. It shows in the background count as a delegated agent, and its chat is in the list.
 
 When it finishes, its summary arrives in the chat that started it as a message with an **Open run** chip. If that agent is idle, the message becomes a new turn and it carries on with the result. If it is busy, the message waits for the end of its turn. The delegated agent's changes stay in its worktree for you to review, as for any worktree run. A delegated agent cannot delegate again, and at most three run at once.

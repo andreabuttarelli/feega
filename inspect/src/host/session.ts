@@ -229,6 +229,8 @@ import { namedInChat } from './phone/phone-named';
 import { shrinkPicture } from './phone/phone-shrink';
 import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
+import { runStatus } from './ai/login-billing';
+import type { SavedProbes } from './ai/provider-probes';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
 import type { TreeSwitch } from './tree-switch';
@@ -774,7 +776,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     hide: { feed: (chat, text, now) => (checkpointsOn() ? titlesOfTurns.feed(chat, text, now) : text), end: (chat, now) => (checkpointsOn() ? titlesOfTurns.end(chat, now) : { rest: '' }) },
     root: () => root,
     env: agentEnv,
-    open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always ? detached.open : openAcpAgent)(launch, deps)),
+    open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always && !deps.probe ? detached.open : openAcpAgent)(launch, deps)),
     detached,
     listed: platform.ai ? undefined : (agent) => (agent === AcpId.Codex ? codexListed() : null),
     confirm: (question, yes) => platform.confirm(question, yes),
@@ -813,6 +815,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       stance: (agent) => rulesFor(governance(), PRESETS[currentPolicy()], agent, CAUTION[currentPolicy()]),
       set: (policy) => void platform.store(Stored.AiPolicy, policy),
       runnerAuto: () => platform.stored(Stored.AiPolicy) === undefined && void platform.store(Stored.AiPolicy, Policy.Auto)
+    },
+    loginStatus: runStatus,
+    models: { load: () => platform.stored<SavedProbes>(Stored.HelperModels) ?? { ready: {}, failed: {} }, save: (saved) => void platform.store(Stored.HelperModels, saved) },
+    helpers: {
+      get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
+      set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
     },
     write: agentWrote,
     roles: () => readRolesCache(rolesCacheFile(root)),
@@ -2172,7 +2180,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
-      delegate: { start: ai.delegate },
+      delegate: { start: ai.delegate, choices: ai.choices },
       apps: platform.teams?.apps,
       routines: { tryOut: routinesNow.tryOut },
       loop: designLoop.loop,
@@ -3536,6 +3544,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiRelease]: (m) => ai.release(m.chat),
     [ToHost.Viewing]: (m) => viewing.report(m.chats, m.focused),
     [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),
+    [ToHost.AiHelper]: (m) => ai.setHelper(m.provider, m.allowed),
     [ToHost.AgentToolsAsk]: (m) => void projectRoots().then((roots) => agentTools(m.agent as AcpId, userHome, roots)).then((tools) => post({ kind: ToView.AgentTools, tools })),
     [ToHost.MemoryAsk]: (m) => void agentMemory.view(m.slug).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemorySave]: (m) => void agentMemory.edit(m).then((memory) => post({ kind: ToView.Memory, memory })),

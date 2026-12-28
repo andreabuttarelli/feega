@@ -939,6 +939,7 @@
             <button type="button" class="chat-open" onclick={() => openChat(chat.id)}>
               {@render glyph(chat.agent, agent?.label ?? chat.agent, 14)}
               <span class="chat-title">{chat.title || 'New chat'}</span>
+              {#if chat.parent && chat.model}<span class="chat-model" data-testid="ai-chat-model" title={chat.asked ? `Asked for ${chat.asked.join(', ')}. The provider is running ${chat.model}.` : undefined}>{chat.asked ? '≠ ' : ''}{chat.model}{chat.effort ? ` · ${chat.effort}` : ''}</span>{/if}
               {#if chat.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
               <span class="chat-ago">{agoOf(now, chat.updatedAt)}</span>
             </button>
@@ -1476,7 +1477,9 @@
                       <input class="fm-rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
                     {:else}
                       <button type="button" class="fm-row fm-chat-open" role="menuitemradio" aria-checked={chat.id === store.chat} onclick={() => ((more = false), (fpage = FeegoPage.Root), openChat(chat.id))}>
+                        {#if chat.row.parent}{@render glyph(chat.row.agent, ai.agents.find((each) => each.id === chat.row.agent)?.label ?? chat.row.agent, 16)}{/if}
                         <span class="fm-name">{chat.title}</span>
+                        {#if chat.row.parent && chat.row.model}<span class="fm-ago" data-testid="ai-chat-model" title={chat.row.asked ? `Asked for ${chat.row.asked.join(', ')}. The provider is running ${chat.row.model}.` : undefined}>{chat.row.asked ? '≠ ' : ''}{chat.row.model}{chat.row.effort ? ` · ${chat.row.effort}` : ''}</span>{/if}
                         {#if chat.row.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
                         <span class="fm-ago">{agoOf(now, chat.row.updatedAt)}</span>
                         {#if chat.id === store.chat}<Check size={18} />{/if}
@@ -1848,6 +1851,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .chat-model {
+    flex: none;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
   }
 
   .chat-ago {

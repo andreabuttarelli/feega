@@ -4,7 +4,6 @@
   import { PeerKind, type PeerFrom } from '../host/ai/transcript';
 
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import GitFork from '@lucide/svelte/icons/git-fork';
 
   type Props = { from: PeerFrom; peer: PeerKind; text: string; open?: boolean; onopen?: (chat: string) => void };
 
@@ -21,13 +20,14 @@
 </script>
 
 <div class="peer" data-testid="ai-peer" data-peer={peer}>
-  <button type="button" class="who" data-testid="ai-peer-toggle" aria-expanded={open} onclick={() => (open = !open)}>
+  <button type="button" class="who" data-testid="ai-peer-toggle" aria-expanded={open} onclick={() => (from.chat ? onopen?.(from.chat) : (open = !open))}>
     <AgentAvatar seed={from.slug} provider={from.provider} label={from.provider} size={AVATAR_PX} badge={Badge.Hidden} />
-    <span class="label">{from.name} {VERBS[peer]}</span>
-    <span class="caret" class:open><ChevronRight size={12} /></span>
+    <span class="label">{from.name}</span>
+    {#if from.launched}<span class="launched" data-testid="ai-peer-launched">{from.launched}</span>{/if}
+    <span class="verb">{VERBS[peer]}</span>
+    {#if !from.chat}<span class="caret" class:open><ChevronRight size={12} /></span>{/if}
   </button>
   {#if open}<p>“{text}”</p>{/if}
-  {#if from.chat}<button type="button" class="run" data-testid="ai-peer-run" onclick={() => onopen?.(from.chat!)}><GitFork size={11} />Open run</button>{/if}
 </div>
 
 <style>
@@ -63,22 +63,9 @@
     transform: rotate(90deg);
   }
 
-  .run {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 1px 7px;
-    border: 0;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
-    color: var(--ui-accent);
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
-  }
-
-  .run:hover {
-    background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  .launched,
+  .verb {
+    opacity: 0.6;
   }
 
   p {
