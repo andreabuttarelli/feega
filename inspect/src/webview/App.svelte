@@ -8930,6 +8930,9 @@ import { canvasSurface } from './canvas-surface';
 <AreaBoundary><ChatWindows windows={wins} {phone} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
 {/if}
 <WorktreeFrame oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
+{#if beforeAfter.shown}
+  <BeforeAfterView shown={beforeAfter.shown} />
+{/if}
 </div>
 
 {#if worktrees.open}
@@ -8945,10 +8948,6 @@ import { canvasSurface } from './canvas-surface';
 
 {#if treesState.compare && !chatLayout}
   <CompareView {route} env={propEnv} onclose={closeCompare} />
-{/if}
-
-{#if beforeAfter.shown}
-  <BeforeAfterView shown={beforeAfter.shown} />
 {/if}
 
 <SwipesFeed />

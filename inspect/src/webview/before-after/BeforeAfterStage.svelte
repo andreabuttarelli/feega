@@ -325,8 +325,12 @@
     z-index: 1;
   }
 
-  .pane[data-state='live'] {
+  .pane[data-state='live'][data-load='ready'] {
     background: #fff;
+  }
+
+  .pane:not([data-load='ready']) iframe {
+    opacity: 0;
   }
 
   iframe {
