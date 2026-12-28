@@ -1,5 +1,7 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { AiState, ToHost, ToView, type HostMessage, type ViewMessage } from '../../messages';
+import { isCrowded } from '../crowded';
 import { AcpId } from './acp-agents';
 import { AgentEventKind, ConfigCategory, type AgentSession } from './agent-session';
 import { homeAi, waitTransport } from './home-ai';
@@ -76,6 +78,26 @@ describe('homeAi', () => {
       expect(sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config)).toBe(true);
     });
 
+    await home.stop();
+  });
+
+  it('never starts an agent in the home folder, where its file search asks for music and photos', async () => {
+    const cwds: string[] = [];
+    const open = vi.fn(async (_launch, deps) => {
+      cwds.push(deps.cwd);
+
+      return fakeSession('sess-1', []);
+    });
+    const home = homeAi({ env: TEST_ENV, open, post: () => undefined });
+
+    await home.hear({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await home.hear({ kind: ToHost.AiWake });
+    await vi.waitFor(() => expect(cwds.length).toBeGreaterThan(0));
+
+    for (const cwd of cwds) {
+      expect(isCrowded(cwd)).toBe(false);
+      expect(readdirSync(cwd)).toEqual([]);
+    }
     await home.stop();
   });
 
