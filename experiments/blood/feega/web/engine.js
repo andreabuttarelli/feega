@@ -79,7 +79,12 @@ globalThis.feegaWire = (json) => {
   if (typeof json === 'string') {
     try { message = JSON.parse(json) } catch { return }
   }
-  if (message && typeof message === 'object') link.send(message)
+  if (!message || typeof message !== 'object') return
+  if (!state.linked && message.kind === 'external' && /^https?:/i.test(message.url)) {
+    globalThis.open?.(message.url, '_blank', 'noopener')
+    return
+  }
+  link.send(message)
 }
 
 link = openLink({

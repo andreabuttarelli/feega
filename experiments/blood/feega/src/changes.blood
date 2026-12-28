@@ -640,6 +640,12 @@ fn ChangesArea.hear(mut a: ChangesArea, rows: Vec<str>) {
             a.reset_ui()
             continue
         }
+        if tag == "tool" {
+            a.open = true
+            a.tool = changes_num(changes_at(f, 1))
+            a.tools = false
+            continue
+        }
         if tag == "state" {
             a.reset_data()
             a.linked = changes_b(changes_at(f, 1))

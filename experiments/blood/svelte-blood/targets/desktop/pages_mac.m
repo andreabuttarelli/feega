@@ -127,6 +127,7 @@ static void shellPageLoaded(int slot);
 static void shellAfterFrame(void);
 static NSString *shellBenchInput(void);
 static void shellHandleCommand(NSString *what);
+static BOOL feBridgeAct(NSDictionary *body);
 static NSString *shellStartFolder(void);
 static NSDictionary *shellEnv(void);
 static void shellRuntimeReady(void);
@@ -451,6 +452,7 @@ static void setPlayFull(BOOL on);
     if ([message.body isKindOfClass:NSString.class]) { say(message.body); return; }
     if (![message.body isKindOfClass:NSDictionary.class]) { return; }
     NSDictionary *body = message.body;
+    if (message.webView == bridge && feBridgeAct(body)) { return; }
     if ([body[@"page"] isKindOfClass:NSString.class]) {
         for (int i = 0; i < FEEGA_SLOTS && bridge; i++) {
             if (webs[i] == message.webView) { [bridge evaluateJavaScript:[NSString stringWithFormat:@"feegaPageSaid(%d, %@)", i, body[@"page"]] completionHandler:nil]; }
@@ -986,6 +988,7 @@ static void feegaListenRuntime(void) {
     holes = [NSMutableArray new];
     engineRoute = @"/";
     shellBoot();
+    say(@"rail\ndesk\t0");
     startRuntime();
     NSView *host = root();
     if (host && host.window) { host.window.acceptsMouseMovedEvents = YES; }
@@ -2623,6 +2626,24 @@ static void shellHandleCommand(NSString *what) {
     }
 }
 
+static BOOL feBridgeAct(NSDictionary *body) {
+    NSString *url = body[@"open"];
+    NSString *copy = body[@"copy"];
+    NSString *desk = body[@"desk"];
+    if ([url isKindOfClass:NSString.class]) {
+        if (feUrlAllowed(url)) { [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:url]]; }
+        return YES;
+    }
+    if ([copy isKindOfClass:NSString.class]) {
+        [NSPasteboard.generalPasteboard clearContents];
+        [NSPasteboard.generalPasteboard setString:copy forType:NSPasteboardTypeString];
+        return YES;
+    }
+    if (![desk isKindOfClass:NSString.class]) { return NO; }
+    if ([@[@"reveal-folder", @"check-updates", @"install-update"] containsObject:desk]) { shellHandleCommand([@"shell\t" stringByAppendingString:desk]); }
+    return YES;
+}
+
 typedef NS_ENUM(NSInteger, FeUpdateMode) {
     FeUpdateManual = 0,
     FeUpdateBackground = 1,
@@ -2663,6 +2684,7 @@ static void feUpdatePublish(NSString *kind) {
     if (feShell) { [feShell installMenu]; }
     feWriteDiagnostics(@"update", [NSString stringWithFormat:@"%@ %@ %@", feUpdateStateName(feUpState), feUpVersion ?: @"", feUpMessage ?: @""]);
     say([NSString stringWithFormat:@"shell\nupdate\t%@\t%@\t%@\t%@", feUpdateStateName(feUpState), feUpVersion ?: @"", feUpMessage ?: @"", kind ?: @""]);
+    say([NSString stringWithFormat:@"rail\ndesk\t%d", feUpBundle.length > 0]);
 }
 
 static void feUpdateSet(FeUpdateState state, NSString *version, NSString *message, BOOL notify) {
