@@ -310,7 +310,7 @@ priv fn tree_new_page_form(t: Tree, mut v: ui.View<Msg>) {
 
 priv fn tree_pages_list(s: State, t: Tree, mut v: ui.View<Msg>) {
     if !s.project.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         return
     }
     if !t.pages_loaded {
@@ -352,7 +352,7 @@ priv fn tree_chevron_left(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color
 
 priv fn tree_layers_list(s: State, mut v: ui.View<Msg>) {
     if !s.project.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 2.0 })
+        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 2.0 })
         return
     }
     if s.layers.len() == 0 {
@@ -427,7 +427,7 @@ priv fn tree_pages_layers(s: State, t: Tree, mut v: ui.View<Msg>) {
 
 priv fn tree_comp_rows(s: State, t: Tree, mut v: ui.View<Msg>) {
     if !s.project.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         return
     }
     if !t.comps_loaded {
@@ -543,7 +543,7 @@ priv fn tree_library(s: State, t: Tree, mut v: ui.View<Msg>) {
     }
     if t.lib.len() == 0 && !t.lib_loaded {
         if !s.project.connected {
-            kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+            kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         } else {
             kit.text(mut v, "wait", "Loading library…", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         }

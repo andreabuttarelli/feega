@@ -23,3 +23,12 @@ test "the start screen asks no second welcome question" {
     s.start.welcome_phase = "new"
     assert !rt_names(s).contains("Not now")
 }
+
+test "a starting or stopped dev server puts no card over the canvas" {
+    let s = wt_fresh()
+    s.welcome.conn = true
+    s.welcome.server_state = "starting"
+    assert !welcome_covers(s)
+    s.welcome.server_state = "stopped"
+    assert !welcome_covers(s)
+}

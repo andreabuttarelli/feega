@@ -1357,7 +1357,7 @@ priv fn share_float(s: State, a: ShareArea, mut v: ui.View<Msg>) {
         share_card(mut v, "sharecard", SHARE_CARD_W, SHARE_PAD, 0.0) { mut v =>
             if !s.project.connected {
                 kit.row(mut v, "off", kit.Style { w: .Fill, h: .Px(28.0), align: .Center, gap: 6.0 }) { mut v =>
-                    kit.text(mut v, "t", "engine not connected", kit.Style { w: .Fill, size: SHARE_BODY, fg: TEXT_2, pl: 8.0 })
+                    kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: SHARE_BODY, fg: TEXT_2, pl: 8.0 })
                     share_close(mut v, "x")
                 }
             } else if !a.loaded {
@@ -1692,7 +1692,7 @@ priv fn sharegaps_inv_card(s: State, a: ShareArea, mut v: ui.View<Msg>) {
                 share_close(mut v, "x")
             }
             if !s.project.connected {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
             } else if !a.sharegaps_inv_loaded {
                 kit.text(mut v, "loading", "reading this project", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
             } else if a.sharegaps_inv_running || a.sharegaps_inv_finished {
@@ -1756,7 +1756,7 @@ priv fn pub_card(s: State, a: ShareArea, mut v: ui.View<Msg>) {
     share_place(mut v, "pubpos", 0.0, 40.0) { mut v =>
         share_card(mut v, "pubcard", PUB_CARD_W, PUB_PAD, 8.0) { mut v =>
             if !s.project.connected {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: TEXT_2 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: TEXT_2 })
             } else if !a.pub_loaded {
                 kit.text(mut v, "wait", "Loading…", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: TEXT_2 })
             } else {
@@ -1770,7 +1770,7 @@ priv fn handoff_card(s: State, a: ShareArea, mut v: ui.View<Msg>) {
     share_place(mut v, "hpos", 8.0, 4.0) { mut v =>
         share_card(mut v, "hcard", SHARE_CARD_W, 16.0, 8.0) { mut v =>
             if !s.project.connected {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
             } else {
                 handoff_body(a, mut v)
             }

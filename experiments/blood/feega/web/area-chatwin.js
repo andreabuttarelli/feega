@@ -1,6 +1,7 @@
 export {}
 
 const KEY_PREFIX = 'feega.chatwin.'
+const WIDTH_PREFIX = 'feega.chat.width.'
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 
 let project = ''
@@ -12,6 +13,25 @@ const say = (rows) => {
 }
 
 const storageKey = () => `${KEY_PREFIX}${project || 'project'}`
+
+const widthKey = () => `${WIDTH_PREFIX}${project || 'project'}`
+
+function savedWidth() {
+  try {
+    return Number(localStorage.getItem(widthKey())) || 0
+  } catch {
+    return 0
+  }
+}
+
+function saveWidth(px) {
+  if (!(px > 0)) { return }
+  try {
+    localStorage.setItem(widthKey(), String(px))
+  } catch {
+    return
+  }
+}
 
 function readState() {
   try {
@@ -41,10 +61,12 @@ function sendState() {
   const y = saved ? saved.y : -1
   const w = saved ? saved.w : 360
   const h = saved ? saved.h : 480
-  say([['state', side, floating, shrunk, x, y, w, h].join('\t')])
+  say([['state', side, floating, shrunk, x, y, w, h, savedWidth()].join('\t')])
 }
 
 function save(message) {
+  saveWidth(Math.round(Number(message.dock)))
+  if (message.side === undefined) { return }
   const state = {
     side: message.side === 'right' ? 'right' : 'left',
     floating: Boolean(Number(message.floating)),

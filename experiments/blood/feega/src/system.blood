@@ -1350,7 +1350,7 @@ priv fn system_gallery(a: SystemArea, w: f32, mut v: ui.View<Msg>) {
         if a.err.len() > 0 { kit.text(mut v, "err", a.err, kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_WARM }) }
         if a.note.len() > 0 { kit.text(mut v, "note", a.note, kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT2 }) }
         if !a.linked && !a.design_loaded {
-            kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT3 })
+            kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT3 })
         } else if !a.design_loaded {
             kit.text(mut v, "load", "Reading the project's colours, fonts and spacing", kit.Style { w: .Fill, size: 12.0, fg: SYSTEM_TEXT2 })
         } else {

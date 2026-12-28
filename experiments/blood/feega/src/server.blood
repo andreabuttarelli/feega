@@ -794,7 +794,7 @@ priv fn server_wait(a: ServerArea, w: f32, h: f32, mut v: ui.View<Msg>) {
             kit.col(mut v, "top", kit.Style { w: .Fill, h: .Px((h - rh) / 2.0) }) { _v => }
             kit.col(mut v, "box", kit.Style { w: .Px(rw), h: .Px(rh), bg: SERVER_SKELETON, radius: 4.0 }) { _v => }
             kit.col(mut v, "gap", kit.Style { w: .Fill, h: .Px(14.0) }) { _v => }
-            let line = if a.phase.trim().len() > 0 { std.text.lower(a.phase.trim().clone()) } else { "starting your site".clone() }
+            let line = if a.phase.trim().len() > 0 { std.text.lower(a.phase.trim().clone()) } else { ENGINE_WAIT.clone() }
             kit.text(mut v, "line", line, kit.Style { w: .Px(w), size: 13.0, fg: TEXT_3, text: .Center })
         }
     }
@@ -852,8 +852,8 @@ pub fn server_pane(s: State, mut v: ui.View<Msg>) {
     let w = win_w - left - 8.0
     let h = win_h - 52.0
     v.stack("serverlayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
-        if s.project.connected && s.project.url.len() == 0 {
-            if a.server == "stopped" {
+        if s.project.url.len() == 0 && !welcome_covers(s) {
+            if s.project.connected && a.server == "stopped" {
                 server_fail(a, w, h, mut v)
             } else {
                 server_wait(a, w, h, mut v)

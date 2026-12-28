@@ -5,6 +5,7 @@ const url = process.argv[2] ?? 'http://localhost:4864'
 const BOOT_MS = 9000
 const HOVER_MS = 120
 const STAGE_MIN = 400
+const DIVIDER_MAX_W = 16
 const COMPOSER = [230, 861]
 
 const browser = await chromium.launch({ headless: true })
@@ -18,7 +19,7 @@ for (let second = 0; second < BOOT_MS / 1000; second++) {
 
 const buttons = await page.$$eval('#access button, #access-overlay button', (list) => list.map((b) => {
   const r = b.getBoundingClientRect()
-  return { name: b.getAttribute('aria-label') || b.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2, shown: r.width > 2 && r.x >= 0, w: r.width, h: r.height, off: b.disabled || b.getAttribute('aria-disabled') === 'true' }
+  return { name: b.getAttribute('aria-label') || b.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2, shown: r.width > 2 && r.x >= 0 && r.x + r.width / 2 < innerWidth && r.y + r.height / 2 < innerHeight, w: r.width, h: r.height, off: b.disabled || b.getAttribute('aria-disabled') === 'true' }
 }))
 
 const wrong = []
@@ -27,7 +28,8 @@ for (const button of buttons.filter((b) => b.shown)) {
   await page.waitForTimeout(HOVER_MS)
   const cursor = await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [button.x, button.y])
   const stage = button.w > STAGE_MIN && button.h > STAGE_MIN
-  const want = stage ? 'grab' : button.off ? 'auto' : 'pointer'
+  const divider = button.w <= DIVIDER_MAX_W && button.h > STAGE_MIN
+  const want = stage ? 'grab' : divider ? 'ew-resize' : button.off ? 'auto' : 'pointer'
   if (cursor !== want) wrong.push(`${button.name} at ${Math.round(button.x)},${Math.round(button.y)}: ${cursor}, want ${want}`)
 }
 await page.mouse.move(...COMPOSER)

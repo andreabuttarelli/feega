@@ -7,6 +7,12 @@ const CHATWIN_MIN_W: f32 = 280.0
 const CHATWIN_MIN_H: f32 = 240.0
 const CHATWIN_MARGIN: f32 = 16.0
 const CHATWIN_RAIL: f32 = 52.0
+const DOCK_SHARE: f32 = 0.37
+const DOCK_MIN_W: f32 = 300.0
+const DOCK_MAX_W: f32 = 1600.0
+const SHELL_SHARE: f32 = 0.6
+const DIVIDER_W: f32 = 14.0
+const DIVIDER_LAP: f32 = 3.0
 const CHATWIN_SHRUNK_H: f32 = 64.0
 const CHATWIN_SHRUNK_BAR: f32 = 26.0
 const CHATWIN_STAGE_X: f32 = 60.0
@@ -32,6 +38,9 @@ const CHATWIN_ROW_Y: f32 = 8.0
     ResizeMove { x: f32, y: f32 },
     ResizeEnd,
     ResizeCancel,
+    DockStart,
+    DockMove(f32),
+    DockEnd,
 }
 
 @derive(Eq, std.Json) pub struct ChatPlaceArea {
@@ -54,6 +63,17 @@ const CHATWIN_ROW_Y: f32 = 8.0
     ry: f32 = 0.0,
     rw: f32 = 0.0,
     rh: f32 = 0.0,
+    dock_w: f32 = 0.0,
+}
+
+priv fn dock_fit(a: ChatPlaceArea, wanted: f32) -> f32 {
+    let clamped = std.f32.min(std.f32.max(wanted, DOCK_MIN_W), DOCK_MAX_W)
+    std.f32.min(clamped, (a.vw - CHATWIN_RAIL) * SHELL_SHARE)
+}
+
+pub fn chatwin_width(a: ChatPlaceArea) -> f32 {
+    if a.dock_w > 0.0 { return dock_fit(a, a.dock_w) }
+    dock_fit(a, ((a.vw - CHATWIN_RAIL) * DOCK_SHARE).round())
 }
 
 priv fn chatwin_num(t: str) -> f32 {
@@ -142,7 +162,7 @@ priv fn chatwin_resize(a: ChatPlaceArea, dx: f32, dy: f32) -> ui.Rect {
 }
 
 priv fn chatwin_saved(a: ChatPlaceArea) -> str {
-    "{\"kind\":\"chatwin\",\"side\":\"${a.side}\",\"floating\":${if a.floating { "1" } else { "0" }},\"shrunk\":${if a.shrunk { "1" } else { "0" }},\"x\":${kit.num(a.fx.to_f64())},\"y\":${kit.num(a.fy.to_f64())},\"w\":${kit.num(a.fw.to_f64())},\"h\":${kit.num(a.fh.to_f64())}}"
+    "{\"kind\":\"chatwin\",\"side\":\"${a.side}\",\"floating\":${if a.floating { "1" } else { "0" }},\"shrunk\":${if a.shrunk { "1" } else { "0" }},\"x\":${kit.num(a.fx.to_f64())},\"y\":${kit.num(a.fy.to_f64())},\"w\":${kit.num(a.fw.to_f64())},\"h\":${kit.num(a.fh.to_f64())},\"dock\":${kit.num(a.dock_w.to_f64())}}"
 }
 
 fn ChatPlaceArea.hear(mut a: ChatPlaceArea, rows: Vec<str>) {
@@ -169,6 +189,7 @@ fn ChatPlaceArea.hear(mut a: ChatPlaceArea, rows: Vec<str>) {
             a.fh = chatwin_num(f[7])
             if a.fw <= 0.0 { a.fw = CHATWIN_FLOAT_W }
             if a.fh <= 0.0 { a.fh = CHATWIN_FLOAT_H }
+            if f.len() >= 9 { a.dock_w = chatwin_num(f[8]) }
         }
     }
 }
@@ -176,6 +197,16 @@ fn ChatPlaceArea.hear(mut a: ChatPlaceArea, rows: Vec<str>) {
 fn ChatPlaceArea.update(mut a: ChatPlaceArea, move m: ChatPlaceAreaMsg) -> str {
     match m {
         .Idle => {}
+        .DockStart => { a.drag = "dock" }
+        .DockMove(x) => {
+            if a.drag != "dock" { return "" }
+            let wanted = if a.side == "right" { a.vw - x } else { x - CHATWIN_RAIL }
+            a.dock_w = dock_fit(a, wanted.round())
+        }
+        .DockEnd => {
+            a.drag = ""
+            return chatwin_saved(a)
+        }
         .Flip => {
             a.side = if a.side == "right" { "left" } else { "right" }
             return chatwin_saved(a)
@@ -371,6 +402,24 @@ priv fn chatwin_grips(s: State, mut v: ui.View<Msg>, w: f32, h: f32) {
     chatwin_grip(s, mut v, "gsw", "sw", .ResizeNESW, -5.0, h - 9.0, c, c)
 }
 
+priv fn chatwin_divider(s: State, mut v: ui.View<Msg>) {
+    let a = s.chatwin
+    let start = if a.side == "right" { a.vw - s.width() - CHATWIN_ROW_Y } else { CHATWIN_RAIL + s.width() }
+    let edge = start - DIVIDER_LAP
+    chatwin_place(mut v, "divider", edge, 0.0, DIVIDER_W, a.vh) { mut v =>
+        let hit = v.style(ui.Style {})
+        v.col("hit", ui.Box { w: .Fill, h: .Fill, style: hit }) { _v => }
+        v.on_input({ move e => match e.kind {
+            .Down { button, .. } => if button == .Left { .Send(.ChatPlaceArea(.DockStart)) } else { .Pass }
+            .Move => if a.drag == "dock" { .Send(.ChatPlaceArea(.DockMove(e.rect.x + e.x))) } else { .Pass }
+            .Up { .. } => if a.drag == "dock" { .Send(.ChatPlaceArea(.DockEnd)) } else { .Pass }
+            .Cancel => if a.drag == "dock" { .Send(.ChatPlaceArea(.DockEnd)) } else { .Pass }
+            _ => .Pass
+        } })
+        kit.cursor(mut v, .ResizeEW)
+    }
+}
+
 priv fn chatwin_flip_btn(s: State, mut v: ui.View<Msg>, key: str, icon: app.icons.Icon) {
     let a = s.chatwin
     kit.row(mut v, key, kit.Style { w: .Px(CHATWIN_BTN), h: .Px(CHATWIN_BTN), radius: 8.0, bg: PANEL, hover_bg: kit.NONE, align: .Center, justify: .Center }) { mut v =>
@@ -519,7 +568,7 @@ pub fn chatwin_overlay(s: State, mut v: ui.View<Msg>) {
     if s.start.open || !s.chat { return }
     let a = s.chatwin
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("chatwin_over", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+    v.stack("chatwin_over", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         let land = chatwin_landing(a)
         if land.len() > 0 {
             let w = s.width()
@@ -529,6 +578,7 @@ pub fn chatwin_overlay(s: State, mut v: ui.View<Msg>) {
                 chatwin_land_box(mut v, a.vw - CHATWIN_ROW_Y - w, CHATWIN_ROW_Y, w, a.vh - CHATWIN_ROW_Y * 2.0)
             }
         }
+        if !a.floating { chatwin_divider(s, mut v) }
         let right_pane = !a.floating && a.side == "right"
         let wide_x = if right_pane { a.vw - 404.0 } else { a.vw - 36.0 }
         v.col("widewrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: std.f32.max(wide_x, 0.0), top: 8.0, right: 0.0, bottom: 0.0 } }) { mut v =>
@@ -543,4 +593,33 @@ pub fn chatwin_overlay(s: State, mut v: ui.View<Msg>) {
             }
         }
     }
+}
+
+test "the chat column takes dev's share of the window until the user picks a width" {
+    let a = ChatPlaceArea { vw: 1440.0 }
+    assert chatwin_width(a) == 514.0
+    a.vw = 1024.0
+    assert chatwin_width(a) == 360.0
+    a.dock_w = 340.0
+    assert chatwin_width(a) == 340.0
+    a.dock_w = 2000.0
+    assert chatwin_width(a) == (1024.0 - CHATWIN_RAIL) * 0.6
+}
+
+test "dragging the divider sets the chat width and saves it" {
+    let a = ChatPlaceArea { vw: 1440.0 }
+    let _ = a.update(.DockStart)
+    let _ = a.update(.DockMove(452.0))
+    assert chatwin_width(a) == 400.0
+    assert a.update(.DockEnd).contains("\"dock\":400")
+    a.side = "right"
+    let _ = a.update(.DockStart)
+    let _ = a.update(.DockMove(1000.0))
+    assert chatwin_width(a) == 1440.0 - 1000.0
+}
+
+test "the saved chat width comes back with the window state" {
+    let a = ChatPlaceArea { vw: 1440.0 }
+    a.hear(["chatwin", "state\tleft\t0\t0\t-1\t-1\t360\t480\t420"])
+    assert chatwin_width(a) == 420.0
 }

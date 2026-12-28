@@ -1,5 +1,7 @@
 namespace app
 
+pub const ENGINE_WAIT: str = "starting your site"
+
 @derive(Eq, std.Json) pub struct Project {
     connected: bool = false
     name: str = ""

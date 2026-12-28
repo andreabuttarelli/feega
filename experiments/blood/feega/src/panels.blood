@@ -50,4 +50,5 @@ pub fn app_panels(s: State, mut v: ui.View<Msg>) {
     agents_pane(s, mut v)
     motion_tx_pane(s, mut v)
     motion_record_pane(s, mut v)
+    welcome_failed_pane(s, mut v)
 }

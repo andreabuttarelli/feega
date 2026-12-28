@@ -147,6 +147,10 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
                 }
             }
             Pages.end()
+            if app.talk_follow(mut s.talk, lw.session.scene.surfaces()) is .Some(c) {
+                let _ = lw.session.scene.input_with(mut s, .Wheel { x: c.x, y: c.y, dy: c.dy }, { s: app.State, mut v: ui.View<app.Msg> => draw(s, mut v) }, { mut s: app.State, move m: app.Msg, move cmds: ui.Cmds<app.Msg> => cmds })
+                moved = true
+            }
             let view = lw.session.scene.vp()
             if view.w != view_w || view.h != view_h {
                 view_w = view.w
