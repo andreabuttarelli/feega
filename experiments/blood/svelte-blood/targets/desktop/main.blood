@@ -49,6 +49,8 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let clean = true
     let moved = false
     let mode_sent = 999u64
+    let view_w = 0.0f32
+    let view_h = 0.0f32
     let buffer = Vec.filled<u8>(INBOX_BYTES, 0u8)
     defer { if !clean { r.abort_turn() } }
     while !r.should_exit() {
@@ -122,6 +124,13 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
                 }
             }
             Pages.end()
+            let view = lw.session.scene.vp()
+            if view.w != view_w || view.h != view_h {
+                view_w = view.w
+                view_h = view.h
+                s.hear("chatwin\nview\t${view_w}\t${view_h}")
+                moved = true
+            }
             let _ = ui.WindowHost.set_cursor(r.window_handle(ui.app.MAIN), kit.cursor_under(lw.session.scene).native().raw())
         }
         let asking = "${s.mode == 2}|${s.ask}"
