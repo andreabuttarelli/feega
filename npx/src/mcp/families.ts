@@ -194,6 +194,8 @@ export const FAMILIES: Family[] = [
       unlinked_text: { tool: 'feega_unlinked_text', hint: 'hand-written font sizes matching a text style, and one-offs repeated 3 or more times' },
       link_colors: { tool: 'feega_link_colors', hint: 'replace raw colours with their style; narrow with token, file, line; treatment except keeps one raw on purpose. Run unlinked_colors first', renames: { action: 'treatment' } },
       link_text: { tool: 'feega_link_text', hint: 'replace hand-written font sizes with their text style; same narrowing and treatment', renames: { action: 'treatment' } },
+      unlinked_sizes: { tool: 'feega_unlinked_sizes', hint: 'hand-written spacing, radius, height and shadow values next to a step of the scale' },
+      link_sizes: { tool: 'feega_link_sizes', hint: 'replace them with the step; same narrowing and treatment', renames: { action: 'treatment' } },
       detached_buttons: { tool: 'feega_detached_buttons', hint: 'raw buttons skipping the shared Button, with file:line and differences; replace them yourself' }
     }
   },

@@ -57,10 +57,18 @@ The Typography section previews every text style: rules for headings, body and c
 
 The Components section lists every component of the project as a card with a preview, its name and how many places use it, grouped by folder. The preview is the real component rendered alone, captured one at a time as the card scrolls into view and cached in `.feega/cache` until the file changes. A component with select or toggle props has the same variants as the Variants grid in Focus (at most 24), and its card becomes a carousel: chevrons on hover, the left and right arrow keys while the card has focus, and dots under the preview (a count such as 3/12 when there are many) switch between the default and each variant. A variant is rendered the first time you reach it. A component that cannot render alone shows its initial. The app root and config files are not listed. Click a card to open it in [Focus](/editing/focus/), the same as from the Components tab.
 
+## Spacing, radius, height and shadow
+
+**Off the scale** lists values written by hand next to a step of your scale: `padding: 17px` where the scale has `16px`, `rounded-[8px]` where `rounded` is 8px. Each step has **Link**, **Link all** and **Exception**, like colours. The scale is your `--spacing`, `--radius`, `--height` and `--shadow` variables, plus Tailwind's steps in class lists. Values more than 2px from every step are left alone. Hand edits only warn, in Checks.
+
+## Design check after each agent turn
+
+When an agent in the Feega chat finishes, Feega measures what that turn added: raw colours, hand-set text, off-scale values, detached buttons and variants a component does not have. The agent gets the list once and fixes each item or says why it wants it. On a proposal, what it kept stays with its reason, and **Use design values** changes it anyway. Agents working in their own worktree are not checked.
+
 ## Detached buttons
 
 When the project has a shared button, the Detached buttons section counts the buttons that skip it: raw `button` elements, links styled as buttons and `role="button"` elements. The shared button is the component (such as `Button`) or class (such as `btn`) used most. Each row shows `file:line` and how it differs from the nearest variant in padding, radius, colour and font. **Use <Button variant="…">** sends your agent the exact place, variant and import, because turning an element into a component is not a mechanical edit.
 
 Every write from this page goes through the editor's own edit path: Link, Link all, Exception and Restore each appear in [Changes](/editing/undo-and-changes/) and in undo. **Create text style** and **Use <Button>** are requests to your agent, so its edits are tracked as agent changes.
 
-Agents get the same checks through `feega_tokens unlinked_colors`, `feega_tokens link_colors`, `feega_tokens unlinked_text`, `feega_tokens link_text` and `feega_tokens detached_buttons`. `feega_tokens link_colors` and `feega_tokens link_text` go through the running editor, so they land in its undo and Changes; with no editor running they write the files directly and the result says so. Drift also appears in Checks.
+Agents get the same checks through `feega_tokens unlinked_sizes`, `feega_tokens link_sizes`, `feega_tokens unlinked_colors`, `feega_tokens link_colors`, `feega_tokens unlinked_text`, `feega_tokens link_text` and `feega_tokens detached_buttons`. `feega_tokens link_colors` and `feega_tokens link_text` go through the running editor, so they land in its undo and Changes; with no editor running they write the files directly and the result says so. Drift also appears in Checks.

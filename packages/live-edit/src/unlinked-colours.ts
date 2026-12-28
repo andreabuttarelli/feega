@@ -208,7 +208,9 @@ export function scanUnlinked(files: Sheet[], exceptions: Exception[]): Drift {
   return { styles: [...by.values()].sort((a, b) => b.occurrences.length - a.occurrences.length || a.token.localeCompare(b.token)), excepted };
 }
 
-export async function planLink(read: ReadFile, occurrences: Occurrence[]): Promise<Planned> {
+export type Rewritable = Pick<Occurrence, 'file' | 'line' | 'col' | 'text' | 'replacement'>;
+
+export async function planLink(read: ReadFile, occurrences: Rewritable[]): Promise<Planned> {
   const changes = [];
   for (const file of [...new Set(occurrences.map((o) => o.file))].sort()) {
     const before = (await read(file)) ?? '';
