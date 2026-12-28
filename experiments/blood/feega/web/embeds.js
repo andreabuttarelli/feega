@@ -15,7 +15,6 @@ const SETTLE_MS = 250
 const HOLD_QUIET_MS = 120, HOLD_REDRAW_MS = 100, HOLD_RENEW_MS = 1500, HOLD_REDRAW_RATIO = 1.8
 const HOLDS = globalThis.feegaDesktop?.stretchesPages === true
 let movingNow = false, settleTimer = 0, lastZoom = 0
-const resting = new Set()
 let wheelPanX = 0, wheelPanY = 0, wheelZoom = 1, wheelAt = null, wheelRaf = 0
 const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
@@ -79,27 +78,11 @@ function noteMove() {
   }
   clearTimeout(settleTimer)
   settleTimer = setTimeout(moveSettled, SETTLE_MS)
-  restPages(true)
 }
 function moveSettled() {
   settleTimer = 0
   movingNow = false
-  restPages(false)
   sayPage(['moving\t0'])
-}
-function restPages(on) {
-  for (const [slot, one] of all) {
-    if (slot === PLAY_SLOT || !one.f) continue
-    if (on) {
-      if (resting.has(one.f) || !one.f.getAttribute('src')) continue
-      resting.add(one.f)
-      tellPage(one.f, { type: 'feega:rest', on: true })
-    }
-  }
-  if (!on) {
-    for (const f of resting) tellPage(f, { type: 'feega:rest', on: false })
-    resting.clear()
-  }
 }
 globalThis.feegaCalm = { moving: () => movingNow }
 function zoomHold() {
@@ -512,7 +495,7 @@ function placeWorld(slots) {
     const show = s.visible && r > l && b > t
     if (e.shown !== show) { e.shown = show; e.p.style.visibility = show ? '' : 'hidden' }
     const left = (x - ax) / z, top = (y - ay) / z, width = W[s.slotId], height = ph / z
-    if (moved(e.left, left, z) || moved(e.top, top, z)) { e.left = left; e.top = top; e.p.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)` }
+    if (moved(e.left, left, z) || moved(e.top, top, z)) { e.left = left; e.top = top; e.p.style.left = Math.round(left) + 'px'; e.p.style.top = Math.round(top) + 'px' }
     if (moved(e.height, height, z)) { e.height = height; e.p.style.width = width + 'px'; e.p.style.height = Math.round(height) + 'px' }
   }
 }
@@ -547,7 +530,7 @@ function overDock(x, y) {
 }
 const overPanel = (x, y) => panels.some(([l, t, w, h]) => x >= l && x <= l + w && y >= t && y <= t + h)
 const zoomable = (x, y) => x >= stage.l && x <= stage.l + stage.w && y >= stage.t && y <= stage.t + stage.h && !overDock(x, y) && !overPanel(x, y)
-const wheelFactor = e => Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY * 0.01)))
+const wheelFactor = e => Math.exp(-e.deltaY * 0.01)
 function zoomAt(by, x, y) { if (zoomable(x, y)) { noteMove(); say(['zoom', by, x, y].join('\t')) } }
 function panBy(dx, dy) { if (dx || dy) { noteMove(); say(['pan', dx, dy].join('\t')) } }
 function wheelMultiplier(e) { return e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? (innerHeight || 600) : 1 }

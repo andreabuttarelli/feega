@@ -126,7 +126,7 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
     for d in s.devices { spots.push((d.slot, start, d.w * z, right_tall(s, d.slot, d.h) * z)); start += (d.w + DEVICE_GAP) * z }
     let grabbed = s.grab is .Some(_)
     v.on_input({ move e => match e.kind {
-        .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.clamp(1.0 - dy * 0.006, 0.8, 1.25), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
+        .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.exp(-dy * 0.01), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
         .Down { .. } => {
             let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
             if s.mode != HAND && hit is .Some(k) { .Send(.Probe { slot: spots[k].0, x: (e.x - spots[k].1) / z, y: (e.y - s.pan_y) / z }) } else { .Send(.Grab { x: e.x, y: e.y }) }
