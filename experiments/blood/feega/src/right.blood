@@ -157,6 +157,8 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         .Down { button, .. } => {
             if button == .Right {
                 if s.pick is .Some(_) { .Send(.ViewsArea(.CanvasStructOpen { x: e.x, y: e.y })) } else { .Pass }
+            } else if spacing_at(s, e.x, e.y).len() > 0 {
+                .Send(.ViewsArea(.SpacingStart { id: spacing_at(s, e.x, e.y), x: e.x, y: e.y }))
             } else {
                 let edge = spots.find_index { q => std.f32.abs(e.x - (q.1 + q.2)) <= 6.0 && e.y >= s.pan_y && e.y <= s.pan_y + q.3 }
                 let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
@@ -169,9 +171,9 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
                 else { .Send(.Grab { x: e.x, y: e.y }) }
             }
         }
-        .Move => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeMove(e.x))) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragMove { x: e.x, y: e.y })) } else if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
-        .Up { .. } => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: e.x, y: e.y })) } else { .Send(.Drop) }
-        .Cancel => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: s.pan_x, y: s.pan_y })) } else { .Send(.Drop) }
+        .Move => if s.views.canvas.canvas_spacing_drag.len() > 0 { .Send(.ViewsArea(.SpacingMove { x: e.x, y: e.y })) } else if !grabbed && spacing_at(s, e.x, e.y) != s.views.canvas.canvas_spacing_hot { .Send(.ViewsArea(.SpacingHover(spacing_at(s, e.x, e.y)))) } else if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeMove(e.x))) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragMove { x: e.x, y: e.y })) } else if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
+        .Up { .. } => if s.views.canvas.canvas_spacing_drag.len() > 0 { .Send(.ViewsArea(.SpacingEnd)) } else if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: e.x, y: e.y })) } else { .Send(.Drop) }
+        .Cancel => if s.views.canvas.canvas_spacing_drag.len() > 0 { .Send(.ViewsArea(.SpacingEnd)) } else if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: s.pan_x, y: s.pan_y })) } else { .Send(.Drop) }
         _ => .Pass
     } })
 }

@@ -379,6 +379,12 @@ function reloadFrames() {
   }
   sayViews(['live	reloading'])
 }
+let previewed = null
+function settlePreviewOn(what) {
+  if (!previewed || !what.includes('"kind":"edit"')) return
+  postSlot(previewed.slot, { type: 'feega:preview:settle', source: previewed.source })
+  previewed = null
+}
 function canvasOp(m) {
   const op = m.op, v = m.value ?? '', slot = Number.isFinite(+m.slot) ? +m.slot : 0
   if (op === 'page-state') { pageStateWanted = v || 'default'; if (pageStateWanted !== 'not-found') postAll({ type: 'feega:page-state', state: pageStateWanted }); return }
@@ -390,7 +396,7 @@ function canvasOp(m) {
   if (op === 'text-edit') { editTextAt(slot, +m.x || 0, +m.y || 0, m.blocks === true); return }
   if (op === 'text-end') { postAll({ type: 'feega:text:end' }); return }
   if (op === 'text-restore') { postAll({ type: 'feega:text:restore', source: m.source ?? '' }); return }
-  if (op === 'preview') { postSlot(slot, { type: 'feega:preview', source: m.source ?? '', style: m.style ?? {}, inner: m.inner, state: m.state }); return }
+  if (op === 'preview') { previewed = { slot, source: m.source ?? '' }; postSlot(slot, { type: 'feega:preview', source: m.source ?? '', style: m.style ?? {}, inner: m.inner, state: m.state }); return }
   if (op === 'preview-clear') { postSlot(slot, { type: 'feega:preview:clear', source: m.source ?? '', state: m.state }); return }
   if (op === 'preview-clear-all') { postAll({ type: 'feega:preview:clear-all' }); return }
   if (op === 'hide') { postSlot(slot, { type: 'feega:hide', source: m.source ?? '', hidden: m.hidden === true }); return }
@@ -692,7 +698,7 @@ function handle(what) {
         if (m && m.kind === '__canvas') { canvasOp(m); return }
       } catch {}
     }
-    globalThis.feegaSend?.(what.slice(5)); return
+    settlePreviewOn(what); globalThis.feegaSend?.(what.slice(5)); return
   }
   if (verb === 'at') { atStyle(+a, +b, +c); return }
   if (verb === 'select') { const [s, el] = find(a); if (el) pick(s, el); return }

@@ -71,6 +71,11 @@ const CANVAS_ZOOMPILL_H: f32 = 36.0
     canvas_drag_start_x: f32 = 0.0
     canvas_drag_start_y: f32 = 0.0
     canvas_drag_active: bool = false
+    canvas_spacing_hot: str = ""
+    canvas_spacing_drag: str = ""
+    canvas_spacing_from: f32 = 0.0
+    canvas_spacing_start: f32 = 0.0
+    canvas_spacing_value: f32 = 0.0
 }
 
 priv fn canvas_jesc(s: str) -> str {
@@ -529,6 +534,10 @@ pub fn canvas_views_apply(mut s: State, move m: ViewsAreaMsg) {
             s.views.canvas.canvas_width_input = "${x}"
         }
         .CanvasResizeEnd => { s.views.canvas.canvas_resize_slot = 999u64 }
+        .SpacingHover(id) => { s.views.canvas.canvas_spacing_hot = id }
+        .SpacingStart { id, x, y } => { spacing_start(mut s, id, x, y) }
+        .SpacingMove { x, y } => { spacing_move(mut s, x, y) }
+        .SpacingEnd => { spacing_end(mut s) }
         .CanvasDrop { from, x, y } => {
             s.request("send\t{\"kind\":\"__canvas\",\"op\":\"move-probe\",\"from\":${canvas_q(from)},\"x\":${kit.num(x.to_f64())},\"y\":${kit.num(y.to_f64())},\"route\":${canvas_q(canvas_route_of(s))}}")
         }
@@ -1020,73 +1029,256 @@ pub fn canvas_forced_state(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn canvas_spacing_overlay(s: State, mut v: ui.View<Msg>) {
-    if s.mode != EDIT || s.page_area.playing { return }
-    if s.pick is .Some(p) { canvas_spacing_draw(s, p, mut v) }
+pub const SPACING_PADDING: u64 = 0
+pub const SPACING_MARGIN: u64 = 1
+pub const SPACING_GAP: u64 = 2
+priv const SPACING_MIN_ELEMENT: f32 = 80.0
+priv const SPACING_BAR: f32 = 8.0
+priv const SPACING_SPAN_MIN: f32 = 28.0
+priv const SPACING_SPAN_MAX: f32 = 64.0
+priv const SPACING_BAND_MIN: f32 = 16.0
+priv const SPACING_THIN_MIN: f32 = 7.0
+priv const SPACING_HOT_SCALE: f32 = 1.22
+priv const SPACING_SIDES: [str; 4] = ["top", "bottom", "left", "right"]
+
+pub struct SpacingRect { x: f32, y: f32, w: f32, h: f32 }
+pub struct SpacingHandle { id: str, kind: u64, prop: str, value: f32, bar: SpacingRect, area: SpacingRect, across: bool, dir: f32 }
+
+priv fn spacing_raw(styles: Vec<KV>, key: str) -> str {
+    for kv in styles { if kv.key == key { return kv.val.clone() } }
+    ""
 }
 
-priv fn canvas_spacing_draw(s: State, p: Pick, mut v: ui.View<Msg>) {
-    let z = s.zoom
-    let dev_x = s.pan_x
+priv fn spacing_px(raw: str) -> f32 { canvas_px(raw).round() }
+
+priv fn spacing_span(length: f32) -> f32 { std.f32.clamp((length * 0.3).round(), SPACING_SPAN_MIN, SPACING_SPAN_MAX) }
+
+priv fn spacing_pad_rects(side: str, w: f32, h: f32, v: f32) -> (SpacingRect, SpacingRect) {
+    let hs = spacing_span(w)
+    let vs = spacing_span(h)
+    let cx = w / 2.0
+    let cy = h / 2.0
+    let at = std.f32.max(4.0, v / 2.0)
+    let band = std.f32.max(SPACING_BAND_MIN, v)
+    let half = SPACING_BAR / 2.0
+    if side == "top" { return (SpacingRect { x: cx - hs / 2.0, y: at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: 0.0, w, h: band }) }
+    if side == "bottom" { return (SpacingRect { x: cx - hs / 2.0, y: h - at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: h - band, w, h: band }) }
+    if side == "left" { return (SpacingRect { x: at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: 0.0, y: 0.0, w: band, h }) }
+    (SpacingRect { x: w - at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: w - band, y: 0.0, w: band, h })
+}
+
+priv fn spacing_margin_rects(side: str, w: f32, h: f32, v: f32) -> (SpacingRect, SpacingRect) {
+    let hs = spacing_span(w)
+    let vs = spacing_span(h)
+    let cx = w / 2.0
+    let cy = h / 2.0
+    let at = std.f32.max(10.0, std.f32.abs(v) / 2.0)
+    let band = std.f32.max(SPACING_BAND_MIN, std.f32.abs(v))
+    let half = SPACING_BAR / 2.0
+    if side == "top" { return (SpacingRect { x: cx - hs / 2.0, y: 0.0 - at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: 0.0 - band, w, h: band }) }
+    if side == "bottom" { return (SpacingRect { x: cx - hs / 2.0, y: h + at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: h, w, h: band }) }
+    if side == "left" { return (SpacingRect { x: 0.0 - at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: 0.0 - band, y: 0.0, w: band, h }) }
+    (SpacingRect { x: w + at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: w, y: 0.0, w: band, h })
+}
+
+pub fn spacing_handles(w: f32, h: f32, styles: Vec<KV>, elements: u64, drag: str, held: f32) -> Vec<SpacingHandle> {
+    let out: Vec<SpacingHandle> = []
+    for side in SPACING_SIDES {
+        let id = "padding-${side}"
+        let raw = spacing_raw(styles.clone(), id.clone())
+        let value = if drag == id { held } else { spacing_px(raw.clone()) }
+        if raw.trim() == "auto" || (value <= 0.0 && drag != id) { continue }
+        let rects = spacing_pad_rects(side.clone(), w, h, value)
+        let across = side == "left" || side == "right"
+        let dir: f32 = if side == "top" || side == "left" { 1.0 } else { -1.0 }
+        out.push(SpacingHandle { id: id.clone(), kind: SPACING_PADDING, prop: id, value, bar: rects.0, area: rects.1, across, dir })
+    }
+    let width_capped = spacing_raw(styles.clone(), "max-width".clone())
+    let capped = width_capped.len() > 0 && width_capped != "none"
+    for side in SPACING_SIDES {
+        let id = "margin-${side}"
+        let raw = spacing_raw(styles.clone(), id.clone())
+        let value = if drag == id { held } else { spacing_px(raw.clone()) }
+        let across = side == "left" || side == "right"
+        if raw.trim() == "auto" || (across && capped) || (value == 0.0 && drag != id) { continue }
+        let rects = spacing_margin_rects(side.clone(), w, h, value)
+        let dir: f32 = if side == "top" || side == "left" { -1.0 } else { 1.0 }
+        out.push(SpacingHandle { id: id.clone(), kind: SPACING_MARGIN, prop: id, value, bar: rects.0, area: rects.1, across, dir })
+    }
+    spacing_gap(mut out, w, h, styles, elements, drag, held)
+    out
+}
+
+priv fn spacing_gap(mut out: Vec<SpacingHandle>, w: f32, h: f32, styles: Vec<KV>, elements: u64, drag: str, held: f32) {
+    let display = spacing_raw(styles.clone(), "display".clone())
+    if elements < 2 || (!display.contains("flex") && !display.contains("grid")) { return }
+    let column = spacing_raw(styles.clone(), "flex-direction".clone()).contains("column")
+    let id = if column { "gap-row".clone() } else { "gap-column".clone() }
+    let prop = if column { "row-gap".clone() } else { "column-gap".clone() }
+    let own = spacing_px(spacing_raw(styles.clone(), prop.clone()))
+    let value = if drag == id { held } else if own != 0.0 { own } else { spacing_px(spacing_raw(styles, "gap".clone())) }
+    if value <= 0.0 && drag != id { return }
+    let band = std.f32.max(SPACING_BAND_MIN, value)
+    let cx = w / 2.0
+    let cy = h / 2.0
+    let span = spacing_span(if column { w } else { h })
+    let bar = if column { SpacingRect { x: cx - span / 2.0, y: cy - SPACING_BAR / 2.0, w: span, h: SPACING_BAR } } else { SpacingRect { x: cx - SPACING_BAR / 2.0, y: cy - span / 2.0, w: SPACING_BAR, h: span } }
+    let area = if column { SpacingRect { x: 0.0, y: cy - band / 2.0, w, h: band } } else { SpacingRect { x: cx - band / 2.0, y: 0.0, w: band, h } }
+    out.push(SpacingHandle { id, kind: SPACING_GAP, prop, value, bar, area, across: !column, dir: 1.0 })
+}
+
+pub fn spacing_value(start: f32, moved: f32, dir: f32, kind: u64, scale: f32) -> f32 {
+    let next = (start + moved / (if scale > 0.0 { scale } else { 1.0 }) * dir).round()
+    if kind == SPACING_MARGIN { next } else { std.f32.max(0.0, next) }
+}
+
+pub fn spacing_shown(s: State) -> bool {
+    if s.mode != EDIT || s.page_area.playing || !s.inspector.loaded || s.inspector.own_text { return false }
+    if s.pick is .Some(p) { return s.inspector.source == p.id && p.w * s.zoom >= SPACING_MIN_ELEMENT && p.h * s.zoom >= SPACING_MIN_ELEMENT }
+    false
+}
+
+priv fn spacing_live(s: State) -> Vec<SpacingHandle> {
+    if !spacing_shown(s) { return [] }
+    let c = s.views.canvas
+    if s.pick is .Some(p) { return spacing_handles(p.w, p.h, s.inspector.styles.clone(), s.inspector.elements, c.canvas_spacing_drag.clone(), c.canvas_spacing_value) }
+    []
+}
+
+priv fn spacing_screen(s: State, r: SpacingRect) -> SpacingRect {
+    if s.pick is .Some(p) {
+        let left = s.pan_x
+        for d in s.devices {
+            if d.slot == p.slot { break }
+            left += (d.w + 80.0) * s.zoom
+        }
+        return SpacingRect { x: left + (p.x + r.x) * s.zoom, y: s.pan_y + (p.y + r.y) * s.zoom, w: r.w * s.zoom, h: r.h * s.zoom }
+    }
+    SpacingRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+}
+
+priv fn spacing_bar_screen(s: State, h: SpacingHandle) -> SpacingRect {
+    let r = spacing_screen(s, SpacingRect { x: h.bar.x, y: h.bar.y, w: h.bar.w, h: h.bar.h })
+    let wide = std.f32.max(r.w, if h.across { SPACING_THIN_MIN } else { SPACING_SPAN_MIN })
+    let tall = std.f32.max(r.h, if h.across { SPACING_SPAN_MIN } else { SPACING_THIN_MIN })
+    SpacingRect { x: r.x, y: r.y, w: wide, h: tall }
+}
+
+pub fn spacing_at(s: State, x: f32, y: f32) -> str {
+    let found = "".clone()
+    for h in spacing_live(s) {
+        let r = spacing_bar_screen(s, h)
+        if x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h { found = h.id.clone() }
+    }
+    found
+}
+
+priv fn spacing_find(s: State, id: str) -> Option<SpacingHandle> {
+    for h in spacing_live(s) { if h.id == id { return .Some(SpacingHandle { id: h.id.clone(), kind: h.kind, prop: h.prop.clone(), value: h.value, bar: SpacingRect { x: h.bar.x, y: h.bar.y, w: h.bar.w, h: h.bar.h }, area: SpacingRect { x: h.area.x, y: h.area.y, w: h.area.w, h: h.area.h }, across: h.across, dir: h.dir }) } }
+    .None
+}
+
+priv fn spacing_start(mut s: State, id: str, x: f32, y: f32) {
+    if spacing_find(s, id.clone()) is .Some(h) {
+        s.views.canvas.canvas_spacing_from = if h.across { x } else { y }
+        s.views.canvas.canvas_spacing_start = h.value
+        s.views.canvas.canvas_spacing_value = h.value
+        s.views.canvas.canvas_spacing_drag = id.clone()
+    }
+}
+
+priv fn spacing_camel(prop: str) -> str {
+    let out = "".clone()
+    let first = true
+    for part in std.text.split(prop, "-") {
+        if first { out = "${part}" } else { out = "${out}${std.text.upper(part[0..1u64].clone())}${part[1u64..part.len()]}" }
+        first = false
+    }
+    out
+}
+
+priv fn spacing_move(mut s: State, x: f32, y: f32) {
+    let id = s.views.canvas.canvas_spacing_drag.clone()
+    if id.len() == 0 { return }
+    if spacing_find(s, id) is .Some(h) {
+        let c = s.views.canvas
+        let next = spacing_value(c.canvas_spacing_start, (if h.across { x } else { y }) - c.canvas_spacing_from, h.dir, h.kind, s.zoom)
+        if next == c.canvas_spacing_value { return }
+        s.views.canvas.canvas_spacing_value = next
+        if s.pick is .Some(p) {
+            let style = "{\"${spacing_camel(h.prop)}\":\"${next.to_i64()}px\"}"
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"preview\",\"slot\":${p.slot},\"source\":${canvas_q(p.id.clone())},\"style\":${style}}")
+        }
+    }
+}
+
+priv fn spacing_end(mut s: State) {
+    let id = s.views.canvas.canvas_spacing_drag.clone()
+    if id.len() == 0 { return }
+    let found = spacing_find(s, id)
+    s.views.canvas.canvas_spacing_drag = ""
+    if found is .Some(h) {
+        let value = s.views.canvas.canvas_spacing_value
+        if value != s.views.canvas.canvas_spacing_start {
+            s.send(s.inspector.update(.Apply { name: h.prop.clone(), value: "${value.to_i64()}px" }))
+        } else if s.pick is .Some(p) {
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"preview-clear\",\"slot\":${p.slot},\"source\":${canvas_q(p.id.clone())}}")
+        }
+    }
+}
+
+priv fn spacing_colour(kind: u64, alpha: f32) -> kit.Color {
+    if kind == SPACING_PADDING { kit.rgba(0x10B981, alpha) } else if kind == SPACING_MARGIN { kit.rgba(0xF97316, alpha) } else if alpha < 1.0 { kit.rgba(0x8B5CF6, alpha) } else { kit.rgb(0x3B82F6) }
+}
+
+pub fn canvas_spacing_overlay(s: State, mut v: ui.View<Msg>) {
+    if s.mode != EDIT || s.page_area.playing { return }
+    if s.pick is .None { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("spacing", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
-    for d in s.devices {
-        if d.slot == p.slot {
-            let left = dev_x + p.x * z
-            let top = s.pan_y + p.y * z
-            let w = p.w * z
-            let h = p.h * z
-            let pt = canvas_px(canvas_style(s, "padding-top"))
-            let pr = canvas_px(canvas_style(s, "padding-right"))
-            let pb = canvas_px(canvas_style(s, "padding-bottom"))
-            let pl = canvas_px(canvas_style(s, "padding-left"))
-            if pt <= 0.0 && pr <= 0.0 && pb <= 0.0 && pl <= 0.0 {
-                let parts = std.text.split(p.pad.clone(), " ")
-                let a = canvas_px(parts[0])
-                if parts.len() == 1 { pt = a; pr = a; pb = a; pl = a }
-                else if parts.len() == 2 { pt = a; pb = a; pr = canvas_px(parts[1]); pl = pr }
-                else if parts.len() >= 4 { pt = a; pr = canvas_px(parts[1]); pb = canvas_px(parts[2]); pl = canvas_px(parts[3]) }
-            }
-            let green = kit.rgba(0x10B981, 0.24)
-            let green_bar = kit.rgb(0x10B981)
-            if pt > 2.0 {
-                let t = pt * z
-                canvas_place(mut v, "ptbox", left, top, w, std.f32.min(t, h), |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "ptbar", left + w / 2.0 - 18.0, top + std.f32.min(t / 2.0, h / 2.0) - 4.0, 36.0, 8.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            if pb > 2.0 {
-                let t = std.f32.min(pb * z, h)
-                canvas_place(mut v, "pbbox", left, top + h - t, w, t, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "pbbar", left + w / 2.0 - 18.0, top + h - t / 2.0 - 4.0, 36.0, 8.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            if pl > 2.0 {
-                let t = std.f32.min(pl * z, w)
-                canvas_place(mut v, "plbox", left, top, t, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "plbar", left + t / 2.0 - 4.0, top + h / 2.0 - 18.0, 8.0, 36.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            if pr > 2.0 {
-                let t = std.f32.min(pr * z, w)
-                canvas_place(mut v, "prbox", left + w - t, top, t, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "prbar", left + w - t / 2.0 - 4.0, top + h / 2.0 - 18.0, 8.0, 36.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            let mt = canvas_px(canvas_style(s, "margin-top"))
-            let mb = canvas_px(canvas_style(s, "margin-bottom"))
-            let ml = canvas_px(canvas_style(s, "margin-left"))
-            let mr = canvas_px(canvas_style(s, "margin-right"))
-            let orange = kit.rgba(0xF97316, 0.18)
-            if mt > 2.0 { canvas_place(mut v, "mtbox", left, top - mt * z, w, mt * z, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            if mb > 2.0 { canvas_place(mut v, "mbbox", left, top + h, w, mb * z, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            if ml > 2.0 { canvas_place(mut v, "mlbox", left - ml * z, top, ml * z, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            if mr > 2.0 { canvas_place(mut v, "mrbox", left + w, top, mr * z, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            let impact = if s.sheet.instances > 1u64 { "This file only · ×${s.sheet.instances}" } else { "This element only" }
-            canvas_place(mut v, "impact", left, top + h + 6.0, 160.0, 18.0, |mut v| {
-                kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 4.0, bg: kit.rgba(0x0F172A, 0.86), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
-                    kit.text(mut v, "t", impact, kit.Style { size: 10.5, fg: CANVAS_WHITE })
-                }
-            })
-        }
-        dev_x += (d.w + 80.0) * z
+        spacing_draw(s, mut v)
+        spacing_impact(s, mut v)
     }
+}
+
+priv fn spacing_draw(s: State, mut v: ui.View<Msg>) {
+    let drag = s.views.canvas.canvas_spacing_drag.clone()
+    let lit = if drag.len() > 0 { drag } else { s.views.canvas.canvas_spacing_hot.clone() }
+    let handles = spacing_live(s)
+    for h in handles {
+        if h.id != lit { continue }
+        let r = spacing_screen(s, SpacingRect { x: h.area.x, y: h.area.y, w: h.area.w, h: h.area.h })
+        let fill = spacing_colour(h.kind, 0.22)
+        let edge = spacing_colour(h.kind, 0.55)
+        canvas_place(mut v, "area", r.x, r.y, r.w, r.h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 2.0, bg: fill, border: edge, border_w: 1.0 }) { _v => } })
+        let text = "${h.value.to_i64()}px"
+        canvas_place(mut v, "readout", r.x + r.w / 2.0 - 24.0, r.y + r.h / 2.0 - 9.0, 48.0, 18.0, |mut v| {
+            kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 5.0, bg: kit.rgba(0x0F172A, 0.92), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", text, kit.Style { size: 11.0, weight: .Semibold, fg: CANVAS_WHITE })
+                }
+            }
+        })
+    }
+    for h in handles {
+        let r = spacing_bar_screen(s, h)
+        let grow: f32 = if h.id == lit { SPACING_HOT_SCALE } else { 1.0 }
+        let fill = spacing_colour(h.kind, 1.0)
+        canvas_place(mut v, "bar-${h.id}", r.x - r.w * (grow - 1.0) / 2.0, r.y - r.h * (grow - 1.0) / 2.0, r.w * grow, r.h * grow, |mut v| {
+            kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: std.f32.min(r.w, r.h) * grow / 2.0, bg: fill, border: CANVAS_WHITE, border_w: if grow > 1.0 { 2.0 } else { 1.5 } }) { _v => }
+        })
+    }
+}
+
+priv fn spacing_impact(s: State, mut v: ui.View<Msg>) {
+    if s.pick is .Some(p) {
+        let r = spacing_screen(s, SpacingRect { x: 0.0, y: p.h, w: 0.0, h: 0.0 })
+        let impact = if s.sheet.instances > 1u64 { "This file only · ×${s.sheet.instances}" } else { "This element only" }
+        canvas_place(mut v, "impact", r.x, r.y + 6.0, 160.0, 18.0, |mut v| {
+            kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 4.0, bg: kit.rgba(0x0F172A, 0.86), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", impact, kit.Style { size: 10.5, fg: CANVAS_WHITE })
+            }
+        })
     }
 }
 
@@ -1552,4 +1744,104 @@ pub fn canvas_page_menu(s: State, mut v: ui.View<Msg>) {
             }
         }
     }
+}
+
+priv fn spacing_css(pairs: Vec<(str, str)>) -> Vec<KV> {
+    let out: Vec<KV> = []
+    for p in pairs { out.push(KV { key: p.0.clone(), val: p.1.clone() }) }
+    out
+}
+
+priv fn spacing_ids(styles: Vec<KV>, elements: u64) -> str {
+    let out = ""
+    for h in spacing_handles(400.0, 200.0, styles, elements, "", 0.0) { out = "${out}${h.id} " }
+    out.trim().clone()
+}
+
+priv fn spacing_state(w: f32, h: f32) -> State {
+    let s = State {}
+    s.mode = EDIT
+    s.pan_x = 100.0
+    s.pan_y = 100.0
+    s.zoom = 1.0
+    s.pick = .Some(Pick { slot: 0u64, id: "a.svelte:1:1".clone(), label: "div".clone(), x: 10.0, y: 20.0, w, h, text: "", crumbs: "", pad: "8px", font: "", round: "", press: false })
+    s.inspector.loaded = true
+    s.inspector.source = "a.svelte:1:1".clone()
+    s.inspector.styles = spacing_css([("padding-top", "16px")])
+    s
+}
+
+test "a padding bar shows only where the padding is positive" {
+    let styles = spacing_css([("padding-top", "16px"), ("padding-right", "0px"), ("padding-bottom", "0px"), ("padding-left", "4px")])
+    assert spacing_ids(styles, 0u64) == "padding-top padding-left"
+}
+
+test "a margin bar shows for a set margin and never for auto" {
+    let styles = spacing_css([("margin-top", "-8px"), ("margin-left", "auto"), ("margin-bottom", "0px")])
+    assert spacing_ids(styles, 0u64) == "margin-top"
+}
+
+test "a max width hides the left and right margin bars" {
+    let styles = spacing_css([("margin-top", "10px"), ("margin-right", "10px"), ("margin-bottom", "10px"), ("margin-left", "10px"), ("max-width", "600px")])
+    assert spacing_ids(styles, 0u64) == "margin-top margin-bottom"
+}
+
+test "a gap bar needs a flex or grid with two children and follows its direction" {
+    let row = spacing_css([("display", "flex"), ("gap", "12px")])
+    assert spacing_ids(row.clone(), 2u64) == "gap-column"
+    assert spacing_ids(row, 1u64) == ""
+    let column = spacing_css([("display", "flex"), ("flex-direction", "column"), ("row-gap", "6px")])
+    assert spacing_ids(column, 3u64) == "gap-row"
+}
+
+test "bars need a large element without its own text in design mode" {
+    let s = spacing_state(200.0, 100.0)
+    assert spacing_shown(s)
+    s.zoom = 0.5
+    assert !spacing_shown(s)
+    s.zoom = 1.0
+    s.inspector.own_text = true
+    assert !spacing_shown(s)
+    s.inspector.own_text = false
+    s.mode = HAND
+    assert !spacing_shown(s)
+}
+
+test "bars are not drawn for an element the panel has not read yet" {
+    let s = spacing_state(200.0, 100.0)
+    s.inspector.source = "other.svelte:2:2".clone()
+    assert !spacing_shown(s)
+}
+
+test "the pointer is on a bar only over the bar itself" {
+    let s = spacing_state(400.0, 200.0)
+    assert spacing_at(s, 310.0, 128.0) == "padding-top"
+    assert spacing_at(s, 310.0, 250.0) == ""
+}
+
+test "dragging a padding bar previews it and writes it on release" {
+    let s = spacing_state(400.0, 200.0)
+    views_apply(mut s, .SpacingStart { id: "padding-top".clone(), x: 310.0, y: 128.0 })
+    views_apply(mut s, .SpacingMove { x: 310.0, y: 148.0 })
+    assert s.ask.contains("\"op\":\"preview\"")
+    assert s.ask.contains("\"paddingTop\":\"36px\"")
+    views_apply(mut s, .SpacingEnd)
+    assert s.ask.contains("\"kind\":\"edit\"")
+    assert s.ask.contains("36px")
+    assert s.views.canvas.canvas_spacing_drag.len() == 0
+}
+
+test "a drag that returns to the start writes nothing and drops the preview" {
+    let s = spacing_state(400.0, 200.0)
+    views_apply(mut s, .SpacingStart { id: "padding-top".clone(), x: 310.0, y: 128.0 })
+    views_apply(mut s, .SpacingMove { x: 310.0, y: 148.0 })
+    views_apply(mut s, .SpacingMove { x: 310.0, y: 128.0 })
+    views_apply(mut s, .SpacingEnd)
+    assert s.ask.contains("\"op\":\"preview-clear\"")
+}
+
+test "a padding drag stops at zero and a margin drag goes below it" {
+    assert spacing_value(16.0, -100.0, 1.0, SPACING_PADDING, 1.0) == 0.0
+    assert spacing_value(4.0, 20.0, -1.0, SPACING_MARGIN, 1.0) == -16.0
+    assert spacing_value(10.0, 10.0, 1.0, SPACING_GAP, 0.5) == 30.0
 }
