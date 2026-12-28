@@ -18,7 +18,8 @@
 
   const SPEEDS = [0.5, 1, 2, 4];
   const NO_VIEWPORT: Viewport = { w: 1440, h: 900 };
-  const TYPED_BELOW_LIMIT = 0.85;
+  const CHIP_BELOW_LIMIT = 0.85;
+  const CHIP_ABOVE_ROOM = 0.08;
   const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? Motion.Reduced : Motion.Full;
 
   const flow = $derived(flows.find((one) => one.flow.slug === slug)?.flow);
@@ -36,6 +37,8 @@
   let line = $state<HTMLElement>();
 
   const frame = $derived(frameAt(scenes, time, motion));
+  const chip = $derived(frame.typed ?? frame.keys);
+  const chipAbove = $derived(frame.ring !== null && (frame.ring.y + frame.ring.h > CHIP_BELOW_LIMIT || (frame.keys !== null && frame.ring.y > CHIP_ABOVE_ROOM)));
   const step = $derived(steps[frame.index]);
   const shift = $derived(scenes[frame.index]?.shift ?? 0);
   const ended = $derived(time >= durationOf(scenes));
@@ -149,8 +152,8 @@
       {/each}
       {#if frame.ring}
         <div class="ring" data-testid="player-ring" style={`left:${frame.ring.x * 100}%;top:${frame.ring.y * 100}%;width:${frame.ring.w * 100}%;height:${frame.ring.h * 100}%;opacity:${1 - frame.leave}`}></div>
-        {#if (frame.typed ?? frame.keys) !== null}
-          <div class="typed" class:above={frame.ring.y + frame.ring.h > TYPED_BELOW_LIMIT} data-testid="player-typed" style={`left:${frame.ring.x * 100}%;top:${(frame.ring.y + frame.ring.h > TYPED_BELOW_LIMIT ? frame.ring.y : frame.ring.y + frame.ring.h) * 100}%;opacity:${1 - frame.leave}`}>{frame.typed ?? frame.keys}{#if frame.typed !== null}<span class="caret"></span>{/if}</div>
+        {#if chip !== null}
+          <div class="typed" class:above={chipAbove} data-testid="player-typed" style={`left:${frame.ring.x * 100}%;top:${(chipAbove ? frame.ring.y : frame.ring.y + frame.ring.h) * 100}%;opacity:${1 - frame.leave}`}>{chip}{#if frame.typed !== null}<span class="caret"></span>{/if}</div>
         {/if}
       {/if}
       {#if frame.pointer}
