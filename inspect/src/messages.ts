@@ -98,6 +98,7 @@ import type { SavedComponents } from './webview/component-props';
 import type { Saved as SavedChatWindows } from './webview/chat-windows';
 import type { LastSession } from './webview/last-session';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
+import type { CompactSetting, CompactSettings, CompactTarget } from './host/ai/auto-compact';
 import type { AgentEvent, ChatUsage, ConfigView, ImageRef, ModeView, Picture } from './host/ai/agent-session';
 import type { Attached } from './attachments';
 import type { Alert } from './host/ai/agent-alert';
@@ -740,6 +741,7 @@ export enum ToHost {
   AiConfig = 'ai-config',
   AiPolicy = 'ai-policy',
   AiHelper = 'ai-helper',
+  AiCompact = 'ai-compact',
   SkillDecide = 'skill-decide',
   AgentToolsAsk = 'agent-tools-ask',
   MemoryAsk = 'memory-ask',
@@ -978,7 +980,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
+export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1656,6 +1658,7 @@ export type HostMessage =
   | { kind: ToHost.AiConfig; id: string; value: string; chat?: string }
   | { kind: ToHost.AiPolicy; policy: Policy }
   | { kind: ToHost.AiHelper; provider: string; allowed: boolean }
+  | { kind: ToHost.AiCompact; target: CompactTarget; setting: CompactSetting }
   | { kind: ToHost.SkillDecide; name: string; decision: SkillDecision }
   | { kind: ToHost.AgentToolsAsk; agent: string }
   | { kind: ToHost.MemoryAsk; slug: string }
@@ -1860,7 +1863,7 @@ export type ViewMessage =
   | { kind: ToView.Peers; peers: Present[] }
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
   | { kind: ToView.CloudState; state: CloudState }
-  | { kind: ToView.AiAgents; agents: AcpAgent[] }
+  | { kind: ToView.AiAgents; agents: AcpAgent[]; compact?: CompactSettings }
   | { kind: ToView.AiCredits; credits: AiCredits | null }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
