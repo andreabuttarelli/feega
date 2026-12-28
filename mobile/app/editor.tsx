@@ -16,6 +16,7 @@ import { OpeningScreen } from '../src/editor/OpeningScreen';
 import { openingOf } from '../src/editor/opening';
 import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
+import { driveScript } from '../src/editor/drive';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
@@ -33,7 +34,7 @@ const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'lig
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '', chat = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string }>();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string }>();
   const { api } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
@@ -299,6 +300,7 @@ export default function Editor() {
           source={{ uri: source.url }}
           style={styles.web}
           injectedJavaScriptBeforeContentLoaded={APP_FLAG_SCRIPT}
+          injectedJavaScript={driveScript(drive, __DEV__)}
           originWhitelist={['https://*', 'http://*', 'about:*']}
           onShouldStartLoadWithRequest={allow}
           onMessage={onMessage}
