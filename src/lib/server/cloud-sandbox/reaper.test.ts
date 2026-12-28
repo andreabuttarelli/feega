@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { ReconcileAction } from './reconcile';
+import { ProviderKind } from './provider';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { CAP_GRACE_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
@@ -213,8 +215,9 @@ describe('the reaper', () => {
 
     return { ...base, autosave: { ...base.autosave, savedTree: 't1', seenTree: 't2' } };
   };
-  const idleFor = async (saved: ReturnType<typeof allSaved> | null, how: 'stopped' | 'failed' = 'stopped') => {
+  const idleFor = async (saved: ReturnType<typeof allSaved> | null, how: 'stopped' | 'failed' = 'stopped', kind?: ProviderKind) => {
     const world = setup();
+    world.deps.kind = kind;
     world.deps.saved = memorySaved();
     const alerts: string[] = [];
     world.deps.alert = async (_row, kind) => void alerts.push(kind);
@@ -295,6 +298,20 @@ describe('the reaper', () => {
     expect((await saved.world.store.byProject(PROJECT))!.state).toBe(SandboxState.Deleted);
     expect((await reap(unsaved.world.deps)).deleted).toBe(0);
     expect((await unsaved.world.store.byProject(PROJECT))!.state).toBe(SandboxState.Failed);
+  });
+
+  it('keeps a machine whose disk survives a stop, records it once and mails nobody', async () => {
+    const { world, name, alerts } = await idleFor(allSaved(), 'stopped', ProviderKind.Agent37);
+    const recorded = vi.spyOn(world.store, 'recordReconcile');
+
+    const tally = await reap(world.deps);
+    await reap(world.deps);
+
+    expect(tally.deleted).toBe(0);
+    expect(world.provider.boxes.has(name)).toBe(true);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+    expect(recorded.mock.calls.filter(([record]) => record.action === ReconcileAction.KeepUnsaved)).toHaveLength(1);
+    expect(alerts).toEqual([]);
   });
 
   describe('the second machine of a project', () => {

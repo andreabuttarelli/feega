@@ -5,7 +5,7 @@ import { ALERT_RUNNING_MS, BOOT_STALL_MS, CAP_GRACE_MS, DAY_WINDOW_MS, HOLD_FOR_
 import { bookSession } from './cost';
 import { NotReady, type SandboxRow, type SessionRecord } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
-import { RunState, type ProviderSandbox, type ProviderView } from './provider';
+import { RunState, type ProviderSandbox, type ProviderView, KEEPS_DISK } from './provider';
 import { ReconcileAction } from './reconcile';
 import { refreshCredentials } from './credential-delivery';
 import { Alert, tell } from './backstop';
@@ -13,6 +13,7 @@ import { Holder, holderOf } from './saved-proof';
 import { DUE, Due, lastLifeOf, startOf } from './due';
 import { ranInMs } from './time-ran';
 import { carriedOver, StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
+import { change } from './saved-claim';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number; shares: number };
@@ -319,6 +320,16 @@ async function reapShares(deps: Deps, tally: Tally, nowMs: number): Promise<void
   }
 }
 
+async function keepDisk(deps: Deps, row: SandboxRow): Promise<void> {
+  const saved = await deps.saved?.get(row.projectId);
+  if (!deps.saved || !saved || saved.keptIdleAtMs) {
+    return;
+  }
+
+  await change(deps.saved, row.projectId, (now) => ({ ...(now ?? saved), keptIdleAtMs: deps.nowMs() }));
+  await noteReconcile(deps, ReconcileAction.KeepUnsaved, { row, providerName: row.providerName }, 'idle past the retention period, nothing proves its disk is stored elsewhere');
+}
+
 async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime): Promise<void> {
   for (const row of await deps.store.idle(nowMs - IDLE_DELETE_MS)) {
     if (!inTime()) {
@@ -330,6 +341,12 @@ async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime)
       const holder = holderOf((await deps.saved?.get(row.projectId)) ?? null, row.lastActivityAtMs ?? 0);
       if (holder === Holder.None) {
         (await tell(deps, row, Alert.NotSaved)) && (await noteReconcile(deps, ReconcileAction.KeepUnsaved, { row, providerName: row.providerName }, 'idle past the retention period, its work is not saved'));
+
+        return;
+      }
+
+      if (KEEPS_DISK[row.provider]) {
+        await keepDisk(deps, row);
 
         return;
       }

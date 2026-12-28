@@ -56,6 +56,7 @@ export type SavedWork = {
   wip?: WipPlace | null;
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
+  keptIdleAtMs?: number | null;
   aside?: { path: string; atMs: number } | null;
   fewMeantAt?: string | null;
   claim?: Claim | null;
