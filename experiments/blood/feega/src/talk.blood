@@ -95,6 +95,9 @@ namespace app
     ToggleSteps(i64),
     ToggleChanges(i64),
     Notify(str),
+    ChooseProvider,
+    OpenConnectors,
+    ImportChats,
 }
 
 const T_GREEN: kit.Color = kit.rgb(0x30D158)
@@ -501,6 +504,9 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
         .ToggleChanges(i) => { if a.open_changes == i { a.open_changes = -1 } else { a.open_changes = i }; "" }
         .Suggest(s) => { a.draft = move s; "" }
         .Notify(s) => { a.notice = move s; "" }
+        .ChooseProvider => { a.menu = ""; a.notice = ""; "{\"kind\":\"agents-open-provider\"}" }
+        .OpenConnectors => { a.menu = ""; a.notice = ""; "{\"kind\":\"agents-open-connectors\"}" }
+        .ImportChats => { a.menu = ""; a.notice = ""; "{\"kind\":\"agents-open-import\"}" }
         .Face => {
             a.notice = ""
             if a.menu.len() == 0 { a.menu = "root" } else { a.menu = "" }
@@ -1180,11 +1186,11 @@ priv fn m_root(t: Talk, branch: str, mut v: ui.View<Msg>) {
     if t.agent.len() == 0 { provider = "Choose an agent" }
     m_group_start(mut v, "g0", true) { mut v =>
         m_row(mut v, "add", .Plus, "add", "", true, .Talk(.Go("add")))
-        m_row(mut v, "apps", .Blocks, "connect apps", "", false, .Talk(.Notify("connect apps is not connected in this build")))
+        m_row(mut v, "apps", .Blocks, "connect apps", "", false, .Talk(.OpenConnectors))
         m_row(mut v, "speak", .Mic, "speak", "", false, .Talk(.Notify("speak is not connected in this build")))
     }
     m_group_start(mut v, "g1", false) { mut v =>
-        m_row_c(mut v, "bot", "provider", provider.clone(), true, .Talk(.Go("provider")))
+        m_row_c(mut v, "bot", "provider", provider.clone(), true, .Talk(.ChooseProvider))
         m_row(mut v, "model", .Sparkles, "model", model_value(t), true, .Talk(.Go("model")))
         m_row(mut v, "reasoning", .ListChecks, "reasoning", effort_value(t), true, .Talk(.Go("reasoning")))
         m_row_c(mut v, "shield", "asks me", asks_label(t), true, .Talk(.Go("asks")))
@@ -1282,7 +1288,7 @@ priv fn m_chats(t: Talk, mut v: ui.View<Msg>) {
         shown += 1
     }
     if shown == 0 { m_note(mut v, "none", "no chats yet") }
-    kit.tap(mut v, "import", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Notify("import chats is not connected in this build"))) { mut v =>
+    kit.tap(mut v, "import", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.ImportChats)) { mut v =>
         t_icon(mut v, "i", .Download, ICON, TEXT_2)
         kit.text(mut v, "l", "import chats", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
     }

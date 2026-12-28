@@ -1,0 +1,798 @@
+namespace app
+
+pub const AG_SCRIM: kit.Color = kit.rgba(0x000000, 0.45)
+pub const AG_LINE: kit.Color = kit.rgba(0xFFFFFF, 0.08)
+pub const AG_LINE_2: kit.Color = kit.rgba(0xFFFFFF, 0.12)
+pub const AG_GREEN: kit.Color = kit.rgb(0x30D158)
+pub const AG_ORANGE: kit.Color = kit.rgb(0xFF7A1A)
+pub const AG_RED: kit.Color = kit.rgb(0xE5484D)
+pub const AG_CARD_HOVER: kit.Color = kit.rgba(0xFFFFFF, 0.06)
+pub const AG_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+pub const AG_SOFT: kit.Color = kit.rgb(0x232323)
+pub const AG_SLOT_SETTINGS: u32 = 60u32
+pub const AG_SLOT_MEMORY: u32 = 61u32
+pub const AG_SLOT_PLUGINS: u32 = 62u32
+pub const AG_SLOT_CONNECTORS: u32 = 63u32
+pub const AG_SLOT_PROVIDER: u32 = 64u32
+pub const AG_SLOT_IMPORT: u32 = 65u32
+pub const AG_PREFS: [str; 8] = ["claude", "codex", "opencode", "gemini", "antigravity", "cursor", "copilot", "kimi"]
+pub const AG_WELL: [str; 5] = ["claude", "codex", "gemini", "cursor", "copilot"]
+pub const AG_PLUGIN_URL: str = "https://docs.feega.app/integrations/plugins/"
+pub const AG_MEM_PLACE: str = "One note per line, starting with a dash"
+
+@derive(Eq, std.Json) pub struct AgAgent {
+    id: str = "",
+    label: str = "",
+    installed: bool = false,
+    install: str = "",
+    adapter: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct AgDef {
+    slug: str = "",
+    name: str = "",
+    role: str = "",
+    provider: str = "",
+    instructions: str = "",
+    state: str = "active",
+}
+
+@derive(Eq, std.Json) pub struct AgChat {
+    id: str = "",
+    agent: str = "",
+    slug: str = "",
+    title: str = "",
+    last: str = "",
+    updated: i64 = 0,
+    running: bool = false,
+    waiting: bool = false,
+    queued: u64 = 0,
+    parent: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgFound {
+    ref: str = "",
+    app: str = "",
+    app_label: str = "",
+    scope: str = "",
+    name: str = "",
+    description: str = "",
+    prompt: str = "",
+    model: str = "",
+    tools: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgMemPart {
+    file: str = "",
+    text: str = "",
+    version: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgMemPending {
+    id: str = "",
+    scope: str = "",
+    line: str = "",
+    taint: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgMemRecent {
+    id: str = "",
+    at: str = "",
+    by: str = "",
+    status: str = "",
+    line: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgMemory {
+    slug: str = "",
+    notice: str = "",
+    agent: AgMemPart = AgMemPart {},
+    shared: AgMemPart = AgMemPart {},
+    pending: Vec<AgMemPending> = [],
+    recent: Vec<AgMemRecent> = [],
+}
+
+@derive(Eq, std.Json) pub struct AgSkill {
+    name: str = "",
+    where: str = "",
+    load: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgMcp {
+    name: str = "",
+    source: str = "",
+    status: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgTools {
+    agent: str = "",
+    skills: Vec<AgSkill> = [],
+    mcp: Vec<AgMcp> = [],
+}
+
+@derive(Eq, std.Json) pub struct AgSession {
+    source: str = "",
+    id: str = "",
+    title: str = "",
+    date: str = "",
+    count: u64 = 0,
+    agent: str = "",
+    resumable: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct AgCard {
+    id: str = "",
+    name: str = "",
+    version: str = "",
+    enabled: bool = false,
+    removable: bool = false,
+    badges: str = "",
+    labels: str = "",
+    words: str = "",
+    summary: str = "",
+    description: str = "",
+    credit: str = "",
+    icon: str = "",
+}
+
+@derive(Eq, std.Json) pub struct AgApp {
+    slug: str = "",
+    name: str = "",
+    description: str = "",
+    logo: str = "",
+    category: str = "",
+    recommended: bool = false,
+    connected: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct AgHandle {
+    plugin: str = "",
+    overlay: str = "",
+    id: str = "",
+    x: f32 = 0.0,
+    y: f32 = 0.0,
+    color: str = "#ff5100",
+    selected: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct AgUnread {
+    slug: str = "",
+    count: u64 = 0,
+}
+
+@derive(Eq) pub enum AgentsAreaMsg {
+    Idle,
+    Escape,
+    PickAgent(str),
+    NewChat(str),
+    NewAgent,
+    Scan,
+    ToggleAdd,
+    AllChats,
+    CloseAllChats,
+    CloseAll,
+    CtxAt(str, f32, f32),
+    CtxClose,
+    CtxNewChat,
+    CtxEdit,
+    ToggleMenu,
+    CloseMenu,
+    MenuQuery(str),
+    GoImport,
+    BackMenu,
+    Review(str),
+    ImportOne(str),
+    ImportAll,
+    IgnoreAll,
+    IgnoreOne(str),
+    RestoreOne(str),
+    ToggleIgnored,
+    MenuOpenAgent(str),
+    ToggleEye(str),
+    TogglePower(str),
+    ConfirmOff(str),
+    CancelOff,
+    SettingsClose,
+    SettingsName(str),
+    SettingsRole(str),
+    SettingsProviderToggle,
+    SettingsProviderPick(str),
+    SettingsInstructions(str),
+    SettingsDetail(str),
+    SettingsDelete,
+    ToolsToggle(str),
+    ToolsQuery(str),
+    SettingsMemTab(str),
+    SettingsMemInput(str),
+    SettingsAllow(str),
+    SettingsDeny(str),
+    MemoryClose,
+    MemoryTab(str),
+    MemoryInput(str),
+    MemoryAllow(str),
+    MemoryDeny(str),
+    PluginsClose,
+    PluginSearch(str),
+    PluginOpen(str),
+    PluginBack,
+    PluginEnable(str, bool),
+    PluginRemove(str),
+    PluginDocs,
+    PluginSource(str),
+    PluginInstall,
+    ConnectorsClose,
+    AppsSearch(str),
+    AppsChip(str),
+    AppsSignIn,
+    AppsToggle(str),
+    ProviderClose,
+    ProviderUse(str),
+    ProviderSignIn,
+    ProviderBuy,
+    ProviderOpenPage(str),
+    ProviderCopy(str),
+    ProviderCheck,
+    ProviderMore,
+    ImportClose,
+    ImportPasteToggle,
+    ImportPasted(str),
+    ImportPasteGo,
+    ImportFile,
+    ImportPickSession(str),
+    ImportContinue(str),
+    ImportSelectToggle,
+    HandlePress(str, str, str, f32, f32),
+    HandleMove(str, str, str, f32, f32),
+    HandleRelease(str, str, str, f32, f32),
+}
+
+@derive(Eq, std.Json) pub struct AgentsArea {
+    linked: bool = false,
+    agents: Vec<AgAgent> = [],
+    defs: Vec<AgDef> = [],
+    credits_known: bool = false,
+    credits_balance: i64 = 0,
+    credits_monthly: i64 = 0,
+    credits_enabled: bool = false,
+    credits_buy: str = "",
+    credits_plan: bool = false,
+    credits_plan_url: str = "",
+    credits_stop: str = "",
+    chats: Vec<AgChat> = [],
+    current: str = "",
+    active_agent: str = "",
+    active_slug: str = "",
+    unreads: Vec<AgUnread> = [],
+    menu_open: bool = false,
+    menu_view: str = "list",
+    menu_query: str = "",
+    reviewing: str = "",
+    confirming: str = "",
+    add_menu: bool = false,
+    ctx_open: bool = false,
+    ctx_slug: str = "",
+    ctx_x: f32 = 70.0,
+    ctx_y: f32 = 120.0,
+    all_chats: bool = false,
+    found: Vec<AgFound> = [],
+    ignored: Vec<AgFound> = [],
+    asked: bool = true,
+    show_ignored: bool = false,
+    settings_open: bool = false,
+    settings_slug: str = "",
+    settings_def: AgDef = AgDef {},
+    settings_provider_open: bool = false,
+    settings_detail: str = "conversation",
+    settings_tools_kind: str = "",
+    settings_tools_query: str = "",
+    settings_mem_scope: str = "agent",
+    settings_mem_draft: bool = false,
+    settings_mem_text: str = "",
+    memories: Vec<AgMemory> = [],
+    tools: Vec<AgTools> = [],
+    memory_open: bool = false,
+    memory_slug: str = "",
+    memory_scope: str = "agent",
+    memory_draft: bool = false,
+    memory_text: str = "",
+    plugins_open: bool = false,
+    plugin_cards: Vec<AgCard> = [],
+    plugin_problems: Vec<str> = [],
+    plugin_can_install: bool = false,
+    plugin_query: str = "",
+    plugin_source: str = "",
+    plugin_open: str = "",
+    connectors_open: bool = false,
+    apps_known: bool = false,
+    apps_step: str = "signed-out",
+    apps_can_manage: bool = false,
+    apps_error: str = "",
+    apps: Vec<AgApp> = [],
+    apps_search: str = "",
+    apps_category: str = "all",
+    provider_open: bool = false,
+    provider_more: bool = false,
+    provider_copied: str = "",
+    import_open: bool = false,
+    import_loading: bool = true,
+    import_loaded: bool = false,
+    import_busy: bool = false,
+    import_rows: Vec<AgSession> = [],
+    import_picked: str = "",
+    import_pasting: bool = false,
+    import_pasted: str = "",
+    import_error: str = "",
+    import_refusal: str = "",
+    import_select_open: bool = false,
+    import_finished: bool = false,
+    handles: Vec<AgHandle> = [],
+}
+
+pub fn ag_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+pub fn ag_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, ag_ink(c))
+}
+
+pub fn agents_unesc(s: str) -> str {
+    let out = ""
+    let from = 0u64
+    let i = 0u64
+    while i < s.len() {
+        if s.byte(i) == '\\' && i + 1u64 < s.len() {
+            let n = s.byte(i + 1u64)
+            if n == 'n' || n == 't' || n == 'r' || n == '\\' {
+                out = "${out}${s[from..i].clone()}"
+                if n == 'n' { out = "${out}\n" }
+                else if n == 't' { out = "${out}\t" }
+                else if n == 'r' { out = "${out}\r" }
+                else { out = "${out}\\" }
+                i += 2u64
+                from = i
+                continue
+            }
+        }
+        i += 1u64
+    }
+    if from < s.len() { out = "${out}${s[from..s.len()].clone()}" }
+    out
+}
+
+pub fn ag_s(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { agents_unesc(f[i].clone()) } else { "" }
+}
+
+pub fn ag_raw(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { f[i].clone() } else { "" }
+}
+
+pub fn ag_u(s: str) -> u64 {
+    let x = kit.parse(s)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+pub fn ag_i(s: str) -> i64 {
+    let x = kit.parse(s)
+    if x.is_nan() { 0i64 } else { x.to_i64() }
+}
+
+pub fn ag_f(s: str) -> f32 {
+    let x = kit.parse(s)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+pub fn ag_b(s: str) -> bool { s == "1" }
+
+pub fn ag_jesc(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+pub fn ag_q(s: str) -> str { "\"${ag_jesc(s)}\"" }
+
+pub fn ag_bool(b: bool) -> str { if b { "true" } else { "false" } }
+
+pub fn ag_def_idx(a: AgentsArea, slug: str) -> i64 {
+    for i in 0..a.defs.len() {
+        if a.defs[i].slug == slug { return i.to_i64() }
+    }
+    -1i64
+}
+
+pub fn ag_mem_idx(a: AgentsArea, slug: str) -> i64 {
+    for i in 0..a.memories.len() {
+        if a.memories[i].slug == slug { return i.to_i64() }
+    }
+    -1i64
+}
+
+pub fn ag_mem_slot(mut a: AgentsArea, slug: str) -> u64 {
+    let at = ag_mem_idx(a, slug.clone())
+    if at >= 0 { return at.to_u64() }
+    a.memories.push(AgMemory { slug: slug.clone() })
+    a.memories.len() - 1u64
+}
+
+pub fn ag_tools_idx(a: AgentsArea, agent: str) -> i64 {
+    for i in 0..a.tools.len() {
+        if a.tools[i].agent == agent { return i.to_i64() }
+    }
+    -1i64
+}
+
+pub fn ag_tools_slot(mut a: AgentsArea, agent: str) -> u64 {
+    let at = ag_tools_idx(a, agent.clone())
+    if at >= 0 { return at.to_u64() }
+    a.tools.push(AgTools { agent: agent.clone() })
+    a.tools.len() - 1u64
+}
+
+pub fn ag_state(d: AgDef) -> str {
+    if d.state.len() == 0 { "active" } else { d.state.clone() }
+}
+
+pub fn ag_in_rail(d: AgDef) -> bool {
+    let s = ag_state(d)
+    s != "hidden" && s != "off"
+}
+
+pub fn ag_unread(a: AgentsArea, slug: str) -> u64 {
+    for i in 0..a.unreads.len() {
+        if a.unreads[i].slug == slug { return a.unreads[i].count }
+    }
+    0u64
+}
+
+pub fn ag_off_ask(a: AgentsArea, slug: str) -> str {
+    let working = false
+    let queued = 0u64
+    let ids: Vec<str> = []
+    for i in 0..a.chats.len() {
+        if a.chats[i].slug == slug {
+            ids.push(a.chats[i].id.clone())
+            if a.chats[i].running { working = true }
+            queued += a.chats[i].queued
+        }
+    }
+    let delegated = 0u64
+    for i in 0..a.chats.len() {
+        if a.chats[i].running && a.chats[i].parent.len() > 0 && ids.contains(a.chats[i].parent.clone()) {
+            delegated += 1u64
+        }
+    }
+    if !working && queued == 0u64 && delegated == 0u64 { return "" }
+    let parts: Vec<str> = []
+    if working { parts.push("Working now".clone()) }
+    if queued > 0u64 { parts.push("${queued} queued") }
+    if delegated > 0u64 { parts.push("${delegated} delegated") }
+    "${std.text.join(parts, ", ")}. Turn off after this reply?"
+}
+
+pub fn ag_waiting(a: AgentsArea) -> str {
+    for i in 0..a.chats.len() {
+        if a.chats[i].waiting && a.chats[i].slug.len() > 0 { return a.chats[i].slug.clone() }
+    }
+    ""
+}
+
+pub fn ag_status(a: AgentsArea, slug: str) -> str {
+    let waiting = ag_waiting(a)
+    if waiting == slug { return "needs-reply".clone() }
+    for i in 0..a.chats.len() {
+        if a.chats[i].slug == slug {
+            if a.chats[i].waiting { return "needs-reply".clone() }
+            if a.chats[i].running { return "working".clone() }
+        }
+    }
+    if ag_unread(a, slug) > 0u64 { return "done".clone() }
+    "idle".clone()
+}
+
+pub fn ag_starting(a: AgentsArea, provider: str) -> str {
+    for i in 0..a.agents.len() {
+        if a.agents[i].id == provider && a.agents[i].installed { return provider.clone() }
+    }
+    for p in AG_PREFS {
+        for i in 0..a.agents.len() {
+            if a.agents[i].id == p && a.agents[i].installed { return p.clone() }
+        }
+    }
+    provider.clone()
+}
+
+pub fn ag_agent_label(a: AgentsArea, id: str) -> str {
+    for i in 0..a.agents.len() {
+        if a.agents[i].id == id { return a.agents[i].label.clone() }
+    }
+    id.clone()
+}
+
+pub fn ag_agent_of(a: AgentsArea, id: str) -> Option<u64> {
+    for i in 0..a.agents.len() {
+        if a.agents[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn ag_installed(a: AgentsArea) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..a.agents.len() {
+        if a.agents[i].installed { out.push(a.agents[i].id.clone()) }
+    }
+    out
+}
+
+pub fn ag_local_agents(a: AgentsArea) -> Vec<u64> {
+    let order: Vec<u64> = []
+    for p in AG_PREFS {
+        for i in 0..a.agents.len() {
+            if a.agents[i].id == p && a.agents[i].id != "feega" && !order.contains(i) { order.push(i) }
+        }
+    }
+    for i in 0..a.agents.len() {
+        if a.agents[i].id != "feega" && !order.contains(i) { order.push(i) }
+    }
+    order
+}
+
+pub fn ag_credit_level(a: AgentsArea) -> str {
+    if !a.credits_known { return "unknown".clone() }
+    if a.credits_balance <= 0 { return "out".clone() }
+    if a.credits_balance <= 100 { return "low".clone() }
+    "plenty".clone()
+}
+
+pub fn ag_commas(n: i64) -> str {
+    let neg = n < 0i64
+    let v = if neg { -n } else { n }
+    let s = "${v}"
+    let out = ""
+    for i in 0..s.len() {
+        if i > 0u64 && (s.len() - i) % 3u64 == 0u64 { out = "${out}," }
+        out = "${out}${s[i..i + 1u64].clone()}"
+    }
+    if neg { "-${out}" } else { out }
+}
+
+pub fn ag_credit_line(a: AgentsArea) -> str {
+    if !a.credits_known { return "Sign in to use Feega credits".clone() }
+    let month = if a.credits_monthly > 0i64 { ", ${ag_commas(a.credits_monthly)} this month" } else { "" }
+    "${ag_commas(a.credits_balance)} credits${month}"
+}
+
+pub fn ag_credit_out(a: AgentsArea) -> bool {
+    a.credits_known && ag_credit_level(a) == "out"
+}
+
+pub fn ag_feega_agent(a: AgentsArea) -> Option<u64> {
+    ag_agent_of(a, "feega")
+}
+
+pub fn ag_open_agent(a: AgentsArea, slug: str) -> str {
+    let best = -1i64
+    let updated = -999999999999i64
+    for i in 0..a.chats.len() {
+        if a.chats[i].slug == slug && a.chats[i].updated > updated {
+            updated = a.chats[i].updated
+            best = i.to_i64()
+        }
+    }
+    if best >= 0 {
+        return "{\"kind\":\"ai-open\",\"chat\":\"${ag_jesc(a.chats[best.to_u64()].id.clone())}\"}"
+    }
+    let provider = "claude"
+    let at = ag_def_idx(a, slug.clone())
+    if at >= 0 { provider = a.defs[at.to_u64()].provider.clone() }
+    let agent = ag_starting(a, provider)
+    "{\"kind\":\"ai-start\",\"agent\":\"${ag_jesc(agent)}\",\"slug\":\"${ag_jesc(slug)}\"}"
+}
+
+pub fn ag_new_chat_msg(a: AgentsArea, slug: str) -> str {
+    let provider = "claude"
+    let at = ag_def_idx(a, slug.clone())
+    if at >= 0 { provider = a.defs[at.to_u64()].provider.clone() }
+    let agent = ag_starting(a, provider)
+    "{\"kind\":\"ai-start\",\"agent\":\"${ag_jesc(agent)}\",\"slug\":\"${ag_jesc(slug)}\"}"
+}
+
+pub fn ag_matches(q: str, name: str, text: str) -> bool {
+    let needle = std.text.lower(q.trim())
+    if needle.len() == 0 { return true }
+    std.text.lower("${name} ${text}").contains(needle)
+}
+
+pub fn ag_import_title(found: Vec<AgFound>) -> str {
+    let labels: Vec<str> = []
+    for i in 0..found.len() {
+        if !labels.contains(found[i].app_label.clone()) { labels.push(found[i].app_label.clone()) }
+    }
+    if labels.len() == 1 { return "Import from ${labels[0]}" }
+    "Import agents".clone()
+}
+
+pub fn ag_filter_found(a: AgentsArea, q: str) -> Vec<AgFound> {
+    let out: Vec<AgFound> = []
+    for i in 0..a.found.len() {
+        if ag_matches(q.clone(), a.found[i].name.clone(), a.found[i].description.clone()) {
+            out.push(a.found[i].clone())
+        }
+    }
+    out
+}
+
+pub fn ag_refs_json(refs: Vec<str>) -> str {
+    let out = "["
+    for i in 0..refs.len() {
+        if i > 0u64 { out = "${out}," }
+        out = "${out}${ag_q(refs[i].clone())}"
+    }
+    "${out}]"
+}
+
+pub fn ag_plan(a: AgentsArea, row: AgSession, picked: str) -> str {
+    let chosen = picked.clone()
+    let installed = ag_installed(a.clone())
+    let agent = row.agent.clone()
+    let resume = (chosen.len() == 0 || chosen == agent) && installed.contains(agent.clone()) && row.resumable
+    if resume { return "resume".clone() }
+    if chosen.len() > 0 { return "summary".clone() }
+    if agent.len() > 0 && installed.contains(agent.clone()) { return "summary".clone() }
+    if installed.len() > 0 { return "summary".clone() }
+    "none".clone()
+}
+
+pub fn ag_import_chosen(a: AgentsArea) -> str {
+    if a.import_picked.len() > 0 { return a.import_picked.clone() }
+    if a.active_agent.len() > 0 { return a.active_agent.clone() }
+    ""
+}
+
+pub fn ag_filter_cards(cards: Vec<AgCard>, q: str) -> Vec<u64> {
+    let needle = std.text.lower(q.trim())
+    let out: Vec<u64> = []
+    for i in 0..cards.len() {
+        if needle.len() == 0 || std.text.lower("${cards[i].name} ${cards[i].summary}").contains(needle.clone()) {
+            out.push(i)
+        }
+    }
+    out
+}
+
+pub fn ag_split_pipe(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if s.len() == 0 { return out }
+    for p in std.text.split(s, "|") {
+        let one = p.trim()
+        if one.len() > 0 { out.push(one.clone()) }
+    }
+    out
+}
+
+pub fn ag_mcp_usable(status: str) -> bool {
+    status == "added by Feega" || status == "read by the agent"
+}
+
+pub fn ag_skills_line(n: u64) -> str {
+    if n == 0u64 { return "No skills loaded".clone() }
+    if n == 1u64 { return "1 skill loaded".clone() }
+    "${n} skills loaded"
+}
+
+pub fn ag_mcp_line(t: AgTools) -> str {
+    if t.mcp.len() == 0u64 { return "No MCPs imported".clone() }
+    let n = 0u64
+    for m in t.mcp { if ag_mcp_usable(m.status.clone()) { n += 1u64 } }
+    if n == 1u64 { return "1 MCP imported".clone() }
+    "${n} MCPs imported"
+}
+
+pub fn ag_mcp_note(t: AgTools) -> str {
+    let waiting = 0u64
+    let off = 0u64
+    for m in t.mcp {
+        if m.status == "needs approval" { waiting += 1u64 }
+        if m.status == "disabled" { off += 1u64 }
+    }
+    let parts: Vec<str> = []
+    if waiting > 0u64 { parts.push("${waiting} need approval") }
+    if off > 0u64 { parts.push("${off} disabled") }
+    std.text.join(parts, ", ")
+}
+
+pub fn ag_app_count(a: AgentsArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.apps.len() { if a.apps[i].connected { n += 1u64 } }
+    n
+}
+
+pub fn ag_provider_local(a: AgentsArea) -> (Vec<u64>, Vec<u64>) {
+    let all = ag_local_agents(a.clone())
+    let inst: Vec<u64> = []
+    let miss: Vec<u64> = []
+    for idx in all {
+        if a.agents[idx].installed { inst.push(idx) } else { miss.push(idx) }
+    }
+    (inst, miss)
+}
+
+pub fn ag_provider_listed(a: AgentsArea, miss: Vec<u64>) -> Vec<u64> {
+    if a.provider_more { return miss.clone() }
+    let out: Vec<u64> = []
+    for idx in miss {
+        let known = false
+        for w in AG_WELL {
+            if a.agents[idx].id == w { known = true }
+        }
+        if known { out.push(idx) }
+    }
+    out
+}
+
+pub fn ag_settings_part(a: AgentsArea) -> AgMemPart {
+    let at = ag_mem_idx(a, a.settings_slug.clone())
+    if at < 0 { return AgMemPart {} }
+    let m = a.memories[at.to_u64()]
+    if a.settings_mem_scope == "shared" { return m.shared.clone() }
+    m.agent.clone()
+}
+
+pub fn ag_dialog_part(a: AgentsArea) -> AgMemPart {
+    let at = ag_mem_idx(a, a.memory_slug.clone())
+    if at < 0 { return AgMemPart {} }
+    let m = a.memories[at.to_u64()]
+    if a.memory_scope == "shared" { return m.shared.clone() }
+    m.agent.clone()
+}
+
+pub fn ag_save_msg(d: AgDef, now: bool, tools: bool) -> str {
+    "{\"kind\":\"agents-save\",\"slug\":${ag_q(d.slug)},\"name\":${ag_q(d.name)},\"role\":${ag_q(d.role)},\"provider\":${ag_q(d.provider)},\"instructions\":${ag_q(d.instructions)},\"now\":${ag_bool(now)},\"tools\":${ag_bool(tools)}}"
+}
+
+pub fn ag_mem_save_msg(slug: str, scope: str, text: str, base: str) -> str {
+    "{\"kind\":\"memory-save\",\"slug\":${ag_q(slug)},\"scope\":${ag_q(scope)},\"text\":${ag_q(text)},\"base\":${ag_q(base)}}"
+}
+
+pub fn ag_settings_msg(provider: str, slug: str) -> str {
+    "{\"kind\":\"agents-open-settings\",\"slug\":${ag_q(slug)},\"provider\":${ag_q(provider)}}"
+}
+
+pub fn ag_apps_list_msg(a: AgentsArea) -> str {
+    "{\"kind\":\"apps-list\",\"filter\":{\"search\":${ag_q(a.apps_search)},\"category\":${ag_q(a.apps_category)}}}"
+}
+
+fn AgentsArea.apply_state(mut a: AgentsArea, slug: str, state: str) {
+    let at = ag_def_idx(a, slug.clone())
+    if at >= 0 { a.defs[at.to_u64()].state = state.clone() }
+}
+
+fn AgentsArea.clear_menus(mut a: AgentsArea) {
+    a.menu_open = false
+    a.add_menu = false
+    a.ctx_open = false
+    a.all_chats = false
+    a.confirming = ""
+}
+
+fn AgentsArea.open_settings(mut a: AgentsArea, slug: str) {
+    let at = ag_def_idx(a, slug.clone())
+    if at < 0 { return }
+    let d = a.defs[at.to_u64()].clone()
+    a.settings_open = true
+    a.settings_slug = slug.clone()
+    a.settings_def = d
+    a.settings_provider_open = false
+    a.settings_tools_kind = ""
+    a.settings_tools_query = ""
+    a.settings_mem_scope = "agent"
+    a.settings_mem_draft = false
+    a.settings_mem_text = ""
+    a.menu_open = false
+    a.add_menu = false
+    a.ctx_open = false
+    a.all_chats = false
+}
+
+pub fn ag_open(a: AgentsArea) -> bool {
+    a.menu_open || a.add_menu || a.ctx_open || a.all_chats || a.settings_open || a.memory_open || a.plugins_open || a.connectors_open || a.provider_open || a.import_open
+}
