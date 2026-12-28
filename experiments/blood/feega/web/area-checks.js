@@ -52,9 +52,9 @@ const DEVICE_HEIGHT = { 0: 900, 1: 844, 2: 1180, 3: 1080 }
 
 const toEngine = (obj) => { const fn = rawSend ?? globalThis.feegaSend; if (typeof fn === 'function') fn(JSON.stringify(obj)) }
 const frames = () => [...document.querySelectorAll('iframe[title="Live page"]')]
-const slotOf = (source) => frames().findIndex((f) => f.contentWindow === source)
+const slotOf = (source) => { const f = frames().find((f) => f.contentWindow === source); return f && f.dataset.slot !== undefined ? Number(f.dataset.slot) : -1 }
 const slotState = (slot) => { let one = slots.get(slot); if (!one) { one = { report: null, head: null, src: '', askedAt: 0 }; slots.set(slot, one) } return one }
-const frameOf = (slot) => frames()[slot] ?? null
+const frameOf = (slot) => frames().find((f) => Number(f.dataset.slot) === slot) ?? null
 const post = (slot, message) => { try { frameOf(slot)?.contentWindow?.postMessage(message, '*') } catch { return } }
 
 const issueOf = (kind, message, src = null, count = 1) => ({ kind, severity: RULES[kind].severity, message, src, count })
@@ -193,6 +193,7 @@ function buildRows() {
 
 function emit() {
   if (typeof globalThis.feegaSay !== 'function') return
+  if (globalThis.feegaCalm?.moving()) return
   const rows = buildRows()
   const sig = rows.join('\n')
   if (sig === lastEmit) return
@@ -201,16 +202,19 @@ function emit() {
 }
 
 function askCheck(slot, fresh = false) {
+  if (globalThis.feegaCalm?.moving()) return
   const state = slotState(slot)
   state.askedAt = Date.now()
   post(slot, { type: CHECK, rules: { tolerance: 2, maxElements: LIMITS.elements, linkCap: LIMITS.links }, ...(fresh ? { fresh: true } : {}) })
 }
 
 function askHead(slot) {
+  if (globalThis.feegaCalm?.moving()) return
   post(slot, { type: HEAD })
 }
 
 function askLinks(slot, report) {
+  if (globalThis.feegaCalm?.moving()) return
   const now = Date.now()
   const missing = [...new Set((report.links ?? []).map((link) => link.path))].filter((path) => !(path in statuses) && !(pendingLinks.has(path) && now - pendingLinks.get(path) < 10000))
   if (missing.length === 0) return
@@ -340,9 +344,9 @@ function onEngine(event) {
 }
 
 function watchFrames() {
-  const all = frames()
-  for (let slot = 0; slot < all.length; slot += 1) {
-    const frame = all[slot]
+  for (const frame of frames()) {
+    const slot = Number(frame.dataset.slot)
+    if (!Number.isFinite(slot)) continue
     const state = slotState(slot)
     if (state.src !== frame.src) {
       state.src = frame.src
@@ -360,6 +364,7 @@ addEventListener('feega-message', onEngine)
 let lastAudit = 0
 setInterval(() => {
   installSend()
+  if (globalThis.feegaCalm?.moving()) return
   watchFrames()
   const linked = Boolean(globalThis.feegaEngine?.linked)
   if (linked && Date.now() - lastAudit > 5000) {

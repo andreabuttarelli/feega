@@ -132,8 +132,10 @@ function syncFlows() {
 }
 
 function tick() {
-  syncCover()
-  syncFlows()
+  if (!globalThis.feegaCalm?.moving()) {
+    syncCover()
+    syncFlows()
+  }
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)

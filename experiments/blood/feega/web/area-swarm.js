@@ -1967,5 +1967,6 @@ setTimeout(() => {
 
 setInterval(() => {
   install()
+  if (globalThis.feegaCalm?.moving()) return
   maybeRequestFlows()
 }, 1000)

@@ -250,6 +250,7 @@ function syncChatField() {
 }
 
 setInterval(() => {
+  if (globalThis.feegaCalm?.moving()) return
   syncChatField()
   if (!bridge.picked) return
   for (const frame of liveFrames()) {

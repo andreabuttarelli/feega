@@ -1335,6 +1335,7 @@ addEventListener('feega-engine', onEngine)
 
 setInterval(() => {
   installSend()
+  if (globalThis.feegaCalm?.moving()) return
   const linkedNow = Boolean(globalThis.feegaEngine?.linked)
   if (linkedNow !== state.linked) onEngine(new Event('feega-engine'))
   if (!state.linked) return

@@ -246,6 +246,7 @@ priv fn views_extras(s: State, mut v: ui.View<Msg>) {
 }
 
 pub fn views_pane(s: State, mut v: ui.View<Msg>) {
+    if s.page_area.moving { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: VIEWS_STAGE_RADIUS })
     v.stack("views", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         views_placeholders(s, mut v)

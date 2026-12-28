@@ -22,6 +22,7 @@ pub const PLAY_SLOT: u32 = 300u32
     hover_w: f32 = 0.0,
     hover_h: f32 = 0.0,
     playing: bool = false,
+    moving: bool = false,
     can_back: bool = false,
     can_forward: bool = false,
 }
@@ -32,7 +33,10 @@ fn PageArea.hear(mut a: PageArea, rows: Vec<str>) {
     for i in 1..rows.len() {
         let f = std.text.split(rows[i], "\t")
         if f.len() == 0 { continue }
-        if f[0] == "hover" {
+        if f[0] == "moving" {
+            a.moving = f.len() > 1 && f[1] == "1"
+            if a.moving { a.hover = false }
+        } else if f[0] == "hover" {
             if f.len() >= 6 && f[1] != "-1" {
                 a.hover = true
                 a.hover_slot = page_num(f[1]).to_u64()

@@ -842,6 +842,7 @@ addEventListener('feega-engine', () => {
 
 setInterval(() => {
   installSend()
+  if (globalThis.feegaCalm?.moving()) return
   emit()
 }, 500)
 setTimeout(() => {
