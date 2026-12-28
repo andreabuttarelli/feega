@@ -25,6 +25,7 @@ type Shown = {
   waiting: number;
   confirming: boolean;
   canUndo: boolean;
+  lastChat: string | null;
   trouble: string | null;
   changing: DeckCard | null;
   proposalOf: (id: string) => Proposal | undefined;
@@ -46,6 +47,7 @@ const NOTHING: Shown = {
   waiting: 0,
   confirming: false,
   canUndo: false,
+  lastChat: null,
   trouble: null,
   changing: null,
   proposalOf: () => undefined,
@@ -64,6 +66,8 @@ const DeckContext = createContext<Shown>(NOTHING);
 
 export const useDeck = (): Shown => useContext(DeckContext);
 
+const chatOf = (rows: Proposal[], card: DeckCard): string | null => rows.find((row) => card.members.includes(row.id) && row.chat)?.chat ?? null;
+
 const idsOf = (cards: DeckCard[]): string => cards.flatMap((card) => card.members).sort().join();
 
 export function DeckProvider({ children }: { children: ReactNode }) {
@@ -76,6 +80,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const decided = useRef(new Set<string>());
   const later = useRef(new Set<string>());
   const front = useRef<string | null>(null);
+  const last = useRef<string | null>(null);
   const deck = useRef<Deck | null>(null);
   const port = useRef<HeldPort | null>(null);
 
@@ -173,6 +178,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       card.members.includes(front.current ?? '') && (front.current = null);
     };
     const after = () => render((n) => n + 1);
+    const remember = (card: DeckCard | null) => card && (last.current = chatOf(rows.current, card));
 
     return {
       top,
@@ -181,26 +187,28 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       waiting: top ? 1 + held.upNext().length : 0,
       confirming: held.confirming(),
       canUndo: held.canUndo(),
+      lastChat: last.current,
       trouble,
       changing,
       proposalOf: (id) => rows.current.find((row) => row.id === id),
       decide: (decision) => {
         const card = held.current();
         const step = held.decide(decision);
-        card && decision !== Decision.Change && decision !== Decision.Later && step === Step.Moved && mark(card);
+        card && decision !== Decision.Change && decision !== Decision.Later && step === Step.Moved && (mark(card), remember(card));
         card && decision === Decision.Later && !held.current() && card.members.forEach((id) => later.current.add(id));
         after();
       },
       confirm: () => {
         const card = held.current();
         held.confirm();
-        card && mark(card);
+        card && (mark(card), remember(card));
         after();
       },
       cancel: () => (held.cancel(), after()),
       undo: () => {
         void held.undo().then((step) => {
           if (step === UndoStep.Undone) {
+            last.current = null;
             remaining().forEach((card) => card.members.forEach((id) => (decided.current.delete(id), later.current.delete(id))));
           }
           after();
@@ -214,6 +222,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         }
 
         mark(card);
+        remember(card);
         card.members.forEach((id) => transport.decide(id, Verdict.Tweak, text).then(() => void refresh(), (error: Error) => setTrouble(error.message)));
         rebuild();
       },
