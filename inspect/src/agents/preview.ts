@@ -111,3 +111,12 @@ export function openStepOf({ kind, target, extra }: PreviewSpec): ShowStep {
 
   return { action: ShowAction.Open, kind: ShowKind.Page, target, ...(kind === PreviewKind.Page && extra ? { value: extra } : {}) };
 }
+
+export function stepOf({ kind, target, extra }: PreviewSpec): ShowStep {
+  const present = { action: ShowAction.Present, target };
+  if (kind === PreviewKind.Board || kind === PreviewKind.Frame) {
+    return { ...present, kind: ShowKind.Board, ...(extra ? { frame: extra } : {}) };
+  }
+
+  return { ...present, kind: ShowKind.Page, ...(kind === PreviewKind.Page && extra ? { value: extra } : {}) };
+}

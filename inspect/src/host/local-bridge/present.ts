@@ -24,7 +24,7 @@ async function present(step: ShowStep, { shot, write, now }: PresentDeps): Promi
   }
   const path = await write(name, reply.png.startsWith(PNG_PREFIX) ? reply.png.slice(PNG_PREFIX.length) : reply.png);
 
-  return { action: ShowAction.Present, outcome: Outcome.Done, note: `Write this path in your message, the chat shows the picture: ${path}` };
+  return { action: ShowAction.Present, outcome: Outcome.Done, path, note: `Write this path in your message, the chat shows the picture: ${path}` };
 }
 
 export async function presentSteps(steps: ShowStep[], deps: PresentDeps): Promise<StepResult[]> {

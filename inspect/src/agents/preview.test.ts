@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CanvasTarget } from './canvas-shot';
 import { ShowAction, ShowKind } from './show-steps';
-import { PreviewKind, PreviewShape, changedSince, isBlankStill, labelOf, openStepOf, oldest, parsePreviewFile, previewAsk, previewName, previewSpecOf, shapeOf } from './preview';
+import { PreviewKind, PreviewShape, changedSince, isBlankStill, labelOf, openStepOf, oldest, stepOf, parsePreviewFile, previewAsk, previewName, previewSpecOf, shapeOf } from './preview';
 
 describe('previewName', () => {
   const at = (name: string) => parsePreviewFile(`/home/u/.feega/previews/abc/${name}`);
@@ -106,5 +106,13 @@ describe('openStepOf', () => {
     expect(openStepOf({ kind: PreviewKind.Frame, target: 'b', extra: 'f' })).toEqual({ action: ShowAction.Open, kind: ShowKind.Board, target: 'b', frame: 'f' });
     expect(openStepOf({ kind: PreviewKind.Page, target: '/a', extra: 'phone' })).toEqual({ action: ShowAction.Open, kind: ShowKind.Page, target: '/a', value: 'phone' });
     expect(openStepOf({ kind: PreviewKind.Canvas, target: '/a' })).toEqual({ action: ShowAction.Open, kind: ShowKind.Page, target: '/a' });
+  });
+});
+
+describe('stepOf', () => {
+  it('is the way back from a spec to the step that drew it', () => {
+    for (const spec of [{ kind: PreviewKind.Frame, target: 'b', extra: 'f' }, { kind: PreviewKind.Board, target: 'b' }, { kind: PreviewKind.Page, target: '/a', extra: 'phone' }, { kind: PreviewKind.Canvas, target: '/a' }]) {
+      expect(previewSpecOf(stepOf(spec))).toEqual(spec);
+    }
   });
 });

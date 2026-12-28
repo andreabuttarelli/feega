@@ -223,4 +223,13 @@ describe('editGate', () => {
       }
     }
   });
+
+  it('keeps chat pictures to the owner: a guest or editor cannot ask for one', () => {
+    const gate = editGate(() => 0);
+    const ask = { kind: ToHost.PreviewRefresh, file: '/x/.feega/previews/a/board--b----1.png' };
+
+    expect(gate.check(ada, ask)).toMatchObject({ ok: false });
+    expect(gate.check(viewer, ask)).toMatchObject({ ok: false });
+    expect(gate.check({ userId: 'guest-1', name: 'G', role: 'viewer' as const }, ask)).toMatchObject({ ok: false });
+  });
 });
