@@ -2650,3 +2650,15 @@ test "names no token for a colour the project does not name" {
     assert token_name_of(a.clone(), "#123456".clone()) == ""
     assert token_name_of(a, "".clone()) == ""
 }
+
+test "committing the typed text sends a text edit for the picked element" {
+    let a = Inspector {}
+    a.source = "index.html:4:1".clone()
+    a.text = "Hello plain".clone()
+    a.update(.Type { name: "content".clone(), value: "Hello panel".clone() })
+    let out = a.update(.Commit("content".clone()))
+    assert out.contains("\"kind\":\"edit\"")
+    assert out.contains("\"prop\":\"text\"")
+    assert out.contains("\"value\":\"Hello panel\"")
+    assert out.contains("\"was\":\"Hello plain\"")
+}
