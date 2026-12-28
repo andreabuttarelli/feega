@@ -411,6 +411,7 @@ pub fn sheet_pane(s: State, mut v: ui.View<Msg>) {
                         what_block(s, mut v)
                         scope_bar(s, mut v)
                         inspector_props(s, mut v)
+                        motion_sections(s, mut v)
                     }
                 }
                 pillbar(s, mut v)

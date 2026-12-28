@@ -1143,7 +1143,6 @@ pub fn inspector_props(s: State, mut v: ui.View<Msg>) {
     radius_section(s, mut v)
     border_section(s, mut v)
     effects_section(s, mut v)
-    motion_section(s, mut v)
     extras(s, mut v)
     classes_section(s, mut v)
     attributes_section(s, mut v)

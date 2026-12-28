@@ -19,6 +19,7 @@ pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     share_pane(s, mut v)
     views_pane(s, mut v)
     flows_pane(s, mut v)
+    motion_panel(s, mut v)
     doc_pane(s, mut v)
     history_pane(s, mut v)
     welcome_pane(s, mut v)
@@ -41,4 +42,6 @@ pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
 pub fn app_panels(s: State, mut v: ui.View<Msg>) {
     rail_pane(s, mut v)
     git_pane(s, mut v)
+    motion_tx_pane(s, mut v)
+    motion_record_pane(s, mut v)
 }

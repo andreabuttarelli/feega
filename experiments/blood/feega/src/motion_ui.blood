@@ -1,0 +1,734 @@
+namespace app
+
+const MO_PANEL: kit.Color = kit.rgb(0x141414)
+const MO_CARD: kit.Color = kit.rgb(0x1C1C1C)
+const MO_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+const MO_HOVER: kit.Color = kit.rgb(0x2A2A2A)
+const MO_TEXT1: kit.Color = kit.rgb(0xF1EFE9)
+const MO_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
+const MO_TEXT3: kit.Color = kit.rgb(0x8B877F)
+const MO_LINE: kit.Color = kit.rgba(0xFFFFFF, 0.10)
+const MO_DIV: kit.Color = kit.rgba(0xFFFFFF, 0.08)
+const MO_ACCENT: kit.Color = kit.rgb(0x1F5EFF)
+const MO_FOCUS: kit.Color = kit.rgb(0x0078D4)
+const MO_ORANGE: kit.Color = kit.rgb(0xFF5100)
+const MO_AMBER: kit.Color = kit.rgb(0xFFB020)
+const MO_RED: kit.Color = kit.rgb(0xFF4D4D)
+const MO_DANGER: kit.Color = kit.rgb(0xE5484D)
+const MO_SUCCESS: kit.Color = kit.rgb(0x30A46C)
+const MO_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+
+priv fn mo_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0) }
+
+priv fn mo_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, mo_ink(c))
+}
+
+priv fn mo_glyph(mut v: ui.View<Msg>, key: str, kind: u64, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.4, ink: mo_ink(c) }
+        let s = size
+        let tau: f32 = 6.283185
+        if kind == 0u64 {
+            cv.line(ui.canvas.Pt { x: s * 0.32, y: s * 0.22 }, ui.canvas.Pt { x: s * 0.32, y: s * 0.78 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.68, y: s * 0.22 }, ui.canvas.Pt { x: s * 0.68, y: s * 0.78 }, st)
+        } else if kind == 1u64 {
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.52 }, s * 0.32, 0.6, 5.3, st)
+            cv.line(ui.canvas.Pt { x: s * 0.14, y: s * 0.3 }, ui.canvas.Pt { x: s * 0.14, y: s * 0.52 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.14, y: s * 0.3 }, ui.canvas.Pt { x: s * 0.34, y: s * 0.3 }, st)
+        } else if kind == 2u64 {
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.38, 0.2, 1.2, st)
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.38, 1.8, 2.8, st)
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.38, 3.4, 4.4, st)
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.38, 5.0, 6.0, st)
+        } else if kind == 3u64 {
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.38, 0.0, tau, st)
+            cv.line(ui.canvas.Pt { x: s * 0.33, y: s * 0.33 }, ui.canvas.Pt { x: s * 0.67, y: s * 0.67 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.67, y: s * 0.33 }, ui.canvas.Pt { x: s * 0.33, y: s * 0.67 }, st)
+        } else if kind == 4u64 {
+            cv.line(ui.canvas.Pt { x: s * 0.18, y: s * 0.52 }, ui.canvas.Pt { x: s * 0.42, y: s * 0.76 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.42, y: s * 0.76 }, ui.canvas.Pt { x: s * 0.84, y: s * 0.24 }, st)
+        } else if kind == 5u64 {
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.38, 0.0, tau, st)
+            cv.line(ui.canvas.Pt { x: s * 0.12, y: s * 0.5 }, ui.canvas.Pt { x: s * 0.88, y: s * 0.5 }, st)
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.18, 0.0, tau, st)
+        } else if kind == 6u64 {
+            cv.line(ui.canvas.Pt { x: s * 0.16, y: s * 0.18 }, ui.canvas.Pt { x: s * 0.84, y: s * 0.18 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.84, y: s * 0.18 }, ui.canvas.Pt { x: s * 0.84, y: s * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.84, y: s * 0.82 }, ui.canvas.Pt { x: s * 0.16, y: s * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.16, y: s * 0.82 }, ui.canvas.Pt { x: s * 0.16, y: s * 0.18 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.39, y: s * 0.18 }, ui.canvas.Pt { x: s * 0.39, y: s * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.61, y: s * 0.18 }, ui.canvas.Pt { x: s * 0.61, y: s * 0.82 }, st)
+        } else if kind == 7u64 {
+            cv.arc(ui.canvas.Pt { x: s * 0.43, y: s * 0.43 }, s * 0.28, 0.0, tau, st)
+            cv.line(ui.canvas.Pt { x: s * 0.64, y: s * 0.64 }, ui.canvas.Pt { x: s * 0.86, y: s * 0.86 }, st)
+        } else if kind == 8u64 {
+            cv.line(ui.canvas.Pt { x: s * 0.82, y: s * 0.5 }, ui.canvas.Pt { x: s * 0.18, y: s * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.18, y: s * 0.5 }, ui.canvas.Pt { x: s * 0.42, y: s * 0.26 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.18, y: s * 0.5 }, ui.canvas.Pt { x: s * 0.42, y: s * 0.74 }, st)
+        } else if kind == 9u64 {
+            cv.line(ui.canvas.Pt { x: s * 0.18, y: s * 0.5 }, ui.canvas.Pt { x: s * 0.82, y: s * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.82, y: s * 0.5 }, ui.canvas.Pt { x: s * 0.58, y: s * 0.26 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.82, y: s * 0.5 }, ui.canvas.Pt { x: s * 0.58, y: s * 0.74 }, st)
+        } else if kind == 10u64 {
+            cv.arc(ui.canvas.Pt { x: s * 0.5, y: s * 0.5 }, s * 0.36, 0.0, tau, st)
+            cv.line(ui.canvas.Pt { x: s * 0.5, y: s * 0.28 }, ui.canvas.Pt { x: s * 0.5, y: s * 0.54 }, st)
+            cv.line(ui.canvas.Pt { x: s * 0.5, y: s * 0.54 }, ui.canvas.Pt { x: s * 0.68, y: s * 0.64 }, st)
+        }
+    }
+}
+
+priv fn mo_seconds(ms: f32) -> str {
+    let s = ms / 1000.0
+    let whole = s.to_i64()
+    let frac = ((s - whole.to_f32()) * 100.0).round().to_i64()
+    let f2 = if frac >= 100 { 99 } else if frac < 0 { 0 } else { frac }
+    let pad = if f2 < 10 { "0" } else { "" }
+    "${whole}.${pad}${f2}s"
+}
+
+priv fn mo_ofs_head(o: f32) -> str {
+    if o == 0.0 { return "from" }
+    if o == 1.0 { return "to" }
+    let v = (o * 10000.0).round().to_i64()
+    let whole = v / 100
+    let frac = v % 100
+    if frac == 0 { return "${whole}%" }
+    if frac % 10 == 0 { return "${whole}.${frac / 10}%" }
+    if frac < 10 { return "${whole}.0${frac}%" }
+    "${whole}.${frac}%"
+}
+
+priv fn mo_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn mo_curve(mut v: ui.View<Msg>, key: str, ys_csv: str, w: f32, h: f32, c: kit.Color) {
+    if w < 1.0 || h < 1.0 { return }
+    v.canvas_static(key, ui.Size { w, h }) { mut cv =>
+        let vals = std.text.split(ys_csv, ",")
+        let n = vals.len()
+        if n < 2 { return }
+        let st = ui.canvas.StrokeStyle { width: 1.4, ink: mo_ink(c) }
+        let px = 0.0
+        let py = 0.0
+        for i in 0..n {
+            let t = i.to_f32() / (n - 1u64).to_f32()
+            let yv = mo_f(vals[i].clone())
+            let x = t * w
+            let y = h - 2.0 - yv * (h - 4.0)
+            if i > 0 { cv.line(ui.canvas.Pt { x: px, y: py }, ui.canvas.Pt { x, y }, st) }
+            px = x
+            py = y
+        }
+    }
+}
+
+priv fn mo_divider(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, "dv_${key}", kit.Style { w: .Fill, h: .Px(1.0), bg: MO_DIV }) { _v => }
+}
+
+priv fn mo_section_head(mut v: ui.View<Msg>, key: str, title: str, open: bool, keyid: str, extra: str) {
+    kit.row(mut v, "sh_${key}", kit.Style { w: .Fill, h: .Px(34.0), pl: 10.0, pr: 10.0, gap: 2.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "title", kit.Style { h: .Px(26.0), w: .Fill, pl: 2.0, pr: 6.0, gap: 5.0, radius: 6.0, align: .Center, hover_bg: MO_DIV }, true, .MotionArea(.Fold(keyid.clone()))) { mut v =>
+            mo_icon(mut v, "ch", if open { .ChevronDown } else { .ChevronRight }, 12.0, MO_TEXT3)
+            kit.text(mut v, "t", std.text.upper(title), kit.Style { size: 10.5, weight: .Semibold, fg: MO_TEXT2 })
+        }
+        if extra.len() > 0 {
+            kit.tap(mut v, "act", kit.Style { h: .Px(24.0), pl: 6.0, pr: 6.0, radius: 4.0, gap: 4.0, align: .Center, hover_bg: MO_DIV }, true, .MotionArea(.MsReplay)) { mut v =>
+                mo_icon(mut v, "i", .Play, 12.0, MO_TEXT2)
+                kit.text(mut v, "x", extra, kit.Style { size: 11.0, fg: MO_TEXT2 })
+            }
+        }
+    }
+}
+
+priv fn mo_section_plain(mut v: ui.View<Msg>, key: str, title: str, open: bool, keyid: str) {
+    mo_section_head(mut v, key, title, open, keyid, "")
+}
+
+priv fn mo_hint(mut v: ui.View<Msg>, key: str, text: str) {
+    if text.len() == 0 { return }
+    kit.text(mut v, key, text, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: MO_TEXT3, pl: 76.0, pr: 12.0, pb: 4.0 })
+}
+
+priv fn mo_field_style(h: f32) -> kit.Style {
+    kit.Style { w: .Fill, h: .Px(h), size: 12.0, fg: MO_TEXT1, bg: MO_INPUT, border: MO_LINE, border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0, pt: 0.0, pb: 0.0 }
+}
+
+priv fn mo_preset_label(id: str) -> str {
+    if id == "linear" { "Linear"
+    } else if id == "ease-in" { "Ease in"
+    } else if id == "ease-out" { "Ease out"
+    } else if id == "ease-in-out" { "Ease in out"
+    } else if id == "standard" { "Standard"
+    } else if id == "expo-out" { "Expo out"
+    } else if id == "expo-in-out" { "Expo in out"
+    } else if id == "custom" { "Custom"
+    } else if id.len() == 0 { "default"
+    } else { id.clone() }
+}
+
+priv fn mo_preset_id(at: u64) -> str {
+    if at == 0u64 { "linear" } else if at == 1u64 { "ease-in" } else if at == 2u64 { "ease-out" } else if at == 3u64 { "ease-in-out" } else if at == 4u64 { "standard" } else if at == 5u64 { "expo-out" } else { "expo-in-out" }
+}
+
+priv fn mo_field_val(s: State, key: str, fallback: str) -> str {
+    if s.motion.edit_key == key { s.motion.edit_text.clone() } else { fallback.clone() }
+}
+
+priv fn mo_motion_section(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    let open = !a.closed.contains("Motion")
+    if a.ms_kind.len() == 0 { return }
+    kit.col(mut v, "msec", kit.Style { w: .Fill, pb: 8.0, gap: 0.0 }) { mut v =>
+        mo_section_head(mut v, "motion", "Motion", open, "Motion".clone(), "Replay".clone())
+        if open {
+            if a.ms_trigger_on {
+                kit.row(mut v, "ms_trig", kit.Style { w: .Fill, min_h: 28.0, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", "Trigger", kit.Style { w: .Px(72.0), size: 11.0, fg: MO_TEXT2 })
+                    let vals: [str; 3] = ["load", "in-view", "hover"]
+                    let labs: [str; 3] = ["Load", "In view", "Hover"]
+                    kit.row(mut v, "seg", kit.Style { w: .Fill, h: .Px(28.0), bg: MO_INPUT, radius: 4.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center, opacity: if a.ms_trigger_lock { 0.5 } else { 1.0 } }) { mut v =>
+                        for i in 0..3u64 {
+                            let on = a.ms_trigger == vals[i]
+                            let m = if a.ms_trigger_lock { Msg.MotionArea(.Idle) } else { Msg.MotionArea(.MsTrigger(vals[i].clone())) }
+                            kit.tap(mut v, "b${i}", kit.Style { w: .Fill, h: .Px(24.0), radius: 3.0, bg: if on { MO_HOVER } else { kit.NONE }, hover_bg: MO_HOVER, align: .Center, justify: .Center }, true, move m) { mut v =>
+                                kit.text(mut v, "t", labs[i], kit.Style { size: 12.0, fg: if on { MO_TEXT1 } else { MO_TEXT2 } })
+                            }
+                        }
+                    }
+                }
+                mo_hint(mut v, "ms_th", a.ms_trigger_hint.clone())
+            }
+            kit.row(mut v, "ms_dur", kit.Style { w: .Fill, min_h: 28.0, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", "Duration", kit.Style { w: .Px(72.0), size: 11.0, fg: MO_TEXT2 })
+                kit.row(mut v, "u", kit.Style { w: .Fill, gap: 6.0, align: .Center, opacity: if a.ms_dur_lock { 0.5 } else { 1.0 } }) { mut v =>
+                    if a.ms_dur_lock {
+                        kit.text(mut v, "v", a.ms_dur.clone(), kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3 })
+                    } else {
+                        let val = mo_field_val(s, "ms-duration", a.ms_dur.clone())
+                        kit.field(mut v, "f", "default", val, mo_field_style(28.0), { move t => .MotionArea(.Type { key: "ms-duration".clone(), value: move t }) })
+                        v.on_key(.Enter, ui.Mods {}, .MotionArea(.Commit("ms-duration".clone())))
+                    }
+                    kit.text(mut v, "ms", "ms", kit.Style { size: 11.0, fg: MO_TEXT3 })
+                }
+            }
+            mo_hint(mut v, "ms_dh", a.ms_dur_hint.clone())
+            kit.row(mut v, "ms_delay", kit.Style { w: .Fill, min_h: 28.0, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", "Delay", kit.Style { w: .Px(72.0), size: 11.0, fg: MO_TEXT2 })
+                kit.row(mut v, "u", kit.Style { w: .Fill, gap: 6.0, align: .Center, opacity: if a.ms_delay_lock { 0.5 } else { 1.0 } }) { mut v =>
+                    if a.ms_delay_lock {
+                        kit.text(mut v, "v", a.ms_delay.clone(), kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3 })
+                    } else {
+                        let val = mo_field_val(s, "ms-delay", a.ms_delay.clone())
+                        kit.field(mut v, "f", "default", val, mo_field_style(28.0), { move t => .MotionArea(.Type { key: "ms-delay".clone(), value: move t }) })
+                        v.on_key(.Enter, ui.Mods {}, .MotionArea(.Commit("ms-delay".clone())))
+                    }
+                    kit.text(mut v, "ms", "ms", kit.Style { size: 11.0, fg: MO_TEXT3 })
+                }
+            }
+            mo_hint(mut v, "ms_dlh", a.ms_delay_hint.clone())
+            kit.row(mut v, "ms_ease", kit.Style { w: .Fill, min_h: 28.0, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", "Easing", kit.Style { w: .Px(72.0), size: 11.0, fg: MO_TEXT2 })
+                if a.ms_easing_lock {
+                    kit.text(mut v, "v", mo_preset_label(a.ms_easing.clone()), kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3 })
+                } else {
+                    kit.tap(mut v, "sel", kit.Style { w: .Fill, h: .Px(28.0), bg: MO_INPUT, border: MO_LINE, border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0, gap: 6.0, align: .Center, hover_bg: MO_HOVER }, true, .MotionArea(.MsMenu)) { mut v =>
+                        kit.text(mut v, "t", mo_preset_label(a.ms_easing.clone()), kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT1 })
+                        mo_icon(mut v, "c", .ChevronDown, 11.0, MO_TEXT3)
+                    }
+                }
+            }
+            if a.ms_menu == "ease" && !a.ms_easing_lock {
+                kit.col(mut v, "ms_options", kit.Style { w: .Fill, ml: 92.0, mr: 12.0, bg: MO_PANEL, border: MO_LINE, border_w: 1.0, radius: 6.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+                    if a.ms_easing.len() == 0 {
+                        kit.text(mut v, "o_def", "default", kit.Style { w: .Fill, h: .Px(26.0), pl: 8.0, size: 12.0, fg: MO_TEXT3 })
+                    }
+                    if a.ms_easing == "custom" {
+                        let on = true
+                        kit.row(mut v, "o_custom", kit.Style { w: .Fill, h: .Px(26.0), pl: 8.0, pr: 8.0, gap: 6.0, align: .Center }) { mut v =>
+                            mo_glyph(mut v, "k", 4u64, 11.0, MO_TEXT3)
+                            kit.text(mut v, "t", "Custom", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3 })
+                        }
+                    }
+                    for i in 0..7u64 {
+                        let id = mo_preset_id(i)
+                        let on = a.ms_easing == id
+                        kit.tap(mut v, "o${i}", kit.Style { w: .Fill, h: .Px(26.0), pl: 8.0, pr: 8.0, gap: 6.0, radius: 4.0, align: .Center, hover_bg: MO_HOVER }, true, .MotionArea(.MsEasing(id.clone()))) { mut v =>
+                            if on { mo_glyph(mut v, "k", 4u64, 11.0, MO_TEXT1) } else { kit.col(mut v, "ks", kit.Style { w: .Px(11.0), h: .Px(1.0) }) { _v => } }
+                            kit.text(mut v, "t", mo_preset_label(id.clone()), kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT1 })
+                        }
+                    }
+                }
+            }
+            mo_hint(mut v, "ms_eh", a.ms_easing_hint.clone())
+        }
+    }
+    mo_divider(mut v, "motion")
+}
+
+priv fn mo_anim_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(27.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center, justify: .Center }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.5, fg: MO_TEXT1 })
+    }
+}
+
+priv fn mo_anim_button_ml(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(27.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center, justify: .Center, ml: 12.0, mr: 12.0 }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.5, fg: MO_TEXT1 })
+    }
+}
+
+priv fn mo_easing_chip(mut v: ui.View<Msg>, key: str, label: str, ys: str, target: str, active: bool) {
+    kit.tap(mut v, key, kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, gap: 6.0, align: .Center }, true, .MotionArea(.MbChip(target.clone()))) { mut v =>
+        mo_curve(mut v, "c", ys, 28.0, 14.0, MO_AMBER)
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: MO_TEXT1 })
+    }
+}
+
+priv fn mo_preset_popover(s: State, mut v: ui.View<Msg>, curve: str, target: str) {
+    let a = s.motion
+    let seg_offset = if target == "stopseg" { a.mb_chip_offset } else if target == "seg" { a.mb_seg_from } else { mo_selected_offset(a) }
+    let current = if target == "stopseg" { a.mb_stops[a.mb_stops.len() - 1].chip_easing.clone() } else if target == "seg" { a.mb_seg_easing.clone() } else { a.mb_easing.clone() }
+    kit.col(mut v, "pop_presets", kit.Style { w: .Px(232.0), bg: MO_PANEL, border: MO_LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 6.0, mt: 6.0 }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", if target == "seg" { "Segment" } else { "Curve" }, kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: MO_TEXT1 })
+            kit.tap(mut v, "x", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: MO_HOVER }, true, .MotionArea(.MbChipClose)) { mut v => mo_icon(mut v, "i", .X, 12.0, MO_TEXT2) }
+        }
+        mo_curve(mut v, "big", curve, 180.0, 80.0, MO_AMBER)
+        for i in 0..a.mb_presets.len() {
+            let pr = a.mb_presets[i].clone()
+            let on = current == pr.css || current == pr.id
+            let msg = if target == "seg" || target == "stopseg" { Msg.MotionArea(.MbSegPreset { offset: seg_offset, css: pr.css.clone() }) } else { Msg.MotionArea(.MbCurvePreset(pr.css.clone())) }
+            kit.tap(mut v, "p${i}", kit.Style { w: .Fill, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, bg: if on { MO_ACCENT } else { MO_INPUT }, hover_bg: MO_HOVER, align: .Center }, true, move msg) { mut v =>
+                kit.text(mut v, "t", pr.label, kit.Style { size: 11.0, fg: if on { MO_WHITE } else { MO_TEXT1 } })
+            }
+        }
+    }
+}
+
+priv fn mo_motion_bar(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    if !a.mb_on {
+        kit.text(mut v, "mb_hint", "Select a track in the timeline.", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3, pl: 12.0, pr: 12.0, pt: 8.0 })
+        return
+    }
+    kit.col(mut v, "mbar", kit.Style { w: .Fill, pt: 8.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "mb_title", a.mb_label.clone(), kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: MO_TEXT1 })
+        if !a.mb_has_use {
+            kit.text(mut v, "mb_ro", "Not found in the source, so it is read only.", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3 })
+        }
+        kit.row(mut v, "mb_fields", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            for i in 0..2u64 {
+                let field = if i == 0 { "duration" } else { "delay" }
+                let label = if i == 0 { "Duration" } else { "Delay" }
+                let fallback = if i == 0 { kit.num(a.mb_duration.to_f64()) } else { kit.num(a.mb_delay.to_f64()) }
+                let key = if i == 0 { "mb-duration" } else { "mb-delay" }
+                kit.col(mut v, "f${i}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                    kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 11.0, fg: MO_TEXT3 })
+                    if !a.mb_has_use {
+                        kit.text(mut v, "v", fallback, kit.Style { w: .Fill, h: .Px(24.0), pl: 6.0, size: 12.0, fg: MO_TEXT2, bg: MO_INPUT, radius: 4.0 })
+                    } else {
+                        let val = mo_field_val(s, key, fallback)
+                        kit.field(mut v, "i", label, val, kit.Style { w: .Fill, h: .Px(24.0), size: 12.0, fg: MO_TEXT1, bg: MO_INPUT, radius: 4.0, pl: 6.0, pr: 6.0, pt: 0.0, pb: 0.0 }, { move t => .MotionArea(.Type { key: key.clone(), value: move t }) })
+                        v.on_key(.Enter, ui.Mods {}, .MotionArea(.Commit(key.clone())))
+                    }
+                }
+            }
+        }
+        kit.row(mut v, "mb_curve", kit.Style { w: .Fill, min_h: 28.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l", "Curve", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT2 })
+            mo_easing_chip(mut v, "chip", a.mb_easing_label.clone(), a.mb_curve.clone(), "curve".clone(), a.mb_chip == "curve")
+        }
+        if a.mb_chip == "curve" { mo_preset_popover(s, mut v, a.mb_curve.clone(), "curve".clone()) }
+        if a.mb_has_segment {
+            kit.row(mut v, "mb_seg", kit.Style { w: .Fill, min_h: 28.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", "${mo_ofs_head(a.mb_seg_from.clone())} to ${mo_ofs_head(a.mb_seg_to.clone())}", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT2 })
+                if a.mb_writable {
+                    let seg_ys = ""
+                    mo_easing_chip(mut v, "chip", a.mb_seg_label.clone(), "0,0.1,0.3,0.5,0.7,0.9,1", "seg".clone(), a.mb_chip == "seg")
+                    if a.mb_seg_own {
+                        kit.tap(mut v, "reset", kit.Style { h: .Px(24.0), align: .Center }, true, .MotionArea(.MbResetSegment(a.mb_seg_from))) { mut v =>
+                            kit.text(mut v, "t", "Reset", kit.Style { size: 12.0, fg: MO_TEXT2 })
+                        }
+                    }
+                }
+            }
+            if a.mb_chip == "seg" { mo_preset_popover(s, mut v, "0,0.1,0.3,0.5,0.7,0.9,1", "seg".clone()) }
+        }
+        kit.row(mut v, "mb_buttons", kit.Style { w: .Fill, gap: 6.0, align: .Center, pt: 4.0 }) { mut v =>
+            if a.mb_kind == "animation" {
+                mo_anim_button(mut v, "kfbtn", "Keyframes ${a.mb_stops_count}", .MotionArea(.MbOpen(if a.mb_popover == "keyframes" { "" } else { "keyframes" }.clone())))
+            }
+            mo_anim_button(mut v, "morebtn", "More", .MotionArea(.MbOpen(if a.mb_popover == "more" { "" } else { "more" }.clone())))
+        }
+        if a.mb_popover == "keyframes" {
+            kit.col(mut v, "mb_kf", kit.Style { w: .Fill, max_w: 232.0, bg: MO_PANEL, border: MO_LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 8.0, mt: 4.0 }) { mut v =>
+                kit.text(mut v, "h", "Keyframes", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: MO_TEXT1 })
+                if !a.mb_has_rule {
+                    kit.text(mut v, "nr", "No @keyframes rule found for ${a.mb_name}.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: MO_TEXT3 })
+                } else if a.mb_builtin {
+                    kit.text(mut v, "bi", "${a.mb_rule_name} is built into Tailwind. Define it in your theme to edit its keyframes.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: MO_TEXT3 })
+                }
+                for i in 0..a.mb_stops.len() {
+                    let stop = a.mb_stops[i].clone()
+                    kit.col(mut v, "st${i}", kit.Style { w: .Fill, bg: kit.rgba(0xF1EFE9, 0.04), border: if stop.on { MO_FOCUS } else { kit.NONE }, border_w: if stop.on { 1.0 } else { 0.0 }, radius: 4.0, pt: 6.0, pb: 6.0, pl: 6.0, pr: 6.0, gap: 4.0, mb: 6.0 }) { mut v =>
+                        kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                            kit.tap(mut v, "head", kit.Style { h: .Px(22.0), align: .Center }, true, .MotionArea(.MbStop(stop.offset))) { mut v =>
+                                kit.text(mut v, "t", stop.head, kit.Style { size: 12.0, weight: .Semibold, fg: MO_TEXT1 })
+                            }
+                            kit.grow(mut v, "g")
+                            if stop.chip {
+                                kit.tap(mut v, "chip", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, gap: 6.0, align: .Center }, true, .MotionArea(.MbStopChip(stop.offset))) { mut v =>
+                                    mo_curve(mut v, "c", "0,0.1,0.3,0.5,0.7,0.9,1", 28.0, 14.0, MO_AMBER)
+                                    kit.text(mut v, "t", stop.chip_label.clone(), kit.Style { size: 11.0, fg: MO_TEXT1 })
+                                }
+                            }
+                        }
+                        if stop.chip && a.mb_chip == "stopseg" && a.mb_chip_offset == stop.offset {
+                            mo_preset_popover(s, mut v, "0,0.1,0.3,0.5,0.7,0.9,1", "stopseg".clone())
+                        }
+                        for j in 0..stop.decls.len() {
+                            let d = stop.decls[j].clone()
+                            let key = "mbdecl|${i}|${d.prop}"
+                            kit.row(mut v, "dp${j}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                kit.text(mut v, "p", d.prop, kit.Style { w: .Px(84.0), size: 11.0, fg: MO_TEXT3 })
+                                if !a.mb_writable {
+                                    kit.text(mut v, "v", d.value, kit.Style { w: .Fill, size: 11.0, fg: MO_TEXT2 })
+                                } else {
+                                    let val = mo_field_val(s, key.clone(), d.value)
+                                    kit.field(mut v, "f", d.prop, val, kit.Style { w: .Fill, h: .Px(24.0), size: 11.0, fg: MO_TEXT1, bg: MO_INPUT, radius: 4.0, pl: 6.0, pr: 6.0, pt: 0.0, pb: 0.0 }, { move t => .MotionArea(.Type { key: key.clone(), value: move t }) })
+                                    v.on_key(.Enter, ui.Mods {}, .MotionArea(.Commit(key.clone())))
+                                }
+                            }
+                        }
+                        if a.mb_writable && stop.on {
+                            kit.row(mut v, "add", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                kit.field(mut v, "ap", "property", a.mb_add_prop.clone(), kit.Style { w: .Px(84.0), h: .Px(24.0), size: 11.0, fg: MO_TEXT1, bg: MO_INPUT, radius: 4.0, pl: 6.0, pr: 6.0, pt: 0.0, pb: 0.0 }, { move t => .MotionArea(.MbAddProp(move t)) })
+                                kit.field(mut v, "av", "value", a.mb_add_value.clone(), kit.Style { w: .Fill, h: .Px(24.0), size: 11.0, fg: MO_TEXT1, bg: MO_INPUT, radius: 4.0, pl: 6.0, pr: 6.0, pt: 0.0, pb: 0.0 }, { move t => .MotionArea(.MbAddValue(move t)) })
+                                v.on_key(.Enter, ui.Mods {}, .MotionArea(.MbAddSubmit))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if a.mb_popover == "more" {
+            kit.col(mut v, "mb_more", kit.Style { w: .Fill, max_w: 232.0, bg: MO_PANEL, border: MO_LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 6.0, mt: 4.0 }) { mut v =>
+                kit.text(mut v, "h", "More", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: MO_TEXT1 })
+                kit.row(mut v, "r1", kit.Style { w: .Fill, min_h: 24.0, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", "Iterations", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT2 })
+                    kit.text(mut v, "v", a.mb_iterations_text.clone(), kit.Style { size: 12.0, fg: MO_TEXT1 })
+                }
+                kit.row(mut v, "r2", kit.Style { w: .Fill, min_h: 24.0, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", "Type", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT2 })
+                    kit.text(mut v, "v", a.mb_kind.clone(), kit.Style { size: 12.0, fg: MO_TEXT1 })
+                }
+                if a.mb_source.len() > 0 {
+                    kit.row(mut v, "r3", kit.Style { w: .Fill, min_h: 24.0, gap: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "l", "Element", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT2 })
+                        kit.text(mut v, "v", a.mb_source.clone(), kit.Style { size: 12.0, fg: MO_TEXT1 })
+                    }
+                }
+                if a.mb_tailwind_anim {
+                    kit.text(mut v, "tw", "Animation timing is written as an arbitrary animate-[…] class.", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: MO_TEXT3 })
+                }
+            }
+        }
+    }
+}
+
+priv fn mo_animations_section(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    let open = !a.closed.contains("Animations")
+    kit.col(mut v, "ansec", kit.Style { w: .Fill, pb: 8.0, gap: 0.0 }) { mut v =>
+        mo_section_plain(mut v, "animations", "Animations", open, "Animations".clone())
+        if open {
+            if a.an_view == "off" || a.an_view == "empty" {
+                if a.an_view == "empty" {
+                    kit.text(mut v, "empty", "No animations", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0 })
+                }
+                mo_anim_button_ml(mut v, "add", "Add animation", .MotionArea(.AnAdd))
+            } else if a.an_view == "list" || a.an_view == "editor" {
+                for i in 0..a.an_rows.len() {
+                    let row = a.an_rows[i].clone()
+                    kit.tap(mut v, "ar${i}", kit.Style { w: .Fill, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center, bg: if row.on { MO_INPUT } else { kit.NONE }, hover_bg: MO_INPUT }, true, .MotionArea(.AnPick(row.id.clone()))) { mut v =>
+                        kit.col(mut v, "info", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                            kit.text(mut v, "n", row.name, kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT1 })
+                            kit.text(mut v, "m", "${row.duration} · ${row.delay} · ${row.iterations}", kit.Style { w: .Fill, size: 11.0, fg: MO_TEXT3 })
+                        }
+                        mo_curve(mut v, "th", row.ys.clone(), 36.0, 16.0, MO_AMBER)
+                    }
+                }
+                if !a.an_here {
+                    mo_anim_button_ml(mut v, "edit", "Edit in timeline", .MotionArea(.AnEdit))
+                } else {
+                    mo_anim_button_ml(mut v, "close", "Close timeline", .MotionArea(.AnCloseTimeline))
+                }
+                if a.an_view == "editor" && a.an_here && a.an_mine {
+                    mo_motion_bar(s, mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn mo_interactions_section(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    if !a.wire_loaded { return }
+    let link_open = !a.closed.contains("Link")
+    let events_open = !a.closed.contains("Events")
+    if a.wire_has_link {
+        kit.col(mut v, "linksec", kit.Style { w: .Fill, pb: 8.0, gap: 0.0 }) { mut v =>
+            mo_section_plain(mut v, "link", "Link", link_open, "Link".clone())
+            if link_open {
+                kit.row(mut v, "ln_addr", kit.Style { w: .Fill, min_h: 28.0, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", if a.wire_attr == "to" { "To" } else { "Address" }, kit.Style { w: .Px(72.0), size: 11.0, fg: MO_TEXT2 })
+                    if !a.wire_editable {
+                        kit.text(mut v, "ro", a.wire_value.clone(), kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3 })
+                    } else {
+                        let val = mo_field_val(s, "wire-href", a.wire_value.clone())
+                        kit.field(mut v, "f", "/page or https://", val, mo_field_style(28.0), { move t => .MotionArea(.Type { key: "wire-href".clone(), value: move t }) })
+                        v.on_key(.Enter, ui.Mods {}, .MotionArea(.Commit("wire-href".clone())))
+                    }
+                }
+                if !a.wire_editable {
+                    kit.row(mut v, "ln_ref", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pb: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "note", a.wire_reason.clone(), kit.Style { size: 11.0, fg: MO_TEXT3 })
+                        if a.wire_link_has_at {
+                            let base = std.text.split(a.wire_link_file.clone(), "/")
+                            let file = if base.len() > 0 { base[base.len() - 1].clone() } else { a.wire_link_file.clone() }
+                            kit.tap(mut v, "where", kit.Style { h: .Px(20.0), align: .Center }, true, .MotionArea(.WireOpen(a.wire_link_file.clone(), "${a.wire_link_line}", "${a.wire_link_col}"))) { mut v =>
+                                kit.text(mut v, "t", "${file}:${a.wire_link_line}", kit.Style { size: 11.0, fg: MO_TEXT1 })
+                            }
+                        }
+                    }
+                }
+                kit.row(mut v, "ln_tab", kit.Style { w: .Fill, min_h: 28.0, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", "New tab", kit.Style { w: .Px(72.0), size: 11.0, fg: MO_TEXT2 })
+                    kit.row(mut v, "c", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        if a.wire_tab_editable {
+                            kit.tap(mut v, "cb", kit.Style { w: .Px(15.0), h: .Px(15.0), radius: 3.0, bg: if a.wire_new_tab { MO_ACCENT } else { kit.NONE }, border: if a.wire_new_tab { MO_ACCENT } else { MO_TEXT3 }, border_w: 1.0, align: .Center, justify: .Center }, true, .MotionArea(.WireOpens(!a.wire_new_tab))) { mut v =>
+                                if a.wire_new_tab { mo_glyph(mut v, "k", 4u64, 10.0, MO_WHITE) }
+                            }
+                        } else {
+                            kit.col(mut v, "cbd", kit.Style { w: .Px(15.0), h: .Px(15.0), radius: 3.0, border: MO_TEXT3, border_w: 1.0, opacity: 0.55 }) { _v => }
+                        }
+                        if a.wire_new_tab {
+                            kit.text(mut v, "note", "adds rel=\"noopener noreferrer\"", kit.Style { size: 11.0, fg: MO_TEXT3 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    kit.col(mut v, "evsec", kit.Style { w: .Fill, pb: 8.0, gap: 0.0 }) { mut v =>
+        mo_section_plain(mut v, "events", "Events", events_open, "Events".clone())
+        if events_open {
+            if a.wire_events.len() == 0 {
+                kit.text(mut v, "none", "No event handlers", kit.Style { w: .Fill, size: 11.0, fg: MO_TEXT3, pl: 12.0, pr: 12.0, pt: 4.0 })
+            }
+            for i in 0..a.wire_events.len() {
+                let ev = a.wire_events[i].clone()
+                kit.tap(mut v, "ev${i}", kit.Style { w: .Fill, min_h: 28.0, pt: 4.0, pb: 4.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center, hover_bg: MO_INPUT }, true, .MotionArea(.WireOpen(ev.file.clone(), "${ev.line}", "${ev.col}"))) { mut v =>
+                    kit.text(mut v, "a", ev.attribute, kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT1 })
+                    kit.text(mut v, "h", ev.handler, kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT2 })
+                    kit.text(mut v, "l", "${ev.base}:${ev.line}", kit.Style { size: 11.0, fg: MO_TEXT3 })
+                }
+            }
+            if a.wire_can_add_go {
+                kit.col(mut v, "adder", kit.Style { w: .Fill, pt: 6.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
+                    let choices: [str; 3] = ["page", "url", "section"]
+                    let labels: [str; 3] = ["Go to page", "Open URL", "Scroll to section"]
+                    let places: [str; 3] = ["/pricing", "https://example.com", "#features"]
+                    let chosen = if a.wire_go == "url" { 1u64 } else if a.wire_go == "section" { 2u64 } else { 0u64 }
+                    kit.row(mut v, "choices", kit.Style { w: .Fill, bg: MO_INPUT, radius: 4.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+                        for i in 0..3u64 {
+                            let on = chosen == i
+                            kit.tap(mut v, "ch${i}", kit.Style { w: .Fill, h: .Px(24.0), radius: 4.0, bg: if on { MO_PANEL } else { kit.NONE }, border: if on { MO_LINE } else { kit.NONE }, border_w: if on { 1.0 } else { 0.0 }, align: .Center, justify: .Center }, true, .MotionArea(.WireGo(choices[i].clone()))) { mut v =>
+                                kit.text(mut v, "t", labels[i], kit.Style { size: 11.0, fg: if on { MO_TEXT1 } else { MO_TEXT2 } })
+                            }
+                        }
+                    }
+                    kit.row(mut v, "control", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                        kit.field(mut v, "target", places[chosen], a.wire_target.clone(), mo_field_style(28.0), { move t => .MotionArea(.WireTarget(move t)) })
+                        v.on_key(.Enter, ui.Mods {}, .MotionArea(.WireAddGo))
+                        if a.wire_target.trim().len() > 0 {
+                            kit.button(mut v, "add", "Add", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, bg: MO_TEXT1, fg: MO_PANEL, hover_bg: MO_HOVER, size: 12.0 }, .MotionArea(.WireAddGo))
+                        } else {
+                            kit.row(mut v, "addd", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, bg: MO_TEXT1, opacity: 0.4, align: .Center, justify: .Center }) { mut v =>
+                                kit.text(mut v, "t", "Add", kit.Style { size: 12.0, fg: MO_PANEL })
+                            }
+                        }
+                    }
+                }
+            } else if a.wire_has_click && !a.wire_has_link {
+                kit.text(mut v, "code_note", "Click is handled in code: edit it there to change what it does.", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: MO_TEXT3, pl: 12.0, pr: 12.0, pt: 4.0 })
+            }
+        }
+    }
+}
+
+pub fn motion_sections(s: State, mut v: ui.View<Msg>) {
+    if !s.inspector.loaded { return }
+    mo_motion_section(s, mut v)
+    mo_animations_section(s, mut v)
+    mo_interactions_section(s, mut v)
+    kit.row(mut v, "mo_txbtn_wrap", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        kit.tap(mut v, "mo_txbtn", kit.Style { w: .Fill, h: .Px(28.0), gap: 6.0, pl: 10.0, pr: 10.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.TxOpen)) { mut v =>
+            mo_glyph(mut v, "i", 5u64, 13.0, MO_TEXT2)
+            kit.text(mut v, "t", "Open translations", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT1 })
+        }
+    }
+}
+
+priv fn mo_tool_btn(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: MO_INPUT }, true, move msg) { mut v =>
+        mo_icon(mut v, "i", i, 14.0, c)
+    }
+}
+
+pub fn motion_panel(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    if !a.m_on || !a.m_open { return }
+    let vp = v.vp()
+    let chat_w = if s.chat { s.width() } else { 0.0 }
+    let gap = if s.chat { 8.0 } else { 0.0 }
+    let panel_w = vp.w - 52.0 - 8.0 - chat_w - gap - 24.0
+    if panel_w < 80.0 { return }
+    let lane_w = std.f32.max(1.0, panel_w - MO_LABEL_W)
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("mpwrap", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, style: over, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 72.0 } }) { mut v =>
+        kit.col(mut v, "mpanel", kit.Style { w: .Fill, h: .Px(240.0), bg: MO_PANEL, border: MO_LINE, border_w: 1.0, radius: 10.0, clip: true, gap: 0.0 }) { mut v =>
+            kit.row(mut v, "mphead", kit.Style { w: .Fill, h: .Px(34.0), pl: 8.0, pr: 8.0, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "title", "Motion", kit.Style { size: 12.0, weight: .Semibold, fg: MO_TEXT1 })
+                if a.m_playing {
+                    kit.tap(mut v, "play", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: MO_INPUT }, true, .MotionArea(.MoPlay)) { mut v => mo_glyph(mut v, "i", 0u64, 14.0, MO_TEXT2) }
+                } else {
+                    mo_tool_btn(mut v, "play", .Play, MO_TEXT2, .MotionArea(.MoPlay))
+                }
+                kit.text(mut v, "time", mo_seconds(a.m_time), kit.Style { min_w: 48.0, size: 12.0, fg: MO_TEXT2 })
+                kit.tap(mut v, "replay", kit.Style { h: .Px(24.0), pl: 6.0, pr: 6.0, gap: 4.0, radius: 4.0, align: .Center, hover_bg: MO_INPUT }, true, .MotionArea(.MoReplay)) { mut v =>
+                    mo_glyph(mut v, "i", 1u64, 13.0, MO_TEXT2)
+                    kit.text(mut v, "t", "Replay entrance", kit.Style { size: 12.0, fg: MO_TEXT2 })
+                }
+                kit.tap(mut v, "trigger", kit.Style { h: .Px(24.0), pl: 6.0, pr: 6.0, gap: 4.0, radius: 4.0, align: .Center, hover_bg: MO_INPUT }, true, .MotionArea(.MoTrigger)) { mut v =>
+                    mo_icon(mut v, "i", .MousePointer2, 13.0, MO_TEXT2)
+                    kit.text(mut v, "t", "Trigger hover", kit.Style { size: 12.0, fg: MO_TEXT2 })
+                }
+                kit.grow(mut v, "g")
+                mo_tool_btn(mut v, "close", .X, MO_TEXT2, .MotionArea(.MoClose))
+            }
+            mo_divider(mut v, "mphead")
+            v.stack("mpbody", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                kit.col(mut v, "mpgrid", kit.Style { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+                    kit.row(mut v, "ruler", kit.Style { w: .Fill, h: .Px(28.0), gap: 0.0, align: .Center }) { mut v =>
+                        kit.col(mut v, "lbl", kit.Style { w: .Px(MO_LABEL_W), h: .Px(28.0) }) { _v => }
+                        v.stack("rulerlane", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 28.0 } }) { mut v =>
+                            mo_divider(mut v, "rulerline")
+                            for i in 0..a.m_ticks.len() {
+                                let tk = a.m_ticks[i].clone()
+                                let tx = if a.m_total > 0.0 { tk.ms / a.m_total * lane_w } else { 0.0 }
+                                mo_place(mut v, "tk${i}", tx, 0.0, 60.0, 28.0) { mut v =>
+                                    kit.col(mut v, "l", kit.Style { w: .Px(1.0), h: .Px(28.0), bg: MO_LINE }) { _v => }
+                                    kit.text(mut v, "t", tk.label, kit.Style { size: 10.0, fg: MO_TEXT3, pl: 4.0, pt: 7.0 })
+                                }
+                            }
+                            v.on_drag({ e => match e.kind {
+                                .Start => .Some(.MotionArea(.MoScrub(e.ratio_x())))
+                                .Move => .Some(.MotionArea(.MoScrub(e.ratio_x())))
+                                _ => .None
+                            } })
+                        }
+                    }
+                    if a.m_tracks.len() == 0 {
+                        kit.text(mut v, "empty", "No animations on this page. Replay the entrance, or select an element and trigger its hover.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: MO_TEXT3, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 })
+                    }
+                    for i in 0..a.m_tracks.len() {
+                        let track = a.m_tracks[i].clone()
+                        let tw = if a.m_total > 0.0 { track.duration / a.m_total * lane_w } else { 0.0 }
+                        let sw = std.f32.max(4.0, tw)
+                        kit.row(mut v, "tr${i}", kit.Style { w: .Fill, h: .Px(28.0), gap: 0.0, align: .Center, bg: if a.m_selected == track.id { kit.rgba(0xF1EFE9, 0.05) } else { kit.NONE } }) { mut v =>
+                            kit.tap(mut v, "lbl", kit.Style { w: .Px(MO_LABEL_W), h: .Px(28.0), pl: 8.0, pr: 8.0, gap: 6.0, align: .Center, clip: true }, true, .MotionArea(.MoSelectTrack(track.id.clone()))) { mut v =>
+                                kit.text(mut v, "kind", track.kind_label, kit.Style { size: 10.0, fg: MO_TEXT3, bg: MO_INPUT, radius: 3.0, pl: 4.0, pr: 4.0 })
+                                kit.text(mut v, "label", track.label, kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT2 })
+                            }
+                            v.stack("lane${i}", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 28.0 } }) { mut v =>
+                                let left = if a.m_total > 0.0 { track.delay / a.m_total * lane_w } else { 0.0 }
+                                let lw = lane_w
+                                mo_place(mut v, "span${i}", left, 6.0, sw, 16.0) { mut v =>
+                                    let span_bg = if !track.editable { kit.rgba(0xF1EFE9, 0.18) } else { kit.rgba(0x0078D4, 0.55) }
+                                    let span_bd = if !track.editable { MO_LINE } else { MO_FOCUS }
+                                    kit.col(mut v, "sp", kit.Style { w: .Fill, h: .Fill, radius: 4.0, bg: span_bg, border: span_bd, border_w: 1.0 }) { mut v =>
+                                        v.stack("inner", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                                            for si in 0..track.segs.len() {
+                                                let seg = track.segs[si].clone()
+                                                let sx = if a.m_total > 0.0 { seg.from * track.duration / a.m_total * lw } else { 0.0 }
+                                                let sw2 = if a.m_total > 0.0 { (seg.to - seg.from) * track.duration / a.m_total * lw } else { 0.0 }
+                                                let ww = std.f32.max(2.0, sw2)
+                                                mo_place(mut v, "seg${si}", sx, 0.0, ww, MO_CURVE_H) { mut v =>
+                                                    mo_curve(mut v, "c", seg.ys.clone(), ww, MO_CURVE_H, if seg.own { MO_AMBER } else { MO_WHITE })
+                                                }
+                                            }
+                                            for ki in 0..track.stops.len() {
+                                                let stop = track.stops[ki].clone()
+                                                let ox = if a.m_total > 0.0 { stop.offset * track.duration / a.m_total * lw } else { 0.0 }
+                                                let sid = track.id.clone()
+                                                let off = stop.offset
+                                                let movable = stop.movable
+                                                let stop_bg = if stop.on { MO_AMBER } else { MO_TEXT1 }
+                                                mo_place(mut v, "stop${ki}", std.f32.max(0.0, ox - 5.0), 1.0, 10.0, 10.0) { mut v =>
+                                                    kit.tap(mut v, "st", kit.Style { w: .Fill, h: .Fill, radius: 2.0, bg: stop_bg, border: MO_PANEL, border_w: 1.0 }, true, .MotionArea(.MoStop(sid.clone(), off))) { _v => () }
+                                                    v.on_drag({ e => match e.kind {
+                                                        .Start => if movable { .Some(.MotionArea(.MoDragStart { grab: "stop".clone(), id: sid.clone(), stop: off, has_stop: true })) } else { .None }
+                                                        .Move => if movable { .Some(.MotionArea(.MoDragMove { delta: e.x - e.start_x, lane: lw })) } else { .None }
+                                                        .End => if movable { .Some(.MotionArea(.MoDragEnd)) } else { .None }
+                                                        _ => .None
+                                                    } })
+                                                }
+                                            }
+                                        }
+                                    }
+                                    let tid = track.id.clone()
+                                    let editable = track.editable
+                                    v.on_drag({ e => match e.kind {
+                                        .Start => if editable { .Some(.MotionArea(.MoDragStart { grab: "move".clone(), id: tid.clone(), stop: 0.0, has_stop: false })) } else { .None }
+                                        .Move => if editable { .Some(.MotionArea(.MoDragMove { delta: e.x - e.start_x, lane: lw })) } else { .None }
+                                        .End => if editable { .Some(.MotionArea(.MoDragEnd)) } else { .None }
+                                        _ => .None
+                                    } })
+                                }
+                                if track.editable {
+                                    let tid2 = track.id.clone()
+                                    mo_place(mut v, "grip${i}", left + sw - 6.0, 6.0, 6.0, 16.0) { mut v =>
+                                        kit.col(mut v, "g", kit.Style { w: .Fill, h: .Fill }) { _v => () }
+                                        v.on_drag({ e => match e.kind {
+                                            .Start => .Some(.MotionArea(.MoDragStart { grab: "resize".clone(), id: tid2.clone(), stop: 0.0, has_stop: false }))
+                                            .Move => .Some(.MotionArea(.MoDragMove { delta: e.x - e.start_x, lane: lw }))
+                                            .End => .Some(.MotionArea(.MoDragEnd))
+                                            _ => .None
+                                        } })
+                                    }
+                                }
+                                v.on_drag({ e => match e.kind {
+                                    .Start => .Some(.MotionArea(.MoScrub(e.ratio_x())))
+                                    .Move => .Some(.MotionArea(.MoScrub(e.ratio_x())))
+                                    _ => .None
+                                } })
+                            }
+                        }
+                        mo_divider(mut v, "tr${i}")
+                    }
+                }
+                let phx = MO_LABEL_W + if a.m_total > 0.0 { a.m_time / a.m_total * lane_w } else { 0.0 }
+                mo_place(mut v, "playhead", phx, 0.0, 1.0, 196.0) { mut v =>
+                    kit.col(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: MO_RED }) { _v => () }
+                }
+            }
+        }
+    }
+}
