@@ -1,5 +1,27 @@
 # Feega UI in Blood: handoff
 
+## Frozen on 2026-12-28
+
+The port is paused: work moved to version 0.12 of the real app. This branch is never merged to `dev`
+and never published. If it resumes, start from the native macOS canvas, the one part with a shown gain.
+
+Known open faults:
+
+- `feega/web/area-pagelist.js`, `installSend`: a send made inside another send is dropped, so revert,
+  checkpoint and git refresh in Changes never leave. Find out why the `busy` guard exists first.
+- Clicks in the Changes tab pass through to the page below; the element sheet stays open over it.
+- One tab per table, view and dashboard is missing; the plus menu knows the data only after Data opened once.
+- Web: `svelte-blood/targets/web/host/host.js` forwards only Enter, Escape and single characters, so
+  bindings on Delete, arrows and Cmd keys cannot fire. `area-keys.js` captures Escape before other areas.
+- Native: global shortcuts have no binding while a Blood view has focus.
+- Missing shortcuts: E, H, I, G, Cmd+T, Delete, Cmd+D, Cmd+G, Cmd+Shift+G, Cmd+A, Shift+Enter.
+- Text on Mac is about 18% thinner than in the real app: Blood turns font smoothing off.
+- Add panel has no real previews. Selected chat text stays inside one block.
+- With layers or add open, the breadcrumb and blue outline show above the panel.
+
+Never verified: the native app on a screen since the last changes, boards and flows in the running app,
+undo and redo, a real VS Code window, Linux and Windows page views, purchases and sign-in on iOS.
+
 State on 27 December 2026. Goal: the complete Feega interface rewritten in Blood, looking the same as the real app and driven by the real Feega engine. It is an experiment: never merge it into `dev`, never ship it.
 
 ## Scope
