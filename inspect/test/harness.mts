@@ -83,6 +83,7 @@ import { previewQueue } from '../src/host/icon-previews.ts';
 import { breakpointsOf } from '../src/host/breakpoints.ts';
 import { themesOf } from '../src/host/themes.ts';
 import { commentsHost, type CommentsCloud } from '../src/host/comments.ts';
+import { guestComments } from '../src/host/guest-comments.ts';
 import { appendDesignRule } from '../src/host/design-rule.ts';
 import { driftHost } from '../src/host/drift-host.ts';
 import { viewOf } from '../src/host/design-view.ts';
@@ -166,9 +167,10 @@ export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => 
 
 export type PhoneScreen = { width: number; height: number; engine?: 'chromium' | 'webkit' };
 
-export type PanelOptions = { livePreviews?: boolean; phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { livePreviews?: boolean; phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; guest?: PhoneScreen; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
+const GUEST = { userId: 'guest:harness', name: 'Guest', role: 'viewer' as const, guest: true as const };
 const WEB = 'https://www.feega.app';
 
 const shownFiles = new Set<string>();
@@ -191,8 +193,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const server = createServer(async (req, res) => {
     const name = (req.url ?? '/').slice(1).replace(/\?.*$/, '');
-    if (!name || name === 'light') {
-      res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml(name === 'light' ? LIGHT : theme, Boolean(options.phone)));
+    if (!name || name === 'light' || name === 'guest') {
+      res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml(name === 'light' ? LIGHT : theme, Boolean(options.phone) || name === 'guest'));
       return;
     }
     res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)).catch(() => ''));
@@ -206,6 +208,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
     page.on('pageerror', (e) => console.log('pageerror', e.stack?.slice(0, 600)));
   }
+  const guestPage = options.guest ? await (await browser.newContext({ viewport: { width: options.guest.width, height: options.guest.height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage() : null;
   const visitor = options.content === 'client' ? CLIENT : null;
   const gate = editGate();
   const refusals: string[] = [];
@@ -234,7 +237,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     files: { ensure: async () => undefined, write: async (path, text) => void talkFiles.set(path, text), remove: async (path) => void talkFiles.delete(path) },
     post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
   });
-  const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
+  const deliver = async (m: unknown) => {
+    const seen = guestPage ? viewForVisitor(JSON.stringify(m), running.url.replace(/\/$/, ''), GUEST, WEB).text : null;
+    await Promise.all([page.evaluate((msg) => window.postMessage(msg, '*'), m), seen && guestPage ? guestPage.evaluate((msg) => window.postMessage(msg, '*'), JSON.parse(seen)) : undefined]);
+  };
   const refsHere = gitRefs({ root: () => appRoot, git: runnerOf('git'), gh: runnerOf('gh'), now: Date.now });
   const gitHere = async (args: string[]) => {
     const done = await runnerOf('git').run(appRoot, args);
@@ -338,7 +344,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let savedWindows: unknown;
   let savedHeight: unknown;
   const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows, pageHeight: savedHeight } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
-  const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
+  const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()), guestComments({ now: Date.now, newId: () => randomUUID().slice(0, 8) }));
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
   const shots = captureRegistry({ store: diskShotStore(join(appRoot, '.feega/visual')) });
@@ -479,11 +485,11 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   };
   const agentMemory = memoryHost({ root: () => appRoot, chat: () => null, confirm: async () => false, now: Date.now, newId: () => randomUUID().slice(0, 8), waitMs: 1 });
   const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never, ask: async (offer) => void (await asks?.propose(offer)) });
-  await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
+  const hostHandler = async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }, speaker: typeof CLIENT | typeof GUEST | null = visitor) => {
     if (options.trees && (await options.trees(m))) {
       return;
     }
-    if (visitor && !gate.check(visitor, m).ok) {
+    if (speaker && !gate.check(speaker, m).ok) {
       refusals.push(m.kind);
       return;
     }
@@ -1058,7 +1064,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await flows.saveLayout(m.layout);
     }
     if (m.kind === ToHost.CommentAdd) {
-      await comments.add(m.draft!);
+      await comments.add(m.draft!, speaker ? { userId: speaker.userId, name: speaker.name } : undefined);
+    }
+    if (m.kind === ToHost.CommentDelete) {
+      await comments.remove((m as unknown as { id: string }).id);
+    }
+    if (m.kind === ToHost.GuestCommentsSet) {
+      await ((m as unknown as { on: boolean }).on ? comments.guestsOn() : comments.guestsOff());
     }
     if (m.kind === ToHost.CommentResolve) {
       await comments.resolve(m.id as string, (m as unknown as { as?: ResolveAs }).as);
@@ -1098,9 +1110,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.Plugin) {
       await reply({ kind: ToView.Plugin, id: m.id as number, result: await runPlugin(m.ask as unknown as PluginAsk) });
     }
-  });
+  };
+  type Heard = Parameters<typeof hostHandler>[0];
+  await page.exposeFunction('toHost', (m: Heard) => hostHandler(m));
+  await guestPage?.exposeFunction('toHost', (m: Heard) => hostHandler(m, GUEST));
 
   await page.goto(`http://${process.env.PANEL_HOST ?? '127.0.0.1'}:${PANEL_PORT}/${visitor ? '?content' : ''}`);
+  if (guestPage) {
+    await guestPage.goto(`http://${process.env.PANEL_HOST ?? '127.0.0.1'}:${PANEL_PORT}/guest`);
+    await guestPage.evaluate((msg) => window.postMessage(msg, '*'), JSON.parse(viewForVisitor(JSON.stringify({ kind: ToView.Account, state: 'signedIn' }), running.url.replace(/\/$/, ''), GUEST, WEB).text!));
+  }
   const frame = insideFrame(page, page.locator('[data-testid=app-frame]'));
   if (options.startupSwitch) {
     await page.locator(`[data-testid=${options.startupSwitch}-mode]`).click();
@@ -1145,7 +1164,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { swipeTasks, swipeRuns, swipeOffers, swipeOutbox, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
+  return { guestPage, swipeTasks, swipeRuns, swipeOffers, swipeOutbox, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

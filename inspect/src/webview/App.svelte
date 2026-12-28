@@ -340,6 +340,7 @@
   import { dialogKind, DialogKind, reloadWanted, skipPersists, statusOf } from './sign-in-view';
   import { isLoginPath } from '../login-page';
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
+  import GuestPhone from './GuestPhone.svelte';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import SharePanel from './SharePanel.svelte';
@@ -800,6 +801,10 @@ import { canvasSurface } from './canvas-surface';
     picked = pick;
     tab = pick ? Tab.Properties : tab;
     selection = pick ? only(refOf(pick.source, pick.instanceIndex)) : NONE;
+    if (guestPhone) {
+      composing = pick !== null && mayComment;
+      return;
+    }
     if (phone && pick && mode === Mode.Design) {
       sheets = openSheet(sheets, SheetKind.Element);
       return;
@@ -1139,7 +1144,7 @@ import { canvasSurface } from './canvas-surface';
   const wayBack = readBack(location.hash);
   let backDue = wayBack;
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
-  let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
+  let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string; guestsOn?: boolean }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
   let commentPage = $state<PageTarget | null>(null);
   let pinRects = $state<Record<string, Pick['rect'] | null>>({});
@@ -1268,7 +1273,9 @@ import { canvasSurface } from './canvas-surface';
   const unreadComments = $derived(unreadOf(cloud.comments, commentsSeenAt));
   const cloudOn = $derived(commentsOn({ shareAvailable: Boolean(share?.available), sessionShared: cloud.enabled }));
   const commentsAccess = $derived(commentsAccessOf(account));
-  const mayComment = $derived(cloudOn && commentsAccess !== CommentsAccess.Guest);
+  const guestPhone = $derived(phone && commentsAccess === CommentsAccess.Guest);
+  let guestSheet = $state(false);
+  const mayComment = $derived(cloudOn && !(commentsAccess === CommentsAccess.Guest && cloud.guestsOn === false));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
   let warningsOn = $state(true);
   const bottomPanel = $derived(shownPanel({ motion: motionOn && motion.open, logs: logs.open }));
@@ -4122,6 +4129,7 @@ import { canvasSurface } from './canvas-surface';
 
   function sendComment(draft: CommentDraft) {
     toHost({ kind: ToHost.CommentAdd, draft });
+    guestSheet = guestPhone;
     composing = false;
     commentPage = null;
   }
@@ -5242,7 +5250,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.BoardViews]: (m) => adoptViews(m.board, m.entries),
     [ToView.FlowsCacheStale]: (m) => (flowsCacheStale = m.keys),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
-    [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
+    [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '', guestsOn: m.guestsOn }),
     [ToView.Welcome]: (m) => heardWelcome(m.welcome),
     [ToView.BoardsReply]: (m) => heardBoards(m.id, m),
     [ToView.BoardsChanged]: () => (markChanged(), boardsChanged()),
@@ -8182,7 +8190,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet commentsList()}
-  <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+  <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} ondelete={(id) => toHost({ kind: ToHost.CommentDelete, id })} onguests={(on) => toHost({ kind: ToHost.GuestCommentsSet, on })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
 {/snippet}
 
 {#snippet branchRow()}
@@ -8945,7 +8953,11 @@ import { canvasSurface } from './canvas-surface';
 <LostEdits lost={wayBack?.lost ?? []} />
 
 
-{#if phone}
+{#if guestPhone}
+  <GuestPhone name={phoneName} count={threadsOf(cloud.comments, false).length} open={guestSheet || composing} onopen={() => (guestSheet = true)} onclose={() => ((guestSheet = false), (composing = false), (picked = null))}>
+    {@render commentsList()}
+  </GuestPhone>
+{:else if phone}
   <PhoneTop name={phoneName} line={phoneSaved} {mode} onleave={leave} onname={() => PHONE_TAB[phoneHere]()} onmode={setMode}>
     {#snippet share()}{@render shareBlock(ShareLook.Round)}{/snippet}
   </PhoneTop>

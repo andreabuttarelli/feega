@@ -6,9 +6,11 @@
   import { targetOfSelector, type SnapTarget } from './snapshot-target';
   import { draftOf, pageDraftOf, reviewLine, sourceOfComment, threadsOf, verdictLines } from './comments';
 
-  type CommentsState = { enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string };
+  type CommentsState = { enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string; guestsOn?: boolean };
 
-  let { cloud, picked, page = null, activeId = null, access, composing, onsubmit, oncancel, onresolve, onselect, onsnap = () => undefined, oncopy, onsend, onpublish }: { cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; activeId?: string | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; onsnap?: (id: string, target: SnapTarget) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
+  const GUEST_NAME_KEY = 'feega-guest-name';
+
+  let { cloud, picked, page = null, activeId = null, access, composing, onsubmit, oncancel, onresolve, onselect, onsnap = () => undefined, oncopy, onsend, onpublish, ondelete = () => undefined, onguests = () => undefined }: { ondelete?: (id: string) => void; onguests?: (on: boolean) => void; cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; activeId?: string | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; onsnap?: (id: string, target: SnapTarget) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
 
   let showResolved = $state(false);
   let text = $state('');
@@ -18,17 +20,24 @@
   let resolving = $state<string | null>(null);
   let asRule = $state(false);
 
+  const isGuestViewer = $derived(access === CommentsAccess.Guest);
+  let guestName = $state(typeof localStorage === 'undefined' ? '' : (localStorage.getItem(GUEST_NAME_KEY) ?? ''));
+  const named = $derived(!isGuestViewer || guestName.trim().length > 0);
   const threads = $derived(threadsOf(cloud.comments, showResolved));
   const open = $derived(threadsOf(cloud.comments, false).length);
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const placeOf = (c: CloudComment) => `${c.sourceFile.split('/').pop()}:${c.sourceLine}`;
+  const placeOf = (c: CloudComment) => (isGuestViewer ? '' : `${c.sourceFile.split('/').pop()}:${c.sourceLine} · `);
+  const whoOf = (c: CloudComment) => (c.guest ? `${c.authorName} · Guest` : c.authorName);
 
   function send() {
     const draft = page ? pageDraftOf(page, text) : draftOf(picked, text);
-    if (!draft) {
+    if (!draft || !named) {
       return;
     }
-    onsubmit(draft);
+    if (isGuestViewer) {
+      localStorage.setItem(GUEST_NAME_KEY, guestName.trim());
+    }
+    onsubmit(isGuestViewer ? { ...draft, guestName: guestName.trim() } : draft);
     text = '';
   }
 
@@ -85,42 +94,44 @@
   {#if !cloud.enabled}
     <p class="empty" data-testid="comments-hint">Comments need a shared session. Share this project from your coding agent (feega_session share) to turn them on.</p>
   {:else}
-    <header>
+    {#if !isGuestViewer}<header>
       <span>{open} open</span>
+      {#if access === CommentsAccess.Host}<label class="meta guests"><input type="checkbox" checked={cloud.guestsOn !== false} data-testid="guests-toggle" onchange={(e) => onguests(e.currentTarget.checked)} />Guests can comment</label>{/if}
       <button type="button" class="link" data-testid="comments-resolved-toggle" onclick={() => (showResolved = !showResolved)}>{showResolved ? 'Hide resolved' : 'Show resolved'}</button>
-    </header>
-    <section class="review" data-testid="review">
+    </header>{/if}
+    {#if !isGuestViewer}<section class="review" data-testid="review">
       <strong data-testid="review-line">{reviewLine(cloud.review)}</strong>
       {#each verdictLines(cloud.review) as line (line)}<span class="meta">{line}</span>{/each}
       {#if access === CommentsAccess.Host}
         <input bind:value={roundSummary} placeholder="What changed in this round" aria-label="Round summary" data-testid="round-summary" onkeydown={(e) => submitOnEnter(e, publish)} />
         <button type="button" class="send" data-testid="round-publish" disabled={!roundSummary.trim()} onclick={publish}>Publish new round</button>
       {/if}
-    </section>
+    </section>{/if}
     {#if cloud.error}<p class="error" role="alert" data-testid="comments-error">{cloud.error}</p>{/if}
     {#if composing && (page || picked)}
       <div class="composer" data-testid="comment-composer">
-        <span class="target">{#if page}Page {page.route}{:else if picked}&lt;{picked.tag}&gt; {picked.source.file.split('/').pop()}:{picked.source.line}{/if}</span>
+        <span class="target">{#if page}Page {page.route}{:else if picked}{isGuestViewer ? 'This part of the page' : `<${picked.tag}> ${picked.source.file.split('/').pop()}:${picked.source.line}`}{/if}</span>
+        {#if isGuestViewer}<input class="name" bind:value={guestName} maxlength="40" placeholder="Your name" aria-label="Your name" data-testid="guest-name" />{/if}
         <textarea use:focusOnMount bind:value={text} rows="3" placeholder="Leave a comment" aria-label="Comment" data-testid="comment-input" onkeydown={(e) => submitOnEnter(e, send)}></textarea>
         <div class="actions">
           <button type="button" class="link" onclick={oncancel}>Cancel</button>
-          <button type="button" class="send" data-testid="comment-send" disabled={!text.trim()} onclick={send}>Comment</button>
+          <button type="button" class="send" data-testid="comment-send" disabled={!text.trim() || !named} onclick={send}>Comment</button>
         </div>
       </div>
     {/if}
-    {#if !threads.length && !composing}<p class="empty" data-testid="comments-empty">{access === CommentsAccess.Guest ? 'No open comments. Sign in to leave one.' : 'No open comments. Select an element and press C to leave one.'}</p>{/if}
+    {#if !threads.length && !composing}<p class="empty" data-testid="comments-empty">{access === CommentsAccess.Guest ? 'No comments yet. Tap something on the page to leave one.' : 'No open comments. Select an element and press C to leave one.'}</p>{/if}
     {#each threads as thread (thread.root.id)}
       <div class="thread" class:resolved={thread.root.resolvedAt !== null} class:active={thread.root.id === activeId} data-testid="comment-thread" data-id={thread.root.id}>
         <button type="button" class="what" onclick={() => openThread(thread.root)}>
-          <strong>{thread.root.authorName}</strong>
-          <span class="meta">{placeOf(thread.root)} · {timeOf(thread.root.createdAt)}</span>
+          <strong>{whoOf(thread.root)}</strong>
+          <span class="meta">{placeOf(thread.root)}{timeOf(thread.root.createdAt)}</span>
           <span class="body">{thread.root.body}</span>
         </button>
         {#each thread.replies as r (r.id)}
-          <div class="reply"><strong>{r.authorName}</strong> <span class="meta">{timeOf(r.createdAt)}</span><span class="body">{r.body}</span></div>
+          <div class="reply"><strong>{whoOf(r)}</strong> <span class="meta">{timeOf(r.createdAt)}</span><span class="body">{r.body}</span></div>
         {/each}
         {#if resolving === thread.root.id}
-          <label class="rule"><input type="checkbox" bind:checked={asRule} data-testid="comment-rule" />Save as design rule</label>
+          {#if !thread.root.guest}<label class="rule"><input type="checkbox" bind:checked={asRule} data-testid="comment-rule" />Save as design rule</label>{/if}
           <div class="actions">
             <button type="button" class="link" onclick={() => (resolving = null)}>Cancel</button>
             <button type="button" class="send" data-testid="comment-resolve-confirm" onclick={() => resolve(thread.root.id)}>Resolve</button>
@@ -140,7 +151,8 @@
               <span class="meta">Resolved</span>
             {/if}
             {#if access === CommentsAccess.Host}<button type="button" class="link" data-testid="comment-send-agent" title="Give the comment, its file and line and its element to your coding agent" onclick={() => onsend(thread.root, thread.replies)}>Send to agent</button>{/if}
-            <button type="button" class="link" data-testid="comment-copy" title="Copy the comment and its source for your coding agent" onclick={() => oncopy(thread.root, thread.replies)}>Copy for agent</button>
+            {#if access === CommentsAccess.Host && thread.root.guest}<button type="button" class="link" data-testid="comment-delete" onclick={() => ondelete(thread.root.id)}>Delete</button>{/if}
+            {#if !isGuestViewer}<button type="button" class="link" data-testid="comment-copy" title="Copy the comment and its source for your coding agent" onclick={() => oncopy(thread.root, thread.replies)}>Copy for agent</button>{/if}
           </div>
         {/if}
       </div>
@@ -287,6 +299,26 @@
     padding: 12px;
     color: var(--ui-text-2);
   }
+  .guests {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .name {
+    box-sizing: border-box;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+    color: inherit;
+    font: inherit;
+    font-size: var(--ui-text-sm);
+  }
+
   .thread.active {
     outline: 2px solid var(--ui-orange);
   }
