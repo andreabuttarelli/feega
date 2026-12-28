@@ -1,14 +1,13 @@
 <script lang="ts">
   import Menu from '@lucide/svelte/icons/menu';
   import type { ChatRow } from '../messages';
-  import { QUICK_ASK_SLUG } from '../agents/agent-def';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { tilesOf } from './chat-panels';
+  import { faceSeed, tilesOf } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { chats: ChatRow[]; current: string | null; onpick: (chat: string) => void; onall?: () => void };
 
-  const FACE_PX = 40;
+  const FACE_PX = 52;
   const NEW_CHAT = 'New chat';
 
   let { chats, current, onpick, onall }: Props = $props();
@@ -21,7 +20,7 @@
     <div class="tiles">
       {#each tiles as chat (chat.id)}
         <button type="button" class="tile" class:on={chat.id === current} title={chat.title || NEW_CHAT} data-testid="chat-tile" data-chat={chat.id} aria-pressed={chat.id === current} onclick={() => onpick(chat.id)}>
-          <PersonaAvatar seed={chat.slug ?? QUICK_ASK_SLUG} size={FACE_PX} busy={chat.running} />
+          <PersonaAvatar seed={faceSeed(chats, chat.id)} size={FACE_PX} busy={chat.running} />
           <span class="name">{chat.title || NEW_CHAT}</span>
           {#if chat.running}<span class="dot" data-testid="chat-tile-working" aria-label="Working"></span>{/if}
         </button>
@@ -58,7 +57,7 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    width: 68px;
+    width: 76px;
     padding: 6px 4px;
     border: 0;
     border-radius: 12px;

@@ -8,12 +8,11 @@
   import Download from '@lucide/svelte/icons/download';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import { ToHost, type ChatRow, type HostMessage } from '../messages';
-  import { QUICK_ASK_SLUG } from '../agents/agent-def';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import ImportDialog from './ImportDialog.svelte';
   import ChatStrip from './ChatStrip.svelte';
   import { agoOf } from './ai-view';
-  import { open, searchChats } from './chat-panels';
+  import { faceSeed, open, searchChats } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { chats: ChatRow[]; current: string | null; agent: string | null; onpick: (chat: string) => void; onnew: () => void; onclose: () => void; tohost: (message: HostMessage) => void };
@@ -80,7 +79,7 @@
           <input class="rename" bind:value={draft} autofocus aria-label="Chat name" onblur={commit} onkeydown={(event) => event.key === 'Enter' && commit()} />
         {:else}
           <button type="button" class="row" data-testid="all-chats-row" data-chat={chat.id} onclick={() => choose(chat.id)}>
-            <PersonaAvatar seed={chat.slug ?? QUICK_ASK_SLUG} size={FACE_PX} busy={chat.running} />
+            <PersonaAvatar seed={faceSeed(chats, chat.id)} size={FACE_PX} busy={chat.running} />
             <span class="text">
               <span class="name">{chat.title || NEW_CHAT}</span>
               <span class="last">{chat.last ?? ''}</span>

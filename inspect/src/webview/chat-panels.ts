@@ -1,5 +1,7 @@
 import type { ChatRow } from '../messages';
 import { PanelMode } from '../agents/show-steps';
+import { QUICK_ASK_SLUG } from '../agents/agent-def';
+import { chatSeed } from './chat-seed';
 
 export { PanelMode };
 
@@ -40,6 +42,12 @@ export function tilesOf(chats: ChatRow[], opened: string[], current: string | nu
   const ids = [...new Set([...opened, ...(current ? [current] : []), ...active])];
 
   return ids.flatMap((id) => top.find((one) => one.id === id) ?? []).slice(0, TILES_MAX);
+}
+
+export function faceSeed(chats: ChatRow[], chat: string | null): string {
+  const first = chats.filter((one) => !one.parent && (one.slug === null || one.slug === QUICK_ASK_SLUG)).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0];
+
+  return chat === null || chat === first?.id ? QUICK_ASK_SLUG : chatSeed(chat);
 }
 
 export function searchChats(chats: ChatRow[], query: string): ChatRow[] {

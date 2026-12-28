@@ -33,6 +33,9 @@
   import SideCard from './SideCard.svelte';
   import MicButton from './MicButton.svelte';
   import FeegoMark from './FeegoMark.svelte';
+  import { provideChatFace } from './chat-face-context';
+  import { inSideChat } from './side-chat';
+  import { faceSeed } from './chat-panels';
   import PillFace from './PillFace.svelte';
   import FacePicker from './FacePicker.svelte';
   import FeegoFaceMenu from './FeegoFaceMenu.svelte';
@@ -163,6 +166,9 @@
 
   let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
+  const chatLook = $derived(column && feegoMenu ? faceSeed(ai.chats, store.chat) : null);
+  provideChatFace(() => chatLook);
+  const side = inSideChat();
   let text = $state(store.typed);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
@@ -192,7 +198,7 @@
       close: () => ((more = false), (fpage = FeegoPage.Root)),
       back: () => (fpage === FeegoPage.Root ? false : ((fpage = FeegoPage.Root), true)),
       inside: () => menuEl,
-      ignore: () => [document.querySelector('[data-testid=ai-more]')]
+      ignore: () => [menuEl?.closest('.ai')?.querySelector('[data-testid=ai-more]') ?? null]
     });
   });
   let wrapped = $state(false);
@@ -901,6 +907,9 @@
   };
 
   onMount(() => {
+    if (side) {
+      return;
+    }
     voiceTalk.bind({
       tohost,
       send: (spoken) => ((text = spoken), send()),
@@ -918,7 +927,8 @@
     return () => (detach(), voiceTalk.unbind());
   });
 
-  const talking = $derived(voiceTalk.view.mode !== TalkMode.Off);
+  const feegoAsking = $derived(feegoMenu && !home?.quiet && !choosing);
+  const talking = $derived(!side && voiceTalk.view.mode !== TalkMode.Off);
 
   function answer(id: string, optionId: string | null, name: string) {
     aiAnswered(id, name, store);
@@ -994,7 +1004,7 @@
 {/snippet}
 
 {#snippet statusFace(text: string, working: boolean)}
-  <AgentAvatar seed={seed ?? current?.id ?? FALLBACK_AGENT} provider={current?.id ?? FALLBACK_AGENT} label={current?.label ?? FALLBACK_AGENT} size={STATUS_AVATAR_PX} badge={Badge.Hidden} busy={working} still={!working} react={text} />
+  <AgentAvatar seed={chatLook ?? seed ?? current?.id ?? FALLBACK_AGENT} provider={current?.id ?? FALLBACK_AGENT} label={current?.label ?? FALLBACK_AGENT} size={STATUS_AVATAR_PX} badge={Badge.Hidden} busy={working} still={!working} react={text} />
 {/snippet}
 
 {#snippet runStatus(text: string, working: boolean)}
@@ -1008,7 +1018,7 @@
   </p>
 {/snippet}
 
-<svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && newChatKey(e)} />
+<svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && !side && newChatKey(e)} />
 
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
@@ -1076,7 +1086,7 @@
       <div class="empty" data-testid="ai-empty">
         {#if phone}
           <div class="empty-core">
-            <FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={96} life={Life.Alive} /></FeegoFaceMenu>
+            {#if !feegoAsking}<FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={96} life={Life.Alive} /></FeegoFaceMenu>{/if}
             {#if !feegoMenu}<p>{PHONE_ASK_LINE}</p>{/if}
           </div>
           {#if ready && !feegoMenu}
@@ -1243,7 +1253,7 @@
         </span>
       </div>
     {/each}
-    {#if feegoMenu && !home?.quiet && !choosing}<FeegoAsks empty={store.items.length === 0} face={emptyFace} />{/if}
+    {#if feegoAsking}<FeegoAsks empty={store.items.length === 0} face={emptyFace} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
@@ -1526,14 +1536,15 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={voiceTalk}><VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
-        {#if voiceTalk.view.notice}
+        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        {#if !side && voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}
         {@render field()}
         {@render submit()}
       </div>
       {#if more && feegoMenu}
+        <div class="fm-anchor">
         <div class="fmenu" role="menu" data-testid="feego-menu" data-page={fpage} bind:this={menuEl}>
           <span class="fm-mic" bind:this={micHost} aria-hidden="true"><MicButton bind:text {tohost} /></span>
           {#if fpage === FeegoPage.Root}
@@ -1573,6 +1584,7 @@
               {/if}
             </div>
           {/if}
+        </div>
         </div>
       {:else if more}
         <div class="phone-more" data-testid="ai-more-tray">

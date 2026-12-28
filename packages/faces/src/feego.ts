@@ -26,3 +26,16 @@ export function parseFeego(raw: unknown): FeegoLook {
 }
 
 export const isDefaultFeego = (look: FeegoLook): boolean => look.shape === DEFAULT_FEEGO.shape && look.color === DEFAULT_FEEGO.color && look.face === DEFAULT_FEEGO.face;
+
+const HASH_PRIME = 16777619;
+const HASH_START = 2166136261;
+
+const hashOf = (text: string): number => [...text].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), HASH_PRIME) >>> 0, HASH_START);
+
+const pickBy = <T>(choices: T[], text: string): T => choices[hashOf(text) % choices.length];
+
+export const lookForChat = (chat: string): FeegoLook => ({
+  shape: pickBy(SHAPE_IDS, `shape:${chat}`),
+  color: pickBy(FACE_COLORS, `color:${chat}`).base,
+  face: pickBy(Object.keys(FEEGO_FACES), `face:${chat}`)
+});
