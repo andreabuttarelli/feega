@@ -8,6 +8,8 @@ const STRAY = (e) => (IS_MAC ? e.ctrlKey : e.metaKey)
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 const LETTER_CODES = { BracketLeft: '[', BracketRight: ']', Backslash: '\\', Period: '.', Comma: ',' }
 const TOAST_MS = 2400
+const ZOOM_KEYS = { Equal: 'in', NumpadAdd: 'in', Minus: 'out', NumpadSubtract: 'out', Digit0: 'fit', Numpad0: 'fit' }
+const SHIFT_ZOOM_KEYS = { Equal: 'in', Digit0: 'actual', Digit1: 'fit' }
 
 const fire = (rows) => { globalThis.feegaSay?.('keys', rows) }
 const send = (message) => { globalThis.feegaSend?.(JSON.stringify(message)) }
@@ -176,6 +178,11 @@ function onBare(e, key) {
       return true
     }
     return false
+  }
+  const zoom = (e.shiftKey ? SHIFT_ZOOM_KEYS : ZOOM_KEYS)[e.code]
+  if (zoom) {
+    fire([`zoom\t${zoom}`])
+    return true
   }
   if (e.shiftKey) {
     if (key === 'i') {
