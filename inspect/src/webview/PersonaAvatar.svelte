@@ -3,10 +3,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { AvatarFace } from '../agents/avatar-look';
-  import { BALL, FEEGO_FACES, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
+  import { BALL, FEEGO_FACES, FEEGO_SEED, fitTransform, shapeOf, avatarBeatAt, type AvatarBeat, type AvatarMove } from '../../../packages/faces/src';
   import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
-  import { GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
-  import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphSpec } from './avatar-morph';
+  import { GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, decalTransform, cycleFaceAt } from './avatar-faces';
+  import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphSpec } from '../../../packages/faces/src';
   import { Idle } from './avatar-motion';
   import { keepAlive } from './alive';
   import { REST } from './glance';
@@ -92,7 +92,7 @@
       timer = 0;
       const next = avatarBeatAt(beatStep++, seedNumber, performance.now() - startedAt, previous, avoid);
       previous = next;
-      beatFace = next.face;
+      beatFace = next.face as AvatarFace;
       if (next.move) {
         move = next.move;
       }

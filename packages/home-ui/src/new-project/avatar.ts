@@ -1,7 +1,7 @@
 import type { AvatarFace } from '../../../../inspect/src/agents/avatar-look';
 import { AVATAR_FACE_SPECS, GAZE_ARC, GAZE_REACH_PX, cycleFaceAt, decalTransform } from '../../../../inspect/src/webview/avatar-faces';
 import { BALL, PAD, VIEW, cellsFor, colorOf, fitTransform, outlineFor, shapeOf, textureOf } from '../../../faces/src';
-import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphPlan, type MorphSpec } from '../../../../inspect/src/webview/avatar-morph';
+import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphPlan, type MorphSpec } from '../../../faces/src';
 
 export enum Tone {
   Orange = 'orange',
