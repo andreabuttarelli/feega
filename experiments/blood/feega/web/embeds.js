@@ -1,6 +1,8 @@
 const W = { 0: 1440, 1: 390, 2: 768, 3: 1920 }
 const PANEL_FIRST = 200, PANEL_LAST = 299, DOCK_HOLE = 299, TALK_FOLLOW_SLOT = 96
 const PLAY_SLOT = 300
+const HOLE_RADIUS = { 200: 22, 239: 22, 296: 6, 298: 26 }
+const FRAME_CORNER = 10
 const MARK_FIRST = 226, MARK_LAST = 238
 const cutsPage = s => s.visible && s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST && (s.slotId < MARK_FIRST || s.slotId > MARK_LAST)
 const box = document.createElement('div')
@@ -753,7 +755,7 @@ globalThis.placeSurfaces = list => {
   for (const s of list) {
     if (!cutsPage(s)) continue
     const [x, y, w, h] = s.rect
-    if (w > 0 && h > 0) panels.push([x, y, w, h, s.slotId === DOCK_HOLE ? h / 2 : 0])
+    if (w > 0 && h > 0) panels.push([x, y, w, h, s.slotId === DOCK_HOLE ? h / 2 : HOLE_RADIUS[s.slotId] ?? 0])
   }
   for (let i = 0; i < panels.length; i++) {
     for (let j = i + 1; j < panels.length; j++) {
@@ -773,7 +775,7 @@ globalThis.placeSurfaces = list => {
     if (!e) {
       const p = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
       f.dataset.slot = String(s.slotId)
-      p.className = 'page'; p.style.cssText = 'position:absolute;left:0;top:0;contain:layout style'
+      p.className = 'page'; p.style.cssText = `position:absolute;left:0;top:0;contain:layout style;overflow:hidden;border-radius:${FRAME_CORNER}px`
       f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0;width:100%;height:100%;background:#fff'
       note.textContent = 'engine not connected'
       note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'

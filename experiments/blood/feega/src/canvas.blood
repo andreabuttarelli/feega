@@ -1,7 +1,9 @@
 namespace app
 
 const CANVAS_MENU_W: f32 = 260.0
-const CANVAS_MENU_ROW: f32 = 32.0
+const CANVAS_MENU_ROW: f32 = 30.0
+const CANVAS_MENU_GROUP: f32 = 15.0
+const CANVAS_MENU_BG: kit.Color = kit.rgb(0x1C1C1C)
 const CANVAS_PANEL_BG: kit.Color = kit.rgb(0x141414)
 const CANVAS_PANEL_LINE: kit.Color = kit.rgb(0x2B2B2B)
 const CANVAS_ROW_HOVER: kit.Color = kit.rgb(0x242424)
@@ -19,6 +21,7 @@ const CANVAS_PAD: f32 = 8.0
 
 @derive(Eq, std.Json) pub struct CanvasState {
     canvas_menu: str = ""
+    canvas_dock_tip: u64 = 0,
     canvas_win_w: f32 = 0.0
     canvas_win_h: f32 = 0.0
     canvas_fit_x: f32 = 17.0
@@ -94,6 +97,9 @@ priv const CANVAS_DESKTOP_W: f32 = 1440.0
 priv const CANVAS_DESKTOP_H: f32 = 900.0
 priv const CANVAS_FIT_SHARE: f32 = 0.9
 priv const CANVAS_FIT_PAD: f32 = 80.0
+priv const CANVAS_FIT_NARROW_W: f32 = 640.0
+priv const CANVAS_FIT_NARROW_SHARE: f32 = 0.05
+priv const CANVAS_FIT_NARROW_EDGE: f32 = 14.0
 priv const CANVAS_RAIL_W: f32 = 52.0
 priv const CANVAS_CHAT_GAP: f32 = 8.0
 priv const CANVAS_STAGE_EDGE: f32 = 8.0
@@ -111,7 +117,8 @@ pub fn canvas_stage_h(s: State) -> f32 {
 pub fn canvas_fit(mut s: State) {
     let w = canvas_stage_w(s)
     let h = canvas_stage_h(s)
-    let room_w = w - 2.0 * CANVAS_FIT_PAD
+    let side = if w < CANVAS_FIT_NARROW_W { w * CANVAS_FIT_NARROW_SHARE + CANVAS_FIT_NARROW_EDGE } else { CANVAS_FIT_PAD }
+    let room_w = w - 2.0 * side
     let room_h = h - 2.0 * CANVAS_FIT_PAD
     if room_w <= 0.0 || room_h <= 0.0 {
         s.pan_x = s.views.canvas.canvas_fit_x
@@ -470,11 +477,13 @@ pub fn canvas_views_apply(mut s: State, move m: ViewsAreaMsg) {
             s.request("send\t{\"kind\":\"__canvas\",\"op\":\"variant-to-page\",\"id\":${canvas_q(id)},\"path\":${canvas_q(route)}}")
             canvas_close_main(mut s)
         }
+        .CanvasDockTip(n) => { s.views.canvas.canvas_dock_tip = n }
         .CanvasToggle(what) => {
             if what == "motion" { s.views.canvas.canvas_motion = !s.views.canvas.canvas_motion }
             if what == "logs" { s.views.canvas.canvas_logs = !s.views.canvas.canvas_logs }
             if what == "badges" { s.views.canvas.canvas_badges = !s.views.canvas.canvas_badges }
-            if what == "warnings" {
+            if what == "checks" { s.views.canvas.canvas_menu = "" }
+            if what == "warnings" || what == "checks" {
                 let current = s.checks.open
                 let change: ChecksAreaMsg = if current { .Close } else { .Open }
                 let out = s.checks.update(move change)
@@ -862,7 +871,7 @@ priv fn canvas_panel(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -
 }
 
 priv fn canvas_panel_box(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
-    kit.col(mut v, "panel", kit.Style { w: .Px(CANVAS_MENU_W), bg: CANVAS_PANEL_BG, radius: 14.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 6.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
+    kit.col(mut v, "panel", kit.Style { w: .Px(CANVAS_MENU_W), bg: CANVAS_MENU_BG, radius: 14.0, border: CANVAS_MENU_BG, border_w: 1.0, pt: 3.0, pb: 6.0, pl: 7.0, pr: 7.0, gap: 0.0, clip: true }) { mut v =>
         if title.len() > 0 {
             kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
                 kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CANVAS_DIM })
@@ -971,23 +980,19 @@ priv fn canvas_more_body(s: State, mut v: ui.View<Msg>) {
     }
     canvas_icon_row(mut v, "open", "open in browser", "open", "", false, .ViewsArea(.CanvasOpenBrowser))
     canvas_icon_row(mut v, "refresh", "refresh", "refresh", "", false, .ViewsArea(.CanvasRefresh))
-    canvas_icon_row(mut v, "snapshot", "snapshot", "camera", "", false, .ViewsArea(.CanvasSnapshot(0u64)))
     canvas_icon_row(mut v, "review", "ask agents to review", "spark", "", false, .ViewsArea(.CanvasAsk("Review this page and its visible problems. Start with the most important fixes.".clone())))
-    canvas_icon_row(mut v, "checks", "page checks", "check", if s.checks.open { "open" } else { "" }, false, if s.checks.open { .ChecksArea(.Close) } else { .ChecksArea(.Open) })
+    canvas_icon_row(mut v, "checks", "page checks", "check", "", false, .ViewsArea(.CanvasToggle("checks".clone())))
     canvas_icon_row(mut v, "tests", "agent tests", "play", "", false, .ViewsArea(.CanvasAsk("Write tests for this page and its interactions.".clone())))
     canvas_icon_row(mut v, "fix", "fix problems", "warn", "", false, .ViewsArea(.CanvasAsk("Fix the problems found on this page.".clone())))
-    canvas_sep(mut v, "ms0")
+    kit.col(mut v, "ms0", kit.Style { w: .Fill, h: .Px(CANVAS_MENU_GROUP) }) { _v => }
     canvas_icon_row(mut v, "state", "page state", "", canvas_state_menu(c.canvas_page_state.clone()), true, .ViewsArea(.CanvasMenu("state".clone())))
     canvas_icon_row(mut v, "height", "page height", "", canvas_height_label(c.canvas_page_height.clone()), true, .ViewsArea(.CanvasMenu("height".clone())))
     canvas_icon_row(mut v, "variant", "variant", "", canvas_variant_label(c), true, .ViewsArea(.CanvasMenu("variant".clone())))
-    canvas_icon_row(mut v, "reach", "breakpoint", "", canvas_reach_label(s), true, .ViewsArea(.CanvasMenu("reach".clone())))
-    canvas_sep(mut v, "ms1")
     canvas_icon_toggle(mut v, "motion", "motion", "motion", c.canvas_motion, "motion")
     canvas_icon_toggle(mut v, "logs", "logs", "logs", c.canvas_logs, "logs")
     canvas_icon_toggle(mut v, "warnings", "warnings", "warn", s.checks.open, "warnings")
     canvas_icon_toggle(mut v, "badges", "outline badges", "", c.canvas_badges, "badges")
     if c.canvas_dev_state.len() > 0 { canvas_icon_row(mut v, "dev", "dev server", "", c.canvas_dev_state.clone(), true, .ServerArea(.OpenServer)) }
-    canvas_sep(mut v, "ms2")
     canvas_theme_seg(s, mut v)
     if c.canvas_themes.len() > 0 {
         for i in 0..c.canvas_themes.len() {
@@ -1342,9 +1347,9 @@ priv fn spacing_bar(mut v: ui.View<Msg>, w: f32, h: f32, fill: kit.Color) {
     kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: std.f32.min(w, h) / 2.0, bg: fill, border: CANVAS_WHITE, border_w: SPACING_RING }) { _v => }
 }
 
-priv const CANVAS_MENU_HOLE: u32 = 246u32
-priv const CANVAS_SUB_HOLE: u32 = 247u32
-priv const CANVAS_PAGE_HOLE: u32 = 248u32
+priv const CANVAS_MENU_HOLE: u32 = 221u32
+priv const CANVAS_SUB_HOLE: u32 = 222u32
+priv const CANVAS_PAGE_HOLE: u32 = 223u32
 priv const CANVAS_PAGE_W: f32 = 292.0
 
 priv fn canvas_holed(mut v: ui.View<Msg>, key: str, slot: u32, w: f32, body: |mut ui.View<Msg>| -> ()) {
@@ -1950,6 +1955,14 @@ priv fn stage_near(a: f32, b: f32) -> bool {
     a - b < 0.1 && b - a < 0.1
 }
 
+test "page checks in the menu opens them and closes the menu" {
+    let s = State {}
+    s.views.canvas.canvas_menu = "more".clone()
+    canvas_views_apply(mut s, .CanvasToggle("checks".clone()))
+    assert s.checks.open
+    assert s.views.canvas.canvas_menu == ""
+}
+
 test "the first view fits the desktop alone in the middle of the stage" {
     let s = State {}
     canvas_stage(mut s, 1440.0, 900.0)
@@ -1992,4 +2005,12 @@ test "the device menu opens under its frame label and stays inside the stage" {
     s.views.canvas.canvas_device_slot = 1u64
     let far = canvas_device_spot(s)
     assert far.x == 1012.0 - CANVAS_MENU_W - 4.0
+}
+
+test "a narrow stage fits with the narrow side padding of dev" {
+    let s = State {}
+    canvas_stage(mut s, 1024.0, 720.0)
+    assert std.f32.abs(s.zoom * CANVAS_DESKTOP_W - 565.0) < 1.0
+    assert std.f32.abs(s.pan_x - 16.0) < 1.0
+    assert std.f32.abs(s.pan_y - 157.0) < 1.0
 }

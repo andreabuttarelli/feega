@@ -103,5 +103,5 @@ fn Project.hear(mut p: Project, rows: Vec<str>) {
 
 fn Project.tall(p: Project, slot: u64, fallback: f32) -> f32 {
     let h = if slot == 0u64 { p.page_h } else if slot == 1u64 { p.phone_h } else if slot == 2u64 { p.tablet_h } else if slot == 3u64 { p.xl_h } else { 0.0 }
-    if h > 0.0 { h } else { fallback }
+    std.f32.max(h, fallback)
 }
