@@ -292,7 +292,7 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
             canvas_live_strip(s, mut v)
             canvas_preview_bar(s, mut v)
             if s.project.connected && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
-            canvas_more_menu(s, mut v)
+            canvas_more_menu(s, mut v, DOCK_W)
             canvas_device_menu(s, mut v)
             canvas_structure_menu(s, mut v, sw, sh)
         }
