@@ -18,7 +18,7 @@ pub fn panel_box(mut v: ui.View<Msg>, key: str, slot: u32, x: f32, y: f32, w: f3
 pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     crew_pane(s, mut v)
     if s.tree.strip_open { tree_pane(s, mut v) }
-    if tabs_canvas(s) && !s.page_area.playing && !s.imports.open { checks_pane(s, mut v) }
+    if canvas_clear(s) && !s.page_area.playing && !s.imports.open { checks_pane(s, mut v) }
     page_pane(s, mut v)
     add_pane(s, mut v)
     share_pane(s, mut v)

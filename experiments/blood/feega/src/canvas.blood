@@ -1342,9 +1342,9 @@ priv fn spacing_bar(mut v: ui.View<Msg>, w: f32, h: f32, fill: kit.Color) {
     kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: std.f32.min(w, h) / 2.0, bg: fill, border: CANVAS_WHITE, border_w: SPACING_RING }) { _v => }
 }
 
-priv const CANVAS_MENU_HOLE: u32 = 246u32
-priv const CANVAS_SUB_HOLE: u32 = 247u32
-priv const CANVAS_PAGE_HOLE: u32 = 248u32
+priv const CANVAS_MENU_HOLE: u32 = 221u32
+priv const CANVAS_SUB_HOLE: u32 = 222u32
+priv const CANVAS_PAGE_HOLE: u32 = 223u32
 priv const CANVAS_PAGE_W: f32 = 292.0
 
 priv fn canvas_holed(mut v: ui.View<Msg>, key: str, slot: u32, w: f32, body: |mut ui.View<Msg>| -> ()) {

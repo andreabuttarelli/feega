@@ -322,7 +322,7 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                 }
                 if clear { right_chrome(s, mut v) }
             }
-            let top = v.style(ui.Style { overlay: true, blocks_input: false })
+            let top = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
             v.stack("menus", ui.Box { w: .Fill, h: .Fill, style: top }) { mut v =>
                 stage_panels(s, mut v)
                 if canvas && !clear { right_tools(s, mut v) }
