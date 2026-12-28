@@ -16,7 +16,7 @@ import { Isolation } from './delegate-text';
 import { HelperVerb } from './helper-control';
 import { imageStore } from './image-store';
 import { ItemKind } from './transcript';
-import { Policy } from './permission-policy';
+import { Policy, rulesOf } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
@@ -352,9 +352,29 @@ describe('helper permissions', () => {
 
     const rules = (id: string) => m.opened.find((each) => each.chat === id)!.policy();
 
-    expect(rules(out.chat)).toEqual(rules(parent));
+    expect(rulesOf(rules(out.chat) as Policy).table).toEqual(rulesOf(rules(parent) as Policy).table);
   });
 });
+
+describe('helper permissions, the stricter wins', () => {
+  it('a helper whose own provider is set tighter than its parent keeps its own setting', async () => {
+    const m = machine();
+    m.chat.setHelper('claude', true);
+    await m.chat.start(AcpId.Codex);
+    const parent = m.rows()[0].id;
+    const out = await m.chat.delegate({ from: parent, task: 'park', provider: AcpId.Claude, isolation: Isolation.Project });
+    if (!out.ok) {
+      throw new Error(out.error);
+    }
+    await eventually(() => m.opened.some((each) => each.chat === out.chat));
+
+    const rules = (id: string) => m.opened.find((each) => each.chat === id)!.policy() as { table: Record<string, string> };
+
+    expect(rulesOfAsk(rules(out.chat))).toBe(true);
+  });
+});
+
+const rulesOfAsk = (stance: { table: Record<string, string> } | string): boolean => (typeof stance === 'string' ? stance === Policy.Ask : Object.values(stance.table).includes('ask'));
 
 describe('stopping a chat that has helpers', () => {
   it('stops its working helpers too', async () => {

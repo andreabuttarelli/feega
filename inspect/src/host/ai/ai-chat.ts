@@ -35,6 +35,7 @@ import { edited, enqueue, merged, removed, viewOf, type Queued } from './message
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { activityOf } from '../parallel/activity';
+import { stricter } from '../governance/stricter';
 import { HelperVerb, NOT_YOURS, pageOf, type HelperAction, type HelperDone } from './helper-control';
 import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer } from './helper-choice';
 import { loginByUse, type RunStatus } from './login-billing';
@@ -684,7 +685,8 @@ export function aiChat(deps: AiChatDeps) {
 
   function stanceOf(chat: Chat): Stance {
     const parent = chat.record.parent ? chats.get(chat.record.parent) : undefined;
-    const stance = parent ? stanceOf(parent) : (deps.policy.stance?.(chat.record.agent) ?? deps.policy.get());
+    const own = deps.policy.stance?.(chat.record.agent) ?? deps.policy.get();
+    const stance = parent ? stricter(rulesOf(own), rulesOf(stanceOf(parent))) : own;
 
     return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(stance), confined: true } : stance;
   }
