@@ -57,6 +57,7 @@ export type SavedWork = {
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
   keptIdleAtMs?: number | null;
+  taken?: string[];
   aside?: { path: string; atMs: number } | null;
   fewMeantAt?: string | null;
   claim?: Claim | null;
@@ -106,7 +107,7 @@ const saved = (state: Autosave, tree: string, nowMs: number): Autosave => ({ ...
 
 const failed = (state: Autosave, nowMs: number): Autosave => ({ ...state, failures: state.failures + 1, retryAtMs: nowMs + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** state.failures) });
 
-const treeScript = (): string => [`${filesGuard()} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
+export const treeScript = (): string => [`${filesGuard()} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 

@@ -28,10 +28,11 @@ export enum Fetched {
   Nothing = 'nothing'
 }
 
+let clockMs = START_MS;
+
 export function realBox(fetched = Fetched.Whole): RealBox {
   const dir = mkdtempSync(join(tmpdir(), 'feega-real-box-'));
   const app = join(dir, APP_DIR.slice(MACHINE_ROOT.length + 1));
-  let clockMs = START_MS;
   const touch = (path: string) => {
     clockMs += MINUTE_MS;
     utimesSync(path, new Date(clockMs), new Date(clockMs));
@@ -45,7 +46,7 @@ export function realBox(fetched = Fetched.Whole): RealBox {
 
   return {
     app,
-    run: async (script) => execFileSync('bash', ['-c', `${MAC_STAT}\n${script.replaceAll(MACHINE_ROOT, dir).replaceAll(SHARED_TMP, `${dir}/feega-`)}`], { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES }),
+    run: async (script) => execFileSync('bash', ['-c', `${MAC_STAT}\n${script.replaceAll(MACHINE_ROOT, dir).replaceAll(SHARED_TMP, `${dir}/feega-`)}`], { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES, env: { ...process.env, HOME: dir, XDG_CACHE_HOME: '', FEEGA_HOME: '' } }),
     write: (path, text) => {
       mkdirSync(dirname(join(app, path)), { recursive: true });
       writeFileSync(join(app, path), text);

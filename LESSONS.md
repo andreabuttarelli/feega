@@ -2783,6 +2783,12 @@ positions every menu (`position`, `bottom`, `left`) and outranks each component'
 **Cause:** the record only moves when autosave looks, and it never carries secrets or chats.
 **Move:** never delete a machine that keeps its disk without reading the disk itself.
 
+## A machine kept for safety is lost if the next rebuild reuses its name
+
+**Signal:** `keep_old` is logged, and the old disk is gone after the next template switch.
+**Cause:** the successor name was cleared before creating, whatever it held.
+**Move:** only reuse a name that is free or whose disk was read in full (`taken`).
+
 ## Cloud journey: a seeded 0.9.1 chat is never listed
 
 **Signal:** the chat is in `state.json` yet History shows only "New chat", or the chat window says
