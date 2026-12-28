@@ -387,7 +387,7 @@
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
   <ViewArea {...views} {stage} {over} />
   {#if lifting}<div class="lift-shield"></div>{/if}
-  {#if landing}<div class="landing" style={ghostStyle(landing, dockPx)} data-testid="chat-landing" data-side={landing}></div>{/if}
+  {#if landing}<div class="landing dock-hint" style={ghostStyle(landing, dockPx)} data-testid="chat-landing" data-side={landing}></div>{/if}
   {@render dialogs()}
 </main>
 
@@ -472,9 +472,6 @@
       top 0.18s ease,
       width 0.18s ease,
       height 0.18s ease;
-    border: 1.5px solid var(--ui-accent);
-    border-radius: var(--sh-r-pane);
-    background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
     pointer-events: none;
   }
 

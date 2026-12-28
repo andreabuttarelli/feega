@@ -157,7 +157,7 @@
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
 <div class="panels" data-testid="chat-panels">
-  {#if ghost}<div class="landing" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing"></div>{/if}
+  {#if ghost}<div class="landing dock-hint" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing"></div>{/if}
   {#each ordered as panel (panel.key)}
     {@const rect = rects.get(panel.key)!}
     {@const store = stores.get(panel.chat)}
@@ -215,9 +215,6 @@
     position: absolute;
     z-index: 100;
     box-sizing: border-box;
-    border: 2px solid #ff5100;
-    border-radius: var(--sh-r-pane, 14px);
-    background: rgba(255, 81, 0, 0.12);
     transition:
       left 0.18s ease,
       top 0.18s ease,
