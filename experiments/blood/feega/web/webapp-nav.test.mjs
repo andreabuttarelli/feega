@@ -12,6 +12,12 @@ import {
   inviteTokenOf,
   loginPathFor,
   loginRedirectTarget,
+  adminGate,
+  onboardingStepTarget,
+  parsePairLink,
+  projectEditorRedirect,
+  roleCan,
+  welcomeRedirect,
   projectLocationOf,
   redirectOf,
   returnPathOf,
@@ -179,4 +185,68 @@ test('Stripe portal return lands on billing and keeps the billing query rules', 
   assert.equal(dashboardGateFor('/app/settings/billing'), '/login?next=%2Fapp%2Fsettings%2Fbilling')
   assert.equal(returnPathOf('/app/settings/billing?checkout=canceled'), '/app/settings/billing?checkout=canceled')
   assert.deepEqual(billingOutcomeOf(''), { outcome: '', sessionId: '' })
+})
+
+test('a project editor url with a malformed slug goes back to the dashboard', () => {
+  assert.equal(projectEditorRedirect('/app/p/owner--proj'), null)
+  assert.equal(projectEditorRedirect('/app/p/new'), null)
+  assert.equal(projectEditorRedirect('/app/p/owner--proj/'), null)
+  assert.equal(projectEditorRedirect('/app/p/no-separator'), '/app')
+  assert.equal(projectEditorRedirect('/app/p/owner--proj/extra'), '/app')
+  assert.equal(projectEditorRedirect('/app/p/'), '/app')
+})
+
+test('first-run tour seen sends the visitor to the dashboard, replay and unseen stay', () => {
+  assert.equal(welcomeRedirect({ mode: 'first', seen: true }), '/app')
+  assert.equal(welcomeRedirect({ mode: 'first', seen: false }), null)
+  assert.equal(welcomeRedirect({ mode: 'replay', seen: true }), null)
+})
+
+test('onboarding step target asks for the missing name and org, then the profile, then next', () => {
+  assert.equal(onboardingStepTarget({ needsName: true, needsOrg: false, profilePending: true, next: '/app/team' }), '/onboarding?next=%2Fapp%2Fteam')
+  assert.equal(onboardingStepTarget({ needsName: false, needsOrg: true, profilePending: false, next: 'https://evil.example' }), '/onboarding?next=%2Fapp')
+  assert.equal(onboardingStepTarget({ needsName: false, needsOrg: false, profilePending: true, next: '/app/team' }), '/onboarding/profile?next=%2Fapp%2Fteam')
+  assert.equal(onboardingStepTarget({ needsName: false, needsOrg: false, profilePending: false, next: '/app/team' }), null)
+})
+
+test('admin gate sends signed-out visitors to login and hides the page from everyone else who is not a confirmed admin', () => {
+  assert.equal(adminGate({ signedIn: false, confirmed: true, admin: true }), '/login')
+  assert.equal(adminGate({ signedIn: true, confirmed: false, admin: true }), 'not_found')
+  assert.equal(adminGate({ signedIn: true, confirmed: true, admin: false }), 'not_found')
+  assert.equal(adminGate({ signedIn: true, confirmed: true, admin: true }), null)
+})
+
+test('team, studio and env permissions follow the org role table', () => {
+  assert.equal(roleCan('owner', 'invite'), true)
+  assert.equal(roleCan('admin', 'manageSecrets'), true)
+  assert.equal(roleCan('developer', 'manageSecrets'), false)
+  assert.equal(roleCan('developer', 'invite'), false)
+  assert.equal(roleCan('developer', 'edit'), true)
+  assert.equal(roleCan('content_editor', 'useStudio'), true)
+  assert.equal(roleCan('content_editor', 'edit'), false)
+  assert.equal(roleCan('viewer', 'view'), true)
+  assert.equal(roleCan('viewer', 'useStudio'), false)
+  assert.equal(roleCan('admin', 'manageSites'), true)
+  assert.equal(roleCan('developer', 'manageSites'), false)
+  assert.equal(roleCan('nobody', 'view'), false)
+})
+
+test('a phone link needs https or localhost, the pair path, no query and a valid hash', () => {
+  const key = 'A'.repeat(22)
+  const token = 't'.repeat(16)
+  assert.deepEqual(parsePairLink(`https://oh.feega.app/pair#abcdefghij.${key}.${token}`), { hostId: 'abcdefghij', keyPrint: key, token, origin: 'https://oh.feega.app' })
+  assert.equal(parsePairLink(`http://127.0.0.1:4790/pair#abcdefghij.${key}.${token}`)?.origin, 'http://127.0.0.1:4790')
+  assert.equal(parsePairLink(`http://oh.feega.app/pair#abcdefghij.${key}.${token}`), null)
+  assert.equal(parsePairLink(`https://oh.feega.app/pair?x=1#abcdefghij.${key}.${token}`), null)
+  assert.equal(parsePairLink(`https://oh.feega.app/other#abcdefghij.${key}.${token}`), null)
+  assert.equal(parsePairLink(`https://oh.feega.app/pair#notasid.${key}.${token}`), null)
+  assert.equal(parsePairLink(`https://oh.feega.app/pair#abcdefghij.${key}.${token}.extra`), null)
+  assert.equal(parsePairLink(`https://oh.feega.app/pair#abcdefghij.${key}.short`), null)
+  assert.equal(parsePairLink('not a link'), null)
+})
+
+test('redirectOf sends a malformed project slug to the dashboard', () => {
+  assert.equal(redirectOf({ path: '/app/p/no-separator', search: '', signedIn: true }), '/app')
+  assert.equal(redirectOf({ path: '/app/p/owner--proj', search: '', signedIn: true }), null)
+  assert.equal(redirectOf({ path: '/app/p/new', search: '?name=x', signedIn: true }), null)
 })

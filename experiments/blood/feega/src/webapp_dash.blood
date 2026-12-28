@@ -284,9 +284,7 @@ fn webapp_dashboard_body(a: WebappArea, mut v: ui.View<Msg>) {
         }
         return
     }
-    if a.unproven {
-        webapp_notice(mut v, "confirm", "Confirm your email. We sent you a link. Open it to keep your account safe.", 3)
-    }
+    if a.unproven { webapp_confirm_notice(a, mut v) }
     if a.projects.len() == 0 {
         webapp_download_card(mut v)
     }
@@ -344,6 +342,10 @@ pub fn webapp_shell_view(a: WebappArea, mut v: ui.View<Msg>) {
                     kit.col(mut v, "inner", kit.Style { w: .Fill, max_w: WA_MAX_W, center: true, gap: 0.0 }, { mut v =>
                         if webapp_starts(a.route.clone(), "/app/settings") { webapp_settings_view(a, mut v) }
                         else if a.route == "/app" || a.route == "/app/" { webapp_dashboard_body(a, mut v) }
+                        else if a.route == "/app/links" { webapp_links_view(a, mut v) }
+                        else if a.route == "/app/team" { webapp_team_view(a, mut v) }
+                        else if a.route == "/app/studios" { webapp_studios_view(a, mut v) }
+                        else if a.route == "/app/new" { webapp_newproj_view(a, mut v) }
                         else { webapp_not_ported(a, mut v) }
                     })
                 })

@@ -1,0 +1,156 @@
+namespace app
+
+@derive(Eq) pub enum WebappOauthMsg {
+    Idle, Retry, Allow, Deny, ConfirmResend
+}
+
+@derive(Eq, std.Json) priv struct WaOauthAsk {
+    kind: str, response_type: str, client_id: str, redirect_uri: str, code_challenge: str, code_challenge_method: str, state: str, resource: str
+}
+
+@derive(Eq, std.Json) priv struct WaKindOnly { kind: str }
+
+@derive(Eq, std.Json) pub struct WebappOauth {
+    state: str = "idle",
+    error: str = "",
+    email: str = "",
+    client_name: str = "",
+    failure: str = "",
+    response_type: str = "",
+    client_id: str = "",
+    redirect_uri: str = "",
+    code_challenge: str = "",
+    code_challenge_method: str = "",
+    state_param: str = "",
+    resource: str = "",
+    busy: bool = false,
+    confirm_state: str = "idle",
+    confirm_text: str = "",
+    confirm_tone: u64 = 0,
+}
+
+fn WebappOauth.hear(mut a: WebappOauth, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "oauth" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.email = webapp_f(f, 3)
+        a.client_name = webapp_f(f, 4)
+        a.failure = webapp_f(f, 5)
+        a.response_type = webapp_f(f, 6)
+        a.client_id = webapp_f(f, 7)
+        a.redirect_uri = webapp_f(f, 8)
+        a.code_challenge = webapp_f(f, 9)
+        a.code_challenge_method = webapp_f(f, 10)
+        a.state_param = webapp_f(f, 11)
+        a.resource = webapp_f(f, 12)
+        a.busy = false
+    } else if tag == "confirm" {
+        a.confirm_state = webapp_f(f, 1)
+        a.confirm_text = webapp_f(f, 2)
+        a.confirm_tone = webapp_u(webapp_f(f, 3))
+    }
+}
+
+fn WebappOauth.ask(a: WebappOauth, kind: str) -> str {
+    std.json.encode(WaOauthAsk {
+        kind: kind.clone(),
+        response_type: a.response_type.clone(),
+        client_id: a.client_id.clone(),
+        redirect_uri: a.redirect_uri.clone(),
+        code_challenge: a.code_challenge.clone(),
+        code_challenge_method: a.code_challenge_method.clone(),
+        state: a.state_param.clone(),
+        resource: a.resource.clone(),
+    })
+}
+
+fn WebappOauth.update(mut a: WebappOauth, move m: WebappOauthMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .Allow => {
+            if a.busy { return "" }
+            a.busy = true
+            a.error = ""
+            a.ask("webapp-oauth-allow")
+        }
+        .Deny => {
+            if a.busy { return "" }
+            a.busy = true
+            a.error = ""
+            a.ask("webapp-oauth-deny")
+        }
+        .ConfirmResend => {
+            a.confirm_state = "sending".clone()
+            a.confirm_text = ""
+            std.json.encode(WaKindOnly { kind: "webapp-confirm-resend" })
+        }
+    }
+}
+
+pub fn webapp_oauth_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let o = a.oauth
+    webapp_centered(mut v, "wa_oauth", 440.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 14.0 }) { mut v =>
+            if o.state == "loading" || o.state == "idle" {
+                kit.text(mut v, "h", "Cannot connect", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "s", "Checking this request…", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+                return
+            }
+            if o.failure.len() > 0 || o.state == "error" {
+                kit.text(mut v, "h", "Cannot connect", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+                webapp_notice(mut v, "fail", if o.failure.len() > 0 { o.failure.clone() } else { o.error.clone() }, 2)
+                webapp_btn(mut v, "home", "back to Feega", 1, .WebappArea(.Navigate("/".clone())))
+                return
+            }
+            webapp_email_pill(mut v, o.email)
+            let who = if o.client_name.len() > 0 { o.client_name.clone() } else { "an app".clone() }
+            kit.text(mut v, "h", "Connect ${who} to Feega", kit.Style { w: .Fill, size: 26.0, weight: .Semibold, line: 29.0, fg: WA_TEXT })
+            kit.text(mut v, "lead", "${who} will act as you, with the same access as your account.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            kit.col(mut v, "grants", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                kit.text(mut v, "g1", "· See the projects of your teams", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                kit.text(mut v, "g2", "· Read files from their GitHub repos", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                kit.text(mut v, "g3", "· Commit edits to the project's branch", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                kit.text(mut v, "g4", "· See the selection and changes of a session you have open", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+            }
+            webapp_notice(mut v, "err", o.error, 2)
+            webapp_btn_w(mut v, "allow", if o.busy { "please wait…" } else { "allow" }, 0, .WebappArea(.Oauth(.Allow)))
+            webapp_btn_w(mut v, "deny", "cancel", 1, .WebappArea(.Oauth(.Deny)))
+        }
+    })
+}
+
+pub fn webapp_confirm_notice(a: WebappArea, mut v: ui.View<Msg>) {
+    if !a.unproven { return }
+    kit.col(mut v, "confirmbox", kit.Style { w: .Fill, bg: kit.rgba(0xFFB020, 0.12), radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 8.0, mb: 14.0 }) { mut v =>
+        kit.text(mut v, "t", if a.oauth.confirm_text.len() > 0 { a.oauth.confirm_text.clone() } else { "Confirm your email. We sent you a link. Open it to keep your account safe.".clone() }, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: if a.oauth.confirm_tone == 1u64 { WA_GREEN } else if a.oauth.confirm_tone == 2u64 { WA_RED } else { WA_AMBER } })
+        if a.oauth.confirm_state != "sent" && a.oauth.confirm_state != "proven" {
+            kit.row(mut v, "b", kit.Style { w: .Fill }) { mut v =>
+                webapp_btn(mut v, "resend", if a.oauth.confirm_state == "sending" { "Sending…" } else { "Send the link again" }, 1, .WebappArea(.Oauth(.ConfirmResend)))
+            }
+        }
+    }
+}
+
+test "oauth allow sends the request fields" {
+    let o = WebappOauth { client_id: "c1".clone(), redirect_uri: "https://claude.ai/cb".clone(), code_challenge: "ch".clone(), code_challenge_method: "S256".clone(), state_param: "st".clone(), resource: "https://oh.feega.app/mcp".clone(), response_type: "code".clone() }
+    let out = o.update(.Allow)
+    assert out.contains("\"kind\":\"webapp-oauth-allow\"")
+    assert out.contains("\"client_id\":\"c1\"")
+    assert out.contains("\"state\":\"st\"")
+    assert o.busy
+}
+
+test "oauth deny refuses while a decision is in flight" {
+    let o = WebappOauth { busy: true }
+    assert o.update(.Deny).len() == 0
+}
+
+test "confirm resend sends the confirm kind only" {
+    let o = WebappOauth {}
+    let out = o.update(.ConfirmResend)
+    assert out == "{\"kind\":\"webapp-confirm-resend\"}"
+    assert o.confirm_state == "sending"
+}

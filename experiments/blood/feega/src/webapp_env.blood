@@ -1,0 +1,148 @@
+namespace app
+
+@derive(Eq) pub enum WebappEnvMsg { Idle, Retry, KeyName(str), KeyValue(str), Save, Remove(str) }
+
+@derive(Eq, std.Json) priv struct WaEnvAsk { kind: str, key: str, value: str }
+
+@derive(Eq, std.Json) pub struct WebappEnv {
+    state: str = "idle",
+    error: str = "",
+    project_id: str = "",
+    project_name: str = "",
+    editor: bool = false,
+    stored: Vec<str> = [],
+    needed: Vec<str> = [],
+    key_name: str = "",
+    key_value: str = "",
+    notice: str = "",
+    notice_tone: u64 = 0,
+    busy: bool = false,
+}
+
+fn WebappEnv.hear(mut a: WebappEnv, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "env" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.project_id = webapp_f(f, 3)
+        a.project_name = webapp_f(f, 4)
+        a.editor = webapp_b(webapp_f(f, 5))
+        a.stored = []
+        for part in std.text.split(webapp_f(f, 6), ",") {
+            if part.len() > 0 { a.stored.push(part.clone()) }
+        }
+        a.needed = []
+        for part in std.text.split(webapp_f(f, 7), ",") {
+            if part.len() > 0 { a.needed.push(part.clone()) }
+        }
+        a.busy = false
+    } else if tag == "envclear" {
+        a.key_name = ""
+        a.key_value = ""
+        a.notice = webapp_f(f, 1)
+        a.notice_tone = webapp_u(webapp_f(f, 2))
+        a.busy = false
+    } else if tag == "envnotice" {
+        a.notice = webapp_f(f, 1)
+        a.notice_tone = webapp_u(webapp_f(f, 2))
+        a.busy = false
+    }
+}
+
+fn WebappEnv.has(a: WebappEnv, list: Vec<str>, name: str) -> bool {
+    for x in list { if x == name { return true } }
+    false
+}
+
+fn WebappEnv.update(mut a: WebappEnv, move m: WebappEnvMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .KeyName(t) => { a.key_name = move t; "" }
+        .KeyValue(t) => { a.key_value = move t; "" }
+        .Save => {
+            if a.busy { return "" }
+            let k = a.key_name.trim()
+            if k.len() == 0 || a.key_value.len() == 0 { a.notice = "Type the key name and its value.".clone(); a.notice_tone = 2u64; return "" }
+            a.busy = true
+            std.json.encode(WaEnvAsk { kind: "webapp-env-save", key: k.clone(), value: a.key_value.clone() })
+        }
+        .Remove(key) => {
+            if a.busy { return "" }
+            a.busy = true
+            std.json.encode(WaEnvAsk { kind: "webapp-env-remove", key: key.clone(), value: "".clone() })
+        }
+    }
+}
+
+pub fn webapp_env_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let e = a.env
+    webapp_centered(mut v, "wa_env", 480.0, { mut v =>
+        if e.state == "loading" || e.state == "idle" {
+            kit.text(mut v, "load", "Loading…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2, text: .Center })
+            return
+        }
+        if e.state == "error" || e.error.len() > 0 {
+            webapp_notice(mut v, "err", if e.error.len() > 0 { e.error.clone() } else { "Could not load this page.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+            return
+        }
+        if !e.editor {
+            kit.text(mut v, "ro", "Only owners and admins can see this site's keys.", kit.Style { w: .Fill, size: 14.0, line: 21.0, fg: WA_TEXT2, text: .Center })
+            return
+        }
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 22.0, pb: 22.0, pl: 22.0, pr: 22.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "h", "Environment variables", kit.Style { w: .Fill, size: 20.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "p", "${e.project_name} · This site's keys. What this site needs to connect to its services.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            kit.col(mut v, "list", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                let all = webapp_combine(e.stored.clone(), e.needed.clone())
+                if all.len() == 0u64 {
+                    kit.text(mut v, "none", "No keys stored or needed yet.", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+                }
+                for i in 0..all.len() {
+                    let name = all[i].clone()
+                    let stored = e.has(e.stored.clone(), name.clone())
+                    let needed = e.has(e.needed.clone(), name.clone())
+                    kit.row(mut v, "row${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center, pt: 4.0, pb: 4.0 }) { mut v =>
+                        kit.text(mut v, "n", name, kit.Style { w: .Fill, size: 13.5, mono: true, fg: WA_TEXT })
+                        if needed { kit.text(mut v, "need", "needed", kit.Style { size: 12.0, fg: WA_AMBER }) }
+                        kit.text(mut v, "st", if stored { "stored" } else { "missing" }, kit.Style { size: 12.0, fg: if stored { WA_GREEN } else { WA_TEXT3 } })
+                        if stored { webapp_btn(mut v, "rm${i}", "Remove", 2, .WebappArea(.Env(.Remove(name.clone())))) }
+                    }
+                }
+            }
+            webapp_rule(mut v, "r")
+            webapp_notice(mut v, "note", e.notice, e.notice_tone)
+            kit.col(mut v, "form", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                kit.text(mut v, "l", "Add or replace a key", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT })
+                webapp_field(mut v, "keyname", "NAME_OF_THE_KEY", e.key_name, { move t => .WebappArea(.Env(.KeyName(move t))) })
+                webapp_field(mut v, "keyval", "Secret value", e.key_value, { move t => .WebappArea(.Env(.KeyValue(move t))) })
+                kit.text(mut v, "hint", "Anyone who edits this project, and its agents, could use them. Add one only if a page needs it.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WA_TEXT3 })
+                webapp_btn(mut v, "save", if e.busy { "Saving…" } else { "Save key" }, 0, .WebappArea(.Env(.Save)))
+            }
+        }
+    })
+}
+
+fn webapp_combine(a: Vec<str>, b: Vec<str>) -> Vec<str> {
+    let out = a.clone()
+    for x in b { if !out.contains(x) { out.push(x.clone()) } }
+    out
+}
+
+test "env save requires a key name and value" {
+    let e = WebappEnv { key_name: "API_KEY".clone(), key_value: "".clone() }
+    assert e.update(.Save).len() == 0
+    assert e.notice_tone == 2u64
+    let _ = e.update(.KeyValue("secret".clone()))
+    let out = e.update(.Save)
+    assert out.contains("\"kind\":\"webapp-env-save\"")
+    assert out.contains("\"key\":\"API_KEY\"")
+    assert out.contains("\"value\":\"secret\"")
+}
+
+test "env remove carries the key" {
+    let e = WebappEnv {}
+    let out = e.update(.Remove("OLD_KEY".clone()))
+    assert out == "{\"kind\":\"webapp-env-remove\",\"key\":\"OLD_KEY\",\"value\":\"\"}"
+}

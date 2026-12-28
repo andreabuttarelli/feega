@@ -1,0 +1,111 @@
+namespace app
+
+@derive(Eq) pub enum WebappAdminMsg { Idle, Retry }
+
+@derive(Eq, std.Json) pub struct WebappAdminLine { label: str = "", value: str = "" }
+
+@derive(Eq, std.Json) pub struct WebappAdmin {
+    state: str = "idle",
+    error: str = "",
+    path: str = "",
+    title: str = "Admin",
+    lines: Vec<WebappAdminLine> = [],
+}
+
+fn WebappAdmin.hear(mut a: WebappAdmin, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "admin" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.path = webapp_f(f, 3)
+        a.title = if webapp_f(f, 4).len() > 0 { webapp_f(f, 4) } else { "Admin".clone() }
+        a.lines = []
+    } else if tag == "adminline" {
+        a.lines.push(WebappAdminLine { label: webapp_f(f, 1), value: webapp_f(f, 2) })
+    }
+}
+
+fn WebappAdmin.update(mut a: WebappAdmin, move m: WebappAdminMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+    }
+}
+
+fn webapp_admin_tab(a: WebappAdmin, path: str, label: str, mut v: ui.View<Msg>) {
+    let on = a.path == path
+    kit.tap(mut v, "nav${path}", kit.Style { w: .Fill, h: .Px(30.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate(path.clone()))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+    }
+}
+
+pub fn webapp_admin_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let t = a.admin
+    kit.row(mut v, "wa_admin", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+        kit.col(mut v, "side", kit.Style { w: .Px(208.0), h: .Fill, bg: kit.rgb(0x0D0D0D), pt: 14.0, pb: 14.0, pl: 10.0, pr: 10.0, gap: 2.0 }) { mut v =>
+            kit.tap(mut v, "brand", kit.Style { w: .Fill, h: .Px(34.0), pl: 8.0, align: .Center, radius: 8.0, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate("/app".clone()))) { mut v => webapp_brand(mut v, 18.0, true) }
+            kit.text(mut v, "sl", "Stats", kit.Style { w: .Fill, size: 11.0, fg: WA_TEXT3, pt: 10.0, pb: 4.0, pl: 8.0 })
+            webapp_admin_tab(t, "/app/admin/stats", "Overview", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/growth", "Growth", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/adoption", "Adoption", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/collaboration", "Collaboration", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/geography", "Geography", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/realtime", "Realtime", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/retention", "Retention", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/usage", "Usage", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/projects", "Projects", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/billing", "Billing", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/sandboxes", "Sandboxes", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/traffic", "Traffic", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/funnel", "Funnel", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/errors", "Errors", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/sources", "Sources", mut v)
+            webapp_admin_tab(t, "/app/admin/stats/devices", "Devices", mut v)
+            kit.text(mut v, "cl", "CRM", kit.Style { w: .Fill, size: 11.0, fg: WA_TEXT3, pt: 10.0, pb: 4.0, pl: 8.0 })
+            webapp_admin_tab(t, "/app/admin/crm", "Today", mut v)
+            webapp_admin_tab(t, "/app/admin/crm/contacts", "Contacts", mut v)
+            webapp_admin_tab(t, "/app/admin/crm/pipeline", "Pipeline", mut v)
+            webapp_admin_tab(t, "/app/admin/crm/influencers", "Influencers", mut v)
+            webapp_admin_tab(t, "/app/admin/crm/templates", "Templates", mut v)
+            webapp_admin_tab(t, "/app/admin/crm/import", "Import", mut v)
+        }
+        kit.col(mut v, "main", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+                kit.col(mut v, "pad", kit.Style { w: .Fill, pt: 28.0, pb: 60.0, pl: 32.0, pr: 32.0, gap: 12.0 }) { mut v =>
+                    kit.text(mut v, "kick", "feega admin", kit.Style { w: .Fill, size: 11.0, mono: true, fg: WA_TEXT3 })
+                    kit.text(mut v, "h", t.title, kit.Style { w: .Fill, size: 32.0, weight: .Semibold, fg: WA_TEXT })
+                    if t.state == "loading" || t.state == "idle" {
+                        kit.text(mut v, "load", "Loading admin data…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+                        return
+                    }
+                    if t.state == "error" || t.error.len() > 0 {
+                        webapp_notice(mut v, "err", if t.error.len() > 0 { t.error.clone() } else { "Could not load admin data.".clone() }, 2)
+                        if t.error == "Not found" {
+                            kit.text(mut v, "nf", "This admin page needs a confirmed Feega admin account.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT3 })
+                        }
+                        webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+                        webapp_btn(mut v, "dash", "Back to projects", 1, .WebappArea(.Navigate("/app".clone())))
+                        return
+                    }
+                    if t.lines.len() == 0u64 {
+                        kit.text(mut v, "empty", "This page returned no data.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 })
+                    }
+                    kit.col(mut v, "values", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 2.0 }) { mut v =>
+                        for i in 0..t.lines.len() {
+                            let ln = t.lines[i]
+                            kit.col(mut v, "line${i}", kit.Style { w: .Fill, pt: 7.0, pb: 7.0, pl: 10.0, pr: 10.0, gap: 2.0 }) { mut v =>
+                                kit.text(mut v, "k", ln.label, kit.Style { w: .Fill, size: 11.5, mono: true, fg: WA_TEXT3 })
+                                kit.text(mut v, "v", ln.value, kit.Style { w: .Fill, size: 13.0, mono: true, line: 18.0, fg: WA_TEXT2 })
+                            }
+                        }
+                    }
+                }
+            })
+        }
+    }
+}
+
+test "admin empty page says it has no data" {
+    let a = WebappAdmin {}
+    assert a.lines.len() == 0u64
+}

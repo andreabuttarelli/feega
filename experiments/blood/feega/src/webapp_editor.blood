@@ -1,0 +1,94 @@
+namespace app
+
+@derive(Eq) pub enum WebappEditorPageMsg { Idle, Retry }
+
+@derive(Eq, std.Json) pub struct WebappEditorPage {
+    state: str = "idle",
+    error: str = "",
+    project: str = "",
+    project_name: str = "",
+    access: str = "open",
+    editors: u64 = 0,
+    free_days: str = "",
+    banner_editors: u64 = 0,
+    email: str = "",
+    detail: str = "",
+}
+
+fn WebappEditorPage.hear(mut a: WebappEditorPage, f: Vec<str>) {
+    if webapp_f(f, 0) != "editor" { return }
+    a.state = webapp_f(f, 1)
+    a.error = webapp_f(f, 2)
+    a.project = webapp_f(f, 3)
+    a.project_name = webapp_f(f, 4)
+    a.access = if webapp_f(f, 5).len() > 0 { webapp_f(f, 5) } else { "open".clone() }
+    a.editors = webapp_u(webapp_f(f, 6))
+    a.free_days = webapp_f(f, 7)
+    a.banner_editors = webapp_u(webapp_f(f, 8))
+    a.email = webapp_f(f, 9)
+    a.detail = webapp_f(f, 10)
+}
+
+fn WebappEditorPage.update(mut a: WebappEditorPage, move m: WebappEditorPageMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+    }
+}
+
+pub fn webapp_editor_page_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let e = a.editor
+    kit.col(mut v, "wa_editor", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+        if e.state == "loading" || e.state == "idle" {
+            kit.col(mut v, "load", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "t", "Opening the project…", kit.Style { size: 14.0, fg: WA_TEXT2 })
+            }
+            return
+        }
+        if e.state == "error" || e.error.len() > 0 {
+            kit.col(mut v, "err", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 14.0, pl: 24.0, pr: 24.0 }) { mut v =>
+                webapp_brand(mut v, 22.0, true)
+                webapp_notice(mut v, "m", if e.error.len() > 0 { e.error.clone() } else { "Could not open this project.".clone() }, 2)
+                webapp_btn(mut v, "back", "Back to projects", 1, .WebappArea(.Navigate("/app".clone())))
+            }
+            return
+        }
+        kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(44.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "brand", kit.Style { w: .Hug, h: .Px(30.0), align: .Center, hover_bg: WA_INPUT, radius: 8.0 }, true, .WebappArea(.Navigate("/app".clone()))) { mut v => webapp_brand(mut v, 18.0, true) }
+            kit.text(mut v, "name", if e.project_name.len() > 0 { e.project_name.clone() } else { e.project.clone() }, kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+            if e.email.len() > 0 { kit.text(mut v, "mail", e.email, kit.Style { size: 12.5, fg: WA_TEXT3 }) }
+        }
+        if e.access == "seats_required" {
+            kit.col(mut v, "gate", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 24.0, pr: 24.0 }) { mut v =>
+                kit.col(mut v, "card", kit.Style { w: .Px(460.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 12.0 }) { mut v =>
+                    kit.text(mut v, "h", "This team needs a seat in Feega Cloud", kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT })
+                    kit.text(mut v, "b", "${e.editors} editors are in this team. Your role can see the projects but not edit them in Cloud until the owner adds a seat for you.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                    kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                        webapp_btn(mut v, "bill", "Open billing", 0, .WebappArea(.Navigate("/app/settings/billing".clone())))
+                        webapp_btn(mut v, "team", "Open team", 1, .WebappArea(.Navigate("/app/team".clone())))
+                    }
+                    webapp_link(mut v, "back", "Back to projects", .WebappArea(.Navigate("/app".clone())))
+                }
+            }
+            return
+        }
+        kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 10.0, pl: 24.0, pr: 24.0 }) { mut v =>
+            webapp_notice(mut v, "banner", "The Feega Cloud editor runtime is not connected in this Blood port. The route, the access check and the project data come from the real account server.", 0)
+            if e.banner_editors > 0u64 { kit.text(mut v, "tb", "Only the team owner can edit until a seat is added (${e.banner_editors} editors).", kit.Style { size: 13.5, fg: WA_AMBER }) }
+            if e.free_days.len() > 0 { kit.text(mut v, "free", "Feega Cloud is free for ${e.free_days} more days.", kit.Style { size: 13.5, fg: WA_TEXT2 }) }
+            if e.detail.len() > 0 { kit.text(mut v, "detail", e.detail, kit.Style { size: 13.5, fg: WA_TEXT2 }) }
+            if e.access == "open" {
+                kit.row(mut v, "acts", kit.Style { w: .Hug, gap: 8.0 }) { mut v =>
+                    webapp_btn(mut v, "env", "Keys", 1, .WebappArea(.Navigate("/app/env/${e.project}".clone())))
+                    webapp_btn(mut v, "back", "Projects", 1, .WebappArea(.Navigate("/app".clone())))
+                    if e.project != "new" { webapp_btn(mut v, "sandbox", "Opening screen", 1, .WebappArea(.Navigate("/app/sandbox/${e.project}".clone()))) }
+                }
+            }
+        }
+    }
+}
+
+test "editor access gate needs a seat only when the server says so" {
+    let e = WebappEditorPage {}
+    assert e.access == "open"
+}

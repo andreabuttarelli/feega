@@ -1,0 +1,195 @@
+namespace app
+
+@derive(Eq) pub enum WebappPairMsg {
+    Idle, Retry, WayApp, WayTerminal, Paste(str), Connect, Scan, OpenFound, Back, CopyCmd
+}
+
+@derive(Eq, std.Json) priv struct WaPairAsk { kind: str, host_id: str, key_print: str, text: str }
+@derive(Eq, std.Json) priv struct WaPairKind { kind: str }
+
+@derive(Eq, std.Json) pub struct WebappPair {
+    state: str = "idle",
+    error: str = "",
+    signed_in: bool = false,
+    login_path: str = "/login",
+    screen: str = "intro",
+    way: str = "app",
+    trouble: str = "",
+    pasted: str = "",
+    found_name: str = "",
+    found_platform: str = "",
+    host_id: str = "",
+    key_print: str = "",
+    busy: bool = false,
+}
+
+fn WebappPair.hear(mut a: WebappPair, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "pair" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.signed_in = webapp_b(webapp_f(f, 3))
+        a.login_path = if webapp_f(f, 4).len() > 0 { webapp_f(f, 4) } else { "/login".clone() }
+    } else if tag == "pairscreen" {
+        let screen = webapp_f(f, 1)
+        if screen.len() > 0 { a.screen = screen }
+        a.trouble = webapp_f(f, 2)
+        a.way = if webapp_f(f, 3).len() > 0 { webapp_f(f, 3) } else { a.way.clone() }
+        a.busy = false
+    } else if tag == "pairfound" {
+        a.found_name = webapp_f(f, 1)
+        a.found_platform = webapp_f(f, 2)
+        a.host_id = webapp_f(f, 3)
+        a.key_print = webapp_f(f, 4)
+        a.screen = "done".clone()
+        a.trouble = ""
+        a.busy = false
+    } else if tag == "pairtrouble" {
+        a.trouble = webapp_f(f, 1)
+        a.screen = "intro".clone()
+        a.busy = false
+    }
+}
+
+fn WebappPair.update(mut a: WebappPair, move m: WebappPairMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .WayApp => { a.way = "app".clone(); "" }
+        .WayTerminal => { a.way = "terminal".clone(); "" }
+        .Paste(t) => { a.pasted = move t; a.trouble = ""; "" }
+        .Connect => {
+            if a.busy || a.pasted.trim().len() == 0 { return "" }
+            a.busy = true
+            a.trouble = ""
+            std.json.encode(WaPairAsk { kind: "webapp-pair-connect", host_id: "".clone(), key_print: "".clone(), text: a.pasted.clone() })
+        }
+        .Scan => {
+            a.busy = true
+            a.trouble = ""
+            std.json.encode(WaPairAsk { kind: "webapp-pair-scan", host_id: "".clone(), key_print: "".clone(), text: "".clone() })
+        }
+        .OpenFound => {
+            if a.host_id.len() == 0 { return "" }
+            a.busy = true
+            std.json.encode(WaPairAsk { kind: "webapp-pair-open", host_id: a.host_id.clone(), key_print: a.key_print.clone(), text: "".clone() })
+        }
+        .Back => {
+            a.screen = "intro".clone()
+            a.trouble = ""
+            a.busy = false
+            std.json.encode(WaPairKind { kind: "webapp-pair-back" })
+        }
+        .CopyCmd => std.json.encode(WaPairAsk { kind: "webapp-copy", host_id: "".clone(), key_print: "".clone(), text: "npx feega pair".clone() })
+    }
+}
+
+fn webapp_pair_step(n: u64, label: str, mut v: ui.View<Msg>) {
+    kit.row(mut v, "step${n}", kit.Style { w: .Fill, gap: 14.0, align: .Start }) { mut v =>
+        kit.text(mut v, "n", "${n}", kit.Style { size: 13.0, mono: true, fg: WA_DIM })
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 16.5, line: 23.0, fg: WA_TEXT })
+    }
+}
+
+pub fn webapp_pair_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let p = a.pair
+    kit.col(mut v, "wa_pair", kit.Style { w: .Fill, h: .Fill, bg: kit.rgb(0x0B0B0B), pt: 64.0, pb: 34.0, pl: 24.0, pr: 24.0, gap: 18.0, align: .Center, justify: .End }) { mut v =>
+        if p.state == "loading" || p.state == "idle" {
+            kit.text(mut v, "l", "Loading…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2, text: .Center })
+            return
+        }
+        if p.state == "error" {
+            kit.text(mut v, "h", "use your computer", kit.Style { w: .Fill, size: 40.0, weight: .Medium, fg: WA_TEXT, text: .Center })
+            webapp_notice(mut v, "e", if p.error.len() > 0 { p.error.clone() } else { "Not found".clone() }, 2)
+            webapp_btn(mut v, "home", "Back to Feega", 1, .WebappArea(.Navigate("/app".clone())))
+            return
+        }
+        kit.col(mut v, "face", kit.Style { w: .Px(96.0), h: .Px(96.0), radius: 48.0, bg: WA_BLUE, align: .Center, justify: .Center }) { mut v =>
+            kit.row(mut v, "eyes", kit.Style { gap: 8.0 }) { mut v =>
+                kit.col(mut v, "e1", kit.Style { w: .Px(12.0), h: .Px(21.0), radius: 6.0, bg: kit.rgb(0xFFFFFF) }) { _v => () }
+                kit.col(mut v, "e2", kit.Style { w: .Px(12.0), h: .Px(21.0), radius: 6.0, bg: kit.rgb(0xFFFFFF) }) { _v => () }
+            }
+        }
+        kit.col(mut v, "bottom", kit.Style { w: .Px(342.0), max_w: 342.0, gap: 12.0, align: .Center }) { mut v =>
+            if p.screen == "scan" {
+                kit.text(mut v, "h", "point at the code", kit.Style { w: .Fill, size: 40.0, weight: .Medium, line: 40.0, fg: WA_TEXT, text: .Center })
+                kit.text(mut v, "l", "It's on your computer's screen. It works once, for two minutes.", kit.Style { w: .Fill, size: 16.5, line: 22.0, fg: WA_TEXT2, text: .Center })
+                webapp_link(mut v, "paste", "paste a link instead", .WebappArea(.Pair(.Back)))
+            } else if p.screen == "done" {
+                kit.text(mut v, "h", "you're connected", kit.Style { w: .Fill, size: 40.0, weight: .Medium, line: 40.0, fg: WA_TEXT, text: .Center })
+                kit.text(mut v, "l", "This phone now opens what's on your computer, from anywhere.", kit.Style { w: .Fill, size: 16.5, line: 22.0, fg: WA_TEXT2, text: .Center })
+                kit.tap(mut v, "found", kit.Style { w: .Fill, min_h: 74.0, bg: WA_PANEL, radius: 20.0, pt: 14.0, pb: 14.0, pl: 16.0, pr: 16.0, gap: 14.0, align: .Center, hover_bg: WA_HOVER }, false, .WebappArea(.Pair(.OpenFound))) { mut v =>
+                    kit.col(mut v, "sq", kit.Style { w: .Px(46.0), h: .Px(46.0), radius: 13.0, bg: kit.rgb(0xFBF8F2), align: .Center, justify: .Center }) { mut v =>
+                        kit.col(mut v, "b", kit.Style { w: .Px(26.0), h: .Px(8.0), radius: 4.0, bg: WA_BLUE }) { _v => () }
+                    }
+                    kit.col(mut v, "who", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "n", if p.found_name.len() > 0 { p.found_name.clone() } else { "Your computer".clone() }, kit.Style { w: .Fill, size: 15.0, fg: WA_TEXT })
+                        let noun = if p.found_platform == "darwin" { "Mac".clone() } else if p.found_platform == "win32" { "PC".clone() } else { "computer".clone() }
+                        kit.text(mut v, "s", "open now on your ${noun}", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                    }
+                }
+                webapp_btn_w(mut v, "open", if p.busy { "opening…" } else { "open ${p.found_name}" }, 0, .WebappArea(.Pair(.OpenFound)))
+            } else if p.screen == "paste" {
+                kit.text(mut v, "h", "paste the link", kit.Style { w: .Fill, size: 40.0, weight: .Medium, line: 40.0, fg: WA_TEXT, text: .Center })
+                kit.text(mut v, "l", "Copy the whole link your computer shows.", kit.Style { w: .Fill, size: 16.5, fg: WA_TEXT2, text: .Center })
+                webapp_field(mut v, "pasted", "https://oh.feega.app/pair#…", p.pasted, { move t => .WebappArea(.Pair(.Paste(move t))) })
+                if p.trouble.len() > 0 { kit.text(mut v, "tr", p.trouble, kit.Style { w: .Fill, size: 15.0, fg: kit.rgb(0xFFB199), text: .Center }) }
+                webapp_btn_w(mut v, "conn", "connect", 0, .WebappArea(.Pair(.Connect)))
+                webapp_link(mut v, "scan", "scan the code instead", .WebappArea(.Pair(.Back)))
+            } else {
+                kit.text(mut v, "h", if p.screen == "busy" { "connecting" } else { "use your computer" }, kit.Style { w: .Fill, size: 40.0, weight: .Medium, line: 40.0, fg: WA_TEXT, text: .Center })
+                if p.screen == "busy" {
+                    kit.text(mut v, "l", "Looking for your computer…", kit.Style { w: .Fill, size: 16.5, fg: WA_TEXT2, text: .Center })
+                } else {
+                    kit.row(mut v, "tabs", kit.Style { w: .Px(232.0), h: .Px(44.0), bg: kit.rgb(0x191919), radius: 22.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 4.0 }) { mut v =>
+                        kit.tap(mut v, "tapp", kit.Style { w: .Fill, h: .Fill, radius: 18.0, align: .Center, justify: .Center, bg: if p.way == "app" { kit.rgb(0x343434) } else { kit.NONE } }, true, .WebappArea(.Pair(.WayApp))) { mut v =>
+                            kit.text(mut v, "t", "Feega app", kit.Style { size: 15.0, fg: if p.way == "app" { WA_TEXT } else { WA_TEXT2 } })
+                        }
+                        kit.tap(mut v, "tterm", kit.Style { w: .Fill, h: .Fill, radius: 18.0, align: .Center, justify: .Center, bg: if p.way == "terminal" { kit.rgb(0x343434) } else { kit.NONE } }, true, .WebappArea(.Pair(.WayTerminal))) { mut v =>
+                            kit.text(mut v, "t", "terminal", kit.Style { size: 15.0, fg: if p.way == "terminal" { WA_TEXT } else { WA_TEXT2 } })
+                        }
+                    }
+                    kit.col(mut v, "steps", kit.Style { w: .Fill, gap: 12.0, pt: 8.0, pb: 8.0 }) { mut v =>
+                        if p.way == "app" {
+                            webapp_pair_step(1u64, "Open Feega on your computer", mut v)
+                            webapp_pair_step(2u64, "Press your phone, next to Share", mut v)
+                            webapp_pair_step(3u64, "Scan the code you see", mut v)
+                        } else {
+                            webapp_pair_step(1u64, "In your project, run", mut v)
+                            kit.row(mut v, "cmd", kit.Style { w: .Fill, h: .Px(48.0), bg: kit.rgb(0x161616), border: kit.rgb(0x2B2B2B), border_w: 1.0, radius: 14.0, pl: 14.0, pr: 8.0, align: .Center, gap: 8.0 }) { mut v =>
+                                kit.text(mut v, "c", "npx feega pair", kit.Style { w: .Fill, size: 15.0, mono: true, fg: WA_TEXT })
+                                kit.tap(mut v, "cp", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.Pair(.CopyCmd))) { mut v =>
+                                    webapp_icon(mut v, "i", .Copy, 15.0, WA_TEXT2)
+                                }
+                            }
+                            webapp_pair_step(2u64, "Scan the code it shows", mut v)
+                        }
+                    }
+                    if p.trouble.len() > 0 { kit.text(mut v, "tr", p.trouble, kit.Style { w: .Fill, size: 15.0, fg: kit.rgb(0xFFB199), text: .Center }) }
+                    webapp_btn_w(mut v, "scan", if p.busy { "opening the camera…" } else { "scan the code" }, 0, .WebappArea(.Pair(.Scan)))
+                    webapp_link(mut v, "cloud", "or work in Cloud", .WebappArea(.Navigate("/app".clone())))
+                }
+            }
+        }
+    }
+}
+
+test "pair paste sends the pasted text and refuses empty input" {
+    let p = WebappPair {}
+    assert p.update(.Connect).len() == 0
+    let _ = p.update(.Paste("https://oh.feega.app/pair#abcdefghij.aaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbb".clone()))
+    let out = p.update(.Connect)
+    assert out.contains("\"kind\":\"webapp-pair-connect\"")
+    assert out.contains("\"text\":\"https://oh.feega.app/pair#abcdefghij")
+    assert p.busy
+}
+
+test "pair open found needs a host id" {
+    let p = WebappPair {}
+    assert p.update(.OpenFound).len() == 0
+    let out = p.update(.OpenFound)
+    assert out.len() == 0
+    p.host_id = "abcdefghij".clone()
+    let out2 = p.update(.OpenFound)
+    assert out2.contains("\"kind\":\"webapp-pair-open\"")
+}

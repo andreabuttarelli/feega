@@ -3,15 +3,67 @@ import https from 'node:https'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import {
+  AASA_BODY,
+  OPEN_CORS_HEADERS,
+  ROBOTS_BODY,
+  legacyHostRedirect,
+  marketingRedirect,
+  oauthAuthorizationServerMetadata,
+  protectedResourceMetadata,
+  routeRedirect
+} from './redirects.js'
+import { projectLocationOf } from './webapp-nav.js'
 
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.woff2': 'font/woff2', '.wgsl': 'text/plain' }
-const ACCOUNT_PATHS = /^\/(api|account)\/|^\/auth\/(callback|confirm|signout)|__data\.json$/
+const ACCOUNT_PATHS = /^\/(api|account|v)\/|^\/auth\/(callback|confirm|signout)|^\/s\/[^/]+\/snapshot(?:\/|$)|^\/mobile\/enter$|^\/app\/confirm-link$|^\/oauth\/(?:token|register|revoke)$|^\/mcp$|^\/p\/[^/]+\/|^\/feega-site\.js$|^\/cloud-vm\/sw\.js$|__data\.json$/
+const HTTP_NO_CONTENT = 204
+const HTTP_METHOD_NOT_ALLOWED = 405
+const METADATA_PATHS = new Set(['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'])
 const SOCKET_PATH = '/feega-host'
 const HTTP_OK = 200
 const HTTP_BAD_REQUEST = 400
 const HTTP_FORBIDDEN = 403
 const HTTP_NOT_FOUND = 404
 const HTTP_BAD_GATEWAY = 502
+
+function protocolAnswer(q, r, u) {
+  const method = q.method ?? 'GET'
+  const jsonHeaders = { 'content-type': 'application/json', ...OPEN_CORS_HEADERS }
+  if (METADATA_PATHS.has(u)) {
+    if (method === 'OPTIONS') {
+      r.writeHead(HTTP_NO_CONTENT, { ...OPEN_CORS_HEADERS, 'access-control-max-age': '600' })
+      r.end()
+      return true
+    }
+    if (method !== 'GET' && method !== 'HEAD') {
+      r.writeHead(HTTP_METHOD_NOT_ALLOWED, { ...OPEN_CORS_HEADERS, allow: 'GET, OPTIONS' })
+      r.end()
+      return true
+    }
+    const proto = q.headers['x-forwarded-proto'] || 'http'
+    const origin = `${proto}://${q.headers.host ?? 'localhost'}`
+    const body = u === '/.well-known/oauth-authorization-server' ? oauthAuthorizationServerMetadata(origin) : protectedResourceMetadata(origin)
+    r.writeHead(HTTP_OK, jsonHeaders)
+    r.end(method === 'HEAD' ? undefined : JSON.stringify(body))
+    return true
+  }
+  if (u === '/robots.txt' || u === '/.well-known/apple-app-site-association') {
+    if (method !== 'GET' && method !== 'HEAD') {
+      r.writeHead(HTTP_METHOD_NOT_ALLOWED, { allow: 'GET' })
+      r.end()
+      return true
+    }
+    const robots = u === '/robots.txt'
+    r.writeHead(HTTP_OK, {
+      'content-type': robots ? 'text/plain; charset=utf-8' : 'application/json',
+      'cache-control': 'public, max-age=3600'
+    })
+    r.end(method === 'HEAD' ? undefined : robots ? ROBOTS_BODY : AASA_BODY)
+    return true
+  }
+  return false
+}
 
 function refuse(socket, code, reason = http.STATUS_CODES[code] ?? 'Error') {
   socket.end(`HTTP/1.1 ${code} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -57,6 +109,31 @@ export function createPreviewServer(options = {}) {
   const server = http.createServer((q, r) => {
     let u
     try { u = decodeURIComponent(q.url.split('?')[0]) } catch { return r.writeHead(HTTP_BAD_REQUEST).end() }
+    const rawUrl = q.url ?? '/'
+    const search = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?')) : ''
+    const legacy = legacyHostRedirect(q.headers.host, u, search)
+    if (legacy) {
+      r.writeHead(308, { location: legacy })
+      r.end()
+      return
+    }
+    const marketing = marketingRedirect(u, search)
+    if (marketing) {
+      r.writeHead(301, { location: marketing })
+      r.end()
+      return
+    }
+    if (protocolAnswer(q, r, u)) {
+      return
+    }
+    if (q.method === 'GET' || q.method === 'HEAD') {
+      const moved = routeRedirect(u, search, projectLocationOf)
+      if (moved) {
+        r.writeHead(moved[0], { location: moved[1] })
+        r.end()
+        return
+      }
+    }
     if (account && (!['GET', 'HEAD'].includes(q.method) || ACCOUNT_PATHS.test(u))) return forAccount(q, r)
     let f = path.join(dir, u)
     const rel = path.relative(dir, f)

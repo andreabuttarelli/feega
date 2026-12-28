@@ -1,0 +1,167 @@
+namespace app
+
+@derive(Eq) pub enum WebappLinksMsg { Idle, Retry, Filter(u64), Copy(str) }
+
+@derive(Eq, std.Json) priv struct WaTextAsk { kind: str, text: str }
+
+@derive(Eq, std.Json) pub struct WebappLinkRow {
+    id: str = "",
+    name: str = "",
+    kind: str = "live",
+    relation: str = "hosted",
+    host_name: str = "",
+    role: str = "",
+    visibility: str = "link",
+    status: str = "offline",
+    access: str = "open",
+    started_at: str = "",
+}
+
+@derive(Eq, std.Json) pub struct WebappLinks {
+    state: str = "idle",
+    error: str = "",
+    links: Vec<WebappLinkRow> = [],
+    filter: u64 = 0,
+    copied: str = "",
+}
+
+fn WebappLinks.hear(mut a: WebappLinks, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "links" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.links = []
+    } else if tag == "link" {
+        a.links.push(WebappLinkRow {
+            id: webapp_f(f, 1), name: webapp_f(f, 2), kind: webapp_f(f, 3), relation: webapp_f(f, 4),
+            host_name: webapp_f(f, 5), role: webapp_f(f, 6), visibility: webapp_f(f, 7), status: webapp_f(f, 8),
+            access: webapp_f(f, 9), started_at: webapp_f(f, 10)
+        })
+    } else if tag == "linksnotice" {
+        a.copied = webapp_f(f, 1)
+    }
+}
+
+fn WebappLinks.update(mut a: WebappLinks, move m: WebappLinksMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .Filter(i) => { a.filter = i; "" }
+        .Copy(id) => {
+            a.copied = id.clone()
+            std.json.encode(WaTextAsk { kind: "webapp-links-copy", text: id })
+        }
+    }
+}
+
+fn WebappLinks.matches(a: WebappLinks, row: WebappLinkRow, filter: u64) -> bool {
+    filter == 0u64 || (filter == 1u64 && row.relation == "hosted") || (filter == 2u64 && row.relation == "opened")
+}
+
+fn webapp_link_status(row: WebappLinkRow) -> str {
+    if row.access == "unavailable" { return "Unavailable".clone() }
+    if row.status == "live" { return "Live".clone() }
+    if row.status == "offline" { return "Offline".clone() }
+    if row.status == "ended" { return "Ended".clone() }
+    "Expired".clone()
+}
+
+fn webapp_link_meta(row: WebappLinkRow) -> str {
+    let out = ""
+    if row.relation == "opened" && row.host_name.len() > 0 { out = "by ${row.host_name} · " }
+    if row.role.len() > 0 { out = "${out}${row.role} · " }
+    let vis = if row.visibility == "org" { "Collaborators".clone() } else { "Anyone with the link".clone() }
+    "${out}${vis} · ${row.started_at}".clone()
+}
+
+fn webapp_visible_links(a: WebappLinks) -> u64 {
+    let n = 0u64
+    for row in a.links {
+        if a.matches(row, a.filter) { n += 1u64 }
+    }
+    n
+}
+
+pub fn webapp_links_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let l = a.links
+    webapp_dash_head("Links", "", mut v)
+    if l.state == "loading" || l.state == "idle" {
+        kit.col(mut v, "loading", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+            kit.text(mut v, "t", "Loading your links…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+            kit.col(mut v, "s", kit.Style { w: .Fill, h: .Px(140.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0 }) { _v => () }
+        }
+        return
+    }
+    if l.state == "error" || l.error.len() > 0 {
+        kit.col(mut v, "errbox", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            webapp_notice(mut v, "e", if l.error.len() > 0 { l.error.clone() } else { "Could not load your links.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+        }
+        return
+    }
+    if l.links.len() == 0u64 {
+        kit.col(mut v, "empty", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 28.0, pb: 28.0, pl: 28.0, pr: 28.0 }) { mut v =>
+            kit.text(mut v, "t", "No links yet. Open a project and press Share to make one.", kit.Style { w: .Fill, size: 16.0, line: 23.0, fg: WA_TEXT2 })
+        }
+        return
+    }
+    kit.row(mut v, "tabs", kit.Style { w: .Fill, gap: 4.0, mb: 18.0 }) { mut v =>
+        let labels: [str; 3] = ["All", "Shared by you", "Opened by you"]
+        for i in 0..3u64 {
+            let on = l.filter == i
+            kit.tap(mut v, "f${i}", kit.Style { h: .Px(34.0), radius: 17.0, pl: 14.0, pr: 14.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_INPUT }, true, .WebappArea(.Links(.Filter(i)))) { mut v =>
+                kit.text(mut v, "t", labels[i], kit.Style { size: 13.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+            }
+        }
+    }
+    if webapp_visible_links(l) == 0u64 {
+        kit.text(mut v, "none", "No links in this filter.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 })
+        return
+    }
+    kit.col(mut v, "list", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, clip: true }) { mut v =>
+        for i in 0..l.links.len() {
+            let row = l.links[i]
+            if !l.matches(row, l.filter) { continue }
+            if i > 0u64 { webapp_rule(mut v, "r${i}") }
+            kit.row(mut v, "row${i}", kit.Style { w: .Fill, pt: 16.0, pb: 16.0, pl: 22.0, pr: 22.0, gap: 14.0, align: .Center }) { mut v =>
+                kit.col(mut v, "info", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+                    kit.row(mut v, "nm", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "n", row.name, kit.Style { size: 17.0, weight: .Medium, fg: WA_TEXT })
+                        kit.text(mut v, "k", if row.kind == "cloud" { "Cloud link" } else { "Live link" }, kit.Style { size: 12.0, fg: WA_TEXT2, bg: WA_INPUT, radius: 7.0, pl: 8.0, pr: 8.0, pt: 2.0, pb: 2.0 })
+                    }
+                    kit.text(mut v, "m", webapp_link_meta(row.clone()), kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+                }
+                kit.text(mut v, "st", webapp_link_status(row.clone()), kit.Style { size: 12.0, mono: true, fg: if row.status == "live" && row.access == "open" { WA_GREEN } else { WA_TEXT3 } })
+                let running = row.status == "live" || row.status == "offline"
+                if row.relation == "hosted" && running {
+                    webapp_btn(mut v, "cp${i}", if l.copied == row.id { "Copied" } else { "Copy link" }, 1, .WebappArea(.Links(.Copy(row.id.clone()))))
+                }
+                if running && row.access == "open" {
+                    let label = if row.status == "offline" { "Open last saved version" } else { "Open" }
+                    webapp_btn(mut v, "op${i}", label, 0, .WebappArea(.Navigate("/s/${row.id}".clone())))
+                }
+            }
+        }
+    }
+}
+
+test "link filter keeps all, hosted and opened rows" {
+    let hosted = WebappLinkRow { relation: "hosted".clone() }
+    let opened = WebappLinkRow { relation: "opened".clone() }
+    let a = WebappLinks {}
+    assert a.matches(hosted.clone(), 0u64)
+    assert a.matches(opened.clone(), 0u64)
+    assert a.matches(hosted.clone(), 1u64)
+    assert !a.matches(opened.clone(), 1u64)
+    assert a.matches(opened.clone(), 2u64)
+    assert !a.matches(hosted.clone(), 2u64)
+}
+
+test "link status words follow the original labels" {
+    let row = WebappLinkRow { status: "offline".clone(), access: "open".clone() }
+    assert webapp_link_status(row) == "Offline"
+    let gone = WebappLinkRow { status: "ended".clone() }
+    assert webapp_link_status(gone) == "Ended"
+    let blocked = WebappLinkRow { status: "live".clone(), access: "unavailable".clone() }
+    assert webapp_link_status(blocked) == "Unavailable"
+}

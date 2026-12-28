@@ -9,9 +9,11 @@ import {
   inviteLandingTarget,
   inviteTokenOf,
   loginPathFor,
+  parsePairLink,
   redirectOf,
   isLocalCanvas
 } from './webapp-nav.js'
+import { fetchPageData } from './webpage.js'
 
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const bit = (v) => (v ? '1' : '0')
@@ -33,6 +35,34 @@ const MAX_AVATAR_PX = 256
 const AVATAR_QUALITY = 0.9
 const DONE_REDIRECT_MS = 2500
 const ORG_COOKIE = 'dz-org'
+const PHONE_PENDING_KEY = 'feega.phone.pending'
+const PHONE_LAST_KEY = 'feega.phone.last'
+const PHONE_SCAN_MS = 250
+const PHONE_COMMAND = 'npx feega pair'
+const PAIR_WORDS = {
+  other_account: 'This computer belongs to another Feega account. Sign in with the account it uses, then scan again.',
+  access_off: 'Phone access is off on this computer. Run npx feega pair there again.',
+  removed: 'This computer was removed from your account. Run npx feega pair there to add it again.',
+  not_ready: 'This computer is not ready yet. Run npx feega pair there again.',
+  key_mismatch: 'This code does not match your computer. Scan the code on its screen again.',
+  offline: 'Your computer is off or asleep. Wake it and open Feega, or work in Cloud.',
+  unavailable: 'Feega could not reach your computer just now. Try again in a minute.',
+  not_a_link: 'That is not a Feega link. Paste the whole link your computer shows.',
+  no_camera: 'This page cannot use the camera. Open the Camera app and point it at the code.',
+  network: 'No connection. Check your signal and try again.'
+}
+const ONBOARD_ERRORS = {
+  name_required: 'enter your first and last name',
+  org_required: 'enter an organization name',
+  org_name_default: 'pick a name of your own'
+}
+let pageFrame = null
+let pageFrameCleanup = null
+let pairVideo = null
+let pairStream = null
+let pairTimer = null
+let pairFrame = null
+let sandboxTimer = null
 
 const LOGIN_ERRORS = {
   invalidEmail: 'Enter a valid email address.',
@@ -137,10 +167,116 @@ const store = {
   cliClient: 'terminal',
   cliApproved: false,
   exportFrom: '',
-  wrapped: false
+  wrapped: false,
+  oauthFields: null,
+  pairSignedIn: false,
+  pairLoginPath: '/login',
+  pairFound: null,
+  confirmShown: false,
+  unproven: false,
+  sandbox: null,
+  studioKeys: {},
+  studioKeyNames: {}
 }
 
 export {}
+
+function shellSurface() {
+  return document.getElementById('surface') || document.body
+}
+
+function clearFrame() {
+  if (pageFrameCleanup) { pageFrameCleanup(); pageFrameCleanup = null }
+  if (pageFrame) { pageFrame.remove(); pageFrame = null }
+}
+
+function placeFrame(src, rect) {
+  clearFrame()
+  const wrap = document.createElement('div')
+  wrap.style.cssText = 'position:absolute;z-index:20;overflow:hidden;border-radius:14px;background:#fff;pointer-events:auto'
+  const frame = document.createElement('iframe')
+  frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:#fff'
+  frame.setAttribute('sandbox', '')
+  frame.src = src
+  wrap.appendChild(frame)
+  shellSurface().appendChild(wrap)
+  pageFrame = wrap
+  const fit = () => {
+    const [left, top, width, height] = rect()
+    wrap.style.left = `${left}px`
+    wrap.style.top = `${top}px`
+    wrap.style.width = `${Math.max(0, width)}px`
+    wrap.style.height = `${Math.max(0, height)}px`
+  }
+  fit()
+  window.addEventListener('resize', fit)
+  pageFrameCleanup = () => window.removeEventListener('resize', fit)
+}
+
+function pageVisible(pathWithSearch) {
+  return `${store.path}${queryString(store.query)}` === pathWithSearch
+}
+
+function errorText(res, fallback) {
+  if (res.notConnected) return 'The account server did not answer: not connected here.'
+  if (res.error) return res.error
+  return fallback
+}
+
+async function loadPage(pathWithSearch, onReady, onError) {
+  const res = await fetchPageData(pathWithSearch)
+  if (!pageVisible(pathWithSearch)) return
+  if (res.redirect) { navigate(res.redirect, true); return }
+  if (res.notConnected || res.error) { onError(errorText(res, 'Could not load this page.')); return }
+  onReady(res.data ?? {})
+}
+
+function blank(value) {
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function readStored(key, area = sessionStorage) {
+  try { return JSON.parse(area.getItem(key) || 'null') } catch { return null }
+}
+
+function writeStored(key, value, area = sessionStorage) {
+  try { value ? area.setItem(key, JSON.stringify(value)) : area.removeItem(key) } catch { return }
+}
+
+function pairWord(outcome) {
+  return PAIR_WORDS[outcome] || PAIR_WORDS.unavailable
+}
+
+function stopPairCamera() {
+  if (pairTimer) { clearInterval(pairTimer); pairTimer = null }
+  if (pairStream) { for (const track of pairStream.getTracks()) track.stop(); pairStream = null }
+  if (pairVideo) { pairVideo.remove(); pairVideo = null }
+  if (pairFrame) { pairFrame.remove(); pairFrame = null }
+}
+
+function clearPageOverlays() {
+  if (sandboxTimer) { clearTimeout(sandboxTimer); sandboxTimer = null }
+  clearFrame()
+  stopPairCamera()
+  secureFields()
+}
+
+function secureFields() {
+  const inputs = document.querySelectorAll('#access input, #access-overlay input')
+  for (const input of inputs) {
+    const placeholder = String(input.getAttribute('placeholder') || '')
+    const secret = placeholder === 'Secret value' || placeholder.startsWith('Secret ') || /password/i.test(placeholder)
+    if (secret) {
+      if (input.type !== 'password') input.type = 'password'
+      input.setAttribute('autocomplete', /new/i.test(placeholder) ? 'new-password' : 'off')
+      input.setAttribute('spellcheck', 'false')
+    }
+  }
+}
+
+function rowOf(...items) {
+  return row(...items)
+}
 
 function readCookies() {
   const map = {}
@@ -383,6 +519,7 @@ async function acceptInvite(token) {
 }
 
 async function dispatchScreen() {
+  clearPageOverlays()
   document.title = titleFor(store.path)
   const search = queryString(store.query)
   const authRedirect = authRedirectOf({ path: routePath(), search })
@@ -407,6 +544,22 @@ async function dispatchScreen() {
   if (path === '/app/settings/profile') { await loadProfile(); return }
   if (path === '/app/settings/github') { await loadGithub(); return }
   if (path === '/app/settings/billing') { await loadBilling(); return }
+  if (path === '/onboarding') { await loadOnboardingName(); return }
+  if (path === '/onboarding/profile') { await loadOnboardingProfile(); return }
+  if (path === '/onboarding/team') { await loadOnboardingTeam(); return }
+  if (path === '/welcome') { await loadWelcome(); return }
+  if (path === '/oauth/authorize') { await loadOauth(); return }
+  if (path === '/pair') { await loadPair(); return }
+  if (/^\/s\/[^/]+$/.test(path)) { await loadShare(); return }
+  if (path === '/app/links') { await loadLinks(); return }
+  if (/^\/app\/admin(\/|$)/.test(path)) { await loadAdmin(); return }
+  if (path === '/app/team') { await loadTeam(); return }
+  if (path === '/app/studios') { await loadStudios(); return }
+  if (path === '/app/new') { await loadNewProject(); return }
+  if (path === '/studio' || /^\/studio\/[^/]+$/.test(path)) { await loadStudio(); return }
+  if (/^\/app\/env\/[^/]+$/.test(path)) { await loadEnv(); return }
+  if (/^\/app\/sandbox\/[^/]+$/.test(path)) { await loadSandbox(); return }
+  if (/^\/app\/p\/[^/]+\/?$/.test(path)) { await loadProjectEditor(); return }
 }
 
 async function loadLoginScreen() {
@@ -720,7 +873,7 @@ async function dashRows(session) {
   if (projectsRes.ok && Array.isArray(projectsRes.body?.projects)) entries = projectsRes.body.projects
   else entries = (shell.projects ?? []).map((p) => ({ id: p.id, name: p.name, repo: null, branch: null, presence: [], links: { live: 0, viewers: 0 }, liveLinkId: null, sandbox: null, lastEditedAt: null, lastEditedBy: null, lastOpenedAt: new Date().toISOString() }))
   store.projects = entries
-  const rows = [row('dash', 'ready', '', shell.profile?.name ?? '', shell.profile?.email ?? user.email ?? '', shell.profile?.avatarUrl ?? '', shell.org?.id ?? '', shell.org?.name ?? '', shell.org?.slug ?? '', shell.org?.role ?? '', String(shell.creditBalance ?? 0), bit(subscribed), '0')]
+  const rows = [row('dash', 'ready', '', shell.profile?.name ?? '', shell.profile?.email ?? user.email ?? '', shell.profile?.avatarUrl ?? '', shell.org?.id ?? '', shell.org?.name ?? '', shell.org?.slug ?? '', shell.org?.role ?? '', String(shell.creditBalance ?? 0), bit(subscribed), bit(store.unproven))]
   for (const w of shell.workspaces ?? []) rows.push(row('workspace', w.id, w.name, bit(w.id === shell.org?.id)))
   for (const p of entries) {
     const presenceLine = presenceTextOf(p)
@@ -764,6 +917,957 @@ function presenceTextOf(p) {
   return who ? `edited ${ago} by ${who}` : `edited ${ago}`
 }
 
+
+async function loadOnboardingName() {
+  const where = `/onboarding${queryString(store.query)}`
+  await loadPage(where, (data) => {
+    say([row('onboard', 'ready', blank(data.next) || '/app', bit(data.needsName), bit(data.needsOrg), blank(data.first), blank(data.last), blank(data.orgName), '')])
+  }, (error) => {
+    say([row('onboard', 'error', '/app', '0', '0', '', '', '', error)])
+  })
+}
+
+async function onboardingSave(m) {
+  const next = store.query.get('next') || '/app'
+  const fields = { first: m.first, last: m.last, orgName: m.org_name, next }
+  const res = await actionPost(`/onboarding?/save&next=${encodeURIComponent(next)}`, fields)
+  if (res.network || res.html) { say([row('onboarderr', 'The account server did not answer: not connected here.')]); return }
+  const redirect = actionRedirect(res)
+  if (redirect) { navigate(redirect, true); return }
+  if (res.ok) { await loadOnboardingName(); return }
+  const data = actionData(res) ?? {}
+  say([row('onboarderr', ONBOARD_ERRORS[data.error] || 'Could not save. Try again.')])
+}
+
+async function loadOnboardingProfile() {
+  const where = `/onboarding/profile${queryString(store.query)}`
+  await loadPage(where, (data) => {
+    say([row('onboardprofile', 'ready', blank(data.next) || '/app', '')])
+  }, (error) => {
+    say([row('onboardprofile', 'error', '/app', error)])
+  })
+}
+
+async function onboardingAnswers(m) {
+  const next = store.query.get('next') || '/app'
+  const res = await actionPost(`/onboarding/profile?/answer&next=${encodeURIComponent(next)}`, { role: m.role, setting: m.setting, teamSize: m.team_size, foundVia: m.found_via })
+  if (res.network || res.html) { say([row('onboardprofile', 'ready', next, 'The account server did not answer: not connected here.')]); return }
+  const redirect = actionRedirect(res)
+  if (redirect) { navigate(redirect, true); return }
+  if (res.ok) { navigate(next, true); return }
+  say([row('onboardprofile', 'ready', next, 'pick a role and where you work, or skip')])
+}
+
+async function onboardingSkipProfile(m) {
+  const next = store.query.get('next') || '/app'
+  const res = await actionPost(`/onboarding/profile?/skip&next=${encodeURIComponent(next)}`, {})
+  if (res.network || res.html) { say([row('onboardprofile', 'ready', next, 'The account server did not answer: not connected here.')]); return }
+  const redirect = actionRedirect(res)
+  if (redirect) { navigate(redirect, true); return }
+  navigate(next, true)
+}
+
+async function loadOnboardingTeam() {
+  const where = `/onboarding/team${queryString(store.query)}`
+  await loadPage(where, (data) => {
+    const roles = Array.isArray(data.roles) ? data.roles.map(String) : []
+    const links = Array.isArray(data.start?.links) ? data.start.links : []
+    say([row('onboardteam', 'ready', blank(data.next) || '/app', '', blank(data.start?.title), blank(data.start?.body), blank(links[0]?.label), blank(links[0]?.href), blank(links[1]?.label), blank(links[1]?.href), roles.join(','))])
+  }, (error) => {
+    say([row('onboardteam', 'error', '/app', error, '', '', '', '', '', '', '')])
+  })
+}
+
+async function onboardingInvite(m, skip) {
+  const next = store.query.get('next') || '/app'
+  const path = skip ? `/onboarding/team?/skip&next=${encodeURIComponent(next)}` : `/onboarding/team?/invite&next=${encodeURIComponent(next)}`
+  const res = await actionPost(path, skip ? {} : { emails: m.emails, role: m.role })
+  if (res.network || res.html) { say([row('onboardteam', 'ready', next, 'The account server did not answer: not connected here.', '', '', '', '', '', '', '')]); return }
+  const redirect = actionRedirect(res)
+  if (redirect) { navigate(redirect, true); return }
+  const data = actionData(res) ?? {}
+  if (res.ok) {
+    if (skip) { navigate(next, true); return }
+    const results = Array.isArray(data.results) ? data.results : []
+    if (!results.length) { navigate(next, true); return }
+    for (const one of results) {
+      const msg = one.ok ? 'invited' : blank(one.message || one.error || 'failed')
+      say([row('onboardresult', bit(one.ok), one.email, msg)])
+    }
+    return
+  }
+  const msg = data.error === 'no_emails' ? 'add at least one email, or skip' : blank(data.error || 'Could not send invites. Try again.')
+  say([row('onboardteam', 'ready', next, msg, '', '', '', '', '', '', '')])
+}
+
+async function loadWelcome() {
+  const where = `/welcome${queryString(store.query)}`
+  await loadPage(where, (data) => {
+    say([row('tour', 'ready', blank(data.mode) || 'first', '')])
+  }, (error) => {
+    say([row('tour', 'error', 'first', error)])
+  })
+}
+
+async function finishTour(m) {
+  const replay = m.replay ? '&replay=1' : ''
+  const res = await actionPost(`/welcome?/finish${replay}`, { status: m.status })
+  if (res.network || res.html) { say([row('tour', 'error', 'first', 'The account server did not answer: not connected here.')]); return }
+  const redirect = actionRedirect(res)
+  if (redirect) { navigate(redirect, true); return }
+  say([row('tour', 'error', 'first', 'Could not finish the tour. Try again.')])
+}
+
+async function loadOauth() {
+  const where = `/oauth/authorize${queryString(store.query)}`
+  await loadPage(where, (data) => {
+    const fields = data.fields ?? {}
+    store.oauthFields = fields
+    say([row('oauth', 'ready', '', blank(data.email), blank(data.clientName), blank(data.failure), blank(fields.response_type), blank(fields.client_id), blank(fields.redirect_uri), blank(fields.code_challenge), blank(fields.code_challenge_method), blank(fields.state), blank(fields.resource))])
+  }, (error) => {
+    say([row('oauth', 'error', error, '', '', '', '', '', '', '', '', '', '')])
+  })
+}
+
+async function oauthDecide(m, allow) {
+  const fields = store.oauthFields ?? {}
+  const body = {
+    response_type: m.response_type ?? fields.response_type ?? '',
+    client_id: m.client_id ?? fields.client_id ?? '',
+    redirect_uri: m.redirect_uri ?? fields.redirect_uri ?? '',
+    code_challenge: m.code_challenge ?? fields.code_challenge ?? '',
+    code_challenge_method: m.code_challenge_method ?? fields.code_challenge_method ?? '',
+    state: m.state ?? fields.state ?? '',
+    resource: m.resource ?? fields.resource ?? ''
+  }
+  const res = await actionPost(`/oauth/authorize?/${allow ? 'allow' : 'deny'}`, body)
+  if (res.network || res.html) { say([row('oauth', 'error', 'The account server did not answer: not connected here.', '', '', '', '', '', '', '', '', '', '')]); return }
+  const redirect = actionRedirect(res)
+  if (redirect) {
+    const parsed = parseTarget(redirect)
+    if (parsed.external) { location.href = parsed.external; return }
+    navigate(redirect, true)
+    return
+  }
+  const data = actionData(res) ?? {}
+  say([row('oauth', 'ready', blank(data.error || 'This request could not be completed.'), '', '', '', blank(body.response_type), blank(body.client_id), blank(body.redirect_uri), blank(body.code_challenge), blank(body.code_challenge_method), blank(body.state), blank(body.resource))])
+}
+
+async function confirmResend() {
+  const res = await api('/app/confirm-link', { method: 'POST' })
+  if (res.status === 401 || res.body?.error === 'signed_out') { say([row('confirm', 'error', 'Sign in to send the link.', '2')]); return }
+  if (res.network || res.html) { say([row('confirm', 'error', 'The account server did not answer: not connected here.', '2')]); return }
+  const result = String(res.body?.result ?? '')
+  if (result === 'sent') { say([row('confirm', 'sent', 'We sent a new link. Open it to confirm your email.', '1')]); return }
+  if (result === 'wait') { say([row('confirm', 'wait', 'A link was sent a moment ago. Wait a minute before asking again.', '3')]); return }
+  if (result === 'proven') { say([row('confirm', 'proven', 'Your email is already confirmed.', '1')]); return }
+  say([row('confirm', 'error', 'We could not send the email. Try again in a minute.', '2')])
+}
+
+async function loadPair() {
+  const where = `/pair${queryString(store.query)}`
+  await loadPage(where, async (data) => {
+    store.pairSignedIn = Boolean(data.signedIn)
+    store.pairLoginPath = blank(data.loginPath) || '/login'
+    say([row('pair', 'ready', '', bit(store.pairSignedIn), store.pairLoginPath)])
+    let computer = null
+    if (location.hash) {
+      const parsed = parsePairLink(location.href)
+      if (parsed) computer = { hostId: parsed.hostId, keyPrint: parsed.keyPrint }
+      history.replaceState(null, '', location.pathname)
+    }
+    const pending = computer ?? readStored(PHONE_PENDING_KEY)
+    writeStored(PHONE_PENDING_KEY, null)
+    const target = pending ?? (store.pairSignedIn ? readStored(PHONE_LAST_KEY, localStorage) : null)
+    if (target?.hostId && target?.keyPrint) await beginPair(target)
+  }, (error) => {
+    say([row('pair', 'error', error, '0', '/login')])
+  })
+}
+
+async function pairAsk(computer) {
+  const res = await actionPost('/pair?/open', { hostId: computer.hostId, keyPrint: computer.keyPrint })
+  if (res.network || res.html) return { outcome: 'unavailable' }
+  const data = actionData(res) ?? {}
+  if (res.ok) return { outcome: 'ready', ...data }
+  return { outcome: blank(data.outcome || (res.status === 400 ? 'key_mismatch' : 'unavailable')) }
+}
+
+async function beginPair(computer) {
+  if (!store.pairSignedIn) {
+    writeStored(PHONE_PENDING_KEY, computer)
+    navigate(store.pairLoginPath, true)
+    return
+  }
+  say([row('pairscreen', 'busy', '', '')])
+  await connectPair(computer)
+}
+
+async function connectPair(computer) {
+  stopPairCamera()
+  const answer = await pairAsk(computer)
+  if (answer.outcome !== 'ready') {
+    say([row('pairtrouble', pairWord(answer.outcome))])
+    return
+  }
+  writeStored(PHONE_LAST_KEY, computer, localStorage)
+  store.pairFound = computer
+  const platform = answer.platform ?? ''
+  say([row('pairfound', blank(answer.name) || 'Your computer', blank(platform), computer.hostId, computer.keyPrint)])
+}
+
+function startPairVideo(onCode) {
+  const video = document.createElement('video')
+  video.className = 'webapp-pair-video'
+  video.setAttribute('playsinline', '')
+  video.muted = true
+  video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:19;background:radial-gradient(circle at 50% 38%, #2c2c2c, #0b0b0b 75%)'
+  const frame = document.createElement('div')
+  frame.style.cssText = 'position:absolute;top:190px;left:50%;width:260px;height:260px;border-radius:34px;box-shadow:0 0 0 900px rgba(8,8,8,.62);outline:3px solid #ff5100;outline-offset:6px;transform:translateX(-50%);z-index:20;pointer-events:none'
+  shellSurface().appendChild(video)
+  shellSurface().appendChild(frame)
+  pairVideo = video
+  pairFrame = frame
+  const detector = new globalThis.BarcodeDetector({ formats: ['qr_code'] })
+  pairTimer = setInterval(async () => {
+    const found = await detector.detect(video).catch(() => [])
+    for (const item of found) {
+      const parsed = parsePairLink(item.rawValue)
+      if (parsed) { onCode(parsed); return }
+    }
+  }, PHONE_SCAN_MS)
+}
+
+async function pairScan() {
+  const Detector = globalThis.BarcodeDetector
+  if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+    say([row('pairtrouble', PAIR_WORDS.no_camera)])
+    return
+  }
+  let stream
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }) } catch {
+    say([row('pairtrouble', PAIR_WORDS.no_camera)])
+    return
+  }
+  stopPairCamera()
+  pairStream = stream
+  const video = document.createElement('video')
+  video.setAttribute('playsinline', '')
+  video.muted = true
+  video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:19;background:radial-gradient(circle at 50% 38%, #2c2c2c, #0b0b0b 75%)'
+  const frame = document.createElement('div')
+  frame.style.cssText = 'position:absolute;top:190px;left:50%;width:260px;height:260px;border-radius:34px;box-shadow:0 0 0 900px rgba(8,8,8,.62);outline:3px solid #ff5100;outline-offset:6px;transform:translateX(-50%);z-index:20;pointer-events:none'
+  shellSurface().appendChild(video)
+  shellSurface().appendChild(frame)
+  pairVideo = video
+  pairFrame = frame
+  video.srcObject = stream
+  await video.play().catch(() => undefined)
+  say([row('pairscreen', 'scan', '', '')])
+  const detector = new Detector({ formats: ['qr_code'] })
+  pairTimer = setInterval(async () => {
+    const codes = await detector.detect(video).catch(() => [])
+    for (const code of codes) {
+      const parsed = parsePairLink(code.rawValue)
+      if (parsed) { stopPairCamera(); await connectPair({ hostId: parsed.hostId, keyPrint: parsed.keyPrint }); return }
+    }
+  }, PHONE_SCAN_MS)
+}
+
+async function pairOpen() {
+  if (!store.pairFound) return
+  const answer = await pairAsk(store.pairFound)
+  if (answer.outcome === 'ready' && answer.url) { location.assign(answer.url); return }
+  say([row('pairtrouble', pairWord(answer.outcome))])
+}
+
+async function shareRows(data) {
+  const sid = blank(data.sid) || store.path.split('/')[2] || ''
+  const ended = data.endedAt ? new Date(data.endedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''
+  const rows = [row('share', 'ready', '', sid, blank(data.projectName), ended, blank(data.status) || 'open', bit(data.hostOffline), bit(data.resting), bit(data.snapshot), blank(data.snapshotKey), bit(data.mayDecide))]
+  for (const r of data.revisions ?? []) {
+    const changes = (r.changes ?? []).map((c) => `${c.file} ${c.prop}: ${c.value}`).join(' · ')
+    const verdicts = (r.verdicts ?? []).map((v) => `${v.reviewerName}: ${v.verdict}${v.note ? ` - ${v.note}` : ''}`).join(' · ')
+    rows.push(row('sharerev', r.id, r.number, r.status, r.summary, changes, verdicts))
+  }
+  for (const c of data.comments ?? []) {
+    rows.push(row('sharecomment', c.id, c.authorName, c.body, `${c.sourceFile}:${c.sourceLine}`, bit(c.resolvedAt), bit(c.parentId)))
+  }
+  if (data.snapshot && !data.resting) {
+    const root = `/s/${sid}/snapshot/${data.snapshotKey ? `k/${data.snapshotKey}/` : ''}index.html`
+    placeFrame(root, () => {
+      const narrow = window.innerWidth <= 800
+      if (narrow) return [16, 64, window.innerWidth - 32, Math.max(200, window.innerHeight * 0.55)]
+      return [16, 64, window.innerWidth - 16 - 304 - 16 - 16, window.innerHeight - 80]
+    })
+  } else {
+    clearFrame()
+  }
+  return rows
+}
+
+async function loadShare() {
+  const where = `${routePath()}${queryString(store.query)}`
+  await loadPage(where, async (data) => {
+    const rows = await shareRows(data)
+    if (pageVisible(where)) say(rows)
+  }, (error) => {
+    say([row('share', 'error', error, '', '', '', '', '0', '0', '0', '', '0')])
+  })
+}
+
+async function shareVerdict(m) {
+  const sid = store.path.split('/')[2] || ''
+  const res = await actionPost(`/s/${sid}?/verdict`, { revisionId: m.revision_id, verdict: m.verdict, note: m.note })
+  if (res.network || res.html) { say([row('sharenote', 'The account server did not answer: not connected here.')]); return }
+  const redirect = actionRedirect(res)
+  if (redirect) { navigate(redirect, true); return }
+  if (!res.ok) {
+    const data = actionData(res) ?? {}
+    say([row('sharenote', blank(data.error) === 'signed_out' ? 'Sign in to decide.' : 'Could not save the verdict.')])
+    return
+  }
+  await loadShare()
+}
+
+function linkRows(data) {
+  const rows = [row('links', 'ready', '')]
+  for (const l of data.links ?? []) {
+    const when = l.startedAt ? new Date(l.startedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+    rows.push(row('link', l.id, l.name, l.kind, l.relation, l.hostName ?? '', l.role ?? '', l.visibility, l.status, l.access, when))
+  }
+  return rows
+}
+
+async function loadLinks() {
+  const where = `/app/links${queryString(store.query)}`
+  await loadPage(where, (data) => {
+    say(linkRows(data))
+  }, (error) => {
+    say([row('links', 'error', error)])
+  })
+}
+
+async function copyLink(id) {
+  const url = `${location.origin}/s/${id}`
+  try { await navigator.clipboard.writeText(url) } catch {}
+  say([row('linksnotice', id)])
+}
+
+
+const TEAM_ERRORS = {
+  not_member: 'You are not in this team.',
+  forbidden: 'You do not have permission to do that.',
+  invalid_email: 'That email does not look right.',
+  invalid_role: 'That role is not available to you.',
+  already_invited: 'This email already has a pending invite.',
+  already_member: 'This person is already in the team.',
+  not_found: 'That no longer exists. Reload the page.',
+  owner_protected: 'The owner cannot be changed. Make someone else owner first.',
+  self: 'You cannot do that to yourself.',
+  invalid_name: 'Give the team a name of up to 80 characters.',
+  billing_only: 'Only the team owner can add an editor. You can invite viewers for free.',
+  past_due: 'Payment is past due. Editors can be added again once it is paid.',
+  seat_limit: 'No free seat left. Add a seat in billing first.',
+  seats_required: 'No free seat left. Add a seat in billing first.'
+}
+const TEAM_DONE = {
+  rename: 'Team renamed.',
+  resend_invite: 'Invite sent again.',
+  revoke_invite: 'Invite canceled.',
+  invite_link: 'Link created. Copy it now, it is not shown again.',
+  disable_invite_link: 'Link turned off.',
+  set_role: 'Role changed.',
+  remove_member: 'Member removed.',
+  transfer_ownership: 'Ownership transferred.'
+}
+
+function formatWhen(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const days = Math.ceil((date.getTime() - Date.now()) / 86400000)
+  if (days < 0) return 'Expired'
+  if (days === 0) return 'Expires today'
+  return days === 1 ? 'Expires in 1 day' : `Expires in ${days} days`
+}
+
+async function loadTeam() {
+  const where = `/app/team${queryString(store.query)}`
+  await loadPage(where, (data) => {
+    const can = data.can ?? {}
+    const plan = data.plan ?? {}
+    const joined = store.query.get('joined') || ''
+    const rows = [row('team', 'ready', '', blank(data.org?.id), blank(data.org?.name), blank(data.userId), blank(data.role), bit(can.invite), bit(can.manageMembers), bit(can.rename), bit(can.transfer), bit(can.leave), bit(can.billing), blank(plan.plan) || 'solo', Number(plan.editors || 0), bit(plan.pastDue), blank(data.currency) || 'EUR', bit(Boolean(data.linkActive)), joined, Array.isArray(data.assignable) ? data.assignable.join(',') : '')]
+    for (const w of data.workspaces ?? []) rows.push(row('teamworkspace', w.id, w.name, bit(w.id === data.org?.id)))
+    for (const m of data.members ?? []) rows.push(row('teammember', m.userId, m.name ?? '', m.email, m.role))
+    for (const inv of data.invites ?? []) rows.push(row('teaminvite', inv.id, inv.email, inv.role, formatWhen(inv.expiresAt)))
+    say(rows)
+  }, (error) => {
+    say([row('team', 'error', error, '', '', '', '', '0', '0', '0', '0', '0', '0', 'solo', '0', '0', 'EUR', '0', '', '')])
+  })
+}
+
+async function teamAction(m) {
+  const op = m.op
+  if (op === 'rename') {
+    const body = { op, name: m.name }
+    const res = await api(`/api/v1/orgs/${encodeURIComponent(m.org_id)}/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    if (res.network || res.html) { say([row('teamnotice', 'The account server did not answer: not connected here.', '2')]); return }
+    if (!res.ok) { say([row('teamnotice', TEAM_ERRORS[res.body?.error] || 'Something went wrong. Try again.', '2')]); return }
+    await loadTeam()
+    say([row('teamnotice', TEAM_DONE.rename, '1')])
+    return
+  }
+  if (op === 'invite') {
+    const res = await api(`/api/v1/orgs/${encodeURIComponent(m.org_id)}/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, email: m.email, role: m.role }) })
+    if (res.network || res.html) { say([row('teamnotice', 'The account server did not answer: not connected here.', '2')]); return }
+    if (!res.ok) { say([row('teamnotice', TEAM_ERRORS[res.body?.error] || res.body?.message || 'Something went wrong. Try again.', '2')]); return }
+    await loadTeam()
+    const body = res.body ?? {}
+    if (body.email_sent === true) say([row('teamnotice', `Invite sent to ${m.email}.`, '1')])
+    else say([row('teamnotice', `The invite was created but the email did not go out. Copy the link and send it yourself: ${body.accept_url ?? ''}`, '3')])
+    return
+  }
+  const body = { op }
+  if (op === 'resend_invite' || op === 'revoke_invite') body.invite_id = m.invite_id
+  if (op === 'set_role') { body.user_id = m.user_id; body.role = m.role }
+  if (op === 'remove_member' || op === 'transfer_ownership') body.user_id = m.user_id
+  const res = await api(`/api/v1/orgs/${encodeURIComponent(m.org_id)}/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  if (res.network || res.html) { say([row('teamnotice', 'The account server did not answer: not connected here.', '2')]); return }
+  if (!res.ok) { say([row('teamnotice', TEAM_ERRORS[res.body?.error] || res.body?.message || 'Something went wrong. Try again.', '2')]); return }
+  if (op === 'leave') { navigate(DASHBOARD_PATH, true); return }
+  await loadTeam()
+  if (op === 'invite_link') {
+    const url = res.body?.url ?? ''
+    say([row('teamlink', url, TEAM_DONE.invite_link, '1')])
+    return
+  }
+  say([row('teamnotice', TEAM_DONE[op] || 'Done.', '1')])
+}
+
+async function switchTeam(orgId) {
+  const res = await api('/api/v1/orgs/active', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ org_id: orgId }) })
+  if (!res.ok || res.html) { say([row('teamnotice', res.network || res.html ? 'The account server did not answer: not connected here.' : 'Could not switch team.', '2')]); return }
+  rememberOrg(orgId)
+  store.shell = null
+  navigate('/app/team', true)
+}
+
+async function copyNotice(text, message) {
+  try { await navigator.clipboard.writeText(text) } catch {}
+  if (message) say([row('teamnotice', message, '1')])
+}
+
+function dotenvOf(text) {
+  const out = {}
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim().replace(/^export\s+/, '')
+    const eq = line.indexOf('=')
+    if (!line || line.startsWith('#') || eq < 1) continue
+    let value = line.slice(eq + 1).trim()
+    const quote = value[0]
+    if ((quote === '"' || quote === "'") && value.indexOf(quote, 1) > 0) value = value.slice(1, value.indexOf(quote, 1))
+    else value = value.replace(/\s+#.*$/, '')
+    out[line.slice(0, eq).trim()] = value
+  }
+  return out
+}
+
+function varsFor(names, env) {
+  return names.filter((name) => env[name]).map((key) => ({ key, value: env[key] }))
+}
+
+async function studiosLoad() {
+  const res = await api('/api/v1/site-edit/sites')
+  if (res.status === 401) { redirectLogin(); return null }
+  if (!res.ok || res.html) { return null }
+  return res.body ?? { sites: [], teams: [] }
+}
+
+async function sendStudiosData(data, notice = '') {
+  const session = findSession()
+  const sites = Array.isArray(data.sites) ? data.sites : []
+  const teams = Array.isArray(data.teams) ? data.teams : []
+  const admin = teams.some((t) => t.canManage)
+  const github = teams.find((t) => t.github)?.github ?? null
+  say([row('studios', 'ready', '', session?.email ?? '', bit(admin), github?.login ?? '', bit(Boolean(github)))])
+  for (const site of sites) say([row('studiossite', site.origin, site.slug, site.orgId, site.repo ?? '', 'checking', '0')])
+  if (notice) say([row('studiosnote', notice, '0')])
+  for (const site of sites) {
+    void studioCheck(site.origin)
+    void api(`/api/v1/orgs/${encodeURIComponent(site.orgId)}/team`).then((team) => {
+      if (!team.ok || !team.body) return
+      const members = (team.body.members ?? []).filter((x) => x.role === 'content_editor').length
+      const invites = (team.body.invites ?? []).filter((x) => x.role === 'content_editor').length
+      say([row('studiopeople', site.origin, String(members + invites))])
+    })
+  }
+  if (teams.length > 0) {
+    const reqs = await api('/api/v1/site-edit/admin-requests')
+    if (reqs.ok && Array.isArray(reqs.body?.requests)) for (const r of reqs.body.requests) say([row('studiosrequest', r.repo)])
+  }
+}
+
+async function loadStudios() {
+  const data = await studiosLoad()
+  if (!data) { say([row('studios', 'error', 'The account server did not answer: not connected here.', '', '0', '', '0')]); return }
+  await sendStudiosData(data)
+}
+
+async function studioCheck(origin) {
+  const res = await api(`/api/v1/site-edit/status?origin=${encodeURIComponent(origin)}`).catch(() => null)
+  const state = res && res.ok && res.body?.state ? res.body.state : 'unreachable'
+  say([row('studiostatus', origin, state)])
+}
+
+async function studiosInvite(origin, email) {
+  const res = await api(`/api/v1/orgs/${encodeURIComponent(origin)}/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'invite', email, role: 'content_editor' }) })
+  if (res.network || res.html) { say([row('studiosinvite', 'The account server did not answer: not connected here.', '')]); return }
+  if (res.status !== 200) { say([row('studiosinvite', TEAM_ERRORS[res.body?.error] || res.body?.message || 'Could not send the invite. Try again.', '')]); return }
+  if (res.body?.email_sent === true) say([row('studiosinvite', `Invite sent to ${email}`, '')])
+  else say([row('studiosinvite', `The invite was created but the email did not go out. Copy the link and send it to ${email}.`, res.body?.accept_url ?? '')])
+}
+
+async function studiosSaveSite(m) {
+  const creating = m.kind === 'webapp-studios-create'
+  const path = creating ? '/api/v1/site-edit/sites' : '/api/v1/site-edit/sites'
+  const body = creating
+    ? { origin: m.origin.trim(), repo: m.repo.trim(), branch: m.branch.trim(), root: m.root.trim() }
+    : { origin: m.origin.trim(), repo: m.repo.trim(), branch: m.branch.trim(), root: m.root.trim(), previous: m.text }
+  const res = await api(path, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  if (!res.ok || res.html) { say([row('studiosnote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not save the settings'), '2')]); return }
+  navigate('/app/studios', true)
+}
+
+async function studiosRemove(m) {
+  const res = await api('/api/v1/site-edit/sites', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: m.origin }) })
+  if (!res.ok || res.html) { say([row('studiosnote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not remove the studio'), '2')]); return }
+  navigate('/app/studios', true)
+}
+
+async function studiosKeys(origin) {
+  const res = await api(`/api/v1/site-edit/keys?origin=${encodeURIComponent(origin)}`)
+  if (!res.ok || res.html) { say([row('studiosnote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? ''), '2')]); return }
+  const keys = Array.isArray(res.body?.keys) ? res.body.keys : []
+  store.studioKeyNames[origin] = keys.map((k) => k.name)
+  for (const k of keys) say([row('studiokey', k.name, bit(k.published))])
+}
+
+async function studiosUploadKeys(origin, pasted) {
+  const names = store.studioKeyNames[origin] ?? []
+  const vars = varsFor(names, dotenvOf(pasted))
+  if (!vars.length) { say([row('studiosnote', 'None of the keys the views need were found in what you pasted', '2')]); return }
+  const res = await api('/api/v1/site-edit/keys', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin, vars }) })
+  if (!res.ok || res.html) { say([row('studiosnote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not publish the keys'), '2')]); return }
+  say([row('studiosnote', `${vars.length} published to Feega, encrypted`, '1')])
+  const keys = Array.isArray(res.body?.keys) ? res.body.keys : []
+  for (const k of keys) say([row('studiokey', k.name, bit(k.published))])
+}
+
+async function studiosLogout() {
+  try { await fetch('/api/cloud/github/logout', { method: 'POST', credentials: 'include' }) } catch {}
+  navigate('/app/studios', true)
+}
+
+async function loadStudio() {
+  const path = routePath()
+  const slug = path.startsWith('/studio/') ? decodeURIComponent(path.slice('/studio/'.length)) : ''
+  const data = await studiosLoad()
+  if (!data) { say([row('studio', 'error', 'The account server did not answer: not connected here.', '', '', '0', '', '0', '', '', '', '', '', '', '', '')]); return }
+  const session = findSession()
+  const sites = Array.isArray(data.sites) ? data.sites : []
+  const teams = Array.isArray(data.teams) ? data.teams : []
+  const admin = teams.some((t) => t.canManage)
+  const github = teams.find((t) => t.github)?.github ?? null
+  if (!slug) {
+    if (sites.length === 1) { navigate(`/studio/${sites[0].slug}`, true); return }
+    const rows = [row('studio', 'ready', '', 'picker', session?.email ?? '', bit(admin), github?.login ?? '', bit(Boolean(github)), '', '', '', '', '', '', '', '')]
+    for (const site of sites) rows.push(row('studiocard', site.origin, site.slug, site.orgId, 'checking', '0'))
+    say(rows)
+    return
+  }
+  const site = sites.find((x) => x.slug === slug)
+  if (!site) {
+    say([row('studio', 'ready', '', 'site', session?.email ?? '', bit(admin), github?.login ?? '', bit(Boolean(github)), slug, '', '', '', '', '', 'This site is not registered for your team.')])
+    return
+  }
+  say([row('studio', 'ready', '', 'site', session?.email ?? '', bit(admin), github?.login ?? '', bit(Boolean(github)), slug, site.origin, site.orgId, site.repo ?? '', site.branch ?? 'main', site.root ?? '', '')])
+  const pages = await api(`/api/v1/site-edit/pages?origin=${encodeURIComponent(site.origin)}`)
+  if (pages.ok && Array.isArray(pages.body?.pages)) for (const page of pages.body.pages) say([row('studiopage', page)])
+  const route = store.studioRoute || '/'
+  store.studioRoute = route
+  placeFrame(`${site.origin}${route}`, () => {
+    const w = window.innerWidth
+    const h = window.innerHeight
+    return [Math.round(w * 0.54), 44, Math.round(w * 0.46), Math.max(200, h - 44)]
+  })
+}
+
+async function studioNavigate(m) {
+  if (m.kind === 'webapp-studio-open') { navigate(`/studio/${encodeURIComponent(m.slug)}`, true); return }
+  if (m.kind === 'webapp-studio-reload') { if (routePath() === '/studio') await loadStudio(); else navigate(routePath(), true); return }
+  if (m.kind === 'webapp-studio-page') {
+    store.studioRoute = m.route
+    placeFrame(`${m.origin}${m.route}`, () => {
+      const w = window.innerWidth
+      const h = window.innerHeight
+      return [Math.round(w * 0.54), 44, Math.round(w * 0.46), Math.max(200, h - 44)]
+    })
+    return
+  }
+  if (m.kind === 'webapp-studio-keys') { await studiosKeys(m.origin); return }
+  if (m.kind === 'webapp-studio-keys-upload') { await studiosUploadKeys(m.origin, m.text); return }
+  if (m.kind === 'webapp-studio-invite') { await studiosInvite(m.origin, m.text); return }
+  if (m.kind === 'webapp-studio-save') {
+    const res = await api('/api/v1/site-edit/sites', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: m.origin.trim(), repo: m.repo.trim(), branch: m.branch.trim(), root: m.root.trim(), previous: m.text }) })
+    if (!res.ok || res.html) { say([row('studionote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not save the settings'), '2')]); return }
+    navigate(routePath(), true)
+    return
+  }
+  if (m.kind === 'webapp-studio-create') {
+    const res = await api('/api/v1/site-edit/sites', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: m.origin.trim(), repo: m.repo.trim(), branch: m.branch.trim(), root: m.root.trim() }) })
+    if (!res.ok || res.html) { say([row('studionote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not register the site'), '2')]); return }
+    navigate('/app/studios', true)
+    return
+  }
+  if (m.kind === 'webapp-studio-remove') {
+    const res = await api('/api/v1/site-edit/sites', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: m.origin }) })
+    if (!res.ok || res.html) { say([row('studionote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not remove the studio'), '2')]); return }
+    navigate('/app/studios', true)
+    return
+  }
+  if (m.kind === 'webapp-studio-copy') {
+    const snippet = `<script src="${location.origin}/feega-site.js" defer></script>`
+    try { await navigator.clipboard.writeText(snippet) } catch {}
+    return
+  }
+  if (m.kind === 'webapp-studio-github-logout') { await studiosLogout(); return }
+}
+
+const ENV_ERRORS = {
+  shape: 'That is not a key and value.',
+  bad_name: 'A key name is letters, numbers and underscores only, starting with a letter or underscore.',
+  reserved: 'That key name is reserved.',
+  bad_value: 'That value is not valid.',
+  too_long: 'That value is too long.',
+  too_many: 'Too many keys.',
+  duplicate: 'The same key appears twice.'
+}
+
+async function loadEnvData(projectId, name, editor) {
+  if (!editor) { say([row('env', 'ready', '', projectId, name, '0', '', '')]); return }
+  const [listed, status] = await Promise.all([api(`/api/v1/projects/${encodeURIComponent(projectId)}/env`), api(`/api/cloud/sandbox/status?project=${encodeURIComponent(projectId)}`)])
+  if (!pageVisible(`/app/env/${projectId}`) && routePath() !== `/app/env/${projectId}`) return
+  const stored = listed.ok && Array.isArray(listed.body?.vars) ? listed.body.vars.map((v) => v.key) : []
+  const needed = status.ok && Array.isArray(status.body?.app?.env) ? status.body.app.env : []
+  say([row('env', 'ready', '', projectId, name, '1', stored.join(','), needed.join(','))])
+  if (!listed.ok) say([row('envnotice', listed.network || listed.html ? 'The account server did not answer: not connected here.' : String(listed.body?.error ?? 'Could not load the keys.'), '2')])
+}
+
+async function loadEnv() {
+  const path = routePath()
+  const where = `${path}${queryString(store.query)}`
+  const slug = path.split('/')[3] || ''
+  await loadPage(where, async (data) => {
+    const project = blank(data.project) || slug
+    const name = blank(data.name) || project
+    store.env = { project, name, editor: Boolean(data.editor) }
+    await loadEnvData(project, name, Boolean(data.editor))
+  }, (error) => {
+    say([row('env', 'error', error, slug, '', '0', '', '')])
+  })
+}
+
+async function envSave(m) {
+  const env = store.env
+  if (!env) return
+  const res = await api(`/api/v1/projects/${encodeURIComponent(env.project)}/env`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vars: [{ key: m.key, value: m.value }] }) })
+  if (!res.ok || res.html) {
+    const code = String(res.body?.error ?? '')
+    say([row('envclear', res.network || res.html ? 'The account server did not answer: not connected here.' : ENV_ERRORS[code] || `Could not save ${code || 'the key'}.`, '2')])
+    return
+  }
+  await loadEnvData(env.project, env.name, env.editor)
+  say([row('envclear', 'Key saved.', '1')])
+}
+
+async function envRemove(m) {
+  const env = store.env
+  if (!env) return
+  const res = await api(`/api/v1/projects/${encodeURIComponent(env.project)}/env?key=${encodeURIComponent(m.key)}`, { method: 'DELETE' })
+  if (!res.ok || res.html) { say([row('envnotice', res.network || res.html ? 'The account server did not answer: not connected here.' : 'Could not remove the key.', '2')]); return }
+  await loadEnvData(env.project, env.name, env.editor)
+  say([row('envclear', 'Key removed.', '1')])
+}
+
+const SANDBOX_STAGES = { creating: 'creating the sandbox', installing: 'fetching the repository', starting: 'installing and starting', stopping: 'saving your last changes, then opening' }
+const SANDBOX_ERRORS = {
+  github_not_connected: ['Connect GitHub to open this project', 'connect_github', '/api/cloud/github?next='],
+  view_only: ['You are not a member of this project. Ask its team for edit access.', 'dashboard', '/app'],
+  project_not_found: ['This project does not exist or you cannot see it.', 'dashboard', '/app'],
+  invalid_project: ['This project link is not valid.', 'dashboard', '/app'],
+  project_has_no_repo: ['This project has no repository to open.', 'dashboard', '/app'],
+  sandbox_not_configured: ['Feega Cloud sandboxes are not set up yet.', 'none', '']
+}
+const SANDBOX_REFUSALS = {
+  out_of_credits: ['You used this month\'s credits.', 'buy_credits', '/app/settings/billing'],
+  needs_plan: ['Cloud sandboxes run your app in the browser from any device, part of Feega Cloud.', 'upgrade', '/app/settings/billing'],
+  not_allowed: ['Feega Cloud is not enabled for your team.', 'none', ''],
+  killed: ['Sandboxes are switched off by Feega right now.', 'none', ''],
+  unconfigured: ['Feega Cloud sandboxes are not set up yet, so none can start.', 'none', ''],
+  cap_daily: ['Your team reached its daily sandbox limit. Try again tomorrow.', 'none', ''],
+  cloud_full: ['Cloud is full for today.', 'none', ''],
+  no_machines: ['Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.', 'none', ''],
+  cap_monthly: ['Your team reached its monthly sandbox limit.', 'none', ''],
+  email_unconfirmed: ['Confirm your email to open a sandbox.', 'none', ''],
+  account_too_new: ['Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.', 'none', ''],
+  too_many_starts: ['This project failed to start three times in a row. Try again in a few minutes.', 'none', ''],
+  unsaved_changes: ['Another sandbox has unsaved changes. Save them, then try again.', 'none', ''],
+  no_commit: ['This project has no commit to open yet.', 'none', ''],
+  paused_review: ['Sandboxes are paused for your account while we review its use.', 'none', ''],
+  limit_concurrent: ['You have reached the number of sandboxes that can run at once. Stop one first.', 'none', ''],
+  limit_daily: ['You used your sandbox hours for today. Try again later.', 'none', ''],
+  env_unreadable: ['A variable is unreadable. Replace it in Environment variables.', 'env_vars', '']
+}
+
+function sandboxRow(fields) {
+  const s = store.sandbox ?? {}
+  return row('sandbox', fields.state ?? 'ready', fields.error ?? '', s.projectId ?? '', s.name ?? '', bit(s.member), bit(s.canManage), fields.phase ?? 'opening', fields.message ?? '', fields.action ?? 'none', fields.href ?? '', (fields.apps ?? []).join(','), fields.notice ?? '', fields.saved_text ?? '', fields.saved_href ?? '', fields.credits_notice ?? '', fields.cap_notice ?? '', fields.status_state ?? '', fields.sid ?? '')
+}
+
+function sandboxProblem(reply) {
+  if (!reply) return { phase: 'failed', message: 'That did not work.', action: 'retry' }
+  const { status, body } = reply
+  const why = body?.why
+  if (body?.outcome === 'refused') {
+    if (why === 'limit_concurrent' && body.rival?.id) {
+      store.sandboxRival = body.rival
+      return { phase: 'blocked', message: `${body.rival.name} is running with other people in it.`, action: 'swap', href: '' }
+    }
+    const hit = SANDBOX_REFUSALS[why]
+    if (hit) return { phase: 'blocked', message: hit[0], action: hit[1], href: hit[2] ? (hit[1] === 'connect_github' ? `${hit[2]}${encodeURIComponent(routePath())}` : hit[2]) : '' }
+    return { phase: 'blocked', message: `Not available right now (${String(why).replace('_', ' ')}).`, action: 'none', href: '' }
+  }
+  if (body?.error && SANDBOX_ERRORS[body.error]) {
+    const hit = SANDBOX_ERRORS[body.error]
+    return { phase: 'blocked', message: hit[0], action: hit[1], href: hit[1] === 'connect_github' ? `${hit[2]}${encodeURIComponent(routePath())}` : hit[2] }
+  }
+  if (status >= 500) return { phase: 'failed', message: 'That did not work.', action: 'retry' }
+  if (status >= 400) return { phase: 'blocked', message: 'This request was refused.', action: 'dashboard', href: '/app' }
+  return null
+}
+
+async function sandboxReply(res) {
+  const body = res && typeof res.body === 'object' ? res.body : {}
+  return { status: res?.status ?? 0, body }
+}
+
+async function pollSandbox() {
+  const s = store.sandbox
+  if (!s) return
+  const res = await api(`/api/cloud/sandbox/status?project=${encodeURIComponent(s.projectId)}`)
+  if (!store.sandbox || store.sandbox.projectId !== s.projectId) return
+  if (!res.ok || res.html) {
+    const problem = sandboxProblem(await sandboxReply(res)) ?? { phase: 'failed', message: 'That did not work.', action: 'retry' }
+    say([sandboxRow({ ...problem, status_state: s.statusState ?? '' })])
+    return
+  }
+  const status = res.body ?? {}
+  s.statusState = status.state ?? null
+  const state = status.state ?? null
+  const app = status.app ?? null
+  const sid = status.sid ?? null
+  const base = { status_state: state ?? '', sid: sid ?? '', notice: status.notice ?? '' }
+  if (sid && (state === 'running' || state === 'warning')) store.sandboxSid = sid
+  const enters = (state === 'running' || state === 'warning') && app?.state === 'up'
+  if (state && SANDBOX_STAGES[state]) {
+    say([sandboxRow({ ...base, phase: 'opening', message: SANDBOX_STAGES[state], action: 'none' })])
+  } else if (state === 'failed') {
+    say([sandboxRow({ ...base, phase: 'failed', message: status.failedReason || 'This did not open.', action: s.member ? 'retry' : 'none' })])
+  } else if ((state === 'running' || state === 'warning') && status.warnInMs != null) {
+    say([sandboxRow({ ...base, phase: 'warning', message: `Stops in ${Math.ceil(status.warnInMs / 1000)} s`, action: s.member ? 'stay' : 'none' })])
+  } else if ((state === 'running' || state === 'warning') && app?.state === 'up') {
+    say([sandboxRow({ ...base, phase: 'ready', message: 'Your project is live.', action: 'open_editor', href: sid ? `/s/${sid}` : '' })])
+    if (sid) { navigate(`/s/${sid}`, true); return }
+  } else if ((state === 'running' || state === 'warning') && app?.state === 'down') {
+    const apps = s.member && Array.isArray(app.apps) ? app.apps.map((a) => a.name || a.id || String(a)) : []
+    const message = apps.length ? `This repository holds ${apps.length} apps. Pick the one to open.` : (app.reason || app.output || 'The app is not running.')
+    say([sandboxRow({ ...base, phase: 'no_app', message, action: 'open_editor', href: sid ? `/s/${sid}` : '', apps })])
+  } else if ((state === 'running' || state === 'warning') && app?.state === 'starting') {
+    say([sandboxRow({ ...base, phase: 'opening', message: 'starting the app', action: 'none' })])
+  } else if ((state === 'running' || state === 'warning') && !app) {
+    say([sandboxRow({ ...base, phase: 'ready', message: 'Your project is live.', action: 'open_editor', href: sid ? `/s/${sid}` : '' })])
+    if (sid) { navigate(`/s/${sid}`, true); return }
+  } else {
+    const asleep = state === null || state === 'stopped' || state === 'failed' || state === 'deleted' || state === 'stopping'
+    if (s.member && state !== 'stopping' && asleep && !s.started) {
+      s.started = true
+      await openSandbox()
+      return
+    }
+    if (s.member) say([sandboxRow({ ...base, phase: 'asleep', message: 'Paused to save resources. Wake it to keep editing.', action: 'wake' })])
+    else say([sandboxRow({ ...base, phase: 'asleep', message: 'Host offline. Read only.', action: 'none' })])
+  }
+  if (sandboxTimer) clearTimeout(sandboxTimer)
+  if (store.sandbox && store.sandbox.projectId === s.projectId && routePath().startsWith('/app/sandbox/')) sandboxTimer = setTimeout(() => { void pollSandbox() }, 4000)
+}
+
+async function openSandbox() {
+  const s = store.sandbox
+  if (!s || s.opening) return
+  s.opening = true
+  say([sandboxRow({ phase: 'opening', message: 'creating the sandbox', action: 'none' })])
+  const res = await api('/api/cloud/sandbox/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: s.projectId }) })
+  s.opening = false
+  if (!store.sandbox || store.sandbox.projectId !== s.projectId) return
+  const reply = await sandboxReply(res)
+  if (!res.ok || res.html) {
+    const problem = sandboxProblem({ status: res.status, body: res.html ? {} : reply.body }) ?? { phase: 'failed', message: 'That did not work.', action: 'retry' }
+    say([sandboxRow(problem)])
+    return
+  }
+  const body = reply.body
+  if (body.outcome === 'refused') {
+    const problem = sandboxProblem(reply)
+    say([sandboxRow(problem)])
+    return
+  }
+  if (body.outcome === 'joined' && body.sid) { navigate(`/s/${body.sid}`, true); return }
+  if (body.state && body.sid) store.sandboxSid = body.sid
+  await pollSandbox()
+}
+
+async function sandboxAct(m) {
+  const s = store.sandbox
+  if (!s) return
+  if (m.op === 'reload') { await loadSandboxStart(s); return }
+  if (m.op === 'open' || m.op === 'retry' || m.op === 'wake') { await openSandbox(); return }
+  if (m.op === 'stay') {
+    await api('/api/cloud/sandbox/stay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: s.projectId }) })
+    await pollSandbox()
+    return
+  }
+  if (m.op === 'app') {
+    const res = await api('/api/cloud/sandbox/app', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: s.projectId, app: m.app }) })
+    if (!res.ok) say([sandboxRow({ phase: 'failed', message: 'Could not choose that app.', action: 'retry' })])
+    await pollSandbox()
+    return
+  }
+  if (m.op === 'swap' && store.sandboxRival?.id) {
+    await api('/api/cloud/sandbox/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: store.sandboxRival.id }) })
+    store.sandboxRival = null
+    await openSandbox()
+    return
+  }
+}
+
+async function loadSandboxStart(s) {
+  s.started = true
+  await openSandbox()
+}
+
+async function loadSandbox() {
+  const path = routePath()
+  const id = path.split('/')[3] || ''
+  const where = `${path}${queryString(store.query)}`
+  await loadPage(where, async (data) => {
+    store.sandbox = { projectId: blank(data.project) || id, name: blank(data.name) || id, member: Boolean(data.member), canManage: Boolean(data.canManage), started: false, opening: false, statusState: null }
+    say([sandboxRow({ state: 'ready', phase: 'opening', message: 'creating the sandbox', action: 'none' })])
+    await pollSandbox()
+  }, (error) => {
+    store.sandbox = null
+    say([row('sandbox', 'error', error, id, '', '0', '0', 'failed', '', 'none', '', '', '', '', '', '', '', '', '')])
+  })
+}
+
+async function loadProjectEditor() {
+  const path = routePath()
+  const where = `${path}${queryString(store.query)}`
+  const slug = path.split('/')[3] || ''
+  await loadPage(where, (data) => {
+    const draft = slug === 'new'
+    const draftName = store.query.get('name') || ''
+    const detail = draft && draftName ? `New project draft: ${draftName} (${store.query.get('stack') || 'next'}, ${store.query.get('template') || 'landing'})` : ''
+    const projectName = draft ? (draftName || 'New project') : slug.replace('--', '/')
+    say([row('editor', 'ready', '', slug, projectName, blank(data.access) || 'open', String(data.editors ?? 0), data.freeDaysLeft != null ? String(data.freeDaysLeft) : '', String(data.teamBanner?.editors ?? 0), blank(data.email) || blank(findSession()?.email), detail)])
+  }, (error) => {
+    say([row('editor', 'error', error, slug, '', 'open', '0', '', '0', '', '')])
+  })
+}
+
+const ADMIN_TITLES = {
+  '/app/admin/stats': 'Overview',
+  '/app/admin/stats/growth': 'Growth',
+  '/app/admin/stats/adoption': 'Adoption',
+  '/app/admin/stats/collaboration': 'Collaboration',
+  '/app/admin/stats/geography': 'Geography',
+  '/app/admin/stats/realtime': 'Realtime',
+  '/app/admin/stats/retention': 'Retention',
+  '/app/admin/stats/usage': 'Usage',
+  '/app/admin/stats/projects': 'Projects',
+  '/app/admin/stats/billing': 'Billing',
+  '/app/admin/stats/sandboxes': 'Sandboxes',
+  '/app/admin/stats/traffic': 'Traffic',
+  '/app/admin/stats/funnel': 'Funnel',
+  '/app/admin/stats/errors': 'Errors',
+  '/app/admin/stats/sources': 'Sources',
+  '/app/admin/stats/devices': 'Devices',
+  '/app/admin/crm': 'Today',
+  '/app/admin/crm/contacts': 'Contacts',
+  '/app/admin/crm/pipeline': 'Pipeline',
+  '/app/admin/crm/influencers': 'Influencers',
+  '/app/admin/crm/templates': 'Email templates',
+  '/app/admin/crm/import': 'Import'
+}
+
+function flattenAdmin(data) {
+  const lines = []
+  const push = (label, value) => {
+    if (lines.length >= 140) return
+    const text = typeof value === 'string' ? value : JSON.stringify(value)
+    lines.push({ label, value: String(text ?? '').slice(0, 500) })
+  }
+  const walk = (prefix, value, depth) => {
+    if (lines.length >= 140) return
+    if (value === null || value === undefined) { push(prefix, String(value)); return }
+    if (typeof value !== 'object') { push(prefix, value); return }
+    if (Array.isArray(value)) {
+      if (!value.length) { push(prefix, '[]'); return }
+      if (value.every((item) => item === null || typeof item !== 'object')) { push(prefix, value.join(', ')); return }
+      push(prefix, `${value.length} items`)
+      if (depth >= 2) return
+      for (let i = 0; i < Math.min(value.length, 8); i += 1) walk(`${prefix}[${i}]`, value[i], depth + 1)
+      return
+    }
+    const keys = Object.keys(value)
+    if (!keys.length) { push(prefix, '{}'); return }
+    if (depth >= 2) { push(prefix, value); return }
+    for (const key of keys) walk(prefix ? `${prefix}.${key}` : key, value[key], depth + 1)
+  }
+  walk('', data ?? {}, 0)
+  return lines
+}
+
+async function loadAdmin() {
+  const path = routePath()
+  const where = `${path}${queryString(store.query)}`
+  const title = ADMIN_TITLES[path] || 'Admin'
+  await loadPage(where, (data) => {
+    const rows = [row('admin', 'ready', '', path, title)]
+    for (const ln of flattenAdmin(data)) rows.push(row('adminline', ln.label, ln.value))
+    say(rows)
+  }, (error) => {
+    say([row('admin', 'error', error, path, title)])
+  })
+}
+
+async function newProjectTab(m) {
+  window.open(String(m.url ?? ''), '_blank', 'noopener')
+}
+
+async function loadNewProject() {}
+
 async function ensureShell() {
   const session = findSession()
   if (!session) return
@@ -782,6 +1886,9 @@ async function ensureShell() {
 async function loadDashboard() {
   const session = store.session = findSession()
   if (!session) { redirectLogin(); return }
+  const guard = await fetchPageData(`/app${queryString(store.query)}`)
+  if (guard.redirect) { navigate(guard.redirect, true); return }
+  store.unproven = Boolean(guard.data?.emailUnproven)
   say([row('dash', 'loading', '', '', '', '', '', '', '', '', '0', '0', '0')])
   const rows = await dashRows(session)
   if (rows[0].startsWith('dash\tsignedout')) { redirectLogin(); return }
@@ -1432,6 +2539,41 @@ async function handleMessage(m) {
     if (href) location.href = href
     return
   }
+  if (kind === 'webapp-onboarding-save') { await onboardingSave(m); return }
+  if (kind === 'webapp-onboarding-answers') { await onboardingAnswers(m); return }
+  if (kind === 'webapp-onboarding-skip') { await onboardingSkipProfile(m); return }
+  if (kind === 'webapp-onboarding-invite') { await onboardingInvite(m, false); return }
+  if (kind === 'webapp-onboarding-invite-skip') { await onboardingInvite(m, true); return }
+  if (kind === 'webapp-tour-finish') { await finishTour(m); return }
+  if (kind === 'webapp-oauth-allow') { await oauthDecide(m, true); return }
+  if (kind === 'webapp-oauth-deny') { await oauthDecide(m, false); return }
+  if (kind === 'webapp-confirm-resend') { await confirmResend(); return }
+  if (kind === 'webapp-pair-connect') {
+    const parsed = parsePairLink(String(m.text ?? ''))
+    if (!parsed) { say([row('pairtrouble', PAIR_WORDS.not_a_link)]); return }
+    await beginPair({ hostId: parsed.hostId, keyPrint: parsed.keyPrint })
+    return
+  }
+  if (kind === 'webapp-pair-scan') { await pairScan(); return }
+  if (kind === 'webapp-pair-open') { await pairOpen(); return }
+  if (kind === 'webapp-pair-back') { stopPairCamera(); return }
+  if (kind === 'webapp-share-verdict') { await shareVerdict(m); return }
+  if (kind === 'webapp-links-copy') { await copyLink(String(m.text ?? '')); return }
+  if (kind === 'webapp-team-op') { await teamAction(m); return }
+  if (kind === 'webapp-team-switch') { await switchTeam(String(m.org_id ?? '')); return }
+  if (kind === 'webapp-team-copy') { await copyNotice(String(m.name ?? ''), ''); return }
+  if (kind === 'webapp-studios-check') { await studioCheck(String(m.origin ?? '')); return }
+  if (kind === 'webapp-studios-invite') { await studiosInvite(String(m.origin ?? ''), String(m.text ?? '')); return }
+  if (kind === 'webapp-studios-create' || kind === 'webapp-studios-save') { await studiosSaveSite(m); return }
+  if (kind === 'webapp-studios-remove') { await studiosRemove(m); return }
+  if (kind === 'webapp-studios-keys') { await studiosKeys(String(m.origin ?? '')); return }
+  if (kind === 'webapp-studios-keys-upload') { await studiosUploadKeys(String(m.origin ?? ''), String(m.text ?? '')); return }
+  if (kind === 'webapp-studios-github-logout') { await studiosLogout(); return }
+  if (kind.startsWith('webapp-studio-')) { await studioNavigate(m); return }
+  if (kind === 'webapp-env-save') { await envSave(m); return }
+  if (kind === 'webapp-env-remove') { await envRemove(m); return }
+  if (kind === 'webapp-sandbox-act') { await sandboxAct(m); return }
+  if (kind === 'webapp-new-tab') { await newProjectTab(m); return }
 }
 
 function handle(json) {
@@ -1502,6 +2644,15 @@ function boot() {
   store.booted = true
   store.useQuery = new URLSearchParams(location.search).has('route')
   bootRoute()
+  const watch = () => {
+    const root = document.getElementById('access')
+    const over = document.getElementById('access-overlay')
+    if (!root || !over) { setTimeout(watch, 100); return }
+    const observer = new MutationObserver(secureFields)
+    for (const node of [root, over]) observer.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['placeholder', 'type'] })
+    secureFields()
+  }
+  watch()
 }
 
 addEventListener('popstate', () => {

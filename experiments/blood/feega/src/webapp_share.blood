@@ -1,0 +1,196 @@
+namespace app
+
+@derive(Eq) pub enum WebappShareMsg {
+    Idle, Retry, Note(str), Verdict(u64, str), Home
+}
+
+@derive(Eq, std.Json) priv struct WaShareAsk { kind: str, revision_id: str, verdict: str, note: str }
+
+@derive(Eq, std.Json) pub struct WebappShareRev {
+    id: str = "",
+    number: u64 = 0,
+    status: str = "",
+    summary: str = "",
+    changes: str = "",
+    verdicts: str = "",
+}
+
+@derive(Eq, std.Json) pub struct WebappShareComment {
+    id: str = "",
+    author: str = "",
+    body: str = "",
+    source: str = "",
+    resolved: bool = false,
+    reply: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct WebappShare {
+    state: str = "idle",
+    error: str = "",
+    sid: str = "",
+    project: str = "",
+    ended_at: str = "",
+    status: str = "open",
+    host_offline: bool = false,
+    resting: bool = false,
+    snapshot: bool = false,
+    snapshot_key: str = "",
+    may_decide: bool = false,
+    revs: Vec<WebappShareRev> = [],
+    comments: Vec<WebappShareComment> = [],
+    note: str = "",
+    verdict_id: str = "",
+    busy: bool = false,
+}
+
+fn WebappShare.hear(mut a: WebappShare, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "share" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.sid = webapp_f(f, 3)
+        a.project = webapp_f(f, 4)
+        a.ended_at = webapp_f(f, 5)
+        a.status = webapp_f(f, 6)
+        a.host_offline = webapp_b(webapp_f(f, 7))
+        a.resting = webapp_b(webapp_f(f, 8))
+        a.snapshot = webapp_b(webapp_f(f, 9))
+        a.snapshot_key = webapp_f(f, 10)
+        a.may_decide = webapp_b(webapp_f(f, 11))
+        a.revs = []
+        a.comments = []
+        a.busy = false
+    } else if tag == "sharerev" {
+        a.revs.push(WebappShareRev { id: webapp_f(f, 1), number: webapp_u(webapp_f(f, 2)), status: webapp_f(f, 3), summary: webapp_f(f, 4), changes: webapp_f(f, 5), verdicts: webapp_f(f, 6) })
+    } else if tag == "sharecomment" {
+        a.comments.push(WebappShareComment { id: webapp_f(f, 1), author: webapp_f(f, 2), body: webapp_f(f, 3), source: webapp_f(f, 4), resolved: webapp_b(webapp_f(f, 5)), reply: webapp_b(webapp_f(f, 6)) })
+    } else if tag == "sharenote" {
+        a.note = webapp_f(f, 1)
+        a.busy = false
+    } else if tag == "sharestatus" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.busy = false
+    }
+}
+
+fn WebappShare.update(mut a: WebappShare, move m: WebappShareMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .Home => std.json.encode(WaShareAsk { kind: "webapp-nav", revision_id: "".clone(), verdict: "/".clone(), note: "".clone() })
+        .Note(t) => { a.note = move t; "" }
+        .Verdict(i, outcome) => {
+            if a.busy || i >= a.revs.len() { return "" }
+            a.busy = true
+            a.verdict_id = a.revs[i].id.clone()
+            std.json.encode(WaShareAsk { kind: "webapp-share-verdict", revision_id: a.verdict_id.clone(), verdict: outcome, note: a.note.clone() })
+        }
+    }
+}
+
+fn webapp_share_status_label(status: str) -> str {
+    if status == "approved" { "Approved".clone() }
+    else if status == "changes_requested" { "Changes requested".clone() }
+    else { "Awaiting review".clone() }
+}
+
+pub fn webapp_share_route(route: str) -> bool { webapp_starts(route, "/s") }
+
+pub fn webapp_share_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let s = a.share
+    kit.col(mut v, "wa_share", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+        if s.state == "loading" || s.state == "idle" {
+            kit.col(mut v, "load", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "t", "Loading…", kit.Style { size: 14.0, fg: WA_TEXT2 })
+            }
+            return
+        }
+        if s.state == "error" || s.resting {
+            kit.col(mut v, "gone", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 16.0, pl: 24.0, pr: 24.0 }) { mut v =>
+                webapp_brand(mut v, 24.0, true)
+                kit.text(mut v, "h", if s.resting { "this link is resting" } else if s.error.len() > 0 { s.error.clone() } else { "This link doesn't exist or has ended".clone() }, kit.Style { size: 22.0, weight: .Medium, fg: WA_TEXT, text: .Center })
+                if s.resting { kit.text(mut v, "p", "The owner has to open the project.", kit.Style { size: 14.0, fg: WA_TEXT2 }) }
+                webapp_link(mut v, "home", "Go to Feega", .WebappArea(.Share(.Home)))
+            }
+            return
+        }
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(64.0), pl: 16.0, pr: 320.0, gap: 24.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "brand", kit.Style { w: .Hug, h: .Px(32.0), align: .Center, hover_bg: WA_INPUT, radius: 8.0 }, true, .WebappArea(.Share(.Home))) { mut v =>
+                webapp_brand(mut v, 22.0, true)
+            }
+            kit.col(mut v, "title", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "h", if s.project.len() > 0 { s.project.clone() } else { "Session".clone() }, kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: WA_TEXT })
+                if s.host_offline {
+                    kit.text(mut v, "sub", "Host offline. Read only. Try again", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+                } else {
+                    kit.text(mut v, "sub", "Session ended ${s.ended_at}. Read only. ${webapp_share_status_label(s.status.clone())}", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+                }
+            }
+        }
+        kit.row(mut v, "body", kit.Style { w: .Fill, h: .Fill, gap: 16.0, pl: 16.0, pr: 16.0, pb: 16.0 }) { mut v =>
+            kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, bg: WA_PANEL, radius: 14.0, align: .Center, justify: .Center }) { mut v =>
+                if !s.snapshot {
+                    kit.text(mut v, "empty", if s.host_offline { "No snapshot yet. The host has to come back online." } else { "No snapshot was saved for this session." }, kit.Style { size: 14.0, fg: WA_TEXT3 })
+                }
+            }
+            kit.col(mut v, "side", kit.Style { w: .Px(304.0), h: .Fill, bg: WA_PANEL, radius: 14.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 10.0 }) { mut v =>
+                kit.scroll(mut v, "side_scroll", kit.Style { w: .Fill, h: .Fill, gap: 10.0 }, { mut v =>
+                    kit.text(mut v, "rh", "Revisions", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT3 })
+                    if s.revs.len() == 0u64 {
+                        kit.text(mut v, "re", "No revisions published.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 })
+                    }
+                    for i in 0..s.revs.len() {
+                        let r = s.revs[i]
+                        kit.col(mut v, "rev${i}", kit.Style { w: .Fill, bg: WA_CARD, radius: 10.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 6.0 }) { mut v =>
+                            kit.row(mut v, "meta", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                                kit.text(mut v, "n", "Round ${r.number}", kit.Style { w: .Fill, size: 13.5, weight: .Semibold, fg: WA_TEXT })
+                                kit.text(mut v, "st", webapp_share_status_label(r.status.clone()), kit.Style { size: 12.0, fg: if r.status == "approved" { WA_GREEN } else if r.status == "changes_requested" { WA_RED } else { WA_TEXT3 } })
+                            }
+                            if r.summary.len() > 0 { kit.text(mut v, "sum", r.summary, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 }) }
+                            if r.changes.len() > 0 { kit.text(mut v, "ch", r.changes, kit.Style { w: .Fill, size: 12.0, mono: true, line: 17.0, fg: WA_TEXT3 }) }
+                            if r.verdicts.len() > 0 { kit.text(mut v, "v", r.verdicts, kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: WA_TEXT2 }) }
+                            if s.may_decide {
+                                webapp_field(mut v, "note${i}", "Note", s.note, { move t => .WebappArea(.Share(.Note(move t))) })
+                                kit.row(mut v, "vrow", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                                    webapp_btn(mut v, "ok${i}", "Approve", 0, .WebappArea(.Share(.Verdict(i, "approved".clone()))))
+                                    webapp_btn(mut v, "chg${i}", "Request changes", 1, .WebappArea(.Share(.Verdict(i, "changes_requested".clone()))))
+                                }
+                            }
+                        }
+                    }
+                    kit.text(mut v, "ch", "Comments", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT3, pt: 6.0 })
+                    if s.comments.len() == 0u64 {
+                        kit.text(mut v, "ce", "No comments.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 })
+                    }
+                    for i in 0..s.comments.len() {
+                        let c = s.comments[i]
+                        kit.col(mut v, "cm${i}", kit.Style { w: .Fill, bg: if c.reply { WA_CARD } else { kit.NONE }, radius: 10.0, pl: if c.reply { 10.0 } else { 0.0 }, pr: 8.0, pt: 4.0, pb: 4.0, gap: 3.0, opacity: if c.resolved { 0.6 } else { 1.0 } }) { mut v =>
+                            kit.row(mut v, "meta", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                kit.text(mut v, "a", c.author, kit.Style { size: 13.0, weight: .Semibold, fg: WA_TEXT })
+                                if c.resolved { kit.text(mut v, "r", "resolved", kit.Style { size: 12.0, fg: WA_TEXT3 }) }
+                            }
+                            kit.text(mut v, "b", c.body, kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT2 })
+                            if c.source.len() > 0 { kit.text(mut v, "s", c.source, kit.Style { w: .Fill, size: 12.0, mono: true, fg: WA_TEXT3 }) }
+                        }
+                    }
+                })
+            }
+        }
+    }
+}
+
+test "share verdict sends revision id, outcome and note" {
+    let s = WebappShare { revs: [WebappShareRev { id: "rev1".clone() }], note: "please".clone() }
+    let out = s.update(.Verdict(0u64, "approved".clone()))
+    assert out.contains("\"kind\":\"webapp-share-verdict\"")
+    assert out.contains("\"revision_id\":\"rev1\"")
+    assert out.contains("\"verdict\":\"approved\"")
+    assert out.contains("\"note\":\"please\"")
+    assert s.busy
+}
+
+test "share verdict rejects an index that is not there" {
+    let s = WebappShare {}
+    assert s.update(.Verdict(1u64, "approved".clone())).len() == 0
+}

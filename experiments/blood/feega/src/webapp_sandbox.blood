@@ -1,0 +1,162 @@
+namespace app
+
+@derive(Eq) pub enum WebappSandboxMsg { Idle, Retry, Act(str), Choose(str), OpenHref(str) }
+
+@derive(Eq, std.Json) priv struct WaSandboxAsk { kind: str, op: str, project_id: str, app: str }
+
+@derive(Eq, std.Json) pub struct WebappSandbox {
+    state: str = "idle",
+    error: str = "",
+    project_id: str = "",
+    project_name: str = "",
+    member: bool = false,
+    can_manage: bool = false,
+    phase: str = "opening",
+    message: str = "",
+    action: str = "none",
+    href: str = "",
+    apps: Vec<str> = [],
+    notice: str = "",
+    saved_text: str = "",
+    saved_href: str = "",
+    credits_notice: str = "",
+    cap_notice: str = "",
+    status_state: str = "",
+    sid: str = "",
+    busy: bool = false,
+}
+
+fn WebappSandbox.hear(mut a: WebappSandbox, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "sandbox" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.project_id = webapp_f(f, 3)
+        a.project_name = webapp_f(f, 4)
+        a.member = webapp_b(webapp_f(f, 5))
+        a.can_manage = webapp_b(webapp_f(f, 6))
+        a.phase = webapp_f(f, 7)
+        a.message = webapp_f(f, 8)
+        a.action = webapp_f(f, 9)
+        a.href = webapp_f(f, 10)
+        a.apps = []
+        for part in std.text.split(webapp_f(f, 11), ",") {
+            if part.len() > 0 { a.apps.push(part.clone()) }
+        }
+        a.notice = webapp_f(f, 12)
+        a.saved_text = webapp_f(f, 13)
+        a.saved_href = webapp_f(f, 14)
+        a.credits_notice = webapp_f(f, 15)
+        a.cap_notice = webapp_f(f, 16)
+        a.status_state = webapp_f(f, 17)
+        a.sid = webapp_f(f, 18)
+        a.busy = false
+    } else if tag == "sandboxnotice" {
+        a.notice = webapp_f(f, 1)
+        a.busy = false
+    }
+}
+
+fn WebappSandbox.update(mut a: WebappSandbox, move m: WebappSandboxMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => std.json.encode(WaSandboxAsk { kind: "webapp-sandbox-act", op: "reload".clone(), project_id: a.project_id.clone(), app: "".clone() })
+        .Act(op) => {
+            if a.busy { return "" }
+            a.busy = true
+            std.json.encode(WaSandboxAsk { kind: "webapp-sandbox-act", op: op.clone(), project_id: a.project_id.clone(), app: "".clone() })
+        }
+        .Choose(app) => {
+            if a.busy { return "" }
+            a.busy = true
+            std.json.encode(WaSandboxAsk { kind: "webapp-sandbox-act", op: "app".clone(), project_id: a.project_id.clone(), app: app.clone() })
+        }
+        .OpenHref(url) => {
+            if url.starts_with("/") { std.json.encode(WaSandboxAsk { kind: "webapp-nav", op: "".clone(), project_id: url.clone(), app: "".clone() }) }
+            else { std.json.encode(WaSandboxAsk { kind: "webapp-open", op: "".clone(), project_id: url.clone(), app: "".clone() }) }
+        }
+    }
+}
+
+pub fn webapp_sandbox_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let s = a.sandbox
+    kit.col(mut v, "wa_sandbox", kit.Style { w: .Fill, h: .Fill, bg: WA_BG, align: .Center, justify: .Center, pl: 24.0, pr: 24.0 }) { mut v =>
+        if s.state == "loading" || s.state == "idle" {
+            kit.text(mut v, "load", "Opening the project…", kit.Style { size: 14.0, fg: WA_TEXT2 })
+            return
+        }
+        if s.state == "error" || s.error.len() > 0 {
+            webapp_notice(mut v, "err", if s.error.len() > 0 { s.error.clone() } else { "Could not open this project.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+            return
+        }
+        kit.col(mut v, "card", kit.Style { w: .Px(520.0), max_w: 520.0, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "kick", "Feega Cloud", kit.Style { w: .Fill, size: 11.5, mono: true, fg: WA_TEXT3 })
+            kit.text(mut v, "h", s.project_name, kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "phase", s.phase.replace("_", " ").clone(), kit.Style { w: .Fill, size: 12.0, mono: true, fg: WA_ORANGE_H })
+            kit.text(mut v, "msg", s.message, kit.Style { w: .Fill, size: 14.5, line: 21.0, fg: WA_TEXT2 })
+            webapp_notice(mut v, "notice", s.notice, 0)
+            webapp_notice(mut v, "cap", s.cap_notice, 3)
+            webapp_notice(mut v, "credits", s.credits_notice, 3)
+            if s.apps.len() > 0u64 {
+                kit.col(mut v, "apps", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "al", "Pick the app to open", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT })
+                    for i in 0..s.apps.len() {
+                        let app = s.apps[i].clone()
+                        webapp_btn_w(mut v, "app${i}", app.clone(), 1, .WebappArea(.Sandbox(.Choose(app))))
+                    }
+                }
+            }
+            if s.saved_text.len() > 0 {
+                kit.col(mut v, "saved", kit.Style { w: .Fill, bg: WA_CARD, radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "t", s.saved_text, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                    if s.saved_href.len() > 0 {
+                        webapp_link(mut v, "go", "Open saved version", .WebappArea(.Sandbox(.OpenHref(s.saved_href.clone()))))
+                    }
+                }
+            }
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                if s.action == "retry" || s.action == "wake" {
+                    webapp_btn(mut v, "go", if s.action == "wake" { "Wake" } else { "Try again" }, 0, .WebappArea(.Sandbox(.Act("open".clone()))))
+                } else if s.action == "stay" {
+                    webapp_btn(mut v, "stay", "Stay", 0, .WebappArea(.Sandbox(.Act("stay".clone()))))
+                } else if s.action == "swap" {
+                    webapp_btn(mut v, "swap", "Stop the other and open this", 0, .WebappArea(.Sandbox(.Act("swap".clone()))))
+                } else if s.action == "open_editor" {
+                    if s.href.len() > 0 {
+                        webapp_btn(mut v, "open", "Open the editor anyway", 0, .WebappArea(.Sandbox(.OpenHref(s.href.clone()))))
+                    }
+                } else if s.action == "env_vars" || s.action == "connect_github" || s.action == "upgrade" || s.action == "buy_credits" || s.action == "dashboard" {
+                    let label = if s.action == "env_vars" { "Environment variables" } else if s.action == "connect_github" { "Connect GitHub" } else if s.action == "upgrade" { "See plans" } else if s.action == "buy_credits" { "Buy more credits" } else { "Back to projects" }
+                    webapp_btn(mut v, "link", label, 0, .WebappArea(.Sandbox(.OpenHref(s.href.clone()))))
+                }
+                if s.can_manage {
+                    webapp_btn(mut v, "keys", "Keys", 1, .WebappArea(.Navigate("/app/env/${s.project_id}".clone())))
+                }
+                webapp_btn(mut v, "dash", "Projects", 1, .WebappArea(.Navigate("/app".clone())))
+            }
+        }
+    }
+}
+
+test "sandbox stay asks the server to keep the machine" {
+    let s = WebappSandbox { project_id: "p1".clone() }
+    let out = s.update(.Act("stay".clone()))
+    assert out.contains("\"kind\":\"webapp-sandbox-act\"")
+    assert out.contains("\"op\":\"stay\"")
+    assert out.contains("\"project_id\":\"p1\"")
+}
+
+test "sandbox app choice carries the app" {
+    let s = WebappSandbox { project_id: "p1".clone() }
+    let out = s.update(.Choose("web".clone()))
+    assert out.contains("\"op\":\"app\"")
+    assert out.contains("\"app\":\"web\"")
+}
+
+test "sandbox local href navigates inside the app" {
+    let s = WebappSandbox {}
+    let out = s.update(.OpenHref("/app/env/p1".clone()))
+    assert out.contains("\"kind\":\"webapp-nav\"")
+    assert out.contains("\"project_id\":\"/app/env/p1\"")
+}
