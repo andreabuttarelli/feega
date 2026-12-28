@@ -39,7 +39,8 @@
 #include <vector>
 #include "pages_win_json.h"
 
-extern "C" uint64_t feega_ui_host;
+extern "C" uint64_t feega_ui_host = 0;
+extern "C" void feega_attach(uint64_t host) { feega_ui_host = host; }
 extern "C" uint64_t ui_win_post_wake(uint64_t host);
 extern "C" {
 void feega_begin(void);
@@ -1227,8 +1228,8 @@ void setPlayFull(bool on) {
 
 void sendPlayHist() {
     if (!g_play.web) { return; }
-    WINBOOL back = FALSE;
-    WINBOOL forward = FALSE;
+    BOOL back = FALSE;
+    BOOL forward = FALSE;
     g_play.web->get_CanGoBack(&back);
     g_play.web->get_CanGoForward(&forward);
     char row[64];
@@ -1251,13 +1252,13 @@ void loadPlaySession() {
 void handlePlayOp(const std::string &op) {
     if (!g_play.web) { return; }
     if (op == "back") {
-        WINBOOL can = FALSE;
+        BOOL can = FALSE;
         g_play.web->get_CanGoBack(&can);
         if (can) { g_play.web->GoBack(); }
         return;
     }
     if (op == "forward") {
-        WINBOOL can = FALSE;
+        BOOL can = FALSE;
         g_play.web->get_CanGoForward(&can);
         if (can) { g_play.web->GoForward(); }
         return;
@@ -2216,6 +2217,27 @@ void clearRegion(HWND window, std::string &cache) {
     SetWindowRgn(window, nullptr, TRUE);
     cache.clear();
 }
+}
+
+extern "C" uint32_t feega_bench(void) {
+    wchar_t value[16];
+    DWORD n = GetEnvironmentVariableW(L"FEEGA_BENCH", value, static_cast<DWORD>(sizeof(value) / sizeof(value[0])));
+    return (n > 0 && n < sizeof(value) / sizeof(value[0]) && value[0] != L'0') ? 1u : 0u;
+}
+
+extern "C" int32_t feega_secret_store(const uint8_t *key, size_t kn, const uint8_t *val, size_t vn) {
+    (void)key; (void)kn; (void)val; (void)vn;
+    return -1;
+}
+
+extern "C" int64_t feega_secret_read(const uint8_t *key, size_t kn, uint8_t *out, size_t cap) {
+    (void)key; (void)kn; (void)out; (void)cap;
+    return -1;
+}
+
+extern "C" int32_t feega_secret_delete(const uint8_t *key, size_t kn) {
+    (void)key; (void)kn;
+    return -1;
 }
 
 extern "C" void feega_mode(uint32_t m) {
