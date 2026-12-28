@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import type { CanvasShotAsk, CanvasShotReply } from '../agents/canvas-shot';
 import { presentSteps } from './local-bridge/present';
 import { previewDirOf, savePreview } from './preview-store';
-import { parsePreviewFile, stepOf } from '../agents/preview';
+import { stepOf, type PreviewSpec } from '../agents/preview';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
@@ -2207,11 +2207,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   let drawing = false;
 
-  async function redrawPreview(file: string): Promise<string | null> {
-    const spec = parsePreviewFile(file);
-    if (!spec) {
-      return null;
-    }
+  async function redrawPreview(spec: PreviewSpec): Promise<string | null> {
     drawing = true;
     try {
       const [result] = await presentSteps([stepOf(spec)], { shot: (ask) => canvasShotNow(ask), now: Date.now, write: (name, base64) => savePreview(previewDirOf(feegaHome(), root), name, base64) });
@@ -3545,9 +3541,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FileRefs, resolved: Object.fromEntries(m.paths.map((path, at) => [path, found[at]])) });
     },
     [ToHost.PreviewRefresh]: async (m) => {
-      const path = drawing ? null : await redrawPreview(m.file);
+      const path = drawing ? null : await redrawPreview(m.spec as PreviewSpec);
       path && referenced.add(path);
-      await post({ kind: ToView.PreviewFresh, from: m.file, path });
+      await post({ kind: ToView.PreviewFresh, from: m.from, path });
     },
     [ToHost.GitRefs]: async (m) => post({ kind: ToView.GitRefs, found: await refsNow.lookup(m.tokens) }),
     [ToHost.GitRefCard]: async (m) => post({ kind: ToView.GitRefCard, token: m.token, card: await refsNow.card(m.token) }),

@@ -1669,7 +1669,7 @@ export type HostMessage =
   | { kind: ToHost.GitRefSee; token: string; confirmed: boolean }
   | { kind: ToHost.FilesFind; query: string; request?: string }
   | { kind: ToHost.ArtifactGet; file: string }
-  | { kind: ToHost.PreviewRefresh; file: string }
+  | { kind: ToHost.PreviewRefresh; from: string; spec: { kind: string; target: string; extra?: string } }
   | { kind: ToHost.ShowFile; file: string; how: FileShow }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }

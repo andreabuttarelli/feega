@@ -120,3 +120,14 @@ export function stepOf({ kind, target, extra }: PreviewSpec): ShowStep {
 
   return { ...present, kind: ShowKind.Page, ...(kind === PreviewKind.Page && extra ? { value: extra } : {}) };
 }
+
+export const attachmentNote = (spec: PreviewSpec, path: string | null): string => {
+  const what: Record<PreviewKind, string> = {
+    [PreviewKind.Page]: `page ${spec.target}, device ${spec.extra}`,
+    [PreviewKind.Canvas]: `page ${spec.target}, every device`,
+    [PreviewKind.Board]: `board ${spec.target}`,
+    [PreviewKind.Frame]: `frame ${spec.extra} of board ${spec.target}`
+  };
+
+  return `Attached from the editor: ${what[spec.kind]}${path ? `. Picture: ${path}` : ''}`;
+};

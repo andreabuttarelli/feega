@@ -592,6 +592,8 @@ import { canvasSurface } from './canvas-surface';
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, loadingTextOf, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
+  import { markChanged, previewFresh, addToChat, currentPageSpec } from './preview-state.svelte';
+  import { PreviewKind } from '../agents/preview';
   import { ai, aiHeard, aiRun as runHere, aiSaid, RunMode } from './ai-state.svelte';
   import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
@@ -1969,6 +1971,7 @@ import { canvasSurface } from './canvas-surface';
 
   const boardTab = $derived(chatLayout && sideTab === SideTab.Boards ? boardAt(workTabs.find((tab) => tab.id === workTab)?.arg ?? null) : null);
   const soloFrame = $derived(boardTab?.frame ?? null);
+  const chatBoard = () => boards.open && addToChat(soloFrame ? { kind: PreviewKind.Frame, target: boards.open, extra: soloFrame } : { kind: PreviewKind.Board, target: boards.open });
   const boardGone = $derived(boardTab && boards.loaded ? goneOf(boards.list, boardTab) : null);
   const GONE: Record<Gone, { line: string; action: string; run: () => void }> = {
     [Gone.Frame]: { line: 'this frame was deleted.', action: 'open the board', run: () => boardTab && wholeBoard(boardTab.board) },
@@ -5230,7 +5233,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => ((seenFiles = [...seenFiles, ...m.files.map((file) => ({ file, at: Date.now() }))].slice(-WORK_LOG_CAP)), m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), flowMapView.changed++, (filesChanged = { files: m.files }))),
+    [ToView.FilesChanged]: (m) => (markChanged(), (seenFiles = [...seenFiles, ...m.files.map((file) => ({ file, at: Date.now() }))].slice(-WORK_LOG_CAP)), m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), flowMapView.changed++, (filesChanged = { files: m.files }))),
     [ToView.FlowMap]: (m) => adoptFlowMap(m.map),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.layout, m.account), (swarmText = m.swarm)),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
@@ -5241,7 +5244,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Welcome]: (m) => heardWelcome(m.welcome),
     [ToView.BoardsReply]: (m) => heardBoards(m.id, m),
-    [ToView.BoardsChanged]: () => boardsChanged(),
+    [ToView.BoardsChanged]: () => (markChanged(), boardsChanged()),
     [ToView.BoardOpen]: (m) => showAgentBoard(m.board, m.item),
     [ToView.StarPrompt]: (m) => (starAllowed = m.allowed),
     [ToView.Support]: (m) => (support = m.done),
@@ -5271,6 +5274,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiPolicy]: aiHeard,
     [ToView.FileRefs]: (m) => fileRefsHeard(m.resolved),
     [ToView.ArtifactData]: (m) => artifactHeard(m.file, m.artifact),
+    [ToView.PreviewFresh]: (m) => (previewFresh(m.from, m.path), m.path && toHost({ kind: ToHost.ArtifactGet, file: m.path })),
     [ToView.SkillProposals]: aiHeard,
     [ToView.AgentTools]: aiHeard,
     [ToView.Memory]: aiHeard,
@@ -8524,7 +8528,7 @@ import { canvasSurface } from './canvas-surface';
     <footer class="strip" class:docked={barDocked} class:over-compare={treesState.compare !== null} data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
-      {#if boardBar}<BoardTools room={boardRoom} />{/if}
+      {#if boardBar}<BoardTools room={boardRoom} onchat={chatBoard} />{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !tinyBar}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !tinyBar && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       {#if inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden}<CompareButton entry={barCompare} open={treesState.compare !== null} component={selectedComponent !== undefined} oncomponent={compareSelected} onopen={(target) => void openCompare(target)} onclose={closeCompare} />{/if}
@@ -8618,7 +8622,7 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 {/snippet}
 
-{#snippet boardLead()}<BoardTools room={boardRoom} adds={soloFrame === null} />{/snippet}
+{#snippet boardLead()}<BoardTools room={boardRoom} adds={soloFrame === null} onchat={chatBoard} />{/snippet}
 
 {#snippet homeHead()}
   {#if atHome && !product.flow}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
@@ -8790,7 +8794,7 @@ import { canvasSurface } from './canvas-surface';
       <ChecksMenu bind:open={checksOpen} {...checks} seo={seoEditor} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={openPicked} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
-      <PageMenu pageState={pageState} {proposals} {proposalRefused} variantView={pageVariantView} variantRefused={pageVariantRefused} onstate={pickPageState} onreview={() => askAiAbout(reviewPagePrompt(shownRoute))} onproposalopen={openProposal} onproposalaccept={(id) => toHost({ kind: ToHost.ProposalAccept, id })} onproposaldiscard={(id) => toHost({ kind: ToHost.ProposalDiscard, id })} onvariantuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onvariantnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onvariantapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} onvariantdiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onvariantshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onvariantsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
+      <PageMenu onchat={() => addToChat(currentPageSpec())} pageState={pageState} {proposals} {proposalRefused} variantView={pageVariantView} variantRefused={pageVariantRefused} onstate={pickPageState} onreview={() => askAiAbout(reviewPagePrompt(shownRoute))} onproposalopen={openProposal} onproposalaccept={(id) => toHost({ kind: ToHost.ProposalAccept, id })} onproposaldiscard={(id) => toHost({ kind: ToHost.ProposalDiscard, id })} onvariantuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onvariantnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onvariantapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} onvariantdiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onvariantshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onvariantsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}

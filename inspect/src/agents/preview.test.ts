@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CanvasTarget } from './canvas-shot';
 import { ShowAction, ShowKind } from './show-steps';
-import { PreviewKind, PreviewShape, changedSince, isBlankStill, labelOf, openStepOf, oldest, stepOf, parsePreviewFile, previewAsk, previewName, previewSpecOf, shapeOf } from './preview';
+import { PreviewKind, attachmentNote, PreviewShape, changedSince, isBlankStill, labelOf, openStepOf, oldest, stepOf, parsePreviewFile, previewAsk, previewName, previewSpecOf, shapeOf } from './preview';
 
 describe('previewName', () => {
   const at = (name: string) => parsePreviewFile(`/home/u/.feega/previews/abc/${name}`);
@@ -114,5 +114,12 @@ describe('stepOf', () => {
     for (const spec of [{ kind: PreviewKind.Frame, target: 'b', extra: 'f' }, { kind: PreviewKind.Board, target: 'b' }, { kind: PreviewKind.Page, target: '/a', extra: 'phone' }, { kind: PreviewKind.Canvas, target: '/a' }]) {
       expect(previewSpecOf(stepOf(spec))).toEqual(spec);
     }
+  });
+});
+
+describe('attachmentNote', () => {
+  it('names the real reference and the picture for the agent', () => {
+    expect(attachmentNote({ kind: PreviewKind.Frame, target: 'posters', extra: 'launch' }, '/s/a.png')).toBe('Attached from the editor: frame launch of board posters. Picture: /s/a.png');
+    expect(attachmentNote({ kind: PreviewKind.Page, target: '/about', extra: 'phone' }, null)).toBe('Attached from the editor: page /about, device phone');
   });
 });
