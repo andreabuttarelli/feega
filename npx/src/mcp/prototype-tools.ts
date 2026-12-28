@@ -26,7 +26,7 @@ const DEFAULT_DEVICE = 'desktop';
 const NO_ROUTE = 'This prototype has no page. Give route, or add the direction with kind frame.';
 
 export const PROTOTYPE_INSTRUCTIONS =
-  'When the user wants ideas, options, mockups or a prototype of a page or a section, show them live and side by side with feega_prototype instead of describing them or changing the project. You decide how many directions and what each one is. Call start, add every direction first so the user sees what is coming, then write each one and call ready. To mix directions, read the files of both from list and add the mix as a new direction. Never apply a direction yourself: the user compares, chooses and brings it into the project.';
+  'When the user wants ideas, options, mockups or a prototype of a page or a section, show them live and side by side with feega_prototype instead of describing them or changing the project. You decide how many directions and what each one is. Call start and paste the link it gives in your first message, so the user can open it while you draw. Add every direction first so the user sees what is coming, then write each one and call ready. To mix directions, read the files of both from list and add the mix as a new direction. Never apply a direction yourself: the user compares, chooses and brings it into the project.';
 
 type In<T> = T & { project?: string };
 type Added = In<{ prototype: string; name: string; idea: string; kind?: DirectionKind; route?: string; device?: string; w?: number; h?: number }>;
@@ -42,7 +42,7 @@ const okOr = (reply: Reply): Extract<Reply, { ok: true }> => {
 
 const routed = (route: string): string => (route.startsWith('/') ? route : `/${route}`);
 
-const linkOf = (board: string, id: string, name: string): string => `[${name}](feega:element/${board}/${id})`;
+const linkOf = (prototype: string, label: string): string => `[${label}](feega:board/${prototype})`;
 
 export function prototypeTools(answer: Answer, cwd: string): Record<string, Tool> {
   const rootOf = projectRoot(answer, cwd);
@@ -148,7 +148,7 @@ export function prototypeTools(answer: Answer, cwd: string): Record<string, Tool
         }
         await showBoard(id, project);
 
-        return { prototype: id, title };
+        return { prototype: id, title, link: linkOf(id, title) };
       }
     },
     feega_prototype_add: {
@@ -168,7 +168,7 @@ export function prototypeTools(answer: Answer, cwd: string): Record<string, Tool
         const root = await rootOf(input.project);
         const added = await DRAWS[input.kind ?? DirectionKind.Page](root, await boardAt(root, input.prototype), input);
 
-        return { direction: added.id, link: linkOf(input.prototype, added.id, input.name) };
+        return { direction: added.id };
       }
     },
     feega_prototype_write: {
@@ -205,7 +205,7 @@ export function prototypeTools(answer: Answer, cwd: string): Record<string, Tool
         }
         await mark(root, at, { state: DirectionState.Ready });
 
-        return { direction: at.direction, link: linkOf(at.prototype, at.direction, found.name) };
+        return { direction: at.direction };
       }
     },
     feega_prototype_broken: {
