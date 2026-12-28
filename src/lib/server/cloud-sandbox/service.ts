@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -37,7 +37,9 @@ import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSe
 import { DUE, Due } from './due';
 import { filesFetched } from './files-fetched';
 import { Holder, holderOf } from './saved-proof';
-import { carriedAll, carriedProbe, privateOf, type Private } from './machine-private';
+import { carriedAll, carriedProbe, type Private } from './machine-private';
+import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisk, type Taken } from './disk-take';
+import type { MachineDeps } from './autosave-all';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
@@ -157,11 +159,22 @@ const PROBE_OF: Partial<Record<SandboxState, string>> = {
 
 export const nameOf = (orgId: string, projectId: string): string => `${NAME_PREFIX}${createHash('sha256').update(`${orgId}:${projectId}`).digest('hex').slice(0, NAME_HEX)}`;
 
-const REBUILD_SUFFIX = '-b';
+const NAME_SUFFIXES = ['', '-b', '-c', '-d'];
 
-export const namesOf = (orgId: string, projectId: string): string[] => [nameOf(orgId, projectId), `${nameOf(orgId, projectId)}${REBUILD_SUFFIX}`];
+export const namesOf = (orgId: string, projectId: string): string[] => NAME_SUFFIXES.map((suffix) => `${nameOf(orgId, projectId)}${suffix}`);
 
-const successorOf = (orgId: string, projectId: string, current: string): string => namesOf(orgId, projectId).find((name) => name !== current) as string;
+async function successorOf(deps: Deps, row: SandboxRow): Promise<string | null> {
+  const saved = (await deps.saved?.get(row.projectId)) ?? null;
+  for (const name of namesOf(row.orgId, row.projectId).filter((one) => one !== row.providerName)) {
+    if (provenBefore(row, saved, name) || (await deps.provider.view(name)).state === RunState.Missing) {
+      return name;
+    }
+  }
+
+  return null;
+}
+
+const machinesOf = (deps: Deps): MachineDeps => ({ provider: deps.provider, saved: deps.saved, copies: deps.copies, nowMs: deps.nowMs, github: deps.github ?? (async () => null) });
 
 type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
@@ -324,8 +337,19 @@ async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<Old | null> {
   return known && (await isThere(deps, old)) ? { name: old, baseSha } : null;
 }
 
-async function retreatTo(deps: Deps, row: SandboxRow, old: Old, state: SandboxState): Promise<void> {
+async function discard(deps: Deps, row: SandboxRow): Promise<void> {
+  if (KEEPS_DISK[row.provider] && (await diskOf(machinesOf(deps), row, row.providerName)) !== Disk.Stored) {
+    await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: row.providerName }, 'its disk is not proven stored elsewhere');
+
+    return;
+  }
+
   await deps.provider.remove(row.providerName).catch(() => undefined);
+}
+
+async function retreatTo(deps: Deps, row: SandboxRow, old: Old, state: SandboxState): Promise<void> {
+  await discard(deps, row);
+  await markDisk(machinesOf(deps), row, old.name, Disk.Unproven);
   await deps.store.patch(row.id, [state], { providerName: old.name, ...(old.baseSha && { baseSha: old.baseSha }) });
 }
 
@@ -335,24 +359,13 @@ export async function carriedOver(deps: Deps, name: string): Promise<boolean> {
   return answer !== null && carriedAll(answer.stdout);
 }
 
-const NO_PRIVATE: Private = { list: '', bytes: null };
+const NO_PRIVATE: Taken = { private: { list: '', bytes: null, chats: null }, disk: Disk.Stored };
 
-async function privateOn(deps: Deps, name: string): Promise<Private | null> {
-  try {
-    const { state } = await deps.provider.view(name);
-    if (state === RunState.Stopped) {
-      await deps.provider.start(name);
-    }
-    if (state === RunState.Missing || !(await runningAgain(deps, name))) {
-      return null;
-    }
+async function takeOld(deps: Deps, row: SandboxRow): Promise<Taken> {
+  const taken = await takeDisk(machinesOf(deps), row);
+  await markDisk(machinesOf(deps), row, row.providerName, taken.disk);
 
-    return await privateOf(async (script) => (await deps.provider.run(name, { cmd: 'bash', args: ['-c', script] })).stdout);
-  } catch {
-    return null;
-  } finally {
-    await deps.provider.stop(name).catch(() => undefined);
-  }
+  return taken;
 }
 
 async function handOver(deps: Deps, name: string, kept: Private | null): Promise<void> {
@@ -361,6 +374,9 @@ async function handOver(deps: Deps, name: string, kept: Private | null): Promise
   }
   if (kept.bytes) {
     await deps.provider.write(name, PRIVATE_FILE, kept.bytes);
+  }
+  if (kept.chats) {
+    await deps.provider.write(name, CHATS_FILE, kept.chats);
   }
 
   await deps.provider.write(name, PRIVATE_LIST, kept.list);
@@ -373,6 +389,8 @@ async function workIsKept(deps: Deps, row: SandboxRow): Promise<boolean> {
   return untouched || holderOf(saved, row.lastActivityAtMs ?? 0) !== Holder.None;
 }
 
+const isTaken = async (deps: Deps, row: SandboxRow, name: string): Promise<boolean> => (KEEPS_DISK[row.provider] ? provenBefore(row, (await deps.saved?.get(row.projectId)) ?? null, name) : workIsKept(deps, row));
+
 async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
   const old = (await rebuiltFrom(deps, row))?.name;
   if (!old) {
@@ -381,7 +399,7 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
 
   await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
   const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
-  if (answers?.exitCode !== 0 || !(await workIsKept(deps, row)) || !(await carriedOver(deps, row.providerName))) {
+  if (answers?.exitCode !== 0 || !(await isTaken(deps, row, old)) || !(await carriedOver(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
 
     return;
@@ -438,9 +456,6 @@ async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   return { ...input, sha: start.sha ?? input.sha, resumeSha: start.resumeSha };
 }
 
-const RESUME_WAIT_ATTEMPTS = 240;
-const RESUME_WAIT_MS = 250;
-
 async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise<boolean> {
   const sameKind = row.provider === (deps.kind ?? ProviderKind.Vercel);
   if (row.state !== SandboxState.Stopped || !sameKind || !KEEPS_DISK[row.provider] || !row.baseSha || !input.sha) {
@@ -451,17 +466,6 @@ async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise
   }
 
   return (await deps.provider.view(row.providerName).catch(() => null))?.state === RunState.Stopped;
-}
-
-async function runningAgain(deps: Deps, name: string): Promise<boolean> {
-  for (let attempt = 0; attempt < RESUME_WAIT_ATTEMPTS; attempt++) {
-    if ((await deps.provider.view(name)).state === RunState.Running) {
-      return true;
-    }
-    await new Promise((resolve) => setTimeout(resolve, RESUME_WAIT_MS));
-  }
-
-  return false;
 }
 
 async function reportOfRun(deps: Deps, name: string, script: string): Promise<UpdateReport | null> {
@@ -518,7 +522,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   const name = row.providerName;
   try {
     await deps.provider.start(name);
-    if (!(await runningAgain(deps, name))) {
+    if (!(await runningAgain(deps.provider, name))) {
       return false;
     }
   } catch {
@@ -569,9 +573,13 @@ async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise
 
 const STOPPED_BY_SOMEONE: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped]);
 
-async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
+async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Opened> {
   const nowMs = deps.nowMs();
-  const name = row ? successorOf(input.orgId, input.project.id, row.providerName) : nameOf(input.orgId, input.project.id);
+  const name = row ? await successorOf(deps, row) : nameOf(input.orgId, input.project.id);
+  if (!name) {
+    return refused(Refusal.UnsavedChanges);
+  }
+
   const claimed = row
     ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0, capStopAtMs: null })
     : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
@@ -585,21 +593,22 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       return opened(Outcome.Started, await deps.store.byProject(input.project.id), (await deps.store.byProject(input.project.id))?.shareSessionId);
     }
 
+    const old = row && KEEPS_DISK[row.provider] ? await takeOld(deps, row) : NO_PRIVATE;
     const starting = await startingFrom(deps, input);
     if (row) {
       await clearLeftover(deps, name, claimed);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
-    const [kept, share, view] = await Promise.all([
-      row && KEEPS_DISK[row.provider] ? privateOn(deps, row.providerName) : NO_PRIVATE,
+    const [share, view] = await Promise.all([
       sharedFor(deps, input),
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
     if (row) {
       await deps.provider.write(name, REBUILD_MARK, markOf(row));
-      await handOver(deps, name, kept);
+      await markDisk(machinesOf(deps), claimed, name, Disk.Unproven);
+      await handOver(deps, name, old.private);
     }
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     if (!moved) {
@@ -782,7 +791,7 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   const paused = swap?.projectId ?? null;
   const started = await create(deps, input, row);
 
-  return paused ? { ...started, paused } : started;
+  return paused && started.outcome !== Outcome.Refused ? { ...started, paused } : started;
 }
 
 export async function bookSessions(deps: Deps, row: SandboxRow): Promise<ProviderSession[]> {

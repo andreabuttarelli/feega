@@ -24,6 +24,7 @@ const FILES_FILE = '/vercel/.feega-files';
 export const NOT_FETCHED = 'none';
 export const PRIVATE_FILE = '/vercel/.feega-private.tgz';
 export const PRIVATE_LIST = '/vercel/.feega-private.list';
+export const CHATS_FILE = '/vercel/.feega-chats.json';
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -254,7 +255,67 @@ export function deltaFetchLine({ repo, from, to, ticket, url, file }: { repo: st
   return `curl -fsSL -H "Authorization: Bearer ${bearer}" -o ${file} "${target}?repo=${repo}&from=${from}&to=${to}"`;
 }
 
-export const unpackPrivate = (): string => `if [ -f ${PRIVATE_FILE} ]; then tar xzf ${PRIVATE_FILE} -C ${APP_DIR} || true; rm -f ${PRIVATE_FILE}; fi`;
+const CHATS_KEY = 'feegaInspect.aiChats';
+const STATE_ROOT = 'path.join(process.env.XDG_CACHE_HOME || path.join(process.env.FEEGA_HOME || require("os").homedir(), ".cache"), "feega")';
+
+export const COLLECT_CHATS = String.raw`
+const fs = require("fs"), path = require("path");
+const root = ${STATE_ROOT};
+const names = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+const out = {};
+for (const key of names(root)) {
+  const file = path.join(root, key, "state.json");
+  if (!fs.existsSync(file)) continue;
+  const chats = JSON.parse(fs.readFileSync(file, "utf8"))["${CHATS_KEY}"];
+  if (!Array.isArray(chats) || chats.length === 0) continue;
+  const pictures = path.join(root, key, "chat-images");
+  out[key] = { chats, images: Object.fromEntries(names(pictures).map((name) => [name, fs.readFileSync(path.join(pictures, name)).toString("base64")])) };
+}
+const text = Object.keys(out).length === 0 ? "" : JSON.stringify(out);
+fs.rmSync(process.argv[1], { force: true });
+if (text) fs.writeFileSync(process.argv[1], text);
+console.log(Buffer.byteLength(text));
+`;
+
+const MERGE_CHATS = String.raw`
+const fs = require("fs"), path = require("path");
+const [carried, app] = process.argv.slice(1);
+const root = ${STATE_ROOT};
+for (const [key, { chats, images }] of Object.entries(JSON.parse(fs.readFileSync(carried, "utf8")))) {
+  const dir = path.join(root, key), file = path.join(dir, "state.json");
+  const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+  const have = state["${CHATS_KEY}"] || [];
+  const known = new Set(have.map((chat) => chat.id));
+  const added = chats.filter((chat) => !known.has(chat.id)).map(({ cwd, ...chat }) => (cwd && fs.existsSync(cwd) ? { ...chat, cwd } : chat));
+  fs.mkdirSync(path.join(dir, "chat-images"), { recursive: true });
+  for (const [name, base64] of Object.entries(images)) fs.writeFileSync(path.join(dir, "chat-images", path.basename(name)), Buffer.from(base64, "base64"));
+  fs.writeFileSync(file, JSON.stringify({ ...state, ["${CHATS_KEY}"]: [...have, ...added] }, null, 2));
+}
+fs.rmSync(carried);
+`;
+
+const KEPT_NAME = 'case "${f##*/}" in ?*.*) kept="${f%.*}.from-github.${f##*.}";; *) kept="$f.from-github";; esac';
+
+const unpackFiles = (): string[] => {
+  const staging = `${PRIVATE_FILE}.d`;
+
+  return [
+    `if [ -f ${PRIVATE_FILE} ]; then`,
+    `  rm -rf ${staging}; mkdir -p ${staging}`,
+    `  tar xzf ${PRIVATE_FILE} -C ${staging} || true`,
+    `  ( cd ${staging} && find . -type f | sed 's|^\\./||' ) | while IFS= read -r f; do`,
+    `    cur="${APP_DIR}/$f"`,
+    `    if [ -f "$cur" ] && ! cmp -s "${staging}/$f" "$cur"; then ${KEPT_NAME}; mv "$cur" "${APP_DIR}/$kept"; fi`,
+    `    mkdir -p "$(dirname "$cur")" && cp -p "${staging}/$f" "$cur"`,
+    '  done',
+    `  rm -rf ${staging} ${PRIVATE_FILE}`,
+    'fi'
+  ];
+};
+
+const mergeChats = (): string => `if [ -f ${CHATS_FILE} ]; then node -e '${MERGE_CHATS}' ${CHATS_FILE} ${APP_DIR} || true; fi`;
+
+export const unpackPrivate = (): string => [...unpackFiles(), mergeChats()].join('\n');
 
 export function dropLoopLinks(dir: string): string {
   const own = 'case "$(cd "$(dirname "$link")" && pwd -P)/" in "$(readlink -f "$link")"/*) rm -f "$link";; esac';
