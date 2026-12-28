@@ -2,7 +2,6 @@ namespace app
 
 const KEYS_MODE_HAND: u64 = 0u64
 const KEYS_MODE_EDIT: u64 = 1u64
-const KEYS_MODE_LAYERS: u64 = 3u64
 const KEYS_PAGE_SETTINGS: u64 = 1u64
 const KEYS_TABLET: u64 = 2u64
 const KEYS_VIEW_H: f32 = 668.0
@@ -12,6 +11,7 @@ const KEYS_FIT_X: f32 = 17.0
 const KEYS_FIT_Y: f32 = 135.0
 const KEYS_FIT_Z: f32 = 0.39
 const KEYS_BADGES_ALL: u64 = 31u64
+const KEYS_ZOOM_STEP: f32 = 1.25
 
 priv fn keys_has_device(s: State, slot: u64) -> bool {
     for d in s.devices {
@@ -95,13 +95,16 @@ priv fn keys_controls(mut s: State) {
     }
 }
 
-priv fn keys_layers(mut s: State) {
-    if s.mode == KEYS_MODE_LAYERS {
-        s.tree.strip_open = !s.tree.strip_open
+priv fn keys_zoom(mut s: State, op: str) {
+    if op == "fit" {
+        s.pan_x = KEYS_FIT_X + KEYS_CHAT_W - s.width()
+        s.pan_y = KEYS_FIT_Y
+        s.zoom = KEYS_FIT_Z
         return
     }
-    keys_mode(mut s, KEYS_MODE_LAYERS)
-    s.tree.strip_open = true
+    let stage_w = KEYS_STAGE_W + if s.chat { 0.0 } else { KEYS_CHAT_W }
+    let by = if op == "in" { KEYS_ZOOM_STEP } else if op == "out" { 1.0 / KEYS_ZOOM_STEP } else { 1.0 / s.zoom }
+    s.zoom_at(by, stage_w / 2.0, KEYS_VIEW_H / 2.0)
 }
 
 priv fn keys_badges(mut s: State) {
@@ -271,7 +274,9 @@ pub fn keys_hear(mut s: State, rows: Vec<str>) {
         } else if cmd == "controls" {
             keys_controls(mut s)
         } else if cmd == "layers" {
-            keys_layers(mut s)
+            s.tree.strip_open = !s.tree.strip_open
+        } else if cmd == "zoom" && f.len() >= 2 {
+            keys_zoom(mut s, f[1].clone())
         } else if cmd == "badges" {
             keys_badges(mut s)
         } else if cmd == "rail" {

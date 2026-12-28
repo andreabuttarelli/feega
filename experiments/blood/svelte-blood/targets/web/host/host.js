@@ -47,6 +47,8 @@ export function ensureOverlayCanvases(surface, access) {
   return { overlayBack, overlayLabels, accessOverlay, createdIds }
 }
 
+const CURSORS = ['', 'pointer', 'text', 'ew-resize', 'ns-resize', 'grab', 'nesw-resize', 'nwse-resize']
+
 const HOST_STYLE_ID = 'blood-ui-host-style'
 const HOST_STYLE_CSS = `@layer blood-ui-host {
   #surface { position: relative; }
@@ -985,6 +987,7 @@ export async function start(opts = {}) {
       frame.pointerFocus = lastInputWasPointer
       paint(frame)
       sync(frame, type === ev.down)
+      surface.style.cursor = CURSORS[frame.cursor] ?? ''
     } catch (err) {
       failRuntime(err, serial === 0)
       return null

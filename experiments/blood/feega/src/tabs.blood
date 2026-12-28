@@ -41,8 +41,9 @@ const TABS_FLOWS: str = "flows"
 const TABS_BOARDS: str = "boards"
 const TABS_SYSTEM: str = "system"
 const TABS_DATA: str = "data"
+const TABS_STUDIO: str = "studio"
 const TABS_CHANGES: str = "changes"
-const TABS_KINDS: [str; 7] = ["page", "designs", "flows", "boards", "system", "data", "changes"]
+const TABS_KINDS: [str; 8] = ["page", "designs", "flows", "boards", "system", "data", "studio", "changes"]
 
 @derive(Eq) priv struct TabsSpan {
     kind: str = "",
@@ -88,7 +89,8 @@ const TABS_KINDS: [str; 7] = ["page", "designs", "flows", "boards", "system", "d
 
 @derive(Eq, std.Json) pub struct TabsArea {
     open: bool = false,
-    order: Vec<str> = ["page", "designs", "flows", "boards", "system", "data", "changes"],
+    order: Vec<str> = ["page", "designs", "flows", "boards", "system", "data", "studio", "changes"],
+    seen: Vec<str> = [],
     active: str = "",
     active_set: bool = false,
     page_hidden: bool = false,
@@ -142,7 +144,7 @@ fn TabsArea.hear(mut a: TabsArea, rows: Vec<str>) {
 }
 
 priv fn tabs_is_area(kind: str) -> bool {
-    kind == "flows" || kind == "boards" || kind == "system" || kind == "data" || kind == "changes"
+    kind == "flows" || kind == "boards" || kind == "system" || kind == "data" || kind == "studio" || kind == "changes"
 }
 
 priv fn tabs_show(mut a: TabsArea, kind: str) {
@@ -326,7 +328,7 @@ priv fn tabs_area_open(mut s: State, kind: str) {
     if kind == "flows" { s.flows.open = true }
     if kind == "boards" { s.boards.open = true }
     if kind == "system" { s.system.open = true }
-    if kind == "data" { s.data.open = true }
+    if kind == "data" || kind == "studio" { s.data.open = true }
     if kind == "changes" { s.changes.open = true }
 }
 
@@ -334,7 +336,7 @@ priv fn tabs_area_close(mut s: State, kind: str) {
     if kind == "flows" { s.flows.open = false }
     if kind == "boards" { s.boards.open = false }
     if kind == "system" { s.system.open = false }
-    if kind == "data" { s.data.open = false }
+    if kind == "data" || kind == "studio" { s.data.open = false }
     if kind == "changes" { s.changes.open = false }
 }
 
@@ -401,6 +403,29 @@ priv fn tabs_glyph(mut v: ui.View<Msg>, key: str, kind: str, size: f32, c: kit.C
         app.icons.draw(mut v, key, .Palette, size, ink)
     } else if kind == "data" {
         app.icons.draw(mut v, key, .Database, size, ink)
+    } else if kind == "studio" {
+        v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+            let k = size / 24.0
+            let st = tabs_stroke(mut cv, size, ink)
+            tabs_line(mut cv, k, st, 8.0, 2.0, 20.0, 2.0)
+            tabs_line(mut cv, k, st, 22.0, 4.0, 22.0, 20.0)
+            tabs_line(mut cv, k, st, 20.0, 22.0, 4.0, 22.0)
+            tabs_line(mut cv, k, st, 6.0, 4.0, 6.0, 20.0)
+            tabs_bez(mut cv, k, st, 6.0, 4.0, 6.0, 2.9, 6.9, 2.0, 8.0, 2.0)
+            tabs_bez(mut cv, k, st, 20.0, 2.0, 21.1, 2.0, 22.0, 2.9, 22.0, 4.0)
+            tabs_bez(mut cv, k, st, 22.0, 20.0, 22.0, 21.1, 21.1, 22.0, 20.0, 22.0)
+            tabs_bez(mut cv, k, st, 6.0, 20.0, 6.0, 21.1, 5.1, 22.0, 4.0, 22.0)
+            tabs_bez(mut cv, k, st, 4.0, 22.0, 2.9, 22.0, 2.0, 21.1, 2.0, 20.0)
+            tabs_line(mut cv, k, st, 2.0, 20.0, 2.0, 11.0)
+            tabs_bez(mut cv, k, st, 2.0, 11.0, 2.0, 9.9, 2.9, 9.0, 4.0, 9.0)
+            tabs_line(mut cv, k, st, 4.0, 9.0, 6.0, 9.0)
+            tabs_line(mut cv, k, st, 10.0, 6.0, 18.0, 6.0)
+            tabs_line(mut cv, k, st, 18.0, 6.0, 18.0, 10.0)
+            tabs_line(mut cv, k, st, 18.0, 10.0, 10.0, 10.0)
+            tabs_line(mut cv, k, st, 10.0, 10.0, 10.0, 6.0)
+            tabs_line(mut cv, k, st, 10.0, 14.0, 18.0, 14.0)
+            tabs_line(mut cv, k, st, 10.0, 18.0, 15.0, 18.0)
+        }
     } else if kind == "close" {
         app.icons.draw(mut v, key, .X, size, ink)
     } else if kind == "menu" {
@@ -431,6 +456,7 @@ priv fn tabs_label(s: State, kind: str) -> str {
     if kind == "boards" { return "boards" }
     if kind == "system" { return "design system" }
     if kind == "data" { return "data" }
+    if kind == "studio" { return "studio" }
     if kind == "changes" { return "changes" }
     kind.clone()
 }
@@ -441,6 +467,7 @@ priv fn tabs_kind_open(s: State, kind: str) -> bool {
     if kind == "boards" { return s.boards.open }
     if kind == "system" { return s.system.open }
     if kind == "data" { return s.data.open }
+    if kind == "studio" { return s.data.open && d_studio_shown(s.data) }
     if kind == "changes" { return s.changes.open }
     s.tabs.extra.contains(kind)
 }
@@ -690,7 +717,7 @@ priv fn tabs_close_msg(s: State, kind: str) -> Msg {
     if kind == "flows" { return .FlowsArea(.Toggle) }
     if kind == "boards" { return .BoardsArea(.Close) }
     if kind == "system" { return .SystemArea(.Close) }
-    if kind == "data" { return .DataArea(.Close) }
+    if kind == "data" || kind == "studio" { return .DataArea(.Close) }
     if kind == "changes" { return .ChangesArea(.Close) }
     if kind == "page" {
         let vis = tabs_visible(s)
@@ -698,6 +725,36 @@ priv fn tabs_close_msg(s: State, kind: str) -> Msg {
         return .TabsArea(.Idle)
     }
     .TabsArea(.Close(kind.clone()))
+}
+
+pub fn tabs_canvas(s: State) -> bool {
+    let active = tabs_active(s)
+    active == "page" || active == "designs"
+}
+
+priv fn tabs_shown_areas(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    if s.flows.open { out.push("flows".clone()) }
+    if s.boards.open { out.push("boards".clone()) }
+    if s.system.open { out.push("system".clone()) }
+    if s.data.open { out.push(if s.data.mode == 1u64 { "studio".clone() } else { "data".clone() }) }
+    if s.changes.open { out.push("changes".clone()) }
+    out
+}
+
+pub fn tabs_follow(mut s: State) {
+    let areas = tabs_shown_areas(s)
+    for kind in areas {
+        if !s.tabs.seen.contains(kind) {
+            s.tabs.active = kind.clone()
+            s.tabs.active_set = true
+        }
+    }
+    let studio = s.tabs.active == TABS_STUDIO
+    if s.data.open && (studio && s.data.mode != 1u64 || s.tabs.active == TABS_DATA && s.data.mode != 0u64) {
+        s.send(s.data.update(.Tab(if studio { 1u64 } else { 0u64 })))
+    }
+    s.tabs.seen = tabs_shown_areas(s)
 }
 
 pub fn tabs_bar(s: State, mut v: ui.View<Msg>) {
@@ -813,6 +870,7 @@ pub fn tabs_bar(s: State, mut v: ui.View<Msg>) {
         .Cancel => if s.tabs.press_kind.len() > 0 { .Send(.TabsArea(.Cancel)) } else { .Pass }
         _ => .Pass
     } })
+    kit.cursor(mut v, if s.tabs.hover.len() > 0 { .Pointer } else { .Default })
 }
 
 priv fn tabs_menu_style(mut v: ui.View<Msg>) -> ui.StyleId {

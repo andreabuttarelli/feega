@@ -71,32 +71,11 @@ fn rt_waypoint() -> State {
     out
 }
 
-test "the top bar shows back, forward, reload and page controls" {
-    let s = rt_waypoint()
-    let names = rt_names(s)
-    assert names.contains("Back")
-    assert names.contains("Forward")
-    assert names.contains("Reload")
-    assert names.contains("Pages")
-    assert names.contains("More page options")
-}
-
-test "the top bar shows the address bar with its route parameters" {
-    let s = rt_waypoint()
-    s.project.route = "/blog/primo-post"
-    s.pagelist.hear([
-        "pagelist",
-        "snapshot\t1\t/blog/primo-post\t/blog/primo-post\thttp://127.0.0.1:4000\tshop",
-        "bar\tblog/[slug]\t/blog/primo-post",
-        "part\t\tblog",
-        "part\tslug\tprimo-post",
-        "example\tblog/[slug]\t/blog/primo-post\tprimo-post\tfound\t1\t1",
-        "example\tblog/[slug]\t/blog/feega-not-found\tNot found (404)\tnotfound\t0\t0",
-        "example\tblog/[slug]\t/feega-not-found\tError page\terror\t0\t0",
-    ])
-    let names = rt_names(s)
-    assert names.contains("blog")
-    assert names.contains("primo-post")
+test "the canvas top bar leaves out the page controls, as on dev" {
+    let names = rt_names(rt_waypoint())
+    for control in ["Back", "Forward", "Reload", "Pages", "More page options"] {
+        assert !names.contains(control)
+    }
 }
 
 test "the pages panel header offers import and the new page menu" {

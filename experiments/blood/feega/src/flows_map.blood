@@ -230,6 +230,7 @@ fn flows_map(s: State, pw: f32, ph: f32, head_h: f32, mut v: ui.View<Msg>) {
             .Cancel => .Send(.FlowsArea(.Drop))
             _ => .Pass
         } })
+        kit.cursor(mut v, .Grab)
     }
 }
 

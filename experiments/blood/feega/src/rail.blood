@@ -1735,15 +1735,7 @@ priv fn account_side_item_app(a: RailArea, mut v: ui.View<Msg>, key: str, label:
 
 priv fn account_brand(mut v: ui.View<Msg>) {
     kit.row(mut v, "brand", kit.Style { w: .Fill, h: .Px(34.0), mt: 16.0, mb: 12.0, pl: 20.0, pr: 20.0, gap: 8.0, align: .Center }) { mut v =>
-        kit.col(mut v, "mark", kit.Style { w: .Px(18.0), h: .Px(18.0), gap: 2.0, align: .Center, justify: .Center }) { mut v =>
-            for r in 0..2u64 {
-                v.row_ix(r, ui.Box { gap: 2.0 }) { mut v =>
-                    for c in 0..2u64 {
-                        kit.col(mut v, "d${c}", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: if r == 0 { WARM } else { kit.rgb(0xFF8A3D) } }) { _v => () }
-                    }
-                }
-            }
-        }
+        app.brand.mark(mut v, "mark", 20.0, app.brand.orange())
         kit.text(mut v, "w", "feega", kit.Style { size: 22.0, weight: .Medium, fg: TEXT_1 })
     }
 }

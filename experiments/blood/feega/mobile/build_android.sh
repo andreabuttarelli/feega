@@ -38,7 +38,7 @@ P="$A/pkg"
 rm -rf "$P" "$A/classes" "$A/dex" "$A/apkroot"
 mkdir -p "$P/src/kit" "$P/host" "$P/include/mac" "$A/classes" "$A/dex" "$A/apkroot/lib/arm64-v8a"
 cp "$R"/svelte-blood/kit/ui/*.blood "$P/src/kit/"
-cp "$R"/feega/src/mobile*.blood "$R"/feega/src/icons.blood "$H/android/mobile_android.blood" "$P/src/"
+cp "$R"/feega/src/mobile*.blood "$R"/feega/src/icons.blood "$R"/feega/src/brand.blood "$H/android/mobile_android.blood" "$P/src/"
 cp "$H/android/package.blood" "$P/"
 cp "$H/android/host/android_host.c" "$P/host/"
 UI=$(for d in "${BLOOD_PKG_CACHE:-$HOME/.cache/blood/v1/pkgs}"/*/; do

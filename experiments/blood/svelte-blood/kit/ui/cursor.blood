@@ -1,0 +1,67 @@
+namespace kit
+
+priv const CURSOR_BASE: u32 = 0xC5000000u32
+
+@derive(Copy, Eq)
+pub enum Cursor { Default, Pointer, Text, ResizeEW, ResizeNS, Grab, ResizeNESW, ResizeNWSE }
+
+priv const CURSOR_CODES: [Cursor; 8] = [.Default, .Pointer, .Text, .ResizeEW, .ResizeNS, .Grab, .ResizeNESW, .ResizeNWSE]
+
+pub fn Cursor.code(c: Cursor) -> u32 {
+    for i in 0u64..CURSOR_CODES.len() {
+        if CURSOR_CODES[i] == c { return i.to_u32() }
+    }
+    0u32
+}
+
+pub fn Cursor.native(c: Cursor) -> ui.PointerCursor {
+    match c {
+        .Pointer | .Grab => .Pointer
+        .Text => .Text
+        .ResizeEW => .ResizeEW
+        .ResizeNS => .ResizeNS
+        _ => .Default
+    }
+}
+
+pub fn cursor<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, c: Cursor) {
+    v.describe(0u8, "")
+    let at = v.decl.bytes.len().to_u32()
+    let i = v.decl.marks.len()
+    while i > 0u64 {
+        i = i - 1u64
+        if v.decl.marks[i].value_len == 0u32 && v.decl.marks[i].value_at == at {
+            v.decl.marks[i].value_at = CURSOR_BASE + c.code()
+            return
+        }
+    }
+}
+
+priv fn over_disabled<Msg>(w: ui.Scene<Msg>) -> bool {
+    let x = w.eph.pointer_x
+    let y = w.eph.pointer_y
+    for mark in w.slab.v.decl.marks {
+        if (mark.flags & ui.DISABLED) == 0u8 { continue }
+        let at = w.slab.shown.presented[mark.node.to_u64()]
+        if x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h { return true }
+    }
+    false
+}
+
+pub fn cursor_under<Msg>(w: ui.Scene<Msg>) -> Cursor {
+    let id = w.hovered()
+    let .Some(node) = w.slab.v.decl.find(id) else { return .Default }
+    let area = false
+    for mark in w.slab.v.decl.marks {
+        if mark.node != node { continue }
+        if mark.value_len == 0u32 && mark.value_at >= CURSOR_BASE {
+            return if over_disabled(w) { .Default } else { CURSOR_CODES[(mark.value_at - CURSOR_BASE).to_u64()] }
+        }
+        area = area || mark.input_handler
+    }
+    if area { return .Default }
+    let .Some(sem) = w.a11y.node(id) else { return .Default }
+    if (sem.flags & ui.DISABLED) != 0u8 { return .Default }
+    if sem.role is .TextField { return .Text }
+    .Pointer
+}
