@@ -284,3 +284,57 @@ jobs:
         run: gh workflow run deploy.yml --ref main -f project=feega-landing
       - name: Check it as a user would
         run: bash scripts/verify-release.sh "${GITHUB_REF_NAME#*-v}" check
+
+  cloud-image:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: cloud-image
+      cancel-in-progress: false
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: team_wWk9EtwETritPiiIdh0CHqua
+      VERCEL_PROJECT_ID: prj_2XbPjehleZ9ulUYweIMKtmcjzOHC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx svelte-kit sync
+      - name: Wait until npm serves the version
+        run: bash scripts/verify-release.sh "${GITHUB_REF_NAME#*-v}" wait-npm
+      - name: Build and check the Cloud machine image
+        id: image
+        run: |
+          settings="$RUNNER_TEMP/cloud.env"
+          trap 'rm -f "$settings"' EXIT
+          npx --yes vercel@latest env pull "$settings" --environment=production --yes --token="$VERCEL_TOKEN" > /dev/null
+          setting() { node --env-file="$settings" -p "process.env.$1 ?? ''"; }
+          AGENT37_API_KEY=$(setting AGENT37_API_KEY)
+          AGENT37_REGION=$(setting AGENT37_REGION)
+          if [ -z "$AGENT37_API_KEY" ]; then
+            echo "::error::AGENT37_API_KEY cannot be read from Vercel production"
+            exit 1
+          fi
+          echo "::add-mask::$AGENT37_API_KEY"
+          echo "Cloud before: $(setting AGENT37_TEMPLATE), $(setting SANDBOX_HOST_PACKAGE)" >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$settings"
+          export AGENT37_API_KEY AGENT37_REGION
+          env -u VERCEL_TOKEN npx vite-node scripts/cloud-image/build.ts "${GITHUB_REF_NAME#*-v}"
+      - name: Point Cloud at the checked image
+        env:
+          TEMPLATE: ${{ steps.image.outputs.template }}
+          TARBALL: ${{ steps.image.outputs.tarball }}
+        run: |
+          [ -n "$TEMPLATE" ] && [ -n "$TARBALL" ] || { echo "::error::the image build named no template or tarball"; exit 1; }
+          npx --yes vercel@latest env update AGENT37_TEMPLATE production --value "$TEMPLATE" --yes --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest env update SANDBOX_HOST_PACKAGE production --value "$TARBALL" --yes --token="$VERCEL_TOKEN"
+          echo "Cloud now: $TEMPLATE, $TARBALL" >> "$GITHUB_STEP_SUMMARY"
+      - name: Deploy the app with it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main -f project=feega

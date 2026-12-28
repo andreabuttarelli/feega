@@ -15,7 +15,8 @@ A fix for a published version while `main` is ahead. The tags go on a branch cut
 - Every Mac job waits at most 4 minutes for `macos-latest` (probe job); after that all of them run on `macos-15-intel` and the run summary says so (`scripts/mac-runner.sh`). Workflow files are linted by `check:touched` with actionlint.
 - Both build the tagged commit and take the version from the tag: all four surfaces carry one version.
 - `ci.yml`, `deploy.yml` and `inspect-os.yml` run on `main` only. A tag push starts none of them.
-- The release job ends by dispatching `deploy.yml` for `feega-landing` on `main`. Not the app.
+- `verify` dispatches `deploy.yml` for `feega-landing` on `main`.
+- `cloud-image` builds the Cloud machine image from the published npm version, checks it on a short paid machine, sets `AGENT37_TEMPLATE` and `SANDBOX_HOST_PACKAGE` in production and dispatches `deploy.yml` for the app. If the image fails, Cloud keeps the previous one and the run ends red. The deploy ships what is on `main`.
 - Publishing skips what already exists. A failed run is re-run, never re-tagged.
 - Local tags go stale when a tag was moved. Trust `origin`.
 
@@ -55,6 +56,7 @@ gh release edit release-vX.Y.Z --notes-file <notes>
 
 - npm: `npm deprecate feega@X.Y.Z "<why>"`, then `npm dist-tag add feega@<last> latest`.
 - Desktop feed: `gh release download desktop-v<last> -D <dir>`, then `gh release upload desktop-latest <dir>/* --clobber`. Updaters never downgrade: whoever took the fix stays on it.
+- Cloud: set `AGENT37_TEMPLATE` and `SANDBOX_HOST_PACKAGE` to the "Cloud before" values in the summary of the `cloud-image` job, then `gh workflow run deploy.yml --ref main -f project=feega`.
 - GitHub: `gh release delete release-vX.Y.Z --cleanup-tag`, same for `desktop-vX.Y.Z`. The previous release is Latest again.
 - Marketplace and Open VSX: no downgrade. Roll forward with a higher patch.
 
