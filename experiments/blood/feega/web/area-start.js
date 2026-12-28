@@ -555,6 +555,10 @@ function intercept(json, next) {
     if (screen === 'first') screen = 'editor'
     return
   }
+  if (message && message.kind === 'welcome-close' && firstProject) {
+    finishFirst(firstProject)
+    if (screen === 'first') screen = 'editor'
+  }
   if (message && (message.kind === 'profile-answer' || message.kind === 'profile-skip')) {
     profileSent = true
     profileShown = false
