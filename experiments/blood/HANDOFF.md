@@ -26,6 +26,7 @@ Known open faults:
 - Settings: the "My relay" and "Dev server command" fields save on every key, and a late echo corrupts
   what is typed (the real app saves once). Missing: "feego may move my view", restore of Feega settings
   in Changes, and the desktop group (editor port, reopen projects, automatic updates).
+- Rail: the real app gets a "Connect apps" icon at the bottom (order: apps, phone, account). Missing here.
 
 Never verified: the native app on a screen since the last changes, boards and flows in the running app,
 undo and redo, a real VS Code window, Linux and Windows page views, purchases and sign-in on iOS.
