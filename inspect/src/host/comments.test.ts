@@ -57,9 +57,9 @@ describe('commentsHost with guests', () => {
   it('keeps a host reply to a guest comment on the host, not in the cloud', async () => {
     const { host, api, last } = setup();
     await host.add(draft, guest);
-    await host.add({ ...draft, body: 'Done, thanks', parentId: 'g1' }, { userId: 'u1', name: 'Ada' });
+    await host.add({ ...draft, body: 'Done, thanks', parentId: 'g1' });
 
     expect(api.addComment).not.toHaveBeenCalled();
-    expect(last().comments.map((c) => [c.authorName, c.parentId, c.guest])).toEqual([['Ana', null, true], ['Ada', 'g1', undefined]]);
+    expect(last().comments.map((c) => [c.authorName, c.parentId, c.guest])).toEqual([['Ana', null, true], ['Host', 'g1', undefined]]);
   });
 });

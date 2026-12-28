@@ -9,6 +9,8 @@ export type CommentsCloud = {
   sessionId: () => string | null;
 };
 
+const HOST_AUTHOR_ID = 'host';
+const HOST_AUTHOR_NAME = 'Host';
 const NO_REVIEW: CloudRevisions = { status: 'open', revisions: [] };
 
 export function revisionChangesOf(rows: ChangeRow[]): RevisionChange[] {
@@ -81,17 +83,17 @@ export function commentsHost(cloud: CommentsCloud | undefined, post: (message: V
     await show();
   }
 
-  async function replyToGuest(by: Author, draft: CommentDraft) {
+  async function replyToGuest(by: Author | undefined, draft: CommentDraft) {
     const session = cloud?.sessionId();
     if (session && draft.parentId) {
-      guests?.reply(by, draft.parentId, draft.body, session);
+      guests?.reply(by ?? { userId: HOST_AUTHOR_ID, name: HOST_AUTHOR_NAME }, draft.parentId, draft.body, session);
     }
     await show();
   }
 
   return {
     show,
-    add: (draft: CommentDraft, by?: Author) => (by && isGuest(by.userId) ? addGuest(by, draft) : by && draft.parentId && isGuestComment(draft.parentId) ? replyToGuest(by, draft) : change((api, session) => api.addComment(session, draft, by?.userId))),
+    add: (draft: CommentDraft, by?: Author) => (by && isGuest(by.userId) ? addGuest(by, draft) : draft.parentId && isGuestComment(draft.parentId) ? replyToGuest(by, draft) : change((api, session) => api.addComment(session, draft, by?.userId))),
     guestsOff: () => setGuests(false),
     guestsOn: () => setGuests(true),
     remove: async (id: string) => {
