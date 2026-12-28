@@ -14,5 +14,5 @@ globalThis.blood = { handle: 0, wake() {}, e: {
 } }
 globalThis.turn = (ask) => { asked = ask; globalThis.placeSurfaces?.([]) }
 </script>`
-const scripts = ['engine.js', 'embeds.js', ...areas].map((f) => `<script type="module" src="${f}"></script>`).join('\n')
+const scripts = ['engine.js', 'send.js', 'embeds.js', ...areas].map((f) => `<script type="module" src="${f}"></script>`).join('\n')
 writeFileSync(`${dist}/bridge.html`, `<!doctype html><meta charset="utf-8"><div id="labels"></div><canvas id="surface"></canvas>\n${host}\n${scripts}\n`)

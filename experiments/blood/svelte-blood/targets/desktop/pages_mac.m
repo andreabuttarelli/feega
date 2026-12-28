@@ -921,12 +921,13 @@ uint32_t feega_input(uint8_t *out, size_t cap) {
         memcpy(out, data.bytes, n);
         return (uint32_t)n;
     }
+    while (inbox.count > 0 && inbox[0].length == 0) { [inbox removeObjectAtIndex:0]; }
     if (inbox.count == 0) { return 0; }
     NSData *data = [inbox[0] dataUsingEncoding:NSUTF8StringEncoding];
+    if (data.length > cap) { return (uint32_t)data.length; }
     [inbox removeObjectAtIndex:0];
-    size_t n = MIN(data.length, cap);
-    memcpy(out, data.bytes, n);
-    return (uint32_t)n;
+    memcpy(out, data.bytes, data.length);
+    return (uint32_t)data.length;
 }
 
 void feega_begin(void) {
