@@ -16,6 +16,17 @@ function project(files: Record<string, string>): string {
 }
 
 describe('design variants store', () => {
+  it('keeps the base of every file written at the same time', async () => {
+    const root = project({});
+    const made = await createVariant(root, { name: 'Parallel', routes: ['/'] });
+    const files = ['a.txt', 'b.txt', 'c.txt', 'd.txt'];
+
+    await Promise.all(files.map((file) => writeOverride(root, made.id, file, file)));
+
+    const [read] = await listVariants(root);
+    expect(Object.keys(read.base).sort()).toEqual(files);
+  });
+
   it('creates an empty variant with a manifest and a gitignore for the folder', async () => {
     const root = project({});
     const made = await createVariant(root, { name: 'Bold hero', routes: ['/'] });
