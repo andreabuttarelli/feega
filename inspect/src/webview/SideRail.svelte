@@ -12,6 +12,7 @@
   import Users from '@lucide/svelte/icons/users';
   import X from '@lucide/svelte/icons/x';
   import { Tooltip } from 'bits-ui';
+  import { siAndroid, siApple } from 'simple-icons';
   import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
@@ -20,12 +21,11 @@
   import { copyToClipboard } from './external';
   import { toHost } from './host';
   import { ToHost } from '../messages';
-  import { PhoneState } from '../host/phone-port';
   import { COPIED_MS, showsPhoneMenu } from './phone-menu';
   import { qrOf } from './share-qr';
   import { IPHONE_APP_LINK } from '../../../packages/share-protocol/src/phone-link';
   import { CODE_LIFE_MS } from './phone-view';
-  import { RailCode, railCodeOf, type Pairing } from './rail-phone';
+  import { railConnected, railLinkOf, type Pairing } from './rail-phone';
   import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
@@ -45,12 +45,10 @@
     logo: Snippet<[LogoPlace]>;
   };
 
-  const PHONE_CODE_WORDS: Record<RailCode, { note: string; caption: string }> = {
-    [RailCode.Install]: { note: 'Gets the app from TestFlight. Android is coming.', caption: 'Scan with your iPhone camera' },
-    [RailCode.Wait]: { note: 'Getting your code…', caption: '' },
-    [RailCode.Pair]: { note: 'Connects your iPhone to this computer. No app yet? Get it from the page, then scan again. Android is coming.', caption: 'Scan with your iPhone camera' },
-    [RailCode.Connected]: { note: 'iPhone connected', caption: '' }
-  };
+  const PLATFORM_MARKS = [
+    { path: siApple.path, label: 'iPhone' },
+    { path: siAndroid.path, label: 'Android, coming soon' }
+  ];
   const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
     { act: DeskAct.CloseProject, label: 'close' },
     { act: DeskAct.OpenBrowser, label: 'open in browser' },
@@ -63,31 +61,14 @@
   let face = $state(false);
   let adding = $state(false);
   let phone = $state(false);
-  let phonesBefore = $state<number | null>(null);
   let copied = $state(false);
   let phoneButton = $state<HTMLButtonElement | null>(null);
 
   const hasPhoneMenu = showsPhoneMenu(bridge);
-  const phoneCode = $derived(railCodeOf(pairing, phonesBefore));
-  const pairLink = $derived(phoneCode === RailCode.Pair ? pairing?.link : undefined);
-  const shownLink = $derived(pairLink ?? (phoneCode === RailCode.Install ? IPHONE_APP_LINK : null));
-  const shownQr = $derived(shownLink ? qrOf(shownLink) : null);
-
-  $effect(() => {
-    if (phone && pairLink && phonesBefore === null) {
-      phonesBefore = pairing?.phones.length ?? 0;
-    }
-  });
-
-  $effect(() => {
-    if (!phone || !pairLink) {
-      return;
-    }
-
-    const renewal = setTimeout(onpair, CODE_LIFE_MS);
-
-    return () => clearTimeout(renewal);
-  });
+  const joinLink = $derived(hasPhoneMenu ? railLinkOf(pairing) : null);
+  const joinQr = $derived(joinLink ? qrOf(joinLink) : null);
+  let phonesBefore = $state<number | null>(null);
+  const connected = $derived(railConnected(pairing, phonesBefore));
 
   function togglePhone() {
     face = false;
@@ -100,13 +81,29 @@
     }
   }
 
+  $effect(() => {
+    if (phone && pairing?.link && phonesBefore === null) {
+      phonesBefore = pairing.phones.length;
+    }
+  });
+
+  $effect(() => {
+    if (!phone || !pairing?.link) {
+      return;
+    }
+
+    const renewal = setTimeout(onpair, CODE_LIFE_MS);
+
+    return () => clearTimeout(renewal);
+  });
+
   function closePhone() {
     phone = false;
     phoneButton?.focus();
   }
 
   function copyJoin() {
-    copyToClipboard(IPHONE_APP_LINK);
+    copyToClipboard(joinLink ?? '');
     copied = true;
     setTimeout(() => (copied = false), COPIED_MS);
   }
@@ -166,7 +163,7 @@
       <div class="bottom">
         {#if usage !== null}<RailTip label={usage === null ? 'Usage' : `Usage ${usage}%`}><svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true" data-testid="rail-usage"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg></RailTip>{/if}
         {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => ((phone = false), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
-        {#if hasPhoneMenu}<RailTip label="Feega on your iPhone"><button type="button" class="me phone" bind:this={phoneButton} aria-label="Feega on your iPhone" aria-haspopup="menu" data-testid="rail-phone" aria-expanded={phone} onclick={togglePhone}><Smartphone size={18} /></button></RailTip>{/if}
+        {#if joinLink}<RailTip label="Feega on your iPhone"><button type="button" class="me phone" bind:this={phoneButton} aria-label="Feega on your iPhone" aria-haspopup="menu" data-testid="rail-phone" aria-expanded={phone} onclick={togglePhone}><Smartphone size={18} /></button></RailTip>{/if}
         <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => ((phone = false), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
       </div>
     </div>
@@ -208,21 +205,28 @@
   </div>
 {/if}
 
-{#if phone && hasPhoneMenu}
+{#if phone && joinLink && joinQr}
   <div class="face-panel phone-panel fmenu" role="menu" data-testid="phone-panel">
     <div class="fm-group">
-      <div class="fm-row"><span class="fm-name">Feega on your iPhone</span></div>
-      <p class="face-note phone-note" role="status" data-testid="phone-note">{PHONE_CODE_WORDS[phoneCode].note}</p>
-      {#if shownQr}
-        <figure class="qr" data-testid="phone-qr" data-code={phoneCode}>
-          <svg viewBox="0 0 {shownQr.size} {shownQr.size}" shape-rendering="crispEdges" role="img" aria-label={phoneCode === RailCode.Pair ? 'QR code to connect your iPhone' : 'QR code of the TestFlight link'}><path d={shownQr.path} /></svg>
-          <figcaption>{PHONE_CODE_WORDS[phoneCode].caption}</figcaption>
+      <div class="fm-row">
+        <span class="fm-name">Feega on your iPhone</span>
+        {#each PLATFORM_MARKS as mark (mark.label)}
+          <svg class="platform-mark" viewBox="0 0 24 24" role="img" aria-label={mark.label}><title>{mark.label}</title><path d={mark.path} /></svg>
+        {/each}
+      </div>
+      {#if connected}
+        <div class="phone-empty" data-testid="phone-connected">
+          <div class="phone-empty-icon" aria-hidden="true"><Check size={20} /></div>
+          <p class="phone-empty-title">iPhone connected</p>
+        </div>
+      {:else if joinLink && joinQr}
+        <p class="face-note phone-note">TestFlight beta</p>
+        <figure class="qr" data-testid="phone-qr">
+          <svg viewBox="0 0 {joinQr.size} {joinQr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the iPhone link"><path d={joinQr.path} /></svg>
+          <figcaption>Scan with your iPhone camera</figcaption>
         </figure>
-      {/if}
-      {#if phoneCode === RailCode.Install}
         <div class="phone-actions">
-          {#if pairing?.state === PhoneState.SignIn}<button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-signin" onclick={onsignin}><LogIn size={15} /><span>sign in to connect</span></button>{/if}
-          <button type="button" class="phone-cta secondary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: IPHONE_APP_LINK }), closePhone())}><ExternalLink size={15} /><span>open the link</span></button>
+          <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: joinLink }), closePhone())}><ExternalLink size={15} /><span>open the link</span></button>
           <button type="button" class="phone-cta secondary" class:copied role="menuitem" data-testid="phone-copy" onclick={copyJoin}>{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}<span>{copied ? 'copied' : 'copy the link'}</span></button>
         </div>
       {/if}
@@ -468,9 +472,43 @@
     border-radius: 10px;
   }
 
+  .platform-mark {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    fill: var(--ui-text-3);
+  }
+
   .phone-note {
     margin: 0 0 6px;
     padding: 0 var(--sh-row-pad);
+  }
+
+  .phone-empty {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 28px var(--sh-row-pad) 24px;
+    text-align: center;
+  }
+
+  .phone-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 4px;
+    border-radius: 12px;
+    background: var(--sh-hover);
+    color: var(--ui-text-3);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+  }
+
+  .phone-empty-title {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--sh-t14);
+    font-weight: 500;
   }
 
   .qr {
