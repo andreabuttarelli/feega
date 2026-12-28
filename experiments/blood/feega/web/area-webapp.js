@@ -14,11 +14,16 @@ import {
   isLocalCanvas
 } from './webapp-nav.js'
 import { fetchPageData } from './webpage.js'
+import { shareComments, shareEndedAt, shareRevisions, shareRoute, shareSid, shareTitle } from './share-view.js'
+import { OVERLAY_CHANNEL, OVERLAY_MSG, VERDICT, changesOf, fieldItems, flat, groupOf, isOverlayMessage, overlayField, overlayMessage, pendingCount, publishedBy, remoteDrafts, scheduleFailed, setDraft, viewColumns } from './studio-view.js'
+import { adminModel, adminTitle } from './admin-view.js'
 
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const bit = (v) => (v ? '1' : '0')
 const row = (...cells) => cells.map(clean).join('\t') + '\t~'
 const say = (rows) => { if (rows.length) globalThis.feegaSay?.('webapp', rows) }
+const enc = (value) => encodeURIComponent(blank(value))
+const STUDIO_API = '/api/v1/site-edit'
 
 const API_BOOTSTRAP = '/api/v1/me/bootstrap'
 const API_PROJECTS = '/api/v1/projects'
@@ -169,6 +174,9 @@ const store = {
   exportFrom: '',
   wrapped: false,
   oauthFields: null,
+  oauthEmail: '',
+  oauthClient: '',
+  oauthFailure: '',
   pairSignedIn: false,
   pairLoginPath: '/login',
   pairFound: null,
@@ -176,7 +184,18 @@ const store = {
   unproven: false,
   sandbox: null,
   studioKeys: {},
-  studioKeyNames: {}
+  studioKeyNames: {},
+  studioSession: null,
+  studioFields: [],
+  studioRemote: [],
+  studioDrafts: {},
+  studioDirty: new Map(),
+  studioPending: new Set(),
+  studioTimer: null,
+  studioI18n: null,
+  studioSaveStarted: 0,
+  adminForms: {},
+  adminFileNames: {}
 }
 
 export {}
@@ -190,27 +209,36 @@ function clearFrame() {
   if (pageFrame) { pageFrame.remove(); pageFrame = null }
 }
 
-function placeFrame(src, rect) {
+function placeFrame(src, rect, options = {}) {
   clearFrame()
   const wrap = document.createElement('div')
   wrap.style.cssText = 'position:absolute;z-index:20;overflow:hidden;border-radius:14px;background:#fff;pointer-events:auto'
   const frame = document.createElement('iframe')
   frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:#fff'
-  frame.setAttribute('sandbox', '')
+  if (options.sandbox !== false) frame.setAttribute('sandbox', '')
+  else frame.style.borderRadius = '0'
+  if (options.onLoad) frame.addEventListener('load', options.onLoad)
   frame.src = src
   wrap.appendChild(frame)
   shellSurface().appendChild(wrap)
   pageFrame = wrap
+  pageFrameCleanup = null
   const fit = () => {
     const [left, top, width, height] = rect()
     wrap.style.left = `${left}px`
     wrap.style.top = `${top}px`
     wrap.style.width = `${Math.max(0, width)}px`
     wrap.style.height = `${Math.max(0, height)}px`
+    wrap.style.borderRadius = options.radius ?? '14px'
   }
   fit()
   window.addEventListener('resize', fit)
-  pageFrameCleanup = () => window.removeEventListener('resize', fit)
+  const previous = pageFrameCleanup
+  pageFrameCleanup = () => {
+    previous?.()
+    window.removeEventListener('resize', fit)
+  }
+  return { wrap, frame }
 }
 
 function pageVisible(pathWithSearch) {
@@ -256,6 +284,10 @@ function stopPairCamera() {
 
 function clearPageOverlays() {
   if (sandboxTimer) { clearTimeout(sandboxTimer); sandboxTimer = null }
+  if (store.studioSession) { store.studioSession.stop(); store.studioSession = null }
+  if (store.studioTimer) { clearTimeout(store.studioTimer); store.studioTimer = null }
+  store.studioDirty = new Map()
+  store.studioPending = new Set()
   clearFrame()
   stopPairCamera()
   secureFields()
@@ -550,7 +582,7 @@ async function dispatchScreen() {
   if (path === '/welcome') { await loadWelcome(); return }
   if (path === '/oauth/authorize') { await loadOauth(); return }
   if (path === '/pair') { await loadPair(); return }
-  if (/^\/s\/[^/]+$/.test(path)) { await loadShare(); return }
+  if (shareRoute(path)) { await loadShare(); return }
   if (path === '/app/links') { await loadLinks(); return }
   if (/^\/app\/admin(\/|$)/.test(path)) { await loadAdmin(); return }
   if (path === '/app/team') { await loadTeam(); return }
@@ -1023,8 +1055,13 @@ async function loadOauth() {
   await loadPage(where, (data) => {
     const fields = data.fields ?? {}
     store.oauthFields = fields
+    store.oauthEmail = blank(data.email)
+    store.oauthClient = blank(data.clientName)
+    store.oauthFailure = blank(data.failure)
+    document.title = `Connect ${blank(data.clientName) || 'an app'} — Feega`
     say([row('oauth', 'ready', '', blank(data.email), blank(data.clientName), blank(data.failure), blank(fields.response_type), blank(fields.client_id), blank(fields.redirect_uri), blank(fields.code_challenge), blank(fields.code_challenge_method), blank(fields.state), blank(fields.resource))])
   }, (error) => {
+    document.title = 'Connect an app — Feega'
     say([row('oauth', 'error', error, '', '', '', '', '', '', '', '', '', '')])
   })
 }
@@ -1050,7 +1087,7 @@ async function oauthDecide(m, allow) {
     return
   }
   const data = actionData(res) ?? {}
-  say([row('oauth', 'ready', blank(data.error || 'This request could not be completed.'), '', '', '', blank(body.response_type), blank(body.client_id), blank(body.redirect_uri), blank(body.code_challenge), blank(body.code_challenge_method), blank(body.state), blank(body.resource))])
+  say([row('oauth', 'ready', blank(data.error || 'This request could not be completed.'), store.oauthEmail, store.oauthClient, store.oauthFailure, blank(body.response_type), blank(body.client_id), blank(body.redirect_uri), blank(body.code_challenge), blank(body.code_challenge_method), blank(body.state), blank(body.resource))])
 }
 
 async function confirmResend() {
@@ -1181,24 +1218,24 @@ async function pairOpen() {
   say([row('pairtrouble', pairWord(answer.outcome))])
 }
 
-async function shareRows(data) {
-  const sid = blank(data.sid) || store.path.split('/')[2] || ''
-  const ended = data.endedAt ? new Date(data.endedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''
+function shareRows(data) {
+  const sid = shareSid(data, store.path)
+  const ended = shareEndedAt(data.endedAt)
   const rows = [row('share', 'ready', '', sid, blank(data.projectName), ended, blank(data.status) || 'open', bit(data.hostOffline), bit(data.resting), bit(data.snapshot), blank(data.snapshotKey), bit(data.mayDecide))]
-  for (const r of data.revisions ?? []) {
-    const changes = (r.changes ?? []).map((c) => `${c.file} ${c.prop}: ${c.value}`).join(' · ')
-    const verdicts = (r.verdicts ?? []).map((v) => `${v.reviewerName}: ${v.verdict}${v.note ? ` - ${v.note}` : ''}`).join(' · ')
-    rows.push(row('sharerev', r.id, r.number, r.status, r.summary, changes, verdicts))
+  for (const r of shareRevisions(data)) {
+    rows.push(row('sharerev', r.id, r.number, r.status, enc(r.summary)))
+    for (const change of r.changes) rows.push(row('sharechange', enc(change)))
+    for (const verdict of r.verdicts) rows.push(row('shareverdict', enc(verdict)))
   }
-  for (const c of data.comments ?? []) {
-    rows.push(row('sharecomment', c.id, c.authorName, c.body, `${c.sourceFile}:${c.sourceLine}`, bit(c.resolvedAt), bit(c.parentId)))
+  for (const c of shareComments(data)) {
+    rows.push(row('sharecomment', c.id, enc(c.author), enc(c.body), enc(c.source), bit(c.resolved), bit(c.reply)))
   }
   if (data.snapshot && !data.resting) {
     const root = `/s/${sid}/snapshot/${data.snapshotKey ? `k/${data.snapshotKey}/` : ''}index.html`
     placeFrame(root, () => {
       const narrow = window.innerWidth <= 800
       if (narrow) return [16, 64, window.innerWidth - 32, Math.max(200, window.innerHeight * 0.55)]
-      return [16, 64, window.innerWidth - 16 - 304 - 16 - 16, window.innerHeight - 80]
+      return [16, 64, window.innerWidth - 16 - 320 - 16 - 16, window.innerHeight - 80]
     })
   } else {
     clearFrame()
@@ -1209,22 +1246,24 @@ async function shareRows(data) {
 async function loadShare() {
   const where = `${routePath()}${queryString(store.query)}`
   await loadPage(where, async (data) => {
+    document.title = shareTitle(blank(data.projectName))
     const rows = await shareRows(data)
     if (pageVisible(where)) say(rows)
   }, (error) => {
-    say([row('share', 'error', error, '', '', '', '', '0', '0', '0', '', '0')])
+    document.title = 'Feega'
+    say([row('share', 'error', enc(error), '', '', '', '', '0', '0', '0', '', '0')])
   })
 }
 
 async function shareVerdict(m) {
   const sid = store.path.split('/')[2] || ''
   const res = await actionPost(`/s/${sid}?/verdict`, { revisionId: m.revision_id, verdict: m.verdict, note: m.note })
-  if (res.network || res.html) { say([row('sharenote', 'The account server did not answer: not connected here.')]); return }
+  if (res.network || res.html) { say([row('sharenote', enc('The account server did not answer: not connected here.'))]); return }
   const redirect = actionRedirect(res)
   if (redirect) { navigate(redirect, true); return }
   if (!res.ok) {
     const data = actionData(res) ?? {}
-    say([row('sharenote', blank(data.error) === 'signed_out' ? 'Sign in to decide.' : 'Could not save the verdict.')])
+    say([row('sharenote', enc(blank(data.error) === 'signed_out' ? 'Sign in to decide.' : 'Could not save the verdict.'))])
     return
   }
   await loadShare()
@@ -1470,11 +1509,492 @@ async function studiosLogout() {
   navigate('/app/studios', true)
 }
 
+function studioBare(origin) {
+  return String(origin ?? '').replace('://www.', '://')
+}
+
+function studioSameSite(a, b) {
+  return studioBare(a) === studioBare(b)
+}
+
+function studioAlternates(origin) {
+  const bare = studioBare(origin)
+  if (bare !== origin) return [origin, bare]
+  try {
+    const url = new URL(origin)
+    if (!url.hostname.includes('.') || /^[\d.]+$/.test(url.hostname) || url.hostname === 'localhost') return [origin]
+    return [origin, `${url.protocol}//www.${url.host}`]
+  } catch {
+    return [origin]
+  }
+}
+
+function studioRect() {
+  const w = window.innerWidth
+  const h = window.innerHeight
+  return [Math.round(w * 0.54), 40, Math.round(w * 0.46), Math.max(200, h - 40)]
+}
+
+function studioApiQuery(origin, extra = {}) {
+  return new URLSearchParams({ origin, ...extra }).toString()
+}
+
+function studioJson(body, method = 'POST') {
+  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+async function studioRead(path, init) {
+  const answer = await api(path, init)
+  if (answer.status === 401) throw { signedOut: true }
+  if (!answer.ok || answer.html || !answer.body) throw { failed: true }
+  return answer.body
+}
+
+async function studioSettled(run) {
+  try {
+    const answer = await run()
+    if (!answer || answer.network || answer.html) return { ok: false, error: 'Cannot reach Feega' }
+    const body = answer.body ?? {}
+    if (answer.ok && body.ok) return { ok: true, body }
+    return { ok: false, error: body.error ?? 'Cannot reach Feega' }
+  } catch {
+    return { ok: false, error: 'Cannot reach Feega' }
+  }
+}
+
+function makeStudioSession(origin, slug) {
+  const session = {
+    origin,
+    slug,
+    current: store.studioRoute || '/',
+    ready: false,
+    waiting: null,
+    resolveTexts: null,
+    texts: Promise.resolve([]),
+    lastTexts: [],
+    frame: null,
+    stopped: false,
+    post(message) {
+      const target = session.frame?.contentWindow
+      if (!target) return
+      for (const one of studioAlternates(origin)) {
+        try { target.postMessage(message, one) } catch {}
+      }
+    },
+    loaded() {
+      session.post(overlayMessage(OVERLAY_MSG.Hello))
+    },
+    show() {
+      if (!store.studioPreviewOpen) { clearFrame(); session.frame = null; return }
+      const placed = placeFrame(`${origin}${session.current}`, studioRect, { sandbox: false, radius: '0px', onLoad: () => session.loaded() })
+      session.frame = placed.frame
+    },
+    openPage(route) {
+      session.current = route
+      session.expectTexts()
+      session.show()
+    },
+    expectTexts() {
+      session.ready = false
+      session.waiting = null
+      session.texts = new Promise((resolve) => {
+        session.resolveTexts = resolve
+        setTimeout(() => resolve([]), 4000)
+      })
+    },
+    flush() {
+      if (session.ready && session.waiting) {
+        session.post(overlayMessage(OVERLAY_MSG.Fields, { fields: session.waiting }))
+        session.waiting = null
+      }
+    },
+    overlayFields() {
+      return store.studioFields.map((field) => overlayField(field))
+    },
+    hear(data) {
+      if (data.msg === OVERLAY_MSG.Ready) {
+        session.ready = true
+        session.lastTexts = Array.isArray(data.texts) ? data.texts : []
+        const resolve = session.resolveTexts
+        session.resolveTexts = null
+        resolve?.(session.lastTexts)
+        if (store.studioFields.length > 0 && session.waiting === null) session.waiting = session.overlayFields()
+        session.flush()
+      } else if (data.msg === OVERLAY_MSG.Pick) {
+        store.studioFocus = data.id
+      } else if (data.msg === OVERLAY_MSG.Navigate && typeof data.route === 'string' && data.route.startsWith('/')) {
+        store.studioRoute = data.route
+        session.current = data.route
+        say([row('studioroute', enc(data.route))])
+        session.expectTexts()
+        session.show()
+        void loadStudioFields(data.route)
+      }
+    },
+    listener(event) {
+      if (!session.frame || event.source !== session.frame.contentWindow) return
+      if (!studioSameSite(event.origin, origin) || !isOverlayMessage(event.data)) return
+      session.hear(event.data)
+    },
+    stop() {
+      session.stopped = true
+      window.removeEventListener('message', session.bound)
+    }
+  }
+  session.bound = (event) => session.listener(event)
+  window.addEventListener('message', session.bound)
+  return session
+}
+
+function studioLoginHref() {
+  return loginPathFor(`${store.path}${queryString(store.query)}`)
+}
+
+function studioProblem(problem) {
+  const signedOut = Boolean(problem?.signedOut)
+  say([row('studiofields', '0'), row('studioload', signedOut ? 'signedOut' : 'failed', enc(studioLoginHref()))])
+}
+
+function studioFieldRows() {
+  const fields = store.studioFields
+  const route = store.studioSession?.current ?? store.studioRoute ?? '/'
+  const mine = store.studioRemote.filter((draft) => draft.route === route)
+  const items = fieldItems(fields, store.studioDrafts, mine)
+  const rows = [row('studiofields', '1')]
+  for (let i = 0; i < fields.length; i += 1) {
+    const field = fields[i]
+    const item = items[i]
+    const initial = field.template ?? field.text
+    rows.push(row(
+      'studiofield',
+      field.id,
+      field.verdict ?? 'editable',
+      enc(field.text),
+      enc(item.value),
+      enc(initial),
+      enc(field.note ?? ''),
+      enc(item.section),
+      enc(item.label),
+      item.kind,
+      enc(field.locale ?? ''),
+      bit(field.template !== undefined),
+      enc(item.savedBy ?? '')
+    ))
+  }
+  const i18n = store.studioI18n
+  if (i18n?.locales?.length) {
+    rows.push(row('studiolocale', i18n.active ?? '', enc(i18n.locales.map((one) => one.locale).join('|'))))
+  } else {
+    rows.push(row('studiolocale', '', ''))
+  }
+  return rows
+}
+
+async function refreshStudio(initial = false) {
+  const session = store.studioSession
+  if (!session) return
+  const origin = session.origin
+  const query = studioApiQuery(origin)
+  let draftsRes = null
+  let schedulesRes = null
+  let publishesRes = null
+  let viewsRes = null
+  try {
+    draftsRes = await studioRead(`${STUDIO_API}/drafts?${query}`)
+    schedulesRes = await studioRead(`${STUDIO_API}/schedules?${query}`)
+  } catch (problem) {
+    if (!session.stopped) studioProblem(problem)
+    return
+  }
+  if (session.stopped || store.studioSession !== session) return
+  if (initial) {
+    try { viewsRes = await studioRead(`${STUDIO_API}/views?${query}`) } catch { viewsRes = null }
+    try { publishesRes = await studioRead(`${STUDIO_API}/publishes?${query}`) } catch { publishesRes = null }
+  } else {
+    try { publishesRes = await studioRead(`${STUDIO_API}/publishes?${query}`) } catch { publishesRes = null }
+  }
+  const saved = (draftsRes.drafts ?? []).map((draft) => ({ route: draft.route, original: draft.original, text: draft.text, by: draft.by, at: draft.at, status: draft.status }))
+  store.studioRemote = saved
+  const route = session.current
+  const mine = saved.filter((draft) => draft.route === route)
+  const rows = []
+  const done = publishedBy(store.studioFields, mine)
+  for (const item of done) {
+    for (const member of groupOf(store.studioFields, item.id)) {
+      if (member.template !== undefined) member.template = item.text
+      else member.text = item.text
+    }
+    const original = store.studioFields.find((field) => field.id === item.id)?.text
+    for (const [key] of store.studioDirty) {
+      if (key === original) store.studioDirty.delete(key)
+    }
+    rows.push(row('studiorebase', item.id, enc(item.text)))
+    if (session.ready) session.post(overlayMessage(OVERLAY_MSG.Rebase, { id: item.id, text: item.text }))
+  }
+  const next = remoteDrafts(store.studioFields, store.studioDrafts, mine, [...store.studioPending])
+  store.studioDrafts = next
+  if (initial) rows.push(...studioFieldRows())
+  else {
+    for (const field of store.studioFields) {
+      const initialValue = field.template ?? field.text
+      rows.push(row('studiofieldvalue', field.id, enc(next[field.id] ?? initialValue)))
+    }
+  }
+  rows.push(row('studioremotes'))
+  for (const draft of saved) rows.push(row('studioremote', draft.route, enc(draft.original), enc(draft.text), enc(draft.by), draft.at, draft.status))
+  rows.push(row('studioschedules'))
+  for (const item of schedulesRes.schedules ?? []) {
+    rows.push(row('studioschedule', item.id, item.status, item.runAt, enc(item.by), String(item.changes ?? 0), enc(item.error ?? '')))
+  }
+  rows.push(row('studioreview', String(saved.filter((draft) => draft.status === 'pending').length), bit(Boolean(draftsRes.reviewer))))
+  const first = publishesRes?.undo === true ? (publishesRes.publishes?.[0] ?? null) : null
+  rows.push(row('studiopublish', first?.id ?? '', enc(first?.by ?? ''), first?.at ?? ''))
+  if (initial) {
+    rows.push(row('studioviews'))
+    for (const view of viewsRes?.views ?? []) rows.push(row('studioview', view.id, enc(view.title), enc(view.description ?? ''), enc(view.problem ?? '')))
+  }
+  rows.push(row('studiopreview', lastPreview === 'unavailable' ? 'unavailable' : 'live'))
+  rows.push(row('studioload', '', ''))
+  say(rows)
+}
+
+let lastPreview = 'live'
+
+async function loadStudioFields(route) {
+  const session = store.studioSession
+  if (!session) return
+  const origin = session.origin
+  const found = await session.texts
+  if (session.stopped || store.studioSession !== session) return
+  let body = null
+  try {
+    body = await studioRead(`${STUDIO_API}/page`, studioJson({ origin, route, texts: found }))
+  } catch (problem) {
+    if (!session.stopped) studioProblem(problem)
+    return
+  }
+  if (session.stopped || store.studioSession !== session) return
+  if (!body || !body.ok) { studioProblem({ failed: true }); return }
+  store.studioFields = body.fields ?? []
+  store.studioDrafts = {}
+  store.studioDirty = new Map()
+  store.studioPending = new Set()
+  store.studioI18n = body.i18n ?? null
+  session.waiting = found.length > 0 ? store.studioFields.map((field) => overlayField(field)) : null
+  session.flush()
+  lastPreview = body.preview === 'unavailable' ? 'unavailable' : 'live'
+  await refreshStudio(true)
+}
+
+function studioDraft(m) {
+  const session = store.studioSession
+  if (!session) return
+  const fields = store.studioFields
+  const group = groupOf(fields, m.id)
+  if (!group.length) return
+  const representative = group[0]
+  const original = representative.text
+  const next = setDraft(fields, store.studioDrafts, m.id, m.text)
+  store.studioDrafts = next
+  for (const member of group) {
+    const value = next[member.id]
+    const initial = member.template ?? member.text
+    if (value === undefined || flat(value) === initial) session.post(overlayMessage(OVERLAY_MSG.Reset, { id: member.id }))
+    else session.post(overlayMessage(OVERLAY_MSG.Draft, { id: member.id, text: value }))
+  }
+  const value = next[m.id]
+  const initial = representative.template ?? representative.text
+  if (value === undefined || flat(value) === initial) store.studioDirty.set(original, original)
+  else store.studioDirty.set(original, value)
+  clearTimeout(store.studioTimer)
+  store.studioTimer = setTimeout(() => {
+    store.studioTimer = null
+    void flushStudioDirty()
+  }, 350)
+}
+
+async function studioSaveDraft(route, original, text) {
+  const session = store.studioSession
+  if (!session) return { ok: false, error: 'Cannot reach Feega' }
+  return studioSettled(() => api(`${STUDIO_API}/drafts?${studioApiQuery(session.origin)}`, studioJson({ origin: session.origin, route, original, text }, 'PUT')))
+}
+
+async function flushStudioDirty() {
+  const session = store.studioSession
+  if (!session || store.studioDirty.size === 0) return
+  const entries = [...store.studioDirty.entries()]
+  store.studioDirty = new Map()
+  const ids = store.studioFields.filter((field) => store.studioDrafts[field.id] !== undefined).map((field) => field.id)
+  for (const id of ids) store.studioPending.add(id)
+  say([row('studiophase', 'sending', '')])
+  let message = ''
+  for (const [original, text] of entries) {
+    const done = await studioSaveDraft(session.current, original, text)
+    if (!done.ok) {
+      message = done.error
+      for (const [key, value] of entries) if (!store.studioDirty.has(key)) store.studioDirty.set(key, value)
+      break
+    }
+  }
+  for (const id of ids) store.studioPending.delete(id)
+  if (session.stopped || store.studioSession !== session) return
+  await refreshStudio(false)
+  say([row('studiophase', 'idle', enc(message))])
+}
+
+async function studioDiscard() {
+  const session = store.studioSession
+  if (!session) return
+  const originals = new Set()
+  for (const field of store.studioFields) {
+    if (store.studioDrafts[field.id] !== undefined || store.studioDirty.has(field.text)) {
+      originals.add(field.text)
+      session.post(overlayMessage(OVERLAY_MSG.Reset, { id: field.id }))
+    }
+  }
+  clearTimeout(store.studioTimer)
+  store.studioTimer = null
+  store.studioDrafts = {}
+  store.studioDirty = new Map()
+  say([row('studiophase', 'sending', '')])
+  let message = ''
+  for (const original of originals) {
+    const done = await studioSaveDraft(session.current, original, original)
+    if (!done.ok) message = done.error
+  }
+  await refreshStudio(false)
+  say([row('studiophase', 'idle', enc(message))])
+}
+
+async function studioPublish() {
+  const session = store.studioSession
+  if (!session) return
+  const answer = await api(`${STUDIO_API}/publish?${studioApiQuery(session.origin)}`, studioJson({ origin: session.origin })).catch(() => null)
+  let body = {}
+  let ok = false
+  let error = 'Cannot reach Feega'
+  if (!answer || answer.network || answer.html) {
+    try {
+      const drafts = await studioRead(`${STUDIO_API}/drafts?${studioApiQuery(session.origin)}`)
+      if ((drafts.drafts ?? []).length === 0) { ok = true; body = { ok: true, sha: '' } }
+    } catch {}
+  } else {
+    body = answer.body ?? {}
+    ok = answer.ok && body.ok === true
+    error = body.error ?? 'Cannot reach Feega'
+  }
+  if (!ok) {
+    await refreshStudio(false)
+    say([row('studiophase', 'idle', enc(error))])
+    return
+  }
+  for (const field of [...store.studioFields]) {
+    const draft = store.studioDrafts[field.id]
+    if (draft === undefined) continue
+    for (const member of groupOf(store.studioFields, field.id)) {
+      if (member.template !== undefined) member.template = draft
+      else member.text = draft
+    }
+    if (session.ready) session.post(overlayMessage(OVERLAY_MSG.Rebase, { id: field.id, text: draft }))
+  }
+  store.studioDrafts = {}
+  store.studioDirty = new Map()
+  const sha = String(body.sha ?? '')
+  await refreshStudio(false)
+  const message = sha ? `Published · ${sha.slice(0, 7)}` : 'Published, waiting for the site to update'
+  say([row('studiophase', 'sent', enc(message))])
+}
+
+async function studioUndo(m) {
+  const session = store.studioSession
+  if (!session) return
+  const done = await studioSettled(() => api(`${STUDIO_API}/publishes?${studioApiQuery(session.origin)}`, studioJson({ origin: session.origin, id: m.id })))
+  if (!done.ok) {
+    say([row('studiophase', 'idle', enc(done.error))])
+    await refreshStudio(false)
+    return
+  }
+  store.studioDrafts = {}
+  store.studioDirty = new Map()
+  await loadStudioFields(session.current)
+  say([row('studiophase', 'idle', enc('Publish undone'))])
+}
+
+async function studioReview(m) {
+  const session = store.studioSession
+  if (!session) return
+  const decision = String(m.decision ?? '')
+  const done = await studioSettled(() => api(`${STUDIO_API}/review?${studioApiQuery(session.origin)}`, studioJson({ origin: session.origin, decision })))
+  if (!done.ok) {
+    say([row('studiophase', 'idle', enc(done.error))])
+    await refreshStudio(false)
+    return
+  }
+  const message = decision === 'approve' ? 'Approved and published' : 'Sent back to draft'
+  await refreshStudio(false)
+  say([row('studiophase', 'idle', enc(message))])
+}
+
+async function studioScheduleAsk(m) {
+  const session = store.studioSession
+  if (!session) return
+  const origin = session.origin
+  const runChange = m.kind === 'webapp-studio-schedule-change'
+  const body = runChange ? { origin, id: m.id, ...(m.run_at ? { runAt: m.run_at } : {}) } : { origin, runAt: m.run_at }
+  const done = runChange
+    ? await studioSettled(() => api(`${STUDIO_API}/schedules?${studioApiQuery(origin)}`, studioJson(body, 'PATCH')))
+    : await studioSettled(() => api(`${STUDIO_API}/schedules?${studioApiQuery(origin)}`, studioJson(body)))
+  const message = done.ok ? (runChange ? (m.run_at ? 'Rescheduled' : 'Schedule cancelled') : 'Scheduled') : done.error
+  if (done.ok) await refreshStudio(false)
+  say([row('studiophase', 'idle', enc(message))])
+}
+
+async function studioView(m) {
+  const session = store.studioSession
+  if (!session) return
+  const answer = await api(`${STUDIO_API}/views?${studioApiQuery(session.origin)}`, studioJson({ origin: session.origin, id: m.id })).catch(() => null)
+  if (!answer || answer.network || answer.html) {
+    say([row('studioviewrows', enc(m.id), '0', enc('The account server did not answer: not connected here.'))])
+    return
+  }
+  const body = answer.body ?? {}
+  const result = body.result ?? {}
+  const rows = []
+  if (!answer.ok || body.ok === false || result.error) {
+    rows.push(row('studioviewrows', enc(result.title ?? m.id), '0', enc(result.error ?? body.error ?? 'Could not read this view.')))
+  } else {
+    const list = Array.isArray(result.rows) ? result.rows : []
+    rows.push(row('studioviewrows', enc(result.title ?? m.id), String(result.total ?? list.length), ''))
+    for (const column of viewColumns(list)) rows.push(row('studioviewcol', enc(column)))
+    for (const item of list) rows.push(row('studioviewrow', ...viewColumns(list).map((column) => enc(item?.[column] ?? ''))))
+  }
+  say(rows)
+}
+
+async function studioLocale(m) {
+  const session = store.studioSession
+  if (!session) return
+  const i18n = store.studioI18n
+  if (!i18n) return
+  const target = (i18n.locales ?? []).find((one) => one.locale === m.locale)
+  if (!target) return
+  const routing = i18n.routing ?? {}
+  const cookie = routing.routing === 'cookie' || routing.routing === 'subdomain'
+  const path = String(target.route ?? '/').split('?')[0]
+  const next = cookie ? path : target.route
+  if (cookie) session.post(overlayMessage(OVERLAY_MSG.Cookie, { name: routing.cookie ?? 'locale', value: m.locale }))
+  store.studioRoute = target.route
+  say([row('studioroute', enc(target.route))])
+  session.openPage(next)
+  await loadStudioFields(target.route)
+}
+
 async function loadStudio() {
   const path = routePath()
   const slug = path.startsWith('/studio/') ? decodeURIComponent(path.slice('/studio/'.length)) : ''
   const data = await studiosLoad()
-  if (!data) { say([row('studio', 'error', 'The account server did not answer: not connected here.', '', '', '0', '', '0', '', '', '', '', '', '', '', '')]); return }
+  if (store.studioSession) { store.studioSession.stop(); store.studioSession = null }
+  if (!data) { say([row('studio', 'error', enc('The account server did not answer: not connected here.'), '', '', '0', '', '0', '', '', '', '', '', '', '', '')]); return }
   const session = findSession()
   const sites = Array.isArray(data.sites) ? data.sites : []
   const teams = Array.isArray(data.teams) ? data.teams : []
@@ -1492,28 +2012,59 @@ async function loadStudio() {
     say([row('studio', 'ready', '', 'site', session?.email ?? '', bit(admin), github?.login ?? '', bit(Boolean(github)), slug, '', '', '', '', '', 'This site is not registered for your team.')])
     return
   }
+  store.studioRoute = store.studioRoute || '/'
+  store.studioPreviewOpen = true
+  store.studioFields = []
+  store.studioRemote = []
+  store.studioDrafts = {}
+  store.studioDirty = new Map()
+  store.studioPending = new Set()
+  store.studioI18n = null
   say([row('studio', 'ready', '', 'site', session?.email ?? '', bit(admin), github?.login ?? '', bit(Boolean(github)), slug, site.origin, site.orgId, site.repo ?? '', site.branch ?? 'main', site.root ?? '', '')])
-  const pages = await api(`/api/v1/site-edit/pages?origin=${encodeURIComponent(site.origin)}`)
-  if (pages.ok && Array.isArray(pages.body?.pages)) for (const page of pages.body.pages) say([row('studiopage', page)])
-  const route = store.studioRoute || '/'
-  store.studioRoute = route
-  placeFrame(`${site.origin}${route}`, () => {
-    const w = window.innerWidth
-    const h = window.innerHeight
-    return [Math.round(w * 0.54), 44, Math.round(w * 0.46), Math.max(200, h - 44)]
-  })
+  const pages = await api(`${STUDIO_API}/pages?origin=${encodeURIComponent(site.origin)}`).catch(() => null)
+  if (pages?.ok && Array.isArray(pages.body?.pages)) {
+    const rows = []
+    for (const page of pages.body.pages) rows.push(row('studiopage', enc(page)))
+    say(rows)
+  }
+  if (routePath() !== path) return
+  const made = makeStudioSession(site.origin, slug)
+  store.studioSession = made
+  made.openPage(store.studioRoute)
+  await loadStudioFields(store.studioRoute)
 }
 
 async function studioNavigate(m) {
   if (m.kind === 'webapp-studio-open') { navigate(`/studio/${encodeURIComponent(m.slug)}`, true); return }
   if (m.kind === 'webapp-studio-reload') { if (routePath() === '/studio') await loadStudio(); else navigate(routePath(), true); return }
   if (m.kind === 'webapp-studio-page') {
+    const session = store.studioSession
+    if (!session) return
     store.studioRoute = m.route
-    placeFrame(`${m.origin}${m.route}`, () => {
-      const w = window.innerWidth
-      const h = window.innerHeight
-      return [Math.round(w * 0.54), 44, Math.round(w * 0.46), Math.max(200, h - 44)]
-    })
+    session.openPage(m.route)
+    await loadStudioFields(m.route)
+    return
+  }
+  if (m.kind === 'webapp-studio-retry') {
+    const session = store.studioSession
+    if (!session) return
+    await loadStudioFields(session.current)
+    return
+  }
+  if (m.kind === 'webapp-studio-draft') { studioDraft(m); return }
+  if (m.kind === 'webapp-studio-discard') { await studioDiscard(); return }
+  if (m.kind === 'webapp-studio-publish') { await studioPublish(); return }
+  if (m.kind === 'webapp-studio-undo') { await studioUndo(m); return }
+  if (m.kind === 'webapp-studio-review') { await studioReview(m); return }
+  if (m.kind === 'webapp-studio-schedule' || m.kind === 'webapp-studio-schedule-change') { await studioScheduleAsk(m); return }
+  if (m.kind === 'webapp-studio-view') { await studioView(m); return }
+  if (m.kind === 'webapp-studio-locale') { await studioLocale(m); return }
+  if (m.kind === 'webapp-studio-preview') {
+    store.studioPreviewOpen = Boolean(m.open)
+    const session = store.studioSession
+    if (!session) return
+    if (store.studioPreviewOpen) session.show()
+    else { clearFrame(); session.frame = null }
     return
   }
   if (m.kind === 'webapp-studio-keys') { await studiosKeys(m.origin); return }
@@ -1521,19 +2072,19 @@ async function studioNavigate(m) {
   if (m.kind === 'webapp-studio-invite') { await studiosInvite(m.origin, m.text); return }
   if (m.kind === 'webapp-studio-save') {
     const res = await api('/api/v1/site-edit/sites', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: m.origin.trim(), repo: m.repo.trim(), branch: m.branch.trim(), root: m.root.trim(), previous: m.text }) })
-    if (!res.ok || res.html) { say([row('studionote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not save the settings'), '2')]); return }
+    if (!res.ok || res.html) { say([row('studionote', enc(res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not save the settings')), '2')]); return }
     navigate(routePath(), true)
     return
   }
   if (m.kind === 'webapp-studio-create') {
     const res = await api('/api/v1/site-edit/sites', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: m.origin.trim(), repo: m.repo.trim(), branch: m.branch.trim(), root: m.root.trim() }) })
-    if (!res.ok || res.html) { say([row('studionote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not register the site'), '2')]); return }
+    if (!res.ok || res.html) { say([row('studionote', enc(res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not register the site')), '2')]); return }
     navigate('/app/studios', true)
     return
   }
   if (m.kind === 'webapp-studio-remove') {
     const res = await api('/api/v1/site-edit/sites', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: m.origin }) })
-    if (!res.ok || res.html) { say([row('studionote', res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not remove the studio'), '2')]); return }
+    if (!res.ok || res.html) { say([row('studionote', enc(res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not remove the studio')), '2')]); return }
     navigate('/app/studios', true)
     return
   }
@@ -1821,45 +2372,155 @@ const ADMIN_TITLES = {
   '/app/admin/crm/import': 'Import'
 }
 
-function flattenAdmin(data) {
-  const lines = []
-  const push = (label, value) => {
-    if (lines.length >= 140) return
-    const text = typeof value === 'string' ? value : JSON.stringify(value)
-    lines.push({ label, value: String(text ?? '').slice(0, 500) })
-  }
-  const walk = (prefix, value, depth) => {
-    if (lines.length >= 140) return
-    if (value === null || value === undefined) { push(prefix, String(value)); return }
-    if (typeof value !== 'object') { push(prefix, value); return }
-    if (Array.isArray(value)) {
-      if (!value.length) { push(prefix, '[]'); return }
-      if (value.every((item) => item === null || typeof item !== 'object')) { push(prefix, value.join(', ')); return }
-      push(prefix, `${value.length} items`)
-      if (depth >= 2) return
-      for (let i = 0; i < Math.min(value.length, 8); i += 1) walk(`${prefix}[${i}]`, value[i], depth + 1)
-      return
+function adminFieldRows(form) {
+  const rows = []
+  rows.push(row('adminform', enc(form.id), enc(form.action), form.method, enc(form.submit), bit(form.auto)))
+  store.adminForms[form.id] = form
+  for (const field of form.fields ?? []) {
+    rows.push(row('adminfield', enc(field.name), enc(field.label), field.type, enc(field.value), enc(field.placeholder), enc(field.file_name ?? ''), bit(field.required), bit(field.checked)))
+    for (let i = 0; i < (field.options ?? []).length; i += 1) {
+      rows.push(row('adminoption', enc(field.options[i]), enc((field.optionLabels ?? [])[i] ?? field.options[i])))
     }
-    const keys = Object.keys(value)
-    if (!keys.length) { push(prefix, '{}'); return }
-    if (depth >= 2) { push(prefix, value); return }
-    for (const key of keys) walk(prefix ? `${prefix}.${key}` : key, value[key], depth + 1)
   }
-  walk('', data ?? {}, 0)
-  return lines
+  return rows
 }
 
-async function loadAdmin() {
+function emitAdminRows(model, path) {
+  const rows = [row('admin', 'ready', '', path, enc(model.title))]
+  const addLinks = (title, items) => {
+    rows.push(row('adminlinks', enc(title)))
+    for (const link of items ?? []) rows.push(row('adminlinkitem', enc(link.label), enc(link.href), bit(link.active), bit(link.external)))
+  }
+  for (const block of model.blocks ?? []) {
+    if (block.kind === 'heading') rows.push(row('adminh', String(block.level ?? 2), enc(block.text)))
+    else if (block.kind === 'note') rows.push(row('adminnote', block.tone ?? 'plain', enc(block.text)))
+    else if (block.kind === 'tiles') {
+      rows.push(row('admintiles'))
+      for (const tile of block.items ?? []) rows.push(row('admintile', enc(tile.value), enc(tile.label)))
+    } else if (block.kind === 'chart') {
+      rows.push(row('adminchart', block.valueKind === 'money' ? 'money' : 'count', enc(block.currency ?? ''), enc(block.unit ?? 'day'), enc(block.valueName ?? 'Per day'), enc(block.totalName ?? 'Cumulative'), enc(block.noteName ?? ''), enc(block.label ?? '')))
+      for (const point of block.points ?? []) {
+        rows.push(row('adminpoint', enc(point.day), String(point.value ?? 0), bit(point.total !== null && point.total !== undefined), String(point.total ?? 0), bit(point.partial), enc(point.note ?? '')))
+      }
+    } else if (block.kind === 'table') {
+      rows.push(row('admintable', enc(block.title ?? ''), ...(block.columns ?? []).map(enc)))
+      const tableRows = block.rows ?? []
+      for (let r = 0; r < tableRows.length; r += 1) {
+        const cells = tableRows[r].cells ?? []
+        rows.push(row('adminrow', ...cells.map((cell) => enc(cell.text))))
+        for (let c = 0; c < cells.length; c += 1) {
+          if (cells[c].href) rows.push(row('adminlink', String(r), String(c), enc(cells[c].href), bit(cells[c].external)))
+        }
+      }
+    } else if (block.kind === 'bars') {
+      rows.push(row('adminbars', enc(block.title ?? '')))
+      for (const bar of block.rows ?? []) {
+        rows.push(row('adminbar', enc(bar.label), enc(bar.count), enc(bar.share), enc(bar.rate), String(bar.width ?? 0), String(bar.active ?? -1), enc(bar.detail)))
+      }
+    } else if (block.kind === 'links') addLinks(block.title, block.items)
+    else if (block.kind === 'form') rows.push(...adminFieldRows(block.form))
+    else if (block.kind === 'timeline') {
+      rows.push(row('admintimeline'))
+      for (const item of block.items ?? []) rows.push(row('admintime', enc(item.kind), enc(item.body), enc(item.sub), enc(item.time)))
+    } else if (block.kind === 'preview') rows.push(row('adminpreview', enc(block.subject), enc(block.body)))
+    else if (block.kind === 'prepared') rows.push(row('adminprepared', enc(block.subject), enc(block.body)))
+    else if (block.kind === 'range') {
+      addLinks('Date range', block.filter?.links ?? [])
+      if (block.filter?.form) rows.push(...adminFieldRows(block.filter.form))
+    } else if (block.kind === 'today') {
+      rows.push(row('admintoday', enc(block.title), String(block.count ?? 0), enc(block.empty ?? '')))
+      for (const item of block.items ?? []) rows.push(row('admintodayitem', enc(item.label), enc(item.text), enc(item.when), enc(item.href)))
+    }
+  }
+  return rows
+}
+
+async function loadAdmin(formResult = null) {
   const path = routePath()
   const where = `${path}${queryString(store.query)}`
-  const title = ADMIN_TITLES[path] || 'Admin'
+  store.adminForms = {}
+  say([row('admin', 'loading', '', path, adminTitle(path))])
   await loadPage(where, (data) => {
-    const rows = [row('admin', 'ready', '', path, title)]
-    for (const ln of flattenAdmin(data)) rows.push(row('adminline', ln.label, ln.value))
-    say(rows)
+    store.adminForms = {}
+    const model = adminModel(path, data, { search: queryString(store.query), form: formResult })
+    say(emitAdminRows(model, path))
   }, (error) => {
-    say([row('admin', 'error', error, path, title)])
+    say([row('admin', 'error', enc(error), path, enc(adminTitle(path)))])
   })
+}
+
+async function actionPostForm(path, body) {
+  try {
+    const res = await fetch(path, { method: 'POST', credentials: 'include', headers: { 'x-sveltekit-action': 'true' }, body })
+    const type = res.headers.get('content-type') ?? ''
+    if (!type.includes('json')) return { ok: false, html: true, status: res.status, json: null }
+    const text = await res.text()
+    let json = null
+    try { json = JSON.parse(text) } catch { json = null }
+    return { ok: res.ok, html: false, status: res.status, json }
+  } catch {
+    return { ok: false, network: true, status: 0, html: false, json: null }
+  }
+}
+
+async function adminSubmit(m) {
+  const form = store.adminForms[m.form] ?? null
+  const values = Array.isArray(m.values) ? m.values : []
+  const method = String(m.method || form?.method || 'POST').toUpperCase()
+  if (method === 'GET') {
+    const params = new URLSearchParams()
+    for (let i = 0; i < values.length; i += 1) {
+      const field = form?.fields?.[i] ?? { name: values[i].name, type: 'text' }
+      const value = String(values[i]?.value ?? '')
+      if (field.type === 'checkbox' && value !== 'on') continue
+      if (field.type === 'file') continue
+      if (value === '' && field.type !== 'hidden') continue
+      params.append(values[i]?.name ?? field.name, value)
+    }
+    const search = params.toString()
+    navigate(search ? `${store.path}?${search}` : store.path, false)
+    return
+  }
+  const data = new FormData()
+  for (let i = 0; i < values.length; i += 1) {
+    const name = values[i]?.name ?? form?.fields?.[i]?.name ?? ''
+    const field = form?.fields?.[i] ?? { name, type: 'text' }
+    const value = String(values[i]?.value ?? '')
+    if (field.type === 'file') {
+      if (!value) continue
+      const fileName = store.adminFileNames[`${m.form}|${name}`] || 'file'
+      data.append(name, new File([value], fileName))
+    } else if (field.type === 'checkbox') {
+      if (value) data.append(name, value)
+    } else {
+      data.append(name, value)
+    }
+  }
+  const res = await actionPostForm(`${store.path}${String(m.action || '')}`, data)
+  if (res.network || res.html) {
+    say([row('adminnote', 'error', enc('The account server did not answer: not connected here.')), row('adminbusy', '0')])
+    return
+  }
+  const redirect = actionRedirect(res)
+  if (redirect) { navigate(redirect, true); return }
+  const outcome = actionData(res) ?? {}
+  await loadAdmin(res.ok && !outcome.error ? outcome : outcome)
+}
+
+function pickAdminFile(form, name) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.style.display = 'none'
+  document.body.appendChild(input)
+  input.onchange = async () => {
+    const file = input.files?.[0]
+    input.remove()
+    if (!file) return
+    const text = await file.text().catch(() => '')
+    store.adminFileNames[`${form}|${name}`] = file.name
+    say([row('adminfile', enc(form), enc(name), enc(file.name), enc(text))])
+  }
+  input.click()
 }
 
 async function newProjectTab(m) {
@@ -2574,6 +3235,8 @@ async function handleMessage(m) {
   if (kind === 'webapp-env-remove') { await envRemove(m); return }
   if (kind === 'webapp-sandbox-act') { await sandboxAct(m); return }
   if (kind === 'webapp-new-tab') { await newProjectTab(m); return }
+  if (kind === 'webapp-admin-submit') { await adminSubmit(m); return }
+  if (kind === 'webapp-admin-pick') { pickAdminFile(String(m.form ?? ''), String(m.name ?? '')); return }
 }
 
 function handle(json) {

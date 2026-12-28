@@ -354,6 +354,12 @@ pub fn webapp_jesc(s: str) -> str {
     s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 }
 
+pub fn webapp_dec(raw: str) -> str {
+    let out = ""
+    let ok = try { std.url.decode_component(raw.replace("+", " ").clone(), mut out)?; true } catch { std.Malformed {} => false }
+    if ok { out } else { raw.clone() }
+}
+
 pub fn webapp_brand(mut v: ui.View<Msg>, size: f32, with_word: bool) {
     kit.row(mut v, "wa_brand", kit.Style { h: .Px(size + 6.0), gap: 8.0, align: .Center }) { mut v =>
         kit.col(mut v, "mark", kit.Style { w: .Px(size), h: .Px(size), gap: 2.0, align: .Center, justify: .Center }) { mut v =>
@@ -501,7 +507,7 @@ fn WebappArea.reset_route(mut a: WebappArea, path: str) {
     if webapp_starts(path.clone(), "/app/env") { a.env.state = "loading"; a.env.error = ""; a.env.notice = ""; a.env.key_name = ""; a.env.key_value = ""; a.env.busy = false }
     if webapp_starts(path.clone(), "/app/sandbox") { a.sandbox.state = "loading"; a.sandbox.error = ""; a.sandbox.busy = false }
     if webapp_starts(path.clone(), "/app/p") { a.editor.state = "loading"; a.editor.error = "" }
-    if webapp_starts(path.clone(), "/app/admin") { a.admin.state = "loading"; a.admin.error = ""; a.admin.lines = [] }
+    if webapp_starts(path.clone(), "/app/admin") { a.admin.state = "loading"; a.admin.error = ""; a.admin.blocks = [] }
 }
 
 fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
@@ -753,7 +759,7 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.oauth.hear(f.clone())
         } else if tag == "pair" || tag == "pairscreen" || tag == "pairfound" || tag == "pairtrouble" {
             a.pair.hear(f.clone())
-        } else if tag == "share" || tag == "sharerev" || tag == "sharecomment" || tag == "sharenote" || tag == "sharestatus" {
+        } else if tag == "share" || tag == "sharerev" || tag == "sharechange" || tag == "shareverdict" || tag == "sharecomment" || tag == "sharenote" || tag == "sharestatus" {
             a.share.hear(f.clone())
         } else if tag == "links" || tag == "link" || tag == "linksnotice" {
             a.links.hear(f.clone())
@@ -761,7 +767,7 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.team.hear(f.clone())
         } else if tag == "studios" || tag == "studiossite" || tag == "studiosrequest" || tag == "studiosstatus" || tag == "studiosnote" || tag == "studiosinvite" || tag == "studiokey" {
             a.studios.hear(f.clone())
-        } else if tag == "studio" || tag == "studiopage" || tag == "studiostatus" || tag == "studionote" || tag == "studioinvite" {
+        } else if tag == "studio" || tag == "studiocard" || tag == "studiopage" || tag == "studiostatus" || tag == "studionote" || tag == "studioinvite" || tag == "studiokey" || tag == "studiofield" || tag == "studiofields" || tag == "studiophase" || tag == "studioload" || tag == "studioremote" || tag == "studioremotes" || tag == "studioschedule" || tag == "studioschedules" || tag == "studioview" || tag == "studioviews" || tag == "studioviewrows" || tag == "studioviewcol" || tag == "studioviewrow" || tag == "studiolocale" || tag == "studiopublish" || tag == "studioreview" || tag == "studiorebase" || tag == "studioroute" || tag == "studiofieldvalue" || tag == "studiopreview" {
             a.studio.hear(f.clone())
         } else if tag == "env" || tag == "envnotice" {
             a.env.hear(f.clone())
@@ -769,7 +775,7 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.sandbox.hear(f.clone())
         } else if tag == "editor" {
             a.editor.hear(f.clone())
-        } else if tag == "admin" || tag == "adminline" {
+        } else if tag == "admin" || tag == "adminline" || tag == "adminh" || tag == "adminnote" || tag == "admintiles" || tag == "admintile" || tag == "adminchart" || tag == "adminpoint" || tag == "admintable" || tag == "adminrow" || tag == "adminlink" || tag == "adminbars" || tag == "adminbar" || tag == "adminlinks" || tag == "adminlinkitem" || tag == "adminform" || tag == "adminfield" || tag == "adminoption" || tag == "admintimeline" || tag == "admintime" || tag == "adminpreview" || tag == "adminprepared" || tag == "admintoday" || tag == "admintodayitem" || tag == "adminfile" || tag == "adminbusy" {
             a.admin.hear(f.clone())
         }
     }
