@@ -23,6 +23,18 @@ namespace app
     cap_notice: str = "",
     status_state: str = "",
     sid: str = "",
+    saved_kind: str = "",
+    saved_button_label: str = "",
+    saved_button_action: str = "",
+    saved_extra_label: str = "",
+    saved_extra_action: str = "",
+    saved_title: str = "",
+    notes: str = "",
+    opening_label: str = "",
+    warn_ms: str = "",
+    can_stop: bool = false,
+    stop_message: str = "",
+    stop_files: u64 = 0,
     busy: bool = false,
 }
 
@@ -50,6 +62,18 @@ fn WebappSandbox.hear(mut a: WebappSandbox, f: Vec<str>) {
         a.cap_notice = webapp_f(f, 16)
         a.status_state = webapp_f(f, 17)
         a.sid = webapp_f(f, 18)
+        a.saved_kind = webapp_f(f, 19)
+        a.saved_button_label = webapp_f(f, 20)
+        a.saved_button_action = webapp_f(f, 21)
+        a.saved_extra_label = webapp_f(f, 22)
+        a.saved_extra_action = webapp_f(f, 23)
+        a.saved_title = webapp_f(f, 24)
+        a.notes = webapp_f(f, 25)
+        a.opening_label = webapp_f(f, 26)
+        a.warn_ms = webapp_f(f, 27)
+        a.can_stop = webapp_b(webapp_f(f, 28))
+        a.stop_message = webapp_f(f, 29)
+        a.stop_files = webapp_u(webapp_f(f, 30))
         a.busy = false
     } else if tag == "sandboxnotice" {
         a.notice = webapp_f(f, 1)
@@ -78,6 +102,35 @@ fn WebappSandbox.update(mut a: WebappSandbox, move m: WebappSandboxMsg) -> str {
     }
 }
 
+fn sandbox_phase_label(phase: str) -> str {
+    if phase == "asleep" { "paused".clone() }
+    else if phase == "ready-no-app" { "no app".clone() }
+    else if phase == "blocked" { "cannot open".clone() }
+    else if phase == "slow" { "taking longer".clone() }
+    else if phase == "opening" { "opening".clone() }
+    else if phase == "warning" { "warning".clone() }
+    else if phase == "failed" { "failed".clone() }
+    else { phase.clone() }
+}
+
+fn sandbox_bar_op(action: str) -> str {
+    if action == "connect" { "bar-connect".clone() }
+    else if action == "allow" { "bar-allow".clone() }
+    else if action == "retry" { "bar-retry".clone() }
+    else if action == "meant" { "bar-meant".clone() }
+    else if action == "download" { "bar-download".clone() }
+    else { "".clone() }
+}
+
+fn sandbox_action_label(action: str) -> str {
+    if action == "env_vars" { "Environment variables".clone() }
+    else if action == "connect_github" { "Connect GitHub".clone() }
+    else if action == "upgrade" { "See plans".clone() }
+    else if action == "buy_credits" { "Buy more credits".clone() }
+    else if action == "dashboard" { "Back to projects".clone() }
+    else { "".clone() }
+}
+
 pub fn webapp_sandbox_view(a: WebappArea, mut v: ui.View<Msg>) {
     let s = a.sandbox
     kit.col(mut v, "wa_sandbox", kit.Style { w: .Fill, h: .Fill, bg: WA_BG, align: .Center, justify: .Center, pl: 24.0, pr: 24.0 }) { mut v =>
@@ -86,18 +139,32 @@ pub fn webapp_sandbox_view(a: WebappArea, mut v: ui.View<Msg>) {
             return
         }
         if s.state == "error" || s.error.len() > 0 {
-            webapp_notice(mut v, "err", if s.error.len() > 0 { s.error.clone() } else { "Could not open this project.".clone() }, 2)
-            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+            kit.col(mut v, "err", kit.Style { w: .Px(520.0), max_w: 520.0, gap: 12.0 }) { mut v =>
+                webapp_notice(mut v, "e", if s.error.len() > 0 { s.error.clone() } else { "Could not open this project.".clone() }, 2)
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+                    webapp_btn(mut v, "dash", "Projects", 1, .WebappArea(.Navigate("/app".clone())))
+                }
+            }
             return
         }
         kit.col(mut v, "card", kit.Style { w: .Px(520.0), max_w: 520.0, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 12.0 }) { mut v =>
             kit.text(mut v, "kick", "Feega Cloud", kit.Style { w: .Fill, size: 11.5, mono: true, fg: WA_TEXT3 })
             kit.text(mut v, "h", s.project_name, kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
-            kit.text(mut v, "phase", s.phase.replace("_", " ").clone(), kit.Style { w: .Fill, size: 12.0, mono: true, fg: WA_ORANGE_H })
+            kit.text(mut v, "phase", sandbox_phase_label(s.phase.clone()), kit.Style { w: .Fill, size: 12.0, mono: true, fg: WA_ORANGE_H })
             kit.text(mut v, "msg", s.message, kit.Style { w: .Fill, size: 14.5, line: 21.0, fg: WA_TEXT2 })
+            if s.phase == "opening" && s.opening_label.len() > 0 {
+                kit.text(mut v, "openstep", s.opening_label, kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+            }
             webapp_notice(mut v, "notice", s.notice, 0)
+            webapp_notice(mut v, "stopmsg", s.stop_message, 3)
             webapp_notice(mut v, "cap", s.cap_notice, 3)
-            webapp_notice(mut v, "credits", s.credits_notice, 3)
+            if s.credits_notice.len() > 0 {
+                kit.col(mut v, "credits", kit.Style { w: .Fill, bg: kit.rgba(0xFFB020, 0.12), radius: 8.0, pt: 9.0, pb: 9.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "t", s.credits_notice, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_AMBER })
+                    webapp_btn(mut v, "topup", "Top up", 1, .WebappArea(.Navigate("/app/settings/billing".clone())))
+                }
+            }
             if s.apps.len() > 0u64 {
                 kit.col(mut v, "apps", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
                     kit.text(mut v, "al", "Pick the app to open", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT })
@@ -107,13 +174,30 @@ pub fn webapp_sandbox_view(a: WebappArea, mut v: ui.View<Msg>) {
                     }
                 }
             }
-            if s.saved_text.len() > 0 {
+            if s.saved_kind == "bar" && s.saved_text.len() > 0 {
+                kit.col(mut v, "savedbar", kit.Style { w: .Fill, bg: kit.rgba(0xE5484D, 0.14), radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "t", s.saved_text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT })
+                    kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                        if s.saved_button_label.len() > 0 {
+                            let op = sandbox_bar_op(s.saved_button_action.clone())
+                            if op.len() > 0 { webapp_btn(mut v, "sbtn", s.saved_button_label, 1, .WebappArea(.Sandbox(.Act(op)))) }
+                        }
+                        if s.saved_extra_label.len() > 0 {
+                            let op = sandbox_bar_op(s.saved_extra_action.clone())
+                            if op.len() > 0 { webapp_btn(mut v, "sextra", s.saved_extra_label, 1, .WebappArea(.Sandbox(.Act(op)))) }
+                        }
+                    }
+                }
+            } else if s.saved_text.len() > 0 {
                 kit.col(mut v, "saved", kit.Style { w: .Fill, bg: WA_CARD, radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
                     kit.text(mut v, "t", s.saved_text, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
                     if s.saved_href.len() > 0 {
                         webapp_link(mut v, "go", "Open saved version", .WebappArea(.Sandbox(.OpenHref(s.saved_href.clone()))))
                     }
                 }
+            }
+            if s.notes.len() > 0 {
+                kit.text(mut v, "notes", s.notes, kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WA_TEXT3 })
             }
             kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
                 if s.action == "retry" || s.action == "wake" {
@@ -122,13 +206,17 @@ pub fn webapp_sandbox_view(a: WebappArea, mut v: ui.View<Msg>) {
                     webapp_btn(mut v, "stay", "Stay", 0, .WebappArea(.Sandbox(.Act("stay".clone()))))
                 } else if s.action == "swap" {
                     webapp_btn(mut v, "swap", "Stop the other and open this", 0, .WebappArea(.Sandbox(.Act("swap".clone()))))
+                } else if s.action == "stop" && s.stop_message.len() > 0 {
+                    webapp_btn(mut v, "stopgo", "Stop anyway (loses ${s.stop_files} files)", 3, .WebappArea(.Sandbox(.Act("stop_discard".clone()))))
                 } else if s.action == "open_editor" {
                     if s.href.len() > 0 {
                         webapp_btn(mut v, "open", "Open the editor anyway", 0, .WebappArea(.Sandbox(.OpenHref(s.href.clone()))))
                     }
                 } else if s.action == "env_vars" || s.action == "connect_github" || s.action == "upgrade" || s.action == "buy_credits" || s.action == "dashboard" {
-                    let label = if s.action == "env_vars" { "Environment variables" } else if s.action == "connect_github" { "Connect GitHub" } else if s.action == "upgrade" { "See plans" } else if s.action == "buy_credits" { "Buy more credits" } else { "Back to projects" }
-                    webapp_btn(mut v, "link", label, 0, .WebappArea(.Sandbox(.OpenHref(s.href.clone()))))
+                    webapp_btn(mut v, "link", sandbox_action_label(s.action.clone()), 0, .WebappArea(.Sandbox(.OpenHref(s.href.clone()))))
+                }
+                if s.can_stop && s.action != "stop" && s.action != "swap" {
+                    webapp_btn(mut v, "stop", "Stop", 1, .WebappArea(.Sandbox(.Act("stop".clone()))))
                 }
                 if s.can_manage {
                     webapp_btn(mut v, "keys", "Keys", 1, .WebappArea(.Navigate("/app/env/${s.project_id}".clone())))
@@ -159,4 +247,26 @@ test "sandbox local href navigates inside the app" {
     let out = s.update(.OpenHref("/app/env/p1".clone()))
     assert out.contains("\"kind\":\"webapp-nav\"")
     assert out.contains("\"project_id\":\"/app/env/p1\"")
+}
+
+test "sandbox stop asks the server to stop its machine" {
+    let s = WebappSandbox { project_id: "p1".clone() }
+    let out = s.update(.Act("stop".clone()))
+    assert out.contains("\"kind\":\"webapp-sandbox-act\"")
+    assert out.contains("\"op\":\"stop\"")
+    assert s.busy
+}
+
+test "sandbox saved bar, notes and stop warning come from the server rows" {
+    let s = WebappSandbox {}
+    s.hear(["sandbox", "ready", "", "p1", "shop", "1", "1", "ready-no-app", "The app is not running.", "open_editor", "/s/abcdefghij", "", "", "GitHub won't let Feega save this project yet.", "", "", "", "running", "abcdefghij", "bar", "Allow it on GitHub", "allow", "Download the copy", "download", "", "a.txt changed on GitHub and here.", "adding what it needs", "9000", "1", "Stopping now loses 2 files changed since the last save.", "2"])
+    assert s.saved_kind == "bar"
+    assert s.saved_button_action == "allow"
+    assert s.saved_extra_action == "download"
+    assert s.notes.contains("a.txt changed")
+    assert s.warn_ms == "9000"
+    assert s.can_stop
+    assert s.stop_files == 2u64
+    assert s.status_state == "running"
+    assert s.sid == "abcdefghij"
 }
