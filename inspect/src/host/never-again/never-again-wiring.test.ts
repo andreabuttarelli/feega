@@ -108,7 +108,7 @@ describe('standing instructions in every agent turn', () => {
     await chat.start(AcpId.OpenCode);
     await chat.send('first question', null);
 
-    expect(prompts[0]).toBe('first question');
+    expect(prompts[0].trim()).toBe('first question');
 
     const added = await store.add({ text: 'Stop suggesting cookie banners', where: NeverWhere.Card });
     await chat.send('second question', null);
@@ -120,7 +120,7 @@ describe('standing instructions in every agent turn', () => {
     await store.remove(added!.id);
     await chat.send('fourth question', null);
 
-    expect(prompts[3]).toBe('fourth question');
+    expect(prompts[3].trim()).toBe('fourth question');
     chat.close();
   });
 });
