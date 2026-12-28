@@ -39,7 +39,7 @@ The agent can also manage the helpers it started, by id: stop one, continue it w
 
 Start a message with `@provider` (or `@provider:model`) to have the agent hand that message's work to a helper on that provider. Typing `@` lists the providers helpers may use. It applies to that message only.
 
-A helper can run on a different provider, model and reasoning level than the chat. Say what you want ("one with Claude, one with Codex") and the agent picks them, or it chooses by the work. The agent first lists what is installed and signed in on your computer, with the real model names. A wrong choice is refused with the valid ones, never switched silently. If the provider hits its limit, the helper stops and says so.
+A helper can run on a different provider, model and reasoning level than the chat. Say what you want ("one with Claude, one with Codex") and the agent picks them. Otherwise it takes the cheapest model that does the job well, from any provider you allow, and keeps a strong one for planning and hard problems. The agent first lists what is installed and signed in on your computer, with the real model names. A wrong choice is refused with the valid ones, never switched silently. If the provider hits its limit, the helper stops and says so.
 
 Feega keeps one record per chat turn on your computer: provider, model, effort, chat or helper, context used, duration, and whether it failed or you stopped, undid, retried or changed the model. No message, file name or code is in it, and Feega does not upload it. Only the newest 500 are kept. When an agent lists providers for a helper, it sees the counts per model.
 

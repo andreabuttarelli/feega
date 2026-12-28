@@ -1,5 +1,5 @@
 import type { Run } from '../state/runs';
-import { Route, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
 
 const NOT_CONNECTED = 'Connect a computer first.';
 
@@ -144,6 +144,30 @@ export class EmptyTransport implements Transport {
   }
 
   async decide(_id: string, _verdict: Verdict, _say?: string): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  reviews(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async undo(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async versions(): Promise<Versions> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async restore(): Promise<Restored> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async comments(): Promise<Comments> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async answerComment(): Promise<Comments> {
     throw new Error(NOT_CONNECTED);
   }
 

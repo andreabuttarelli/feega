@@ -60,8 +60,6 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
       return withTool(items, { kind: ItemKind.Tool, tool: event.tool });
     case EventKind.Preview:
       return [...items, { kind: ItemKind.Preview, preview: event.preview }];
-    case EventKind.Proposal:
-      return [...items, { kind: ItemKind.Proposal, proposal: event.proposal }];
     case EventKind.Permission:
       return [...items, { kind: ItemKind.Permission, id: event.id, title: event.title, options: event.options, diffs: event.diffs }];
     case EventKind.Answered:

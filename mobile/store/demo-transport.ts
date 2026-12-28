@@ -141,7 +141,8 @@ export class DemoTransport extends FixtureTransport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    const shown = waitingAsked() === null ? PROPOSALS : PROPOSALS.map((each) => ({ ...each, chat: null }));
+    const rows = this.stated(PROPOSALS);
+    const shown = waitingAsked() === null ? rows : rows.map((each) => ({ ...each, chat: null }));
 
     return comparing() ? shown.map((each) => ({ ...each, afterUrl: '' })) : shown;
   }

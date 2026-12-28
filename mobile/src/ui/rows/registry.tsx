@@ -1,7 +1,7 @@
 import type { ComponentType, ReactElement } from 'react';
 import { ItemKind, type Item } from '../../transport/types';
 import type { RowProps } from './env';
-import { AgentRow, ErrorRow, NoteRow, PermissionRow, PreviewRow, ProposalRow, UserRow } from './MessageRows';
+import { AgentRow, ErrorRow, NoteRow, PermissionRow, PreviewRow, UserRow } from './MessageRows';
 import { ImportedRow } from './ImportedRow';
 import { PeerRow } from './PeerRow';
 import { PlanRow, ThoughtRow } from './ThinkingRows';
@@ -12,7 +12,6 @@ export const ROWS: { [K in ItemKind]: (props: RowProps<K>) => ReactElement } = {
   [ItemKind.Agent]: AgentRow,
   [ItemKind.Tool]: ToolRow,
   [ItemKind.Preview]: PreviewRow,
-  [ItemKind.Proposal]: ProposalRow,
   [ItemKind.Permission]: PermissionRow,
   [ItemKind.Error]: ErrorRow,
   [ItemKind.Note]: NoteRow,
