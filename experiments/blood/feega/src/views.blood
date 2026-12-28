@@ -35,8 +35,63 @@ const VIEWS_STAGE_RADIUS: f32 = 22.0
 
 @derive(Copy, Eq) priv enum ViewsToggle { Off, On }
 
-@derive(Copy, Eq) pub enum ViewsAreaMsg {
-    Idle, Remove(u64)
+@derive(Eq) pub enum ViewsAreaMsg {
+    Idle, Remove(u64),
+    CanvasMenu(str),
+    CanvasMenuAt { key: str, slot: u64 },
+    CanvasRouteType(str),
+    CanvasRouteGo,
+    CanvasParam(str),
+    CanvasParamType(str),
+    CanvasParamGo,
+    CanvasOpenRoute(str),
+    CanvasRouteClear,
+    CanvasReach(str),
+    CanvasTheme(str),
+    CanvasThemeName(str),
+    CanvasPageState(str),
+    CanvasPageHeight(str),
+    CanvasVariantUse(str),
+    CanvasVariantNew,
+    CanvasVariantApply(str),
+    CanvasVariantDiscard(str),
+    CanvasVariantShare(str),
+    CanvasVariantSave(str),
+    CanvasToggle(str),
+    CanvasDevicePreset { slot: u64, w: f32, h: f32 },
+    CanvasDeviceWidth { slot: u64, w: f32 },
+    CanvasDeviceRotate(u64),
+    CanvasWidthType(str),
+    CanvasWidthApply,
+    CanvasOpenBrowser,
+    CanvasRefresh,
+    CanvasSnapshot(u64),
+    CanvasForce { slot: u64, source: str, state: str },
+    CanvasEditText { slot: u64, x: f32, y: f32 },
+    CanvasStructure(str),
+    CanvasWrap(str),
+    CanvasAdd { kind: str, place: str },
+    CanvasRetag(str),
+    CanvasEngine(str),
+    CanvasOp { op: str, value: str, name: str },
+    CanvasAsk(str),
+    CanvasResizeStart { slot: u64, x: f32 },
+    CanvasResizeMove(f32),
+    CanvasResizeEnd,
+    CanvasDrop { from: str, x: f32, y: f32 },
+    CanvasDragStart { slot: u64, from: str, x: f32, y: f32 },
+    CanvasDragMove { x: f32, y: f32 },
+    CanvasDragEnd { x: f32, y: f32 },
+    CanvasNotify(str),
+    CanvasStructureAt { slot: u64, x: f32, y: f32 },
+    CanvasTool(u64),
+    CanvasStructOpen { x: f32, y: f32 },
+    CanvasStructSub(str),
+    CanvasCopyAgent,
+    CanvasShowFlows,
+    CanvasCms,
+    CanvasNotice(str),
+    CanvasSnapshotClose,
 }
 
 @derive(Eq, std.Json) pub struct RouteViews {
@@ -47,9 +102,11 @@ const VIEWS_STAGE_RADIUS: f32 = 22.0
 @derive(Eq, std.Json) pub struct ViewsArea {
     open: bool = false
     routes: Vec<RouteViews> = []
+    canvas: CanvasState = CanvasState {}
 }
 
 fn ViewsArea.hear(mut a: ViewsArea, rows: Vec<str>) {
+    canvas_views_hear(mut a.canvas, rows)
 }
 
 fn ViewsArea.update(mut a: ViewsArea, move m: ViewsAreaMsg) -> str {
@@ -96,16 +153,21 @@ priv fn views_sync(mut s: State, route: str) {
         }
     }
     s.devices = next
+    canvas_sync_devices(mut s)
 }
 
 pub fn views_apply(mut s: State, move m: ViewsAreaMsg) {
-    match move m {
+    match m {
         .Idle => {}
         .Remove(slot) => {
             let route = s.project.route.clone()
             views_set(mut s.views, route.clone(), slot, .Off)
             views_sync(mut s, route)
+            canvas_sync_devices(mut s)
+            s.folded.retain { x => x != "__canvas_device" }
+            s.views.canvas.canvas_menu = ""
         }
+        other => canvas_views_apply(mut s, move other)
     }
 }
 
@@ -114,6 +176,8 @@ pub fn views_add(mut s: State, slot: u64) {
     let route = s.project.route.clone()
     views_set(mut s.views, route.clone(), slot, .On)
     views_sync(mut s, route)
+    s.folded.retain { x => x != "__canvas_device" }
+    s.views.canvas.canvas_menu = ""
 }
 
 pub fn views_route(mut s: State) {
