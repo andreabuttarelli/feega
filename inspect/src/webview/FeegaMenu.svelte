@@ -158,7 +158,7 @@
                   </DropdownMenu.SubContent>
                 </DropdownMenu.Sub>
               {/each}
-            {#if onmemory}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-memory" onSelect={() => onmemory()}>Agent memory</DropdownMenu.Item>{/if}
+            {#if onmemory}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-memory" onSelect={() => onmemory()}>Goals and memory</DropdownMenu.Item>{/if}
             {#if onprojectsignin}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-project-sign-in" onSelect={() => onprojectsignin()}>Sign in to the project</DropdownMenu.Item>{/if}
           </DropdownMenu.SubContent>
         </DropdownMenu.Sub>

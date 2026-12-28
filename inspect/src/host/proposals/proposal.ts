@@ -1,3 +1,4 @@
+import type { GoalChange } from '../../goals/goals';
 import { briefFrom, type DecisionBrief } from './decision-brief';
 
 export enum ProposalState {
@@ -11,7 +12,7 @@ export type ProposalSignal = { kind: string; fingerprint: string };
 
 export type ProposedFile = { path: string; content: string; base?: string | null };
 
-export type DataProposal = { finding: string; view: string; files: ProposedFile[] };
+export type DataProposal = { finding: string; view: string; files: ProposedFile[]; goal?: GoalChange; was?: string };
 
 export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; sees?: string; brief?: DecisionBrief; decidedAt?: string; data?: DataProposal; chat?: string; ask?: string; name?: string };
 

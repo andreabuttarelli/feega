@@ -6,13 +6,18 @@ import type { Proposal, ProposedFile } from './proposal';
 
 const ALLOWED = /^\.feega\/views\/[A-Za-z0-9][\w-]*(\.functions)?\.(json|ts|mjs|js)$/;
 
+const GOAL_ALLOWED = /^\.feega\/(goals\.json|routines\/[a-z0-9][a-z0-9_-]*\.json)$/;
+
 const REFUSED = (path: string) => `A data proposal can only write view files in .feega/views, not ${path}`;
 
 const CHANGED = (path: string) => `${path} changed since this was proposed. Discard it and ask again.`;
 
 export const hashOfFile = (text: string | null): string | null => (text === null ? null : createHash('sha1').update(text).digest('hex'));
 
-const held = async (root: string, file: ProposedFile): Promise<boolean> => {
+const held = async (root: string, file: ProposedFile, replaces: boolean): Promise<boolean> => {
+  if (replaces) {
+    return true;
+  }
   const current = await readFile(join(root, file.path), 'utf8').catch(() => null);
 
   return file.base === undefined ? current === null || current === file.content : hashOfFile(current) === file.base;
@@ -20,11 +25,11 @@ const held = async (root: string, file: ProposedFile): Promise<boolean> => {
 
 export async function applyDataProposal(root: string, { data }: Proposal): Promise<Applied> {
   const files = data?.files ?? [];
-  const refused = files.find((file) => !ALLOWED.test(file.path));
+  const refused = files.find((file) => !ALLOWED.test(file.path) && !(data?.goal && GOAL_ALLOWED.test(file.path)));
   if (refused) {
     return { ok: false, reason: REFUSED(refused.path) };
   }
-  const fits = await Promise.all(files.map((file) => held(root, file)));
+  const fits = await Promise.all(files.map((file) => held(root, file, Boolean(data?.goal && GOAL_ALLOWED.test(file.path)))));
 
   const moved = files.find((_, i) => !fits[i]);
   if (moved) {
