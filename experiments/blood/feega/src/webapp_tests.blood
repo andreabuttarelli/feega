@@ -1,0 +1,721 @@
+namespace app
+
+fn wa_one(line: str) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone(), line.clone()]
+    rows
+}
+
+fn wa_many(lines: Vec<str>) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone()]
+    for line in lines {
+        rows.push(line.clone())
+    }
+    rows
+}
+
+fn wa_dash_row() -> str {
+    "dash\tready\t\tAda\tada@example.com\t\torg-1\tAcme\tacme\towner\t840\t1\t0\t~"
+}
+
+fn wa_billing_row(currency: str, currencies: str, interval: str, can_manage: str) -> str {
+    "billing\tready\t\tcloud\t${can_manage}\t3\t3\t${currency}\t${currencies}\t${interval}\t0\t\t\t0\t1\t1\tcurrent plan\t0\t2027-01-01\t\tBilled in ${currency}.\t0\t1\t\t~"
+}
+
+fn wa_credit_row(monthly: str, extra: str, cols: str) -> str {
+    "credit\t1\t${monthly}\t${extra}\t10\t20\t840\t3000\t2027-01-01\t\t0\t0\t0\t0\t\tfull\t0\tcredits_50\t50\tactive\t\t2027-01-01\t${cols}\tLeft ${monthly}\tAI 10\tMachines 20\t~"
+}
+
+test "signup submit sends the address and never signs in" {
+    let a = WebappArea {}
+    a.update(.ShowSignUp)
+    assert a.auth_mode == "signup"
+    a.update(.Email("ada@gmail.com"))
+    a.update(.Password("secret1"))
+    let out = a.update(.SubmitAuth)
+    assert a.auth_busy
+    assert out.contains("\"kind\":\"webapp-auth\"")
+    assert out.contains("\"mode\":\"signup\"")
+    assert out.contains("\"email\":\"ada@gmail.com\"")
+    assert out.contains("\"password\":\"secret1\"")
+    assert a.auth_error == ""
+}
+
+test "signup keeps the editor sign-in and return path in the ask" {
+    let a = WebappArea {}
+    a.cli_port = "1234".clone()
+    a.cli_state = "abc".clone()
+    a.next = "/app/cloud/open?repo=a/b".clone()
+    a.invite = "tok-1".clone()
+    a.update(.ShowSignUp)
+    a.update(.Email("ada@gmail.com"))
+    a.update(.Password("secret1"))
+    let out = a.update(.SubmitAuth)
+    assert out.contains("\"cli_port\":\"1234\"")
+    assert out.contains("\"cli_state\":\"abc\"")
+    assert out.contains("\"next\":\"/app/cloud/open?repo=a/b\"")
+    assert out.contains("\"invite\":\"tok-1\"")
+}
+
+test "signup confirmation asks to check the inbox" {
+    let a = WebappArea {}
+    a.hear(wa_one("authout\t1\tsignup\t\t\t2\tada@gmail.com\t~"))
+    assert a.auth_busy == false
+    assert a.auth_sent == 2u64
+    assert a.auth_sent_email == "ada@gmail.com"
+}
+
+test "signup for an existing address answers the same" {
+    let a = WebappArea {}
+    a.hear(wa_one("authout\t1\tsignup\t\t\t2\tada@gmail.com\t~"))
+    assert a.auth_error == ""
+    assert a.auth_code == ""
+    assert a.auth_sent == 2u64
+}
+
+test "signup mail failure reports the error and frees the form" {
+    let a = WebappArea {}
+    a.auth_busy = true
+    a.hear(wa_one("authout\t0\tsignup\tWe could not send the email. Try again in a minute.\tmailFailed\t0\tada@gmail.com\t~"))
+    assert a.auth_busy == false
+    assert a.auth_code == "mailFailed"
+    assert a.auth_error.len() > 0u64
+    assert a.auth_sent == 0u64
+}
+
+test "login of an unconfirmed address asks to confirm it" {
+    let a = WebappArea {}
+    a.hear(wa_one("authout\t0\tsignin\tConfirm your email first.\temailNotConfirmed\t0\t\t~"))
+    assert a.auth_code == "emailNotConfirmed"
+    assert a.auth_error.len() > 0u64
+    assert a.auth_sent == 0u64
+}
+
+test "login with a wrong password keeps a visible generic error" {
+    let a = WebappArea {}
+    a.hear(wa_one("authout\t0\tsignin\tWrong email or password.\tinvalidCredentials\t0\t\t~"))
+    assert a.auth_code == "invalidCredentials"
+    assert a.auth_error.len() > 0u64
+}
+
+test "resend uses the address the last link went to" {
+    let a = WebappArea {}
+    a.auth_email = "typed@example.com".clone()
+    a.auth_sent_email = "sent@example.com".clone()
+    let out = a.update(.Resend)
+    assert a.auth_busy
+    assert out.contains("\"kind\":\"webapp-resend\"")
+    assert out.contains("sent@example.com")
+    assert !out.contains("typed@example.com")
+}
+
+test "resend falls back to the typed address" {
+    let a = WebappArea {}
+    a.auth_email = "typed@example.com".clone()
+    let out = a.update(.Resend)
+    assert out.contains("\"kind\":\"webapp-resend\"")
+    assert out.contains("typed@example.com")
+}
+
+test "a resend asked too soon shows the wait error" {
+    let a = WebappArea {}
+    a.hear(wa_one("authout\t0\tsignin\tA link was sent a moment ago.\tresendWait\t0\t\t~"))
+    assert a.auth_code == "resendWait"
+    assert a.auth_error.len() > 0u64
+}
+
+test "forgot and sign up modes clear stale errors and sent banners" {
+    let a = WebappArea {}
+    a.auth_error = "old".clone()
+    a.auth_code = "old".clone()
+    a.auth_sent = 2u64
+    a.update(.Forgot)
+    assert a.auth_mode == "forgot"
+    assert a.auth_error == ""
+    assert a.auth_code == ""
+    assert a.auth_sent == 0u64
+    a.auth_error = "old".clone()
+    a.update(.ShowSignUp)
+    assert a.auth_mode == "signup"
+    assert a.auth_error == ""
+    a.auth_code = "old".clone()
+    a.update(.ShowSignIn)
+    assert a.auth_mode == "signin"
+    assert a.auth_code == ""
+}
+
+test "a second submit while busy is ignored" {
+    let a = WebappArea {}
+    a.update(.Email("ada@gmail.com"))
+    a.update(.Password("secret1"))
+    let first = a.update(.SubmitAuth)
+    let second = a.update(.SubmitAuth)
+    assert first.len() > 0u64
+    assert second == ""
+    assert a.auth_busy
+}
+
+test "oauth carries the provider and the editor sign-in" {
+    let a = WebappArea {}
+    a.cli_port = "4321".clone()
+    a.cli_state = "st".clone()
+    a.next = "/app".clone()
+    a.invite = "tok".clone()
+    let out = a.update(.OAuth("github"))
+    assert a.auth_busy
+    assert out.contains("\"kind\":\"webapp-oauth\"")
+    assert out.contains("\"provider\":\"github\"")
+    assert out.contains("\"cli_port\":\"4321\"")
+    assert out.contains("\"invite\":\"tok\"")
+}
+
+test "password reset sends both fields and ignores a double submit" {
+    let a = WebappArea {}
+    a.update(.ResetPassword("secret1"))
+    a.update(.ResetConfirm("secret1"))
+    let first = a.update(.SubmitReset)
+    let second = a.update(.SubmitReset)
+    assert first.contains("\"kind\":\"webapp-reset\"")
+    assert first.contains("\"password\":\"secret1\"")
+    assert first.contains("\"confirm\":\"secret1\"")
+    assert second == ""
+    a.hear(wa_one("resetout\tThis link is invalid or expired.\t~"))
+    assert a.reset_busy == false
+    assert a.reset_error.len() > 0u64
+}
+
+test "auth callback retry clears the failure and asks again" {
+    let a = WebappArea {}
+    a.auth_cb_state = "error".clone()
+    a.auth_cb_error = "This link is invalid or expired.".clone()
+    let out = a.update(.AuthCbRetry)
+    assert a.auth_cb_state == "loading"
+    assert a.auth_cb_error == ""
+    assert out.contains("webapp-authcb-retry")
+}
+
+test "route changes clear stale form state" {
+    let a = WebappArea {}
+    a.auth_error = "old".clone()
+    a.auth_code = "old".clone()
+    a.auth_busy = true
+    a.bill_failure = "old".clone()
+    a.delete_error = "old".clone()
+    a.hear(wa_one("route\t/login\t\t\t\t\t~"))
+    assert a.open
+    assert a.route == "/login"
+    assert a.auth_error == ""
+    assert a.auth_code == ""
+    assert a.auth_busy == false
+    assert a.auth_mode == "signin"
+    assert a.bill_failure == ""
+    assert a.delete_error == ""
+}
+
+test "session rows show sign in and sign out" {
+    let a = WebappArea {}
+    a.hear(wa_one("session\tin\tada@example.com\tAda\tavatar.png\t~"))
+    assert a.signed == 1u64
+    assert a.email == "ada@example.com"
+    assert a.name == "Ada"
+    a.hear(wa_one("session\tout\t\t\t\t~"))
+    assert a.signed == 2u64
+    assert a.email == ""
+}
+
+test "a same-site return path is kept through sign in" {
+    let a = WebappArea {}
+    a.hear(wa_one("route\t/login\t\t\t/app/cloud/open?repo=a/b\t\t~"))
+    assert a.next == "/app/cloud/open?repo=a/b"
+    a.update(.Email("ada@gmail.com"))
+    a.update(.Password("secret1"))
+    let out = a.update(.SubmitAuth)
+    assert out.contains("\"next\":\"/app/cloud/open?repo=a/b\"")
+}
+
+test "auth refuses a return path that leaves the site" {
+    let bad: [str; 4] = ["https://evil.com/x", "//evil.com", "/\\evil.com", "javascript:alert(1)"]
+    for target in bad {
+        let a = WebappArea {}
+        a.next = target.clone()
+        let out = a.update(.SubmitAuth)
+        assert !out.contains("evil.com")
+        assert !out.contains("javascript:")
+    }
+}
+
+test "auth callback never carries a return path off the site" {
+    let a = WebappArea {}
+    a.hear(wa_one("authcb\tdone\t\t//evil.com\t~"))
+    assert !a.auth_cb_next.contains("evil.com")
+    a.hear(wa_one("authcb\tdone\t\t/app/cloud/open\t~"))
+    assert a.auth_cb_next == "/app/cloud/open"
+}
+
+test "cli callback authorize sends once and cancel returns to projects" {
+    let a = WebappArea {}
+    a.cli_signed = true
+    let first = a.update(.CliAuthorize)
+    let second = a.update(.CliAuthorize)
+    assert first.contains("\"kind\":\"webapp-cli-authorize\"")
+    assert second == ""
+    assert a.cli_busy
+    assert a.cli_status == "sending"
+    let cancel = a.update(.CliCancel)
+    assert cancel.contains("webapp-nav")
+    assert cancel.contains("\"path\":\"/app\"")
+}
+
+test "cli device approval trims the code and sends once" {
+    let a = WebappArea {}
+    a.cli_signed = true
+    a.cli_screen = "device".clone()
+    a.update(.CliCode("  ABCD-1234  "))
+    let first = a.update(.CliDeviceApprove)
+    let second = a.update(.CliDeviceApprove)
+    assert first.contains("\"kind\":\"webapp-cli-approve\"")
+    assert first.contains("\"code\":\"ABCD-1234\"")
+    assert second == ""
+    assert a.cli_busy
+    assert a.cli_error == ""
+}
+
+test "cli rows carry the signed-in email, status and approval" {
+    let a = WebappArea {}
+    a.hear(wa_one("cli\tdone\t1\tada@example.com\tterminal\tAuthorize\tHeading\tDesc\tDone\tUnreach\tReject\t0\tready\tABCD-1234\t1\t\t0\t~"))
+    assert a.cli_screen == "done"
+    assert a.cli_signed
+    assert a.cli_email == "ada@example.com"
+    assert a.cli_title == "Authorize"
+    assert a.cli_done == "Done"
+    assert a.cli_unreach == "Unreach"
+    assert a.cli_reject == "Reject"
+    assert a.cli_status == "ready"
+    assert a.cli_approved
+    assert a.cli_busy == false
+    let b = WebappArea {}
+    b.hear(wa_one("cli\tdevice\t1\tada@example.com\tapp\t\t\t\t\t\t\t0\tready\tWXYZ-0001\t0\t\t0\t~"))
+    assert b.cli_code == "WXYZ-0001"
+    b.hear(wa_one("cli\tdevice\t1\tada@example.com\tapp\t\t\t\t\t\t\t0\tready\tOTHER\t0\t\t0\t~"))
+    assert b.cli_code == "WXYZ-0001"
+}
+
+test "sign out closes menus and asks the host to sign out" {
+    let a = WebappArea {}
+    a.team_menu = true
+    a.account_menu = true
+    let out = a.update(.SignOut)
+    assert !a.team_menu
+    assert !a.account_menu
+    assert out.contains("webapp-signout")
+}
+
+test "picking another team loads its projects and keeps the current list otherwise" {
+    let a = WebappArea {}
+    a.hear(wa_many(wa_many_rows()))
+    a.project_menu = .Some(0u64)
+    let out = a.update(.PickWorkspace("org-2"))
+    assert out.contains("webapp-workspace")
+    assert out.contains("org-2")
+    assert a.dash_state == "loading"
+    assert a.projects.len() == 0u64
+    assert a.team_menu == false
+    let b = WebappArea { dash_state: "ready".clone(), org_id: "org-1".clone(), projects: [WebappProject { id: "p1", name: "one" }] }
+    let same = b.update(.PickWorkspace("org-1"))
+    assert same.contains("org-1")
+    assert b.dash_state == "ready"
+    assert b.projects.len() == 1u64
+}
+
+fn wa_many_rows() -> Vec<str> {
+    let rows: Vec<str> = [wa_dash_row(), "workspace\torg-1\tAcme\t1\t~", "workspace\torg-2\tBeta\t0\t~"]
+    rows
+}
+
+test "new team trims the name and refuses an empty one" {
+    let a = WebappArea {}
+    a.update(.NewTeamOpen)
+    a.update(.NewTeamName("  Acme  "))
+    let out = a.update(.NewTeamCreate)
+    assert a.new_team_busy
+    assert out.contains("\"kind\":\"webapp-team-new\"")
+    assert out.contains("\"name\":\"Acme\"")
+    assert !out.contains("  Acme")
+    let empty = WebappArea {}
+    empty.update(.NewTeamOpen)
+    empty.update(.NewTeamName("   "))
+    let refused = empty.update(.NewTeamCreate)
+    assert refused == ""
+    assert empty.new_team_error.len() > 0u64
+}
+
+test "a new team refuses a name over the limit" {
+    let a = WebappArea {}
+    a.update(.NewTeamOpen)
+    a.update(.NewTeamName("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+    let out = a.update(.NewTeamCreate)
+    assert out == ""
+    assert a.new_team_error.len() > 0u64
+}
+
+test "a new team refusal is shown and creation clears the dialog" {
+    let a = WebappArea {}
+    a.new_team_busy = true
+    a.hear(wa_one("dashnotice\tA team is already there.\tteam\t~"))
+    assert a.new_team_busy == false
+    assert a.new_team_error == "A team is already there."
+    a.hear(wa_one("teamcreated\t\t~\t~"))
+    assert a.new_team == false
+    assert a.new_team_name == ""
+    assert a.new_team_error == ""
+}
+
+test "billing rows carry the currency, team facts and manager" {
+    let a = WebappArea {}
+    a.hear(wa_one(wa_billing_row("USD", "EUR,USD", "annual", "1")))
+    assert a.bill_state == "ready"
+    assert a.bill_plan == "cloud"
+    assert a.bill_can_manage
+    assert a.bill_editors == 3u64
+    assert a.bill_seats == 3u64
+    assert a.bill_currency == "USD"
+    assert a.bill_currencies.len() == 2u64
+    assert a.bill_pick_cur == "USD"
+    assert a.bill_pick_int == "annual"
+    assert a.bill_has_credits
+}
+
+test "a subscribed team keeps the currency it is billed in" {
+    let a = WebappArea {}
+    a.bill_pick_cur = "USD".clone()
+    a.hear(wa_one(wa_billing_row("EUR", "EUR,USD", "monthly", "1")))
+    assert a.bill_currency == "EUR"
+    assert a.bill_pick_cur == "USD"
+    let fresh = WebappArea {}
+    fresh.hear(wa_one(wa_billing_row("EUR", "EUR", "monthly", "1")))
+    assert fresh.bill_pick_cur == "EUR"
+    assert fresh.bill_pick_int == "monthly"
+}
+
+test "billing rows carry a failed payment and the owner-only flag" {
+    let a = WebappArea {}
+    a.hear(wa_one("billing\tready\t\tfree\t0\t2\t0\tEUR\tEUR\tannual\t1\t\t\t0\t0\t0\tpast due\t1\t\t2027-01-01\tBilled in EUR.\t1\t0\t\t~"))
+    assert a.bill_past_due
+    assert a.bill_can_manage == false
+    assert a.bill_status_warn
+    assert a.bill_status == "past due"
+    assert a.bill_owner_only
+}
+
+test "billing failure codes map to distinct readable messages" {
+    let codes: [str; 8] = ["not_owner", "not_configured", "already_subscribed", "no_customer", "stripe_unavailable", "currency_changed", "payment_failed", "purchases_not_ready"]
+    let first = ""
+    for code in codes {
+        let text = webapp_bill_failure_text(code.clone())
+        assert text.len() > 0u64
+        if first.len() == 0u64 { first = text.clone() }
+        assert text != "That did not work. Try again."
+    }
+    assert webapp_bill_failure_text("unknown").len() > 0u64
+}
+
+test "billing upgrade sends the picked currency and interval" {
+    let a = WebappArea {}
+    a.bill_pick_cur = "USD".clone()
+    a.bill_pick_int = "monthly".clone()
+    let out = a.update(.BillingUpgrade)
+    assert a.bill_busy == "checkout"
+    assert out.contains("\"kind\":\"webapp-billing-checkout\"")
+    assert out.contains("\"currency\":\"USD\"")
+    assert out.contains("\"interval\":\"monthly\"")
+}
+
+test "manage billing opens the portal" {
+    let a = WebappArea {}
+    a.bill_failure = "old".clone()
+    let out = a.update(.BillingManage)
+    assert a.bill_busy == "portal"
+    assert a.bill_failure == ""
+    assert out.contains("webapp-billing-portal")
+}
+
+test "switching interval previews the other interval" {
+    let a = WebappArea {}
+    a.sub_interval = "annual".clone()
+    let out = a.update(.BillingSwitch)
+    assert out.contains("\"kind\":\"webapp-billing-preview\"")
+    assert out.contains("\"change\":\"interval\"")
+    assert out.contains("\"interval\":\"monthly\"")
+    a.sub_interval = "monthly".clone()
+    let back = a.update(.BillingSwitch)
+    assert back.contains("\"interval\":\"annual\"")
+}
+
+test "cancel and resume preview the change" {
+    let a = WebappArea {}
+    let cancel = a.update(.BillingCancel)
+    assert cancel.contains("\"change\":\"cancel\"")
+    assert cancel.contains("\"interval\":\"\"")
+    let resume = a.update(.BillingResume)
+    assert resume.contains("\"change\":\"resume\"")
+    assert resume.contains("\"interval\":\"\"")
+}
+
+test "apply repeats the previewed change and dismiss clears it" {
+    let a = WebappArea {}
+    a.hear(wa_one("billask\t1\tcancel\t30\t0\tEUR\t2027-02-01\t\t~"))
+    assert a.bill_asked
+    assert a.bill_ask_change == "cancel"
+    assert a.bill_ask_from.len() > 0u64
+    let out = a.update(.BillingApply)
+    assert out.contains("\"kind\":\"webapp-billing-apply\"")
+    assert out.contains("\"change\":\"cancel\"")
+    a.update(.BillingDismissAsk)
+    assert a.bill_asked == false
+    assert a.bill_ask_change == ""
+    assert a.bill_ask_from == ""
+}
+
+test "a refused preview clears busy and shows the failure" {
+    let a = WebappArea {}
+    a.bill_busy = "change".clone()
+    a.hear(wa_many(["billask\t0\t\t\t\t\t\t\t~", "billfail\tno_customer\t~"]))
+    assert a.bill_busy == "idle"
+    assert a.bill_failure == "no_customer"
+    assert a.bill_asked == false
+    assert a.bill_failure.len() > 0u64
+}
+
+test "credits rows split the balance and plan and default columns" {
+    let a = WebappArea {}
+    a.hear(wa_one(wa_credit_row("500", "340", "0")))
+    assert a.has_plan
+    assert a.cr_monthly == "500"
+    assert a.cr_extra == "340"
+    assert a.cr_balance == "840"
+    assert a.cr_plan_credits == "3000"
+    assert a.cr_cols == 20u64
+    assert a.cr_legend_left == "Left 500"
+}
+
+test "credit packs and plans are read in order" {
+    let a = WebappArea {}
+    a.hear(wa_one("cpack\t1,200\t€20\t~"))
+    a.hear(wa_one("cpack\t3,000\t€50\t~"))
+    a.hear(wa_one("cplan\tcredits_20\t€20\t2,000 credits\t0\t0\t20\t~"))
+    a.hear(wa_one("cplan\tcredits_50\t€50\t5,000 credits\t1\t0\t50\t~"))
+    assert a.packs.len() == 2u64
+    assert a.packs[0].credits == "1,200"
+    assert a.plans.len() == 2u64
+    assert a.plans[1].id == "credits_50"
+    assert a.plans[1].recommended
+}
+
+test "buying a pack sends its index and choosing a plan sends its id" {
+    let a = WebappArea {}
+    a.hear(wa_many(["cpack\t1,200\t€20\t~", "cplan\tcredits_20\t€20\t2,000 credits\t0\t0\t20\t~", "cplan\tcredits_50\t€50\t5,000 credits\t1\t0\t50\t~"]))
+    let buy = a.update(.CreditsBuy(1u64))
+    assert buy.contains("\"kind\":\"webapp-credits-buy\"")
+    assert buy.contains("\"index\":1")
+    assert a.bill_busy == "checkout"
+    let pick = a.update(.CreditsPlan(1u64, "subscribe".clone()))
+    assert pick.contains("\"kind\":\"webapp-billing-plan\"")
+    assert pick.contains("\"plan\":\"credits_50\"")
+    assert pick.contains("\"step\":\"subscribe\"")
+}
+
+test "an unknown credit pack or plan is not sent" {
+    let a = WebappArea {}
+    a.hear(wa_one("cpack\t1,200\t€20\t~"))
+    let buy = a.update(.CreditsBuy(9u64))
+    assert buy == ""
+    let pick = a.update(.CreditsPlan(9u64, "subscribe".clone()))
+    assert pick == ""
+}
+
+test "members who cannot bill cannot start a billing action" {
+    let a = WebappArea {}
+    a.bill_can_manage = false
+    assert a.update(.BillingManage) == ""
+    assert a.update(.BillingUpgrade) == ""
+    assert a.update(.BillingSwitch) == ""
+    assert a.update(.BillingCancel) == ""
+    assert a.update(.BillingResume) == ""
+    assert a.update(.BillingApply) == ""
+}
+
+test "non owners cannot buy credits" {
+    let a = WebappArea {}
+    a.cr_owner_only = true
+    a.hear(wa_one("cpack\t1,200\t€20\t~"))
+    assert a.update(.CreditsBuy(0u64)) == ""
+    assert a.update(.CreditsPlan(0u64, "subscribe".clone())) == ""
+}
+
+test "members who cannot manage GitHub cannot disconnect it" {
+    let a = WebappArea {}
+    a.gh_can_manage = false
+    assert a.update(.GithubDisconnect) == ""
+}
+
+test "profile save sends both names and waits" {
+    let a = WebappArea {}
+    a.update(.ProfileFirst("Ada"))
+    a.update(.ProfileLast("Lovelace"))
+    a.profile_notice = "old".clone()
+    let out = a.update(.ProfileSave)
+    assert a.profile_busy == "name"
+    assert a.profile_notice == ""
+    assert out.contains("\"kind\":\"webapp-profile-save\"")
+    assert out.contains("\"first\":\"Ada\"")
+    assert out.contains("\"last\":\"Lovelace\"")
+}
+
+test "profile refresh does not overwrite names being typed" {
+    let a = WebappArea {}
+    a.profile_busy = "name".clone()
+    a.first_name = "Ada".clone()
+    a.last_name = "Lovelace".clone()
+    a.hear(wa_one("profile\tready\t\tGrace\tHopper\tada@example.com\t\t1\t\t0\t~"))
+    assert a.first_name == "Ada"
+    assert a.last_name == "Lovelace"
+    assert a.profile_email == "ada@example.com"
+    assert a.has_avatar
+    assert a.profile_busy == ""
+}
+
+test "profile refresh updates names and notice when not typing" {
+    let a = WebappArea {}
+    a.hear(wa_one("profile\tready\t\tGrace\tHopper\tgrace@example.com\t\t0\tSaved.\t1\t~"))
+    assert a.first_name == "Grace"
+    assert a.last_name == "Hopper"
+    assert a.has_avatar == false
+    assert a.profile_notice == "Saved."
+    assert a.profile_tone == 1u64
+    a.hear(wa_one("profilenotice\tPhoto removed.\t1\t~"))
+    assert a.profile_busy == ""
+    assert a.profile_notice == "Photo removed."
+    assert a.profile_tone == 1u64
+}
+
+test "profile initials use names then the email then a question mark" {
+    let a = WebappArea {}
+    a.first_name = "ada".clone()
+    a.last_name = "lovelace".clone()
+    assert webapp_profile_initials(a) == "AL"
+    a.first_name = "".clone()
+    a.last_name = "".clone()
+    a.profile_email = "grace@example.com".clone()
+    assert webapp_profile_initials(a) == "G"
+    a.profile_email = "".clone()
+    assert webapp_profile_initials(a) == "?"
+}
+
+test "avatar and connected app actions set busy and send ids" {
+    let a = WebappArea {}
+    let pick = a.update(.AvatarPick)
+    assert a.profile_busy == "avatar"
+    assert pick.contains("webapp-avatar-pick")
+    let remove = a.update(.AvatarRemove)
+    assert remove.contains("webapp-avatar-remove")
+    let revoke = a.update(.RevokeApp("client-1"))
+    assert a.profile_busy == "app"
+    assert revoke.contains("\"kind\":\"webapp-app-revoke\"")
+    assert revoke.contains("client-1")
+}
+
+test "delete account requires DELETE or the account email" {
+    let a = WebappArea {}
+    a.profile_email = "ada@example.com".clone()
+    a.update(.DeleteConfirm("yes"))
+    let bad = a.update(.DeleteAccount)
+    assert bad == ""
+    assert a.delete_error.len() > 0u64
+    a.update(.DeleteConfirm("DELETE"))
+    let good = a.update(.DeleteAccount)
+    assert good.contains("\"kind\":\"webapp-delete\"")
+    assert good.contains("\"confirm\":\"DELETE\"")
+    assert a.delete_busy
+    a.update(.DeleteConfirm("ada@example.com"))
+    let by_mail = a.update(.DeleteAccount)
+    assert by_mail.contains("\"confirm\":\"ada@example.com\"")
+}
+
+test "delete account shows a reauth request and clears busy" {
+    let a = WebappArea {}
+    a.delete_busy = true
+    a.hear(wa_one("deleteerr\tFor safety, sign in again (within the last 15 minutes) and retry.\t~"))
+    assert a.delete_busy == false
+    assert a.delete_error.contains("sign in again")
+}
+
+test "telegram and push actions send and read state" {
+    let a = WebappArea {}
+    let connect = a.update(.TelegramConnect)
+    assert a.telegram_busy
+    assert connect.contains("webapp-telegram-connect")
+    a.hear(wa_one("telegram\tready\t1\t1\thttps://t.me/bot?start=x\t~"))
+    assert a.telegram_busy == false
+    assert a.telegram_connected
+    assert a.telegram_configured
+    assert a.telegram_link.len() > 0u64
+    let disconnect = a.update(.TelegramDisconnect)
+    assert disconnect.contains("webapp-telegram-disconnect")
+    let push = a.update(.PushToggle)
+    assert a.push_busy
+    assert push.contains("webapp-push-toggle")
+    a.hear(wa_one("push\ton\t~"))
+    assert a.push_busy == false
+    assert a.push_state == "on"
+}
+
+test "cookie choices toggle both categories and save" {
+    let a = WebappArea {}
+    a.update(.CookieOpen)
+    assert a.cookie_open
+    a.update(.CookieToggle(0u64))
+    a.update(.CookieToggle(1u64))
+    assert a.cookie_analytics
+    assert a.cookie_marketing
+    let out = a.update(.CookieSave)
+    assert a.cookie_open == false
+    assert a.notice.len() > 0u64
+    assert out.contains("\"kind\":\"webapp-cookie-save\"")
+    assert out.contains("\"analytics\":true")
+    assert out.contains("\"marketing\":true")
+}
+
+test "github rows carry connection facts and disconnect clears busy" {
+    let a = WebappArea {}
+    a.gh_busy = true
+    a.hear(wa_one("github\tconnected\t\tada\t2\thttps://github.com/settings/installations\t/gh/connect\t/gh/add\t1\t0\t~"))
+    assert a.gh_busy == false
+    assert a.gh_state == "connected"
+    assert a.gh_login == "ada"
+    assert a.gh_installs == 2u64
+    assert a.gh_can_manage
+    assert a.gh_manage.len() > 0u64
+    let out = a.update(.GithubDisconnect)
+    assert a.gh_busy
+    assert out.contains("webapp-github-disconnect")
+}
+
+test "webapp route prefixes only match whole segments" {
+    assert webapp_starts("/app", "/app")
+    assert webapp_starts("/app/settings/profile", "/app/settings")
+    assert webapp_starts("/app/settings/billing", "/app")
+    assert webapp_starts("/app-links", "/app") == false
+    assert webapp_starts("/application", "/app") == false
+    assert webapp_starts("/app", "/app/settings") == false
+    assert webapp_starts("/anything", "/") == false
+}
+
+test "numbers and booleans parse the host row values" {
+    assert webapp_u("42") == 42u64
+    assert webapp_u("") == 0u64
+    assert webapp_u("-3") == 0u64
+    assert webapp_u("x") == 0u64
+    assert webapp_b("1")
+    assert webapp_b("0") == false
+    assert webapp_ff("2.5") == 2.5
+    assert webapp_ff("bad") == 0.0
+}
