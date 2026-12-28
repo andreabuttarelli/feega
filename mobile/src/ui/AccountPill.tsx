@@ -6,8 +6,8 @@ import { useApp } from '../app-state';
 import { TAP, color, face, radius, space, type } from '../theme';
 import { AccountSheet } from './AccountSheet';
 
-const SIZE = 36;
-const ICON = 18;
+const SIZE = 40;
+const ICON = 20;
 const HIT = (TAP - SIZE) / 2;
 
 export function AccountPill() {

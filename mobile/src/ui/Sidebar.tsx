@@ -5,7 +5,9 @@ import { useApp } from '../app-state';
 import { Reach } from '../account';
 import { dash } from '../dashboard';
 import { face, font } from '../theme';
-import { ChatList } from './ChatList';
+import { ChatsHome } from './ChatsHome';
+import { StatusBanner } from './StatusBanner';
+import { Edge } from './use-room';
 import { Mark } from './Mark';
 import { ProjectSwitch, SwitchLook } from './ProjectSwitch';
 
@@ -45,7 +47,8 @@ export function Sidebar() {
       </View>
       {path === '/' ? (
         <View style={styles.chats}>
-          <ChatList selected={openChat} onPick={setOpenChat} />
+          <StatusBanner />
+          <ChatsHome selected={openChat} onPick={setOpenChat} ground={dash.app} edge={Edge.Pane} />
         </View>
       ) : null}
       {path === '/' ? null : <View style={styles.spacer} />}
