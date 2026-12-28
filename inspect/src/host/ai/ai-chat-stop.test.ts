@@ -378,6 +378,22 @@ describe('stopping a chat that has helpers', () => {
   });
 });
 
+describe('a helper cut off by a restart', () => {
+  const parent = { id: 'p', agent: AcpId.Claude, title: 'main', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] } as ChatRecord;
+  const kid = { ...parent, id: 'kid', parent: 'p', title: 'Read title', delegated: true, working: true } as ChatRecord;
+
+  it('is reported as interrupted to its parent and never run again', async () => {
+    const m = machine({ records: [parent, kid] });
+
+    await m.chat.start(AcpId.Claude);
+
+    expect(m.recordOf('kid')?.items).toContainEqual({ kind: ItemKind.Note, text: 'Interrupted by a restart. It was not run again.' });
+    expect(m.recordOf('p')?.items).toContainEqual({ kind: ItemKind.Note, text: 'Read title was interrupted by a restart and not run again.' });
+    expect(m.recordOf('kid')?.delegated).toBeUndefined();
+    expect(m.opened.some((each) => each.chat === 'kid')).toBe(false);
+  });
+});
+
 describe('a helper created under a confined parent', () => {
   const kid = { id: 'kid', agent: AcpId.Claude, parent: 'p', title: 'kid', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [], confined: true } as ChatRecord;
 

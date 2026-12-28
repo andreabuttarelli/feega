@@ -141,7 +141,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true; delegated?: true };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -156,6 +156,7 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; later: { agent: AcpId; role: RoleStart | null } | null };
 
 const THINKING = 'thinking';
+const INTERRUPTED_NOTE = 'Interrupted by a restart. It was not run again.';
 const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 1 ? 'helper' : 'helpers'}.`;
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
@@ -812,12 +813,20 @@ export function aiChat(deps: AiChatDeps) {
     persist();
   };
 
+  function interrupted(child: Chat) {
+    delete child.record.delegated;
+    child.record.items = [...child.record.items, { kind: ItemKind.Note, text: INTERRUPTED_NOTE }];
+    const parent = child.record.parent ? chats.get(child.record.parent) : undefined;
+    parent && (parent.record.items = [...parent.record.items, { kind: ItemKind.Note, text: `${child.record.title} was interrupted by a restart and not run again.` }]);
+  }
+
   function load() {
     if (loaded) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach(({ working, ...record }) => (working && cutOff.add(record.id), chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
+    deps.store.load().forEach(({ working, ...record }) => (working && !record.delegated && cutOff.add(record.id), chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
+    [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
     active = rows()[0]?.id ?? null;
   }
 
@@ -1508,6 +1517,8 @@ export function aiChat(deps: AiChatDeps) {
     const ran = await delegateRun(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
     const outcome: Outcome = 'error' in ran && child.record.pinned ? { error: `${labelOf(child.record.agent)} stopped and no other provider was tried: ${ran.error}` } : ran;
     delegating.delete(child.record.id);
+    delete child.record.delegated;
+    persist();
     postChats();
     if (chats.get(parent.record.id) !== parent) {
       return;
@@ -1683,6 +1694,7 @@ export function aiChat(deps: AiChatDeps) {
     Object.assign(child.record.chosen, picked.provider === parent.record.agent && picked.explicit ? parent.record.chosen : {}, picked.chosen);
     picked.explicit && (child.record.pinned = picked.chosen);
     child.record.parent = parent.record.id;
+    child.record.delegated = true;
     child.confined = parent.confined;
     parent.confined && (child.record.confined = true);
     child.record.title = titleOf(ask.title ?? ask.task.split('\n')[0]);
