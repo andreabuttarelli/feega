@@ -64,12 +64,14 @@ const hidden = (): Filtered => ({ text: null });
 
 const GUEST_COMMENT_FIELDS = ['id', 'parentId', 'authorName', 'body', 'createdAt', 'resolvedAt'];
 
-const GUEST_PLACE_FIELDS = ['guest', 'selector', 'sourceFile', 'sourceLine', 'sourceCol'];
+const GUEST_ONLY_FIELDS = ['guest', 'rect'];
+
+const NO_PLACE = { selector: '', sourceFile: '', sourceLine: 0, sourceCol: 0 };
 
 const pickFields = (comment: Record<string, unknown>) => {
-  const fields = comment.guest === true ? [...GUEST_COMMENT_FIELDS, ...GUEST_PLACE_FIELDS] : GUEST_COMMENT_FIELDS;
+  const fields = comment.guest === true ? [...GUEST_COMMENT_FIELDS, ...GUEST_ONLY_FIELDS] : GUEST_COMMENT_FIELDS;
 
-  return Object.fromEntries(fields.filter((field) => field in comment).map((field) => [field, comment[field]]));
+  return { ...Object.fromEntries(fields.filter((field) => field in comment).map((field) => [field, comment[field]])), ...NO_PLACE };
 };
 
 const toCommentsFor: Filter = (message, _origin, visitor) => {

@@ -131,3 +131,14 @@ describe('guestComments place', () => {
     expect(outside.answer === GuestAnswer.Added && [outside.comment.sourceFile, outside.comment.selector]).toEqual(['', '']);
   });
 });
+
+describe('guestComments rect', () => {
+  it('keeps a drawable place made of numbers and drops anything else', () => {
+    const { guests } = store();
+    const good = guests.add('guest:1', 'Ana', { ...draft, rect: { x: 1, y: 2, width: 30, height: 4 } }, 's1');
+    const bad = guests.add('guest:1', 'Ana', { ...draft, rect: { x: 'a', y: 2, width: 30, height: 4 } as never }, 's1');
+
+    expect(good.answer === GuestAnswer.Added && good.comment.rect).toEqual({ x: 1, y: 2, width: 30, height: 4 });
+    expect(bad.answer === GuestAnswer.Added && bad.comment.rect).toBeUndefined();
+  });
+});

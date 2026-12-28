@@ -228,10 +228,10 @@ describe('what a visitor may see, kind by kind', () => {
     }
   });
 
-  it('sends a guest only the fields of a comment it needs, with no file, no review and no team places', () => {
+  it('sends a guest only the fields of a comment it needs, with no file, no selector and no review', () => {
     const guest: VisitorInfo = { userId: 'guest:1', name: 'Guest', role: 'viewer', guest: true };
     const team = { id: 't1', sessionId: 's', authorId: 'u1', authorName: 'Ada', body: 'Tighter', selector: '.hero h1', sourceFile: 'src/Hero.tsx', sourceLine: 3, sourceCol: 5, parentId: null, createdAt: '2026-12-28T10:00:00Z', resolvedAt: null, resolvedBy: 'u1' };
-    const own = { ...team, id: 'g1', authorId: 'guest:1', authorName: 'Ana', guest: true, sourceFile: 'src/Own.tsx' };
+    const own = { ...team, id: 'g1', authorId: 'guest:1', authorName: 'Ana', guest: true, sourceFile: 'src/Own.tsx', rect: { x: 1, y: 2, width: 3, height: 4 } };
     const message = { kind: ToView.Comments, enabled: true, comments: [team, own], review: { status: 'open', revisions: [{ changes: [{ file: 'src/Hero.tsx', prop: 'color', value: 'red' }] }] }, guestsOn: true };
     const wire = viewForVisitor(asText(message), ORIGIN, guest, WEB).text!;
     const seen = JSON.parse(wire);
@@ -239,8 +239,10 @@ describe('what a visitor may see, kind by kind', () => {
     expect(wire).not.toContain('src/Hero.tsx');
     expect(wire).not.toContain('"u1"');
     expect(seen.review).toBeUndefined();
-    expect(Object.keys(seen.comments[0]).sort()).toEqual(['authorName', 'body', 'createdAt', 'id', 'parentId', 'resolvedAt']);
-    expect(seen.comments[1]).toMatchObject({ id: 'g1', authorName: 'Ana', guest: true, selector: '.hero h1', sourceFile: 'src/Own.tsx', sourceLine: 3 });
+    expect(wire).not.toContain('src/Own.tsx');
+    expect(wire).not.toContain('.hero h1');
+    expect(seen.comments[0]).toMatchObject({ selector: '', sourceFile: '' });
+    expect(seen.comments[1]).toMatchObject({ id: 'g1', authorName: 'Ana', guest: true, rect: { x: 1, y: 2, width: 3, height: 4 } });
   });
 
   it('leaves a member comment list as it is', () => {

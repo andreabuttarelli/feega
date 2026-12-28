@@ -1,4 +1,4 @@
-import type { CloudComment, CloudRevisions, CommentDraft, ReviewStatus } from '../host/cloud-api';
+import type { CloudComment, CloudRevisions, PageRect, CommentDraft, ReviewStatus } from '../host/cloud-api';
 import type { Pick, Source } from '../messages';
 import { selectorOf } from './agent-context';
 
@@ -17,7 +17,7 @@ export type PageTarget = { route: string; file: string | null };
 
 export type Thread = { root: CloudComment; replies: CloudComment[] };
 
-export type Pin = { id: string; number: number; source: Source; stack: number; replies: number };
+export type Pin = { id: string; number: number; source: Source; stack: number; replies: number; rect?: PageRect };
 
 const byTime = (a: CloudComment, b: CloudComment) => a.createdAt.localeCompare(b.createdAt);
 
@@ -42,7 +42,7 @@ export function pinsOf(threads: Thread[]): Pin[] {
     const key = sourceKey(source);
     const stack = onElement.get(key) ?? 0;
     onElement.set(key, stack + 1);
-    return { id: thread.root.id, number: index + 1, source, stack, replies: thread.replies.length };
+    return { id: thread.root.id, number: index + 1, source, stack, replies: thread.replies.length, rect: thread.root.rect };
   });
 }
 

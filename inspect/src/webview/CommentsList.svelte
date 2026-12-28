@@ -37,7 +37,7 @@
     if (isGuestViewer) {
       localStorage.setItem(GUEST_NAME_KEY, guestName.trim());
     }
-    onsubmit(isGuestViewer ? { ...draft, guestName: guestName.trim() } : draft);
+    onsubmit(isGuestViewer ? { ...draft, guestName: guestName.trim(), rect: picked?.rect } : draft);
     text = '';
   }
 

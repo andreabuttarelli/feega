@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import type { CloudComment, CommentDraft } from './cloud-api';
+import type { CloudComment, CommentDraft, PageRect } from './cloud-api';
 
 export const GUEST_COMMENT_MAX_CHARS = 500;
 export const GUEST_NAME_MAX_CHARS = 40;
@@ -41,6 +41,15 @@ export type GuestResult = { answer: GuestAnswer.Added; comment: CloudComment } |
 export const guestNameOf = (raw: string): string => raw.replace(CONTROL_CHARS, ' ').trim().slice(0, GUEST_NAME_MAX_CHARS).trim() || DEFAULT_GUEST_NAME;
 
 const flat = (raw: unknown, max: number): string => (typeof raw === 'string' ? raw.replace(CONTROL_CHARS, ' ').trim().slice(0, max) : '');
+
+const RECT_MAX = 100_000;
+
+const rectOf = (raw: unknown): PageRect | undefined => {
+  const r = raw as Partial<PageRect> | null | undefined;
+  const sides = [r?.x, r?.y, r?.width, r?.height];
+
+  return sides.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= RECT_MAX) ? (r as PageRect) : undefined;
+};
 
 const count = (raw: unknown): number => (Number.isInteger(raw) && (raw as number) >= 0 ? (raw as number) : 0);
 
@@ -134,7 +143,8 @@ export function guestComments({ now, newId, file, root }: { now: () => number; n
         createdAt: new Date(now()).toISOString(),
         resolvedAt: null,
         resolvedBy: null,
-        guest: true
+        guest: true,
+        rect: rectOf(draft.rect)
       };
       kept.push(comment);
       save();

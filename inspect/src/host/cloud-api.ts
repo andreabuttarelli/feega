@@ -53,6 +53,8 @@ export class CloudError extends Error {
   }
 }
 
+export type PageRect = { x: number; y: number; width: number; height: number };
+
 export type CloudComment = {
   id: string;
   sessionId: string;
@@ -69,9 +71,10 @@ export type CloudComment = {
   resolvedAt: string | null;
   resolvedBy: string | null;
   guest?: true;
+  rect?: PageRect;
 };
 
-export type CommentDraft = { body: string; selector: string; sourceFile: string; sourceLine: number; sourceCol: number; parentId?: string; guestName?: string };
+export type CommentDraft = { body: string; selector: string; sourceFile: string; sourceLine: number; sourceCol: number; parentId?: string; guestName?: string; rect?: PageRect };
 
 export type RevisionChange = { file: string; prop: string; value: string };
 
