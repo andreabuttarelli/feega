@@ -13,7 +13,7 @@ const CHANGES_WARM: kit.Color = kit.rgb(0xFF5100)
 const CHANGES_WARM_HOVER: kit.Color = kit.rgb(0xFF6A26)
 const CHANGES_BLUE: kit.Color = kit.rgb(0x1F5EFF)
 const CHANGES_GREEN: kit.Color = kit.rgb(0x2A9D4A)
-const CHANGES_RED: kit.Color = kit.rgb(0xD33)
+const CHANGES_RED: kit.Color = kit.rgb(0xDD3333)
 const CHANGES_ORANGE: kit.Color = kit.rgb(0xFF9F0A)
 const CHANGES_WHITE: kit.Color = kit.rgb(0xFFFFFF)
 const CHANGES_DEEP: kit.Color = kit.rgb(0x080808)
@@ -2916,4 +2916,11 @@ pub fn changes_pane(s: State, mut v: ui.View<Msg>) {
     if a.open {
         v.on_key(.Escape, ui.Mods {}, if a.branch_open { .ChangesArea(.BranchClose) } else if a.tools { .ChangesArea(.ToolsToggle) } else if a.tool != 0 { .ChangesArea(.Back) } else if a.has_picked { .ChangesArea(.DetailBack) } else { .ChangesArea(.Back) })
     }
+}
+
+test "the destructive red is mostly red" {
+    let red = (CHANGES_RED.argb >> 16u32) & 0xFFu32
+    let blue = CHANGES_RED.argb & 0xFFu32
+    assert red > 0xC0u32
+    assert blue < red
 }
