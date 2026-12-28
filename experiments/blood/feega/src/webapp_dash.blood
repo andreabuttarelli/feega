@@ -64,7 +64,7 @@ fn webapp_account_menu(a: WebappArea, mut v: ui.View<Msg>) {
         kit.tap(mut v, "billing", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/app/settings/billing".clone()))) { mut v =>
             kit.text(mut v, "t", "Billing", kit.Style { size: 13.0, fg: WA_TEXT })
         }
-        kit.tap(mut v, "tour", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/app/tour".clone()))) { mut v =>
+        kit.tap(mut v, "tour", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate("/welcome?replay=1".clone()))) { mut v =>
             kit.text(mut v, "t", "Product tour", kit.Style { size: 13.0, fg: WA_TEXT })
         }
         kit.tap(mut v, "out", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: WA_HOVER }, true, .WebappArea(.SignOut)) { mut v =>
@@ -299,7 +299,7 @@ fn webapp_dashboard_body(a: WebappArea, mut v: ui.View<Msg>) {
         kit.col(mut v, "tour", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 6.0, mb: 14.0 }) { mut v =>
             kit.text(mut v, "t", "New here? See how Feega works", kit.Style { w: .Fill, size: 16.0, weight: .Medium, fg: WA_TEXT })
             kit.text(mut v, "b", "A short walkthrough. See how to change your page and share it with others.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 })
-            webapp_btn(mut v, "w", "Watch the tour", 1, .WebappArea(.Navigate("/app/tour".clone())))
+            webapp_btn(mut v, "w", "Watch the tour", 1, .WebappArea(.Navigate("/welcome?replay=1".clone())))
         }
     } else {
         let rows_n = (a.projects.len() + 1u64) / 2u64

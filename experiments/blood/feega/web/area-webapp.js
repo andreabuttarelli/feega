@@ -1,3 +1,17 @@
+import {
+  DASHBOARD_PATH,
+  HOME_PATH,
+  LOGIN_PATH,
+  authRedirectOf,
+  autoProviderOf,
+  billingOutcomeOf,
+  inviteErrorOf,
+  inviteLandingTarget,
+  inviteTokenOf,
+  loginPathFor,
+  redirectOf
+} from './webapp-nav.js'
+
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const bit = (v) => (v ? '1' : '0')
 const row = (...cells) => cells.map(clean).join('\t') + '\t~'
@@ -103,7 +117,9 @@ const MAX_PLAN_COLUMNS = 25
 const store = {
   path: '/login',
   query: new URLSearchParams(),
+  hash: '',
   useQuery: false,
+  oauthAuto: '',
   booted: false,
   session: null,
   billing: null,
@@ -124,10 +140,6 @@ const store = {
 }
 
 export {}
-
-function owned(path) {
-  return path === '/login' || path === '/app' || path === '/app/' || path.startsWith('/app/') || path === '/account/export' || path === '/auth/reset-password' || path === '/auth/callback' || path === '/auth/confirm' || path === '/cli/callback' || path === '/cli/device'
-}
 
 function readCookies() {
   const map = {}
@@ -294,17 +306,24 @@ function queryString(params) {
 
 function parseTarget(target) {
   const url = new URL(target, location.origin)
-  if (url.origin !== location.origin) return { external: url.href, path: '', query: new URLSearchParams() }
-  return { external: '', path: url.pathname || '/', query: new URLSearchParams(url.search) }
+  if (url.origin !== location.origin) return { external: url.href, path: '', query: new URLSearchParams(), hash: '' }
+  return { external: '', path: url.pathname || '/', query: new URLSearchParams(url.search), hash: url.hash }
 }
 
-function setAddress(path, query) {
-  const search = queryString(query)
-  if (store.useQuery) {
-    history.replaceState({}, '', `${location.pathname}?route=${encodeURIComponent(`${path}${search}`)}`)
-  } else {
-    history.pushState({}, '', `${path}${search}`)
-  }
+function writeAddress(path, query, hash, replace) {
+  const href = `${path}${queryString(query)}${hash}`
+  const address = store.useQuery ? `${location.pathname}?route=${encodeURIComponent(href)}` : href
+  if (replace) history.replaceState({}, '', address)
+  else history.pushState({}, '', address)
+}
+
+function syncTarget(parsed) {
+  store.path = parsed.path
+  store.query = parsed.query
+  store.hash = parsed.hash
+  store.cliPort = parsed.query.get('cli_port') ?? ''
+  store.cliState = parsed.query.get('cli_state') ?? ''
+  store.cliCode = parsed.query.get('code') ?? ''
 }
 
 function navigate(target, replace = false) {
@@ -322,13 +341,8 @@ function navigate(target, replace = false) {
   }
   const parsed = parseTarget(String(target).startsWith('/') ? target : `/${target}`)
   if (parsed.external) { location.href = parsed.external; return }
-  store.path = parsed.path
-  store.query = parsed.query
-  store.cliPort = parsed.query.get('cli_port') ?? ''
-  store.cliState = parsed.query.get('cli_state') ?? ''
-  store.cliCode = parsed.query.get('code') ?? ''
-  if (!replace) setAddress(store.path, store.query)
-  else if (!store.useQuery) history.replaceState({}, '', `${store.path}${queryString(store.query)}`)
+  syncTarget(parsed)
+  writeAddress(parsed.path, parsed.query, parsed.hash, replace)
   say(routeRows())
   void dispatchScreen()
 }
@@ -341,26 +355,63 @@ function titleFor(path) {
   return 'Feega'
 }
 
+function routePath() {
+  return store.path.length > 1 ? store.path.replace(/\/+$/, '') : store.path
+}
+
+function loginForCurrent() {
+  return loginPathFor(`${store.path}${queryString(store.query)}`)
+}
+
+function redirectLogin() {
+  say([row('session', 'out', '', '', '')])
+  navigate(loginForCurrent(), true)
+}
+
+async function acceptInvite(token) {
+  const res = await api('/api/v1/orgs/accept', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) })
+  if (res.network || res.html) {
+    return ''
+  }
+  if (res.ok && res.body?.org_id) {
+    rememberOrg(String(res.body.org_id))
+    store.shell = null
+    return inviteLandingTarget({ accepted: true, already: Boolean(res.body.already), outcome: '' })
+  }
+  return inviteLandingTarget({ accepted: false, already: false, outcome: String(res.body?.error ?? 'invalid') })
+}
+
 async function dispatchScreen() {
   document.title = titleFor(store.path)
-  if (store.path === '/login') { await loadLoginScreen(); return }
-  if (store.path === '/auth/reset-password') { await loadResetScreen(); return }
-  if (store.path === '/auth/callback' || store.path === '/auth/confirm') { await loadAuthCallback(); return }
-  if (store.path === '/cli/callback') { await loadCliCallback(); return }
-  if (store.path === '/cli/device') { await loadCliDevice(); return }
-  if (store.path === '/account/export') { store.exportFrom = 'export'; say([row('export', 'idle', '', '0')]); return }
-  if (store.path === '/app' || store.path === '/app/') { await loadDashboard(); return }
-  if (store.path === '/app/settings' || store.path === '/app/settings/') { navigate('/app/settings/profile', true); return }
-  if (store.path.startsWith('/app/settings/profile')) { await loadProfile(); return }
-  if (store.path.startsWith('/app/settings/github')) { await loadGithub(); return }
-  if (store.path.startsWith('/app/settings/billing')) { await loadBilling(); return }
-
+  const search = queryString(store.query)
+  const authRedirect = authRedirectOf({ path: routePath(), search })
+  if (authRedirect) { navigate(authRedirect, true); return }
+  const signedIn = Boolean(findSession())
+  const inviteToken = inviteTokenOf(search)
+  const inviteError = inviteErrorOf(search)
+  if (signedIn && routePath() === LOGIN_PATH && inviteToken && !inviteError) {
+    const landed = await acceptInvite(inviteToken)
+    if (landed) { navigate(landed, true); return }
+  }
+  const target = redirectOf({ path: routePath(), search, signedIn, inviteError, provider: autoProviderOf(search) })
+  if (target && target !== `${store.path}${search}`) { navigate(target, true); return }
+  const path = routePath()
+  if (path === '/login') { await loadLoginScreen(); return }
+  if (path === '/auth/reset-password') { await loadResetScreen(); return }
+  if (path === '/auth/callback' || path === '/auth/confirm') { await loadAuthCallback(); return }
+  if (path === '/cli/callback') { await loadCliCallback(); return }
+  if (path === '/cli/device') { await loadCliDevice(); return }
+  if (path === '/account/export') { store.exportFrom = 'export'; say([row('export', 'idle', '', '0')]); return }
+  if (path === '/app') { await loadDashboard(); return }
+  if (path === '/app/settings/profile') { await loadProfile(); return }
+  if (path === '/app/settings/github') { await loadGithub(); return }
+  if (path === '/app/settings/billing') { await loadBilling(); return }
 }
 
 async function loadLoginScreen() {
   const q = store.query
-  const invite = q.get('invite_token') ?? ''
-  const inviteError = q.get('invite_error') ?? ''
+  const invite = inviteTokenOf(q)
+  const inviteError = inviteErrorOf(q)
   const signError = q.get('error') ?? ''
   const modeParam = q.get('mode') ?? ''
   const preferSignup = q.get('next') === 'onboarding' || modeParam === 'signup' || Boolean(q.get('website')) || Boolean(q.get('start_url'))
@@ -374,6 +425,11 @@ async function loadLoginScreen() {
   store.cliPort = cliPort
   store.cliState = cliState
   say([row('login', mode, error, code, invite, cliPort, cliState, q.get('next') ?? '', '', '')])
+  const provider = autoProviderOf(q)
+  if (provider && store.oauthAuto !== `${provider}:${q.toString()}`) {
+    store.oauthAuto = `${provider}:${q.toString()}`
+    void authOAuth({ provider, cli_port: cliPort, cli_state: cliState, next: q.get('next') ?? '', invite })
+  }
 }
 
 async function loadResetScreen() {
@@ -393,24 +449,18 @@ async function loadAuthCallback() {
     return
   }
   const finalUrl = res.url ? new URL(res.url) : null
-  const finalPath = finalUrl ? `${finalUrl.pathname}${finalUrl.search}` : ''
   const type = res.headers.get('content-type') ?? ''
   if (type.includes('html') && !res.redirected && finalUrl && finalUrl.pathname === store.path) {
     say([row('authcb', 'error', 'The account server did not answer: not connected here.', '')])
-    return
-  }
-  if (finalUrl && finalUrl.pathname === '/login') {
-    const err = SIGN_ERRORS[finalUrl.searchParams.get('error') ?? ''] ?? LOGIN_ERRORS.link
-    say([row('authcb', 'error', err, '')])
     return
   }
   if (!res.ok) {
     say([row('authcb', 'error', 'This link is invalid or expired. Sign in again.', '')])
     return
   }
-  const next = finalPath || '/app'
-  say([row('authcb', 'done', '', next)])
   if (finalUrl && finalUrl.origin !== location.origin) { location.href = finalUrl.href; return }
+  const next = finalUrl ? `${finalUrl.pathname}${finalUrl.search}${finalUrl.hash}` : DASHBOARD_PATH
+  say([row('authcb', 'done', '', next)])
   setTimeout(() => navigate(next, true), 50)
 }
 
@@ -425,6 +475,7 @@ async function authSubmit(m) {
     cli_state: m.cli_state,
     invite_token: m.invite,
     next: m.next,
+    website: store.query.get('website') ?? '',
     locale
   })
   if (result.network || result.html) {
@@ -468,7 +519,8 @@ async function authOAuth(m) {
     cli_port: m.cli_port,
     cli_state: m.cli_state,
     invite_token: m.invite,
-    next: m.next
+    next: m.next,
+    website: store.query.get('website') ?? ''
   })
   if (result.network || result.html) {
     say([row('authout', '0', 'signin', 'The account server did not answer: not connected here.', '', '0', '')])
@@ -497,7 +549,7 @@ async function authResend(m) {
 }
 
 async function resetSubmit(m) {
-  const result = await actionPost('/auth/reset-password', { password: m.password, confirm: m.confirm })
+  const result = await actionPost(`/auth/reset-password${queryString(store.query)}`, { password: m.password, confirm: m.confirm })
   if (result.network || result.html) {
     say([row('resetout', 'The account server did not answer: not connected here.')])
     return
@@ -528,8 +580,17 @@ function clientOf(state) {
 }
 
 async function loadCliCallback() {
-  const session = store.session = findSession()
+  const port = store.cliPort || store.query.get('cli_port') || ''
   const state = store.cliState || store.query.get('cli_state') || ''
+  if (!port || !state) { navigate(HOME_PATH, true); return }
+  const session = store.session = findSession()
+  if (!session) {
+    const query = new URLSearchParams({ cli_port: port, cli_state: state })
+    const provider = store.query.get('provider') ?? ''
+    if (provider) query.set('provider', provider)
+    navigate(`${LOGIN_PATH}?${query}`, true)
+    return
+  }
   const client = clientOf(state)
   store.cliClient = client
   const copy = CLIENT_COPY[client]
@@ -544,9 +605,13 @@ async function loadCliCallback() {
 }
 
 async function loadCliDevice() {
-  const session = store.session = findSession()
-  const email = session?.email ?? ''
   const code = store.query.get('code') ?? store.cliCode ?? ''
+  const session = store.session = findSession()
+  if (!session) {
+    navigate(loginPathFor(`/cli/device${code ? `?code=${code}` : ''}`), true)
+    return
+  }
+  const email = session.email ?? ''
   store.cliCode = code
   store.cliApproved = false
   say([cliRow({
@@ -608,7 +673,7 @@ async function cliAuthorize() {
   const status = outcome === 'sent' ? 'done' : outcome === 'rejected' ? 'rejected' : 'unreachable'
   say([cliRow({ screen: 'callback', signed: true, email, client, title: copy.title, heading: copy.heading, desc: copy.description(email), done: copy.done, unreachable: copy.unreachable, rejected: copy.rejected, handoff: false, status, code: '', approved: false, error: '', busy: false })])
   if (status === 'done') {
-    setTimeout(() => { if (store.path === '/cli/callback') navigate('/app', true) }, DONE_REDIRECT_MS)
+    setTimeout(() => { if (store.path === '/cli/callback') navigate(HOME_PATH, true) }, DONE_REDIRECT_MS)
   }
 }
 
@@ -715,8 +780,10 @@ async function ensureShell() {
 
 async function loadDashboard() {
   const session = store.session = findSession()
+  if (!session) { redirectLogin(); return }
   say([row('dash', 'loading', '', '', '', '', '', '', '', '', '0', '0', '0')])
   const rows = await dashRows(session)
+  if (rows[0].startsWith('dash\tsignedout')) { redirectLogin(); return }
   say(rows)
   if (rows[0].startsWith('dash\tready')) say([sessionRow()])
 }
@@ -730,12 +797,12 @@ async function switchWorkspace(orgId) {
   }
   rememberOrg(orgId)
   store.shell = null
-  if (store.path.startsWith('/app/settings')) {
-    await ensureShell()
-    await dispatchScreen()
+  if (routePath() === DASHBOARD_PATH) {
+    await loadDashboard()
     return
   }
-  await loadDashboard()
+  await ensureShell()
+  await dispatchScreen()
 }
 
 async function createTeam(name) {
@@ -754,12 +821,11 @@ async function createTeam(name) {
   rememberOrg(String(res.body.org_id))
   store.shell = null
   say([row('teamcreated')])
-  if (store.path.startsWith('/app/settings')) {
-    await ensureShell()
-    await dispatchScreen()
+  if (routePath() === DASHBOARD_PATH) {
+    await loadDashboard()
     return
   }
-  await loadDashboard()
+  navigate(DASHBOARD_PATH, false)
 }
 
 async function projectAction(id, act) {
@@ -787,18 +853,11 @@ function appRow(data, notice = '', tone = 0) {
 
 async function loadProfile(notice = '', tone = 0) {
   const session = store.session = findSession()
-  if (!session) {
-    say([row('profile', 'error', 'Sign in to see your profile.', '', '', '', '', '0', '', '0')])
-    return
-  }
+  if (!session) { redirectLogin(); return }
   if (!notice) say([row('profile', 'loading', '', '', '', '', '', '0', '', '0')])
   await ensureShell()
   const res = await api(withOrg(`${API_SETTINGS}/profile`))
-  if (res.status === 401 || ['missing_bearer', 'invalid_token'].includes(res.body?.error)) {
-    say([row('session', 'out', '', '', '')])
-    say([row('profile', 'error', 'Sign in to see your profile.', '', '', '', '', '0', '', '0')])
-    return
-  }
+  if (res.status === 401 || ['missing_bearer', 'invalid_token'].includes(res.body?.error)) { redirectLogin(); return }
   if (!res.ok || res.html || !res.body?.data) {
     const msg = res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not load your profile.')
     say([row('profile', 'error', msg, '', '', '', '', '0', '', '0')])
@@ -967,7 +1026,7 @@ async function deleteAccount(confirm) {
   const res = await api(API_ACCOUNT, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirm }) })
   if (res.ok && !res.html) {
     say([row('session', 'out', '', '', '')])
-    navigate('/login', true)
+    navigate(LOGIN_PATH, true)
     return
   }
   const error = res.network || res.html ? 'The account server did not answer: not connected here.' : res.status === 401 ? 'Sign in first.' : res.body?.error === 'reauth' ? 'For safety, sign in again (within the last 15 minutes) and retry.' : res.body?.error === 'transfer' ? 'You are the only owner of a workspace with other members. Make someone else owner, or remove the members, first.' : 'Type DELETE or your email exactly.'
@@ -1174,18 +1233,11 @@ function billingErrorCode(body) {
 
 async function loadBilling(quiet = false) {
   const session = store.session = findSession()
-  if (!session) {
-    say([row('billing', 'signedout', '', 'free', '0', '0', '0', 'EUR', 'EUR', '', '0', '', '', '0', '0', '0', '', '0', '', '', '', '1', '0', '', '')])
-    return
-  }
+  if (!session) { redirectLogin(); return }
   if (!quiet) say([row('billing', 'loading', '', 'free', '0', '0', '0', 'EUR', 'EUR', '', '0', '', '', '0', '0', '0', '', '0', '', '', '', '0', '0', '', '')])
   await ensureShell()
   const res = await api(withOrg(`${API_SETTINGS}/billing`))
-  if (res.status === 401 || ['missing_bearer', 'invalid_token'].includes(res.body?.error)) {
-    say([row('session', 'out', '', '', '')])
-    say([row('billing', 'signedout', '', 'free', '0', '0', '0', 'EUR', 'EUR', '', '0', '', '', '0', '0', '0', '', '0', '', '', '', '1', '0', '', '')])
-    return
-  }
+  if (res.status === 401 || ['missing_bearer', 'invalid_token'].includes(res.body?.error)) { redirectLogin(); return }
   if (!res.ok || res.html || !res.body?.data) {
     const msg = res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not load billing.')
     say([row('billing', 'error', msg, 'free', '0', '0', '0', 'EUR', 'EUR', '', '0', '', '', '0', '0', '0', '', '0', '', '', '', '1', '0', '', '')])
@@ -1193,9 +1245,7 @@ async function loadBilling(quiet = false) {
   }
   let data = res.body.data
   store.billing = data
-  const outcomeRaw = store.query.get('checkout') ?? ''
-  const sessionId = outcomeRaw === 'success' ? (store.query.get('session_id') ?? '') : ''
-  const outcome = outcomeRaw === 'canceled' ? 'canceled' : sessionId ? 'paid' : ''
+  const { outcome, sessionId } = billingOutcomeOf(store.query)
   if (sessionId && !store.confirmedSessions.has(sessionId)) {
     store.confirmedSessions.add(sessionId)
     say(billingRows(data, { outcome, confirming: true }))
@@ -1283,13 +1333,10 @@ async function creditsBuy(index) {
 
 async function loadGithub(disconnected = false) {
   const session = store.session = findSession()
-  if (!session) {
-    say([row('github', 'disconnected', 'Sign in to see GitHub settings.', '0', '0', '', '', '', '0', '0')])
-    say([row('session', 'out', '', '', '')])
-    return
-  }
+  if (!session) { redirectLogin(); return }
   await ensureShell()
   const res = await api(withOrg(`${API_SETTINGS}/github`))
+  if (res.status === 401 || ['missing_bearer', 'invalid_token'].includes(res.body?.error)) { redirectLogin(); return }
   if (res.network || res.html || !res.ok || !res.body?.data) {
     const msg = res.network || res.html ? 'The account server did not answer: not connected here.' : String(res.body?.error ?? 'Could not load GitHub settings.')
     say([row('github', 'disconnected', msg, '0', '0', '', '', '', '0', '0')])
@@ -1318,7 +1365,7 @@ async function githubDisconnect() {
 async function signOut() {
   try { await fetch('/auth/signout', { method: 'POST', credentials: 'include', body: new FormData() }) } catch {}
   say([row('session', 'out', '', '', '')])
-  navigate('/login', true)
+  navigate(LOGIN_PATH, true)
 }
 
 async function handleMessage(m) {
@@ -1371,10 +1418,11 @@ async function handleMessage(m) {
     const params = new URLSearchParams()
     if (store.cliPort) params.set('cli_port', store.cliPort)
     if (store.cliState) params.set('cli_state', store.cliState)
+    const provider = store.query.get('provider') ?? ''
+    if (provider) params.set('provider', provider)
     const back = `${store.path}${queryString(store.query)}`
     params.set('next', back)
-    const target = `/login?${params}`
-    if (store.useQuery) { store.useQuery = false; history.replaceState({}, '', store.path) }
+    const target = `${LOGIN_PATH}?${params}`
     navigate(target, false)
     return
   }
@@ -1418,42 +1466,45 @@ Object.defineProperty(globalThis, 'feegaSend', {
   }
 })
 
-function bootRoute() {
-  const q = new URLSearchParams(location.search)
-  store.useQuery = q.has('route')
-  const raw = store.useQuery ? String(q.get('route') || '/login') : `${location.pathname}${location.search}`
+function desktopShell() {
+  return location.pathname === '/bridge.html' || '__TAURI_INTERNALS__' in globalThis || '__TAURI__' in globalThis
+}
+
+function locationTarget() {
+  const params = new URLSearchParams(location.search)
+  const useQuery = params.has('route')
+  const raw = useQuery ? String(params.get('route') || '/login') : `${location.pathname}${location.search}${location.hash}`
   const parsed = parseTarget(raw)
-  if (parsed.external) return
-  if (!owned(parsed.path)) return
-  if (store.useQuery) {
-    for (const [key, value] of q) if (key !== 'route') parsed.query.set(key, value)
+  if (!parsed.external && useQuery) {
+    for (const [key, value] of params) if (key !== 'route') parsed.query.set(key, value)
   }
-  store.path = parsed.path
-  store.query = parsed.query
-  store.cliPort = parsed.query.get('cli_port') ?? ''
-  store.cliState = parsed.query.get('cli_state') ?? ''
-  store.cliCode = parsed.query.get('code') ?? ''
+  return { parsed, useQuery }
+}
+
+function bootRoute() {
+  const { parsed, useQuery } = locationTarget()
+  if (parsed.external) return
+  store.useQuery = useQuery
+  syncTarget(parsed)
   say(routeRows())
   void dispatchScreen()
 }
 
 function boot() {
   if (store.booted) return
+  if (desktopShell()) return
   if (!globalThis.blood || typeof globalThis.feegaSay !== 'function') { setTimeout(boot, 60); return }
   store.booted = true
+  store.useQuery = new URLSearchParams(location.search).has('route')
   bootRoute()
 }
 
 addEventListener('popstate', () => {
   if (!store.booted) return
-  const q = new URLSearchParams(location.search)
-  const raw = store.useQuery ? String(q.get('route') || '/login') : `${location.pathname}${location.search}`
-  const parsed = parseTarget(raw)
+  const { parsed, useQuery } = locationTarget()
   if (parsed.external) return
-  store.path = parsed.path
-  store.query = parsed.query
-  store.cliPort = parsed.query.get('cli_port') ?? ''
-  store.cliState = parsed.query.get('cli_state') ?? ''
+  store.useQuery = useQuery
+  syncTarget(parsed)
   say(routeRows())
   void dispatchScreen()
 })

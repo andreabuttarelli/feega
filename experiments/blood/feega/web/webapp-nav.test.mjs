@@ -1,0 +1,166 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  authRedirectOf,
+  autoProviderOf,
+  billingOutcomeOf,
+  cliCallbackRedirect,
+  cliDeviceRedirect,
+  dashboardGateFor,
+  inviteErrorOf,
+  inviteLandingTarget,
+  inviteTokenOf,
+  loginPathFor,
+  loginRedirectTarget,
+  projectLocationOf,
+  redirectOf,
+  returnPathOf,
+  rootTarget,
+  routeRedirect,
+  signOutDestination
+} from './webapp-nav.js'
+
+test('root goes to the dashboard when signed in and to login when signed out', () => {
+  assert.equal(rootTarget('', true), '/app')
+  assert.equal(rootTarget('', false), '/login')
+  assert.equal(rootTarget('?x=1', true), '/app')
+})
+
+test('root with an auth code or error goes to the auth callback with the query', () => {
+  assert.equal(rootTarget('?code=abc', false), '/auth/callback?code=abc')
+  assert.equal(rootTarget('?error_description=nope', true), '/auth/callback?error_description=nope')
+})
+
+test('next keeps same-origin paths with query and hash', () => {
+  assert.equal(returnPathOf('/app/cloud/open?repo=a/b'), '/app/cloud/open?repo=a/b')
+  assert.equal(returnPathOf('/app/settings/profile#x'), '/app/settings/profile#x')
+  assert.equal(returnPathOf('/app/settings/billing?checkout=canceled'), '/app/settings/billing?checkout=canceled')
+})
+
+test('next refuses off-site, scheme-relative, control and backslash paths', () => {
+  for (const raw of [null, '', 'onboarding', 'https://evil.example/x', '//evil.example', '/\\evil.example', '\\\\evil.example', 'javascript:alert(1)', '/\tevil', ' /app']) {
+    assert.equal(returnPathOf(raw), null)
+  }
+})
+
+test('loginPathFor encodes the return path', () => {
+  assert.equal(loginPathFor('/app/cloud/open?repo=a/b'), '/login?next=%2Fapp%2Fcloud%2Fopen%3Frepo%3Da%2Fb')
+})
+
+test('signOutDestination keeps a safe next and drops an unsafe one', () => {
+  assert.equal(signOutDestination('/app/settings/profile'), '/login?next=%2Fapp%2Fsettings%2Fprofile')
+  assert.equal(signOutDestination(null), '/login')
+  assert.equal(signOutDestination('https://evil.example/x'), '/login')
+  assert.equal(signOutDestination('//evil.example'), '/login')
+})
+
+test('protected dashboard and studio paths send signed-out visitors to login with next', () => {
+  assert.equal(dashboardGateFor('/app'), '/login?next=%2Fapp')
+  assert.equal(dashboardGateFor('/app/cloud/open?repo=a/b'), '/login?next=%2Fapp%2Fcloud%2Fopen%3Frepo%3Da%2Fb')
+  assert.equal(dashboardGateFor('/studio/northwind'), '/login?next=%2Fstudio%2Fnorthwind')
+  assert.equal(dashboardGateFor('/apples'), null)
+  assert.equal(dashboardGateFor('/studios'), null)
+  assert.equal(dashboardGateFor('/login'), null)
+})
+
+test('redirectOf sends a signed-out app request through the login gate', () => {
+  assert.equal(redirectOf({ path: '/app/settings/billing', search: '?checkout=success&session_id=cs_1', signedIn: false }), '/login?next=%2Fapp%2Fsettings%2Fbilling%3Fcheckout%3Dsuccess%26session_id%3Dcs_1')
+  assert.equal(redirectOf({ path: '/studio/northwind', search: '', signedIn: false }), '/login?next=%2Fstudio%2Fnorthwind')
+  assert.equal(redirectOf({ path: '/oauth/authorize', search: '?client_id=c', signedIn: false }), '/login?next=%2Foauth%2Fauthorize%3Fclient_id%3Dc')
+})
+
+test('a signed-in login returns to next or the dashboard', () => {
+  assert.equal(redirectOf({ path: '/login', search: '?next=%2Fapp%2Fsettings%2Fbilling%3Fcheckout%3Dcanceled', signedIn: true }), '/app/settings/billing?checkout=canceled')
+  assert.equal(redirectOf({ path: '/login', search: '?next=https%3A%2F%2Fevil.example', signedIn: true }), '/app')
+  assert.equal(redirectOf({ path: '/login', search: '', signedIn: true }), '/app')
+  assert.equal(redirectOf({ path: '/login', search: '?invite_error=invalid', signedIn: true }), null)
+})
+
+test('settings, legacy and machine routes redirect to their canonical address', () => {
+  assert.equal(routeRedirect('/app/settings'), '/app/settings/profile')
+  assert.equal(routeRedirect('/app/settings/'), '/app/settings/profile')
+  assert.equal(routeRedirect('/app/machines'), '/app/hosts')
+  assert.equal(routeRedirect('/app/sites'), '/app/studios')
+  assert.equal(routeRedirect('/app/cloud'), '/app')
+  assert.equal(routeRedirect('/app/unknown'), null)
+  assert.equal(redirectOf({ path: '/app/settings', search: '', signedIn: true }), '/app/settings/profile')
+  assert.equal(redirectOf({ path: '/app/unknown', search: '', signedIn: true }), '/app')
+  assert.equal(redirectOf({ path: '/app/team', search: '', signedIn: true }), null)
+})
+
+test('open and legacy cloud open land on the project with the kept query', () => {
+  assert.equal(projectLocationOf('?repo=owner/proj&ref=main&room=r1&path=%2Fdocs&drop=1'), '/app/p/owner--proj?ref=main&room=r1&path=%2Fdocs')
+  assert.equal(projectLocationOf('?repo=bad'), '/app/p/new')
+  assert.equal(redirectOf({ path: '/open', search: '?repo=owner/proj&ref=main', signedIn: false }), '/app/p/owner--proj?ref=main')
+  assert.equal(redirectOf({ path: '/app/cloud/open', search: '?repo=owner/proj&ref=main', signedIn: true }), '/app/p/owner--proj?ref=main')
+  assert.equal(redirectOf({ path: '/app/cloud/open', search: '?repo=owner/proj&ref=main', signedIn: false }), '/login?next=%2Fapp%2Fcloud%2Fopen%3Frepo%3Downer%2Fproj%26ref%3Dmain')
+})
+
+test('CLI callback without port and state goes home', () => {
+  assert.equal(cliCallbackRedirect({ port: '', state: '', signedIn: true }), '/')
+  assert.equal(cliCallbackRedirect({ port: '', state: '', signedIn: false }), '/')
+  assert.equal(cliCallbackRedirect({ port: '4000', state: 's1', signedIn: true }), null)
+})
+
+test('CLI callback signed out goes to login carrying port, state and provider', () => {
+  const target = redirectOf({ path: '/cli/callback', search: '?cli_port=4000&cli_state=s1&provider=google', signedIn: false, provider: 'google' })
+  assert.equal(target, '/login?cli_port=4000&cli_state=s1&provider=google')
+  assert.equal(redirectOf({ path: '/cli/callback', search: '?cli_port=4000&cli_state=s1', signedIn: false }), '/login?cli_port=4000&cli_state=s1')
+})
+
+test('CLI device signed out goes to login with the code in next', () => {
+  assert.equal(cliDeviceRedirect({ code: 'BCDF-GHJK', signedIn: false }), `/login?next=${encodeURIComponent('/cli/device?code=BCDF-GHJK')}`)
+  assert.equal(redirectOf({ path: '/cli/device', search: '?code=BCDF-GHJK', signedIn: false }), `/login?next=${encodeURIComponent('/cli/device?code=BCDF-GHJK')}`)
+  assert.equal(cliDeviceRedirect({ code: 'BCDF-GHJK', signedIn: true }), null)
+})
+
+test('onboarding and welcome signed out go to plain login', () => {
+  assert.equal(redirectOf({ path: '/onboarding', search: '?next=%2Fapp', signedIn: false }), '/login')
+  assert.equal(redirectOf({ path: '/onboarding/profile', search: '', signedIn: false }), '/login')
+  assert.equal(redirectOf({ path: '/welcome', search: '?replay=1', signedIn: false }), '/login')
+  assert.equal(redirectOf({ path: '/onboarding', search: '', signedIn: true }), null)
+})
+
+test('reset password signed out goes back to login with the link error', () => {
+  assert.equal(redirectOf({ path: '/auth/reset-password', search: '?invite_token=t', signedIn: false }), '/login?error=link')
+  assert.equal(redirectOf({ path: '/auth/reset-password', search: '', signedIn: true }), null)
+})
+
+test('auth callback errors and missing codes redirect to login', () => {
+  assert.equal(authRedirectOf({ path: '/auth/callback', search: '?error=access_denied&error_description=cancelled' }), '/login?error=oauth')
+  assert.equal(authRedirectOf({ path: '/auth/callback', search: '?error=server_error&error_description=Please%20use%20a%20work%20or%20personal%20email%20address.' }), '/login?error=blockedDomain')
+  assert.equal(authRedirectOf({ path: '/auth/callback', search: '' }), '/login')
+  assert.equal(authRedirectOf({ path: '/auth/callback', search: '?code=ok**' }), null)
+})
+
+test('auth confirm without a token redirects to login with the link error', () => {
+  assert.equal(authRedirectOf({ path: '/auth/confirm', search: '' }), '/login?error=link')
+  assert.equal(authRedirectOf({ path: '/auth/confirm', search: '?token_hash=h&type=signup&next=%2Fapp' }), null)
+})
+
+test('billing outcome reads checkout success, cancel and ignores success without session', () => {
+  assert.deepEqual(billingOutcomeOf('checkout=success&session_id=cs_1'), { outcome: 'paid', sessionId: 'cs_1' })
+  assert.deepEqual(billingOutcomeOf('?checkout=success'), { outcome: '', sessionId: '' })
+  assert.deepEqual(billingOutcomeOf(new URLSearchParams('checkout=canceled')), { outcome: 'canceled', sessionId: '' })
+  assert.deepEqual(billingOutcomeOf(new URLSearchParams('session_id=cs_1')), { outcome: '', sessionId: '' })
+})
+
+test('auto OAuth only accepts google and github', () => {
+  assert.equal(autoProviderOf('?provider=google'), 'google')
+  assert.equal(autoProviderOf('?provider=github'), 'github')
+  assert.equal(autoProviderOf('?provider=apple'), '')
+  assert.equal(autoProviderOf('?provider=evil'), '')
+})
+
+test('invite token and invite error are read from the query', () => {
+  assert.equal(inviteTokenOf('?invite_token=tok-1'), 'tok-1')
+  assert.equal(inviteErrorOf(new URLSearchParams('invite_error=expired')), 'expired')
+  assert.equal(loginRedirectTarget({ signedIn: false, next: '/app', inviteError: '' }), null)
+})
+
+test('invite acceptance lands on the team with the join result or back on login with the error', () => {
+  assert.equal(inviteLandingTarget({ accepted: true, already: false, outcome: '' }), '/app/team?joined=new')
+  assert.equal(inviteLandingTarget({ accepted: true, already: true, outcome: '' }), '/app/team?joined=already')
+  assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'expired' }), '/login?invite_error=expired')
+  assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'other' }), '/login?invite_error=invalid')
+})

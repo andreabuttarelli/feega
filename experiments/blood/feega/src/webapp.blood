@@ -851,7 +851,7 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
             a.cli_status = "sending".clone()
             out = std.json.encode(WaKind { kind: "webapp-cli-authorize" })
         }
-        .CliCancel => { out = std.json.encode(WaNav { kind: "webapp-nav", path: "/app".clone() }) }
+        .CliCancel => { out = std.json.encode(WaNav { kind: "webapp-nav", path: "/".clone() }) }
         .CliSignIn => { out = std.json.encode(WaKind { kind: "webapp-cli-signin" }) }
         .ConnectTab(i) => { a.connect_tab = i }
         .Faq(i) => { if a.bill_faq is .Some(x) { if x == i { a.bill_faq = .None } else { a.bill_faq = .Some(i) } } else { a.bill_faq = .Some(i) } }
@@ -1048,4 +1048,31 @@ pub fn webapp_cookie_dialog(a: WebappArea, mut v: ui.View<Msg>) {
             }
         }
     }
+}
+
+test "webapp route row keeps return url, invite, cli port and state" {
+    let a = WebappArea {}
+    a.hear(["webapp", "route\t/login\t4000\ts1\t/app/settings/billing?checkout=canceled\tinv-1"])
+    assert a.open
+    assert a.route == "/login"
+    assert a.cli_port == "4000"
+    assert a.cli_state == "s1"
+    assert a.next == "/app/settings/billing?checkout=canceled"
+    assert a.invite == "inv-1"
+}
+
+test "webapp login carries next and invite through oauth" {
+    let a = WebappArea {}
+    a.hear(["webapp", "route\t/login\t\t\t/app/settings/billing?checkout=canceled\tinv-1"])
+    let out = a.update(.OAuth("github".clone()))
+    assert out.contains("\"provider\":\"github\"")
+    assert out.contains("\"next\":\"/app/settings/billing?checkout=canceled\"")
+    assert out.contains("\"invite\":\"inv-1\"")
+}
+
+test "webapp cli cancel goes back home" {
+    let a = WebappArea {}
+    let out = a.update(.CliCancel)
+    assert out.contains("\"kind\":\"webapp-nav\"")
+    assert out.contains("\"path\":\"/\"")
 }
