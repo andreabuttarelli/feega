@@ -671,7 +671,18 @@ function stopPlay() {
 }
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
-  if (verb === 'page') { route = a; if (snapEl) { snapEl.remove(); snapEl = null } sync(); return }
+  if (verb === 'page') {
+    route = a
+    if (snapEl) { snapEl.remove(); snapEl = null }
+    const e = globalThis.feegaEngine
+    if (e && typeof e === 'object') {
+      e.route = a
+      dispatchEvent(new CustomEvent('feega-message', { detail: { kind: 'app', url: e.url || '', project: e.name || '', route: a } }))
+    }
+    dispatchEvent(new Event('feega-engine'))
+    sync()
+    return
+  }
   if (verb === 'send') {
     if (a && (a.includes('"__page"') || a.includes('"__canvas"'))) {
       try {
