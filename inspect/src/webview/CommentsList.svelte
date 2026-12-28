@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
+  import Check from '@lucide/svelte/icons/check';
+  import { pageName } from './phone-element';
   import { ApprovalState, type ApprovalView } from '../host/page-approval-types';
   import { ResolveAs, type Pick, type Source } from '../messages';
   import { CommentsAccess } from './visitor-account';
@@ -27,6 +29,7 @@
   const named = $derived(!isGuestViewer || guestName.trim().length > 0);
   const threads = $derived(threadsOf(cloud.comments, showResolved));
   const open = $derived(threadsOf(cloud.comments, false).length);
+  const pageLabel = (route: string) => pageName(route).replace(/^./, (c) => c.toUpperCase());
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const placeOf = (c: CloudComment) => (isGuestViewer ? '' : `${c.sourceFile.split('/').pop()}:${c.sourceLine} · `);
   const whoOf = (c: CloudComment) => (c.guest ? `${c.authorName} · Guest` : c.authorName);
@@ -102,12 +105,18 @@
       <button type="button" class="link" data-testid="comments-resolved-toggle" onclick={() => (showResolved = !showResolved)}>{showResolved ? 'Hide resolved' : 'Show resolved'}</button>
     </header>{/if}
     {#if access === CommentsAccess.Host && approvals.length}
-      <section class="review" data-testid="page-approvals">
-        <strong>Pages</strong>
+      <div data-testid="page-approvals">
         {#each approvals as a (a.route)}
-          <span class="meta" data-testid="page-approval" data-state={a.state}>{a.route} · {a.state === ApprovalState.Approved ? `Approved by ${a.by}, ${timeOf(a.at)}` : `To review, changed: ${a.changed.map((f) => f.split('/').pop()).join(', ')}`}</span>
+          {@const done = a.state === ApprovalState.Approved}
+          <div class="thread" data-testid="page-approval" data-state={a.state}>
+            <div class="what">
+              <strong>{#if done}<Check size={13} /> {/if}{pageLabel(a.route)}</strong>
+              <span class="meta">{done ? `Approved by ${a.by} · ${timeOf(a.at)}` : `To review · ${a.by} approved ${timeOf(a.at)}`}</span>
+              {#if !done}<span class="body">Changed: {a.changed.map((f) => f.split('/').pop()).join(', ')}</span>{/if}
+            </div>
+          </div>
         {/each}
-      </section>
+      </div>
     {/if}
     {#if !isGuestViewer}<section class="review" data-testid="review">
       <strong data-testid="review-line">{reviewLine(cloud.review)}</strong>

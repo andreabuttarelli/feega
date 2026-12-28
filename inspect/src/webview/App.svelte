@@ -8423,7 +8423,7 @@ import { canvasSurface } from './canvas-surface';
           {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           
           {#each pins as pin (pin.id)}
-            {@const rect = pinRects[pin.id]}
+            {@const rect = pinRects[pin.id] ?? pin.rect}
             {#if rect}
               <button type="button" class="pin" data-testid="comment-pin" title="Open comment" style={`left:${(rect.x + rect.width) * fit.scale - PIN_SIZE_PX / 2}px;top:${rect.y * fit.scale - PIN_SIZE_PX / 2 + pin.stack * PIN_STACK_PX}px`} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => (e.stopPropagation(), openPin(pin.id))}>{pin.number}</button>
             {/if}
@@ -8976,7 +8976,7 @@ import { canvasSurface } from './canvas-surface';
 
 
 {#if guestPhone}
-  <GuestPhone approval={routeApproval} mine={approvedByGuest} onapprove={approvePage} onwithdraw={() => toHost({ kind: ToHost.PageWithdraw, route })} name={phoneName} count={threadsOf(cloud.comments, false).length} open={guestSheet || composing} onopen={() => (guestSheet = true)} onclose={() => ((guestSheet = false), (composing = false), (picked = null))}>
+  <GuestPhone commentsOn={mayComment} oncomment={() => commentOnPage({ route, file: fileOfRoute(route) ?? lastPickedFile ?? '' })} approval={routeApproval} mine={approvedByGuest} onapprove={approvePage} onwithdraw={() => toHost({ kind: ToHost.PageWithdraw, route })} name={phoneName} count={threadsOf(cloud.comments, false).length} open={guestSheet || composing} onopen={() => (guestSheet = true)} onclose={() => ((guestSheet = false), (composing = false), (picked = null))}>
     {@render commentsList()}
   </GuestPhone>
 {:else if phone}

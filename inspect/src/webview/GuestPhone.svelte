@@ -3,9 +3,9 @@
   import type { Snippet } from 'svelte';
   import { ApprovalState, type ApprovalView } from '../host/page-approval-types';
 
-  type Props = { name: string; count: number; open: boolean; approval: ApprovalView | null; mine: boolean; onopen: () => void; onclose: () => void; onapprove: () => void; onwithdraw: () => void; children: Snippet };
+  type Props = { name: string; count: number; open: boolean; approval: ApprovalView | null; mine: boolean; commentsOn: boolean; oncomment: () => void; onopen: () => void; onclose: () => void; onapprove: () => void; onwithdraw: () => void; children: Snippet };
 
-  let { name, count, open, approval, mine, onopen, onclose, onapprove, onwithdraw, children }: Props = $props();
+  let { name, count, open, approval, mine, commentsOn, oncomment, onopen, onclose, onapprove, onwithdraw, children }: Props = $props();
 
   const approved = $derived(approval?.state === ApprovalState.Approved);
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -20,12 +20,18 @@
       {@render children()}
     </section>
   {:else}
-    <div class="row">
-      <button type="button" class="pill" data-testid="guest-open" onclick={onopen}>{count > 0 ? `Comments (${count})` : 'Tap the page to comment'}</button>
+    <div class="bar" data-testid="guest-bar">
+      {#if commentsOn}
+        <button type="button" class="act" data-testid="guest-comment" onclick={oncomment}>Comment</button>
+      {/if}
+      {#if count > 0}
+        <button type="button" class="act count" data-testid="guest-open" onclick={onopen}>{count}</button>
+      {/if}
       {#if approval && approved}
-        <span class="done" data-testid="guest-approved">Approved by {approval.by} at {timeOf(approval.at)}{#if mine} <button type="button" class="plain" data-testid="guest-withdraw" onclick={onwithdraw}>Withdraw</button>{/if}</span>
+        <span class="said" data-testid="guest-approved">Approved by {approval.by}</span>
+        {#if mine}<button type="button" class="act" data-testid="guest-withdraw" onclick={onwithdraw}>Withdraw</button>{/if}
       {:else}
-        <button type="button" class="pill ghost" data-testid="guest-approve" onclick={onapprove}>{approval ? 'Approve again' : 'Approve this page'}</button>
+        <button type="button" class="act" data-testid="guest-approve" onclick={onapprove}>Approve</button>
       {/if}
     </div>
   {/if}
@@ -59,49 +65,39 @@
     padding: 0 12px calc(12px + env(safe-area-inset-bottom));
   }
 
-  .row {
+  .bar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-  }
-
-  .ghost {
-    background: var(--ui-panel);
-    box-shadow: inset 0 0 0 1px var(--sh-warm, #ff5100);
-  }
-
-  .done {
-    padding: 8px 14px;
+    gap: 4px;
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 6px;
     border-radius: 22px;
     background: var(--ui-panel);
     color: var(--ui-text);
     font-size: 14px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
   }
 
-  .plain {
+  .act {
     min-height: 44px;
-    padding: 0 8px;
+    padding: 0 12px;
     border: 0;
     background: none;
-    color: var(--ui-text-2);
+    color: var(--ui-text);
     font: inherit;
-    text-decoration: underline;
+    font-weight: 600;
     cursor: pointer;
   }
 
-  .pill {
-    min-height: 44px;
-    padding: 0 18px;
-    border: 0;
-    border-radius: 22px;
-    background: var(--sh-warm, #ff5100);
-    color: #fff;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
+  .count {
+    padding: 0 8px;
+    color: var(--ui-text-2);
+  }
+
+  .said {
+    padding: 0 8px;
+    color: var(--ui-text-2);
   }
 
   .sheet {
