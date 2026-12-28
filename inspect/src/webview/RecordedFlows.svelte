@@ -37,7 +37,7 @@
     {#if row.audience === FlowAudience.Agent}<span class="audience" data-testid="flow-audience-badge">Agent</span>{/if}
     {@render markBadge(row.mark)}
     {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
-    {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>{/if}
+    {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Checking…' : 'Check again'}</button>{/if}
   </h2>
 {/each}
 
@@ -45,7 +45,7 @@
   <h3 class="branch-label" style={`left:${branch.x}px;top:${branch.y}px`} data-testid="flow-branch">
     <span class="pid">{branch.id}</span>{branch.name}
     {@render markBadge(branch.mark)}
-    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Replaying…' : 'Replay'}</button>
+    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Checking…' : 'Check again'}</button>
   </h3>
 {/each}
 
