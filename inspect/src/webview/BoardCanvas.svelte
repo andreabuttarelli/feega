@@ -3,7 +3,8 @@
   import Download from '@lucide/svelte/icons/download';
   import PanelTop from '@lucide/svelte/icons/panel-top';
   import { untrack } from 'svelte';
-  import { BRIDGE_READY } from '../messages';
+  import { BRIDGE_READY, KEY } from '../messages';
+  import { insideFrameOf } from './board-inside';
   import { Size } from './sizes';
   import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf } from './board-view';
   import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, restart, retryTree, woke, reset, returned, runHeld, saveState, startPlaying, startUsing, stopUsing, views } from './board-view.svelte';
@@ -467,6 +468,10 @@
   });
 
   function bridged(e: MessageEvent) {
+    if (e.data?.type === KEY && e.data.key === 'Escape' && views.using && insideFrameOf(views.using)?.contentWindow === e.source) {
+      stopUsing(views.using);
+      return;
+    }
     if (e.data?.type !== BRIDGE_READY || !e.source) {
       return;
     }
