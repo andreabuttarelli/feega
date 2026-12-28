@@ -9,7 +9,7 @@ On a screen up to 600 px wide, or a phone turned sideways, the editor is laid ou
 
 ## On iPad
 
-In the Feega app on iPad, a window wider than 600 px opens the desktop editor with chat and views when you open the app with a paired computer online, or open a chat from it. Make the window narrow and you get the phone screens back.
+In the Feega app on iPad, a window wider than 600 px opens the desktop editor with chat and views when you open the app with a paired computer online, or open a chat from it. Resizing never switches screens: the open chat or editor stays, and the editor changes to its phone layout when the window gets narrow.
 
 ## The page
 

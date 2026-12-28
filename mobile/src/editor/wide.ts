@@ -5,6 +5,14 @@ export type Spot = { path: string; wide: boolean; host: string };
 const HOME = '/';
 const CHAT = '/thread/';
 const EDITOR = '/editor';
+const SOURCE_SEPARATOR = '|';
+
+export function chatOf(path: string): string | undefined {
+  const id = path.startsWith(CHAT) ? decodeURIComponent(path.slice(CHAT.length)) : '';
+  const cut = id.indexOf(SOURCE_SEPARATOR);
+
+  return cut < 0 ? undefined : id.slice(cut + 1);
+}
 
 export function surfaceHost(path: string, computers: { id: string; online: boolean }[]): string {
   const link = path.startsWith(CHAT) ? editorFor(decodeURIComponent(path.slice(CHAT.length)), computers) : { reach: Reach.Unknown as const };
@@ -21,7 +29,9 @@ export function landsWide(before: Spot | null, now: Spot): boolean {
     return false;
   }
 
-  const fresh = !before || !before.wide || !before.host;
+  if (chat) {
+    return !before || before.path !== now.path;
+  }
 
-  return fresh || (chat && before.path !== now.path);
+  return !before || !before.wide || !before.host;
 }

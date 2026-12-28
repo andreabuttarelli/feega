@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
-import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
+import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf, openChatScript } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { LimitScreen } from '../src/cloud/LimitScreen';
 import { takeTap } from '../src/cloud/tap';
@@ -22,9 +22,7 @@ import { Leave, dismiss, keptFor, layerRef, present } from '../src/editor/layer'
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
-import { Nav } from '../src/layout';
 import { Button, ButtonLook } from '../src/ui/Button';
-import { useLayout } from '../src/ui/Centered';
 import { HeaderAction } from '../src/ui/kit/Header';
 import { MessageSquare } from 'lucide-react-native';
 
@@ -39,9 +37,8 @@ const BACK_DRIVE_MS = 4000;
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '', wide } = useLocalSearchParams<{ wide?: string; host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '', open: openChat = '' } = useLocalSearchParams<{ open?: string; host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
   const { api, session } = useApp();
-  const narrow = useLayout().nav === Nav.Bottom;
   const cloud = useOpenCloud();
   const reopened = useRef(false);
   const reopenedAt = useRef<number | null>(null);
@@ -223,12 +220,6 @@ export default function Editor() {
 
   stopPrevent.current = usePreventRemove(phase === Phase.Ready, () => asking.press(Page.Ready));
 
-  useEffect(() => {
-    if (wide && narrow) {
-      exit();
-    }
-  }, [wide, narrow]);
-
   const reopenNow = useRef<() => void>(() => undefined);
 
   const ports: Ports = useMemo(
@@ -349,6 +340,10 @@ export default function Editor() {
     const script = reuse.current ? moveScript(reuse.current.route, route || undefined) : undefined;
     script && web.current?.injectJavaScript(script);
   }, []);
+
+  useEffect(() => {
+    openChat && phase === Phase.Ready && web.current?.injectJavaScript(openChatScript(openChat));
+  }, [phase, openChat]);
 
   const reusedAtMount = useRef(reuse.current !== null);
   useEffect(() => void (__DEV__ && reusedAtMount.current && console.log('[editor-open] ready ms since open', Date.now() - mountedAt.current, 'reused', true)), []);
