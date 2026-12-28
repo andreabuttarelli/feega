@@ -59,7 +59,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   const pids = join(dir, 'pids');
   mkdirSync(pids);
   const stopped: string[] = [];
-  const gone = new Set<number>();
+  const running = new Set<string>();
   const sent: ViewMessage[] = [];
   let stored: ChatRecord[] = records;
   let ids = 0;
@@ -70,14 +70,14 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
     now: Date.now,
     readyMs: WAIT_MS,
     stopWaitMs: 50,
-    alive: (pid) => !gone.has(pid),
+    alive: () => running.size > 0,
     kill: () => undefined,
     spawn: (files: RunFiles) => {
       const spec = JSON.parse(readFileSync(files.spec, 'utf8')) as SupervisorSpec;
-      gone.delete(process.pid);
+      running.add(files.chat);
       void runSupervisor({ files, spec, open: openAcpAgent, now: Date.now, lingerMs }).then((each) => {
         supervisors.set(files.chat, each);
-        void each.closed.then(() => gone.add(process.pid));
+        void each.closed.then(() => running.delete(files.chat));
       });
     }
   });
