@@ -210,6 +210,7 @@ import { helperAllowed } from './ai/helper-choice';
 import { allows, Reach as AgentReach } from '../agents/agent-state';
 import { codexListed } from './ai/listed-models';
 import { aiUsage } from './ai/ai-usage';
+import type { TurnEntry } from './ai/turn-log';
 import { viewBlock } from './ai/view-block';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
 import { editKindOf, editsElement } from './edit-kind';
@@ -847,6 +848,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
     },
+    turns: { load: () => platform.stored<TurnEntry[]>(Stored.TurnLog) ?? [], save: (turns) => void platform.store(Stored.TurnLog, turns).catch((error) => platform.log(`Feega: turn record not saved: ${error}`)) },
     compact: { get: () => platform.stored<CompactSettings>(Stored.AutoCompact) ?? NO_COMPACT, set: (settings) => void platform.store(Stored.AutoCompact, settings) },
     write: agentWrote,
     roles: () => readRolesCache(rolesCacheFile(root)),
@@ -1328,6 +1330,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const proposalDiscarded = async (id: string) => {
     const out = await proposalsNow.discard(id);
+    await showApp();
+    await pageVariantsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
+  };
+  const proposalUndone = async (id: string) => {
+    const out = await proposalsNow.undo(id);
     await showApp();
     await pageVariantsShown();
     await proposalsShown(out.ok ? undefined : out.reason);
@@ -3486,6 +3494,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
+    [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
     [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
     [ToHost.SwipesRevert]: (m) => swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
@@ -3719,7 +3728,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
+    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

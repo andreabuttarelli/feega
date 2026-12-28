@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react
 import { persisted } from '../persisted';
 import { openPage } from '../state/open-page';
 import { color, radius, space, type } from '../theme';
+import { PageFailed } from './PageFailed';
 import { PageFrame } from './PageFrame';
 
 const DESKTOP_WIDTH = 1280;
@@ -23,6 +24,7 @@ type Props = { beforeUrl: string; afterUrl: string; title: string; fit?: Fit };
 export function Preview({ beforeUrl, afterUrl, title, fit = Fit.Desktop }: Props) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   const { width } = box;
+  const [failed, setFailed] = useState<string | null>(null);
   const phone = fit === Fit.Phone;
   const pageWidth = phone ? PHONE_WIDTH : DESKTOP_WIDTH;
   const [holdBefore, setHoldBefore] = useState(false);
@@ -50,9 +52,10 @@ export function Preview({ beforeUrl, afterUrl, title, fit = Fit.Desktop }: Props
       <View style={[styles.preview, phone && styles.fill]} onLayout={measure}>
         {width > 0 && pageHeight > 0 ? (
           <View pointerEvents="none" style={{ width: pageWidth, height: pageHeight, transform: [{ scale }], transformOrigin: 'top left' }}>
-            <PageFrame url={shown} />
+            <PageFrame url={shown} onFail={() => setFailed(shown)} />
           </View>
         ) : null}
+        {failed === shown && <PageFailed />}
         <View style={styles.tag}>
           <Text style={styles.tagText}>{holdBefore ? 'Before' : taught ? 'After' : 'After · hold to see before'}</Text>
         </View>

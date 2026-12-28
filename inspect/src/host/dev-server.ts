@@ -109,7 +109,7 @@ async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> 
 
 export async function factsOf(root: string): Promise<RepoFacts> {
   const files = (await filesUnder(root)).filter(planFile);
-  const texts = Object.fromEntries(await Promise.all(textsWanted(files).map(async (f) => [f, await readFile(join(root, f), 'utf8')] as const)));
+  const texts = Object.fromEntries(await Promise.all(textsWanted(files).map(async (f) => [f, await readFile(join(root, f), 'utf8').catch(() => '')] as const)));
   const mtimes = Object.fromEntries(await Promise.all(files.filter(lockfileFile).map(async (f) => [f, ((await stat(join(root, f)).catch(() => null))?.mtimeMs ?? 0)] as const)));
   return { files, texts, mtimes };
 }

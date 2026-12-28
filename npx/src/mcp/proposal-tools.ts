@@ -39,12 +39,26 @@ const GOAL = z
 
 const statusOf = (p: Proposal): string => (p.state === ProposalState.Ready ? WAITING : `${p.state}${p.decidedAt ? ` by the user at ${p.decidedAt}` : ''}`);
 
+type Offer = { variant: string; agent: string; line: string; ask?: string; name?: string; brief?: DecisionBrief };
+
+export async function offerVariant(root: string, { variant, ...offer }: Offer): Promise<string> {
+  const found = (await listVariants(root)).find((m) => m.id === variant);
+  if (!found) {
+    throw new Error(`no variant ${variant}`);
+  }
+  const open = (await listProposals(root)).find((p) => offer.ask !== undefined && p.variant === variant && p.state === ProposalState.Ready);
+  const id = open?.id ?? randomUUID().slice(0, ID_LENGTH);
+  await saveProposal(root, { id, project: basename(root), route: found.routes[0] ?? '/', variant, signal: { kind: MANUAL, fingerprint: variant }, state: ProposalState.Ready, at: new Date().toISOString(), ...offer });
+
+  return id;
+}
+
 export function proposalTools(root: string): Record<string, Tool> {
   return {
     feega_proposal_create: {
       description: 'Offer a finished page variant to the user as a proposal in the Feega Proposals inbox: one line saying what changed, ready to accept or discard. Nothing is applied until the user accepts. Make the variant first with feega_variant_create and feega_variant_write. With goal instead of variant it proposes a change to the project goals.',
       input: { variant: z.string().optional().describe('Variant id, from feega_variant_create or feega_variant_list'), goal: GOAL.optional(), agent: z.string().describe('Name of the agent offering it, e.g. Designer'), line: z.string().describe('One line: what changed and why, naming the project goal it serves'), brief: BRIEF.optional() },
-      run: async ({ variant, goal, agent, line, brief }: { variant?: string; goal?: GoalChange; agent: string; line: string; brief?: DecisionBrief }) => {
+      run: async ({ variant, goal, agent, line, brief }: Partial<Offer> & { goal?: GoalChange; agent: string; line: string }) => {
         if (goal) {
           const out = await proposeGoal(root, goal, { agent, line });
           if (!out.ok) {
@@ -56,14 +70,8 @@ export function proposalTools(root: string): Record<string, Tool> {
         if (!variant) {
           throw new Error(NEEDS_ONE);
         }
-        const found = (await listVariants(root)).find((m) => m.id === variant);
-        if (!found) {
-          throw new Error(`no variant ${variant}`);
-        }
-        const id = randomUUID().slice(0, ID_LENGTH);
-        await saveProposal(root, { id, agent, project: basename(root), route: found.routes[0] ?? '/', line, variant, signal: { kind: MANUAL, fingerprint: variant }, state: ProposalState.Ready, at: new Date().toISOString(), ...(brief ? { brief } : {}) });
 
-        return { id, status: WAITING };
+        return { id: await offerVariant(root, { variant, agent, line, brief }), status: WAITING };
       }
     },
     feega_proposal_list: {

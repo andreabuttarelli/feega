@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ const KILL_AFTER_MS = 40_000;
 const SEARCH_DEPTH = 3;
 const BROWSER_ENV = 'FEEGA_CHROMIUM';
 const BROWSERS_PATH_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
+const BROWSER_CACHES: readonly string[] = [join('.cache', 'ms-playwright'), join('Library', 'Caches', 'ms-playwright')];
 const BROWSER_BINARIES: readonly string[] = ['chrome-headless-shell', 'headless_shell'];
 const NO_BROWSER = 'No headless browser is installed here, so the page cannot be rendered.';
 const NO_SERVER = 'The dev server is not running.';
@@ -56,12 +58,18 @@ export async function browserIn(root: string, list: (dir: string) => Promise<str
 
 const listed = (dir: string): Promise<string[]> => readdir(dir).catch(() => []);
 
-export async function installedBrowser(env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+export async function installedBrowser(env: NodeJS.ProcessEnv = process.env, home = homedir()): Promise<string | null> {
   if (env[BROWSER_ENV]) {
     return env[BROWSER_ENV] as string;
   }
 
-  return browserIn(env[BROWSERS_PATH_ENV] ?? join(homedir(), '.cache', 'ms-playwright'), listed);
+  if (env[BROWSERS_PATH_ENV]) {
+    return browserIn(env[BROWSERS_PATH_ENV], listed);
+  }
+
+  const found = await Promise.all(BROWSER_CACHES.map((cache) => browserIn(join(home, cache), listed)));
+
+  return found.find((binary) => binary !== null) ?? null;
 }
 
 export function runBrowser(command: string, args: string[]): Promise<Ran> {
@@ -97,10 +105,10 @@ function urlOf(base: string, route: string): string | null {
 
 export const realRender = (appUrl: () => string | null): RenderDeps => ({
   appUrl,
-  browser: installedBrowser,
+  browser: () => installedBrowser(),
   run: runBrowser,
   read: readFile,
-  scratch: () => join(tmpdir(), `feega-shot-${process.pid}-${Date.now()}.png`)
+  scratch: () => join(tmpdir(), `feega-shot-${randomUUID()}.png`)
 });
 
 export function pageRenderer({ appUrl, browser, run, read, scratch }: RenderDeps) {

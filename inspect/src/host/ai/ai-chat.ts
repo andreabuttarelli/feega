@@ -45,6 +45,7 @@ import { childEnvOf } from '../child-env';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
+import { TurnEnd, TurnVerdict, turnHistory, turnLog, type TurnEntry, type TurnStore } from './turn-log';
 import { dropUndo, keepTurnUndo, readUndo, TURN_ID, type UndoFile } from '../proposals/undo-store';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
@@ -157,7 +158,7 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; later: { agent: AcpId; role: RoleStart | null } | null };
+type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; later: { agent: AcpId; role: RoleStart | null } | null; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
 const TURN_GONE = 'This turn can no longer be undone.';
@@ -218,6 +219,7 @@ export type AiChatDeps = {
   compact?: { get: () => CompactSettings; set: (settings: CompactSettings) => void };
   models?: { load: () => SavedProbes; save: (saved: SavedProbes) => void };
   helpers?: { get: () => Record<string, boolean>; set: (provider: string, allowed: boolean) => void };
+  turns?: TurnStore;
 };
 
 const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' } as const;
@@ -289,6 +291,29 @@ export function aiChat(deps: AiChatDeps) {
   let loaded = false;
 
   const labelOf = (id: AcpId): string => acpAgents(deps.env()).find((a) => a.id === id)?.label ?? id;
+
+  const turns = turnLog(deps.turns);
+
+  const judged = (chat: Chat, verdict: TurnVerdict) => {
+    if (chat.timed) {
+      chat.timed.verdict = verdict;
+      return;
+    }
+    turns.judge((each) => each.chat === chat.record.id && (verdict !== TurnVerdict.Retried || each.end !== TurnEnd.Done), verdict);
+  };
+
+  const logged = (chat: Chat, failed: boolean) => {
+    const { timed, record } = chat;
+    if (!timed) {
+      return;
+    }
+    chat.timed = undefined;
+    const { since, ...seen } = timed;
+    const ran = (category: ConfigCategory) => record.configs.find((config) => config.category === category)?.current;
+    const ended = failed ? TurnEnd.Failed : TurnEnd.Done;
+    const end = chat.turn?.run.stopped ? TurnEnd.Stopped : ended;
+    turns.add({ chat: record.id, provider: record.agent, model: ran(ConfigCategory.Model), effort: ran(ConfigCategory.Effort), helper: record.parent !== undefined, ms: deps.now() - since, end, ...seen });
+  };
 
   const current = (): Chat | undefined => (active ? chats.get(active) : undefined);
 
@@ -502,6 +527,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     const id = files && asked.takeBack === undefined ? `${TURN_ID}${chat.record.id}-${deps.now()}` : '';
     id && (await keepTurnUndo(deps.root(), id, files!));
+    id && chat.timed && (chat.timed.undo = id);
     marked(chat, asked, id);
   };
 
@@ -516,6 +542,7 @@ export function aiChat(deps: AiChatDeps) {
     taking.add(id);
     const files = await readUndo(deps.root(), id);
     const out = files ? await apply(files) : { ok: false as const, reason: TURN_GONE };
+    out.ok && turns.judge((each) => each.undo === id, TurnVerdict.Undone);
     if (out.ok || !files) {
       marked(chat, asked, undefined);
       await dropUndo(deps.root(), id);
@@ -660,6 +687,7 @@ export function aiChat(deps: AiChatDeps) {
     if (event.kind === AgentEventKind.Usage) {
       const tokens = Math.max(0, event.used - (record.usage?.used ?? 0));
       record.usage = { used: event.used, size: event.size };
+      chat.timed && (chat.timed.context = event.used);
       charged(chat, tokens);
     }
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
@@ -684,6 +712,7 @@ export function aiChat(deps: AiChatDeps) {
       deps.phone?.({ kind: PUSH_OF[alert.kind], agent: labelOf(record.agent), chat: record.id, ...(record.named ? { title: record.title } : {}) });
     }
     if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
+      logged(chat, event.kind === AgentEventKind.Failed);
       settledAll(record.id);
       deps.alerts.clear(record.id);
       chat.busy = false;
@@ -963,6 +992,7 @@ export function aiChat(deps: AiChatDeps) {
     await untilOpened(chat);
     chat.opening = true;
     await halt(chat).finally(() => opened(chat));
+    agent !== record.agent && judged(chat, TurnVerdict.Switched);
     Object.assign(record, { handoff: labelOf(record.agent), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...lastChosen(agent) }, updatedAt: deps.now() });
     record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(role?.name ?? labelOf(agent)) }];
     active = record.id;
@@ -1251,6 +1281,7 @@ export function aiChat(deps: AiChatDeps) {
   function sendWatched(chat: Chat, session: AgentSession, prompted: string, images: Picture[]): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let generation = 0;
+      chat.timed = { since: deps.now() };
       const end = (done: () => void) => {
         guards.get(chat)?.stop();
         guards.delete(chat);
@@ -1775,7 +1806,13 @@ export function aiChat(deps: AiChatDeps) {
     load();
     const asker = chats.get(from);
 
-    return asker ? { ok: true, providers: await offers(asker.record.agent) } : { ok: false, error: NOT_IN_CHAT };
+    if (!asker) {
+      return { ok: false, error: NOT_IN_CHAT };
+    }
+    const past = turns.all();
+    const found = await offers(asker.record.agent);
+
+    return { ok: true, providers: found.map((offer) => ({ ...offer, history: turnHistory(past, offer.provider) })) };
   }
 
   async function delegate(ask: Delegation): Promise<Delegated> {
@@ -1914,6 +1951,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function retry(id?: string) {
     const chat = target(id);
+    chat && !chat.busy && judged(chat, TurnVerdict.Retried);
     const asked = chat && cutOffAsk(chat.record.items);
     if (asked) {
       chat.busy || chat.draining || chat.opening || (await sendAgain(chat, asked));
@@ -2014,6 +2052,13 @@ export function aiChat(deps: AiChatDeps) {
     }
     const failure = await changeConfig(chat, id, value);
     failure !== null && failed(failure, chat.record.id);
+  }
+
+  async function pickConfig(id: string, value: string, chatId?: string) {
+    const chat = target(chatId);
+    const option = chat?.record.configs.find((each) => each.id === id);
+    chat && option && option.current !== value && judged(chat, TurnVerdict.Switched);
+    await setConfig(id, value, chatId);
   }
 
   async function upgradeModel(chatId?: string) {
@@ -2226,7 +2271,7 @@ export function aiChat(deps: AiChatDeps) {
       deps.helpers?.set(provider, allowed);
       announceProviders();
     },
-    setConfig,
+    setConfig: pickConfig,
     upgradeModel,
     retry,
     prepare,

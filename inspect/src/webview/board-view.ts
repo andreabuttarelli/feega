@@ -27,10 +27,13 @@ const DEFAULT_BOX = { w: 390, h: 844 };
 
 export const viewOf = (item: Item): ViewState | null => (item.kind === ItemKind.View ? parseView(item.content) : null);
 
-export const viewUrlOf = (base: string | null, item: Item): string | null => {
-  const state = viewOf(item);
+export type VariantUrls = Record<string, string | null>;
 
-  return base && state ? pageUrlOf(state.route, base) : null;
+export const viewUrlOf = (base: string | null, item: Item, variants: VariantUrls): string | null => {
+  const state = viewOf(item);
+  const from = state?.variant ? (variants[state.variant] ?? null) : base;
+
+  return from && state ? pageUrlOf(state.route, from) : null;
 };
 
 const LABEL_TARGET = /'([^']+)'/;

@@ -1,10 +1,10 @@
 import type { Usage } from '../state/usage';
 import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
 import { sendMessage } from './send-message';
-import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
+import { cardOfProposal, cardOfRun, directionSets, messagesFor, reviewableRuns } from './deck';
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe } from './types';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -22,6 +22,7 @@ const LINK_LOST = 'The connection to the computer was lost.';
 const TOO_BIG = 'That is too big to send over the internet (the limit is 1 MB). Make it shorter or leave the attachment out.';
 const REFUSED = 'message-refused';
 const REFUSED_FALLBACK = 'Your computer would not take that.';
+const UPDATE_FEEGA = 'Your computer would not do that. Update Feega on it and try again.';
 const REFUSED_AS: Record<string, string> = {
   'ai-send': 'Your computer would not take that message. A file or a picture is not allowed, or the text is too long.',
   'ai-queue-edit': 'Your computer would not take that edit.',
@@ -32,6 +33,13 @@ const REFUSED_AS: Record<string, string> = {
   'import-list': 'Your computer would not list the conversations.',
   'import-session': 'Your computer would not import that conversation.',
   'proposal-pictures': 'Your computer would not send the pictures of that proposal.',
+  'proposal-accept': 'Your computer would not apply that change. It may be decided already.',
+  'proposal-discard': 'Your computer would not discard that change. It may be decided already.',
+  'proposal-undo': 'Your computer would not undo that.',
+  'comment-add': 'Your computer would not send that answer.',
+  checkpoints: UPDATE_FEEGA,
+  'checkpoint-back': UPDATE_FEEGA,
+  comments: UPDATE_FEEGA,
   'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
   'phone-show': 'Your computer would not open that file.',
   'never-again-add': 'Your computer would not save that rule.',
@@ -53,7 +61,9 @@ class PrivateFile extends Error {
 const ACCEPT_WAIT_MS = 30_000;
 const SWITCH_WAIT_MS = 15_000;
 const SWITCH_FAILED = 'The agent was not switched. Wait for the reply to end and try again.';
+const REVIEW_WAIT_MS = 30_000;
 const PICTURES_WAIT_MS = 60_000;
+const NOT_SHARED = 'The shared session ended. The answer was not sent.';
 const NOT_IN_DECK = 'That card is not in the deck.';
 const NO_ANSWER = 'The computer did not answer.';
 const NO_PICTURE = 'No picture came back.';
@@ -144,6 +154,12 @@ const upgradeOf = (upgrade: Wire | undefined): Upgrade => (upgrade ? { phase: up
 const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name, role: agent.role, provider: agent.provider, face: agent.face, color: agent.color, state: agent.state });
 
 const providerOf = (agent: Wire): Provider => ({ id: agent.id, label: agent.label, installed: agent.installed, install: agent.install });
+
+const versionOf = (row: Wire): Version => ({ ref: row.ref, title: row.title, line: row.line, at: row.at });
+
+const commentOf = (row: Wire): Comment => ({ id: row.id, author: row.authorName, body: row.body, selector: row.selector, file: row.sourceFile, line: row.sourceLine, column: row.sourceCol, parent: row.parentId ?? null, at: Date.parse(row.createdAt), resolved: Boolean(row.resolvedAt) });
+
+const commentsOf = (message: Wire): Comments => ({ enabled: message.enabled === true, comments: (message.comments ?? []).map(commentOf) });
 
 const usageOf = (usage: Wire | null | undefined): Usage | null => (usage ? { used: usage.used, size: usage.size } : null);
 
@@ -467,9 +483,40 @@ export class HostTransport implements Transport {
         done();
         resolve(value);
       });
-      const timer = setTimeout(() => (done(), Promise.resolve().then(onTimeout).then(resolve, reject)), ms);
-      const done = () => (stop(), clearTimeout(timer));
+      const giveUp = () => (done(), Promise.resolve().then(onTimeout).then(resolve, reject));
+      const timer = setTimeout(giveUp, ms);
+      const stay = this.link.closed(giveUp);
+      const done = () => (stop(), stay(), clearTimeout(timer));
     });
+  }
+
+  private settled(kind: string, done: (rows: Wire[]) => boolean): Promise<void> {
+    return this.waitFor<string | null>(
+      (message) => {
+        if (message.kind === REFUSED && message.of === kind) {
+          return REFUSED_AS[kind] ?? REFUSED_FALLBACK;
+        }
+
+        if (message.kind !== 'proposals') {
+          return undefined;
+        }
+
+        return message.refused || (done(message.proposals) ? null : undefined);
+      },
+      ACCEPT_WAIT_MS,
+      () => NO_ANSWER
+    ).then((reason) => {
+      if (reason) {
+        throw refusalOf(reason);
+      }
+    });
+  }
+
+  private answered<T>(request: Wire, answer: (message: Wire) => T | undefined, ms: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Unreachable(NO_ANSWER)), ms)));
+
+    return Promise.race([this.ask(request, answer), late]).finally(() => clearTimeout(timer));
   }
 
   private cards = new Map<string, Proposal>();
@@ -513,14 +560,69 @@ export class HostTransport implements Transport {
       return this.discardRun(card.id);
     }
 
-    const settling = (verdict === Verdict.Accept || verdict === Verdict.Discard || verdict === Verdict.Never) && card.kind === CardKind.Proposal;
-    const settled: Promise<Wire> | null = settling ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
-    messagesFor(card, verdict, say).forEach((message) => this.link.send(message));
+    const messages = messagesFor(card, verdict, say);
+    const settling = verdict === Verdict.Accept || verdict === Verdict.Discard || (verdict === Verdict.Never && card.kind === CardKind.Proposal);
+    const settled = settling ? this.settled(messages[messages.length - 1].kind, (rows) => !rows.some((row) => row.id === card.id)) : Promise.resolve();
+    messages.forEach((message) => this.link.send(message));
 
-    const answer = await settled;
-    if (answer?.refused) {
-      throw refusalOf(answer.refused);
+    await settled;
+  }
+
+  reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe {
+    const stop = this.link.listen((message) => {
+      if (message.kind !== 'proposals') {
+        return;
+      }
+
+      onChange(directionSets([...message.proposals, ...(message.overview?.decided ?? [])], message.overview?.shape ?? {}, threadId));
+    });
+    this.link.send({ kind: 'proposals-list' });
+
+    return stop;
+  }
+
+  async undo(proposalId: string): Promise<void> {
+    if (this.lost) {
+      throw new Unreachable(LINK_LOST);
     }
+
+    const settled = this.settled('proposal-undo', (rows) => rows.some((row) => row.id === proposalId));
+    this.link.send({ kind: 'proposal-undo', id: proposalId });
+
+    await settled;
+  }
+
+  versions(_threadId?: string): Promise<Versions> {
+    return this.answered({ kind: 'checkpoints' }, (message) => (message.kind === 'checkpoints' ? { possible: message.possible === true, say: message.say ?? null, versions: message.checkpoints.map(versionOf) } : undefined), REVIEW_WAIT_MS);
+  }
+
+  async restore(_threadId: string, ref: string): Promise<Restored> {
+    const back = await this.answered({ kind: 'checkpoint-back', ref }, (message) => (message.kind === 'checkpoint-back' ? message : undefined), REVIEW_WAIT_MS);
+    if (!back.ok) {
+      throw new Error(back.text);
+    }
+
+    return { text: back.text, undo: back.undo ?? null };
+  }
+
+  async comments(_threadId?: string): Promise<Comments> {
+    const heard = await this.answered({ kind: 'comments' }, (message) => (message.kind === 'comments' ? message : undefined), REVIEW_WAIT_MS);
+    if (heard.error) {
+      throw new Error(heard.error);
+    }
+
+    return commentsOf(heard);
+  }
+
+  async answerComment(_threadId: string, comment: Comment, text: string): Promise<Comments> {
+    const draft = { body: text, parentId: comment.id, selector: comment.selector, sourceFile: comment.file, sourceLine: comment.line, sourceCol: comment.column };
+    const isThere = (rows: Wire[]) => rows.some((row) => row.parentId === comment.id && row.body === text);
+    const heard = await this.answered({ kind: 'comment-add', draft }, (message) => (message.kind === 'comments' && (message.error || !message.enabled || isThere(message.comments)) ? message : undefined), REVIEW_WAIT_MS);
+    if (heard.error || !heard.enabled) {
+      throw new Error(heard.error ?? NOT_SHARED);
+    }
+
+    return commentsOf(heard);
   }
 
   file(threadId: string, path: string, line?: number): Promise<FileView> {
@@ -590,6 +692,6 @@ export class HostTransport implements Transport {
       return found.before && found.after ? { before: found.before, after: found.after } : undefined;
     };
 
-    return this.ask({ kind: 'proposal-pictures', id: proposalId }, answer);
+    return this.answered({ kind: 'proposal-pictures', id: proposalId }, answer, PICTURES_WAIT_MS);
   }
 }
