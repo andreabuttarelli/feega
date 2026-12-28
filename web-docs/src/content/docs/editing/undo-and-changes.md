@@ -11,6 +11,19 @@ Each edit is a step. Undo and redo walk the steps. The **Changes** tab lists eve
 
 For each change you can select it in the page, open the source, show the diff, or **Revert** it. When later edits sit on the one you revert, a dialog lists them (the first five, then "+N more"). **Revert this and the later edits** reverts them newest first as one step, and one redo brings them all back. **Cancel**, or Esc, changes nothing.
 
+## Before and after
+
+In the **changes** tab of the chat layout, **before and after** shows the whole page as it was and as it is now. The button at the top compares with the start of the listed changes, the one on a checkpoint compares with that checkpoint. Click a change to see the element alone, then **see the whole page before and after** for the page.
+
+- **side by side** shows both pages. **slider** puts one over the other: drag the handle, or use the arrow keys, Home and End. Feega remembers the one you chose.
+- **desktop**, **tablet** and **phone** change the width of both pages. Scrolling one scrolls the other.
+- **hold to see before** shows only the old page while you hold it, in the slider.
+- **keep** closes the view and changes nothing. **go back to before** and **undo this** do the same as the buttons in the list. Esc closes the view.
+
+When a side cannot start or load, its half says why. When two versions of a page look the same, the view says so.
+
+To compare two worktrees this way, open Compare and choose **Slider**.
+
 ## Visual diff
 
 **Visual** on a change shows the element before and after the edit, at the same scale, side by side or stacked when the element is wide. For a text edit, removed words are struck through in red and added words are green. Feega takes the pictures when you select the element and again once the page has reloaded and the element is found. If a picture could not be taken, the row says "No preview". The last 50 changes keep their pictures in `.feega/visual/`, which git ignores.
