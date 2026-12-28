@@ -1,7 +1,7 @@
 import { coalesced } from './chunk-coalescer';
 import { childEnvOf } from '../child-env';
 import { tellingLine } from './telling-line';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type SessionNotification, type ToolCall, type ToolCallContent, type ToolCallUpdate } from '@agentclientprotocol/sdk';
@@ -142,11 +142,29 @@ const CONNECTION_CLOSED = /connection closed/i;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+const childrenOf = (pid: number): number[] => {
+  try {
+    return execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number);
+  } catch {
+    return [];
+  }
+};
+
+const killTree = (pid: number): void => {
+  childrenOf(pid).forEach(killTree);
+  try {
+    process.kill(pid);
+  } catch {
+    return;
+  }
+};
+
 export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<AgentSession> => {
   const emitter = coalesced(given.emit);
   const deps: AgentDeps = { ...given, cwd: realFolder(given.cwd), directories: given.directories.map(realFolder), emit: emitter };
   const underOpened = asOpened([given.cwd, ...given.directories]);
   const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...childEnvOf(process.env), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
+  given.abort?.addEventListener('abort', () => (child.pid ? killTree(child.pid) : child.kill()));
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
   let asked = 0;

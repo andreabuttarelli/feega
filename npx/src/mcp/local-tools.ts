@@ -66,7 +66,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
       reply = await send(`http://127.0.0.1:${editor.port}${path}`, request);
     } catch {
       if (signal.aborted) {
-        throw new Error(`Feega did not answer within ${Math.round(editorMs / 1000)} s (${path.split('?')[0]}). The editor is open but busy or the page is not drawn.`);
+        throw new Error(`Feega did not answer within ${Math.round(editorMs / 1000)} s (${path.split('?')[0]}). The editor is running; this request did not finish in time. Try again.`);
       }
       registry.drop(editor);
       return answer(path, want, body);

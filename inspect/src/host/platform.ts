@@ -46,6 +46,8 @@ export enum Stored {
   TelemetryNoticeTerminal = 'feegaInspect.telemetryNoticeTerminal',
   TelemetryNoticeEditor = 'feegaInspect.telemetryNoticeEditor',
   AiPolicy = 'feegaInspect.aiPolicy',
+  HelperProviders = 'feegaInspect.helperProviders',
+  HelperModels = 'feegaInspect.helperModels',
   AiChats = 'feegaInspect.aiChats',
   SignInChoice = 'feegaInspect.signInChoice',
   Session = 'feegaInspect.session',

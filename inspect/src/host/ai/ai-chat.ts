@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
-import { AcpId, acpAgents, launchOf, usesGateway } from './acp-agents';
+import { AcpId, acpAgents, Billing, billingOf, launchOf, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv } from './opencode-config';
 import { otherMakerOf, withoutModel } from './sold-models';
@@ -25,7 +25,7 @@ import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
-import { AgentEventKind, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, ConfigCategory, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { plainOf } from '../../pasted-text';
 import { createHash, randomUUID } from 'node:crypto';
@@ -35,6 +35,10 @@ import { edited, enqueue, merged, removed, viewOf, type Queued } from './message
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { activityOf } from '../parallel/activity';
+import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer } from './helper-choice';
+import { loginByUse, type RunStatus } from './login-billing';
+import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
+import { childEnvOf } from '../child-env';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
@@ -59,6 +63,19 @@ const NO_SUCH_MESSAGE = 'No message with that handle. It may already have been a
 const COMPACT_KIND = 'compact';
 const COMPACT_TITLE = 'Compacting conversation';
 const QUEUED_REPLY = '(queued for the next turn)';
+const BILLING_TTL_MS = 30000;
+const PROBES_AT_ONCE = 2;
+const START_MS = 60_000;
+const ONE_MS = 25000;
+const ABANDON_MS = 40000;
+const GIVE_UP_EARLY_MS = 2000;
+const PROBE_FRESH_MS = 10 * 60 * 1000;
+const PROBE_PAUSE_MS = 60000;
+const PROBE_PAUSE_MAX_MS = 6 * 60 * 60 * 1000;
+const WARM_DELAY_MS = 4000;
+const ADAPTER_MISSING = 'its adapter is not downloaded yet. Open a chat with it once.';
+const NO_BROWSER_ENV = { BROWSER: 'true', NO_BROWSER: 'true' };
+const NOT_SIGNED_IN = 'it did not start. Check that it is installed and signed in.';
 const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.';
 const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
 const RESUME_TEXT = 'Continue.';
@@ -94,9 +111,11 @@ export type Sent = { ok: true; handle: string } | { ok: false; error: string };
 
 export type Started = { ok: true } | { ok: false; error: string };
 
-export type Delegation = { from: string; task: string; title?: string; isolation: Isolation };
+export type Delegation = HelperAsk & { from: string; task: string; title?: string; isolation: Isolation };
 
 export type Delegated = { ok: true; chat: string } | { ok: false; error: string };
+
+export type Choices = { ok: true; providers: Offer[] } | { ok: false; error: string };
 
 export type Answer = { pending: true } | { reply: string } | { error: string };
 
@@ -112,7 +131,7 @@ const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPref
 
 const SILENCED: AlertKind[] = [AlertKind.Finished];
 
-const metaOf = ({ id, agent, slug, title, createdAt, updatedAt }: ChatRecord): ChatMeta => ({ id, agent, slug: slug ?? null, title, createdAt, updatedAt });
+const metaOf = (record: ChatRecord): ChatMeta => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, createdAt: record.createdAt, updatedAt: record.updatedAt, ...launchedOf(record) });
 
 const signatureOf = (record: ChatRecord): string => `${record.updatedAt}:${record.items.length}:${record.title}`;
 
@@ -122,13 +141,13 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string> };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
 export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
 
-export type ChatMeta = { id: string; agent: string; slug: string | null; title: string; createdAt: number; updatedAt: number };
+export type ChatMeta = { id: string; agent: string; slug: string | null; title: string; createdAt: number; updatedAt: number; model?: string; effort?: string; asked?: string[] };
 
 export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<void>; shelve: (metas: ChatMeta[], items: Record<string, Item[]>) => Promise<void>; pathOf: (id: string) => string };
 
@@ -186,6 +205,10 @@ export type AiChatDeps = {
   listed?: (agent: AcpId) => string[] | null;
   gateway?: () => Promise<GatewayAccess | null>;
   credits?: () => Promise<AiCredits | null>;
+  loginStatus?: RunStatus;
+  startMs?: number;
+  models?: { load: () => SavedProbes; save: (saved: SavedProbes) => void };
+  helpers?: { get: () => Record<string, boolean>; set: (provider: string, allowed: boolean) => void };
 };
 
 const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' } as const;
@@ -207,6 +230,26 @@ const LOGIN: Partial<Record<AcpId, string>> = {
 };
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+const currentName = (configs: ConfigView[], category: ConfigCategory): string | undefined => {
+  const config = configs.find((each) => each.category === category);
+
+  return config?.values.find((value) => value.id === config.current)?.name ?? config?.current;
+};
+
+const askedInstead = ({ pinned, configs }: ChatRecord): string[] =>
+  Object.entries(pinned ?? {})
+    .filter(([id, value]) => configs.find((config) => config.id === id)?.current !== value)
+    .map(([, value]) => value);
+
+const launchedOf = (record: ChatRecord): { model?: string; effort?: string; asked?: string[] } => {
+  if (!record.parent) {
+    return {};
+  }
+  const asked = askedInstead(record);
+
+  return { model: currentName(record.configs, ConfigCategory.Model), effort: currentName(record.configs, ConfigCategory.Effort), ...(asked.length && { asked }) };
+};
 
 const lastLine = (items: ChatRecord['items']): string => {
   const said = items.findLast((item) => item.kind === ItemKind.Agent) as { text: string } | undefined;
@@ -255,7 +298,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat) }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat), ...launchedOf(chat.record) }));
 
   const postChats = () => (load(), post({ kind: ToView.AiChats, chats: rows(), active }));
 
@@ -385,7 +428,10 @@ export function aiChat(deps: AiChatDeps) {
         : { kind: ToView.AiChat, request, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] }
     );
 
-  const failed = (reason: string, chat?: string) => post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat });
+  const startFailed = new Set<string>();
+  const probing = new Map<string, { reason: string; stop: AbortController }>();
+
+  const failed = (reason: string, chat?: string) => (chat && probing.has(chat) ? void (probing.get(chat)!.reason = reason) : post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat }));
 
   const workdirOf = (chat: Chat): string | null => deps.runs?.dirOf(chat.record.id) ?? null;
 
@@ -681,6 +727,9 @@ export function aiChat(deps: AiChatDeps) {
     }
     chat.opening = true;
     state(chat);
+    const starting = new AbortController();
+    let startedLate = false;
+    const giveUp = setTimeout(() => ((startedLate = true), starting.abort()), deps.startMs ?? START_MS);
     try {
       const elsewhere = await soldElsewhere(agent.id, record.chosen);
       const launch = await launchFor(agent.id, agent.adapter, record.id, elsewhere);
@@ -688,7 +737,9 @@ export function aiChat(deps: AiChatDeps) {
         failed(SIGN_IN_FOR_FEEGA, record.id);
         return false;
       }
-      const session = await deps.open(launch, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
+      const session = await deps.open(probing.has(record.id) ? { ...launch, env: { ...launch.env, ...NO_BROWSER_ENV } } : launch, {
+        abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
+        ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -699,11 +750,17 @@ export function aiChat(deps: AiChatDeps) {
       }
       record.sessionId = session.id;
       record.forkOf = null;
+      if (startFailed.delete(agent.id)) {
+        announceProviders();
+      }
       return true;
     } catch (error) {
-      failed(error instanceof Error ? error.message : String(error), record.id);
+      startFailed.add(agent.id);
+      announceProviders();
+      failed(startedLate ? `${agent.label} did not start in ${Math.round((deps.startMs ?? START_MS) / 1000)} seconds. Choose another provider.` : error instanceof Error ? error.message : String(error), record.id);
       return false;
     } finally {
+      clearTimeout(giveUp);
       opened(chat);
     }
   }
@@ -1228,7 +1285,7 @@ export function aiChat(deps: AiChatDeps) {
       return compactRetry(chat, body, images, from);
     }
 
-    const fallback = peer ? null : modelFallback(record.configs, answerOf(turn), tried);
+    const fallback = peer || record.pinned ? null : modelFallback(record.configs, answerOf(turn), tried);
     if (!fallback) {
       await runEnded(chat);
 
@@ -1414,6 +1471,15 @@ export function aiChat(deps: AiChatDeps) {
     run && deps.runs?.attach(run.id, chat.record.id);
   }
 
+  async function launchedAsAsked(child: Chat): Promise<string | null> {
+    if (!child.record.pinned) {
+      return null;
+    }
+    await warm(child);
+
+    return child.live ? unmet(child.record.pinned, child.record.configs) : `${labelOf(child.record.agent)} ${NOT_SIGNED_IN}`;
+  }
+
   async function delegateRun(child: Chat, { task, isolation }: Delegation): Promise<Outcome> {
     try {
       isolation === Isolation.Worktree && (child.record.isolation = isolation);
@@ -1422,19 +1488,165 @@ export function aiChat(deps: AiChatDeps) {
       child.opening = false;
       child.waiters.splice(0).forEach((wake) => wake());
     }
+    const refused = await launchedAsAsked(child);
+    if (refused) {
+      return { error: refused };
+    }
 
     return sendIn(child, { text: task, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: DELEGATE_BRIEF });
   }
 
   async function handBack(parent: Chat, child: Chat, ask: Delegation) {
-    const outcome = await delegateRun(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
+    const ran = await delegateRun(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
+    const outcome: Outcome = 'error' in ran && child.record.pinned ? { error: `${labelOf(child.record.agent)} stopped and no other provider was tried: ${ran.error}` } : ran;
     delegating.delete(child.record.id);
     postChats();
     if (chats.get(parent.record.id) !== parent) {
       return;
     }
-    const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id };
+    const launched = launchedOf(child.record);
+    const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id, launched: [launched.model, launched.effort].filter(Boolean).join(', ') || undefined };
     await converse(parent, { from, kind: PeerKind.Reply, turn: freshTurn(parent) }, resultText(outcome, ask.isolation));
+  }
+
+  const configsKnown = (agent: AcpId): ConfigView[] | undefined =>
+    [...chats.values()]
+      .map((each) => each.record)
+      .filter((record) => record.agent === agent && record.configs.length)
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.configs;
+
+  async function probeRun(id: string): Promise<ProbeOutcome> {
+    const known = configsKnown(id as AcpId);
+    if (known) {
+      return { configs: known };
+    }
+    const agent = acpAgents(deps.env()).find((each) => each.id === id);
+    if (agent?.adapter && !deps.adapters.ready(agent.id)) {
+      return { error: ADAPTER_MISSING };
+    }
+    if (live().length >= MAX_LIVE - 1) {
+      return { busy: true };
+    }
+    const probe = created(id as AcpId, null);
+    probe.opening = false;
+    const stop = new AbortController();
+    const giveUp = setTimeout(() => stop.abort(), ABANDON_MS - GIVE_UP_EARLY_MS);
+    const onExit = () => stop.abort();
+    process.once('exit', onExit);
+    probing.set(probe.record.id, { reason: '', stop });
+    try {
+      await warm(probe);
+      if (probe.live) {
+        return { configs: probe.record.configs };
+      }
+      const reason = probing.get(probe.record.id)?.reason || NOT_SIGNED_IN;
+
+      return agentErrorClass(reason) === AgentErrorClass.NotLoggedIn ? { signedOut: true } : { error: reason };
+    } finally {
+      clearTimeout(giveUp);
+      process.off('exit', onExit);
+      await halt(probe);
+      probing.delete(probe.record.id);
+      chats.delete(probe.record.id);
+      persist();
+      postChats();
+    }
+  }
+
+  const probes = providerProbes({ run: probeRun, store: { load: () => deps.models?.load() ?? { ready: {}, failed: {} }, save: (saved) => deps.models?.save(saved) }, now: deps.now, oneMs: ONE_MS, abandonMs: ABANDON_MS, parallel: PROBES_AT_ONCE, freshMs: PROBE_FRESH_MS, pauseMs: PROBE_PAUSE_MS, pauseMaxMs: PROBE_PAUSE_MAX_MS });
+
+  const ownLaunch = (agent: AcpAgent): Launch | null => {
+    if (!agent.adapter) {
+      return launchOf(agent.id);
+    }
+
+    return deps.adapters.ready(agent.id) ? deps.adapters.launch(agent.id) : null;
+  };
+
+  const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => ({ ...childEnvOf(process.env), ...ownLaunch(agent)?.env });
+
+  const billings = new Map<AcpId, { billing: Billing; at: number }>();
+
+  const billingNow = (agent: AcpAgent): Billing => (billingOf(agent.id, launchEnv(agent)) === Billing.ByUse ? Billing.ByUse : (billings.get(agent.id)?.billing ?? Billing.Checking));
+
+  async function billingFor(agent: AcpAgent): Promise<Billing> {
+    const known = billings.get(agent.id);
+    if (known && deps.now() - known.at < BILLING_TTL_MS) {
+      return known.billing;
+    }
+    const byUse = billingOf(agent.id, launchEnv(agent)) === Billing.ByUse || (deps.loginStatus ? await loginByUse(agent.id, deps.loginStatus) : false);
+    const billing = byUse ? Billing.ByUse : Billing.Subscription;
+    billings.set(agent.id, { billing, at: deps.now() });
+
+    return billing;
+  }
+
+  async function baseOffer(agent: AcpAgent): Promise<Offer> {
+    const billing = await billingFor(agent);
+
+    return { provider: agent.id as string, label: agent.label, billing, allowed: helperAllowed(billing, deps.helpers?.get()[agent.id]), modelConfig: null, effortConfig: null, models: [], efforts: [] };
+  }
+
+  const checkedAgo = (ageMs?: number): string | undefined => (ageMs !== undefined && ageMs >= PROBE_FRESH_MS ? `checked ${Math.round(ageMs / 60000)} minutes ago` : undefined);
+
+  const withEntry = (base: Offer, entry: ProbeEntry): Offer => {
+    if (entry.state === ProbeState.SignedOut) {
+      return { ...base, unavailable: 'not signed in. Sign in to it in a terminal, then ask again' };
+    }
+    if (entry.state === ProbeState.Failed) {
+      return { ...base, unavailable: entry.note ?? 'it did not start', unknown: 'failed recently' };
+    }
+    if (entry.state === ProbeState.Starting) {
+      return { ...base, unknown: 'still starting, ask again' };
+    }
+    const model = entry.configs.find((config) => config.category === ConfigCategory.Model);
+    const effort = entry.configs.find((config) => config.category === ConfigCategory.Effort);
+
+    return { ...base, checked: checkedAgo(entry.ageMs), modelConfig: model?.id ?? null, effortConfig: effort?.id ?? null, models: model?.values ?? [], efforts: effort?.values ?? [] };
+  };
+
+  const worthProbing = (base: Offer, parent: AcpId, wanted?: string): boolean => (wanted ? isOffer(base, wanted) : base.allowed || base.provider === parent);
+
+  const probable = (): AcpAgent[] => acpAgents(deps.env()).filter((agent) => agent.installed);
+
+  const offerNow = (agent: AcpAgent): Offer => {
+    void billingFor(agent);
+    const billing = billingNow(agent);
+
+    return { provider: agent.id as string, label: agent.label, billing, allowed: helperAllowed(billing, deps.helpers?.get()[agent.id]), modelConfig: null, effortConfig: null, models: [], efforts: [] };
+  };
+
+  async function offers(parent: AcpId, wanted?: string, wait = false): Promise<Offer[]> {
+    load();
+    const bases = wait ? await Promise.all(probable().map(baseOffer)) : probable().map(offerNow);
+    bases.forEach((base) => {
+      const known = configsKnown(base.provider as AcpId);
+      known && probes.seed(base.provider, known);
+    });
+    const ids = bases.filter((base) => worthProbing(base, parent, wanted)).map((base) => base.provider);
+    const found = wait ? Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await probes.one(id)] as const))) : await probes.list(ids);
+
+    return bases.map((base) => (found[base.provider] ? withEntry(base, found[base.provider]) : base));
+  }
+
+  let warming = false;
+
+  const warmUp = () => {
+    if (warming) {
+      return;
+    }
+    warming = true;
+    setTimeout(() => {
+      const ids = probable().map(offerNow).filter((base) => base.allowed).map((base) => base.provider);
+      void probes.warm(ids);
+    }, WARM_DELAY_MS).unref();
+  };
+
+  async function choices(from: string): Promise<Choices> {
+    load();
+    const asker = chats.get(from);
+
+    return asker ? { ok: true, providers: await offers(asker.record.agent) } : { ok: false, error: NOT_IN_CHAT };
   }
 
   async function delegate(ask: Delegation): Promise<Delegated> {
@@ -1454,7 +1666,14 @@ export function aiChat(deps: AiChatDeps) {
     if (delegatedBy(parent.record.id) >= MAX_DELEGATED) {
       return { ok: false, error: `${MAX_DELEGATED} delegated runs are already working. Wait for one to finish.` };
     }
-    const child = created(parent.record.agent, null);
+    const asked = Boolean(ask.provider || ask.model || ask.effort);
+    const picked = asked ? pickHelper(ask, parent.record.agent, await offers(parent.record.agent, ask.provider ?? parent.record.agent, Boolean(ask.model || ask.effort))) : pickHelper(ask, parent.record.agent, []);
+    if (!picked.ok) {
+      return picked;
+    }
+    const child = created(picked.provider as AcpId, null);
+    Object.assign(child.record.chosen, picked.provider === parent.record.agent && picked.explicit ? parent.record.chosen : {}, picked.chosen);
+    picked.explicit && (child.record.pinned = picked.chosen);
     child.record.parent = parent.record.id;
     child.record.title = titleOf(ask.title ?? ask.task.split('\n')[0]);
     delegating.add(child.record.id);
@@ -1600,11 +1819,14 @@ export function aiChat(deps: AiChatDeps) {
     void deps.credits?.().then((credits) => post({ kind: ToView.AiCredits, credits }));
   }
 
+  const viewAgents = (): AcpAgent[] =>
+    acpAgents(deps.env()).map((agent) => ({ ...agent, failing: startFailed.has(agent.id), billing: billingNow(agent), helpers: helperAllowed(billingNow(agent), deps.helpers?.get()[agent.id]) }));
+
   function announceProviders() {
-    const shown = acpAgents(deps.env());
+    const shown = viewAgents();
     post({ kind: ToView.AiAgents, agents: shown });
     void deps.credits?.().then((credits) => {
-      const now = acpAgents(deps.env());
+      const now = viewAgents();
       if (JSON.stringify(now) !== JSON.stringify(shown)) {
         post({ kind: ToView.AiAgents, agents: now });
       }
@@ -1830,6 +2052,7 @@ export function aiChat(deps: AiChatDeps) {
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
       announceProviders();
       deps.reviewSkills?.();
+      warmUp();
       snapshot(current());
       postChats();
       postSubagents();
@@ -1845,6 +2068,10 @@ export function aiChat(deps: AiChatDeps) {
         deps.policy.set(policy);
         post({ kind: ToView.AiPolicy, policy });
       }
+    },
+    setHelper: (provider: string, allowed: boolean) => {
+      deps.helpers?.set(provider, allowed);
+      announceProviders();
     },
     setConfig,
     upgradeModel,
@@ -1886,6 +2113,7 @@ export function aiChat(deps: AiChatDeps) {
     },
     message,
     delegate,
+    choices,
     nameOf,
     task,
     hold,

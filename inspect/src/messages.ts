@@ -739,6 +739,7 @@ export enum ToHost {
   AiMode = 'ai-mode',
   AiConfig = 'ai-config',
   AiPolicy = 'ai-policy',
+  AiHelper = 'ai-helper',
   SkillDecide = 'skill-decide',
   AgentToolsAsk = 'agent-tools-ask',
   MemoryAsk = 'memory-ask',
@@ -976,7 +977,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
+export type ChatRow = { model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1652,6 +1653,7 @@ export type HostMessage =
   | { kind: ToHost.AiMode; id: string; chat?: string }
   | { kind: ToHost.AiConfig; id: string; value: string; chat?: string }
   | { kind: ToHost.AiPolicy; policy: Policy }
+  | { kind: ToHost.AiHelper; provider: string; allowed: boolean }
   | { kind: ToHost.SkillDecide; name: string; decision: SkillDecision }
   | { kind: ToHost.AgentToolsAsk; agent: string }
   | { kind: ToHost.MemoryAsk; slug: string }

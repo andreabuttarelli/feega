@@ -80,7 +80,7 @@ for (const [name, theme] of ([['dark', DARK], ['light', LIGHT]] as const).filter
   console.log(name, 'result in the parent chat:', (await page.locator('[data-testid=ai-peer]').textContent())?.slice(0, 120), 'indicators:', await page.locator('[data-testid=background-indicator]').count());
   await page.screenshot({ path: join(SHOTS, `${name}-3-result-in-parent.png`) });
 
-  await page.locator('[data-testid=ai-peer-run]').click();
+  await page.locator('[data-testid=ai-peer-toggle]').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: join(SHOTS, `${name}-4-run-chat.png`) });
   await panel.close();

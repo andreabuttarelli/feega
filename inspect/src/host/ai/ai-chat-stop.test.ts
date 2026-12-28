@@ -48,7 +48,7 @@ const alive = (pid: number): boolean => {
   }
 };
 
-function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false } = {}) {
+function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapterReady = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'acs-'));
   const root = join(dir, 'work');
   mkdirSync(root);
@@ -75,7 +75,10 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false } = {})
       });
     }
   });
-  const open: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE, `pidfile=${join(pids, deps.chat)}`] }, deps);
+  const hung: OpenAgent = (_launch, deps) => new Promise((_, reject) => deps.abort?.addEventListener('abort', () => reject(new Error('stopped'))));
+  let stuck = false;
+  const open: OpenAgent = (launch, deps) => (stuck ? hung(launch, deps) : plain(launch, deps));
+  const plain: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE, `pidfile=${join(pids, deps.chat)}`] }, deps);
   const begun: string[] = [];
   const placed = new Map<string, string>();
   const runs: ChatRuns = {
@@ -107,7 +110,18 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false } = {})
     confirm: async () => true,
     where: () => '',
     view: () => null,
-    adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: process.execPath, args: [FAKE] }) },
+    adapters: {
+      runtime: () => ({ kind: 'private' }),
+      ready: () => adapterReady,
+      install: async () => undefined,
+      launch: () => {
+        if (!adapterReady) {
+          throw new Error('ENOENT: adapter not installed');
+        }
+
+        return { command: process.execPath, args: [FAKE] };
+      }
+    },
     post: (message) => void sent.push(message),
     write: async () => undefined,
     record: async () => undefined,
@@ -121,6 +135,8 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false } = {})
     alerts: { raise: async () => undefined, clear: () => undefined },
     images: imageStore({ dir: join(dir, 'images'), maxBytes: 1_000_000 }),
     mcp: () => [],
+    startMs: 80,
+    loginStatus: async () => 'Logged in using ChatGPT',
     agents: async () => [],
     idleMs
   });
@@ -130,6 +146,8 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false } = {})
   const textIn = (id: string) => sent.flatMap((message) => (message.kind === ToView.AiEvent && message.chat === id && message.event.kind === AgentEventKind.Text ? [message.event.text] : [])).join('');
   const pidOf = (id: string): number => Number(readFileSync(join(pids, id), 'utf8'));
   const spawned = () => readdirSync(pids).length;
+  const failures = () => sent.flatMap((message) => (message.kind === ToView.AiEvent && message.event.kind === AgentEventKind.Failed ? [message.event.reason] : []));
+  const agents = () => sent.flatMap((message) => (message.kind === ToView.AiAgents ? [message.agents] : [])).at(-1) ?? [];
   const parentChat = async () => {
     await chat.start(AcpId.Claude);
 
@@ -157,7 +175,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false } = {})
     return out.chat;
   };
 
-  return { chat, rows, textIn, pidOf, spawned, stopped, parentChat, delegatedWorking, delegatedIsolated, begun, placed };
+  return { chat, rows, agents, failures, hang: () => void (stuck = true), textIn, pidOf, spawned, stopped, parentChat, delegatedWorking, delegatedIsolated, begun, placed };
 }
 
 describe('stopping a delegated agent', () => {
@@ -237,5 +255,80 @@ describe('an agent that finished and sits idle', () => {
 
     await eventually(() => m.textIn(parent) === 'HelloHello');
     expect(m.pidOf(parent)).not.toBe(first);
+  });
+});
+
+describe('choosing the helper', () => {
+  it('refuses an unknown provider and lists the valid ones', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+
+    const out = await m.chat.delegate({ from: parent, task: 'x', isolation: Isolation.Project, provider: 'nope' });
+
+    expect(out).toEqual({ ok: false, error: expect.stringMatching(/Unknown provider "nope"\. Valid providers: .*claude/) });
+  });
+
+  it('starts nothing when the model is wrong', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+
+    const out = await m.chat.delegate({ from: parent, task: 'x', isolation: Isolation.Project, provider: 'claude', model: 'nope' });
+
+    expect(out).toEqual({ ok: false, error: expect.stringContaining('has no model "nope"') });
+    expect(m.spawned()).toBe(1);
+  });
+});
+
+describe('probing providers', () => {
+  it('starts no extra process for a plain delegation', async () => {
+    const m = machine();
+    await m.delegatedWorking('park');
+
+    expect(m.spawned()).toBe(2);
+  });
+});
+
+describe('listing agents on a new computer', () => {
+  it('shows them before their adapters are downloaded', async () => {
+    const m = machine({ adapterReady: false });
+
+    await m.chat.list();
+
+    expect(m.agents().find((agent) => agent.id === AcpId.Claude)?.installed).toBe(true);
+  });
+});
+
+describe('listing providers', () => {
+  it('says checking until the billing check ends', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+
+    const first = await m.chat.choices(parent);
+    await new Promise((done) => setTimeout(done, 20));
+    const second = await m.chat.choices(parent);
+
+    expect(first.ok && first.providers.find((each) => each.provider === 'claude')?.billing).toBe('checking');
+    expect(second.ok && second.providers.find((each) => each.provider === 'claude')?.billing).toBe('subscription');
+  });
+});
+
+describe('a chat that never starts', () => {
+  it('fails with a clear message after the limit and offers another provider', async () => {
+    const m = machine();
+    m.hang();
+
+    await m.chat.start(AcpId.Claude);
+    await eventually(() => m.failures().length > 0);
+
+    expect(m.failures()).toEqual([expect.stringMatching(/did not start in .*Choose another provider/)]);
+  });
+
+  it('is not the default provider next time', async () => {
+    const m = machine();
+    m.hang();
+    await m.chat.start(AcpId.Claude);
+    await eventually(() => m.failures().length > 0);
+
+    expect(m.agents().find((agent) => agent.id === 'claude')?.failing).toBe(true);
   });
 });

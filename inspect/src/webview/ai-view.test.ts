@@ -312,6 +312,13 @@ describe('the default agent', () => {
     expect(defaultAgent(agents, chats)).toBe(AcpId.Gemini);
   });
 
+  it('skips a provider whose last start failed', () => {
+    const agents = [{ ...agent(AcpId.Claude), failing: true }, agent(AcpId.Codex)];
+    const chats = [chat('a', AcpId.Claude, 9)];
+
+    expect(defaultAgent(agents, chats)).toBe(AcpId.Codex);
+  });
+
   it('ignores a last used agent that is no longer installed', () => {
     const agents = [agent(AcpId.Claude), agent(AcpId.Codex, false)];
 
