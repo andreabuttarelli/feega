@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Blocks from '@lucide/svelte/icons/blocks';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -31,6 +32,7 @@
     publish: Snippet | null;
     account: Snippet;
     onplace: (id: string) => void;
+    onconnect: (() => void) | null;
     onclose: () => void;
     ongo: (path: string) => void;
     onback: () => void;
@@ -41,7 +43,7 @@
     onbrowser: () => void;
   };
 
-  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, panel = null, places, publish, account, onplace, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
+  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, panel = null, places, publish, account, onplace, onconnect, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
 
   type Segment<T> = { value: T; label: string; icon: Component };
 
@@ -130,6 +132,7 @@
           <Link size={18} /><span class="label">share live link</span>
           {#if panel}{@render panel()}{:else}<SharePopover {...sharing} />{/if}
         </div>
+        {#if onconnect}<button type="button" class="row action" data-testid="more-connect" onclick={onconnect}><Blocks size={18} /><span class="label">connect apps</span></button>{/if}
         <button type="button" class="row action" onclick={onbrowser}><ExternalLink size={18} /><span class="label">open in browser</span></button>
       </div>
     </section>
