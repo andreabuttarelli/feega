@@ -592,6 +592,7 @@ import { canvasSurface } from './canvas-surface';
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, loadingTextOf, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
+  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import { markChanged, previewFresh, addToChat, currentPageSpec } from './preview-state.svelte';
   import { PreviewKind } from '../agents/preview';
   import { ai, aiHeard, aiRun as runHere, aiSaid, RunMode } from './ai-state.svelte';
@@ -5313,7 +5314,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
     [ToView.DesignFindings]: designFound,
     [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => (isTileAsk(ask) ? canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask) : ask.facts ? boardFacts(boardOf(shotTargetOf(ask.focus).board), shotTargetOf(ask.focus).item, (id) => frameShotUrl(shotTargetOf(ask.focus).board, id)) : boardShot(boardOf(shotTargetOf(ask.focus).board), shotTargetOf(ask.focus).item, frameShotOf, viewNoteOf)), replayFlow: flows.replayWhenFree }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => (isTileAsk(ask) ? canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot, paint: (keys) => flowsCanvas?.paintLive(keys) ?? Promise.resolve() }, ask) : ask.facts ? boardFacts(boardOf(shotTargetOf(ask.focus).board), shotTargetOf(ask.focus).item, (id) => frameShotUrl(shotTargetOf(ask.focus).board, id)) : boardShot(boardOf(shotTargetOf(ask.focus).board), shotTargetOf(ask.focus).item, frameShotOf, viewNoteOf)), replayFlow: flows.replayWhenFree }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
@@ -6463,7 +6464,7 @@ import { canvasSurface } from './canvas-surface';
     [
       { kind: RowKind.Action, id: 'browser', label: 'open in browser', icon: ExternalLink, run: openInBrowser },
       { kind: RowKind.Action, id: 'refresh', label: 'refresh', icon: RotateCw, run: reloadPage },
-      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', icon: Sparkles, run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', icon: Tick, run: () => void openWork(SideTab.DesignSystem, null) }, { kind: RowKind.Action as const, id: 'agent-tests', label: 'agent tests', icon: Play, run: () => swarmDock.open() }] : []),
+      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'add-chat', label: 'add to chat', icon: MessageSquarePlus, run: () => addToChat(currentPageSpec()) }, { kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', icon: Sparkles, run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', icon: Tick, run: () => void openWork(SideTab.DesignSystem, null) }, { kind: RowKind.Action as const, id: 'agent-tests', label: 'agent tests', icon: Play, run: () => swarmDock.open() }] : []),
       ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title ?? item.entry.id, run: () => plugins.host.action(item.plugin, item.entry.id) })),
       ...plugins.sidePanel.map((panel) => ({ kind: RowKind.Action as const, id: `panel-${panel.plugin}-${panel.entry.id}`, label: panel.entry.title ?? panel.entry.id, run: () => void openWork(SideTab.Plugin, { key: panelKey(panel), label: pluginName(panel.plugin) }) })),
       ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', icon: TriangleAlert, run: askAboutProblems }] : []),

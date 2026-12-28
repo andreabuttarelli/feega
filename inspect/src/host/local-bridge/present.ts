@@ -20,7 +20,7 @@ async function present(step: ShowStep, { shot, write, now }: PresentDeps): Promi
   if (!reply.png) {
     const path = await write(name, BLANK_PNG);
 
-    return { action: ShowAction.Present, outcome: Outcome.NotPossible, note: `${reply.note ?? NOT_DRAWN} The chat will say it could not draw this if you write this path in your message: ${path}` };
+    return { action: ShowAction.Present, outcome: Outcome.NotPossible, path, note: `${reply.note ?? NOT_DRAWN} The chat will say it could not draw this if you write this path in your message: ${path}` };
   }
   const path = await write(name, reply.png.startsWith(PNG_PREFIX) ? reply.png.slice(PNG_PREFIX.length) : reply.png);
 

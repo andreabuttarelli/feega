@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CanvasTarget } from './canvas-shot';
 import { ShowAction, ShowKind } from './show-steps';
-import { PreviewKind, attachmentNote, PreviewShape, changedSince, isBlankStill, labelOf, openStepOf, oldest, stepOf, parsePreviewFile, previewAsk, previewName, previewSpecOf, shapeOf } from './preview';
+import { PreviewKind, REFRESH_GAP_MS, attachmentNote, refreshWait, PreviewShape, changedSince, isBlankStill, labelOf, openStepOf, oldest, stepOf, parsePreviewFile, previewAsk, previewName, previewSpecOf, shapeOf } from './preview';
 
 describe('previewName', () => {
   const at = (name: string) => parsePreviewFile(`/home/u/.feega/previews/abc/${name}`);
@@ -121,5 +121,13 @@ describe('attachmentNote', () => {
   it('names the real reference and the picture for the agent', () => {
     expect(attachmentNote({ kind: PreviewKind.Frame, target: 'posters', extra: 'launch' }, '/s/a.png')).toBe('Attached from the editor: frame launch of board posters. Picture: /s/a.png');
     expect(attachmentNote({ kind: PreviewKind.Page, target: '/about', extra: 'phone' }, null)).toBe('Attached from the editor: page /about, device phone');
+  });
+});
+
+describe('refreshWait', () => {
+  it('draws one picture at a time and not more often than the gap', () => {
+    expect(refreshWait('a', 0, 100000)).toBe(REFRESH_GAP_MS);
+    expect(refreshWait(null, 1000, 2000)).toBe(REFRESH_GAP_MS - 1000);
+    expect(refreshWait(null, 0, 10 * REFRESH_GAP_MS)).toBe(0);
   });
 });

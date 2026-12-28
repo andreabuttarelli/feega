@@ -26,6 +26,7 @@ describe('presentSteps', () => {
     const [result] = await presentSteps([step], { ...deps, shot: async () => ({ png: null, note: 'The board has no items yet.' }) });
 
     expect(result.outcome).toBe(Outcome.NotPossible);
+    expect(result.path).toBe('/state/frame--posters--launch--5.png');
     expect(result.note).toContain('The board has no items yet.');
     expect(isBlankStill(written['frame--posters--launch--5.png'])).toBe(true);
   });

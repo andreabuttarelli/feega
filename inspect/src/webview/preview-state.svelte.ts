@@ -1,4 +1,4 @@
-import { PreviewKind, attachmentNote, type PreviewSpec } from '../agents/preview';
+import { PreviewKind, attachmentNote, refreshWait, type PreviewSpec } from '../agents/preview';
 import { ToHost } from '../messages';
 import { toHost } from './host';
 import { seeing } from './view-actions.svelte';
@@ -6,7 +6,6 @@ import { seeing } from './view-actions.svelte';
 export type Attachment = { key: string; spec: PreviewSpec; path: string | null; drawing: boolean };
 
 const ATTACH_PREFIX = 'attach:';
-const REFRESH_GAP_MS = 4000;
 
 export const previews = $state<{ changedAt: number; fresh: Record<string, string>; attached: Attachment[]; refreshing: string | null; lastAt: number }>({ changedAt: 0, fresh: {}, attached: [], refreshing: null, lastAt: 0 });
 
@@ -38,13 +37,16 @@ export function previewFresh(from: string, path: string | null) {
   path && (previews.fresh = { ...previews.fresh, [from]: path });
 }
 
-export function refreshStill(from: string, spec: PreviewSpec, now = Date.now()) {
-  if (previews.refreshing !== null || now - previews.lastAt < REFRESH_GAP_MS) {
-    return;
+export function refreshStill(from: string, spec: PreviewSpec, now = Date.now()): number {
+  const wait = refreshWait(previews.refreshing, previews.lastAt, now);
+  if (wait > 0) {
+    return wait;
   }
   previews.refreshing = from;
   previews.lastAt = now;
   toHost({ kind: ToHost.PreviewRefresh, from, spec });
+
+  return 0;
 }
 
 export function currentPageSpec(): PreviewSpec {

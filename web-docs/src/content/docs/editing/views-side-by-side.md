@@ -41,9 +41,11 @@ Right click a button to move it, remove it or undo the last change. When the bar
 
 ## Pictures in the chat
 
-When Feego changes a page, a board or one frame, it can show it in the chat without opening it. Each card is a still picture with the name, a small icon and an Open button that goes to the page, board or frame. Click the picture to enlarge it. Several cards in one answer sit side by side, phones tall and desktops wide.
+When Feego changes a page, a board or one frame, it can show it in the chat without opening it. Each card is a still picture with a readable name, such as "Home, phone" or "posters, launch". Hover it for Open, which goes to the page, board or frame. Click the picture to enlarge it. Several cards in one answer sit side by side. A card of an old answer keeps the picture of that moment and says "changed since" when the project moved on. The cards of the last answer redraw by themselves, one at a time.
 
-The agent asks for one with `feega_show` and the `present` step. The picture is saved in `.feega/previews` and keeps the look of that moment.
+Add one yourself: "Add to chat" in the page menu or the board bar, or the plus of the message box, then "Page, board or frame". It shows above the field with its picture and Feego receives the real reference with it.
+
+The agent asks for a picture with `feega_show` and the `present` step. Pictures are kept in the Feega state folder of your user, not in the project, and the oldest are removed after 60.
 
 ## From the agent
 

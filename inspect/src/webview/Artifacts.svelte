@@ -31,15 +31,27 @@
   const shown = $derived(cards.filter((card) => card.kind in ARTIFACT_VIEWS && card.bytes !== null));
   const stillOf = (card: ArtifactCard) => (card.path ? parsePreviewFile(card.path) : null);
   const stills = $derived(cards.filter((card) => card.kind === FileKind.Image && stillOf(card)).map((card) => ({ ...card, now: card.path ? (previews.fresh[card.path] ?? card.path) : '', bytes: artifactBytes(card.path ? (previews.fresh[card.path] ?? card.path) : '') ?? card.bytes })));
+  const drawnAt = (path: string): number => parsePreviewFile(path)?.stamp ?? Number.MAX_SAFE_INTEGER;
   const idleRefresh = typeof requestIdleCallback === 'function' ? requestIdleCallback : (run: () => void) => setTimeout(run, 0);
 
   $effect(() => {
     if (!latest) {
       return;
     }
-    const stale = stills.find((card) => card.path && stillOf(card) && changedSince(stillOf(card)!.stamp, previews.changedAt));
+    const stale = stills.find((card) => card.path && changedSince(drawnAt(card.now), previews.changedAt));
     const spec = stale ? stillOf(stale) : null;
-    stale?.path && spec && idleRefresh(() => refreshStill(stale.path!, spec));
+    if (!stale?.path || !spec) {
+      return;
+    }
+    const from = stale.path;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const attempt = () => {
+      const wait = refreshStill(from, spec);
+      retry = wait > 0 ? setTimeout(() => idleRefresh(attempt), wait) : undefined;
+    };
+    idleRefresh(attempt);
+
+    return () => clearTimeout(retry);
   });
   const thumbs = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline === Inline.Thumb && !stillOf(card)));
   const STILL_ICONS = { [PreviewKind.Page]: Smartphone, [PreviewKind.Canvas]: Monitor, [PreviewKind.Board]: LayoutDashboard, [PreviewKind.Frame]: Frame };
@@ -185,7 +197,7 @@
         <div class="label">
           <Icon size={12} />
           <span class="name" title={labelOf(spec)}>{labelOf(spec)}</span>
-          {#if card.bytes && !blank && changedSince(spec.stamp, previews.changedAt)}<span class="since" data-testid="chat-still-changed">changed since</span>{/if}
+          {#if card.bytes && !blank && changedSince(drawnAt(card.now), previews.changedAt)}<span class="since" data-testid="chat-still-changed">changed since</span>{/if}
         </div>
       </div>
     {/each}
@@ -279,6 +291,7 @@
   }
 
   .still {
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -295,8 +308,7 @@
 
   .pic {
     all: unset;
-    display: block;
-    height: var(--still-h);
+    display: flex;
     max-width: 100%;
     overflow: hidden;
     border: 1px solid var(--ui-border);
@@ -307,14 +319,16 @@
 
   .pic img {
     display: block;
-    height: 100%;
+    height: var(--still-h);
     width: auto;
     max-width: 100%;
+    object-fit: contain;
   }
 
   .gone {
     display: grid;
     place-items: center;
+    height: var(--still-h);
     width: var(--still-h);
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);

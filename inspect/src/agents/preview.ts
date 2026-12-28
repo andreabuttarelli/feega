@@ -131,3 +131,7 @@ export const attachmentNote = (spec: PreviewSpec, path: string | null): string =
 
   return `Attached from the editor: ${what[spec.kind]}${path ? `. Picture: ${path}` : ''}`;
 };
+
+export const REFRESH_GAP_MS = 4000;
+
+export const refreshWait = (refreshing: string | null, lastAt: number, now: number): number => (refreshing !== null ? REFRESH_GAP_MS : Math.max(0, REFRESH_GAP_MS - (now - lastAt)));

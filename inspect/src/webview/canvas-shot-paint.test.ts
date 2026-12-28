@@ -26,4 +26,13 @@ describe('canvasShotOf painted', () => {
 
     expect(reply.png).toBe('PNG');
   });
+
+  it('asks for the unpainted frames to be taken from the page itself', async () => {
+    const asked: string[][] = [];
+    let url: string | null = null;
+    const reply = await canvasShotOf({ world: () => world(url), draw: async () => 'PNG', pause: async () => undefined, paint: async (keys) => (asked.push(keys), (url = 'data:x')) && undefined }, ask);
+
+    expect(asked).toEqual([['/::phone']]);
+    expect(reply.png).toBe('PNG');
+  });
 });
