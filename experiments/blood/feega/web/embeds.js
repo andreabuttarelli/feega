@@ -350,13 +350,14 @@ let stage = { l: 0, t: 0, w: innerWidth, h: innerHeight }
 let panels = []
 function pump() { pending = false; const t = ask(), i = t.indexOf('|'); live = t.slice(0, i) === 'true'; box.classList.toggle('live', live); const j = t.indexOf('|', i + 1); if (j > 0) { const seq = t.slice(i + 1, j); if (seq !== last) { last = seq; handle(t.slice(j + 1)) } } }
 function panelHoles(l, t, w, h) {
-  const pts = [`0px 0px`, `${w}px 0px`, `${w}px ${h}px`, `0px ${h}px`]
+  const home = '0px 0px'
+  const pts = [home, `${w}px 0px`, `${w}px ${h}px`, `0px ${h}px`, home]
   let cut = false
   for (const [px, py, pw, ph] of panels) {
     const x0 = Math.max(px, l), y0 = Math.max(py, t), x1 = Math.min(px + pw, l + w), y1 = Math.min(py + ph, t + h)
     if (x1 - x0 < 0.5 || y1 - y0 < 0.5) continue
     const a = x0 - l, b = y0 - t, c = x1 - l, d = y1 - t
-    pts.push(`${a}px ${b}px`, `${c}px ${b}px`, `${c}px ${d}px`, `${a}px ${d}px`)
+    pts.push(`${a}px ${b}px`, `${c}px ${b}px`, `${c}px ${d}px`, `${a}px ${d}px`, `${a}px ${b}px`, home)
     cut = true
   }
   return cut ? `polygon(evenodd, ${pts.join(', ')})` : ''
