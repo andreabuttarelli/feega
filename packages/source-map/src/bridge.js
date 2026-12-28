@@ -391,7 +391,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       const answer = reply;
       fillLogin(win, request.account, (result) => answer({ type: LOGGED_IN, id: request.id, ...result }));
     },
-    [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
+    [RECORD]: (request) => (request.on ? recorder.start({ quiet: true, gestures: request.gestures === true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index, request.selector),
     [MARK]: (request) => marks.draw(request),
     [INPUT]: (request) => {

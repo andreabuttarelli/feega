@@ -113,6 +113,20 @@ export function matchCandidates(doc, step, seen = shown) {
 
 export const matchStep = (doc, step) => matchCandidates(doc, step)[0] ?? null;
 
+export function selectorOf(win, element) {
+  const parts = [];
+  for (let node = element; node && node.nodeType === 1 && node !== node.ownerDocument.body; node = node.parentElement) {
+    if (node.id) {
+      parts.unshift(`#${(win.CSS?.escape ?? ((raw) => raw))(node.id)}`);
+      break;
+    }
+    const same = [...(node.parentElement?.children ?? [])].filter((one) => one.tagName === node.tagName);
+    parts.unshift(`${node.tagName.toLowerCase()}:nth-of-type(${same.indexOf(node) + 1})`);
+  }
+
+  return parts.join(' > ');
+}
+
 export function describeStep({ role, name, src }) {
   if (name) {
     return `${role ?? 'element'} '${name}'`;

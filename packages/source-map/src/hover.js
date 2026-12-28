@@ -70,6 +70,8 @@ export function shown(win, el) {
   return win.getComputedStyle(el).visibility !== 'hidden';
 }
 
+export const menusOf = (doc) => [...doc.querySelectorAll(MENUS)].filter((menu) => menu.querySelector(ITEMS));
+
 export function hiddenNear(win, el) {
   const scope = el.parentElement;
   if (!scope) {

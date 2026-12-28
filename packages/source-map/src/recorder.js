@@ -1,6 +1,7 @@
 import { QUIET_CAP_MS, QUIET_MS, waitQuiet } from './quiet.js';
 import { NAVIGATION_CAP_MS, NAVIGATION_POLL_MS, leavesPage as leaves } from './navigation.js';
 import { SOURCE_ATTR } from './runtime.js';
+import { Gesture, clickableOf, gesturesOf, nameOfPlain, watchChange } from './gestures.js';
 
 export const RECORD = 'feega:record';
 export const STEP = 'feega:step';
@@ -15,7 +16,7 @@ const SECRET_NAME = /pass|email|mail|phone|tel|card|cvv|cvc|iban|ssn|secret|toke
 const CONTROLS = 'a[href], button, [role="button"], [role="tab"], [role="menuitem"], summary, input[type="submit"], input[type="button"], input[type="checkbox"], input[type="radio"], select, [aria-haspopup], [aria-expanded]';
 const FIELDS = 'input:not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]), textarea, select';
 
-const Kind = { Click: 'click', Submit: 'submit', Input: 'input', Open: 'open' };
+const Kind = { Click: 'click', Submit: 'submit', Input: 'input', Open: 'open', Scroll: 'scroll' };
 const Wait = { Quiet: 'quiet', Arrival: 'arrival' };
 
 const opens = (element) => element.hasAttribute('aria-haspopup') || element.hasAttribute('aria-expanded') || element.tagName === 'SUMMARY';
@@ -77,6 +78,7 @@ export function recorderOf(win, report) {
   function reportQuiet() {
     quietPending = false;
     settledUrl = urlOf();
+    gestures.rebase();
     report({ type: STEP_QUIET, url: settledUrl, viewport: { w: win.innerWidth, h: win.innerHeight }, scroll: Math.round(win.scrollY) });
   }
 
@@ -114,29 +116,63 @@ export function recorderOf(win, report) {
     }
   }
 
-  function step(kind, text, element, value, wait = Wait.Quiet) {
+  const snapshot = (element, text = element.matches(CONTROLS) ? textOf(element) : nameOfPlain(element)) => ({ text, src: srcOf(element), ...repeatOf(element), rect: rectOf(element), scroll: Math.round(win.scrollY), url: urlOf() });
+
+  function step(kind, { text, ...where }, extra = {}, wait = Wait.Quiet) {
     flushArrival();
-    const found = { kind, text, src: srcOf(element), ...repeatOf(element), rect: rectOf(element), scroll: Math.round(win.scrollY), url: urlOf() };
-    report({ type: STEP, step: value === undefined ? found : { ...found, value } });
+    report({ type: STEP, step: { kind, text, ...where, ...extra } });
     wait === Wait.Arrival ? awaitArrival() : awaitQuiet();
   }
 
+  const gestures = gesturesOf(win, {
+    isOn: () => on,
+    snapshot,
+    isSettled: () => !quietPending,
+    controlOf: (element) => element.closest(CONTROLS),
+    emit: (where, gesture) => step(gesture.type === Gesture.Scroll ? Kind.Scroll : Kind.Click, where, { gesture })
+  });
+
   const leavesPage = (element) => leaves(win, element);
 
+  function stepIfMeant({ target, holder, where, changed }) {
+    if (target.closest?.(`label, ${FIELDS}`)?.control || target.matches?.(FIELDS)) {
+      changed();
+      return;
+    }
+    win.setTimeout(() => {
+      if (changed() || holder) {
+        step(Kind.Click, where);
+      }
+    }, 0);
+  }
+
+  function pressOn(target) {
+    const holder = target.closest?.(CONTROLS) ? null : clickableOf(win, target);
+
+    return { target, holder, where: snapshot(holder ?? target), changed: watchChange(win) };
+  }
+
   function onClick(event) {
-    if (!on) {
+    if (!on || gestures.endedDrag()) {
       return;
     }
-    const action = actionOf(event.target) ?? actionOf(pressed);
+    const action = actionOf(event.target) ?? actionOf(pressed?.target);
+    const press = pressed;
     pressed = null;
-    if (!action || isSubmitButton(action.element)) {
+    if (!action) {
+      stepIfMeant(press ?? pressOn(event.target));
       return;
     }
-    step(action.kind, action.text, action.element, undefined, leavesPage(action.element) ? Wait.Arrival : Wait.Quiet);
+    press?.changed();
+    if (isSubmitButton(action.element)) {
+      return;
+    }
+    step(action.kind, snapshot(action.element, action.text), {}, leavesPage(action.element) ? Wait.Arrival : Wait.Quiet);
   }
 
   function onPress(event) {
-    pressed = event.target;
+    pressed?.changed();
+    pressed = on && event.target.closest ? pressOn(event.target) : null;
   }
 
   function onSubmit(event) {
@@ -145,7 +181,7 @@ export function recorderOf(win, report) {
     }
     const form = event.target;
     const button = form.querySelector?.('button[type="submit"], button:not([type]), input[type="submit"]');
-    step(Kind.Submit, textOf(button ?? form) || form.getAttribute('name') || 'form', button ?? form, undefined, Wait.Arrival);
+    step(Kind.Submit, snapshot(button ?? form, textOf(button ?? form) || form.getAttribute('name') || 'form'), {}, Wait.Arrival);
     win.setTimeout(() => {
       if (event.defaultPrevented && navigating) {
         navigating = null;
@@ -162,7 +198,7 @@ export function recorderOf(win, report) {
     win.clearTimeout(typing.get(field));
     typing.set(field, win.setTimeout(() => {
       typing.delete(field);
-      step(Kind.Input, labelledText(field), field, valueOf(field));
+      step(Kind.Input, snapshot(field, labelledText(field)), { value: valueOf(field) });
     }, TYPING_PAUSE_MS));
   }
 
@@ -179,8 +215,9 @@ export function recorderOf(win, report) {
   doc.addEventListener('input', onInput, true);
 
   return {
-    start({ quiet = false } = {}) {
+    start({ quiet = false, gestures: wanted = false } = {}) {
       on = true;
+      wanted && gestures.start();
       settledUrl = urlOf();
       poll = win.setInterval(tick, NAVIGATION_POLL_MS);
       if (quiet) {
@@ -189,6 +226,9 @@ export function recorderOf(win, report) {
     },
     stop() {
       on = false;
+      gestures.stop();
+      pressed?.changed();
+      pressed = null;
       win.clearInterval(poll);
       navigating = null;
       quietPending = false;
