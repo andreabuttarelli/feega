@@ -89,7 +89,7 @@
       />
     {/if}
   {/each}
-  {#if ghost}<div class="ghost" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
+  {#if ghost}<div class="ghost dock-hint" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
   {#if !phone && windows.expanded && expandedStore}
     <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} preview={appUrl} previewOpen={windows.preview} onpreview={(on) => windows.showPreview(on)} {area} onselect={(row) => defOf(row.slug) && windows.openChat(defOf(row.slug)!, row.id)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
   {/if}
@@ -109,8 +109,6 @@
   .ghost {
     position: absolute;
     box-sizing: border-box;
-    border: 1.5px solid var(--ui-accent);
-    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
     pointer-events: none;
   }
 </style>
