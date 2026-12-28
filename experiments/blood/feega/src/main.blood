@@ -295,6 +295,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Grow => { s.typing = ""; if s.pick is .Some(p) { let id = p.id.clone(); s.request("grow\t${id}") } }
         .Remove => { if s.pick is .Some(p) { let id = p.id.clone(); s.pick = .None; s.request("remove\t${id}") } }
     }
+    tabs_follow(mut s)
 }
 
 fn State.sheet(s: State) -> bool { s.mode == EDIT && s.pick is .Some(_) }
