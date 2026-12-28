@@ -18,6 +18,9 @@ Known open faults:
 - Text on Mac is about 18% thinner than in the real app: Blood turns font smoothing off.
 - Add panel has no real previews. Selected chat text stays inside one block.
 - With layers or add open, the breadcrumb and blue outline show above the panel.
+- Chat: real replies, edits, stop and queue work on the web. Undo in the turn footer did not revert an
+  agent edit, "see it" does nothing, and markdown has no tables or code copy button. Answering
+  permissions and the connect flow were not tried.
 
 Never verified: the native app on a screen since the last changes, boards and flows in the running app,
 undo and redo, a real VS Code window, Linux and Windows page views, purchases and sign-in on iOS.
