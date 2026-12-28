@@ -151,6 +151,7 @@ namespace app
     ToggleTool(str),
     ToggleThought(str),
     Connect(str),
+    Undo,
     ChatSearch(str),
     RenameStart(str, str),
     RenameText(str),
@@ -985,6 +986,7 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
             if a.open_tools.contains(k.clone()) { a.open_tools.retain { x => x != k.clone() } } else { a.open_tools.push(k.clone()) }
             ""
         }
+        .Undo => "{\"kind\":\"undo\"}",
         .Connect(toolkit) => "{\"kind\":\"connect-app\",\"toolkit\":\"${jesc(toolkit)}\"}",
         .ToggleThought(key) => {
             let k = move key
@@ -1351,7 +1353,7 @@ priv fn t_note(t: Talk, i: u64, mut v: ui.View<Msg>) {
     kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 6.0, align: .Start }) { mut v =>
         if text == "Stopped" {
             kit.row(mut v, "s", kit.Style { gap: 8.0, align: .Center, pt: 4.0, pb: 4.0 }) { mut v =>
-                t_agent_mark(mut v, "a", t.agent.clone(), agent_label(t), 16.0, TEXT_3)
+                t_face(mut v, "a", 18.0)
                 kit.text(mut v, "t", text, kit.Style { size: 12.0, line: CHAT_LINE, fg: TEXT_3 })
             }
         } else {
@@ -1738,11 +1740,27 @@ priv fn talk_find_diff(t: Talk, start: u64, end: u64, path: str) -> Vec<TalkDiff
     out
 }
 
+priv fn talk_steps_line(looked: u64, changed: u64) -> str {
+    let seen = if looked == 0 { "" } else if looked == 1 { "looked at 1 file".clone() } else { "looked at ${looked} files" }
+    if changed == 0 { return seen }
+    if seen.len() == 0 { return "changed ${changed}" }
+    "${seen}, changed ${changed}"
+}
+
+priv fn talk_can_see(paths: Vec<str>) -> bool {
+    for i in 0..paths.len() {
+        let p = paths[i].clone()
+        if p.ends_with(".svelte") || p.ends_with(".tsx") || p.ends_with(".jsx") || p.ends_with(".vue") || p.ends_with(".html") || p.ends_with(".css") { return true }
+    }
+    false
+}
+
 priv fn t_done(t: Talk, i: u64, mut v: ui.View<Msg>) {
     if t.state == "busy" && i + 1 == t.items.len() { return }
     let turn = t_turn(t, i)
-    let has_steps = turn.looked > 0
     let has_changes = turn.changes.len() > 0 && t.detail == "conversation"
+    let summary = talk_steps_line(turn.looked, if has_changes { 0u64 } else { turn.changes.len() })
+    let has_steps = turn.titles.len() > 0 && summary.len() > 0
     if !has_steps && !has_changes { return }
     let start = 0u64
     for j in 0..=i {
@@ -1751,9 +1769,8 @@ priv fn t_done(t: Talk, i: u64, mut v: ui.View<Msg>) {
     kit.col(mut v, "done${i}", kit.Style { w: .Fill, gap: 4.0, align: .Start }) { mut v =>
         if has_steps {
             let open = t.open_steps == i.to_i64()
-            let unit = if turn.looked == 1 { "file" } else { "files" }
             kit.tap(mut v, "st${i}", kit.Style { h: .Px(28.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleSteps(i.to_i64()))) { mut v =>
-                kit.text(mut v, "t", "looked at ${turn.looked} ${unit}", kit.Style { size: 13.0, fg: TEXT_3 })
+                kit.text(mut v, "t", summary, kit.Style { size: 13.0, fg: TEXT_3 })
                 if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
             }
             if open {
@@ -1767,9 +1784,20 @@ priv fn t_done(t: Talk, i: u64, mut v: ui.View<Msg>) {
         if has_changes {
             let open = t.open_changes == i.to_i64()
             let unit = if turn.changes.len() == 1 { "file" } else { "files" }
-            kit.tap(mut v, "ch${i}", kit.Style { h: .Px(28.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleChanges(i.to_i64()))) { mut v =>
-                kit.text(mut v, "t", "${turn.changes.len()} ${unit} changed", kit.Style { size: 13.0, fg: TEXT_3 })
-                if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+            kit.row(mut v, "line", kit.Style { w: .Fill, max_w: 320.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "ch${i}", kit.Style { h: .Px(28.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleChanges(i.to_i64()))) { mut v =>
+                    kit.text(mut v, "t", "${turn.changes.len()} ${unit} changed", kit.Style { size: 13.0, fg: TEXT_3 })
+                    if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+                }
+                if talk_can_see(turn.changes.clone()) {
+                    kit.col(mut v, "see", kit.Style { h: .Px(28.0), radius: 14.0, bg: HOVER_BG, pl: 14.0, pr: 14.0, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", "see it", kit.Style { size: 13.0, fg: TEXT_1 })
+                    }
+                }
+                kit.grow(mut v, "g")
+                kit.tap(mut v, "undo", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center }, true, .Talk(.Undo)) { mut v =>
+                    kit.text(mut v, "t", "undo", kit.Style { size: 13.0, fg: TEXT_3 })
+                }
             }
             if open {
                 kit.col(mut v, "fl", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
@@ -2562,4 +2590,13 @@ test "a connect card asks the engine to connect its app" {
     assert t.items[0].kind == "connect" && t.items[0].tool_id == "gmail"
     assert !t.linked_apps.contains("gmail".clone())
     assert t.update(.Connect("gmail".clone())) == "{\"kind\":\"connect-app\",\"toolkit\":\"gmail\"}"
+}
+
+test "the turn footer sums up like dev" {
+    assert talk_steps_line(1u64, 0u64) == "looked at 1 file"
+    assert talk_steps_line(3u64, 2u64) == "looked at 3 files, changed 2"
+    assert talk_steps_line(0u64, 0u64) == ""
+    assert talk_can_see(["a/+page.svelte".clone()]) && !talk_can_see(["a/x.ts".clone()])
+    let t = Talk {}
+    assert t.update(.Undo) == "{\"kind\":\"undo\"}"
 }
