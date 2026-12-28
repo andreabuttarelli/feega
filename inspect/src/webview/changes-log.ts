@@ -21,6 +21,12 @@ export function sectionsOf(checkpoints: CheckpointRow[], entries: ChangeEntryRow
   return [...head, ...kept.reverse()];
 }
 
+export function pointBefore(points: CheckpointRow[], at: number): CheckpointRow | null {
+  const oldestFirst = [...points].sort((a, b) => a.at - b.at);
+
+  return oldestFirst.findLast((point) => point.at <= at) ?? oldestFirst[0] ?? null;
+}
+
 const pageName = (route: string): string => route.split('/').filter(Boolean).at(-1)?.replace(/[-_]/g, ' ') ?? HOME_NAME;
 
 const joined = (names: string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);

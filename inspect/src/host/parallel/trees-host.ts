@@ -94,7 +94,7 @@ export function treesHost(ports: TreesPorts) {
 
     const result = await review.discard(path, force);
     if (result.outcome === BranchOutcome.Done) {
-      previews.release(path);
+      await previews.release(path);
       await ports.forgotten(path);
     }
 
@@ -124,7 +124,7 @@ export function treesHost(ports: TreesPorts) {
 
   async function unpeek(paths: string[]) {
     for (const path of paths) {
-      previews.release(path);
+      await previews.release(path);
       await ports.peeks?.unpeek(path).catch(() => undefined);
     }
   }

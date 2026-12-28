@@ -48,11 +48,9 @@ const forget = (card: DeckCard) => {
 
 const visible = (cards: DeckCard[]): DeckCard[] => cards.filter((card) => !card.members.every((member) => dismissed.has(member)));
 
-export const proposalOf = (card: DeckCard): Proposal | null => {
-  const id = card.members.find((member) => member.startsWith(PROPOSAL))?.slice(PROPOSAL.length);
+export const proposalsOf = (card: DeckCard): Proposal[] => card.members.flatMap((member) => facts.proposals.filter((one) => member === `${PROPOSAL}${one.id}`));
 
-  return facts.proposals.find((one) => one.id === id) ?? null;
-};
+export const proposalOf = (card: DeckCard): Proposal | null => proposalsOf(card)[0] ?? null;
 
 export const shapeOf = (card: DeckCard): ProposalShape | undefined => {
   const proposal = proposalOf(card);
@@ -153,7 +151,7 @@ export const start = () => {
     const done = waiting.get(message.rid);
     waiting.delete(message.rid);
     done?.(message.ok ? { ok: true } : { ok: false, reason: message.reason ?? '' });
-    view.version += 1;
+    setTimeout(() => (view.version += 1));
   });
   $effect.root(() => {
     $effect(() => {
