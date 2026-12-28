@@ -291,3 +291,14 @@ describe('code blocks', () => {
     expect(html).toContain('thanks');
   });
 });
+
+describe('chat pictures', () => {
+  const path = '/home/u/.feega/previews/abc/board--posters----5.png';
+
+  it('shows no file chip for a picture made for the chat', () => {
+    const html = markdown(`Here.\n\n${path}\n\n![](${path})`, () => path);
+
+    expect(html).not.toContain('file-chip');
+    expect(html).not.toContain('previews');
+  });
+});

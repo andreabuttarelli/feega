@@ -39,6 +39,14 @@ Ask Feego for a button or a menu at the right of the tab bar, for example "add a
 
 Right click a button to move it, remove it or undo the last change. When the bar is short of room, your buttons go in one menu. Share, publish and full screen always stay.
 
+## Pictures in the chat
+
+When Feego changes a page, a board or one frame, it can show it in the chat without opening it. Each card is a still picture with a readable name, such as "Home, phone" or "posters, launch". Hover it for Open, which goes to the page, board or frame. Click the picture to enlarge it. Several cards in one answer sit side by side. A card of an old answer keeps the picture of that moment and says "changed since" when the project moved on. The cards of the last answer redraw by themselves, one at a time.
+
+Add one yourself: "Add to chat" in the page menu or the board bar, or the plus of the message box, then "Page, board or frame". It shows above the field with its picture and Feego receives the real reference with it.
+
+The agent asks for a picture with `feega_show` and the `present` step. Pictures are kept in the Feega state folder of your user, not in the project, and the oldest are removed after 60.
+
 ## From the agent
 
-Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move and waits for your click.
+Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat and `present` draws a still of a page, board or frame in the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move and waits for your click.

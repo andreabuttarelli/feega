@@ -255,7 +255,8 @@ export enum Sheet {
   Mode,
   Agent,
   Models,
-  Effort
+  Effort,
+  Stills
 }
 
 const PERCENT = 100;
