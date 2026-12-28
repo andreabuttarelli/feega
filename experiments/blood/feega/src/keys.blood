@@ -25,7 +25,7 @@ priv fn keys_mode(mut s: State, m: u64) {
 }
 
 priv fn keys_focus(mut s: State, slot: u64) {
-    let stage_w = KEYS_STAGE_W + if s.chat { 0.0 } else { KEYS_CHAT_W }
+    let stage_w = KEYS_STAGE_W + KEYS_CHAT_W - s.width()
     let dw = 1440.0
     let dh = 900.0
     let before = 0.0
@@ -95,7 +95,7 @@ priv fn keys_zoom(mut s: State, op: str) {
         canvas_fit(mut s)
         return
     }
-    let stage_w = KEYS_STAGE_W + if s.chat { 0.0 } else { KEYS_CHAT_W }
+    let stage_w = KEYS_STAGE_W + KEYS_CHAT_W - s.width()
     let by = if op == "in" { KEYS_ZOOM_STEP } else if op == "out" { 1.0 / KEYS_ZOOM_STEP } else { 1.0 / s.zoom }
     s.zoom_at(by, stage_w / 2.0, KEYS_VIEW_H / 2.0)
 }

@@ -410,16 +410,6 @@ function buildRows() {
   const designState = linked ? design.state : 'off'
   list.push(['design', clean(designState), design.running && linked ? 1 : 0, design.checked ? 1 : 0, design.score ? num(design.score.score) : 0, clean(design.score?.letter ?? ''), clean(design.by ?? ''), design.score ? num(design.score.desktop) : 0, design.score ? num(design.score.mobile) : 0, clean(design.notice ?? ''), design.score ? 1 : 0].join('\t'))
   for (const cat of design.score?.categories ?? []) list.push(['dcat', clean(cat.label), num(cat.score), num(cat.mobile), clean(cat.reason ?? '')].join('\t'))
-  list.push('sitereset')
-  const routes = [...(site.keys())]
-  for (const routeKey of routes) {
-    const reports = [...(site.get(routeKey)?.values() ?? [])]
-    if (reports.length === 0) continue
-    const issues = mergeIssues(reports.map((report) => issuesOfReport(report))).filter((issue) => !legacyIgnored.includes(issueKey(issue)))
-    const worstSev = issues.reduce((top, issue) => (top === null || rank(issue.severity) > rank(top) ? issue.severity : top), null)
-    const index = (globalThis.feegaEngine?.routes ?? []).indexOf(routeKey)
-    list.push(['site', clean(routeKey), issues.length, worstSev ?? '', reports.some((r) => num(r.viewport?.w) <= LIMITS.phoneWidth) || probeDone.has(routeKey) ? 1 : 0, index < 0 ? 999 : index].join('\t'))
-  }
   list.push('personasreset')
   for (const one of personas) list.push(['persona', clean(one.slug), clean(one.name), clean(one.seed ?? one.slug)].join('\t'))
   list.push('reviewsreset')

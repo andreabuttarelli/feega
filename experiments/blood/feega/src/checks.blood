@@ -76,14 +76,6 @@ const CK_GAP: f32 = 80.0
     review_prompt: str = "",
 }
 
-@derive(Eq, std.Json) pub struct CheckgapsSite {
-    route: str = "",
-    count: u64 = 0,
-    worst: str = "",
-    checked: bool = false,
-    index: u64 = 999u64,
-}
-
 @derive(Eq, std.Json) pub struct CheckgapsOpWrite {
     kind: str,
     op: str,
@@ -160,7 +152,6 @@ const CK_GAP: f32 = 80.0
     notes: Vec<CheckgapsNote> = [],
     find_persona: str = "",
     find_route: str = "",
-    sites: Vec<CheckgapsSite> = [],
 }
 
 @derive(Eq) pub enum ChecksAreaMsg {
@@ -480,10 +471,6 @@ fn ChecksArea.hear(mut a: ChecksArea, rows: Vec<str>) {
             a.seo_state = status
         } else if f[0] == "seof" && f.len() >= 7u64 {
             a.seo_fields.push(CheckgapsSeo { key: ck_f(f, 1u64), value: ck_f(f, 2u64), origin: ck_f(f, 3u64), file: ck_f(f, 4u64), line: ck_f(f, 5u64), note: ck_f(f, 6u64) })
-        } else if f[0] == "sitereset" {
-            a.sites = []
-        } else if f[0] == "site" && f.len() >= 6u64 {
-            a.sites.push(CheckgapsSite { route: ck_f(f, 1u64), count: ck_u(ck_f(f, 2u64)), worst: ck_f(f, 3u64), checked: ck_f(f, 4u64) == "1", index: ck_u(ck_f(f, 5u64)) })
         } else if f[0] == "personasreset" {
             a.personas = []
         } else if f[0] == "persona" && f.len() >= 4u64 {
@@ -684,7 +671,7 @@ priv fn ck_btn(label: str, primary: bool, move msg: Msg, mut v: ui.View<Msg>) {
 }
 
 priv fn ck_line(mut v: ui.View<Msg>, key: str) {
-    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: CK_DIV }) { _v => }
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0) }) { _v => }
 }
 
 priv fn ck_section_btn(label: str, move msg: Msg, mut v: ui.View<Msg>) {
@@ -750,22 +737,6 @@ priv fn checkgaps_design(a: ChecksArea, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn checkgaps_sites(a: ChecksArea, mut v: ui.View<Msg>) {
-    if a.sites.len() <= 1u64 { return }
-    kit.row(mut v, "sites", kit.Style { w: .Fill, pl: 16.0, pr: 16.0, pt: 8.0, pb: 6.0, gap: 6.0, align: .Center }) { mut v =>
-        kit.text(mut v, "h", "Pages", kit.Style { size: 11.0, fg: TEXT_2 })
-        for i in 0..a.sites.len() {
-            let one = a.sites[i]
-            let label = if one.count == 0u64 { if one.checked { "${one.route} · ok".clone() } else { "${one.route} · …".clone() } } else { "${one.route} · ${one.count}".clone() }
-            let tone = if one.count == 0u64 { TEXT_2 } else if one.worst == "error" { CK_DANGER } else { WARM }
-            let msg: Msg = if one.index < 999u64 { .Page(one.index) } else { .Nothing }
-            kit.tap(mut v, "r${i}", kit.Style { h: .Px(22.0), radius: 11.0, pl: 8.0, pr: 8.0, bg: INPUT, hover_bg: HOVER_BG, align: .Center, justify: .Center }, true, msg) { mut v =>
-                kit.text(mut v, "n", label.clone(), kit.Style { size: 11.0, fg: tone })
-            }
-        }
-    }
-}
-
 priv fn checkgaps_findings(a: ChecksArea, mut v: ui.View<Msg>) {
     if a.notes.len() == 0 { return }
     let persona_label = if a.find_persona.len() == 0 { "All personas".clone() } else { checkgaps_persona_name(a, a.find_persona.clone()) }
@@ -820,13 +791,13 @@ priv fn ck_checks(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
     let summary = if !a.connected { "Not checked yet" } else if !a.findings_ready { "Not checked yet" } else if count == 0u64 { "Nothing to improve" } else if count == 1u64 { "1 thing to improve" } else { "${count} things to improve" }
     kit.col(mut v, "cp", kit.Style { w: .Fill, h: .Fill, pt: 24.0, pl: 12.0, pr: 12.0, pb: 8.0 }) { mut v =>
         kit.text(mut v, "title", "checks", kit.Style { w: .Fill, ml: 12.0, mr: 12.0, size: 15.0, weight: .Semibold, fg: TEXT_1 })
-        kit.scroll(mut v, "ckbody", kit.Style { w: .Fill, h: .Px(576.0), gap: 0.0 }) { mut v =>
-            kit.col(mut v, "cbody", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 4.0 }) { mut v =>
+        kit.scroll(mut v, "ckbody", kit.Style { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+            kit.col(mut v, "cbody", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 14.0, pb: 10.0 }) { mut v =>
                 kit.text(mut v, "sum", summary, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1, mb: 10.0 })
                 if !a.connected {
                     kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                 } else if a.findings_ready {
-                    kit.col(mut v, "groups", kit.Style { w: .Fill, pl: 12.0 }) { mut v =>
+                    kit.col(mut v, "groups", kit.Style { w: .Fill }) { mut v =>
                         kit.col(mut v, "gwrap", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
                             ck_group(a, "error", "ERRORS", mut v)
                             ck_group(a, "warning", "WARNINGS", mut v)
@@ -849,13 +820,12 @@ priv fn ck_checks(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
                     ck_chip(if a.sources_mask == 31u64 { "Hide all" } else { "Show all" }, false, .ChecksArea(.SourcesAll), mut v)
                 }
             }
-            checkgaps_sites(a, mut v)
+            if a.notes.len() > 0 {
+                ck_section_btn("Findings (${a.notes.len()})", .ChecksArea(.CgFindings), mut v)
+            }
+            ck_line(mut v, "l3")
+            ck_section_btn("Edit page SEO", .ChecksArea(.Seo), mut v)
         }
-        if a.notes.len() > 0 {
-            ck_section_btn("Findings (${a.notes.len()})", .ChecksArea(.CgFindings), mut v)
-        }
-        ck_line(mut v, "l3")
-        ck_section_btn("Edit page SEO", .ChecksArea(.Seo), mut v)
     }
 }
 

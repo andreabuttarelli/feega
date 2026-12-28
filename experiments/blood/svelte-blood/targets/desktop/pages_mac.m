@@ -161,6 +161,7 @@ static void feEnsureMenu(void);
 @end
 
 static FeegaMark *mark;
+static const CGFloat FRAME_CORNER = 10.0;
 
 static NSURL *resolvedURL(NSString *route);
 static void reloadLive(NSString *route);
@@ -711,7 +712,9 @@ static BOOL feStartEngine(NSString *folder) {
     return YES;
 }
 
-static int listenPort(int *keepFd) {
+static const int BRIDGE_PORT = 24790;
+
+static int listenPort(int preferred, int *keepFd) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) { return 0; }
     int yes = 1;
@@ -719,11 +722,11 @@ static int listenPort(int *keepFd) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_port = 0;
+    addr.sin_port = htons(preferred);
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(fd, 1) != 0) {
         close(fd);
-        return 0;
+        return preferred ? listenPort(0, keepFd) : 0;
     }
     socklen_t len = sizeof(addr);
     if (getsockname(fd, (struct sockaddr *)&addr, &len) != 0) { close(fd); return 0; }
@@ -810,8 +813,8 @@ static BOOL startRuntime(void) {
     if (!servePath) { return feFail(@"the bridge server (serve.mjs) was not found."); }
     if (!distDir) { return feFail(@"the editor files (web) were not found."); }
     int fd1 = -1, fd2 = -1;
-    enginePort = listenPort(&fd1);
-    bridgePort = listenPort(&fd2);
+    enginePort = listenPort(0, &fd1);
+    bridgePort = listenPort(BRIDGE_PORT, &fd2);
     if (fd1 >= 0) { close(fd1); }
     if (fd2 >= 0) { close(fd2); }
     if (!enginePort || !bridgePort || enginePort == bridgePort) {
@@ -1113,17 +1116,19 @@ void feega_hole(float x, float y, float w, float h) {
 static CAShapeLayer *applyMask(NSView *clip, NSView *host, CAShapeLayer *mask) {
     if (!clip || !host) { return mask; }
     CGMutablePathRef path = CGPathCreateMutable();
-    CGPathAddRect(path, NULL, clip.bounds);
     double top = host.isFlipped ? clip.frame.origin.y : host.bounds.size.height - NSMaxY(clip.frame);
     for (NSValue *hole in holes) {
         NSRect r = NSIntersectionRect(NSOffsetRect(hole.rectValue, -clip.frame.origin.x, -top), clip.bounds);
         if (!NSIsEmptyRect(r)) { CGPathAddRect(path, NULL, r); }
     }
+    CGPathRef whole = CGPathCreateWithRect(clip.bounds, NULL);
+    CGPathRef shape = CGPathCreateCopyBySubtractingPath(whole, path, false);
     if (!mask) { mask = [CAShapeLayer layer]; }
     mask.frame = clip.bounds;
-    mask.fillRule = kCAFillRuleEvenOdd;
-    mask.path = path;
+    mask.path = shape;
     clip.layer.mask = mask;
+    CGPathRelease(shape);
+    CGPathRelease(whole);
     CGPathRelease(path);
     return mask;
 }
@@ -1217,6 +1222,8 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
         clips[slot].layer.masksToBounds = YES;
         frames[slot] = [[FeegaPass alloc] initWithFrame:NSZeroRect];
         frames[slot].wantsLayer = YES;
+        frames[slot].layer.cornerRadius = FRAME_CORNER;
+        frames[slot].layer.masksToBounds = YES;
         WKWebViewConfiguration *config = [WKWebViewConfiguration new];
         unlockRate(config.preferences);
         [config.userContentController addScriptMessageHandler:loader name:@"feega"];
