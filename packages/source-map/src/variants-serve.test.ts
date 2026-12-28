@@ -62,6 +62,32 @@ describe('serving a design variant from the same dev server', () => {
     expect(viaQuery.text).toContain('Bold hero');
   });
 
+  it('serves the style block of the variant, not the base one', async () => {
+    const s = await site({ 'src/Hero.svelte': '<h1>Base</h1>\n<style>h1 { color: red; }</style>\n' });
+    const made = await createVariant(s.root, { name: 'bold', routes: [] });
+    await writeOverride(s.root, made.id, 'src/Hero.svelte', '<h1>Bold</h1>\n<style>h1 { color: blue; }</style>\n');
+    await s.get('/src/Hero.svelte');
+
+    const script = (await s.get('/src/Hero.svelte', { [VARIANT_HEADER]: made.id })).text;
+    const styleUrl = script.match(/["'](\/src\/Hero\.svelte\?[^"']*type=style[^"']*)["']/)?.[1];
+    const css = (await s.get(styleUrl!.replace(/&amp;/g, '&'), { [VARIANT_HEADER]: made.id })).text;
+
+    expect(css).toContain('blue');
+    expect(css).not.toContain('red');
+  });
+
+  it('serves the new style block after the variant style is edited', async () => {
+    const s = await site({ 'src/Hero.svelte': '<h1>Base</h1>\n<style>h1 { color: red; }</style>\n' });
+    const made = await createVariant(s.root, { name: 'bold', routes: [] });
+    await writeOverride(s.root, made.id, 'src/Hero.svelte', '<h1>Bold</h1>\n<style>h1 { color: blue; }</style>\n');
+    const urlOf = async () => ((await s.get('/src/Hero.svelte', { [VARIANT_HEADER]: made.id })).text.match(/["'](\/src\/Hero\.svelte\?[^"']*type=style[^"']*)["']/)?.[1] ?? '').replace(/&amp;/g, '&');
+    await s.get((await urlOf()), { [VARIANT_HEADER]: made.id });
+
+    await writeOverride(s.root, made.id, 'src/Hero.svelte', '<h1>Bold</h1>\n<style>h1 { color: green; }</style>\n');
+
+    await vi.waitFor(async () => expect((await s.get(await urlOf(), { [VARIANT_HEADER]: made.id })).text).toContain('green'), { timeout: 5000 });
+  });
+
   it('serves the base twice after a variant request, with no leftover', async () => {
     const s = await site({ 'src/Hero.svelte': HERO });
     const made = await createVariant(s.root, { name: 'bold', routes: [] });
