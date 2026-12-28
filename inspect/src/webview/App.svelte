@@ -166,7 +166,7 @@
   import RailPopover from './RailPopover.svelte';
   import LogoMenu from './LogoMenu.svelte';
   import { teamMenuOf } from './team-view';
-  import { LogoPlace } from './logo-menu';
+  import { LogoPage, LogoPlace } from './logo-menu';
   import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, ProjectStatus, type MenuProject } from './project-menu';
   import ActionPill from './ActionPill.svelte';
@@ -6764,7 +6764,9 @@ import { canvasSurface } from './canvas-surface';
   let pluginsOpen = $state(false);
   let libraryOpen = $state(false);
   let workspaceView = $state<{ layout: WorkspaceLayout; projects: Project[]; current: string | null } | null>(null);
-  let memoryOpen = $state(false);
+  let logoMenu = $state<LogoMenu>();
+  let loosePage = $state<LogoPage | null>(null);
+  const openMenuPage = (page: LogoPage) => (logoMenu ? logoMenu.openAt(page) : (loosePage = page));
   const pickApp = (app: string) => ((url = ''), toHost({ kind: ToHost.PickApp, app, route }));
 
   $effect(() => {
@@ -8306,15 +8308,22 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet feegaBlock()}
-  <FeegaMenu onmemory={() => (memoryOpen = true)} onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={cloudNow()} oncloud={runCloud} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings?.() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
+  <FeegaMenu onmemory={() => openMenuPage(LogoPage.Goals)} onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={cloudNow()} oncloud={runCloud} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings?.() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
 {/snippet}
 
 {#snippet signInRows()}
   {#if sign}<SignInRows {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
 {/snippet}
 
+{#snippet goalsPage()}
+  <div data-testid="memory-dialog">
+    <AgentGoals goals={ai.goals} tohost={toHost} />
+    {#if chatLead}<AgentMemory slug={chatLead.slug} name={chatLead.name} view={ai.memory[chatLead.slug]} tohost={toHost} />{/if}
+  </div>
+{/snippet}
+
 {#snippet logoBlock(place: LogoPlace)}
-  <LogoMenu rows={logoRows({ memory: () => (memoryOpen = true), connectors: openConnectors, routines: () => ((swipe.view = SwipeView.Routines), (swipe.open = true)), github, ongithub: openGithub, teams, onteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }), onmanage: manageTeam, cloud: cloudNow(), oncloud: runCloud })} signIn={sign?.installed.length ? { status: statusOf(sign), synced: sign.synced !== null, ask: () => (signInAsked = true), rows: signInRows } : undefined} project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} summon={logoSummon} bare={Boolean(desktopShell?.ownsRail)} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings?.() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge?.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
+  <LogoMenu bind:this={logoMenu} pages={{ [LogoPage.Goals]: goalsPage }} rows={logoRows({ memory: () => openMenuPage(LogoPage.Goals), connectors: openConnectors, routines: () => ((swipe.view = SwipeView.Routines), (swipe.open = true)), github, ongithub: openGithub, teams, onteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }), onmanage: manageTeam, cloud: cloudNow(), oncloud: runCloud })} signIn={sign?.installed.length ? { status: statusOf(sign), synced: sign.synced !== null, ask: () => (signInAsked = true), rows: signInRows } : undefined} project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} summon={logoSummon} bare={Boolean(desktopShell?.ownsRail)} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings?.() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge?.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
 {/snippet}
 
 {#snippet updatePill()}
@@ -8663,7 +8672,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout}<PageVariantDialogs view={pageVariantView} refused={pageVariantRefused} bind:saving={variantSaving} bind:confirming={variantConfirming} ondiscard={discardVariant} onsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />{/if}
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
   {#if pageSheet}<Dialog label={pageSheet} testid="page-sheet" size={DialogSize.Small} onescape={() => (pageSheet = null)} onclose={() => (pageSheet = null)}>{#if pageSheet === PageSheet.New}<NewPage items={libraryItems} oncreate={createPage} ondone={() => (pageSheet = null)} />{:else if pageSheet === PageSheet.Seo}{@render seoEditor()}{:else}<AddWebPage bind:editing={() => true, (on) => on || (pageSheet = null)} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={(at) => ((pageSheet = null), openExternal(at))} />{/if}</Dialog>{/if}
-  {#if memoryOpen}<RailPopover label="Goals and memory" testid="memory-dialog" onclose={() => (memoryOpen = false)}><AgentGoals goals={ai.goals} tohost={toHost} />{#if chatLead}<div class="face-sep" aria-hidden="true"></div><AgentMemory slug={chatLead.slug} name={chatLead.name} view={ai.memory[chatLead.slug]} tohost={toHost} />{/if}</RailPopover>{/if}
+  {#if loosePage}<RailPopover label={loosePage} testid="loose-page" onclose={() => (loosePage = null)}>{@render goalsPage()}</RailPopover>{/if}
   {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
   {#if connectors.open}<ConnectorsDialog view={connectors.view} onsignin={() => toHost({ kind: ToHost.SignIn })} onlist={(filter) => toHost({ kind: ToHost.AppsList, filter })} onconnect={(toolkit) => toHost({ kind: ToHost.AppsConnect, toolkit })} ondisconnect={(toolkit, filter) => toHost({ kind: ToHost.AppsDisconnect, toolkit, filter })} onclose={closeConnectors} />{/if}
   <DesignSwipe pageUrl={url ?? ''} />

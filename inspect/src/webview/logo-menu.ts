@@ -7,7 +7,9 @@ export enum LogoPage {
   SignIn = 'app sign-in',
   Plugins = 'plugins',
   Shortcuts = 'shortcuts',
-  Feedback = 'feedback'
+  Feedback = 'feedback',
+  Goals = 'goals and memory',
+  Routines = 'routines'
 }
 
 export enum LogoPlace {

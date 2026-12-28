@@ -20,7 +20,7 @@ type Base = { id: string; label: string; icon?: RowIcon; mark?: RowMark };
 export type Choice = { value: string; label: string; hint?: string; tag?: string };
 
 export type MenuRow =
-  | (Base & { kind: RowKind.Action; run: () => void })
+  | (Base & { kind: RowKind.Action; more?: boolean; run: () => void })
   | (Base & { kind: RowKind.Toggle; on: boolean; set: (on: boolean) => void })
   | (Base & { kind: RowKind.Few; value: string; options: Choice[]; set: (value: string) => void })
   | (Base & { kind: RowKind.Many; value: string; options: Choice[]; set: (value: string) => void })
