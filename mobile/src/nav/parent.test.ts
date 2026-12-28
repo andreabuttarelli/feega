@@ -4,7 +4,7 @@ import { Back, backTarget, parentOf } from './parent';
 describe('parentOf', () => {
   it.each([
     ['/', null],
-    ['/swipes', null],
+    ['/swipes', '/'],
     ['/projects', '/'],
     ['/login', '/'],
     ['/email', '/login'],

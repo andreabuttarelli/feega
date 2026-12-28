@@ -1,23 +1,24 @@
-import { router } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { useBilling } from '../purchases/billing';
-import { CloudStep, cloudStepOf } from '../start/cloud-step';
-import { Art } from './Art';
-import { Button, ButtonLook } from './Button';
-import { ConnectPrompt } from './ConnectPrompt';
+import { noChats } from '../state/no-chats';
+import { color, space, type } from '../theme';
+import { FeegoFace } from './FeegoFace';
+
+const FACE = 72;
 
 export function HomeEmpty() {
-  const { connected } = useApp();
-  const { view } = useBilling();
-
-  if (connected || cloudStepOf(view) === CloudStep.Open) {
-    return <ConnectPrompt />;
-  }
+  const { connected, linked } = useApp();
+  const { note } = noChats({ connected, online: linked.some((link) => link.online) });
 
   return (
-    <Art title={'your agents,\non your phone'} line="Feega Cloud keeps them on, even with your computer closed.">
-      <Button label="get Feega Cloud" onPress={() => router.push('/paywall')} />
-      <Button label="use your own device" look={ButtonLook.Secondary} onPress={() => router.push('/connect')} />
-    </Art>
+    <View style={styles.empty}>
+      <FeegoFace size={FACE} />
+      <Text style={styles.note}>{note}</Text>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8, paddingVertical: space.s12 },
+  note: { ...type.body, color: color.text2, textAlign: 'center' }
+});

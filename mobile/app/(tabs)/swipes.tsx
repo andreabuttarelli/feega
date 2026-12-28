@@ -64,7 +64,7 @@ export default function Swipes() {
   ];
 
   return (
-    <Screen title="swipes" lead={Lead.None} actions={top ? [...actions, <AccountPill key="account" />] : [<AccountPill key="account" />]} body={Body.Fixed}>
+    <Screen title="swipes" lead={Lead.Back} actions={top ? [...actions, <AccountPill key="account" />] : [<AccountPill key="account" />]} body={Body.Fixed}>
       <Centered width={Column.Form} style={styles.screen}>
         {top ? (
           <>

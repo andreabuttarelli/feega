@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../app-state';
 import { onAskFocus, takeFocus } from '../state/ask-focus';
@@ -24,7 +24,7 @@ import { FeegoMenu, useFeegoDot } from './FeegoMenu';
 const SHEET_SETTLE_MS = 450;
 const WAIT_NOTE = 'Still looking for your agents. Try again in a moment.';
 
-export function HomeAsk() {
+export function HomeAsk({ trailing }: { trailing?: ReactNode }) {
   const transport = useTransport();
   const { connected, linked } = useApp();
   const { roster, ready } = useRoster();
@@ -111,6 +111,7 @@ export function HomeAsk() {
         onSend={send}
         onFace={() => setMenu(true)}
         dot={dot}
+        trailing={trailing}
       />
       {menu && <FeegoMenu thread={null} info={null} target={choice} setup={null} onAdd={() => setTimeout(() => setPlus(true), SHEET_SETTLE_MS)} onPickAgent={() => setTimeout(() => setPicking(true), SHEET_SETTLE_MS)} onSwitchAgent={() => undefined} onClose={() => setMenu(false)} />}
       {picking && <NewChatSheet selected={chosen?.id ?? null} onPick={(next) => (setChosen(next), setPicking(false))} onManage={() => setPicking(false)} onClose={() => setPicking(false)} />}

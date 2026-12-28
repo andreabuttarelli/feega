@@ -28,6 +28,7 @@ const THREADS: Thread[] = [
   { id: 'mac|grid', agent: 'Designer', title: 'Check the page grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - 20 * HOUR_MS, running: false, project: 'feega-site' },
   { id: 'mac|dark', agent: 'Claude Code', title: 'Add a dark theme', last: 'Colours are variables now.', updatedAt: NOW - 26 * HOUR_MS, running: false, project: 'studio-pages' },
   { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 12 * MINUTE_MS, running: true, project: 'feega-site' },
+  { id: 'mac|pricing', agent: 'Codex', title: 'Rework the pricing page so the three plans line up on small screens and the yearly toggle stays visible', last: 'Both plans now share one card height and the toggle sticks under the header.', updatedAt: NOW - 6 * HOUR_MS, running: false, project: 'shop' },
   { id: 'mac|forms', agent: 'Gemini', title: 'Label every form field', last: 'Seven fields had no label.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'notes-app' }
 ];
 
@@ -114,9 +115,21 @@ const PROPOSALS: Proposal[] = [
   proposalOf('p5', 'One line on top of the agents page', 'Removes the second paragraph.', '/community', AGENTS_PHONE, 'Designer', 'journal')
 ];
 
+const waitingAsked = (): number | null => {
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('waiting');
+
+  return asked === null ? null : Number(asked);
+};
+
+const withWaiting = (threads: Thread[]): Thread[] => {
+  const count = waitingAsked();
+
+  return count === null ? threads : threads.map((thread, at) => ({ ...thread, waiting: at < count }));
+};
+
 export class DemoTransport extends FixtureTransport {
   async listThreads(): Promise<Thread[]> {
-    return THREADS;
+    return withWaiting(THREADS);
   }
 
   async history(threadId: string): Promise<Item[]> {
@@ -124,7 +137,9 @@ export class DemoTransport extends FixtureTransport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    return comparing() ? PROPOSALS.map((each) => ({ ...each, afterUrl: '' })) : PROPOSALS;
+    const shown = waitingAsked() === null ? PROPOSALS : PROPOSALS.map((each) => ({ ...each, chat: null }));
+
+    return comparing() ? shown.map((each) => ({ ...each, afterUrl: '' })) : shown;
   }
 
   async pictures(_proposalId: string): Promise<Pictures> {

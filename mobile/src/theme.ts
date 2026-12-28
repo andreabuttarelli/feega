@@ -8,6 +8,7 @@ export const color = {
   statusBg: 'rgba(255,81,0,0.14)',
   statusInk: '#ff8a3d',
   agentBlue: '#2563eb',
+  feego: '#2a5cff',
   offline: '#4a4a4a',
   panel: '#0e0e0e',
   dialog: '#161616',
