@@ -1,5 +1,23 @@
 namespace app.mobile
 
+extern service Net {
+    fn env(key: [u8], mut out: [u8]) -> i64 = "feega_ios_env"
+    fn key_get(key: [u8], mut out: [u8]) -> i64 = "feega_ios_key_get"
+    fn key_set(key: [u8], val: [u8]) -> i32 = "feega_ios_key_set"
+    fn key_del(key: [u8]) -> i32 = "feega_ios_key_del"
+    fn http(id: [u8], method: [u8], url: [u8], headers: [u8], body: [u8]) = "feega_ios_http"
+    fn ws_open(id: [u8], url: [u8], headers: [u8]) = "feega_ios_ws_open"
+    fn ws_send(id: [u8], text: [u8]) = "feega_ios_ws_send"
+    fn ws_close(id: [u8]) = "feega_ios_ws_close"
+    fn poll(mut out: [u8]) -> i64 = "feega_ios_poll"
+    fn page_show(url: [u8]) = "feega_ios_page_show"
+    fn page_hide() = "feega_ios_page_hide"
+    fn page_back() = "feega_ios_page_back"
+    fn pick_photo(source: i32) = "feega_ios_pick_photo"
+    fn open_url(url: [u8]) = "feega_ios_open_url"
+    fn share(text: [u8]) = "feega_ios_share"
+}
+
 struct IosModel {
     model: app.mobile.State
     surface: ui.ios.Surface<app.mobile.Msg>
@@ -12,18 +30,172 @@ fn ios_on(mut s: app.mobile.State, move msg: app.mobile.Msg, move cmds: ui.Cmds<
     cmds
 }
 
-@export("blood_ios_open")
-pub fn blood_ios_open(data: [u8]) -> u64 {
-    let model = if data.len() > 0u64 {
+fn ios_read_key(key: str) -> str needs { Net } {
+    let buf = [0u8; 8192]
+    let k = std.bytes.of_str(key)
+    let n = Net.key_get(k.view_of(), mut buf)
+    if n <= 0i64 { return "".clone() }
+    std.text.from_utf8_lossy(buf[0u64..n.to_u64()])
+}
+
+fn ios_env_str(key: str) -> str needs { Net } {
+    let buf = [0u8; 4096]
+    let k = std.bytes.of_str(key)
+    let n = Net.env(k.view_of(), mut buf)
+    if n <= 0i64 { return "".clone() }
+    std.text.from_utf8_lossy(buf[0u64..n.to_u64()])
+}
+
+fn ios_key_set(key: str, val: str) needs { Net } {
+    let k = std.bytes.of_str(key)
+    let v = std.bytes.of_str(val)
+    let _ = Net.key_set(k.view_of(), v.view_of())
+}
+
+fn ios_key_del(key: str) needs { Net } {
+    let k = std.bytes.of_str(key)
+    let _ = Net.key_del(k.view_of())
+}
+
+fn ios_exec(c: app.mobile.NetCall) needs { Net } {
+    if c.kind == app.mobile.NET_HTTP {
+        let id = std.bytes.of_str(c.id.clone())
+        let method = std.bytes.of_str(c.method.clone())
+        let url = std.bytes.of_str(c.url.clone())
+        let headers = std.bytes.of_str(c.headers.clone())
+        let body = std.bytes.of_str(c.body.clone())
+        Net.http(id.view_of(), method.view_of(), url.view_of(), headers.view_of(), body.view_of())
+        return
+    }
+    if c.kind == app.mobile.NET_WS_OPEN {
+        let id = std.bytes.of_str(c.id.clone())
+        let url = std.bytes.of_str(c.url.clone())
+        let headers = std.bytes.of_str(c.headers.clone())
+        Net.ws_open(id.view_of(), url.view_of(), headers.view_of())
+        return
+    }
+    if c.kind == app.mobile.NET_WS_SEND {
+        let id = std.bytes.of_str(c.id.clone())
+        let text = std.bytes.of_str(c.body.clone())
+        Net.ws_send(id.view_of(), text.view_of())
+        return
+    }
+    if c.kind == app.mobile.NET_WS_CLOSE {
+        let id = std.bytes.of_str(c.id.clone())
+        Net.ws_close(id.view_of())
+        return
+    }
+    if c.kind == app.mobile.NET_KEY_SET {
+        ios_key_set(c.id.clone(), c.body.clone())
+        return
+    }
+    if c.kind == app.mobile.NET_KEY_DELETE {
+        ios_key_del(c.id.clone())
+        return
+    }
+    if c.kind == app.mobile.NET_PAGE_SHOW {
+        let url = std.bytes.of_str(c.url.clone())
+        Net.page_show(url.view_of())
+        return
+    }
+    if c.kind == app.mobile.NET_PAGE_HIDE {
+        Net.page_hide()
+        return
+    }
+    if c.kind == app.mobile.NET_PAGE_BACK {
+        Net.page_back()
+        return
+    }
+    if c.kind == app.mobile.NET_PICK {
+        let source = if c.url == "camera" { 1i32 } else { 0i32 }
+        Net.pick_photo(source)
+        return
+    }
+    if c.kind == app.mobile.NET_OPEN_URL {
+        let url = std.bytes.of_str(c.url.clone())
+        Net.open_url(url.view_of())
+        return
+    }
+}
+
+fn ios_drain(mut s: app.mobile.State) needs { Net } {
+    let calls = s.net_out.clone()
+    s.net_out = []
+    for i in 0..calls.len() { ios_exec(calls[i].clone()) }
+}
+
+fn ios_poll(mut s: app.mobile.State) -> bool needs { Net } {
+    let changed = false
+    for round in 0..32u64 {
+        let buf = [0u8; 524288]
+        let n = Net.poll(mut buf)
+        if n <= 0i64 { break }
+        let raw = std.text.from_utf8_lossy(buf[0u64..n.to_u64()])
+        let parsed: Option<app.mobile.NetEvent> = try { .Some(std.json.decode<app.mobile.NetEvent>(raw)?) } catch { std.json.Bad {} => .None }
+        if parsed is .Some(ev) {
+            app.mobile.m_net_event(mut s, ev.kind.clone(), ev.id.clone(), ev.status, ev.headers.clone(), ev.body.clone(), ev.error.clone())
+            changed = true
+        }
+    }
+    changed
+}
+
+fn ios_drain_all(mut s: app.mobile.State) -> bool needs { Net } {
+    let had = s.net_out.len() > 0u64
+    ios_drain(mut s)
+    had
+}
+
+fn ios_pump(mut s: app.mobile.State) -> bool needs { Net } {
+    let changed = false
+    app.mobile.m_net_sync_page(mut s)
+    if ios_drain_all(mut s) { changed = true }
+    for round in 0..8u64 {
+        if !ios_poll(mut s) { break }
+        changed = true
+        ios_drain(mut s)
+        app.mobile.m_net_sync_page(mut s)
+        if ios_drain_all(mut s) { changed = true }
+    }
+    changed
+}
+
+fn ios_open(data: [u8]) -> u64 needs { Net } {
+    let snapshot = if data.len() > 0u64 {
         let text = std.text.from_utf8_lossy(data)
         try { std.json.decode<app.mobile.State>(text)? } catch { std.json.Bad { .. } => app.mobile.State {} }
     } else {
         app.mobile.State {}
     }
+    let model = snapshot
+    app.mobile.m_net_reset_live(mut model)
+    let api = ios_env_str("FEEGA_API_URL".clone())
+    let sb_url = ios_env_str("FEEGA_SUPABASE_URL".clone())
+    let sb_key = ios_env_str("FEEGA_SUPABASE_ANON_KEY".clone())
+    app.mobile.m_net_boot(mut model, api, sb_url, sb_key)
+    let saved = ios_read_key("feega.session".clone())
+    let onboarded = ios_read_key("feega.onboarded".clone()) == "1"
+    if saved.len() > 0u64 {
+        app.mobile.m_net_restore(mut model, saved, onboarded)
+    } else {
+        model.access_token = ""
+        model.refresh_token = ""
+        model.signed_in = false
+        model.session_loaded = true
+        if onboarded { model.onboarded = true }
+    }
+    if model.signed_in {
+        app.mobile.m_fetch_all(mut model)
+    }
     std.hot.box_new<IosModel>(IosModel {
         model
         surface: ui.ios.Surface.new<app.mobile.Msg>(2048u64, ui.tokens.Theme.Dark)
     })
+}
+
+@export("blood_ios_open")
+pub fn blood_ios_open(data: [u8]) -> u64 {
+    provide { Net } { ios_open(data) }
 }
 
 @export("blood_ios_close")
@@ -45,11 +217,13 @@ pub fn blood_ios_event(
     let .Some(s) = std.hot.try_box_take<IosModel>(handle) else { return 0u32 }
     defer { std.hot.box_put<IosModel>(handle, move s) }
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now }
-    provide { ui.WindowHost } {
+    provide { Net, ui.WindowHost } {
+        if ios_pump(mut s.model) { ui.Scene.invalidate(mut s.surface.window) }
         ui.ios.route_with(mut s.surface.window, mut s.model, ev, ios_draw, ios_on)
+        if ios_pump(mut s.model) { ui.Scene.invalidate(mut s.surface.window) }
         s.surface.frame_with(s.model, handle, ios_draw)
-        s.surface.requests(0u32, true)
     }
+    s.surface.requests(0u32, true) | 1u32
 }
 
 @export("blood_ios_snapshot")

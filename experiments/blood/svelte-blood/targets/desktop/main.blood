@@ -19,6 +19,17 @@ extern service Pages {
 fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
 fn on(mut s: app.State, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>) { app.on(mut s, move msg, mut cmds) }
 
+const INBOX_BYTES: u64 = 4096
+
+fn next_message(mut buffer: Vec<u8>, read: |mut [u8]| -> u32) -> str {
+    let n = read(mut buffer).to_u64()
+    if n > buffer.len() {
+        buffer = Vec.filled<u8>(n, 0u8)
+        n = read(mut buffer).to_u64()
+    }
+    std.text.from_utf8_lossy(buffer[0u64..std.num.min(n, buffer.len())])
+}
+
 /// `ui.app.run` is fixed to the dark theme, so this is its loop with the theme read from `State.dark`.
 fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
@@ -38,15 +49,15 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let clean = true
     let moved = false
     let mode_sent = 999u64
-    let buffer = [0u8; 512]
+    let buffer = Vec.filled<u8>(INBOX_BYTES, 0u8)
     defer { if !clean { r.abort_turn() } }
     while !r.should_exit() {
         clean = false
         r.sh.clear()
         loop {
-            let n = Pages.input(mut buffer)
-            if n == 0u32 { break }
-            s.hear(std.text.from_utf8_lossy(buffer[0u64..n.to_u64()]))
+            let heard = next_message(mut buffer, { mut out => Pages.input(mut out) })
+            if heard.len() == 0 { break }
+            s.hear(heard)
             moved = true
         }
         if moved {
@@ -122,4 +133,16 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, Pages } { serve() }
+}
+
+test "a message longer than the inbox arrives whole" {
+    let long = std.text.repeat("page ", 4000u64)
+    let raw = std.bytes.of_str(long)
+    let buffer = Vec.filled<u8>(INBOX_BYTES, 0u8)
+    let heard = next_message(mut buffer, { mut out =>
+        if raw.len() > out.len() { return raw.len().to_u32() }
+        for i in 0..raw.len() { out[i] = raw[i] }
+        raw.len().to_u32()
+    })
+    assert heard == long
 }

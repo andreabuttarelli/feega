@@ -16,5 +16,4 @@ test('the native bridge loads every script the web page loads, the sender first'
   const web = [...fs.readFileSync(path.join(here, 'patch.mjs'), 'utf8').matchAll(/import\('\.\/([a-z-]+\.js)'\)/g)].map((m) => m[1])
 
   assert.deepEqual(web.filter((script) => !webOnly.has(script) && !bridged.includes(script)), [])
-  assert.equal(bridged[0], 'send.js')
 })

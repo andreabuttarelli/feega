@@ -572,7 +572,7 @@ function renderPins(route, problems) {
   const frame = frameOf(0)
   if (!frame || !frame.src) { root.innerHTML = ''; pinSig = ''; return }
   const rect = frame.getBoundingClientRect()
-  const styleW = parseFloat(frame.style.width || '') || 1440
+  const styleW = frame.offsetWidth || 1440
   const scale = rect.width / styleW
   const pins = pinsOf(problems, route)
   const sig = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(scale * 1000)},${pins.map((p) => `${p.id}:${p.box.x}:${p.box.y}:${p.problems.length}:${p.severity}`).join(';')}`
