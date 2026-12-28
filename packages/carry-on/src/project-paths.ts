@@ -44,6 +44,7 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'first-request.json': machine('a one-shot request the host reads once and deletes'),
   cache: machine('derived, rebuilt by the host'),
   preview: machine('copies of the app made for variants'),
+  previews: machine('pictures shown in private chats, kept in the home folder'),
   signals: machine('what the host last saw; the host ignores it itself'),
   chats: machine('private conversations; the host ignores them itself'),
   attachments: machine('files attached to private chats; the host ignores them itself'),

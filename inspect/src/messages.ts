@@ -749,6 +749,7 @@ export enum ToHost {
   AiOpen = 'ai-open',
   OpenFile = 'open-file',
   ArtifactGet = 'artifact-get',
+  PreviewRefresh = 'preview-refresh',
   ShowFile = 'show-file',
   FileRefs = 'file-refs',
   GitRefs = 'git-refs',
@@ -1200,6 +1201,7 @@ export enum ToView {
   Patch = 'patch',
   AiPolicy = 'ai-policy',
   ArtifactData = 'artifact-data',
+  PreviewFresh = 'preview-fresh',
   FileRefs = 'file-refs',
   GitRefs = 'git-refs',
   GitRefCard = 'git-ref-card',
@@ -1669,6 +1671,7 @@ export type HostMessage =
   | { kind: ToHost.GitRefSee; token: string; confirmed: boolean }
   | { kind: ToHost.FilesFind; query: string; request?: string }
   | { kind: ToHost.ArtifactGet; file: string }
+  | { kind: ToHost.PreviewRefresh; from: string; spec: { kind: string; target: string; extra?: string } }
   | { kind: ToHost.ShowFile; file: string; how: FileShow }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
@@ -1887,6 +1890,7 @@ export type ViewMessage =
   | { kind: ToView.GitRefSee; see: RefSee }
   | { kind: ToView.FilesFound; request: string | null; files: string[] }
   | { kind: ToView.MessageRefused; of: string; reason: string }
+  | { kind: ToView.PreviewFresh; from: string; path: string | null }
   | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }

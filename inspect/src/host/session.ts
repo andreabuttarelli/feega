@@ -19,6 +19,10 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import type { CanvasShotAsk, CanvasShotReply } from '../agents/canvas-shot';
+import { presentSteps } from './local-bridge/present';
+import { previewDirOf, savePreview } from './preview-store';
+import { stepOf, type PreviewSpec } from '../agents/preview';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
@@ -2173,11 +2177,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
       context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
-      canvasShot: async (canvas) => {
-        const reply = await viewAsks.ask(AgentAsk.CanvasShot, false, CANVAS_SHOT_MS, undefined, canvas);
-
-        return { png: reply?.png ?? null, note: reply ? reply.text : NO_PANEL };
-      },
+      canvasShot: (canvas) => canvasShotNow(canvas),
       flows: { save: flowsNow.saveForAgent },
       boards: { show: async (board, item) => (post({ kind: ToView.BoardOpen, board, item }), void (await new Promise((done) => setTimeout(done, BOARD_SETTLE_MS)))) },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
@@ -2198,6 +2198,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       ...(pluginList ? { plugins: { status: (name: string) => pluginList.status(name), check: (name: string) => pluginList.check(name), refresh: async () => (await pluginList.restart(), { ok: true }) } } : {}),
       point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) },
       show: {
+        present: (steps) => presentSteps(steps, { shot: (ask) => canvasShotNow(ask), now: Date.now, write: (name, base64) => savePreview(previewDirOf(feegaHome(), root), name, base64) }),
         who: whoAsks,
         seeing: () => seeingNow,
         show: (request) =>
@@ -2209,6 +2210,25 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       }
     })
     ?.catch(() => null);
+
+  let drawing = false;
+
+  async function redrawPreview(spec: PreviewSpec): Promise<string | null> {
+    drawing = true;
+    try {
+      const [result] = await presentSteps([stepOf(spec)], { shot: (ask) => canvasShotNow(ask), now: Date.now, write: (name, base64) => savePreview(previewDirOf(feegaHome(), root), name, base64) });
+
+      return result.path ?? null;
+    } finally {
+      drawing = false;
+    }
+  }
+
+  async function canvasShotNow(canvas: CanvasShotAsk): Promise<CanvasShotReply> {
+    const reply = await viewAsks.ask(AgentAsk.CanvasShot, false, CANVAS_SHOT_MS, undefined, canvas);
+
+    return { png: reply?.png ?? null, note: reply ? reply.text : NO_PANEL };
+  }
 
   async function impactFound(ask: ImpactAsk): Promise<Impact> {
     if (ask.cls) {
@@ -3526,6 +3546,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const found = await Promise.all(m.paths.map((path) => referencedFile(root, path)));
       found.forEach((file) => file !== null && referenced.add(file));
       await post({ kind: ToView.FileRefs, resolved: Object.fromEntries(m.paths.map((path, at) => [path, found[at]])) });
+    },
+    [ToHost.PreviewRefresh]: async (m) => {
+      const path = drawing ? null : await redrawPreview(m.spec as PreviewSpec);
+      path && referenced.add(path);
+      await post({ kind: ToView.PreviewFresh, from: m.from, path });
     },
     [ToHost.GitRefs]: async (m) => post({ kind: ToView.GitRefs, found: await refsNow.lookup(m.tokens) }),
     [ToHost.GitRefCard]: async (m) => post({ kind: ToView.GitRefCard, token: m.token, card: await refsNow.card(m.token) }),

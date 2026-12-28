@@ -4,6 +4,12 @@
   import X from '@lucide/svelte/icons/x';
   import FileText from '@lucide/svelte/icons/file-text';
   import SquarePlus from '@lucide/svelte/icons/square-plus';
+  import Smartphone from '@lucide/svelte/icons/smartphone';
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
+  import Frame from '@lucide/svelte/icons/frame';
+  import { PreviewKind, changedSince, isBlankStill, labelOf, openStepOf, parsePreviewFile } from '../agents/preview';
+  import { previews, refreshStill } from './preview-state.svelte';
   import { FileKind } from '../file-kind';
   import { FileShow } from '../messages';
   import type { ArtifactRef } from './ai-markdown';
@@ -11,19 +17,44 @@
   import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard } from './artifact-view';
   import { artifactBytes } from './file-refs.svelte';
   import { addToBoard, boards } from './boards-state.svelte';
-  import { openDocument } from './view-actions.svelte';
+  import { openDocument, showSteps } from './view-actions.svelte';
   import { BOARDABLE, boardItemOf } from './artifact-board';
 
   type Picture = { key: string; name: string; mimeType: string; data: string };
 
-  let { refs = [], pictures = [], column = false, onshow }: { refs?: ArtifactRef[]; pictures?: Picture[]; column?: boolean; onshow: (path: string, how: FileShow) => void } = $props();
+  let { refs = [], pictures = [], column = false, latest = false, onshow }: { refs?: ArtifactRef[]; pictures?: Picture[]; column?: boolean; latest?: boolean; onshow: (path: string, how: FileShow) => void } = $props();
 
   const cards = $derived<ArtifactCard[]>([
     ...pictures.map(({ key, name, mimeType, data }) => ({ key, kind: FileKind.Image, name, path: null, bytes: { mimeType, data } })),
     ...refs.map(({ path, kind }) => ({ key: path, kind, name: nameOf(path), path, bytes: artifactBytes(path) }))
   ]);
   const shown = $derived(cards.filter((card) => card.kind in ARTIFACT_VIEWS && card.bytes !== null));
-  const thumbs = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline === Inline.Thumb));
+  const stillOf = (card: ArtifactCard) => (card.path ? parsePreviewFile(card.path) : null);
+  const stills = $derived(cards.filter((card) => card.kind === FileKind.Image && stillOf(card)).map((card) => ({ ...card, now: card.path ? (previews.fresh[card.path] ?? card.path) : '', bytes: artifactBytes(card.path ? (previews.fresh[card.path] ?? card.path) : '') ?? card.bytes })));
+  const drawnAt = (path: string): number => parsePreviewFile(path)?.stamp ?? Number.MAX_SAFE_INTEGER;
+  const idleRefresh = typeof requestIdleCallback === 'function' ? requestIdleCallback : (run: () => void) => setTimeout(run, 0);
+
+  $effect(() => {
+    if (!latest) {
+      return;
+    }
+    const stale = stills.find((card) => card.path && changedSince(drawnAt(card.now), previews.changedAt));
+    const spec = stale ? stillOf(stale) : null;
+    if (!stale?.path || !spec) {
+      return;
+    }
+    const from = stale.path;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const attempt = () => {
+      const wait = refreshStill(from, spec);
+      retry = wait > 0 ? setTimeout(() => idleRefresh(attempt), wait) : undefined;
+    };
+    idleRefresh(attempt);
+
+    return () => clearTimeout(retry);
+  });
+  const thumbs = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline === Inline.Thumb && !stillOf(card)));
+  const STILL_ICONS = { [PreviewKind.Page]: Smartphone, [PreviewKind.Canvas]: Monitor, [PreviewKind.Board]: LayoutDashboard, [PreviewKind.Frame]: Frame };
   const others = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline !== Inline.Thumb));
 
   let opened = $state<string | null>(null);
@@ -146,6 +177,33 @@
   {/if}
 {/snippet}
 
+{#if stills.length}
+  <div class="stills" class:column data-testid="chat-stills">
+    {#each stills as card (card.key)}
+      {@const spec = stillOf(card)!}
+      {@const Icon = STILL_ICONS[spec.kind]}
+      {@const blank = card.bytes ? isBlankStill(card.bytes.data) : false}
+      <div class="still" data-testid="chat-still">
+        {#if card.bytes && !blank}
+          <div class="frame-pic">
+            <button type="button" class="pic" aria-label="Enlarge {labelOf(spec)}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={labelOf(spec)} /></button>
+            <button type="button" class="open-pill" data-testid="chat-still-open" onclick={() => void showSteps([openStepOf(spec)])}>Open</button>
+          </div>
+        {:else if card.bytes === null || blank}
+          <span class="pic gone" data-testid="chat-still-gone">{blank ? 'Could not draw this' : 'No longer here'}</span>
+        {:else}
+          <span class="pic gone" data-testid="chat-still-drawing">Drawing...</span>
+        {/if}
+        <div class="label">
+          <Icon size={12} />
+          <span class="name" title={labelOf(spec)}>{labelOf(spec)}</span>
+          {#if card.bytes && !blank && changedSince(drawnAt(card.now), previews.changedAt)}<span class="since" data-testid="chat-still-changed">changed since</span>{/if}
+        </div>
+      </div>
+    {/each}
+  </div>
+{/if}
+
 {#if thumbs.length}
   <div class="grid" class:column data-testid="chat-thumbs">
     {#each thumbs as card (card.key)}
@@ -217,6 +275,103 @@
 
   .grid .thumb {
     margin-top: 0;
+  }
+
+  .stills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 6px;
+    --still-h: 168px;
+  }
+
+  .stills.column {
+    --still-h: 132px;
+  }
+
+  .still {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--ui-text-3);
+  }
+
+  .frame-pic {
+    position: relative;
+    display: flex;
+    max-width: 100%;
+  }
+
+  .pic {
+    all: unset;
+    display: flex;
+    max-width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    cursor: zoom-in;
+  }
+
+  .pic img {
+    display: block;
+    height: var(--still-h);
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+  }
+
+  .gone {
+    display: grid;
+    place-items: center;
+    height: var(--still-h);
+    width: var(--still-h);
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+    cursor: default;
+  }
+
+  .open-pill {
+    all: unset;
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 2px 8px;
+    border-radius: var(--ui-radius-xs);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .frame-pic:hover .open-pill,
+  .open-pill:focus-visible {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .open-pill {
+      opacity: 1;
+    }
+  }
+
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: var(--ui-text-xs);
+  }
+
+  .since {
+    flex: none;
+    color: var(--ui-text-3);
+    font-style: italic;
   }
 
   .open {
