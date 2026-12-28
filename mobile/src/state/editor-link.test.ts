@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProposalState, type Proposal } from '../transport/types';
-import { Reach, editorFor, unlookedChanges } from './editor-link';
+import { Reach, changedSince, editorFor, unlookedChanges } from './editor-link';
 
 const LINKS = [
   { id: 'mac', online: true },
@@ -31,5 +31,29 @@ describe('unlookedChanges', () => {
 
   it('ignores changes already decided', () => {
     expect(unlookedChanges([{ ...ready('1', 'mac|a'), state: ProposalState.Accepted }], 'mac|a')).toBe(0);
+  });
+});
+
+describe('changedSince', () => {
+  const decided = { ...ready('1', 'mac|a'), state: ProposalState.Accepted };
+
+  it('flags a chat the agent worked on after the last look at the editor', () => {
+    expect(changedSince([decided], 'mac|a', 200, 100)).toBe(true);
+  });
+
+  it('stays quiet when the editor was opened after the last change', () => {
+    expect(changedSince([decided], 'mac|a', 200, 300)).toBe(false);
+  });
+
+  it('stays quiet for a chat that changed nothing', () => {
+    expect(changedSince([], 'mac|a', 200, 100)).toBe(false);
+  });
+
+  it('flags changes waiting for review even when the editor was just opened', () => {
+    expect(changedSince([ready('1', 'mac|a')], 'mac|a', 200, 300)).toBe(true);
+  });
+
+  it('has no earlier look to compare with the first time, so waits for a change', () => {
+    expect(changedSince([decided], 'mac|a', 200, undefined)).toBe(false);
   });
 });

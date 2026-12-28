@@ -3,7 +3,9 @@ import { PanelTop } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { Reach, editorFor, unlookedChanges } from '../state/editor-link';
+import { Reach, changedSince, editorFor } from '../state/editor-link';
+import { markSeen, type Seen } from '../state/seen';
+import { persisted } from '../persisted';
 import { color, radius, space, type } from '../theme';
 import { Button } from './Button';
 import { HeaderAction } from './kit/Header';
@@ -12,11 +14,14 @@ import { Sheet } from './Sheet';
 const ICON = 22;
 const DOT = 10;
 const LOOK_POLL_MS = 4000;
+const LOOKED_KEY = 'feega.editor.looked';
+
+const readLooked = (): Promise<Seen> => persisted.get(LOOKED_KEY).then((text) => (text ? (JSON.parse(text) as Seen) : {}), () => ({}));
 
 export function ChatEditorButton({ chat }: { chat: string }) {
   const { linked, transport, reconnect } = useApp();
   const link = editorFor(chat, linked);
-  const [unlooked, setUnlooked] = useState(0);
+  const [changed, setChanged] = useState(false);
   const [off, setOff] = useState(false);
 
   useEffect(() => {
@@ -24,7 +29,11 @@ export function ChatEditorButton({ chat }: { chat: string }) {
       return;
     }
 
-    const read = () => void transport.proposals().then((rows) => setUnlooked(unlookedChanges(rows, chat)), () => undefined);
+    const read = () =>
+      void Promise.all([transport.proposals(), transport.listThreads(), readLooked()]).then(
+        ([rows, threads, looked]) => setChanged(changedSince(rows, chat, threads.find((thread) => thread.id === chat)?.updatedAt ?? 0, looked[chat])),
+        () => undefined
+      );
     read();
     const timer = setInterval(read, LOOK_POLL_MS);
 
@@ -35,14 +44,24 @@ export function ChatEditorButton({ chat }: { chat: string }) {
     return null;
   }
 
-  const press = () => (link.reach === Reach.Ready ? router.push({ pathname: '/editor', params: { host: link.host, chat } }) : setOff(true));
+  const press = () => {
+    if (link.reach !== Reach.Ready) {
+      setOff(true);
+
+      return;
+    }
+
+    void readLooked().then((looked) => persisted.set(LOOKED_KEY, JSON.stringify(markSeen(looked, chat, Date.now()))).catch(() => undefined));
+    setChanged(false);
+    router.push({ pathname: '/editor', params: { host: link.host, chat } });
+  };
 
   return (
     <>
-      <HeaderAction label={unlooked > 0 ? 'Open the editor, changes to look at' : 'Open the editor'} onPress={press}>
+      <HeaderAction label={changed ? 'Open the editor, changes to look at' : 'Open the editor'} onPress={press}>
         <View>
           <PanelTop size={ICON} color={color.text} />
-          {unlooked > 0 ? <View style={styles.dot} /> : null}
+          {changed ? <View style={styles.dot} /> : null}
         </View>
       </HeaderAction>
       {off && (

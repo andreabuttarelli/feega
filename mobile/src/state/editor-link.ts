@@ -24,3 +24,13 @@ export function editorFor(chat: string, computers: Computer[]): EditorLink {
 }
 
 export const unlookedChanges = (proposals: Proposal[], chat: string): number => proposals.filter((one) => one.chat === chat && one.state === ProposalState.Ready).length;
+
+export function changedSince(proposals: Proposal[], chat: string, updatedAt: number, lookedAt: number | undefined): boolean {
+  if (unlookedChanges(proposals, chat) > 0) {
+    return true;
+  }
+
+  const touched = proposals.some((one) => one.chat === chat);
+
+  return touched && lookedAt !== undefined && updatedAt > lookedAt;
+}
