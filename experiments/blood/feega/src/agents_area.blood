@@ -1,0 +1,543 @@
+namespace app
+
+fn AgentsArea.hear(mut a: AgentsArea, rows: Vec<str>) {
+    let mem_cur = ""
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let k = ag_raw(f.clone(), 0u64)
+        if k == "link" { a.linked = ag_raw(f.clone(), 1u64) == "1"; continue }
+        if k == "agents" { a.agents = []; continue }
+        if k == "agent" {
+            a.agents.push(AgAgent { id: ag_s(f.clone(), 1u64), label: ag_s(f.clone(), 2u64), installed: ag_raw(f.clone(), 3u64) == "1", install: ag_s(f.clone(), 4u64), adapter: ag_raw(f.clone(), 5u64) == "1" })
+            continue
+        }
+        if k == "credits" {
+            a.credits_known = ag_raw(f.clone(), 1u64) == "1"
+            a.credits_balance = ag_i(ag_raw(f.clone(), 2u64))
+            a.credits_monthly = ag_i(ag_raw(f.clone(), 3u64))
+            a.credits_enabled = ag_raw(f.clone(), 4u64) == "1"
+            a.credits_buy = ag_s(f.clone(), 5u64)
+            a.credits_plan = ag_raw(f.clone(), 6u64) == "1"
+            a.credits_plan_url = ag_s(f.clone(), 7u64)
+            a.credits_stop = ag_s(f.clone(), 8u64)
+            continue
+        }
+        if k == "defs" { a.defs = []; continue }
+        if k == "def" {
+            a.defs.push(AgDef { slug: ag_s(f.clone(), 1u64), name: ag_s(f.clone(), 2u64), role: ag_s(f.clone(), 3u64), provider: ag_s(f.clone(), 4u64), instructions: ag_s(f.clone(), 5u64), state: ag_s(f.clone(), 6u64) })
+            continue
+        }
+        if k == "chats" { a.chats = []; continue }
+        if k == "chat" {
+            a.chats.push(AgChat {
+                id: ag_s(f.clone(), 1u64), agent: ag_s(f.clone(), 2u64), slug: ag_s(f.clone(), 3u64), title: ag_s(f.clone(), 4u64), last: ag_s(f.clone(), 5u64),
+                updated: ag_i(ag_raw(f.clone(), 6u64)), running: ag_raw(f.clone(), 7u64) == "1", waiting: ag_raw(f.clone(), 8u64) == "1",
+                queued: ag_u(ag_raw(f.clone(), 9u64)), parent: ag_s(f.clone(), 10u64),
+            })
+            continue
+        }
+        if k == "current" { a.current = ag_s(f.clone(), 1u64); continue }
+        if k == "active" { a.active_agent = ag_s(f.clone(), 1u64); a.active_slug = ag_s(f.clone(), 2u64); continue }
+        if k == "unreads" { a.unreads = []; continue }
+        if k == "unread" { a.unreads.push(AgUnread { slug: ag_s(f.clone(), 1u64), count: ag_u(ag_raw(f.clone(), 2u64)) }); continue }
+        if k == "detail" { a.settings_detail = ag_s(f.clone(), 1u64); continue }
+        if k == "found" { a.found = []; a.ignored = []; a.asked = ag_raw(f.clone(), 3u64) == "1"; continue }
+        if k == "frow" || k == "irow" {
+            let item = AgFound {
+                ref: ag_s(f.clone(), 1u64), app: ag_s(f.clone(), 2u64), app_label: ag_s(f.clone(), 3u64), scope: ag_s(f.clone(), 4u64),
+                name: ag_s(f.clone(), 5u64), description: ag_s(f.clone(), 6u64), prompt: ag_s(f.clone(), 7u64), model: ag_s(f.clone(), 8u64), tools: ag_s(f.clone(), 9u64),
+            }
+            if k == "frow" { a.found.push(item) } else { a.ignored.push(item) }
+            continue
+        }
+        if k == "toolsreset" {
+            let agent = ag_s(f.clone(), 1u64)
+            let at = ag_tools_slot(mut a, agent.clone())
+            a.tools[at] = AgTools { agent: agent }
+            continue
+        }
+        if k == "skill" {
+            let agent = ag_s(f.clone(), 1u64)
+            let at = ag_tools_slot(mut a, agent)
+            a.tools[at].skills.push(AgSkill { name: ag_s(f.clone(), 2u64), where: ag_s(f.clone(), 3u64), load: ag_s(f.clone(), 4u64) })
+            continue
+        }
+        if k == "mcp" {
+            let agent = ag_s(f.clone(), 1u64)
+            let at = ag_tools_slot(mut a, agent)
+            a.tools[at].mcp.push(AgMcp { name: ag_s(f.clone(), 2u64), source: ag_s(f.clone(), 3u64), status: ag_s(f.clone(), 4u64) })
+            continue
+        }
+        if k == "mem" {
+            let slug = ag_s(f.clone(), 1u64)
+            mem_cur = slug.clone()
+            let at = ag_mem_slot(mut a, slug.clone())
+            a.memories[at] = AgMemory {
+                slug: slug.clone(),
+                notice: ag_s(f.clone(), 2u64),
+                agent: AgMemPart { file: ag_s(f.clone(), 3u64), text: ag_s(f.clone(), 4u64), version: ag_s(f.clone(), 5u64) },
+                shared: AgMemPart { file: ag_s(f.clone(), 6u64), text: ag_s(f.clone(), 7u64), version: ag_s(f.clone(), 8u64) },
+            }
+            if a.settings_open && a.settings_slug == slug { a.settings_mem_draft = false; a.settings_mem_text = "" }
+            if a.memory_open && a.memory_slug == slug { a.memory_draft = false; a.memory_text = "" }
+            continue
+        }
+        if k == "mempending" && mem_cur.len() > 0 {
+            let at = ag_mem_idx(a, mem_cur.clone())
+            if at >= 0 { a.memories[at.to_u64()].pending.push(AgMemPending { id: ag_s(f.clone(), 1u64), scope: ag_s(f.clone(), 2u64), line: ag_s(f.clone(), 3u64), taint: ag_s(f.clone(), 4u64) }) }
+            continue
+        }
+        if k == "memrecent" && mem_cur.len() > 0 {
+            let at = ag_mem_idx(a, mem_cur.clone())
+            if at >= 0 { a.memories[at.to_u64()].recent.push(AgMemRecent { id: ag_s(f.clone(), 1u64), at: ag_s(f.clone(), 2u64), by: ag_s(f.clone(), 3u64), status: ag_s(f.clone(), 4u64), line: ag_s(f.clone(), 5u64) }) }
+            continue
+        }
+        if k == "sessions" {
+            a.import_rows = []
+            a.import_loaded = true
+            a.import_loading = false
+            continue
+        }
+        if k == "session" {
+            a.import_rows.push(AgSession { source: ag_s(f.clone(), 1u64), id: ag_s(f.clone(), 2u64), title: ag_s(f.clone(), 3u64), date: ag_s(f.clone(), 4u64), count: ag_u(ag_raw(f.clone(), 5u64)), agent: ag_s(f.clone(), 6u64), resumable: ag_raw(f.clone(), 7u64) == "1" })
+            continue
+        }
+        if k == "importbusy" { a.import_busy = true; continue }
+        if k == "importrefusal" { a.import_refusal = ag_s(f.clone(), 1u64); continue }
+        if k == "importresult" {
+            a.import_busy = false
+            let err = ag_s(f.clone(), 1u64)
+            if err.len() == 0 {
+                a.import_error = ""
+                a.import_finished = true
+                a.import_open = false
+            } else {
+                a.import_error = err
+            }
+            continue
+        }
+        if k == "plugins" {
+            a.plugin_cards = []
+            a.plugin_problems = []
+            a.plugin_can_install = ag_raw(f.clone(), 1u64) == "1"
+            continue
+        }
+        if k == "plugincard" {
+            a.plugin_cards.push(AgCard {
+                id: ag_s(f.clone(), 1u64), name: ag_s(f.clone(), 2u64), version: ag_s(f.clone(), 3u64), enabled: ag_raw(f.clone(), 4u64) == "1", removable: ag_raw(f.clone(), 5u64) == "1",
+                badges: ag_s(f.clone(), 6u64), labels: ag_s(f.clone(), 7u64), words: ag_s(f.clone(), 8u64), summary: ag_s(f.clone(), 9u64),
+                description: ag_s(f.clone(), 10u64), credit: ag_s(f.clone(), 11u64), icon: ag_s(f.clone(), 12u64),
+            })
+            continue
+        }
+        if k == "pluginproblem" { a.plugin_problems.push(ag_s(f.clone(), 1u64)); continue }
+        if k == "apps" {
+            a.apps = []
+            a.apps_known = ag_raw(f.clone(), 1u64) == "1"
+            a.apps_step = ag_s(f.clone(), 2u64)
+            a.apps_can_manage = ag_raw(f.clone(), 3u64) == "1"
+            a.apps_error = ag_s(f.clone(), 4u64)
+            continue
+        }
+        if k == "approw" {
+            a.apps.push(AgApp {
+                slug: ag_s(f.clone(), 1u64), name: ag_s(f.clone(), 2u64), description: ag_s(f.clone(), 3u64), logo: ag_s(f.clone(), 4u64),
+                category: ag_s(f.clone(), 5u64), recommended: ag_raw(f.clone(), 6u64) == "1", connected: ag_raw(f.clone(), 7u64) == "1",
+            })
+            continue
+        }
+        if k == "handles" { a.handles = []; continue }
+        if k == "handle" {
+            a.handles.push(AgHandle { plugin: ag_s(f.clone(), 1u64), overlay: ag_s(f.clone(), 2u64), id: ag_s(f.clone(), 3u64), x: ag_f(ag_raw(f.clone(), 4u64)), y: ag_f(ag_raw(f.clone(), 5u64)), color: ag_s(f.clone(), 6u64), selected: ag_raw(f.clone(), 7u64) == "1" })
+            continue
+        }
+        if k == "ctx" {
+            a.ctx_slug = ag_s(f.clone(), 1u64)
+            a.ctx_x = ag_f(ag_raw(f.clone(), 2u64))
+            a.ctx_y = ag_f(ag_raw(f.clone(), 3u64))
+            a.ctx_open = true
+            a.menu_open = false
+            a.add_menu = false
+            a.all_chats = false
+            continue
+        }
+        if k == "open" {
+            let what = ag_s(f.clone(), 1u64)
+            if what == "memory" {
+                let slug = ag_s(f.clone(), 2u64)
+                a.memory_open = true
+                a.memory_slug = slug
+                a.memory_scope = "agent"
+                a.memory_draft = false
+                a.memory_text = ""
+                a.menu_open = false
+            } else if what == "plugins" {
+                a.plugins_open = true
+                a.plugin_query = ""
+                a.plugin_source = ""
+                a.plugin_open = ""
+                a.menu_open = false
+            } else if what == "connectors" {
+                a.connectors_open = true
+                a.apps_search = ""
+                a.menu_open = false
+            } else if what == "provider" {
+                a.provider_open = true
+                a.provider_more = false
+                a.provider_copied = ""
+                a.menu_open = false
+            } else if what == "import" {
+                a.import_open = true
+                a.import_loading = true
+                a.import_loaded = false
+                a.import_busy = false
+                a.import_rows = []
+                a.import_picked = ""
+                a.import_pasting = false
+                a.import_pasted = ""
+                a.import_error = ""
+                a.import_refusal = ""
+                a.import_select_open = false
+                a.import_finished = false
+                a.menu_open = false
+            } else if what == "allchats" {
+                a.all_chats = true
+                a.add_menu = false
+            }
+            continue
+        }
+    }
+}
+
+fn AgentsArea.update(mut a: AgentsArea, move m: AgentsAreaMsg) -> str {
+    match move m {
+        .Idle => ""
+        .Escape => {
+            if a.ctx_open { a.ctx_open = false; return "" }
+            if a.add_menu { a.add_menu = false; return "" }
+            if a.all_chats { a.all_chats = false; return "" }
+            if a.plugins_open { a.plugins_open = false; return "" }
+            if a.connectors_open { a.connectors_open = false; return "{\"kind\":\"agents-panel\",\"panel\":\"connectors\",\"open\":false}" }
+            if a.provider_open { a.provider_open = false; return "{\"kind\":\"agents-panel\",\"panel\":\"provider\",\"open\":false}" }
+            if a.import_open { a.import_open = false; return "" }
+            if a.memory_open { a.memory_open = false; return "{\"kind\":\"agents-flush\"}" }
+            if a.settings_open {
+                if a.settings_provider_open { a.settings_provider_open = false; return "" }
+                a.settings_open = false
+                return "{\"kind\":\"agents-flush\"}"
+            }
+            if a.menu_open {
+                if a.confirming.len() > 0 { a.confirming = ""; return "" }
+                if a.menu_view == "review" { a.menu_view = "import"; a.menu_query = ""; return "" }
+                if a.menu_view == "import" { a.menu_view = "list"; a.menu_query = ""; return "" }
+                a.menu_open = false
+            }
+            ""
+        }
+        .PickAgent(slug) => {
+            a.current = slug.clone()
+            a.clear_menus()
+            ag_open_agent(a, slug)
+        }
+        .NewChat(slug) => {
+            a.current = slug.clone()
+            a.clear_menus()
+            ag_new_chat_msg(a, slug)
+        }
+        .NewAgent => {
+            let base = "new-agent"
+            let slug = base.clone()
+            let n = 2u64
+            while ag_def_idx(a, slug.clone()) >= 0 {
+                slug = "${base}-${n}"
+                n += 1u64
+            }
+            let d = AgDef { slug: slug.clone(), name: "New agent", role: "Describe what this agent does", provider: "claude", instructions: "Write the instructions this agent follows.", state: "active" }
+            a.defs.push(d.clone())
+            a.current = slug.clone()
+            a.open_settings(slug.clone())
+            a.settings_def = d.clone()
+            "{\"kind\":\"agents-new\",\"slug\":${ag_q(d.slug)},\"name\":${ag_q(d.name)},\"role\":${ag_q(d.role)},\"provider\":${ag_q(d.provider)},\"instructions\":${ag_q(d.instructions)}}"
+        }
+        .Scan => { a.add_menu = false; "{\"kind\":\"agent-import-rescan\"}" }
+        .ToggleAdd => { a.add_menu = !a.add_menu; a.ctx_open = false; a.all_chats = false; "" }
+        .AllChats => { a.all_chats = true; a.add_menu = false; "" }
+        .CloseAllChats => { a.all_chats = false; "" }
+        .CloseAll => { a.menu_open = false; a.add_menu = false; a.ctx_open = false; a.all_chats = false; a.confirming = ""; "" }
+        .CtxAt(slug, x, y) => { a.ctx_slug = move slug; a.ctx_x = x; a.ctx_y = y; a.ctx_open = true; a.add_menu = false; a.menu_open = false; a.all_chats = false; "" }
+        .CtxClose => { a.ctx_open = false; "" }
+        .CtxNewChat => {
+            let slug = a.ctx_slug.clone()
+            a.ctx_open = false
+            a.current = slug.clone()
+            ag_new_chat_msg(a, slug)
+        }
+        .CtxEdit => {
+            let slug = a.ctx_slug.clone()
+            a.ctx_open = false
+            a.current = slug.clone()
+            a.open_settings(slug.clone())
+            let provider = a.settings_def.provider.clone()
+            ag_settings_msg(provider, slug)
+        }
+        .ToggleMenu => {
+            a.menu_open = !a.menu_open
+            a.menu_view = "list"
+            a.menu_query = ""
+            a.reviewing = ""
+            a.confirming = ""
+            a.add_menu = false
+            a.ctx_open = false
+            a.all_chats = false
+            ""
+        }
+        .CloseMenu => { a.menu_open = false; "" }
+        .MenuQuery(q) => { a.menu_query = move q; "" }
+        .GoImport => { a.menu_view = "import"; a.menu_query = ""; a.reviewing = ""; "" }
+        .BackMenu => {
+            if a.menu_view == "review" { a.menu_view = "import"; a.menu_query = ""; return "" }
+            if a.menu_view == "import" { a.menu_view = "list"; a.menu_query = ""; return "" }
+            ""
+        }
+        .Review(r) => { a.reviewing = move r; a.menu_view = "review"; a.menu_query = ""; "" }
+        .ImportOne(r) => {
+            let refs: Vec<str> = []
+            refs.push(move r)
+            a.menu_view = "import"
+            a.menu_query = ""
+            a.reviewing = ""
+            "{\"kind\":\"agent-import-add\",\"refs\":${ag_refs_json(refs)}}"
+        }
+        .ImportAll => {
+            let refs: Vec<str> = []
+            for item in ag_filter_found(a, a.menu_query.clone()) { refs.push(item.ref.clone()) }
+            a.menu_view = "import"
+            a.menu_query = ""
+            "{\"kind\":\"agent-import-add\",\"refs\":${ag_refs_json(refs)}}"
+        }
+        .IgnoreAll => {
+            let refs: Vec<str> = []
+            for i in 0..a.found.len() { refs.push(a.found[i].ref.clone()) }
+            a.menu_view = "import"
+            a.menu_query = ""
+            "{\"kind\":\"agent-import-ignore\",\"refs\":${ag_refs_json(refs)}}"
+        }
+        .IgnoreOne(r) => {
+            let refs: Vec<str> = []
+            refs.push(move r)
+            a.menu_view = "import"
+            a.menu_query = ""
+            a.reviewing = ""
+            "{\"kind\":\"agent-import-ignore\",\"refs\":${ag_refs_json(refs)}}"
+        }
+        .RestoreOne(r) => {
+            let refs: Vec<str> = []
+            refs.push(move r)
+            "{\"kind\":\"agent-import-restore\",\"refs\":${ag_refs_json(refs)}}"
+        }
+        .ToggleIgnored => { a.show_ignored = !a.show_ignored; "" }
+        .MenuOpenAgent(slug) => {
+            a.menu_open = false
+            a.current = slug.clone()
+            ag_open_agent(a, slug)
+        }
+        .ToggleEye(slug) => {
+            let at = ag_def_idx(a, slug.clone())
+            if at < 0 { return "" }
+            let cur = ag_state(a.defs[at.to_u64()].clone())
+            let next = if cur == "active" { "hidden".clone() } else { "active".clone() }
+            a.apply_state(slug.clone(), next.clone())
+            "{\"kind\":\"agent-state-set\",\"slug\":${ag_q(slug)},\"state\":${ag_q(next)}}"
+        }
+        .TogglePower(slug) => {
+            let at = ag_def_idx(a, slug.clone())
+            if at < 0 { return "" }
+            let cur = ag_state(a.defs[at.to_u64()].clone())
+            let next = if cur == "off" { "active".clone() } else { "off".clone() }
+            if next == "off" {
+                let ask = ag_off_ask(a, slug.clone())
+                if ask.len() > 0 {
+                    a.confirming = slug
+                    return ""
+                }
+            }
+            a.confirming = ""
+            a.apply_state(slug.clone(), next.clone())
+            "{\"kind\":\"agent-state-set\",\"slug\":${ag_q(slug)},\"state\":${ag_q(next)}}"
+        }
+        .ConfirmOff(slug) => {
+            a.confirming = ""
+            a.apply_state(slug.clone(), "off".clone())
+            "{\"kind\":\"agent-state-set\",\"slug\":${ag_q(slug)},\"state\":\"off\"}"
+        }
+        .CancelOff => { a.confirming = ""; "" }
+        .SettingsClose => { a.settings_open = false; a.settings_provider_open = false; "{\"kind\":\"agents-flush\"}" }
+        .SettingsName(t) => { a.settings_def.name = move t; ag_save_msg(a.settings_def, false, false) }
+        .SettingsRole(t) => { a.settings_def.role = move t; ag_save_msg(a.settings_def, false, false) }
+        .SettingsProviderToggle => { a.settings_provider_open = !a.settings_provider_open; "" }
+        .SettingsProviderPick(p) => {
+            a.settings_def.provider = move p
+            a.settings_provider_open = false
+            let at = ag_def_idx(a, a.settings_slug.clone())
+            if at >= 0 { a.defs[at.to_u64()].provider = a.settings_def.provider.clone() }
+            ag_save_msg(a.settings_def, true, true)
+        }
+        .SettingsInstructions(t) => { a.settings_def.instructions = move t; ag_save_msg(a.settings_def, false, false) }
+        .SettingsDetail(level) => {
+            a.settings_detail = move level
+            "{\"kind\":\"setting\",\"key\":\"feegaInspect.chatDetail\",\"value\":${ag_q(a.settings_detail)}}"
+        }
+        .SettingsDelete => {
+            let slug = a.settings_slug.clone()
+            a.settings_open = false
+            a.settings_provider_open = false
+            a.settings_slug = ""
+            "{\"kind\":\"agent-def-remove\",\"slug\":${ag_q(slug)}}"
+        }
+        .ToolsToggle(kind) => {
+            if a.settings_tools_kind == kind { a.settings_tools_kind = "" } else { a.settings_tools_kind = move kind }
+            a.settings_tools_query = ""
+            ""
+        }
+        .ToolsQuery(q) => { a.settings_tools_query = move q; "" }
+        .SettingsMemTab(scope) => { a.settings_mem_scope = move scope; a.settings_mem_draft = false; a.settings_mem_text = ""; "" }
+        .SettingsMemInput(t) => {
+            a.settings_mem_text = move t
+            a.settings_mem_draft = true
+            let part = ag_settings_part(a)
+            ag_mem_save_msg(a.settings_slug.clone(), a.settings_mem_scope.clone(), a.settings_mem_text.clone(), part.version)
+        }
+        .SettingsAllow(id) => "{\"kind\":\"memory-decide\",\"slug\":${ag_q(a.settings_slug)},\"id\":${ag_q(id)},\"approve\":true}"
+        .SettingsDeny(id) => "{\"kind\":\"memory-decide\",\"slug\":${ag_q(a.settings_slug)},\"id\":${ag_q(id)},\"approve\":false}"
+        .MemoryClose => { a.memory_open = false; "{\"kind\":\"agents-flush\"}" }
+        .MemoryTab(scope) => { a.memory_scope = move scope; a.memory_draft = false; a.memory_text = ""; "" }
+        .MemoryInput(t) => {
+            a.memory_text = move t
+            a.memory_draft = true
+            let part = ag_dialog_part(a)
+            ag_mem_save_msg(a.memory_slug.clone(), a.memory_scope.clone(), a.memory_text.clone(), part.version)
+        }
+        .MemoryAllow(id) => "{\"kind\":\"memory-decide\",\"slug\":${ag_q(a.memory_slug)},\"id\":${ag_q(id)},\"approve\":true}"
+        .MemoryDeny(id) => "{\"kind\":\"memory-decide\",\"slug\":${ag_q(a.memory_slug)},\"id\":${ag_q(id)},\"approve\":false}"
+        .PluginsClose => { a.plugins_open = false; a.plugin_open = ""; "" }
+        .PluginSearch(q) => { a.plugin_query = move q; "" }
+        .PluginOpen(id) => { a.plugin_open = move id; "" }
+        .PluginBack => { a.plugin_open = ""; "" }
+        .PluginEnable(id, on) => {
+            for i in 0..a.plugin_cards.len() { if a.plugin_cards[i].id == id { a.plugin_cards[i].enabled = on } }
+            "{\"kind\":\"plugin-enable\",\"id\":${ag_q(id)},\"enabled\":${ag_bool(on)}}"
+        }
+        .PluginRemove(id) => {
+            if a.plugin_open == id { a.plugin_open = "" }
+            "{\"kind\":\"plugin-remove\",\"id\":${ag_q(id)}}"
+        }
+        .PluginDocs => "{\"kind\":\"external\",\"url\":${ag_q(AG_PLUGIN_URL.clone())}}"
+        .PluginSource(t) => { a.plugin_source = move t; "" }
+        .PluginInstall => {
+            let source = a.plugin_source.trim()
+            if source.len() == 0 { return "" }
+            a.plugin_source = ""
+            "{\"kind\":\"plugin-install\",\"source\":${ag_q(source)}}"
+        }
+        .ConnectorsClose => { a.connectors_open = false; a.import_select_open = false; "{\"kind\":\"agents-panel\",\"panel\":\"connectors\",\"open\":false}" }
+        .AppsSearch(t) => { a.apps_search = move t; ag_apps_list_msg(a) }
+        .AppsChip(cat) => { a.apps_category = move cat; ag_apps_list_msg(a) }
+        .AppsSignIn => "{\"kind\":\"sign-in\"}"
+        .AppsToggle(slug) => {
+            let connected = false
+            for i in 0..a.apps.len() { if a.apps[i].slug == slug { connected = a.apps[i].connected } }
+            if connected {
+                "{\"kind\":\"apps-disconnect\",\"toolkit\":${ag_q(slug)},\"filter\":{\"search\":${ag_q(a.apps_search)},\"category\":${ag_q(a.apps_category)}}}"
+            } else {
+                "{\"kind\":\"apps-connect\",\"toolkit\":${ag_q(slug)}}"
+            }
+        }
+        .ProviderClose => { a.provider_open = false; "{\"kind\":\"agents-panel\",\"panel\":\"provider\",\"open\":false}" }
+        .ProviderUse(id) => {
+            if id == "feega" {
+                let feega = ag_feega_agent(a)
+                let installed = if feega is .Some(i) { a.agents[i].installed } else { false }
+                if !installed { return "{\"kind\":\"sign-in\"}" }
+                if ag_credit_out(a) {
+                    let url = if a.credits_plan_url.len() > 0 { a.credits_plan_url.clone() } else { a.credits_buy.clone() }
+                    if url.len() > 0 { return "{\"kind\":\"external\",\"url\":${ag_q(url)}}" }
+                    return ""
+                }
+            }
+            a.provider_open = false
+            if id == a.active_agent { return "{\"kind\":\"agents-panel\",\"panel\":\"provider\",\"open\":false}" }
+            let slug = if a.active_slug.len() > 0 { a.active_slug.clone() } else { a.current.clone() }
+            let items = a.active_agent.len() > 0
+            if items {
+                "{\"kind\":\"ai-switch\",\"agent\":${ag_q(id)}}"
+            } else {
+                let extra = if slug.len() > 0 { ",\"slug\":${ag_q(slug)}" } else { "" }
+                "{\"kind\":\"ai-start\",\"agent\":${ag_q(id)}${extra}}"
+            }
+        }
+        .ProviderSignIn => "{\"kind\":\"sign-in\"}"
+        .ProviderBuy => {
+            let url = if a.credits_plan_url.len() > 0 { a.credits_plan_url.clone() } else { a.credits_buy.clone() }
+            if url.len() > 0 { "{\"kind\":\"external\",\"url\":${ag_q(url)}}" } else { "" }
+        }
+        .ProviderOpenPage(url) => "{\"kind\":\"external\",\"url\":${ag_q(url)}}"
+        .ProviderCopy(id) => {
+            a.provider_copied = id.clone()
+            let at = ag_agent_of(a, id.clone())
+            let text = if at is .Some(i) { a.agents[i].install.clone() } else { "".clone() }
+            "{\"kind\":\"copy\",\"text\":${ag_q(text)}}"
+        }
+        .ProviderCheck => "{\"kind\":\"ai-list\"}"
+        .ProviderMore => { a.provider_more = true; "" }
+        .ImportClose => { a.import_open = false; a.import_select_open = false; "{\"kind\":\"agents-panel\",\"panel\":\"import\",\"open\":false}" }
+        .ImportPasteToggle => { a.import_pasting = !a.import_pasting; "" }
+        .ImportPasted(t) => { a.import_pasted = move t; "" }
+        .ImportPasteGo => {
+            if a.import_busy { return "" }
+            let text = a.import_pasted.clone()
+            if text.trim().len() == 0 { return "" }
+            a.import_busy = true
+            let chosen = if a.import_picked.len() > 0 { a.import_picked.clone() } else { ag_import_chosen(a) }
+            let picked = if chosen.len() > 0 { ag_q(chosen) } else { "null".clone() }
+            "{\"kind\":\"import-text\",\"text\":${ag_q(text)},\"name\":null,\"origin\":\"pasted\",\"picked\":${picked}}"
+        }
+        .ImportFile => {
+            if a.import_busy { return "" }
+            let chosen = if a.import_picked.len() > 0 { a.import_picked.clone() } else { ag_import_chosen(a) }
+            "{\"kind\":\"agents-import-file\",\"picked\":${ag_q(chosen)}}"
+        }
+        .ImportPickSession(id) => {
+            if a.import_busy { return "" }
+            let source = ""
+            let agent = ""
+            let resumable = false
+            let found = false
+            for i in 0..a.import_rows.len() {
+                if a.import_rows[i].id == id {
+                    source = a.import_rows[i].source.clone()
+                    agent = a.import_rows[i].agent.clone()
+                    resumable = a.import_rows[i].resumable
+                    found = true
+                }
+            }
+            if !found { return "" }
+            let row = AgSession { source: source.clone(), id: id.clone(), agent: agent, resumable: resumable }
+            if ag_plan(a, row, a.import_picked.clone()) == "none" { return "" }
+            a.import_busy = true
+            let picked = if a.import_picked.len() > 0 { ag_q(a.import_picked.clone()) } else { "null".clone() }
+            "{\"kind\":\"import-session\",\"source\":${ag_q(source)},\"id\":${ag_q(id)},\"picked\":${picked}}"
+        }
+        .ImportContinue(t) => { a.import_picked = move t; a.import_select_open = false; "" }
+        .ImportSelectToggle => { a.import_select_open = !a.import_select_open; "" }
+        .HandlePress(plugin, overlay, id, x, y) => {
+            "{\"kind\":\"agents-plugin-handle\",\"plugin\":${ag_q(plugin)},\"overlay\":${ag_q(overlay)},\"id\":${ag_q(id)},\"phase\":\"press\",\"x\":${x},\"y\":${y}}"
+        }
+        .HandleMove(plugin, overlay, id, x, y) => {
+            "{\"kind\":\"agents-plugin-handle\",\"plugin\":${ag_q(plugin)},\"overlay\":${ag_q(overlay)},\"id\":${ag_q(id)},\"phase\":\"move\",\"x\":${x},\"y\":${y}}"
+        }
+        .HandleRelease(plugin, overlay, id, x, y) => {
+            "{\"kind\":\"agents-plugin-handle\",\"plugin\":${ag_q(plugin)},\"overlay\":${ag_q(overlay)},\"id\":${ag_q(id)},\"phase\":\"release\",\"x\":${x},\"y\":${y}}"
+        }
+    }
+}

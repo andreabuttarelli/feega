@@ -1,0 +1,496 @@
+namespace app
+
+fn ag_pill_btn(mut v: ui.View<Msg>, key: str, label: str, primary: bool, move msg: Msg) {
+    let bg = if primary { ACCENT_BLUE } else { RAISED_BG }
+    let fg = if primary { kit.rgb(0xFFFFFF) } else { TEXT_1 }
+    kit.tap(mut v, key, kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg, hover_bg: bg }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg })
+    }
+}
+
+fn ag_outline_btn(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(28.0), radius: 8.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: if on { AG_INPUT } else { kit.NONE }, border: if on { AG_LINE } else { AG_LINE }, border_w: 1.0 }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { TEXT_2 } else { TEXT_1 } })
+    }
+}
+
+fn ag_plugin_glyph(mut v: ui.View<Msg>, key: str, size: f32) {
+    kit.col(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: 8.0, bg: kit.rgba(0x1F5EFF, 0.10), align: .Center, justify: .Center }) { mut v =>
+        ag_icon(mut v, "i", .Blocks, 16.0, TEXT_2)
+    }
+}
+
+fn ag_badge(mut v: ui.View<Msg>, key: str, label: str) {
+    kit.text(mut v, key, label, kit.Style { size: 11.0, fg: TEXT_2, bg: PANEL, radius: 9.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
+}
+
+fn ag_plugin_card(a: AgentsArea, idx: u64, mut v: ui.View<Msg>) {
+    let c = a.plugin_cards[idx]
+    let labels = ag_split_pipe(c.labels.clone())
+    let badges = ag_split_pipe(c.badges.clone())
+    kit.col(mut v, "card${idx}", kit.Style { w: .Px(272.0), h: .Px(214.0), bg: INPUT, radius: 12.0, clip: true }) { mut v =>
+        kit.tap(mut v, "open", kit.Style { w: .Fill, h: .Px(166.0), pt: 12.0, pl: 12.0, pr: 12.0, gap: 8.0 }, false, .AgentsArea(.PluginOpen(c.id.clone()))) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(32.0), gap: 8.0, align: .Center }) { mut v =>
+                ag_plugin_glyph(mut v, "g", 32.0)
+                kit.text(mut v, "n", c.name.clone(), kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+            }
+            kit.row(mut v, "lbs", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                for i in 0..labels.len() { ag_badge(mut v, "b${i}", labels[i].clone()) }
+            }
+            kit.text(mut v, "sum", c.summary.clone(), kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: TEXT_2 })
+            if c.credit.len() > 0 { kit.text(mut v, "cred", c.credit.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 }) }
+        }
+        kit.row(mut v, "foot", kit.Style { w: .Fill, h: .Px(44.0), pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+            ag_switch(mut v, "sw", c.enabled, .AgentsArea(.PluginEnable(c.id.clone(), !c.enabled)))
+            kit.text(mut v, "lbl", if c.enabled { "Enabled" } else { "Off" }, kit.Style { size: 11.0, fg: TEXT_1 })
+            kit.grow(mut v, "g")
+            if c.removable {
+                kit.tap(mut v, "rm", kit.Style { h: .Px(28.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, bg: PANEL }, true, .AgentsArea(.PluginRemove(c.id.clone()))) { mut v =>
+                    kit.text(mut v, "t", "Remove", kit.Style { size: 11.0, fg: TEXT_1 })
+                }
+            }
+        }
+    }
+}
+
+fn ag_plugins_modal(s: State, mut v: ui.View<Msg>) {
+    let a = s.agents
+    let open_idx = -1i64
+    for i in 0..a.plugin_cards.len() {
+        if a.plugin_cards[i].id == a.plugin_open { open_idx = i.to_i64() }
+    }
+    ag_modal(mut v, "agplg", AG_SLOT_PLUGINS, 880.0, 660.0, .AgentsArea(.PluginsClose)) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(52.0), pl: 20.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
+            if open_idx >= 0 {
+                let c = a.plugin_cards[open_idx.to_u64()]
+                kit.tap(mut v, "back", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: AG_CARD_HOVER }, true, .AgentsArea(.PluginBack)) { mut v =>
+                    ag_back_icon(mut v, "i", 15.0, TEXT_2)
+                }
+                kit.text(mut v, "t", c.name.clone(), kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+            } else {
+                kit.text(mut v, "t", "Plugins", kit.Style { size: 15.0, weight: .Semibold, fg: TEXT_1 })
+                kit.field(mut v, "q", "Search plugins", a.plugin_query.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .AgentsArea(.PluginSearch(move t)) })
+            }
+            ag_close_btn(mut v, "x", .AgentsArea(.PluginsClose))
+        }
+        if open_idx >= 0 {
+            let c = a.plugin_cards[open_idx.to_u64()]
+            let labels = ag_split_pipe(c.labels.clone())
+            let badges = ag_split_pipe(c.badges.clone())
+            let words = ag_split_pipe(c.words.clone())
+            kit.scroll(mut v, "detail", kit.Style { w: .Fill, h: .Fill, pl: 20.0, pr: 20.0, pb: 20.0, gap: 10.0 }) { mut v =>
+                kit.row(mut v, "meta", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    ag_plugin_glyph(mut v, "g", 32.0)
+                    for i in 0..labels.len() { ag_badge(mut v, "lb${i}", labels[i].clone()) }
+                    kit.text(mut v, "v", "v${c.version}", kit.Style { size: 11.0, fg: TEXT_3 })
+                    for i in 0..badges.len() { ag_badge(mut v, "bd${i}", badges[i].clone()) }
+                }
+                if c.description.len() > 0 {
+                    kit.text(mut v, "desc", c.description.clone(), kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
+                } else if c.summary.len() > 0 {
+                    kit.text(mut v, "desc", c.summary.clone(), kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
+                }
+                if c.credit.len() > 0 { kit.text(mut v, "cred", c.credit.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 }) }
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    ag_switch(mut v, "sw", c.enabled, .AgentsArea(.PluginEnable(c.id.clone(), !c.enabled)))
+                    kit.text(mut v, "lbl", if c.enabled { "Enabled" } else { "Off" }, kit.Style { size: 11.0, fg: TEXT_1 })
+                    if c.removable {
+                        kit.tap(mut v, "rm", kit.Style { h: .Px(28.0), bg: PANEL, radius: 4.0, pl: 8.0, pr: 8.0, align: .Center }, true, .AgentsArea(.PluginRemove(c.id.clone()))) { mut v =>
+                            kit.text(mut v, "t", "Remove", kit.Style { size: 11.0, fg: TEXT_1 })
+                        }
+                    }
+                    kit.tap(mut v, "docs", kit.Style { h: .Px(28.0), bg: PANEL, radius: 4.0, pl: 8.0, pr: 8.0, align: .Center }, true, .AgentsArea(.PluginDocs)) { mut v =>
+                        kit.text(mut v, "t", "Docs", kit.Style { size: 11.0, fg: TEXT_1 })
+                    }
+                }
+                kit.text(mut v, "ph", "Permissions", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_3, pt: 8.0 })
+                if words.len() == 0u64 {
+                    kit.text(mut v, "none", "None.", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                } else {
+                    for i in 0..words.len() {
+                        kit.row(mut v, "w${i}", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                            kit.text(mut v, "d", "•", kit.Style { size: 12.0, fg: TEXT_1 })
+                            kit.text(mut v, "t", words[i].clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        }
+                    }
+                }
+            }
+        } else {
+            let shown = ag_filter_cards(a.plugin_cards.clone(), a.plugin_query.clone())
+            kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 20.0, pr: 20.0, pb: 20.0, gap: 12.0 }) { mut v =>
+                if shown.len() == 0u64 {
+                    kit.text(mut v, "none", "No plugin matches.", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                } else {
+                    let rows = (shown.len() + 2u64) / 3u64
+                    for r in 0..rows {
+                        kit.row(mut v, "r${r}", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                            for c in 0..3u64 {
+                                let at = r * 3u64 + c
+                                if at < shown.len() {
+                                    ag_plugin_card(a, shown[at], mut v)
+                                } else {
+                                    kit.col(mut v, "sp${c}", kit.Style { w: .Px(272.0), h: .Px(1.0) }) { _v => }
+                                }
+                            }
+                        }
+                    }
+                }
+                for i in 0..a.plugin_problems.len() {
+                    kit.text(mut v, "p${i}", a.plugin_problems[i].clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                }
+                if a.plugin_can_install {
+                    kit.row(mut v, "install", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.field(mut v, "src", "github:owner/repo@tag or npm name", a.plugin_source.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 11.0, fg: TEXT_1, bg: INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .AgentsArea(.PluginSource(move t)) })
+                        kit.tap(mut v, "go", kit.Style { h: .Px(28.0), bg: PANEL, radius: 4.0, pl: 8.0, pr: 8.0, align: .Center }, true, .AgentsArea(.PluginInstall)) { mut v =>
+                            kit.text(mut v, "t", "Install", kit.Style { size: 11.0, fg: TEXT_1 })
+                        }
+                    }
+                } else {
+                    kit.text(mut v, "term", "Install from a terminal: npx feega plugin add github:owner/repo", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
+fn ag_app_icon(a: AgentsArea, idx: u64, size: f32, mut v: ui.View<Msg>) {
+    let app = a.apps[idx]
+    let initial = if app.name.len() > 0 { std.text.upper(app.name[0..app.name.floor_char_boundary(1u64)].clone()) } else { "?".clone() }
+    kit.col(mut v, "ic${idx}", kit.Style { w: .Px(size), h: .Px(size), radius: size * 0.25, bg: INPUT, align: .Center, justify: .Center }) { mut v =>
+        kit.text(mut v, "c", initial, kit.Style { size: 11.0, weight: .Semibold, fg: TEXT_2 })
+    }
+}
+
+fn ag_app_row(a: AgentsArea, idx: u64, mut v: ui.View<Msg>) {
+    let app = a.apps[idx]
+    let enabled = a.apps_can_manage
+    kit.row(mut v, "app${idx}", kit.Style { w: .Px(328.0), h: .Px(52.0), gap: 10.0, pl: 8.0, pr: 8.0, align: .Center, radius: 8.0, hover_bg: INPUT, opacity: if enabled { 1.0 } else { 1.0 }, clip: true }) { mut v =>
+        ag_app_icon(a, idx, 32.0, mut v)
+        kit.col(mut v, "tx", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+            kit.text(mut v, "n", app.name.clone(), kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "d", app.description.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+        }
+        kit.tap(mut v, "btn", kit.Style { h: .Px(28.0), radius: 8.0, pl: 12.0, pr: 12.0, align: .Center, border: AG_LINE, border_w: 1.0, opacity: if enabled { 1.0 } else { 0.5 }, bg: kit.NONE }, true, if enabled { .AgentsArea(.AppsToggle(app.slug.clone())) } else { .AgentsArea(.Idle) }) { mut v =>
+            kit.text(mut v, "t", if app.connected { "Connected" } else { "Connect" }, kit.Style { size: 13.0, fg: if app.connected { TEXT_2 } else { TEXT_1 } })
+        }
+    }
+}
+
+
+fn ag_connectors_modal(s: State, mut v: ui.View<Msg>) {
+    let a = s.agents
+    ag_modal(mut v, "agconn", AG_SLOT_CONNECTORS, 720.0, 420.0, .AgentsArea(.ConnectorsClose)) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(56.0), pl: 24.0, pr: 20.0, gap: 12.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", "Connect apps", kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: TEXT_1 })
+            if a.apps_known && a.apps_step == "ready" {
+                kit.text(mut v, "c", "${ag_app_count(a)} connected", kit.Style { size: 11.0, fg: TEXT_2 })
+            }
+            ag_close_btn(mut v, "x", .AgentsArea(.ConnectorsClose))
+        }
+        if !a.apps_known {
+            kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 24.0, pr: 24.0, pb: 24.0 }) { mut v =>
+                kit.text(mut v, "muted", "Checking your Feega account", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            }
+        } else if a.apps_step == "signed-out" {
+            kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 24.0, pr: 24.0, pb: 24.0, gap: 16.0 }) { mut v =>
+                kit.text(mut v, "lead", "Sign in to Feega to connect apps.", kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: TEXT_1 })
+                kit.text(mut v, "muted", "The rest of the app works without an account.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                kit.tap(mut v, "signin", kit.Style { h: .Px(30.0), radius: 8.0, pl: 16.0, pr: 16.0, align: .Center, justify: .Center, bg: ACCENT_BLUE, hover_bg: ACCENT_BLUE }, true, .AgentsArea(.AppsSignIn)) { mut v =>
+                    kit.text(mut v, "t", "Sign in", kit.Style { size: 13.0, fg: kit.rgb(0xFFFFFF) })
+                }
+            }
+        } else {
+            kit.col(mut v, "tools", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pb: 12.0, gap: 12.0 }) { mut v =>
+                kit.field(mut v, "q", "Search apps", a.apps_search.clone(), kit.Style { w: .Fill, h: .Px(32.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 8.0, pl: 12.0, pr: 12.0 }, { move t => .AgentsArea(.AppsSearch(move t)) })
+                kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    let ids = ["all", "productivity", "communication", "design", "analytics", "more"]
+                    let labels = ["All", "Productivity", "Communication", "Design & media", "Analytics", "More"]
+                    for i in 0..6u64 {
+                        let on = a.apps_category == ids[i]
+                        let cid = ids[i].clone()
+                        kit.tap(mut v, "ch${i}", kit.Style { h: .Px(26.0), radius: 13.0, pl: 12.0, pr: 12.0, align: .Center, bg: if on { ACCENT_BLUE } else { kit.NONE }, border: if on { kit.NONE } else { AG_LINE }, border_w: if on { 0.0 } else { 1.0 } }, true, .AgentsArea(.AppsChip(cid.clone()))) { mut v =>
+                            kit.text(mut v, "t", labels[i].clone(), kit.Style { size: 11.0, fg: if on { kit.rgb(0xFFFFFF) } else { TEXT_2 } })
+                        }
+                    }
+                }
+            }
+            kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 24.0, pr: 24.0, pb: 24.0, gap: 12.0 }) { mut v =>
+                if a.apps_error.len() > 0 {
+                    kit.text(mut v, "error", a.apps_error.clone(), kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2, bg: INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 })
+                }
+                if a.apps.len() == 0u64 {
+                    if a.apps_error.len() == 0 {
+                        kit.text(mut v, "none", "No apps found.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                    }
+                } else {
+                    let all_plain = a.apps_search.trim().len() > 0 || a.apps_category != "all"
+                    if all_plain {
+                        let rows = (a.apps.len() + 1u64) / 2u64
+                        for r in 0..rows {
+                            kit.row(mut v, "ar${r}", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                                let at = r * 2u64
+                                ag_app_row(a, at, mut v)
+                                if at + 1u64 < a.apps.len() { ag_app_row(a, at + 1u64, mut v) }
+                                else { kit.col(mut v, "sp", kit.Style { w: .Px(328.0), h: .Px(1.0) }) { _v => } }
+                            }
+                        }
+                    } else {
+                        let rec: Vec<u64> = []
+                        let rest: Vec<u64> = []
+                        for i in 0..a.apps.len() {
+                            if a.apps[i].recommended { rec.push(i) } else { rest.push(i) }
+                        }
+                        if rec.len() > 0u64 {
+                            kit.text(mut v, "h1", "Recommended", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_2 })
+                            let rows = (rec.len() + 1u64) / 2u64
+                            for r in 0..rows {
+                                kit.row(mut v, "rr${r}", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                                    let at = r * 2u64
+                                    ag_app_row(a, rec[at], mut v)
+                                    if at + 1u64 < rec.len() { ag_app_row(a, rec[at + 1u64], mut v) }
+                                    else { kit.col(mut v, "sp", kit.Style { w: .Px(328.0), h: .Px(1.0) }) { _v => } }
+                                }
+                            }
+                        }
+                        if rest.len() > 0u64 {
+                            kit.text(mut v, "h2", "All apps", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_2 })
+                            let rows = (rest.len() + 1u64) / 2u64
+                            for r in 0..rows {
+                                kit.row(mut v, "os${r}", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                                    let at = r * 2u64
+                                    ag_app_row(a, rest[at], mut v)
+                                    if at + 1u64 < rest.len() { ag_app_row(a, rest[at + 1u64], mut v) }
+                                    else { kit.col(mut v, "sp", kit.Style { w: .Px(328.0), h: .Px(1.0) }) { _v => } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn ag_provider_modal(s: State, mut v: ui.View<Msg>) {
+    let a = s.agents
+    let feega = ag_feega_agent(a)
+    let feega_installed = false
+    if feega is .Some(i) { feega_installed = a.agents[i].installed }
+    let offered = feega is .Some(_) && (feega_installed || !a.credits_known)
+    let (installed, missing) = ag_provider_local(a)
+    let listed = ag_provider_listed(a, missing.clone())
+    let hidden = missing.len() - listed.len()
+    ag_modal(mut v, "agprov", AG_SLOT_PROVIDER, 460.0, 560.0, .AgentsArea(.ProviderClose)) { mut v =>
+        kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 20.0, pr: 20.0, pt: 20.0, pb: 20.0, gap: 8.0 }) { mut v =>
+            kit.text(mut v, "h", "who should I think with?", kit.Style { w: .Fill, size: 18.0, weight: .Semibold, fg: TEXT_1, mb: 4.0 })
+            if offered {
+                kit.tap(mut v, "feega", kit.Style { w: .Fill, min_h: 44.0, gap: 10.0, align: .Center, bg: INPUT, radius: 14.0, border: ACCENT_BLUE, border_w: 1.0, pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0 }, true, .AgentsArea(.ProviderUse("feega".clone()))) { mut v =>
+                    ag_glyph(mut v, "g", "feega", "Feega", 20.0)
+                    kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.row(mut v, "top", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "n", "Feega", kit.Style { size: 13.0, fg: TEXT_1 })
+                            kit.text(mut v, "tag", "recommended", kit.Style { size: 11.0, fg: ACCENT_BLUE })
+                        }
+                        kit.text(mut v, "d", "nothing to install. uses your Feega credits.", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                        if feega_installed { kit.text(mut v, "cr", ag_credit_line(a), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 }) }
+                    }
+                    let action = if !feega_installed { "sign in".clone() } else if ag_credit_out(a) { "add credits".clone() } else { "use".clone() }
+                    kit.col(mut v, "act", kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, bg: ACCENT_BLUE, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", action, kit.Style { size: 11.0, fg: kit.rgb(0xFFFFFF) })
+                    }
+                }
+            }
+            if installed.len() > 0u64 {
+                kit.text(mut v, "ih", "installed", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_3, pt: 8.0 })
+                for i in 0..installed.len() {
+                    let idx = installed[i]
+                    let ag = a.agents[idx]
+                    let id = ag.id.clone()
+                    kit.tap(mut v, "ins${idx}", kit.Style { w: .Fill, min_h: 44.0, gap: 10.0, align: .Center, bg: INPUT, radius: 14.0, pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0 }, true, .AgentsArea(.ProviderUse(id.clone()))) { mut v =>
+                        ag_glyph(mut v, "g", ag.id.clone(), ag.label.clone(), 20.0)
+                        kit.text(mut v, "n", ag.label.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                        kit.col(mut v, "act", kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, bg: RAISED_BG, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "t", "use", kit.Style { size: 11.0, fg: TEXT_1 })
+                        }
+                    }
+                }
+            }
+            if missing.len() > 0u64 {
+                kit.text(mut v, "mh", "not installed", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_3, pt: 8.0 })
+                for i in 0..listed.len() {
+                    let idx = listed[i]
+                    let ag = a.agents[idx]
+                    let is_url = ag.install.starts_with("http")
+                    let id = ag.id.clone()
+                    let install = ag.install.clone()
+                    kit.row(mut v, "mis${idx}", kit.Style { w: .Fill, min_h: 44.0, gap: 10.0, align: .Center, bg: INPUT, radius: 14.0, pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0 }) { mut v =>
+                        ag_glyph(mut v, "g", ag.id.clone(), ag.label.clone(), 20.0)
+                        kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                            kit.text(mut v, "n", ag.label.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                            if !is_url { kit.text(mut v, "cmd", ag.install.clone(), kit.Style { w: .Fill, size: 11.0, mono: true, fg: TEXT_3 }) }
+                        }
+                        if is_url {
+                            ag_pill_btn(mut v, "open", "open page", false, .AgentsArea(.ProviderOpenPage(install.clone())))
+                        } else {
+                            ag_pill_btn(mut v, "copy", if a.provider_copied == id { "copied".clone() } else { "copy".clone() }, false, .AgentsArea(.ProviderCopy(id.clone())))
+                        }
+                    }
+                }
+                kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    if hidden > 0u64 {
+                        ag_pill_btn(mut v, "more", "more (${hidden})", false, .AgentsArea(.ProviderMore))
+                    }
+                    ag_pill_btn(mut v, "check", "check again", false, .AgentsArea(.ProviderCheck))
+                }
+            }
+        }
+    }
+}
+
+fn ag_session_row(a: AgentsArea, idx: u64, mut v: ui.View<Msg>) {
+    let row = a.import_rows[idx]
+    let plan = ag_plan(a, row.clone(), a.import_picked.clone())
+    let disabled = a.import_busy || plan == "none"
+    let id = row.id.clone()
+    kit.tap(mut v, "sr${idx}", kit.Style { w: .Fill, min_h: 40.0, gap: 10.0, pl: 10.0, pr: 10.0, pt: 8.0, pb: 8.0, align: .Center, radius: 8.0, hover_bg: AG_CARD_HOVER, opacity: if disabled { 0.5 } else { 1.0 } }, true, if disabled { .AgentsArea(.Idle) } else { .AgentsArea(.ImportPickSession(id.clone())) }) { mut v =>
+        ag_glyph(mut v, "g", row.agent.clone(), ag_agent_label(a, row.agent.clone()), 18.0)
+        kit.col(mut v, "b", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "t", row.title.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            let msgs = if row.count == 1u64 { "message" } else { "messages" }
+            kit.text(mut v, "m", "${row.date} · ${row.count} ${msgs}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+        }
+        let tag = if plan == "resume" { "Resume" } else { "Summary" }
+        kit.text(mut v, "tag", tag, kit.Style { size: 11.0, fg: TEXT_2, bg: HOVER_BG, radius: 10.0, pl: 8.0, pr: 8.0, pt: 2.0, pb: 2.0 })
+    }
+}
+
+fn ag_import_modal(s: State, mut v: ui.View<Msg>) {
+    let a = s.agents
+    ag_modal(mut v, "agimp", AG_SLOT_IMPORT, 440.0, 450.0, .AgentsArea(.ImportClose)) { mut v =>
+        kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 20.0, pr: 20.0, pt: 20.0, pb: 20.0, gap: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+                kit.col(mut v, "ht", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    kit.text(mut v, "t", "Import conversation", kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.text(mut v, "hint", "Recent Claude Code and Codex sessions for this project. They stay on your machine.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
+                }
+                ag_close_btn(mut v, "x", .AgentsArea(.ImportClose))
+            }
+            if !a.import_loaded {
+                kit.text(mut v, "load", "Looking for sessions...", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+            } else if a.import_rows.len() == 0u64 {
+                kit.text(mut v, "none", "No Claude Code or Codex sessions for this project.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+            } else {
+                kit.col(mut v, "list", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                    for i in 0..a.import_rows.len() { ag_session_row(a, i, mut v) }
+                }
+            }
+            kit.col(mut v, "with", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.row(mut v, "row", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", "Continue with", kit.Style { size: 12.0, fg: TEXT_2 })
+                    kit.grow(mut v, "g")
+                    let chosen_label = if a.import_picked.len() > 0 { ag_agent_label(a, a.import_picked.clone()) } else { "Same agent as the session".clone() }
+                    kit.tap(mut v, "sel", kit.Style { h: .Px(30.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 6.0, align: .Center, border: AG_LINE_2, border_w: 1.0 }, true, .AgentsArea(.ImportSelectToggle)) { mut v =>
+                        kit.text(mut v, "t", chosen_label, kit.Style { size: 12.0, fg: TEXT_1 })
+                        kit.text(mut v, "c", "⌄", kit.Style { size: 10.0, fg: TEXT_3 })
+                    }
+                }
+                if a.import_select_open {
+                    kit.col(mut v, "opts", kit.Style { w: .Fill, bg: PANEL, border: AG_LINE_2, border_w: 1.0, radius: 8.0, pt: 4.0, pb: 4.0, gap: 1.0 }) { mut v =>
+                        kit.tap(mut v, "same", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .AgentsArea(.ImportContinue("".clone()))) { mut v =>
+                            kit.text(mut v, "t", "Same agent as the session", kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                        }
+                        for i in 0..a.agents.len() {
+                            if !a.agents[i].installed { continue }
+                            let id = a.agents[i].id.clone()
+                            kit.tap(mut v, "o${i}", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .AgentsArea(.ImportContinue(id.clone()))) { mut v =>
+                                kit.text(mut v, "t", a.agents[i].label.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                            }
+                        }
+                    }
+                }
+            }
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                ag_outline_btn(mut v, "paste", "Paste conversation", a.import_pasting, .AgentsArea(.ImportPasteToggle))
+                ag_outline_btn(mut v, "file", "Import file", false, if a.import_busy { .AgentsArea(.Idle) } else { .AgentsArea(.ImportFile) })
+            }
+            if a.import_pasting {
+                kit.field(mut v, "pt", "Paste a conversation from claude.ai or ChatGPT", a.import_pasted.clone(), kit.Style { w: .Fill, h: .Px(96.0), size: 12.0, line: 17.0, fg: TEXT_1, bg: INPUT, border: AG_LINE_2, border_w: 1.0, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 }, { move t => .AgentsArea(.ImportPasted(move t)) })
+                let ready = a.import_pasted.trim().len() > 0 && !a.import_busy
+                kit.row(mut v, "pgowrap", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                    kit.button(mut v, "pgo", "Import", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, bg: TEXT_1, fg: PANEL, opacity: if ready { 1.0 } else { 0.5 } }, if ready { .AgentsArea(.ImportPasteGo) } else { .AgentsArea(.Idle) })
+                }
+            }
+            let err = if a.import_refusal.len() > 0 { a.import_refusal.clone() } else { a.import_error.clone() }
+            if err.len() > 0 { kit.text(mut v, "err", err, kit.Style { w: .Fill, size: 12.0, fg: AG_RED }) }
+        }
+    }
+}
+
+fn ag_hex_color(s: str) -> kit.Color {
+    let t = s.trim()
+    if t.len() == 7 && t.starts_with("#") {
+        let v: u32 = 0
+        for i in 1..7 {
+            let b = t.byte(i)
+            let d: i64 = if b >= '0' && b <= '9' { (b - '0').to_i64() } else if b >= 'a' && b <= 'f' { (b - 'a').to_i64() + 10i64 } else if b >= 'A' && b <= 'F' { (b - 'A').to_i64() + 10i64 } else { -1i64 }
+            if d < 0 { return kit.rgb(0xFF5100) }
+            v = (v << 4) | d.to_u32()
+        }
+        return kit.rgb(v)
+    }
+    kit.rgb(0xFF5100)
+}
+
+fn ag_at(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+fn ag_plugin_overlay(s: State, mut v: ui.View<Msg>) {
+    let a = s.agents
+    if a.handles.len() == 0u64 { return }
+    let p = if s.pick is .Some(x) { x } else { return }
+    let ox = 52.0 + if s.chat { s.width() + 8.0 } else { 0.0 }
+    let oy = 8.0 + 36.0
+    let dx = s.pan_x
+    for d in s.devices {
+        if d.slot == p.slot { break }
+        dx += (d.w + 80.0) * s.zoom
+    }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("aghandles", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        for i in 0..a.handles.len() {
+            let h = a.handles[i]
+            let size = if h.selected { 22.0 } else { 18.0 }
+            let x = ox + dx + (p.x + h.x * p.w) * s.zoom - size / 2.0
+            let y = oy + s.pan_y + (p.y + h.y * p.h) * s.zoom - size / 2.0
+            ag_at(mut v, "h${i}", x, y, size, size) { mut v =>
+                kit.col(mut v, "c", kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: ag_hex_color(h.color.clone()), border: kit.rgb(0xFFFFFF), border_w: 2.0 }) { _v => }
+            }
+        }
+    }
+}
+
+pub fn agents_dialogs(s: State, mut v: ui.View<Msg>) {
+    let a = s.agents
+    if a.plugins_open { ag_plugins_modal(s, mut v) }
+    if a.connectors_open { ag_connectors_modal(s, mut v) }
+    if a.provider_open { ag_provider_modal(s, mut v) }
+    if a.import_open { ag_import_modal(s, mut v) }
+}
+
+pub fn agents_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.agents
+    if a.menu_open || a.add_menu || a.ctx_open || a.all_chats {
+        let over = v.style(ui.Style { overlay: true, blocks_input: false })
+        v.stack("agoverlay", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+            kit.tap(mut v, "agscrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.001) }, true, .AgentsArea(.CloseAll)) { _v => }
+            agents_menus(s, mut v)
+        }
+    }
+    ag_plugin_overlay(s, mut v)
+    agents_settings(s, mut v)
+    agents_dialogs(s, mut v)
+}

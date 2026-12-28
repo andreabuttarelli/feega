@@ -608,7 +608,7 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
             out = std.json.encode(AskVal { kind: "setting", key: key.clone(), value: value.clone() })
         }
         .Plan => { a.unanchor(); out = std.json.encode(AskUrl { kind: "external", url: PLAN_URL.clone() }) }
-        .ConnectAgent => { a.unanchor() }
+        .ConnectAgent => { a.unanchor(); out = "{\"kind\":\"agents-open-provider\"}" }
         .AppSignIn => {
             if a.sign_synced { a.page = PAGE_SIGNIN }
             else {
@@ -619,8 +619,8 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
             }
         }
         .Plugins => { a.page = PAGE_PLUGINS; a.group = ""; a.choice_key = "" }
-        .Memory => { a.unanchor() }
-        .Connectors => { a.unanchor() }
+        .Memory => { a.unanchor(); out = "{\"kind\":\"agents-open-memory\"}" }
+        .Connectors => { a.unanchor(); out = "{\"kind\":\"agents-open-connectors\"}" }
         .Routines => { a.unanchor() }
         .Github => { a.unanchor(); out = std.json.encode(AskOne { kind: "manage-github" }) }
         .Team(id) => { out = std.json.encode(AskId { kind: "choose-team", id: id.clone() }) }
@@ -634,7 +634,7 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
                 out = std.json.encode(AskUrl { kind: "external", url: url })
             }
         }
-        .BrowsePlugins => { a.unanchor() }
+        .BrowsePlugins => { a.unanchor(); out = "{\"kind\":\"agents-open-plugins\"}" }
         .SignIn => { out = std.json.encode(AskOne { kind: "sign-in" }) }
         .CancelSignIn => {
             a.face = false

@@ -62,10 +62,11 @@ priv fn project_initials(name: str) -> str {
 
 /// Global left rail (52 px): Feega logo, project letter, plus, phone icon, avatar.
 pub fn left_rail(mut v: ui.View<Msg>) {
-    left_rail_of(Project {}, mut v)
+    left_rail_of(State {}, mut v)
 }
 
-pub fn left_rail_of(p: Project, mut v: ui.View<Msg>) {
+pub fn left_rail_of(s: State, mut v: ui.View<Msg>) {
+    let p = s.project
     kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: 16.0, pb: 12.0, align: .Center }) { mut v =>
         kit.col(mut v, "logo", kit.Style { w: .Px(36.0), h: .Px(36.0), mb: 6.0, align: .Center, justify: .Center }) { mut v =>
             feega_mark(mut v, "m", 6.8, 0.8, 3.0, WARM, WARM)
@@ -77,6 +78,7 @@ pub fn left_rail_of(p: Project, mut v: ui.View<Msg>) {
             kit.tap(mut v, "add", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
                 left_icon(mut v, "i", .Plus, 16.0, RAIL_DIM)
             }
+            agents_rail(s.agents, mut v)
         }
         kit.col(mut v, "bottom", kit.Style { gap: 6.0, align: .Center }) { mut v =>
             kit.tap(mut v, "phone", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
