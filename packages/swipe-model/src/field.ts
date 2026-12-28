@@ -1,18 +1,33 @@
 import type { Veil } from './contrast';
 
-export enum AgentFill {
-  Orange = 'orange',
-  Blue = 'blue'
+const INK = '#0a0a0a';
+const RAMP_STOPS = 5;
+
+const PURPLE_FROM = 255;
+const PURPLE_TO = 345;
+const MIN_SATURATION = 0.25;
+
+export function isPurplish(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  if (delta === 0 || delta / max < MIN_SATURATION) {
+    return false;
+  }
+
+  const sector = max === r ? ((g - b) / delta + 6) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  const hue = sector * 60;
+
+  return hue >= PURPLE_FROM && hue <= PURPLE_TO;
 }
 
-const INK = '#0a0a0a';
+export function paletteOf(ramp: readonly string[]): string[] {
+  if (ramp.length !== RAMP_STOPS) {
+    throw new Error('A face ramp has five colours');
+  }
 
-const COLORS: Record<AgentFill, readonly string[]> = {
-  [AgentFill.Orange]: [INK, '#1c0a05', '#7a2500', '#ff5100', '#ff8a3d'],
-  [AgentFill.Blue]: [INK, '#001a66', '#0038a8', '#004dff', '#5b8cff']
-};
-
-export const fieldColors = (fill: AgentFill): readonly string[] => COLORS[fill];
+  return [INK, ramp[4], ramp[3], ramp[2], ramp[1]];
+}
 
 export const PANEL: Veil = { hex: '#080808', alpha: 0.86 };
 
@@ -35,10 +50,10 @@ const ORB_SQUASH = 0.62;
 const TAU = Math.PI * 2;
 const TOP_GLOW = 0.18;
 
-export type FieldSpec = { cols: number; rows: number; fill: AgentFill; phase: number };
+export type FieldSpec = { cols: number; rows: number; colors: readonly string[]; phase: number };
 
-export function fieldCells({ cols, rows, fill, phase }: FieldSpec): Uint8Array {
-  const top = COLORS[fill].length - 1;
+export function fieldCells({ cols, rows, colors, phase }: FieldSpec): Uint8Array {
+  const top = colors.length - 1;
   const cells = new Uint8Array(cols * rows);
   const centreX = (ORB_X + Math.sin(phase * TAU) * ORB_SWAY) * cols;
   const centreY = (ORB_Y + Math.cos(phase * TAU) * ORB_BOB) * rows;

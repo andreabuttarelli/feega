@@ -5,3 +5,4 @@ node_modules/
 !modules/*/ios/
 modules/*/.swiftpm/
 modules/*/.build/
+app/looks.tsx
