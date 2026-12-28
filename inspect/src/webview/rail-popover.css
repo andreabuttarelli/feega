@@ -137,8 +137,10 @@
   color: #30d158;
 }
 
-.rail-popover {
-  max-width: calc(100vw - 64px);
+.shell .face-panel.rail-popover.fmenu {
+  left: calc(var(--rail-now, 0px) + 4px);
+  width: min(280px, calc(100vw - var(--rail-now, 0px) - 8px));
+  height: auto;
   max-height: calc(100vh - 24px);
   overflow-y: auto;
   outline: none;
