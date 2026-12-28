@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { scanButtons } from '@feega/live-edit/detached-buttons';
 import { planLink, scanUnlinked, type Drift, type Occurrence } from '@feega/live-edit/unlinked-colours';
+import { scanUnlinkedScales } from '@feega/live-edit/unlinked-scales';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
 import { driftExceptions, ExceptionOp, writeExceptions } from '../design-config';
 import type { Exception } from '@feega/live-edit/unlinked-colours';
@@ -14,7 +15,8 @@ export enum LinkAction {
 
 export enum DriftKind {
   Colour = 'colour',
-  Text = 'text'
+  Text = 'text',
+  Scale = 'scale'
 }
 
 export type Report = { total: number; excepted: number; styles: { token: string; value: string; count: number; occurrences: { file: string; line: number; literal: string; replacement: string }[] }[] };
@@ -27,7 +29,8 @@ export const NOTHING_MATCHES = 'no unlinked colour matches';
 
 const SCANS: Record<DriftKind, (files: { path: string; text: string }[], exceptions: Exception[]) => Drift> = {
   [DriftKind.Colour]: scanUnlinked,
-  [DriftKind.Text]: scanUnlinkedText
+  [DriftKind.Text]: scanUnlinkedText,
+  [DriftKind.Scale]: scanUnlinkedScales
 };
 
 async function driftOf(root: string, kind: DriftKind) {

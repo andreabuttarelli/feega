@@ -71,3 +71,13 @@ it('measures the chat from the right edge when it sits there', () => {
 
   expect(column()).toBe('500px');
 });
+
+it('opening the edit controls does not resize the chat', () => {
+  const props = shell(null);
+  const before = column();
+
+  props.panel = true;
+  flushSync();
+
+  expect(column()).toBe(before);
+});

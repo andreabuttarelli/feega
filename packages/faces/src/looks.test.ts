@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { FACE_COLORS, FEEGO_COLOR, whiteContrast } from './face-colors';
-import { SHAPE_IDS } from './face-shapes';
-import { textureOf } from './face-texture';
-import { withLooks } from './project-face';
+import { FACE_COLORS, FEEGO_COLOR, whiteContrast } from './colors';
+import { SHAPE_IDS } from './shapes';
+import { textureOf } from './texture';
+import { withLooks } from './looks';
 
 const NAMES = ['shop', 'atlas-docs', 'journal', 'studio-pages', 'notes-app', 'docs-site', 'landing-kit', 'feega-site', 'mail', 'blog'];
 const MIN_CONTRAST = 2.5;

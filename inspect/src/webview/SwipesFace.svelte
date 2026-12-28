@@ -5,6 +5,7 @@
   import { Decision, KeyAct, StageAct, pullOf, stageAct } from '../../../packages/swipe-model/src';
     import { ToHost } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
+  import { FEEGO_FACE_SEED } from './look-book.svelte';
   import { Badge } from './agent-badge';
   import { toHost } from './host';
   import CardBody from './swipes/CardBody.svelte';
@@ -169,7 +170,7 @@
               <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={14} /></button>
               <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}{words?.yes}</button>
               <button type="button" class="feego" aria-label="Talk to Feego about this" data-testid="swipes-talk" onclick={talk}>
-                <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={28} badge={Badge.Hidden} still />
+                <AgentAvatar seed={FEEGO_FACE_SEED} provider={FEEGO_PROVIDER} label="Feego" size={28} badge={Badge.Hidden} still />
               </button>
             </div>
             <button type="button" class="never" data-testid="swipes-never" onclick={neverAgain}>Don't suggest this again</button>

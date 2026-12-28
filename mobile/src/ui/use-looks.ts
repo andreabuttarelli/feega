@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { persisted } from '../persisted';
-import type { Looks } from '../state/project-face';
+import type { Looks } from '../../../packages/faces/src';
 import { looksFor, readLooks } from '../state/read-looks';
 
 const KEY = 'feega.project-faces';

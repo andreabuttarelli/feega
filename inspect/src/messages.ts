@@ -1,3 +1,5 @@
+import type { Panels } from './webview/chat-panels';
+import type { FeegoLook } from '../../packages/faces/src';
 import type { DiffView } from './host/ai/agent-session';
 import type { AppPresence } from './app-presence';
 import type { RefCard, RefFact, RefSee } from './git-ref';
@@ -49,6 +51,7 @@ import type { Proposal as ProposalRecord } from './host/proposals/proposal';
 import type { CardKind, DeckCard, Settled } from '../../packages/swipe-model/src';
 import type { ProposalOverview } from './host/proposals/overview';
 import type { PictureSide } from './host/proposals/pictures';
+import type { PartChoice, ProposalParts } from './host/proposals/parts';
 import type { RoutineRow } from './host/routines/rows';
 import type { RoutineProblem } from './host/routines/store';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
@@ -351,7 +354,8 @@ export type Ignored = { id: string; text: string };
 
 export enum DriftScope {
   Colour = 'colour',
-  Text = 'text'
+  Text = 'text',
+  Scale = 'scale'
 }
 
 export enum PluginCall {
@@ -677,8 +681,10 @@ export enum ToHost {
   ProposalsList = 'proposals-list',
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
+  ProposalFix = 'proposal-fix',
   ProposalUndo = 'proposal-undo',
   ProposalPictures = 'proposal-pictures',
+  ProposalParts = 'proposal-parts',
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
   SwipesRevert = 'swipes-revert',
@@ -687,6 +693,8 @@ export enum ToHost {
   PhoneFile = 'phone-file',
   PhoneShow = 'phone-show',
   RoutinesList = 'routines-list',
+  FeegoFaceGet = 'feego-face-get',
+  FeegoFaceSet = 'feego-face-set',
   RoutineEnable = 'routine-enable',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
@@ -987,9 +995,9 @@ export type ChangeEntryRow = { id: string; title: string; line: string | null; w
 
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
-export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
+export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; chatPanels?: Panels; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
+export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; createdAt?: number; face?: FeegoLook; name?: string; named?: boolean };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1117,6 +1125,7 @@ export enum ToView {
   Ignored = 'ignored',
   Drift = 'drift',
   TextDrift = 'text-drift',
+  ScaleDrift = 'scale-drift',
   Buttons = 'buttons',
   Typography = 'typography',
   Pick = 'pick',
@@ -1250,9 +1259,11 @@ export enum ToView {
   PageVariants = 'page-variants',
   Proposals = 'proposals',
   ProposalPicture = 'proposal-picture',
+  ProposalParts = 'proposal-parts',
   Swipes = 'swipes',
   SwipesOutcome = 'swipes-outcome',
   SwipesChange = 'swipes-change-view',
+  FeegoFace = 'feego-face',
   PhoneFileData = 'phone-file-data',
   Routines = 'routines',
   Git = 'git',
@@ -1596,10 +1607,12 @@ export type HostMessage =
   | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.ProposalsList }
-  | { kind: ToHost.ProposalAccept; id: string }
+  | { kind: ToHost.ProposalAccept; id: string; choice?: PartChoice }
   | { kind: ToHost.ProposalDiscard; id: string }
+  | { kind: ToHost.ProposalFix; id: string }
   | { kind: ToHost.ProposalUndo; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
+  | { kind: ToHost.ProposalParts; id: string }
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
   | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }
@@ -1608,6 +1621,8 @@ export type HostMessage =
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
+  | { kind: ToHost.FeegoFaceGet }
+  | { kind: ToHost.FeegoFaceSet; look: FeegoLook; chat?: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
   | { kind: ToHost.Publish; target: DeployTarget }
   | { kind: ToHost.PublishInfo }
@@ -1771,6 +1786,7 @@ export type ViewMessage =
   | { kind: ToView.Ignored; entries: Ignored[] }
   | ({ kind: ToView.Drift } & DriftView)
   | ({ kind: ToView.TextDrift } & TextDriftView)
+  | ({ kind: ToView.ScaleDrift } & DriftView)
   | { kind: ToView.Buttons; report: ButtonReport }
   | { kind: ToView.Typography; rows: TypeRow[] }
   | { kind: ToView.Visual; change: number; before: string | null; after: string | null }
@@ -1867,9 +1883,11 @@ export type ViewMessage =
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
   | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
+  | { kind: ToView.ProposalParts; id: string; parts?: ProposalParts; reason?: string }
   | { kind: ToView.Swipes; cards: DeckCard[] }
   | { kind: ToView.SwipesOutcome; rid: string; ok: boolean; reason?: string }
   | { kind: ToView.SwipesChange; card: DeckCard }
+  | { kind: ToView.FeegoFace; look: FeegoLook }
   | ({ kind: ToView.PhoneFileData } & PhoneFileReply)
   | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }

@@ -3,16 +3,21 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { AvatarFace } from '../agents/avatar-look';
-  import { AVATAR_FACE_SPECS, BALL_RADIUS, GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, inkOn, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
+  import { BALL, FEEGO_FACES, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
+  import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
+  import { GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
   import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphSpec } from './avatar-morph';
   import { Idle } from './avatar-motion';
+  import { keepAlive } from './alive';
+  import { REST } from './glance';
   import { lookBook } from './look-book.svelte';
 
   type Props = { seed: string; size?: number; label?: string; idle?: Idle; face?: AvatarFace; color?: string; busy?: boolean; avoid?: readonly AvatarFace[]; react?: string };
 
   let { seed, size = 22, label = '', idle = Idle.Off, face, color, busy = false, avoid = [], react }: Props = $props();
 
-  const VIEW = 40;
+  const HASH_PRIME = 31;
+  const SEED_BUCKETS = 14;
   const SEED_RANGE = 1e9;
   const GAZE_EASE = 0.16;
   const GAZE_SETTLED = 0.01;
@@ -26,6 +31,7 @@
   let step = $state(0);
   let beatFace = $state<AvatarFace | null>(null);
   let move = $state<AvatarMove | null>(null);
+  let eyes = $state(REST);
   let tween = $state<MorphSpec | null>(null);
   let gazeX = $state(0);
   let gazeY = $state(0);
@@ -33,11 +39,12 @@
   const look = $derived(lookBook.lookOf(seed));
   const active = $derived(idle === Idle.On || idle === Idle.Alive || (idle === Idle.Hover && hovered));
   const livelier = $derived(idle === Idle.Alive);
-  const resting = $derived(face ?? look.face);
+  const resting = $derived(face ?? (look.face as AvatarFace));
   const shape = $derived(beatFace ?? (active && !prefersReduced() ? cycleFaceAt(resting, step * LOADING_FACE_MS) : resting));
   const fill = $derived(color ?? look.color);
-  const ink = $derived(inkOn(fill));
-  const target = $derived(toMorphSpec(AVATAR_FACE_SPECS[shape]));
+  const row = $derived(shapeOf(look.shape));
+  const grain = $derived(lookBook.isFeego(seed) ? FEEGO_SEED : [...seed].reduce((sum, char) => (sum * HASH_PRIME + char.charCodeAt(0)) % SEED_BUCKETS, 0));
+  const target = $derived(toMorphSpec(FEEGO_FACES[shape]));
   const drawn = $derived(tween ?? target);
 
   const prefersReduced = (): boolean => window.matchMedia?.(REDUCED_MOTION).matches ?? false;
@@ -68,9 +75,10 @@
       return;
     }
     if (!livelier) {
-      const id = setInterval(() => step++, LOADING_FACE_MS);
+      let cycle: ReturnType<typeof setInterval>;
+      const start = setTimeout(() => (cycle = setInterval(() => step++, LOADING_FACE_MS)), Math.random() * LOADING_FACE_MS);
 
-      return () => clearInterval(id);
+      return () => (clearTimeout(start), clearInterval(cycle));
     }
 
     const seedNumber = Math.floor(Math.random() * SEED_RANGE);
@@ -117,6 +125,19 @@
     };
   });
 
+  $effect(() => {
+    if (active) {
+      return;
+    }
+    const stop = keepAlive(element, () => untrack(() => resting), (next, expression) => ((eyes = next), (beatFace = expression as AvatarFace | null)));
+
+    return () => {
+      stop();
+      eyes = REST;
+      beatFace = null;
+    };
+  });
+
   let shownShape: AvatarFace | null = null;
   let shownSpec: MorphSpec | null = null;
   let morphFrame = 0;
@@ -128,7 +149,7 @@
     }
     const first = shownShape === null;
     shownShape = next;
-    const to = toMorphSpec(AVATAR_FACE_SPECS[next]);
+    const to = toMorphSpec(FEEGO_FACES[next]);
     const from = untrack(() => (tween ? ($state.snapshot(tween) as MorphSpec) : shownSpec));
     shownSpec = to;
     if (first || !from || prefersReduced()) {
@@ -239,34 +260,43 @@
   });
 </script>
 
-<svg bind:this={element} class="persona-avatar" class:busy viewBox={`0 0 ${VIEW} ${VIEW}`} width={size} height={size} style={`--avatar-morph-ms: ${MORPH_MS}ms; color: ${fill}; --avatar-ink: ${ink}`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} data-testid="persona-avatar" data-face={look.face} data-color={fill} onpointerenter={() => ((hovered = true), pop())} onpointerleave={() => (hovered = false)}>
-  <circle cx={BALL_RADIUS} cy={BALL_RADIUS} r={BALL_RADIUS} fill="currentColor" />
+<svg bind:this={element} class="persona-avatar" class:busy viewBox={`0 0 ${BALL} ${BALL}`} width={size} height={size} style={`--avatar-morph-ms: ${MORPH_MS}ms`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} data-testid="persona-avatar" data-face={look.face} data-color={fill} data-shape={row.id} onpointerenter={() => ((hovered = true), pop())} onpointerleave={() => (hovered = false)}>
+  <GrainBody shape={row.id} color={fill} seed={grain} {size} />
+  <g transform={fitTransform(row)}>
   <g class="face" class:nod={move === 'nod'} class:tilt={move === 'tilt'} class:stretch={move === 'stretch'} class:pop={popped} onanimationend={() => ((move = null), (popped = false))}>
+    <g class="eyes" style:transform="translate({eyes.x}px, {eyes.y}px) scaleY({eyes.squash})" style:transition-duration="{eyes.ms}ms">
     <g transform={`rotate(${drawn.roll} 20 20)`}>
       {#each drawn.features as feature, at (at)}
         <g transform={decalTransform(feature.x + drawn.yaw + gazeX, feature.y + gazeY, feature.kind === 'blob' ? feature.tilt : 0)}>
           {#if feature.kind === 'blob'}
             <rect x={-feature.w / 2} y={-feature.h / 2} width={feature.w} height={feature.h} rx={Math.min(feature.w, feature.h) / 2} />
           {:else}
-            <path d={morphArcPath(feature)} fill="none" stroke="var(--avatar-ink)" stroke-width={feature.weight} stroke-linecap="round" />
+            <path d={morphArcPath(feature)} fill="none" stroke="#fff" stroke-width={feature.weight} stroke-linecap="round" />
           {/if}
         </g>
       {/each}
     </g>
+    </g>
+  </g>
   </g>
 </svg>
 
 <style>
+  .eyes {
+    transform-box: view-box;
+    transform-origin: 20px 20px;
+    transition-property: transform;
+    transition-timing-function: ease-in-out;
+  }
+
   .persona-avatar {
-    --avatar-morph-ease: cubic-bezier(0.87, 0, 0.13, 1);
     display: block;
     flex: none;
-    transition: color var(--avatar-morph-ms) var(--avatar-morph-ease);
+    overflow: visible;
   }
 
   .face {
-    fill: var(--avatar-ink);
-    transition: fill var(--avatar-morph-ms) var(--avatar-morph-ease);
+    fill: #fff;
     transform-box: view-box;
     transform-origin: 20px 20px;
   }
@@ -357,11 +387,6 @@
     .face.stretch,
     .face.pop {
       animation: none;
-    }
-
-    .persona-avatar,
-    .face {
-      transition: none;
     }
   }
 </style>

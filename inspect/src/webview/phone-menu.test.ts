@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { showsPhoneMenu } from './phone-menu';
-import { IPHONE_LINK } from './iphone-link';
+import { IPHONE_APP_LINK } from '../../../packages/share-protocol/src/phone-link';
 
 describe('showsPhoneMenu', () => {
   it('shows in the Tauri shell', () => {
@@ -21,6 +21,6 @@ describe('showsPhoneMenu', () => {
   });
 
   it('the link is the fixed site address', () => {
-    expect(IPHONE_LINK).toBe('https://www.feega.app/download/mobile/apple');
+    expect(IPHONE_APP_LINK).toBe('https://www.feega.app/download/mobile/apple');
   });
 });

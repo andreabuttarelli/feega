@@ -1,19 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { DOT, EYE_HEIGHT, EYE_WIDTH, FACE_SIZE, TONE_RGB, WaveMood, waveOf, type Frame, type Stage } from '../../../../packages/pixel-wave/src/wave';
+import { DOT, FACE_SIZE, TONE_RGB, WaveMood, waveOf, type Frame, type Stage } from '../../../../packages/pixel-wave/src/wave';
 import { radius } from '../../theme';
 import { useMoving } from './use-moving';
+import { FeegoFace } from '../FeegoFace';
 
 const STILL_SECONDS = 3;
 const FRAME_MS = 1000 / 12;
 const FEEGO_BLUE = '#1f5eff';
 const GLOW_RADIUS = 35;
 const GLOW_OPACITY = 0.35;
-const EYE_LEFT = 32;
-const EYE_RIGHT = 52;
-const EYE_TOP = 33;
-const EYE_ROUND = 7;
 
 const pathOf = (rects: Float32Array): string => {
   let d = '';
@@ -52,14 +49,12 @@ export function PixelWave({ stage, mood = WaveMood.Waiting }: { stage: Stage; mo
         })}
       </Svg>
       <View style={[styles.face, { left: stage.cx - FACE_SIZE / 2, top: stage.cy - FACE_SIZE / 2 }]}>
-        <View style={[styles.eye, { left: EYE_LEFT, transform: [{ translateX: frame.eye.x }, { translateY: frame.eye.y }] }]} />
-        <View style={[styles.eye, { left: EYE_RIGHT, transform: [{ translateX: frame.eye.x }, { translateY: frame.eye.y }] }]} />
+        <FeegoFace size={FACE_SIZE} gaze={frame.eye} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  face: { position: 'absolute', width: FACE_SIZE, height: FACE_SIZE, borderRadius: radius.full, backgroundColor: FEEGO_BLUE, shadowColor: FEEGO_BLUE, shadowOpacity: GLOW_OPACITY, shadowRadius: GLOW_RADIUS, shadowOffset: { width: 0, height: 0 } },
-  eye: { position: 'absolute', top: EYE_TOP, width: EYE_WIDTH, height: EYE_HEIGHT, borderRadius: EYE_ROUND, backgroundColor: '#ffffff' }
+  face: { position: 'absolute', borderRadius: radius.full, shadowColor: FEEGO_BLUE, shadowOpacity: GLOW_OPACITY, shadowRadius: GLOW_RADIUS, shadowOffset: { width: 0, height: 0 } }
 });

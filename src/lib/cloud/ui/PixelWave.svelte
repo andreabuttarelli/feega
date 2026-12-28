@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Feego from '../../../../packages/faces/src/Feego.svelte';
   import { DOT, FACE_SIZE, STAGE, TONE_RGB, WaveMood, stepOf, waveOf, type Frame } from '../../../../packages/pixel-wave/src/wave';
 
   type Props = { mood?: WaveMood };
@@ -11,9 +12,6 @@
   const WIDE_QUERY = '(min-width: 768px)';
   const WIDE_SCALE = 1.6;
   const STILL_SECONDS = 3;
-  const EYE_LEFT = 32;
-  const EYE_RIGHT = 52;
-  const EYE_TOP = 33;
 
   let canvas = $state<HTMLCanvasElement>();
   let eyes = $state({ x: 0, y: 0 });
@@ -117,8 +115,7 @@
 <div class="stage" aria-hidden="true" data-testid="pixel-wave" data-animated={on}>
   <canvas bind:this={canvas}></canvas>
   <div class="face" style:left="{(STAGE.width - FACE_SIZE) / 2}px" style:top="{STAGE.cy - FACE_SIZE / 2}px">
-    <i style:left="{EYE_LEFT}px" style:top="{EYE_TOP}px" style:transform="translate({eyes.x}px, {eyes.y}px)"></i>
-    <i style:left="{EYE_RIGHT}px" style:top="{EYE_TOP}px" style:transform="translate({eyes.x}px, {eyes.y}px)"></i>
+    <Feego size={FACE_SIZE} x={eyes.x} y={eyes.y} />
   </div>
 </div>
 
@@ -154,15 +151,6 @@
     width: 96px;
     height: 96px;
     border-radius: 50%;
-    background: #1f5eff;
     box-shadow: 0 0 70px rgb(31 94 255 / 0.35);
-  }
-
-  .face i {
-    position: absolute;
-    width: 12px;
-    height: 21px;
-    border-radius: 7px;
-    background: #fff;
   }
 </style>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHAPES, outlineOf } from './face-shapes';
+import { SHAPES, outlineOf } from './shapes';
 
 const pointsOf = (d: string): [number, number][] => [...d.matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
 

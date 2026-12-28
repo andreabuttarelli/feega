@@ -131,7 +131,7 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
   return { handles, hear, stop };
 }
 
-export function waitTransport(transport: Transport, home: HomeAi) {
+export function waitTransport(transport: Transport, ...homes: HomeAi[]) {
   const held: HostMessage[] = [];
   let waiting = true;
 
@@ -139,7 +139,8 @@ export function waitTransport(transport: Transport, home: HomeAi) {
     if (!waiting) {
       return;
     }
-    if (home.handles(message)) {
+    const home = homes.find((one) => one.handles(message));
+    if (home) {
       void home.hear(message);
       return;
     }
@@ -148,7 +149,7 @@ export function waitTransport(transport: Transport, home: HomeAi) {
 
   const handoff = async (): Promise<Transport> => {
     waiting = false;
-    await home.stop();
+    await Promise.all(homes.map((home) => home.stop()));
 
     return {
       send: (message) => transport.send(message),

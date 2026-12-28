@@ -1,5 +1,8 @@
-import { basename, extname } from 'node:path';
-import { createVariant, writeOverride } from '../../../../packages/source-map/src/variants-store';
+import { readFile } from 'node:fs/promises';
+import { basename, extname, join } from 'node:path';
+import type { ChangedFile, Finding } from '@feega/live-edit/turn-findings';
+import { planLink } from '@feega/live-edit/unlinked-colours';
+import { createVariant, overrideOf, overridesOf, writeOverride } from '../../../../packages/source-map/src/variants-store';
 import { ProposalState, type Proposal } from './proposal';
 import { listProposals, saveProposal } from './proposal-store';
 
@@ -33,6 +36,12 @@ type Deps = {
 
 type Turn = { proposal: string; files: Set<string> };
 
+export type Proposed = { proposal: string; changes: ChangedFile[] };
+
+export type Fixed = { ok: true } | { ok: false; reason: string };
+
+const GONE = 'That proposal is gone.';
+
 const lineOf = (files: Set<string>): string => (files.size === 1 ? `Edited ${basename([...files][0])}` : `Edited ${files.size} files`);
 
 export function chatProposals(deps: Deps) {
@@ -58,6 +67,8 @@ export function chatProposals(deps: Deps) {
     return { proposal: id, files: new Set() };
   }
 
+  const proposalOf = async (id: string) => (await listProposals(deps.root())).find((p) => p.id === id);
+
   async function write(chat: string, agent: string, path: string, content: string): Promise<WriteRoute> {
     if (!deps.supported() || routeOf(path) === WriteRoute.Direct) {
       return WriteRoute.Direct;
@@ -65,7 +76,7 @@ export function chatProposals(deps: Deps) {
     const turn = turns.get(chat) ?? (await open(chat, agent, path));
     turns.set(chat, turn);
     turn.files.add(path);
-    const current = (await listProposals(deps.root())).find((p) => p.id === turn.proposal);
+    const current = await proposalOf(turn.proposal);
     if (!current) {
       return WriteRoute.Direct;
     }
@@ -78,15 +89,57 @@ export function chatProposals(deps: Deps) {
   const FIRST_SENTENCE = /^[^.!?\n]+[.!?]?/;
   const MAX_SEES = 140;
 
-  async function settle(chat: string, said = ''): Promise<boolean> {
-    const turn = turns.get(chat);
-    turns.delete(chat);
-    const sees = FIRST_SENTENCE.exec(said.trim())?.[0].trim().slice(0, MAX_SEES);
-    const current = turn && sees ? (await listProposals(deps.root())).find((p) => p.id === turn.proposal) : undefined;
-    current && (await saveProposal(deps.root(), { ...current, sees }));
-
-    return turn !== undefined;
+  async function changesOf(turn: Turn, variant: string): Promise<ChangedFile[]> {
+    return Promise.all([...turn.files].map(async (path) => ({ path, before: await readFile(join(deps.root(), path), 'utf8').catch(() => null), after: (await overrideOf(deps.root(), variant, path)) ?? '' })));
   }
 
-  return { write, settle };
+  async function settle(chat: string, said = ''): Promise<Proposed | null> {
+    const turn = turns.get(chat);
+    turns.delete(chat);
+    const current = turn && (await proposalOf(turn.proposal));
+    if (!turn || !current) {
+      return null;
+    }
+    const sees = FIRST_SENTENCE.exec(said.trim())?.[0].trim().slice(0, MAX_SEES);
+    sees && (await saveProposal(deps.root(), { ...current, sees }));
+
+    return { proposal: current.id, changes: await changesOf(turn, current.variant) };
+  }
+
+  async function resume(chat: string, id: string): Promise<void> {
+    const current = await proposalOf(id);
+    current && turns.set(chat, { proposal: id, files: new Set(await overridesOf(deps.root(), current.variant)) });
+  }
+
+  async function read(chat: string, path: string): Promise<string | null> {
+    const turn = turns.get(chat);
+    const current = turn && (await proposalOf(turn.proposal));
+
+    return current ? overrideOf(deps.root(), current.variant, path) : null;
+  }
+
+  async function explain(id: string, findings: Finding[], why: string): Promise<void> {
+    const current = await proposalOf(id);
+    current && (await saveProposal(deps.root(), { ...current, check: findings.length ? { findings, why: why.trim() } : undefined }));
+  }
+
+  async function fix(id: string): Promise<Fixed> {
+    const current = await proposalOf(id);
+    if (!current?.check) {
+      return { ok: false, reason: GONE };
+    }
+    const fixable = current.check.findings.flatMap(({ replacement, ...found }) => (replacement === null ? [] : [{ ...found, replacement }]));
+    const planned = await planLink((path) => overrideOf(deps.root(), current.variant, path), fixable);
+    if (!planned.ok) {
+      return planned;
+    }
+    for (const change of planned.changes) {
+      await writeOverride(deps.root(), current.variant, change.path, change.after);
+    }
+    await explain(id, current.check.findings.filter((found) => found.replacement === null), current.check.why);
+
+    return { ok: true };
+  }
+
+  return { write, settle, resume, read, explain, fix };
 }

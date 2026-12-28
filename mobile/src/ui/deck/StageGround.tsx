@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import type { Look } from '../../state/project-face';
+import type { Look } from '../../../../packages/faces/src';
 import { stageColor } from '../tokens';
 import type { Size } from './crop';
 import { paletteFor } from './palette';

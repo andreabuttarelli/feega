@@ -19,11 +19,11 @@
 </script>
 
 {#key line.id}
-  <div class="line" role="status" data-testid="notice-line" onpointerenter={() => line.onhold?.(true)} onpointerleave={() => line.onhold?.(false)} onfocusin={() => line.onhold?.(true)} onfocusout={() => line.onhold?.(false)}>
-    <span class="text" class:wraps={line.other} title={line.text}>{line.text}</span>
-    {#if line.label}<button type="button" class="act" data-testid="notice-action" onclick={line.run}>{line.label}</button>{/if}
+  <div class="line" class:choice={line.other} role="status" data-testid="notice-line" onpointerenter={() => line.onhold?.(true)} onpointerleave={() => line.onhold?.(false)} onfocusin={() => line.onhold?.(true)} onfocusout={() => line.onhold?.(false)}>
+    <span class="text" title={line.text}>{line.text}</span>
     {#if line.other}<button type="button" class="alt" data-testid="notice-other" onclick={line.other.run}>{line.other.label}</button>{/if}
-    <button type="button" class="x" aria-label="close" data-testid="notice-close" onclick={line.close}><X size={14} /></button>
+    {#if line.label}<button type="button" class="act" data-testid="notice-action" onclick={line.run}>{line.label}</button>{/if}
+    {#if !line.other}<button type="button" class="x" aria-label="close" data-testid="notice-close" onclick={line.close}><X size={14} /></button>{/if}
   </div>
 {/key}
 
@@ -49,13 +49,19 @@
     white-space: nowrap;
   }
 
-  .line:has(.wraps) {
+  .line.choice {
     flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: min(380px, 94%);
+    padding: 12px;
   }
 
-  .text.wraps {
-    flex: 1 1 280px;
+  .choice .text {
+    flex-basis: 100%;
     overflow: visible;
+    padding: 0 4px;
+    line-height: 1.4;
+    text-wrap: balance;
     white-space: normal;
   }
 
@@ -74,10 +80,11 @@
   .alt {
     flex: none;
     height: var(--sh-h28);
-    padding: 0 8px;
+    padding: 0 12px;
     border: 0;
-    background: none;
-    color: var(--ui-text-2);
+    border-radius: 14px;
+    background: var(--ui-input-hover);
+    color: var(--ui-text);
     font: inherit;
     cursor: pointer;
   }

@@ -3,7 +3,7 @@
   import { holdOpen } from './open-panels';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
-  import Boxes from '@lucide/svelte/icons/boxes';
+  import Folder from '@lucide/svelte/icons/folder';
   import type { Layout, Project } from '../host/workspace-model';
 
   type Props = { workspace: { layout: Layout; projects: Project[]; current: string | null } | null; onpick: (path: string) => void };
@@ -31,7 +31,7 @@
 {#if workspace && current}
   <Popover.Root bind:open>
     <Popover.Trigger class="project-trigger" title="Switch project" aria-label={`Project ${current.name}`} data-testid="project-button">
-      <Boxes size={12} /><span class="project-name" data-testid="project-name">{current.name}</span><ChevronDown size={12} class="project-chevron" />
+      <Folder size={12} /><span class="project-name" data-testid="project-name">{current.name}</span><ChevronDown size={12} class="project-chevron" />
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content class="review-popover project-popover" align="start" sideOffset={4} data-testid="project-popover">

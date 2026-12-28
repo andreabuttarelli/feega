@@ -13,7 +13,7 @@ export const PAGE_HEIGHTS: Record<PageHeight, string> = {
   [PageHeight.Device]: 'Device screen'
 };
 
-export const PAGE_HEIGHT_NOTICE = 'Full-height pages use a lot of memory. Fixed\u2011size pages are lighter.';
+export const PAGE_HEIGHT_NOTICE = 'Full\u2011height pages use a lot of memory.';
 
 export const RECOMMENDED = PageHeight.Device;
 

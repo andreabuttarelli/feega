@@ -271,3 +271,17 @@ When it finishes, click again to record. On a Mac where Whisper is needed and no
 In the agent settings, under Compact at, choose when a conversation is compacted: 300K, 400K or 500K tokens, a number of your own (250k and 250000 both work, at least 100k), or the agent's limit, which is the default and sets nothing. One choice covers all agents, and each agent can have its own. Choices above the model's context size are hidden. Claude Code, Codex and OpenCode accept the setting. For the others the settings say who decides, and offer no choice.
 
 A choice applies the next time an agent starts; chats already running keep their limit. The context meter in the chat footer shows where the chat compacts and lets you change it for that chat. Helpers start with the chat's choice when it fits their model. If you move a chat to a smaller model, a choice above its size falls back to the agent's limit and the meter says so.
+
+## Feego's look
+
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. Click Feego in the chat, then **Avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.
+
+## Several chats at once
+
+The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
+
+Drag the dots next to it to move the chat: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. With the dots focused, the arrow keys dock it.
+
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its dots. Closing a panel keeps the chat.
+
+Feego can arrange the panels too. A panel you are using stays put.

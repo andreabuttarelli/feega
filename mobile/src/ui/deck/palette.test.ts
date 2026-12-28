@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PANEL, TEXT_ON_PANEL, contrastOf, isPurplish, over } from '../../../../packages/swipe-model/src';
-import { FACE_COLORS } from '../../state/face-colors';
+import { FACE_COLORS } from '../../../../packages/faces/src';
 import { paletteFor } from './palette';
 
 describe('the field of every project face', () => {

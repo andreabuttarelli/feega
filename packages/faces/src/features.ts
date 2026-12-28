@@ -1,11 +1,9 @@
-import { color } from '../theme';
-
 export type Feature =
   | { kind: 'capsule'; x: number; y: number; w: number; h: number; tilt?: number }
   | { kind: 'dot'; x: number; y: number; r: number }
   | { kind: 'arc'; x: number; y: number; w: number; h: number; up?: boolean; weight?: number };
 
-type FaceSpec = { yaw: number; roll: number; features: Feature[] };
+export type FaceSpec = { yaw: number; roll: number; features: Feature[] };
 
 export const FACES: Record<string, FaceSpec> = {
   wide: { yaw: 7.8, roll: 5, features: [{ kind: 'dot', x: -6.4, y: -3.4, r: 4.4 }, { kind: 'dot', x: 6.4, y: -3.4, r: 4.4 }] },
@@ -25,7 +23,7 @@ export const FACES: Record<string, FaceSpec> = {
 };
 
 const FACE_NAMES = Object.keys(FACES);
-const FILLS = [color.primary, color.agentBlue];
+const FILLS = ['#ff5100', '#2563eb'];
 const FNV_OFFSET = 2166136261;
 const FNV_PRIME = 16777619;
 const BALL_RADIUS = 20;
@@ -46,9 +44,9 @@ const hashOf = (seed: string): number => {
   return hash;
 };
 
-export type Look = { face: string; fill: string };
+export type BallLook = { face: string; fill: string };
 
-export const lookOf = (seed: string): Look => {
+export const lookOf = (seed: string): BallLook => {
   const hash = hashOf(seed);
 
   return { face: FACE_NAMES[hash % FACE_NAMES.length], fill: FILLS[(hash >>> 8) % FILLS.length] };

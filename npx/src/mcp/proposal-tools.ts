@@ -5,7 +5,7 @@ import { proposeGoal } from '../../../inspect/src/host/goals/goal-proposal';
 import { GoalOp, Term, type GoalChange } from '../../../inspect/src/goals/goals';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import type { DecisionBrief } from '../../../inspect/src/host/proposals/decision-brief';
-import { ProposalState, type Proposal } from '../../../inspect/src/host/proposals/proposal';
+import { ProposalState, type PartTitle, type Proposal } from '../../../inspect/src/host/proposals/proposal';
 import { listProposals, saveProposal } from '../../../inspect/src/host/proposals/proposal-store';
 import type { Tool } from './tools';
 
@@ -25,6 +25,10 @@ const BRIEF = z
   })
   .describe('What the user reads on the decision card. Plain words. State only what you did or checked.');
 
+const CHANGES = z
+  .array(z.object({ file: z.string().describe('Project path'), line: z.number().int().describe('A line of the change in the variant file, from 1'), title: z.string().describe('What this change does, a few words') }))
+  .describe('A title for each change, so the user can keep or remove them one by one. Changes that share a title are kept or removed together.');
+
 const GOAL = z
   .object({
     op: z.enum(GoalOp),
@@ -39,7 +43,7 @@ const GOAL = z
 
 const statusOf = (p: Proposal): string => (p.state === ProposalState.Ready ? WAITING : `${p.state}${p.decidedAt ? ` by the user at ${p.decidedAt}` : ''}`);
 
-type Offer = { variant: string; agent: string; line: string; ask?: string; name?: string; brief?: DecisionBrief };
+type Offer = { variant: string; agent: string; line: string; ask?: string; name?: string; brief?: DecisionBrief; parts?: PartTitle[] };
 
 export async function offerVariant(root: string, { variant, ...offer }: Offer): Promise<string> {
   const found = (await listVariants(root)).find((m) => m.id === variant);
@@ -57,8 +61,8 @@ export function proposalTools(root: string): Record<string, Tool> {
   return {
     feega_proposal_create: {
       description: 'Offer a finished page variant to the user as a proposal in the Feega Proposals inbox: one line saying what changed, ready to accept or discard. Nothing is applied until the user accepts. Make the variant first with feega_variant_create and feega_variant_write. With goal instead of variant it proposes a change to the project goals.',
-      input: { variant: z.string().optional().describe('Variant id, from feega_variant_create or feega_variant_list'), goal: GOAL.optional(), agent: z.string().describe('Name of the agent offering it, e.g. Designer'), line: z.string().describe('One line: what changed and why, naming the project goal it serves'), brief: BRIEF.optional() },
-      run: async ({ variant, goal, agent, line, brief }: Partial<Offer> & { goal?: GoalChange; agent: string; line: string }) => {
+      input: { variant: z.string().optional().describe('Variant id, from feega_variant_create or feega_variant_list'), goal: GOAL.optional(), agent: z.string().describe('Name of the agent offering it, e.g. Designer'), line: z.string().describe('One line: what changed and why, naming the project goal it serves'), brief: BRIEF.optional(), changes: CHANGES.optional() },
+      run: async ({ variant, goal, agent, line, brief, changes }: Partial<Offer> & { changes?: PartTitle[]; goal?: GoalChange; agent: string; line: string }) => {
         if (goal) {
           const out = await proposeGoal(root, goal, { agent, line });
           if (!out.ok) {
@@ -71,7 +75,7 @@ export function proposalTools(root: string): Record<string, Tool> {
           throw new Error(NEEDS_ONE);
         }
 
-        return { id: await offerVariant(root, { variant, agent, line, brief }), status: WAITING };
+        return { id: await offerVariant(root, { variant, agent, line, brief, ...(changes?.length ? { parts: changes } : {}) }), status: WAITING };
       }
     },
     feega_proposal_list: {

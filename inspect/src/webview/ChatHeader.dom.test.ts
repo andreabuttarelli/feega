@@ -26,14 +26,11 @@ function open(folders: ReturnType<typeof folder>[]) {
 const buttonsOf = (header: Element) => [...header.querySelectorAll('button')];
 
 describe('the floating window header', () => {
-  it.each([[0], [1], [3]])('lays %i faces and its two buttons as siblings in one flex row', (count) => {
+  it.each([[0], [1], [3]])('lays %i faces and its way back as siblings in one flex row, with no minimise', (count) => {
     const header = open(Array.from({ length: count }, (_, i) => folder(`f${i}`, i % 2 ? Doer.Agent : Doer.Feego)));
-    const shrink = header.querySelector('[data-testid=float-shrink]')!;
-    const back = header.querySelector('[data-testid=float-back]')!;
 
-    expect(shrink.parentElement).toBe(header);
-    expect(back.parentElement).toBe(header);
-    expect(shrink.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.querySelector('[data-testid=float-shrink]')).toBeNull();
+    expect(header.querySelector('[data-testid=float-back]')!.parentElement).toBe(header);
   });
 
   it('never nests one header button inside another', () => {

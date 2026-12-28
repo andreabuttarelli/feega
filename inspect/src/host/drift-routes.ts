@@ -4,7 +4,7 @@ type Route = (query: URLSearchParams, body: unknown) => Promise<unknown>;
 
 export type DriftBridge = { apply: (ask: LinkAsk) => Promise<Linked> };
 
-const BAD_ASK = 'Send an action of link or except, and a kind of colour or text.';
+const BAD_ASK = 'Send an action of link or except, and a kind of colour, text or scale.';
 
 const oneOf = <T extends string>(values: Record<string, T>, given: unknown, fallback: T): T | null => (given === undefined ? fallback : (Object.values(values).find((v) => v === given) ?? null));
 

@@ -105,6 +105,7 @@ import { PageBridge, useOriginPorts } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
+import type { PartChoice } from './proposals/parts';
 import { PROPOSALS_DIR, listProposals } from './proposals/proposal-store';
 import { SIGNALS_DIR } from './signals/signal-store';
 import { ghHost } from './agent-runs/gh-host';
@@ -121,6 +122,8 @@ import { overviewOf } from './proposals/overview';
 import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
+import { faceStore } from './faces/face-store';
+import { DEFAULT_FEEGO, parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -158,6 +161,7 @@ import { copyImage, listImages, previewImage, previewsOf } from './image-copy';
 import { propsBridge } from './prop-bridge';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
+import { designCheck } from './design-check';
 import { driftExceptions } from './design-config';
 import { ignoredProblems } from './ignored-config';
 import { sessions, type Saved } from './git-session/sessions';
@@ -773,9 +777,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const recentWords: string[] = [];
   const neverAgain = neverAgainStore(() => root);
   const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
+  let projectFace = DEFAULT_FEEGO;
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
   const ai = aiChat({
+    face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
       const token = await accountToken(platform.account);
@@ -853,7 +859,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     write: agentWrote,
     roles: () => readRolesCache(rolesCacheFile(root)),
     review: async () => reviewNote(await listProposals(root), sessionStart, toldDecisions, (runsNow?.list() ?? []).filter((run) => run.status === RunStatus.Review)),
-    propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat) },
+    propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat), resume: (chat, id) => chatProposalsNow.resume(chat, id), read: (chat, path) => chatProposalsNow.read(chat, path), explain: (id, findings, why) => chatProposalsNow.explain(id, findings, why).finally(() => void proposalsShown()) },
+    check: designCheck,
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
       if (!out.ok) {
@@ -1318,14 +1325,25 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const sessionStart = new Date().toISOString();
   const toldDecisions = new Set<string>();
   const chatProposalsNow = chatProposals({ root: () => root, route: () => route ?? HOME_ROUTE, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
-  const proposalAccepted = async (id: string) => {
-    const out = await proposalsNow.accept(id);
+  const proposalPartsShown = async (id: string, refused?: string) => {
+    const out = await proposalsNow.parts(id);
+    post({ kind: ToView.ProposalParts, id, ...(out.ok ? { parts: out.parts, reason: refused } : { reason: refused ?? out.reason }) });
+  };
+  const proposalAccepted = async (id: string, choice?: PartChoice) => {
+    const out = await proposalsNow.accept(id, choice);
     if (out.ok) {
       await postHistory();
     }
     await showApp();
     await pageVariantsShown();
     void goalsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
+    if (choice) {
+      await (out.ok ? swipesShown() : proposalPartsShown(id, out.reason));
+    }
+  };
+  const proposalFixed = async (id: string) => {
+    const out = await chatProposalsNow.fix(id);
     await proposalsShown(out.ok ? undefined : out.reason);
   };
   const proposalDiscarded = async (id: string) => {
@@ -1356,6 +1374,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     analyticsTriedAt = Date.now();
     await recordAnalytics(root, (await routesNow()).map((r) => r.route), run, Date.now());
+  };
+  const faceNow = faceStore(() => root);
+  const faceShown = async () => {
+    projectFace = await faceNow.load();
+    post({ kind: ToView.FeegoFace, look: projectFace });
   };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   const signalsMemo = factsMemo();
@@ -3247,7 +3270,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.External]: (m) => platform.openExternal(m.url),
     [ToHost.DraftSave]: (m) => platform.store(Stored.Work, withDraft(platform.stored(Stored.Work), m.text)),
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
-    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen }),
+    [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),
@@ -3486,9 +3509,21 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.ProposalsList]: () => proposalsShown(),
     [ToHost.RoutinesList]: () => routinesShown(),
+    [ToHost.FeegoFaceGet]: () => faceShown(),
+    [ToHost.FeegoFaceSet]: async (m) => {
+      const look = parseFeego(m.look);
+      m.chat && ai.setFace(m.chat, look);
+      if (m.chat && ai.started()) {
+        return;
+      }
+      await faceNow.save(look);
+      await faceShown();
+    },
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
-    [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
+    [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id, m.choice),
+    [ToHost.ProposalParts]: (m) => proposalPartsShown(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
+    [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
     [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
     [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),

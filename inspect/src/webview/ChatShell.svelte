@@ -12,6 +12,7 @@
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
+  import { dropSide, ghostStyle, type Spot } from './chat-drop';
   import type { Room } from './pane-layout';
   import ViewArea from './ViewArea.svelte';
 
@@ -29,6 +30,7 @@
     thumbing: boolean;
     side: ChatSide;
     onside: (side: ChatSide) => void;
+    onfloat?: () => void;
     room: Room;
     chatPx?: number;
     floatAt?: Rect | null;
@@ -42,7 +44,7 @@
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -50,7 +52,8 @@
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
   const right = $derived(side === ChatSide.Right);
-  const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plannedWidth(plan.widths[width], shellPx))));
+  const dockPx = $derived(dragged ?? plannedWidth(plan.widths[width], shellPx));
+  const columnPx = $derived(floating ? 0 : dockPx);
 
   $effect(() => {
     chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);
@@ -182,7 +185,9 @@
     }
   }
 
-  function gesture(start: PointerEvent, move: (dx: number, dy: number) => Rect, kind: DragKind) {
+  type Docking = { box: DOMRect; done: (side: ChatSide) => void };
+
+  function gesture(start: PointerEvent, move: (dx: number, dy: number) => Rect, kind: DragKind, docking: Docking | null = null) {
     const from = { x: start.clientX, y: start.clientY };
     const captured = capturePointer(start.target, start.pointerId);
     let last = shown;
@@ -194,15 +199,21 @@
       paintLive(last, kind);
     };
 
+    const sideAt = (event: PointerEvent) => (docking ? dropSide(event.clientX, { x: docking.box.left, w: docking.box.width }) : null);
+
     const onmove = (event: PointerEvent) => {
       last = move(event.clientX - from.x, event.clientY - from.y);
+      const chosen = sideAt(event);
+      landing = docking && (chosen === null ? { rect: last } : { side: chosen });
       if (raf !== 0) {
         return;
       }
       raf = requestAnimationFrame(flush);
     };
 
-    const onup = () => {
+    const onup = (event: PointerEvent) => {
+      const chosen = sideAt(event);
+      landing = null;
       if (raf !== 0) {
         cancelAnimationFrame(raf);
         raf = 0;
@@ -215,6 +226,7 @@
       clearLive();
       paint(last);
       commit(last);
+      chosen !== null && docking?.done(chosen);
     };
 
     window.addEventListener('pointermove', onmove);
@@ -222,56 +234,75 @@
     window.addEventListener('pointercancel', onup);
   }
 
-  let landing = $state<ChatSide | null>(null);
-  let justLanded = false;
+  let landing = $state<Spot | null>(null);
 
-  const flip = () => {
-    if (justLanded) {
-      return;
-    }
-    onside(right ? ChatSide.Left : ChatSide.Right);
+  const dock = (chosen: ChatSide) => {
+    chosen !== side && onside(chosen);
+    floating && onback();
   };
+
+  function floatAtPointer(event: PointerEvent, box: DOMRect) {
+    const area = areaOf();
+    const start = defaultFloat(area, side);
+
+    return moveBy(start, event.clientX - box.left - start.w / 2 - start.x, event.clientY - box.top - start.y, area);
+  }
+
+  const spotAt = (event: PointerEvent, box: DOMRect): Spot => {
+    const chosen = dropSide(event.clientX, { x: box.left, w: box.width });
+
+    return chosen === null ? { rect: floatAtPointer(event, box) } : { side: chosen };
+  };
+
+  function floatUnder(event: PointerEvent, box: DOMRect) {
+    saveFloat(floatKey, { ...floatAtPointer(event, box), shrunk: false });
+    onfloat?.();
+  }
 
   function liftChat(start: PointerEvent) {
     const target = start.target as Element;
     const box = shell!.getBoundingClientRect();
-    justLanded = false;
+    let lifted = false;
 
     const onmove = (event: PointerEvent) => {
-      if (landing === null && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < LIFT_PX) {
+      if (!lifted && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < LIFT_PX) {
         return;
       }
-      landing === null && capturePointer(target, start.pointerId);
-      landing = event.clientX > box.left + box.width / 2 ? ChatSide.Right : ChatSide.Left;
+      !lifted && capturePointer(target, start.pointerId);
+      lifted = true;
+      landing = spotAt(event, box);
     };
 
-    const finish = (chosen: ChatSide | null) => {
+    const finish = () => {
       releasePointer(target, start.pointerId);
       window.removeEventListener('pointermove', onmove);
       window.removeEventListener('pointerup', onup);
-      window.removeEventListener('pointercancel', oncancel);
+      window.removeEventListener('pointercancel', finish);
       window.removeEventListener('keydown', onkey, true);
-      justLanded = landing !== null;
       landing = null;
-      setTimeout(() => (justLanded = false));
-      chosen && chosen !== side && onside(chosen);
     };
 
-    const onup = () => finish(landing);
-    const oncancel = () => finish(null);
-    const onkey = (event: KeyboardEvent) => event.key === 'Escape' && (event.stopPropagation(), finish(null));
+    const onup = (event: PointerEvent) => {
+      const chosen = dropSide(event.clientX, { x: box.left, w: box.width });
+      finish();
+      if (!lifted) {
+        return;
+      }
+      chosen === null ? floatUnder(event, box) : dock(chosen);
+    };
+    const onkey = (event: KeyboardEvent) => event.key === 'Escape' && (event.stopPropagation(), finish());
 
     window.addEventListener('pointermove', onmove);
     window.addEventListener('pointerup', onup);
-    window.addEventListener('pointercancel', oncancel);
+    window.addEventListener('pointercancel', finish);
     window.addEventListener('keydown', onkey, true);
   }
 
   $effect(() => {
     chatDock.side = side;
-    chatDock.onflip = flip;
+    chatDock.onside = dock;
 
-    return () => (chatDock.onflip = null);
+    return () => (chatDock.onside = null);
   });
 
   function headDown(event: PointerEvent) {
@@ -286,7 +317,9 @@
     event.preventDefault();
     const start = float;
     const area = areaOf();
-    gesture(event, (dx, dy) => moveBy(start, dx, dy, area), DragKind.Move);
+    const box = shell!.getBoundingClientRect();
+    const fromGrip = target.closest(GRIP) !== null;
+    gesture(event, (dx, dy) => moveBy(start, dx, dy, area), DragKind.Move, fromGrip ? { box, done: dock } : null);
   }
 
   function edgeDown(event: PointerEvent, edge: Edge) {
@@ -298,7 +331,6 @@
 
   $effect(() => {
     floatBar.on = floating && (!float.shrunk || raised);
-    floatBar.onshrink = shrink;
     floatBar.onback = onback;
 
     return () => (floatBar.on = false);
@@ -357,7 +389,7 @@
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
   <ViewArea {...views} {stage} {over} />
-  {#if landing}<div class="lift-shield"></div><div class="landing" class:right={landing === ChatSide.Right} data-testid="chat-landing" data-side={landing}></div>{/if}
+  {#if landing}<div class="lift-shield"></div><div class="landing" style={ghostStyle(landing, dockPx)} data-testid="chat-landing" data-side={'side' in landing ? landing.side : 'float'}></div>{/if}
   {@render dialogs()}
 </main>
 
@@ -400,7 +432,7 @@
 
   .chat-right > :global(.view-area) {
     grid-column: 1;
-    margin-left: calc(var(--rail-gap) - var(--pad));
+    margin-left: calc(var(--rail-gap) - var(--pad) + var(--dock-l, 0px));
   }
 
   .chat-right > .chat-divider {
@@ -435,20 +467,17 @@
   .landing {
     position: absolute;
     z-index: 70;
-    top: var(--sh-gap);
-    bottom: var(--sh-gap);
-    left: var(--rail-gap);
-    width: min(var(--cl-chat), var(--cl-chat-max));
     box-sizing: border-box;
+    pointer-events: none;
+    transition:
+      left 0.18s ease,
+      top 0.18s ease,
+      width 0.18s ease,
+      height 0.18s ease;
     border: 1.5px solid var(--ui-accent);
     border-radius: var(--sh-r-pane);
     background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
     pointer-events: none;
-  }
-
-  .landing.right {
-    right: var(--sh-gap);
-    left: auto;
   }
 
   .chat-divider:hover,

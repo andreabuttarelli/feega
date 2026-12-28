@@ -37,6 +37,7 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'swipes.json': saved('swipe decisions'),
   'goals.json': saved('project goals'),
   'never-again.json': saved('what the person asked agents not to suggest again'),
+  'face.json': saved('how Feego looks in this project'),
   'deploys.json': saved('last deploy of each target; a local project commits it'),
   'deploy.sh': saved('deploy command of the project; secret-looking content is held back'),
   'deploy-staging.sh': saved('staging deploy command; secret-looking content is held back'),

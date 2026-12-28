@@ -2,6 +2,7 @@
   import { DropdownMenu } from 'bits-ui';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Inbox from '@lucide/svelte/icons/inbox';
+  import ProposalCheck from './ProposalCheck.svelte';
   import type { Proposal } from '../host/proposals/proposal';
 
   type Props = { proposals: Proposal[]; onopen: (proposal: Proposal) => void; onaccept: (id: string) => void; ondiscard: (id: string) => void };
@@ -22,6 +23,7 @@
               <span class="proposal-line" data-testid="proposal-line">{proposal.line}</span>
               <span class="proposal-meta"><span data-testid="proposal-agent">{proposal.agent}</span> · {proposal.route}</span>
             </div>
+            <ProposalCheck {proposal} />
             <DropdownMenu.Item class="dropdown-item proposal-act" onSelect={() => onopen(proposal)} data-testid="proposal-open">Open</DropdownMenu.Item>
             <DropdownMenu.Item class="dropdown-item proposal-act" onSelect={() => onaccept(proposal.id)} data-testid="proposal-accept">Accept</DropdownMenu.Item>
             <DropdownMenu.Item class="dropdown-item proposal-act" onSelect={() => ondiscard(proposal.id)} data-testid="proposal-discard">Discard</DropdownMenu.Item>

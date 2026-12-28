@@ -8,8 +8,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
 import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
+import { FindingKind } from '@feega/live-edit/turn-findings';
+import { WriteRoute } from '../proposals/chat-route';
 import { chatFiles, type ChatFiles } from '../chats/chat-files';
-import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type ChatRuns, type GatewayAccess } from './ai-chat';
+import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type AiChatDeps, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles } from './attachment-files';
@@ -43,11 +45,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
+type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose'] };
 
 let runnerAutos = 0;
 
-function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -103,6 +105,8 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
     post: (message) => void sent.push(message),
     write: async (path) => void writes.push(path),
     record: async (path) => void recorded.push(path),
+    check,
+    propose,
     runs,
     policy: { get: () => Policy.Ask, set: () => undefined, runnerAuto: () => void (runnerAutos += 1) },
     spend,
@@ -124,6 +128,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
     archive,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
+    face: () => ({ shape: 'dome', color: '#ff5100', face: 'happy' }),
     credits: async () => {
       signedIn = feegaOnCredits ?? signedIn;
 
@@ -142,6 +147,17 @@ const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.
 let viewShown: string | null = null;
 
 describe('attachments', () => {
+  it('gives the chat the face on screen at its first message and keeps it', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.rows()[0]!.face).toEqual({ shape: 'dome', color: '#ff5100', face: 'happy' });
+    expect(t.rows()[0]!.name).toBeTruthy();
+  });
+
   it('hands the agent the paths of the attached files, named like @file mentions', async () => {
     const t = setup();
     await t.chat.start(AcpId.OpenCode);
@@ -1835,6 +1851,41 @@ describe('the turn record a message points to', () => {
 
     expect(await readUndo(t.root, id)).toBeNull();
     t.chat.close();
+  });
+});
+
+describe('the design check at the end of a turn', () => {
+  const invented = { kind: FindingKind.Scale, file: 'src/a.svelte', line: 3, col: 5, literal: '17px', text: '17px', context: 'padding: 17px;', replacement: 'var(--spacing-4)', message: '17px is not from the design system: use var(--spacing-4)' };
+  const asked = (t: ReturnType<typeof setup>) => t.saved()[0]!.items.filter((item) => item.kind === ItemKind.User) as { text: string }[];
+  const proposals = () => {
+    const resume = vi.fn(async () => undefined);
+    const explain = vi.fn(async () => undefined);
+
+    return { resume, explain, write: async () => WriteRoute.Direct, read: async () => null, settle: async () => ({ proposal: 'p1', changes: [] }) };
+  };
+
+  it('hands the agent the list once and keeps its reply on the proposal', async () => {
+    const check = vi.fn(async () => [invented]);
+    const propose = proposals();
+    const t = setup({ check, propose });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+
+    expect(asked(t)).toHaveLength(2);
+    expect(asked(t)[1]!.text).toContain('src/a.svelte:3');
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(propose.resume).toHaveBeenCalledWith('chat-1', 'p1');
+    expect(propose.explain).toHaveBeenCalledWith('p1', [invented], expect.any(String));
+  });
+
+  it('asks nothing when the turn holds', async () => {
+    const t = setup({ check: async () => [], propose: proposals() });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+
+    expect(asked(t)).toHaveLength(1);
   });
 });
 

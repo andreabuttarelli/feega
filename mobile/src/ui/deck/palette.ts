@@ -1,6 +1,6 @@
 import { isPurplish, paletteOf } from '../../../../packages/swipe-model/src';
-import { FACE_COLORS, FEEGO_COLOR } from '../../state/face-colors';
-import type { Look } from '../../state/project-face';
+import { FACE_COLORS, FEEGO_COLOR } from '../../../../packages/faces/src';
+import type { Look } from '../../../../packages/faces/src';
 
 const paletteAt = (color: number): string[] => paletteOf(FACE_COLORS[color].ramp);
 

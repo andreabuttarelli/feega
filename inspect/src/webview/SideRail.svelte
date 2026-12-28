@@ -22,7 +22,9 @@
   import { ToHost } from '../messages';
   import { COPIED_MS, showsPhoneMenu } from './phone-menu';
   import { qrOf } from './share-qr';
-  import { IPHONE_LINK } from './iphone-link';
+  import { IPHONE_APP_LINK } from '../../../packages/share-protocol/src/phone-link';
+  import { CODE_LIFE_MS } from './phone-view';
+  import { railConnected, railLinkOf, type Pairing } from './rail-phone';
   import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
@@ -37,6 +39,8 @@
     onsignout: () => void;
     oninvite: (() => void) | null;
     onconnect: (() => void) | null;
+    pairing: Pairing | null;
+    onpair: () => void;
     logo: Snippet<[LogoPlace]>;
   };
 
@@ -47,7 +51,7 @@
     { act: DeskAct.ShowFolder, label: 'show the folder' }
   ];
 
-  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, logo }: Props = $props();
+  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
   let face = $state(false);
@@ -57,8 +61,11 @@
   let copied = $state(false);
   let phoneButton = $state<HTMLButtonElement | null>(null);
 
-  const joinLink = showsPhoneMenu(bridge) ? IPHONE_LINK : null;
-  const joinQr = joinLink ? qrOf(joinLink) : null;
+  const hasPhoneMenu = showsPhoneMenu(bridge);
+  const joinLink = $derived(hasPhoneMenu ? railLinkOf(pairing) : null);
+  const joinQr = $derived(joinLink ? qrOf(joinLink) : null);
+  let phonesBefore = $state<number | null>(null);
+  const connected = $derived(phoneTab === 'ios' && railConnected(pairing, phonesBefore));
   const androidQr = ANDROID_APP_URL ? qrOf(ANDROID_APP_URL) : null;
   const activeLink = $derived(phoneTab === 'ios' ? joinLink : ANDROID_APP_URL || null);
   const activeQr = $derived(phoneTab === 'ios' ? joinQr : androidQr);
@@ -67,7 +74,28 @@
     face = false;
     menu = null;
     phone = !phone;
+    phonesBefore = null;
+
+    if (phone && pairing) {
+      onpair();
+    }
   }
+
+  $effect(() => {
+    if (phone && pairing?.link && phonesBefore === null) {
+      phonesBefore = pairing.phones.length;
+    }
+  });
+
+  $effect(() => {
+    if (!phone || !pairing?.link) {
+      return;
+    }
+
+    const renewal = setTimeout(onpair, CODE_LIFE_MS);
+
+    return () => clearTimeout(renewal);
+  });
 
   function closePhone() {
     phone = false;
@@ -126,7 +154,7 @@
           {@const dot = dotOf(project)}
           <RailTip label={`${project.name}, ${stateWords(project)}`}>
             <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
-              {letters[at]}{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
+              {#if project.icon}<img class="own" src={project.icon} alt="" />{:else}{letters[at]}{/if}{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
             </button>
           </RailTip>
         {/each}
@@ -184,9 +212,13 @@
         <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'ios'} aria-selected={phoneTab === 'ios'} data-testid="phone-tab-ios" onclick={() => ((phoneTab = 'ios'), (copied = false))}>iOS</button>
         <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'android'} aria-selected={phoneTab === 'android'} data-testid="phone-tab-android" onclick={() => ((phoneTab = 'android'), (copied = false))}>Android</button>
       </div>
-      {#if activeLink && activeQr}
+      {#if connected}
+        <div class="phone-empty" data-testid="phone-connected">
+          <div class="phone-empty-icon" aria-hidden="true"><Check size={20} /></div>
+          <p class="phone-empty-title">iPhone connected</p>
+        </div>
+      {:else if activeLink && activeQr}
         <div class="fm-row"><span class="fm-name">{phoneTab === 'ios' ? 'Feega on your iPhone' : 'Feega on Android'}</span></div>
-        <p class="face-note phone-note">{phoneTab === 'ios' ? 'TestFlight beta' : 'Android app'}</p>
         <figure class="qr" data-testid="phone-qr">
           <svg viewBox="0 0 {activeQr.size} {activeQr.size}" shape-rendering="crispEdges" role="img" aria-label={phoneTab === 'ios' ? 'QR code of the iPhone link' : 'QR code of the Android link'}><path d={activeQr.path} /></svg>
           <figcaption>{phoneTab === 'ios' ? 'Scan with your iPhone camera' : 'Scan with your Android camera'}</figcaption>
@@ -217,6 +249,13 @@
 {/if}
 
 <style>
+  .own {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    object-fit: contain;
+  }
+
   .rail {
     flex: none;
     width: var(--rail-now, 0px);
@@ -326,7 +365,7 @@
   .bottom {
     display: grid;
     place-items: center;
-    gap: 6px;
+    gap: 16px;
   }
 
   .ring {
@@ -444,6 +483,18 @@
     border-radius: 10px;
   }
 
+  .phone-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 451.1875px;
+  }
+
+  .phone-panel .fm-group {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
   .phone-tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -484,13 +535,10 @@
     box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
   }
 
-  .phone-note {
-    margin: 0 0 6px;
-    padding: 0 var(--sh-row-pad);
-  }
-
   .phone-empty {
     display: grid;
+    flex: 1;
+    align-content: center;
     justify-items: center;
     gap: 6px;
     padding: 28px var(--sh-row-pad) 24px;
@@ -521,7 +569,7 @@
     width: 100%;
     justify-items: center;
     gap: 8px;
-    margin: 4px 0 8px;
+    margin: auto 0;
   }
 
   .qr svg {

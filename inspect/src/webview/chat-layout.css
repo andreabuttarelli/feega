@@ -5,6 +5,10 @@
   font-style: normal;
 }
 
+body:has(.shell.chat-layout) {
+  --ui-canvas-bg: var(--sh-bg);
+}
+
 .shell.chat-layout {
   --ui-bg: var(--sh-bg);
   --ui-panel: var(--sh-panel);
@@ -21,7 +25,7 @@
   --seg-r: 16px;
   --seg-pad: var(--sh-row-pad);
   --seg-text: var(--sh-small);
-  --cl-stage: var(--sh-stage);
+  --cl-stage: var(--sh-bg);
   --ui-divider: transparent;
   background: var(--ui-bg);
   color: var(--ui-text);
@@ -248,21 +252,34 @@
   display: none;
 }
 
+.shell.chat-layout .fm-anchor {
+  position: absolute;
+  z-index: 20;
+  order: -1;
+  height: 0;
+}
+
 .shell.chat-layout .fmenu {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sh-menu-pad);
-  order: -1;
-  align-self: flex-start;
   box-sizing: border-box;
   width: var(--sh-menu-w);
   max-height: 70vh;
-  margin: 0 0 8px;
   padding: var(--sh-menu-pad);
   overflow: auto;
   border-radius: var(--sh-r-menu);
   background: var(--sh-card);
   box-shadow: var(--sh-shadow);
+}
+
+.shell.chat-layout .face-panel.fmenu {
+  position: fixed;
+  bottom: 12px;
+  left: 56px;
 }
 
 .shell.chat-layout .fmenu .fm-group {
@@ -822,10 +839,6 @@
   border-radius: var(--sh-r-row);
 }
 
-[data-home-start] .chat-shell :is(.chat-column, .chat-stage, .chat-divider) {
-  visibility: hidden;
-}
-
 .shell.chat-layout .pillbar {
   padding: 8px 12px 12px;
 }
@@ -864,4 +877,8 @@
   max-width: 90%;
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+.shell.chat-layout:has([data-testid='home-start']) .frames {
+  inset: 0;
 }

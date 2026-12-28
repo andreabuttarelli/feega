@@ -140,7 +140,7 @@ export const FAMILIES: Family[] = [
       discard: { tool: 'feega_variant_discard', lean: LeanTool.Delete, hint: 'delete a variant; real files untouched' },
       share: { tool: 'feega_variant_share', hint: 'share through git with the team (shared true, default) or keep local' },
       to_page: { tool: 'feega_variant_to_page', hint: 'save as a new page route and delete the variant; refuses when the route exists or a file changed since' },
-      proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs agent, line (what changed and why) and variant, or goal to propose a project goal' },
+      proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs agent, line (what changed and why) and variant, or goal to propose a project goal; pass changes (file, line, title) to name each change the user can keep or remove' },
       proposal_list: { tool: 'feega_proposal_list', access: Access.Read, hint: 'proposals and their state' },
       signals_pending: { tool: 'feega_signals_pending', access: Access.Read, hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
     }
@@ -296,6 +296,8 @@ export const FAMILIES: Family[] = [
       unlinked_text: { tool: 'feega_unlinked_text', access: Access.Read, hint: 'hand-written font sizes matching a text style, and one-offs repeated 3 or more times' },
       link_colors: { tool: 'feega_link_colors', hint: 'replace raw colours with their style; narrow with token, file, line; treatment except keeps one raw on purpose. Run unlinked_colors first', renames: { action: 'treatment' } },
       link_text: { tool: 'feega_link_text', hint: 'replace hand-written font sizes with their text style; same narrowing and treatment', renames: { action: 'treatment' } },
+      unlinked_sizes: { tool: 'feega_unlinked_sizes', access: Access.Read, hint: 'hand-written spacing, radius, height and shadow values next to a step of the scale' },
+      link_sizes: { tool: 'feega_link_sizes', hint: 'replace them with the step; same narrowing and treatment', renames: { action: 'treatment' } },
       detached_buttons: { tool: 'feega_detached_buttons', access: Access.Read, hint: 'raw buttons skipping the shared Button, with file:line and differences; replace them yourself' }
     }
   },

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PixelFeego from './PixelFeego.svelte';
+  import FeegoMark from './FeegoMark.svelte';
   import type { FaceProps } from './chat-registry.svelte';
   import { Decide, OPENS_BY_WANT, Step, SKIP_WORD, Want, finishFirstRun, findingsOf, firstRun, knownHow, newAppRequest, rememberHow } from './first-run.svelte';
 
@@ -55,7 +55,7 @@
 </script>
 
 <div class="face" data-testid="face-first-run" aria-label="First run with {def.name}">
-  <div class="feego"><PixelFeego width={300} /></div>
+  <div class="feego"><FeegoMark size={120} /></div>
 
   {#if step === Step.Ask}
     <h2>what do you want to do?</h2>

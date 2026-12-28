@@ -17,7 +17,7 @@ import {
 } from '../../../packages/swipe-model/src';
 import { Feel, feel } from '../haptics';
 import { changeLine } from '../state/change-line';
-import type { Look } from '../state/project-face';
+import type { Look } from '../../../packages/faces/src';
 import { shortYes } from '../swipes/cards';
 import { CardKind, type Proposal } from '../transport/types';
 import { BriefFacts } from './BriefFacts';

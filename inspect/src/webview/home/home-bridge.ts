@@ -16,7 +16,7 @@ export type Arrival = { dir: string; name: string; work: unknown; first: FirstCh
 
 export type Landing = { coming: boolean; arrival: Arrival | null };
 
-export type HomeRecent = { dir: string; name: string; at: number; exists: boolean };
+export type HomeRecent = { dir: string; name: string; at: number; exists: boolean; from?: string };
 
 export type HomeAgent = { id: string; label: string };
 
