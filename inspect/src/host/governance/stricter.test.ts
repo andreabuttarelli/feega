@@ -4,6 +4,8 @@ import { Mode } from './policy-table';
 import { CAUTION, PRESETS, Policy, rulesOf } from '../ai/permission-policy';
 import { stricter } from './stricter';
 
+const rulesWithReview = (review: boolean) => ({ ...rulesOf(Policy.Auto), review });
+
 describe('the stricter of two rules', () => {
   it('takes the tighter mode for every action class, whichever side it is on', () => {
     const edits = rulesOf(Policy.Edits);
@@ -28,5 +30,11 @@ describe('the stricter of two rules', () => {
     const blocking = { table: { ...PRESETS[Policy.Ask], [ActionClass.Send]: Mode.Block } };
 
     expect(stricter(rulesOf(Policy.Ask), blocking).table[ActionClass.Send]).toBe(Mode.Block);
+  });
+
+  it('keeps the review when only one side asks for it', () => {
+    expect(stricter(rulesWithReview(true), rulesWithReview(false)).review).toBe(true);
+    expect(stricter(rulesWithReview(false), rulesWithReview(true)).review).toBe(true);
+    expect(stricter(rulesWithReview(false), rulesWithReview(false)).review).toBe(false);
   });
 });

@@ -18,6 +18,6 @@ export const stricter = (a: Rules, b: Rules): Rules => ({
   table: tableOf(a.table, b.table),
   caution: cautionOf(a.caution, b.caution),
   blocks: blocksOf(a.blocks, b.blocks),
-  review: Boolean(a.review && b.review),
+  review: Boolean(a.review || b.review),
   confined: Boolean(a.confined || b.confined)
 });
