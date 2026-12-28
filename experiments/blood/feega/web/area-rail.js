@@ -928,7 +928,7 @@ addEventListener('feega-message', (event) => {
 })
 
 const veilStyle = document.createElement('style')
-veilStyle.textContent = 'body.rail-veil #access input { pointer-events: none !important }'
+veilStyle.textContent = 'body.rail-veil #access input { pointer-events: none !important } body.rail-veil #talk-composer { visibility: hidden }'
 document.head.appendChild(veilStyle)
 
 let rawSend = null

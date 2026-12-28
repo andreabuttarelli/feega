@@ -1058,7 +1058,7 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
         .BillingTeamOp(op) => { a.hub_notice = "That team change needs ToHost.TeamOp (kind team-op) with ${op.clone()}, then a fresh ToView.Team (kind team-view).".clone() }
         .BillingLinkCopy(text) => { out = std.json.encode(AskText { kind: "rail-copy", text: text.clone() }) }
     }
-    std.json.encode(AskCmd { kind: "rail-cmd", veil: a.face || a.phone || a.sign_dialog, send: out })
+    std.json.encode(AskCmd { kind: "rail-cmd", veil: a.face || a.phone || a.sign_dialog || (a.open && a.page != PAGE_GROUP), send: out })
 }
 
 priv fn rail_icon(mut v: ui.View<Msg>, key: str, i: RI, size: f32, c: kit.Color) {
