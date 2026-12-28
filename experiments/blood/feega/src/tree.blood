@@ -377,9 +377,9 @@ priv fn tree_layers_list(s: State, mut v: ui.View<Msg>) {
                 }
                 tree_icon(mut v, "fi", .Square, 16.0, TEXT_3)
                 kit.tap(mut v, "nm", kit.Style { w: .Fill, h: .Px(22.0), gap: 6.0, align: .Center }, true, .Layer(s.layers[i].id.clone())) { mut v =>
-                    kit.text(mut v, "t", s.layers[i].label, kit.Style { w: .Fill, size: 12.0, fg: if on { TEXT_1 } else { TEXT_2 } })
+                    kit.text(mut v, "t", s.layers[i].label, kit.Style { w: .Hug, size: 12.0, fg: if on { TEXT_1 } else { TEXT_2 } })
+                    elements_layer_marks(s, s.layers[i].id.clone(), mut v)
                 }
-                elements_layer_marks(s, s.layers[i].id.clone(), mut v)
             }
         }
     }

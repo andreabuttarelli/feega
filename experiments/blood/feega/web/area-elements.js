@@ -425,7 +425,7 @@ function emit() {
   }) : false))
   for (const one of ignoredAt) rows.push(problemRow('ignoredproblem', one))
   rows.push(['markreset'].join('\t'))
-  for (const mark of state.marks) rows.push(['mark', un(mark.id), un(mark.severity), bit(mark.hidden)].join('\t'))
+  for (const mark of state.marks) rows.push(['mark', un(mark.id), un(mark.severity), bit(mark.hidden), un(mark.float)].join('\t'))
   rows.push(['artifactreset'].join('\t'))
   for (const key of state.artifactOrder) {
     const card = state.artifacts.get(key)
@@ -441,6 +441,8 @@ function emit() {
   say(rows)
 }
 
+const FLOATING = ['absolute', 'fixed', 'sticky']
+
 function buildMarks() {
   const flags = flagsOf(state.problems)
   const out = []
@@ -450,7 +452,8 @@ function buildMarks() {
       const src = node?.source
       const severity = src ? flags[`${src.file}:${src.line}`] ?? '' : ''
       const hidden = node?.display === 'none'
-      if (severity || hidden) out.push({ id, severity, hidden })
+      const float = FLOATING.includes(node?.position) ? node.position : ''
+      if (severity || hidden || float) out.push({ id, severity, hidden, float })
       if (Array.isArray(node?.children) && node.children.length) walk(node.children, id)
     })
   }

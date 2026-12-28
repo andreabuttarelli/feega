@@ -54,6 +54,7 @@ pub const EL_THUMB: kit.Color = kit.rgb(0x575757)
     id: str = "",
     severity: str = "",
     hidden: bool = false,
+    float: str = "",
 }
 
 @derive(Eq, std.Json) pub struct ElArtifact {
@@ -229,7 +230,7 @@ fn Elements.hear(mut a: Elements, rows: Vec<str>) {
         } else if k == "markreset" {
             a.marks = []
         } else if k == "mark" {
-            a.marks.push(ElMark { id: el_fld(f, 1), severity: el_fld(f, 2), hidden: el_fld(f, 3) == "1" })
+            a.marks.push(ElMark { id: el_fld(f, 1), severity: el_fld(f, 2), hidden: el_fld(f, 3) == "1", float: el_un(el_fld(f, 4)) })
         } else if k == "artifactreset" {
             a.artifacts = []
         } else if k == "artifact" {
@@ -641,6 +642,30 @@ pub fn elements_breakpoint_bar(s: State, bare: bool, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn el_float(mut v: ui.View<Msg>, key: str, float: str) {
+    let ink = if float == "sticky" { TEXT_3 } else { EL_BLUE }
+    v.canvas_static(key, ui.Size { w: 10.0, h: 10.0 }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.2, ink: el_ink(ink) }
+        if float == "sticky" {
+            cv.line(ui.canvas.Pt { x: 2.0, y: 2.0 }, ui.canvas.Pt { x: 8.0, y: 2.0 }, st)
+            cv.line(ui.canvas.Pt { x: 5.0, y: 2.0 }, ui.canvas.Pt { x: 5.0, y: 8.0 }, st)
+        } else if float == "fixed" {
+            cv.line(ui.canvas.Pt { x: 3.5, y: 1.0 }, ui.canvas.Pt { x: 6.5, y: 1.0 }, st)
+            cv.line(ui.canvas.Pt { x: 2.0, y: 5.5 }, ui.canvas.Pt { x: 8.0, y: 5.5 }, st)
+            cv.line(ui.canvas.Pt { x: 3.5, y: 1.0 }, ui.canvas.Pt { x: 3.0, y: 4.0 }, st)
+            cv.line(ui.canvas.Pt { x: 6.5, y: 1.0 }, ui.canvas.Pt { x: 7.0, y: 4.0 }, st)
+            cv.line(ui.canvas.Pt { x: 5.0, y: 5.5 }, ui.canvas.Pt { x: 5.0, y: 9.0 }, st)
+        } else {
+            cv.line(ui.canvas.Pt { x: 5.0, y: 1.0 }, ui.canvas.Pt { x: 5.0, y: 9.0 }, st)
+            cv.line(ui.canvas.Pt { x: 1.0, y: 5.0 }, ui.canvas.Pt { x: 9.0, y: 5.0 }, st)
+            cv.line(ui.canvas.Pt { x: 3.5, y: 3.5 }, ui.canvas.Pt { x: 6.5, y: 3.5 }, st)
+            cv.line(ui.canvas.Pt { x: 6.5, y: 3.5 }, ui.canvas.Pt { x: 6.5, y: 6.5 }, st)
+            cv.line(ui.canvas.Pt { x: 6.5, y: 6.5 }, ui.canvas.Pt { x: 3.5, y: 6.5 }, st)
+            cv.line(ui.canvas.Pt { x: 3.5, y: 6.5 }, ui.canvas.Pt { x: 3.5, y: 3.5 }, st)
+        }
+    }
+}
+
 priv fn el_eye_off(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
     v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
         let st = ui.canvas.StrokeStyle { width: 1.15, ink: el_ink(c) }
@@ -672,6 +697,7 @@ pub fn elements_layer_marks(s: State, id: str, mut v: ui.View<Msg>) {
         if m.severity.len() > 0 {
             kit.col(mut v, "flag", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: el_sev_col(m.severity.clone()) }) { _v => }
         }
+        if m.float.len() > 0 { el_float(mut v, "float", m.float.clone()) }
         if m.hidden {
             kit.col(mut v, "hid", kit.Style { w: .Px(12.0), h: .Px(12.0), align: .Center, justify: .Center }) { mut v =>
                 el_eye_off(mut v, "i", 11.0, TEXT_3)
