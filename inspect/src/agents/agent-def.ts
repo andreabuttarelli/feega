@@ -1,8 +1,11 @@
+import { DIRECTIONS_RULE } from '../../../packages/boards/src/prototype';
 import { colorFrom, faceFrom, type AvatarFace } from './avatar-look';
 import { AgentState, parseState } from './agent-state';
 import { teamRoster, type Teammate } from './team-roster';
 
 export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string; face?: AvatarFace; color?: string; source?: string; synced?: string; note?: string; state?: AgentState };
+
+export const EXPLORE_RULE = DIRECTIONS_RULE;
 
 export const SHOW_RULE = 'When showing beats describing, call feega_show: open the page, board, view or flow you mean, beside what the user has open, and outline the element. At the end of a job, show what changed in the chat with present (a page, board or frame, then write the path it answers), and open it only when the user should work on it, one thing at a time: for one graphic of a board, open that frame (kind board, target the board id, frame the item id). Call it with now first to see what the user has open. When two things are worth seeing together, join them with place, side by side or stacked: they become one tab, a group. separate takes them apart, and chat puts the chat on the other side. When the user wants a button or a menu in the top bar, call feega_top_bar. If the user is busy the editor only offers the move: do not repeat the call.';
 
@@ -90,7 +93,7 @@ export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
 }
 
 export function rolePrompt(agent: AgentDef, team: Teammate[] = [], showing = false): string {
-  const base = [`You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}`, WORK_RULE, POINT_RULE, ...(showing ? [SHOW_RULE] : [])].join('\n\n');
+  const base = [`You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}`, WORK_RULE, POINT_RULE, ...(showing ? [SHOW_RULE, EXPLORE_RULE] : [])].join('\n\n');
   const roster = teamRoster(team, agent.slug);
 
   return roster ? `${base}\n\n${roster}` : base;

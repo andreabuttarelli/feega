@@ -1,9 +1,12 @@
 <script lang="ts">
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+  import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import PanelTop from '@lucide/svelte/icons/panel-top';
   import { untrack } from 'svelte';
   import { BRIDGE_READY, KEY } from '../messages';
+  import { DirectionState, stateOf } from '../../../packages/boards/src/prototype';
   import { insideFrameOf } from './board-inside';
   import { Size } from './sizes';
   import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf } from './board-view';
@@ -310,8 +313,17 @@
     window.addEventListener('pointercancel', end);
   }
 
+  let broken = $state<Record<string, string>>({});
+  const brokenKeys = $derived(new Set(Object.keys(broken)));
+
   function frameStatus(key: string, report: MountStatus) {
     heardComponent(board.id, key, report);
+    if (report.kind === 'failed') {
+      broken = { ...broken, [key]: report.reason };
+    } else if (report.kind === 'ready' && key in broken) {
+      const { [key]: _gone, ...rest } = broken;
+      broken = rest;
+    }
     const one = tileOf(key)?.item;
     if (one?.kind === ItemKind.Component && report.kind === 'ready') {
       heardSize(board.id, one, report, base);
@@ -348,6 +360,8 @@
     boards.inside = null;
     onpick(null);
   }
+
+  const usingDirection = $derived(views.using !== null && board.items.some((one) => one.id === views.using && isDirection(one)));
 
   const DOUBLE_CLICK_MS = 260;
   let playTimer: ReturnType<typeof setTimeout> | undefined;
@@ -905,7 +919,10 @@
       <!-- svelte-ignore a11y_autofocus -->
       <input class="label-rename" value={VIEWS[tile.item.kind].name(tile.item)} aria-label="Frame name" data-testid="label-rename" autofocus onpointerdown={(e) => e.stopPropagation()} onblur={(e) => finishRename(e, tile)} onkeydown={(e) => (e.key === 'Enter' && e.currentTarget.blur()) || (e.key === 'Escape' && ((renamingTile = null), e.stopPropagation()))} />
     {:else}
-      <span class="label-text" data-testid="label-name" role="presentation" ondblclick={(e) => (e.stopPropagation(), (renamingTile = tile.key))}>{VIEWS[tile.item.kind].name(tile.item)}</span>
+      <span class="label-stack" class:device={tile.item.device !== undefined}>
+        <span class="label-text" data-testid="label-name" role="presentation" ondblclick={(e) => (e.stopPropagation(), (renamingTile = tile.key))}>{VIEWS[tile.item.kind].name(tile.item)}</span>
+        {#if tile.item.idea}<span class="label-idea" data-testid="label-idea">{tile.item.idea}</span>{/if}
+      </span>
     {/if}
   {/snippet}
   {#snippet world()}
@@ -933,6 +950,11 @@
           onpointerleave={() => (boards.hover = null)}
           ondblclick={(e) => (e.metaKey || e.ctrlKey ? open(item) : edit(item))}
         >
+          {#if isDirection(item)}
+            {@const direction = stateOf(item, brokenKeys)}
+            {#if direction === DirectionState.Drawing}<span class="direction-state" data-testid="direction-drawing">drawing…</span>{/if}
+            {#if direction === DirectionState.Broken}<span class="direction-state broke" data-testid="direction-broken" title={broken[item.id]}>didn't load</span>{/if}
+          {/if}
           <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
           {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame && item.kind !== ItemKind.Component}
             {#each phone ? gripsFor(item.w * camera.view.scale) : GRIPS as grip (grip)}
@@ -959,17 +981,23 @@
   {/if}
   {#if isDirection(tile.item)}
     {#if views.using === tile.key}
-      <button type="button" class="on" data-testid="direction-done" onclick={() => stopUsing(tile.key)}>Done · Esc</button>
+      <button type="button" class="on" data-testid="direction-done" onclick={() => stopUsing(tile.key)}>Done</button>
     {:else}
       <button type="button" data-testid="direction-use" onclick={() => (boards.selected = [tile.key], startPlaying(tile.key))}>Use</button>
     {/if}
     <button type="button" data-testid="direction-restart" onclick={() => restart(tile.key)}>Start again</button>
+    {#if views.using !== tile.key}
+      <button type="button" class="tip" aria-label="Duplicate" data-tip="Duplicate" data-testid="direction-duplicate" onclick={duplicateSelected}><Copy size={15} /></button>
+      <button type="button" class="tip" aria-label="Delete" data-tip="Delete" data-testid="direction-delete" onclick={() => removeItems(board.id, [tile.key])}><Trash2 size={15} /></button>
+    {/if}
     <span class="sep" aria-hidden="true"></span>
   {/if}
+  {#if views.using !== tile.key}
   <button type="button" aria-expanded={exportOpen === tile.key} disabled={boards.exporting !== null} data-testid="board-export" onclick={() => (exportOpen = exportOpen === tile.key ? null : tile.key)}><Download size={14} />{boards.exporting === tile.key ? 'Exporting…' : 'Export'}</button>
   {#if exportOpen === tile.key}
     <button type="button" title="Export PNG at 1x" aria-label="Export PNG at 1x" disabled={boards.exporting !== null} data-testid="board-export-1" onclick={async () => (await onexport(tile.key, 1), (exportOpen = null))}>1x</button>
     <button type="button" title="Export PNG at 2x" aria-label="Export PNG at 2x" disabled={boards.exporting !== null} data-testid="board-export-2" onclick={async () => (await onexport(tile.key, 2), (exportOpen = null))}>2x</button>
+  {/if}
   {/if}
     </span>
   {/snippet}
@@ -987,7 +1015,7 @@
         {#if soleTile}{@render itemActions(soleTile)}{/if}
         {#if openable}<button type="button" data-testid="board-open-alone" onclick={() => onalone?.(openable)}><PanelTop size={15} />Open in a tab</button>{/if}
       {/snippet}
-      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={alone ? undefined : stack} actions={soleTile || openable ? soleActions : undefined} />
+      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={alone || usingDirection ? undefined : stack} actions={soleTile || openable ? soleActions : undefined} />
     {/if}
   {/snippet}
 </CanvasShell>
@@ -1054,21 +1082,51 @@
   }
 
   .item[data-device] {
-    border-radius: var(--bezel-radius);
-    box-shadow:
-      0 0 0 var(--bezel-edge) #000,
-      0 0 0 calc(var(--bezel-edge) + 1px) #2a2a2a;
     --bezel-edge: 12px;
-    --bezel-radius: 44px;
+    --screen-radius: 32px;
+    border-radius: var(--screen-radius);
+    box-shadow:
+      0 0 0 var(--bezel-edge) #050505,
+      0 0 0 calc(var(--bezel-edge) + 1px) #4a4a4a;
   }
 
   .item[data-device='tablet'] {
-    --bezel-radius: 26px;
+    --screen-radius: 16px;
   }
 
   .item[data-device='desktop'] {
     --bezel-edge: 6px;
-    --bezel-radius: 8px;
+    --screen-radius: 4px;
+  }
+
+  .item[data-device].on {
+    outline-offset: calc(var(--bezel-edge) + 1px);
+  }
+
+  .direction-state {
+    position: absolute;
+    bottom: 18px;
+    left: 50%;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #000 55%, transparent);
+    color: #bbb;
+    font-size: calc(12px / var(--zoom));
+    pointer-events: none;
+    transform: translateX(-50%);
+    animation: drawing 1.6s ease-in-out infinite;
+  }
+
+  .direction-state.broke {
+    background: var(--ui-accent);
+    color: #fff;
+    animation: none;
+  }
+
+  @keyframes drawing {
+    50% {
+      opacity: 0.4;
+    }
   }
 
   .grip {
@@ -1111,6 +1169,25 @@
   .pickbox.lit {
     outline-width: calc(1px / var(--zoom));
     background: none;
+  }
+
+  .label-stack {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .label-stack.device {
+    margin-bottom: 14px;
+  }
+
+  .label-idea {
+    overflow: hidden;
+    color: var(--ui-text-3, var(--ui-text-2));
+    font-size: 0.9em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .label-text {

@@ -439,6 +439,7 @@ import { canvasSurface } from './canvas-surface';
   import { noteOf, viewName } from './board-view';
   import { adoptViews, viewImage, views } from './board-view.svelte';
   import { boardContextOf } from './board-context';
+  import { BoardOpening, boardOpeningOf } from './agent-board-open';
   import { ALL_BOARDS, Gone, NEW_BOARD, boardAt, boardEntries, boardTitleOf, frameKey, goneOf, loneFrameOf, siblingFrames } from './board-tab';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
   import { addToBoard, deleteBoard, draftBoard, duplicate as duplicateItems, removeItems, writeContent, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
@@ -3391,8 +3392,12 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function showAgentBoard(board: string, item: string | null, force: boolean) {
-    if ((force || follows.state.mode === Following.On) && !seesOnBoard(board, item)) {
+    const opening = boardOpeningOf({ force, following: follows.state.mode === Following.On, seen: seesOnBoard(board, item), busy: editing || typingIn(document.activeElement as HTMLElement | null) });
+    if (opening === BoardOpening.Switch) {
       showBoardItem(board, item ?? undefined);
+    }
+    if (opening === BoardOpening.TabOnly && !workTabs.some((tab) => tab.kind === SideTab.Boards && tab.arg === board)) {
+      workTabs = [...workTabs, newTab(SideTab.Boards, board, boardOf(board)?.title ?? 'board')];
     }
   }
 
@@ -8178,7 +8183,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet elementColumn(above: import('svelte').Snippet)}
   {#if picked && mode === Mode.Design}
     <PhoneElement place={ElementPlace.Column} {above} bar={controlsPanel ? barBody : undefined} pick={picked} {palette} {editing} {scales} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onheight={() => undefined} onlift={() => undefined} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} focusTick={chatFocus} scope={{ label: scopeLabel(frameScope?.device), all: reach === ALL_SIZES, onall: () => (reach = ALL_SIZES), onthis: () => (reach = FOLLOW) }} />
-  {:else if chatItem && boards.open}
+  {:else if chatItem && boards.open && chatItem.kind !== ItemKind.Frame}
     {@const boardId = boards.open}
     <div class="board-item-column" data-testid="board-item-column">
       {@render above()}

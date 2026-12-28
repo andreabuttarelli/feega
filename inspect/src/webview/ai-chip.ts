@@ -42,6 +42,7 @@ const SOURCE = /^source: (.+?):(\d+):\d+$/m;
 const SELECTOR = /^selector: (.+)$/m;
 const FOCUSED = /^focused component: (.+?) \((.+?):(\d+):\d+\)$/m;
 const ROUTE = /^page: (.+)$/m;
+const SELECTED_ITEM = /^- \S+ \(\w+\) "([^"]*)"/gm;
 
 const baseName = (file: string): string => file.split('/').at(-1) ?? file;
 
@@ -83,7 +84,9 @@ export function chipView(context: string | null): ChipView | null {
   }
   const board = context.match(BOARD);
   if (board) {
-    return { icon: ChipIcon.Box, name: 'Board', place: board[1], title };
+    const chosen = [...context.matchAll(SELECTED_ITEM)].map((one) => one[1]);
+
+    return { icon: ChipIcon.Box, name: chosen.length === 1 ? chosen[0] : 'Board', place: board[1], title };
   }
   const many = context.match(MANY);
   if (many) {
