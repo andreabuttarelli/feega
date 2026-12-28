@@ -238,8 +238,8 @@
   .logo {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: var(--sh-h36, 36px);
+    height: var(--sh-h36, 36px);
     margin-bottom: 6px;
   }
 
