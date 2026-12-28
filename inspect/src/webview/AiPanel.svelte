@@ -27,6 +27,7 @@
   import BackgroundIndicator from './BackgroundIndicator.svelte';
   import { Placement } from './background-kinds';
   import PeerMessage from './PeerMessage.svelte';
+  import { effectiveSetting, type CompactSetting } from '../host/ai/auto-compact';
   import SkillProposals from './SkillProposals.svelte';
   import RailTip from './RailTip.svelte';
   import SideCard from './SideCard.svelte';
@@ -157,6 +158,13 @@
   let text = $state(store.typed);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
+  const chatRow = $derived(ai.chats.find((row) => row.id === store.chat));
+  const chatAgent = $derived(ai.agents.find((each) => each.id === store.agent));
+  const chatCompact = $derived(
+    chatAgent
+      ? { setting: effectiveSetting(ai.compact, chatAgent.id, chatRow?.compact), supported: chatAgent.compacts === true, who: chatAgent.label, onchange: (setting: CompactSetting) => store.chat && host({ kind: ToHost.AiCompact, target: { scope: 'chat', chat: store.chat }, setting }) }
+      : undefined
+  );
   const mentioning = $derived(/^@([\w-]*)$/.exec(text));
   const mentionable = $derived(mentioning ? ai.agents.filter((agent) => agent.installed && agent.helpers !== false && agent.id.startsWith(mentioning[1])) : []);
   const sendable = $derived(text.trim() !== '' || pasted.items.length > 0);
@@ -1555,7 +1563,7 @@
     {/if}
   </div>
   </div>
-  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
+  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} compact={chatCompact} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
   </Tooltip.Provider>
 </div>
 

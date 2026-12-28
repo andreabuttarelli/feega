@@ -9,7 +9,7 @@ import { WakeResult, approve, wake, type WakePorts } from './wake';
 
 const request = (fingerprint: string): ProposalRequest => ({ agent: 'developer', signal: { kind: SignalKind.NewCommits, project: 'app', route: '/', fingerprint } });
 
-type Setup = { data?: Proposal[]; due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings>; capped?: string; off?: string };
+type Setup = { data?: Proposal[]; due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings>; capped?: string; off?: string; reply?: string };
 
 function spy(setup: Setup = {}) {
   const calls: string[] = [];
@@ -38,7 +38,7 @@ function spy(setup: Setup = {}) {
         calls.push('agent');
         tree = setup.touches ? 'dirty' : tree;
 
-        return 'Tightened the hero spacing.\nMore detail.';
+        return setup.reply ?? 'Tightened the hero spacing.\nMore detail.';
       }
     },
     spend: { admit: async (role) => (asked.push(role), setup.capped ?? null) },
@@ -154,6 +154,15 @@ describe('an approved wake request', () => {
 
     expect(calls).toEqual(['start', 'agent', 'stop', 'free']);
     expect(saved).toEqual([{ id: 'abc12345', agent: 'developer', project: 'app', route: '/', line: 'Tightened the hero spacing.', variant: 'v1', signal: { kind: SignalKind.NewCommits, fingerprint: 'a' }, state: ProposalState.Ready, at: '2026-12-20T10:00:00.000Z' }]);
+  });
+
+  it('saves the brief the agent wrote and keeps its line', async () => {
+    const brief = { asks: 'Ship the tighter hero?', onYes: 'The hero file changes.', consequences: 'Less space above the title.', details: '' };
+    const { ports, saved } = spy({ reply: `Tightened the hero.\n\`\`\`json\n${JSON.stringify(brief)}\n\`\`\`` });
+
+    await approve(ports, request('a'));
+
+    expect(saved[0]).toMatchObject({ line: 'Tightened the hero.', brief });
   });
 
   it('offers nothing when the agent left the variant empty', async () => {

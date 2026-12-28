@@ -6,6 +6,7 @@ describe('parentOf', () => {
     ['/', null],
     ['/swipes', '/'],
     ['/projects', '/'],
+    ['/apps', '/'],
     ['/login', '/'],
     ['/email', '/login'],
     ['/onboarding', null],

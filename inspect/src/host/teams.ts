@@ -12,6 +12,8 @@ export const TEAM_PAGE_PATH = '/app/team';
 
 export type Team = { id: string; name: string; slug: string; role: string; active: boolean };
 
+export type MobileDevice = { id: string; platform: string; lastSeenAt: string | null };
+
 export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   teamUrl: string;
   teams: () => Promise<Team[]>;
@@ -24,6 +26,7 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   apps?: AppsApi & AppToolsApi;
   pageShares?: PageShareApi;
   pushPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
+  mobileDevices?: () => Promise<MobileDevice[]>;
 };
 
 export const teamPageUrl = (base: string): string => `${base}${TEAM_PAGE_PATH}`;
