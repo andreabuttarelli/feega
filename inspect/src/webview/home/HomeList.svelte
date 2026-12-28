@@ -5,7 +5,7 @@
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import BringInRow from '../BringInRow.svelte';
   import type { HomeTalk } from './home.svelte';
-  import type { HomeView } from './home-bridge';
+  import type { HomeRecent, HomeView } from './home-bridge';
   import { agoOf } from './ago';
 
   const FIRST_SHOWN = 6;
@@ -47,10 +47,15 @@
     };
   }
 
-  function forgetAt(event: MouseEvent, dir: string) {
+  function forgetAt(event: MouseEvent, { dir, from }: HomeRecent) {
     event.preventDefault();
+    if (from) {
+      return;
+    }
     menu = { dir, x: event.clientX, y: event.clientY };
   }
+
+  const hintOf = ({ exists, at, from }: HomeRecent) => (exists ? [from, at ? agoOf(at, Date.now()) : ''].filter(Boolean).join(' · ') : 'not found');
 </script>
 
 <svelte:window onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=home-forget]') && (menu = null)} />
@@ -66,7 +71,7 @@
     <div class="rows">
       {#if view?.email}<button type="button" class="row" data-testid="home-cloud" onclick={talk.ports.cloud}><Cloud size={18} /><span class="name">cloud projects</span><span class="hint">on feega.app</span></button>{/if}
       {#each shown as recent (recent.dir)}
-        <button type="button" class="row" class:gone={!recent.exists} data-testid="home-recent" disabled={!recent.exists} oncontextmenu={(event) => forgetAt(event, recent.dir)} onclick={() => talk.ports.open(recent.dir)}><Folder size={18} /><span class="name">{recent.name}</span><span class="hint">{recent.exists ? agoOf(recent.at, Date.now()) : 'not found'}</span></button>
+        <button type="button" class="row" class:gone={!recent.exists} data-testid="home-recent" disabled={!recent.exists} oncontextmenu={(event) => forgetAt(event, recent)} onclick={() => talk.ports.open(recent.dir)}><Folder size={18} /><span class="name">{recent.name}</span><span class="hint">{hintOf(recent)}</span></button>
       {/each}
       {#if recents.length > shown.length}<button type="button" class="more" data-testid="home-all" onclick={() => (all = true)}>all projects</button>{/if}
     </div>
