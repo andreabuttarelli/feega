@@ -1,4 +1,4 @@
-import { readUndo } from '../proposals/undo-store';
+import { dropUndo, keepUndo, readUndo } from '../proposals/undo-store';
 import { viewBlock } from './view-block';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1767,5 +1767,59 @@ describe('undo under a turn', () => {
     const asked = t.saved()[0]!.items.find((item) => item.kind === ItemKind.User);
     const id = asked?.kind === ItemKind.User ? asked.takeBack! : '';
     expect(await readUndo(t.root, id)).toMatchObject([{ path: 'page.html', before: '<h1>Mine</h1>' }]);
+  });
+});
+
+describe('the turn record a message points to', () => {
+  async function turned() {
+    const t = setup();
+    writeFileSync(join(t.root, 'page.html'), '<h1>Mine</h1>');
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('disk page.html', null);
+    await done(t, 1);
+    const [record] = t.saved();
+    const asked = record!.items.find((item) => item.kind === ItemKind.User);
+
+    return { t, chat: record!.id, id: asked?.kind === ItemKind.User ? asked.takeBack! : '' };
+  }
+
+  it('is the only one that message can apply', async () => {
+    const { t, chat } = await turned();
+    await keepUndo(t.root, 'a-proposal', [{ path: 'page.html', before: 'x', after: 'y' }], null);
+    const apply = vi.fn();
+
+    expect(await t.chat.takeBack(chat, 'a-proposal', apply)).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+    expect(await readUndo(t.root, 'a-proposal')).not.toBeNull();
+    t.chat.close();
+  });
+
+  it('is taken back once, however fast the button is pressed', async () => {
+    const { t, chat, id } = await turned();
+    const apply = vi.fn(async () => ({ ok: true as const }));
+
+    await Promise.all([t.chat.takeBack(chat, id, apply), t.chat.takeBack(chat, id, apply)]);
+
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(await readUndo(t.root, id)).toBeNull();
+    t.chat.close();
+  });
+
+  it('says so in the chat when it is gone', async () => {
+    const { t, chat, id } = await turned();
+    await dropUndo(t.root, id);
+
+    expect(await t.chat.takeBack(chat, id, vi.fn())).toMatchObject({ ok: false });
+    expect(t.saved()[0]!.items.at(-1)).toMatchObject({ kind: ItemKind.Note, text: 'This turn can no longer be undone.' });
+    t.chat.close();
+  });
+
+  it('is dropped with its chat', async () => {
+    const { t, chat, id } = await turned();
+
+    await t.chat.remove(chat);
+
+    expect(await readUndo(t.root, id)).toBeNull();
+    t.chat.close();
   });
 });

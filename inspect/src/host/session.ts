@@ -1,4 +1,3 @@
-import { dropUndo, readUndo } from './proposals/undo-store';
 import { spoilTurns } from './ai/turn-changes';
 import { spotOf } from './change-spot';
 import { readRolesCache, rolesCacheFile, writeRolesBlock, writeRolesCache } from './design-roles-file';
@@ -1129,16 +1128,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const sentFromPanel = panelSend({ asks, ai, roleOf, authored });
 
   async function turnUndone(chat: string, id: string) {
-    const files = await readUndo(root, id);
-    if (!files) {
-      return;
-    }
-    const out = await edits.turnUndo(files);
-    if (out.ok) {
-      ai.takenBack(chat, id);
-      await dropUndo(root, id);
-    }
-    await edited(out, null, Replay.History);
+    const out = await ai.takeBack(chat, id, edits.turnUndo);
+    out?.ok && (await edited(out, null, Replay.History));
   }
 
   async function agentUndid(change: number) {

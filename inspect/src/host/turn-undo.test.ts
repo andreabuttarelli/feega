@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { spoilTurns, turnWatch } from './ai/turn-changes';
 import { fileEdits } from './file-edits';
+import { keepTurnUndo, keepUndo, readUndo, TURN_UNDO_KEPT } from './proposals/undo-store';
 
 function app() {
   const root = mkdtempSync(join(tmpdir(), 'turn-undo-'));
@@ -101,5 +102,19 @@ describe('undo under an agent turn', () => {
     const { root, turn } = app();
 
     expect(await turn(() => writeFileSync(join(root, 'src/logo.png'), Buffer.from([0x89, 0x50, 0, 0xff])))).toBeNull();
+  });
+});
+
+describe('records kept on disk', () => {
+  it('holds only the latest turns, and leaves proposal records', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'turn-kept-'));
+    const ids = Array.from({ length: TURN_UNDO_KEPT + 2 }, (_, i) => `turn-chat-1-${1000 + i}`);
+    await keepUndo(root, 'a-proposal', [], null);
+    for (const id of ids) {
+      await keepTurnUndo(root, id, []);
+    }
+
+    expect(await Promise.all(ids.map(async (id) => (await readUndo(root, id)) !== null))).toEqual(ids.map((_, i) => i >= 2));
+    expect(await readUndo(root, 'a-proposal')).not.toBeNull();
   });
 });

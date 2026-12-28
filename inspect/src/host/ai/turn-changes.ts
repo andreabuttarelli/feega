@@ -96,15 +96,16 @@ export function turnWatch(root: string): TurnWatch {
     for (let at = 0; at < paths.length; at += BASELINE_BATCH) {
       const batch = paths.slice(at, at + BASELINE_BATCH);
       const found = await Promise.all(batch.map((path) => read(root, path, MAX_TOTAL_BYTES - total)));
-      const stamps = await Promise.all(batch.map(stampOf));
+      const over: string[] = [];
       found.forEach((seen, i) => {
         if (!seen || total + seen.size > MAX_TOTAL_BYTES) {
-          unkept.set(batch[i]!, stamps[i]!);
+          over.push(batch[i]!);
           return;
         }
         baseline.set(batch[i]!, seen);
         total += seen.size;
       });
+      await Promise.all(over.map(async (path) => unkept.set(path, await stampOf(path))));
     }
   };
 
@@ -115,6 +116,9 @@ export function turnWatch(root: string): TurnWatch {
     }
     const was = baseline.get(path);
     const info = await stat(join(root, path)).catch(() => null);
+    if (was && info?.mtimeMs === was.mtimeMs && info.size === was.size) {
+      return null;
+    }
     const now = info ? await read(root, path, MAX_FILE_BYTES) : null;
     if (info && !now) {
       return 'lost';

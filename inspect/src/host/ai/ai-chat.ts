@@ -44,7 +44,7 @@ import { childEnvOf } from '../child-env';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
-import { keepUndo, type UndoFile } from '../proposals/undo-store';
+import { dropUndo, keepTurnUndo, readUndo, TURN_ID, type UndoFile } from '../proposals/undo-store';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
@@ -159,6 +159,7 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; later: { agent: AcpId; role: RoleStart | null } | null };
 
 const THINKING = 'thinking';
+const TURN_GONE = 'This turn can no longer be undone.';
 const INTERRUPTED_NOTE = 'Interrupted by a restart. It was not run again.';
 const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 1 ? 'helper' : 'helpers'}.`;
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
@@ -496,16 +497,37 @@ export function aiChat(deps: AiChatDeps) {
     if (!asked || files?.length === 0) {
       return;
     }
-    const id = files && asked.takeBack === undefined ? `turn-${chat.record.id}-${deps.now()}` : '';
-    id && (await keepUndo(deps.root(), id, files!, null));
+    const id = files && asked.takeBack === undefined ? `${TURN_ID}${chat.record.id}-${deps.now()}` : '';
+    id && (await keepTurnUndo(deps.root(), id, files!));
     marked(chat, asked, id);
   };
 
-  const takenBack = (chatId: string, id: string) => {
+  const taking = new Set<string>();
+
+  const takeBack = async <T extends { ok: true } | { ok: false; reason: string }>(chatId: string, id: string, apply: (files: UndoFile[]) => Promise<T>) => {
     const chat = chats.get(chatId);
     const asked = chat?.record.items.find((item) => item.kind === ItemKind.User && item.takeBack === id);
-    chat && asked && marked(chat, asked, undefined);
+    if (!chat || !asked || !id || taking.has(id)) {
+      return null;
+    }
+    taking.add(id);
+    const files = await readUndo(deps.root(), id);
+    const out = files ? await apply(files) : { ok: false as const, reason: TURN_GONE };
+    if (out.ok || !files) {
+      marked(chat, asked, undefined);
+      await dropUndo(deps.root(), id);
+    }
+    if (!out.ok) {
+      chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: out.reason }];
+      persist();
+      snapshot(chat);
+    }
+    taking.delete(id);
+
+    return out;
   };
+
+  const dropTurns = (chat: Chat) => Promise.all(chat.record.items.map((item) => (item.kind === ItemKind.User && item.takeBack ? dropUndo(deps.root(), item.takeBack) : null)));
 
   const runEnded = async (chat: Chat) => {
     if (!workdirOf(chat)) {
@@ -2036,6 +2058,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     await halt(chat);
+    await dropTurns(chat);
     chats.delete(id);
     switcher.forget(id);
     persist();
@@ -2242,7 +2265,7 @@ export function aiChat(deps: AiChatDeps) {
     setup,
     endRun,
     announce,
-    takenBack,
+    takeBack,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,
     activeId: (): string | undefined => target()?.record.id,

@@ -151,7 +151,7 @@ Agent replies render Markdown: tables, headings, lists, links, quotes, inline co
 
 By default the chat shows the conversation: your messages, the agent's replies, messages between agents, permission prompts and errors. While the agent works, one line under the last message says what it is doing, such as "Editing +page.svelte…", and files it changed appear as one "Changed 2 files" chip that opens the diff. Messages from other agents collapse to one line; click it to read them.
 
-In the chat layout, the changes of a turn are one line, **1 file changed**: click it for the files and their diffs, with **undo** on the same line. **Undo** takes back just the files that turn changed; if one changed since, nothing is touched and Feega names it. It is not shown when the turn cannot be taken back, for example when two chats were working at once.
+In the chat layout, the changes of a turn are one line, **1 file changed**: click it for the files and their diffs, with **undo** on the same line. **Undo** takes back just the files that turn changed; if one changed since, nothing is touched and Feega names it. It is not shown when the turn cannot be taken back, for example when two chats were working at once. Files you edit in another editor while a turn is running count as the turn's, and go back too.
 
 Change it with **Chat detail** in the agent settings (the gear in the chat header) or with `feegaInspect.chatDetail`: **Conversation**, **Steps** (adds one collapsed row per tool call, without output) or **Full** (everything the agent does, with its output).
 
