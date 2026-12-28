@@ -11,9 +11,9 @@
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { CardDetail, RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; viewOf?: (slug: string, index: number) => NewView | null; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean; skeleton?: boolean; detail?: CardDetail; onask?: (prompt: string) => void };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onplay?: (slug: string, index?: number) => void; viewOf?: (slug: string, index: number) => NewView | null; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean; skeleton?: boolean; detail?: CardDetail; onask?: (prompt: string) => void };
 
-  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, viewOf = () => null, onfix = () => undefined, onsignin, signinIcon, hasAccount = false, skeleton = false, detail = CardDetail.Brief, onask = () => undefined }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, onplay, viewOf = () => null, onfix = () => undefined, onsignin, signinIcon, hasAccount = false, skeleton = false, detail = CardDetail.Brief, onask = () => undefined }: Props = $props();
 
   const flowNameOf = (slug: string): string =>
     rows.find((row) => row.slug === slug)?.name ?? branches.find((branch) => branch.slug === slug)?.name ?? slug;
@@ -37,7 +37,8 @@
     {#if row.audience === FlowAudience.Agent}<span class="audience" data-testid="flow-audience-badge">Agent</span>{/if}
     {@render markBadge(row.mark)}
     {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
-    {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>{/if}
+    {@render playButton(row.slug)}
+    {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Checking…' : 'Check again'}</button>{/if}
   </h2>
 {/each}
 
@@ -45,9 +46,14 @@
   <h3 class="branch-label" style={`left:${branch.x}px;top:${branch.y}px`} data-testid="flow-branch">
     <span class="pid">{branch.id}</span>{branch.name}
     {@render markBadge(branch.mark)}
-    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Replaying…' : 'Replay'}</button>
+    {@render playButton(branch.slug)}
+    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Checking…' : 'Check again'}</button>
   </h3>
 {/each}
+
+{#snippet playButton(slug: string)}
+  {#if onplay}<button type="button" class="replay" data-testid="flow-play" onclick={() => onplay(slug)}>▶ Play</button>{/if}
+{/snippet}
 
 {#snippet markBadge(mark: FlowMark)}
   {@const Icon = ICONS[mark]}
@@ -84,6 +90,7 @@
         <div class="headless-label">{card.label}</div>
         {#if card.detail}<p class="headless-detail">{card.detail}</p>{/if}
       </div>
+      {#if onplay}<div class="tail"><button type="button" class="branch" data-testid="step-play" onclick={() => onplay(card.flow, card.index)}>Play</button></div>{/if}
       {#if full}<figcaption>{@render verdict(card)}</figcaption>{/if}
     {:else}
       <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if !full && card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}{#if full}{@render verdict(card)}{/if}</figcaption>
@@ -92,6 +99,7 @@
       </button>
       <div class="tail" class:needs={!card.image} class:icons={card.radius !== null}>
         {#if !card.image || full}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
+        {#if onplay}<button type="button" class="branch" data-testid="step-play" title="Play from here" aria-label="Play from here" onclick={() => onplay(card.flow, card.index)}>{card.radius === null ? 'Play' : '▶'}</button>{/if}
         <button type="button" class="branch" data-testid="flow-branch-from" title="Branch from here" aria-label="Branch from here" onclick={() => onbranch(card.flow, card.step)}>{card.radius === null ? 'Branch from here' : '⑂'}</button>
         {#if !skeleton}
           <AddToBoard capture={() => viewOf(card.flow, card.index)} side={MenuSide.Above} testid="flow-add-to-board">

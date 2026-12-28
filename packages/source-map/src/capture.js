@@ -30,6 +30,7 @@ const tabOptions = (win, request) => ({
   height: win.innerHeight,
   ...(request.scale ? { scale: request.scale } : {}),
   backgroundColor: backdropOf(win),
+  features: { restoreScrollPosition: !win.scrollX && !win.scrollY },
   style: { transform: `translate(${-win.scrollX}px, ${-win.scrollY}px)`, transformOrigin: 'top left' }
 });
 

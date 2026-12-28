@@ -28,7 +28,13 @@ export type StepRect = { x: number; y: number; w: number; h: number };
 
 export type StepBox = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number; endpoint?: string; detail?: string; lost?: boolean };
+export type Gesture =
+  | { type: 'hover' }
+  | { type: 'key'; keys: string[] }
+  | { type: 'scroll'; within: string; top: number; left: number }
+  | { type: 'drag'; dx: number; dy: number; pointer?: string; from?: { x: number; y: number } };
+
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number; endpoint?: string; detail?: string; lost?: boolean; gesture?: Gesture };
 
 export const isHeadlessStep = (step: Pick<Step, 'kind'>): boolean => step.kind === StepKind.Tool || step.kind === StepKind.Api;
 
@@ -145,6 +151,46 @@ export function labelOf(kind: StepKind, text: string, fallback = 'element'): str
   return LABELS[kind](clean ? `'${shorten(clean, LABEL_MAX)}'` : fallback);
 }
 
+type GestureOf<Type> = Extract<Gesture, { type: Type }>;
+
+type GestureRule<Type> = { valid: (gesture: GestureOf<Type>) => boolean; label: (gesture: GestureOf<Type>, named: string) => string };
+
+const ARROW_PREFIX = /^Arrow/;
+
+export const keyNames = (keys: string[]): string[] => keys.map((key) => key.replace(ARROW_PREFIX, ''));
+
+const directionOf = ({ dx, dy }: GestureOf<'drag'>) => (Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down');
+
+const GESTURES: { [Type in Gesture['type']]: GestureRule<Type> } = {
+  hover: { valid: () => true, label: (_, named) => `Hover ${named || 'element'}` },
+  key: { valid: ({ keys }) => Array.isArray(keys) && keys.every(isText), label: ({ keys }, named) => `Press ${keyNames(keys).join(', ')}${named && ` in ${named}`}` },
+  scroll: { valid: ({ within, top, left }) => isText(within) && isNumber(top) && isNumber(left), label: (_, named) => `Scroll inside ${named || 'a list'}` },
+  drag: { valid: ({ dx, dy }) => isNumber(dx) && isNumber(dy), label: (gesture, named) => `Drag ${named || 'element'} ${directionOf(gesture)}` }
+};
+
+const ruleOf = (gesture: Gesture) => GESTURES[gesture.type] as GestureRule<Gesture['type']> | undefined;
+
+export function stepLabel(kind: StepKind, text: string, gesture?: Gesture): string {
+  const rule = gesture && ruleOf(gesture);
+  if (!rule) {
+    return labelOf(kind, text);
+  }
+  const clean = text.trim();
+
+  return rule.label(gesture, clean && `'${shorten(clean, LABEL_MAX)}'`);
+}
+
+function isGesture(value: unknown): value is Gesture | undefined {
+  if (value === undefined) {
+    return true;
+  }
+  if (typeof value !== 'object' || value === null || !isText((value as Gesture).type)) {
+    return false;
+  }
+
+  return ruleOf(value as Gesture)?.valid(value as GestureOf<Gesture['type']>) ?? true;
+}
+
 export function maskedValue(field: Field, value: string): string {
   if (SECRET_TYPES.has(field.type ?? '') || SECRET_NAME.test(field.name ?? '')) {
     return MASK;
@@ -214,7 +260,7 @@ function isStep(value: unknown): value is SavedStep {
   const step = value as SavedStep;
   const urlValid = KINDS.has(step.kind) && isHeadlessStep(step) ? isOptText(step.url) : isText(step.url);
 
-  return urlValid && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isBox(step.box) && isOptText(step.image) && isOptText(step.value) && (step.nth === undefined || isNumber(step.nth)) && isOptText(step.name) && (step.scroll === undefined || isNumber(step.scroll)) && isOptText(step.endpoint) && isOptText(step.detail);
+  return urlValid && KINDS.has(step.kind) && isText(step.label) && (step.src === null || isText(step.src)) && isRect(step.rect) && isBox(step.box) && isOptText(step.image) && isOptText(step.value) && (step.nth === undefined || isNumber(step.nth)) && isOptText(step.name) && (step.scroll === undefined || isNumber(step.scroll)) && isOptText(step.endpoint) && isOptText(step.detail) && isGesture(step.gesture);
 }
 
 const isFork = (value: unknown): value is FlowFork => typeof value === 'object' && value !== null && isText((value as FlowFork).flow) && Number.isInteger((value as FlowFork).step) && (value as FlowFork).step >= 1;

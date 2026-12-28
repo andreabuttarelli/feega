@@ -550,3 +550,39 @@ describe('replayStep peeking at a target', () => {
     expect(answers[0]).toEqual({ ok: true, url: '/', hit: { x: 5, y: 600, w: 60, h: 40 }, scrollY: 250 });
   });
 });
+
+describe('performStep with a gesture', () => {
+  it('presses the recorded keys on the element, and Escape closes its dialog', () => {
+    const { win, doc } = page('<dialog open><button data-feega-src="a.svelte:1:1">Ok</button></dialog>');
+    const seen: string[] = [];
+    doc.querySelector('dialog')!.close = function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+    doc.addEventListener('keydown', (event) => seen.push((event as KeyboardEvent).key));
+
+    expect(performStep(win, { kind: 'click', src: 'a.svelte:1:1', gesture: { type: 'key', keys: ['ArrowDown', 'Escape'] } })).toBe(true);
+    expect(seen).toEqual(['ArrowDown', 'Escape']);
+    expect(doc.querySelector('dialog')!.open).toBe(false);
+  });
+
+  it('scrolls the recorded container, not the page', () => {
+    const { win, doc } = page('<div id="list"></div>');
+    const moved: unknown[] = [];
+    doc.getElementById('list')!.scrollTo = ((to: unknown) => moved.push(to)) as typeof Element.prototype.scrollTo;
+
+    expect(performStep(win, { kind: 'scroll', src: null, scroll: 0, gesture: { type: 'scroll', within: '#list', top: 120, left: 0 } })).toBe(true);
+    expect(moved).toEqual([{ top: 120, left: 0, behavior: 'instant' }]);
+  });
+
+  it('drags from the recorded point by the recorded distance, without clicking', () => {
+    const { win, doc } = page('<div data-feega-src="a.svelte:1:1" id="track"></div>');
+    const track = doc.getElementById('track')!;
+    track.getBoundingClientRect = () => ({ x: 100, y: 0, left: 100, top: 0, width: 200, height: 20 }) as DOMRect;
+    const seen: [string, number][] = [];
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      track.addEventListener(type, (event) => seen.push([type, (event as MouseEvent).clientX]));
+    }
+
+    performStep(win, { kind: 'click', src: 'a.svelte:1:1', gesture: { type: 'drag', dx: 80, dy: 0, pointer: 'mouse', from: { x: 0.25, y: 0.5 } } });
+
+    expect(seen).toEqual([['pointerdown', 150], ['pointerup', 230]]);
+  });
+});
