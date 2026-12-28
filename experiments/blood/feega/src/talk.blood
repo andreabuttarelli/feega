@@ -2196,6 +2196,7 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "bg", "${n} agent${if n == 1 { "" } else { "s" }} working", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
             }
         }
+        crew_chat_running(s, mut v)
         t_upgrade(t, mut v)
         if t.menu.len() > 0 { t_menu(s, t, s.project.branch.clone(), mut v) }
         let b = block_of(t)
@@ -2307,10 +2308,15 @@ pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if s.talk.items.len() == 0 {
-                t_empty(s.talk, mut v)
+                if server_ask_shown(s) {
+                    server_ask_card(s, mut v)
+                } else {
+                    t_empty(s.talk, mut v)
+                }
             } else {
                 kit.scroll(mut v, "thread", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 12.0, pb: 0.0, gap: MSG_GAP }) { mut v =>
                     t_thread(s, mut v)
+                    if server_ask_shown(s) { server_ask_card(s, mut v) }
                 }
             }
             t_dock(s, mut v)
