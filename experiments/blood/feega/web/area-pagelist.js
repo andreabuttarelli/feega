@@ -788,6 +788,7 @@ addEventListener('feega-message', onEngine)
 addEventListener('feega-engine', syncLinked)
 setInterval(() => {
   installSend()
+  if (globalThis.feegaCalm?.moving()) return
   syncLinked()
   watchProbes()
   if (Date.now() - lastEmit > 400) emit(false)

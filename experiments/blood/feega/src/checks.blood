@@ -634,14 +634,16 @@ pub fn checks_pane(s: State, mut v: ui.View<Msg>) {
         if a.open {
             ck_panel(s, a, mut v)
         } else {
-            ck_label_taps(s, mut v)
-            if a.sources_mask != 0u64 {
-                ck_markers(s, a, mut v)
-                ck_chips(s, a, mut v)
+            if !s.page_area.moving {
+                ck_label_taps(s, mut v)
+                if a.sources_mask != 0u64 {
+                    ck_markers(s, a, mut v)
+                    ck_chips(s, a, mut v)
+                }
+                ck_frame_ui(s, a, mut v)
+                ck_pin_pop(s, a, mut v)
+                ck_loose_pop(s, a, mut v)
             }
-            ck_frame_ui(s, a, mut v)
-            ck_pin_pop(s, a, mut v)
-            ck_loose_pop(s, a, mut v)
             ck_trigger(s, a, mut v)
         }
         if a.note.len() > 0 { ck_toast(a, mut v) }

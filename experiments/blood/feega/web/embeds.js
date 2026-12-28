@@ -11,6 +11,12 @@ sheet.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;pointer-ev
 world.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform'
 sheet.append(world); box.append(sheet)
 let camera = ''
+const SETTLE_MS = 250
+const HOLD_QUIET_MS = 120, HOLD_REDRAW_MS = 100, HOLD_RENEW_MS = 1500, HOLD_REDRAW_RATIO = 1.8
+const HOLDS = globalThis.feegaDesktop?.stretchesPages === true
+let movingNow = false, settleTimer = 0, lastZoom = 0
+const resting = new Set()
+let wheelPanX = 0, wheelPanY = 0, wheelZoom = 1, wheelAt = null, wheelRaf = 0
 const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const B = () => globalThis.blood
@@ -63,6 +69,82 @@ function hearHeight(e) {
   say(`engine\nheight\t${slot}\t${h}`)
 }
 addEventListener('message', hearHeight)
+function noteMove() {
+  if (!movingNow) {
+    movingNow = true
+    hoverWant = null
+    hoverSlot = -1
+    hoverShown = false
+    sayPage(['moving\t1'])
+  }
+  clearTimeout(settleTimer)
+  settleTimer = setTimeout(moveSettled, SETTLE_MS)
+  restPages(true)
+}
+function moveSettled() {
+  settleTimer = 0
+  movingNow = false
+  restPages(false)
+  sayPage(['moving\t0'])
+}
+function restPages(on) {
+  for (const [slot, one] of all) {
+    if (slot === PLAY_SLOT || !one.f) continue
+    if (on) {
+      if (resting.has(one.f) || !one.f.getAttribute('src')) continue
+      resting.add(one.f)
+      tellPage(one.f, { type: 'feega:rest', on: true })
+    }
+  }
+  if (!on) {
+    for (const f of resting) tellPage(f, { type: 'feega:rest', on: false })
+    resting.clear()
+  }
+}
+globalThis.feegaCalm = { moving: () => movingNow }
+function zoomHold() {
+  let turn = Date.now(), held = null, last = null, quiet = 0, again = 0
+  const outgrown = scale => held !== null && (Math.max(scale / held.scale, held.scale / scale) > HOLD_REDRAW_RATIO || Date.now() - held.since > HOLD_RENEW_MS)
+  const release = () => {
+    if (!held) return
+    held = null
+    globalThis.feegaSend?.(JSON.stringify({ kind: 'free-pages', turn }))
+  }
+  const stop = () => {
+    clearTimeout(quiet)
+    clearTimeout(again)
+    again = 0
+    release()
+  }
+  const start = scale => {
+    turn = Math.max(turn + 1, Date.now())
+    held = { scale, since: Date.now() }
+    for (const [slot, one] of all) {
+      if (slot !== PLAY_SLOT && one.f?.getAttribute('src')) { tellPage(one.f, { type: 'feega:page-hold', turn }) }
+    }
+  }
+  const zoomed = scale => {
+    clearTimeout(quiet)
+    quiet = setTimeout(stop, HOLD_QUIET_MS)
+    if (again) return
+    if (outgrown(scale)) {
+      release()
+      again = setTimeout(() => { again = 0; start(last) }, HOLD_REDRAW_MS)
+      return
+    }
+    if (!held) start(scale)
+  }
+  return {
+    seen(scale) {
+      const changed = last !== null && last !== scale
+      last = scale
+      HOLDS && changed && zoomed(scale)
+      if (!HOLDS) stop()
+    },
+    stop
+  }
+}
+const holds = zoomHold()
 function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) } }
 function say(t) { const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake() }
 function sayPage(rows) { say(['page', ...rows].join('\n')) }
@@ -121,7 +203,7 @@ function atStyle(slot, x, y) {
   inspectAt(slot, x, y, result => emitPick(slot, result))
 }
 function aimHover(slot, event) {
-  if (play.active || event.pointerType === 'touch' || event.buttons !== 0) return
+  if (play.active || movingNow || event.pointerType === 'touch' || event.buttons !== 0) return
   const one = all.get(slot)
   if (!one) return
   const rect = one.f.getBoundingClientRect()
@@ -140,14 +222,14 @@ function clearHover() {
 }
 function flushHover() {
   hoverRaf = 0
-  if (hoverBusy || !hoverWant || play.active) return
+  if (hoverBusy || !hoverWant || play.active || movingNow) return
   const job = hoverWant
   hoverWant = null
   hoverBusy = true
   hoverSlot = job.slot
   inspectAt(job.slot, job.x, job.y, result => {
     hoverBusy = false
-    if (play.active) { clearHover(); return }
+    if (play.active || movingNow) { clearHover(); return }
     if (hoverSlot !== job.slot) { if (hoverWant) hoverRaf = requestAnimationFrame(flushHover); return }
     if (!result || !result.source || String(result.source.file).startsWith('(')) {
       if (hoverShown) { hoverShown = false; sayPage(['hover']) }
@@ -312,7 +394,7 @@ function updatePlay(surf) {
   dots.style.display = 'none'
   const one = ensurePlay()
   applyPlayGeometry(one, surf)
-  for (const [k, other] of all) { if (k !== PLAY_SLOT) other.w.style.visibility = 'hidden' }
+  for (const [k, other] of all) { if (k !== PLAY_SLOT) other.p.style.visibility = 'hidden' }
   sheet.style.visibility = 'hidden'
 }
 function stopPlay() {
@@ -393,18 +475,18 @@ globalThis.placeSurfaces = list => {
     if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
-      const w = document.createElement('div'), p = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
-      w.style.cssText = 'position:absolute;left:0;top:0'
+      const p = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
+      f.dataset.slot = String(s.slotId)
       p.className = 'page'; p.style.cssText = 'position:absolute;left:0;top:0;contain:layout style'
       f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0;width:100%;height:100%;background:#fff'
       note.textContent = 'engine not connected'
       note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'
       f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f); setTimeout(() => { tellPage(f, { type: 'feega:freeze' }); tellPage(f, { type: 'feega:height-ask' }) }, FREEZE_AFTER_MS) }
-      p.append(f, note); world.append(p); w.append(shield(s.slotId)); box.append(w); all.set(s.slotId, e = { w, p, f, note }); sync()
+      p.append(f, note, shield(s.slotId)); world.append(p); all.set(s.slotId, e = { p, f, note }); sync()
     }
   }
   placeWorld(list.filter(s => seen.has(s.slotId)))
-  for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) { e.w.style.visibility = 'hidden'; e.p.style.visibility = 'hidden' } }
+  for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) { e.p.style.visibility = 'hidden' } }
   if (!pending) { pending = true; queueMicrotask(pump) }
 }
 const SLACK_PX = 1.5
@@ -414,48 +496,43 @@ function placeWorld(slots) {
   const [ax, ay, aw] = slots[0].rect, { l: cx, t: cy, w: cw, h: ch } = stage, z = aw / W[slots[0].slotId]
   const size = `${cx},${cy},${cw},${ch}`
   if (sheet.size !== size) { sheet.size = size; sheet.style.width = cw + 'px'; sheet.style.height = ch + 'px'; sheet.style.transform = `translate(${cx}px,${cy}px)` }
-  const cut = panelHoles(cx, cy, cw, ch)
-  if (sheet.cut !== cut) { sheet.cut = cut; sheet.style.clipPath = cut }
+  const panelKey = `${size}|${panels.map(p => p.join(',')).join(';')}`
+  if (sheet.panelKey !== panelKey) { sheet.panelKey = panelKey; const cut = panelHoles(cx, cy, cw, ch); if (sheet.cut !== cut) { sheet.cut = cut; sheet.style.clipPath = cut } }
   const at = `translate3d(${ax - cx}px,${ay - cy}px,0) scale(${z})`
   if (camera !== at) {
-    if (camera) { for (const s of slots) { hold(all.get(s.slotId).f) } }
+    if (camera) { noteMove() }
     camera = at
     world.style.transform = at
   }
+  if (z !== lastZoom) { lastZoom = z; holds.seen(z) }
   for (const s of slots) {
     const e = all.get(s.slotId), [x, y, pw, ph] = s.rect
     const [sx, sy, sw, sh] = s.clip, l = Math.max(x, sx), t = Math.max(y, sy), r = Math.min(x + pw, sx + sw), b = Math.min(y + ph, sy + sh)
     const show = s.visible && r > l && b > t
-    e.w.style.visibility = show ? '' : 'hidden'
-    e.p.style.visibility = show ? '' : 'hidden'
+    if (e.shown !== show) { e.shown = show; e.p.style.visibility = show ? '' : 'hidden' }
     const left = (x - ax) / z, top = (y - ay) / z, width = W[s.slotId], height = ph / z
     if (moved(e.left, left, z) || moved(e.top, top, z)) { e.left = left; e.top = top; e.p.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)` }
     if (moved(e.height, height, z)) { e.height = height; e.p.style.width = width + 'px'; e.p.style.height = Math.round(height) + 'px' }
-    if (!show) continue
-    e.w.style.width = r - l + 'px'; e.w.style.height = b - t + 'px'; e.w.style.transform = `translate(${l}px,${t}px)`
-    const holes = panelHoles(l, t, r - l, b - t)
-    if (e.cut !== holes) { e.cut = holes; e.w.style.clipPath = holes }
   }
 }
 let dotSize = 0
 function placeDots(x, y, z, l, t, w, h) {
   const size = Math.max(8, z)
-  if (size !== dotSize) { dotSize = size; dots.firstChild.style.cssText = `position:absolute;left:0;top:0;right:${-size}px;bottom:${-size}px;will-change:transform;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) 0 0/${size}px ${size}px` }
+  if (!dots.style.position) dots.style.cssText = 'position:absolute;overflow:hidden;border-radius:24px'
+  if (dots.style.display) dots.style.display = ''
+  if (size !== dotSize) {
+    dotSize = size
+    dots.firstChild.style.cssText = `position:absolute;left:0;top:0;right:${-size}px;bottom:${-size}px;will-change:transform;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) 0 0/${size}px ${size}px`
+  }
+  const box = `${l},${t},${w},${h}`
+  if (dots.box !== box) { dots.box = box; dots.style.left = l + 'px'; dots.style.top = t + 'px'; dots.style.width = w + 'px'; dots.style.height = h + 'px' }
+  const cutKey = `${box}|${panels.map(p => p.join(',')).join(';')}`
+  if (dots.cutKey !== cutKey) { dots.cutKey = cutKey; dots.style.clipPath = panelHoles(l, t, w, h) || 'none' }
   const shift = (v) => ((v % size) + size) % size - size
-  dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;overflow:hidden;border-radius:24px;clip-path:${panelHoles(l, t, w, h) || 'none'}`
   dots.firstChild.style.transform = `translate3d(${shift(x - l - z / 2)}px,${shift(y - t - z / 2)}px,0)`
 }
-const SHARPEN_AFTER_MS = 180
-const held = new Map()
 const FREEZE_AFTER_MS = 1500
 const tellPage = (f, message) => f.contentWindow?.postMessage(message, '*')
-function hold(f) {
-  if (!held.has(f)) {
-    tellPage(f, { type: 'feega:rest', on: true })
-  }
-  clearTimeout(held.get(f))
-  held.set(f, setTimeout(() => { tellPage(f, { type: 'feega:rest', on: false }); held.delete(f) }, SHARPEN_AFTER_MS))
-}
 function overDock(x, y) {
   const cs = globalThis.lastF?.controls || []
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
@@ -470,13 +547,35 @@ function overDock(x, y) {
 const overPanel = (x, y) => panels.some(([l, t, w, h]) => x >= l && x <= l + w && y >= t && y <= t + h)
 const zoomable = (x, y) => x >= stage.l && x <= stage.l + stage.w && y >= stage.t && y <= stage.t + stage.h && !overDock(x, y) && !overPanel(x, y)
 const wheelFactor = e => Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY * 0.01)))
-function zoomAt(by, x, y) { if (zoomable(x, y)) { say(['zoom', by, x, y].join('\t')) } }
-function panBy(dx, dy) { if (dx || dy) { say(['pan', dx, dy].join('\t')) } }
-function onWheel(e) {
-  if (!e.ctrlKey && !e.metaKey) return
-  e.preventDefault(); e.stopImmediatePropagation()
-  zoomAt(wheelFactor(e), e.clientX, e.clientY)
+function zoomAt(by, x, y) { if (zoomable(x, y)) { noteMove(); say(['zoom', by, x, y].join('\t')) } }
+function panBy(dx, dy) { if (dx || dy) { noteMove(); say(['pan', dx, dy].join('\t')) } }
+function wheelMultiplier(e) { return e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? (innerHeight || 600) : 1 }
+function queueWheel(dx, dy, by, x, y) {
+  wheelPanX += dx; wheelPanY += dy
+  if (by !== 1) { wheelZoom *= by; wheelAt = [x, y] }
+  if (!wheelRaf) wheelRaf = requestAnimationFrame(flushWheel)
 }
+function flushWheel() {
+  wheelRaf = 0
+  const dx = wheelPanX, dy = wheelPanY, by = wheelZoom, at = wheelAt
+  wheelPanX = 0; wheelPanY = 0; wheelZoom = 1; wheelAt = null
+  if (!dx && !dy && by === 1) return
+  noteMove()
+  if (dx || dy) say(['pan', dx, dy].join('\t'))
+  if (by !== 1 && at) say(['zoom', by, at[0], at[1]].join('\t'))
+}
+function handleWheel(e, x, y) {
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault(); e.stopImmediatePropagation()
+    if (zoomable(x, y)) queueWheel(0, 0, wheelFactor(e), x, y)
+    return
+  }
+  if (play.active || !zoomable(x, y)) return
+  e.preventDefault(); e.stopImmediatePropagation()
+  const mult = wheelMultiplier(e)
+  queueWheel(-e.deltaX * mult, -e.deltaY * mult, 1, x, y)
+}
+function onWheel(e) { handleWheel(e, e.clientX, e.clientY) }
 let gestureLast = 1
 function gestureStart(e) { e.preventDefault(); e.stopImmediatePropagation(); gestureLast = 1 }
 function gestureChange(e, x, y) {
@@ -500,10 +599,10 @@ function onKey(e) {
   if (!action) return
   e.preventDefault(); e.stopImmediatePropagation()
   if (editable(e.target)) return
-  if (action === 'fit') { say('fit'); return }
+  if (action === 'fit') { noteMove(); say('fit'); return }
   if (play.active) return
   const x = stage.l + stage.w / 2, y = stage.t + stage.h / 2
-  say(['zoom', action, x, y].join('\t'))
+  noteMove(); say(['zoom', action, x, y].join('\t'))
 }
 function topOf(f, x, y) {
   const r = f.getBoundingClientRect(), win = f.contentWindow
@@ -547,10 +646,8 @@ function wireFrame(f) {
   if (doc.documentElement) { doc.documentElement.style.touchAction = 'none' }
   if (doc.body) { doc.body.style.touchAction = 'none' }
   doc.addEventListener('wheel', e => {
-    if (!e.ctrlKey && !e.metaKey) return
-    e.preventDefault(); e.stopImmediatePropagation()
     const [x, y] = topOf(f, e.clientX, e.clientY)
-    zoomAt(wheelFactor(e), x, y)
+    handleWheel(e, x, y)
   }, { capture: true, passive: false })
   doc.addEventListener('gesturestart', gestureStart, { capture: true, passive: false })
   doc.addEventListener('gesturechange', e => {

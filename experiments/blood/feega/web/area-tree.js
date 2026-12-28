@@ -127,7 +127,10 @@ function wireFrames() {
   }
 }
 
-setInterval(wireFrames, 500)
+setInterval(() => {
+  if (globalThis.feegaCalm?.moving()) return
+  wireFrames()
+}, 500)
 
 addEventListener('message', (event) => {
   const data = event.data

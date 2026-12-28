@@ -415,6 +415,10 @@ const installComposer = () => {
   composer = ta
   let last = ''
   const sync = () => {
+    if (globalThis.feegaCalm?.moving()) {
+      requestAnimationFrame(sync)
+      return
+    }
     const input = document.querySelector('#access input')
     const visible = input && input.offsetParent !== null && input.placeholder === 'ask Feego'
     if (!input || !visible) {

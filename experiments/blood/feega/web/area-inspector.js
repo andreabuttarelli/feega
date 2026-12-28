@@ -440,4 +440,7 @@ function watchFrames() {
   }
 }
 
-setInterval(watchFrames, 1000)
+setInterval(() => {
+  if (globalThis.feegaCalm?.moving()) return
+  watchFrames()
+}, 1000)

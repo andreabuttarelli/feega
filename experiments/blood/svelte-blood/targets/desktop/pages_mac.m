@@ -74,6 +74,13 @@ static int hoverWantSlot;
 static double hoverWantX, hoverWantY;
 static int hoverSeq;
 static int hoverReq;
+static BOOL movingLive;
+static BOOL movedNow;
+static double moveLast;
+static FeegaPlaced prevPlaced[FEEGA_SLOTS];
+static CAShapeLayer *clipMasks[FEEGA_SLOTS];
+static CAShapeLayer *playMask;
+static void moveTick(void);
 static BOOL listening;
 static BOOL runtimeStarted;
 static BOOL runtimeReady;
@@ -224,7 +231,7 @@ static void updateMark(void) {
     if (!mark) { return; }
     BOOL show = NO;
     NSRect r = NSZeroRect, c = NSZeroRect;
-    if (hoverShown && hoverSlot >= 0 && hoverSlot < FEEGA_SLOTS) {
+    if (hoverShown && hoverSlot >= 0 && hoverSlot < FEEGA_SLOTS && !movingLive) {
         FeegaPlaced p = placed[hoverSlot];
         if (p.visible && p.w > 0.0 && p.h > 0.0) {
             double s = p.w / kWidths[hoverSlot];
@@ -713,7 +720,7 @@ static BOOL pointInHoles(double x, double y) {
 }
 
 static void updateHoverAt(NSEvent *event) {
-    if (viewMode != 1 || playShown) { clearHoverNative(YES); return; }
+    if (viewMode != 1 || playShown || movingLive) { clearHoverNative(YES); return; }
     NSView *host = root();
     if (!host || !event.window) { clearHoverNative(YES); return; }
     NSPoint p = [host convertPoint:event.locationInWindow fromView:nil];
@@ -811,6 +818,12 @@ static void feegaListenRuntime(void) {
         BOOL pinch = event.type == NSEventTypeMagnify;
         if (pinch || (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl))) {
             double by = pinch ? 1 + event.magnification : exp(event.scrollingDeltaY * 0.01);
+            moveLast = CACurrentMediaTime();
+            if (!movingLive) {
+                movingLive = YES;
+                say(@"page\nmoving\t1");
+                moveTick();
+            }
             say([NSString stringWithFormat:@"zoom\t%f\t%f\t%f", by, at.x, y]);
             return nil;
         }
@@ -883,9 +896,8 @@ void feega_hole(float x, float y, float w, float h) {
     [holes addObject:[NSValue valueWithRect:NSMakeRect(x, y, w, h)]];
 }
 
-static void applyMask(NSView *clip, NSView *host) {
-    if (!clip || !host) { return; }
-    clip.layer.mask = nil;
+static CAShapeLayer *applyMask(NSView *clip, NSView *host, CAShapeLayer *mask) {
+    if (!clip || !host) { return mask; }
     CGMutablePathRef path = CGPathCreateMutable();
     CGPathAddRect(path, NULL, clip.bounds);
     double top = host.isFlipped ? clip.frame.origin.y : host.bounds.size.height - NSMaxY(clip.frame);
@@ -893,11 +905,32 @@ static void applyMask(NSView *clip, NSView *host) {
         NSRect r = NSIntersectionRect(NSOffsetRect(hole.rectValue, -clip.frame.origin.x, -top), clip.bounds);
         if (!NSIsEmptyRect(r)) { CGPathAddRect(path, NULL, r); }
     }
-    CAShapeLayer *mask = [CAShapeLayer layer];
+    if (!mask) { mask = [CAShapeLayer layer]; }
+    mask.frame = clip.bounds;
     mask.fillRule = kCAFillRuleEvenOdd;
     mask.path = path;
     clip.layer.mask = mask;
     CGPathRelease(path);
+    return mask;
+}
+
+static void touchNativeMove(void) {
+    moveLast = CACurrentMediaTime();
+    if (movingLive) { return; }
+    movingLive = YES;
+    say(@"page\nmoving\t1");
+    moveTick();
+}
+
+static void moveTick(void) {
+    if (!movingLive) { return; }
+    if (CACurrentMediaTime() - moveLast >= 0.25) {
+        movingLive = NO;
+        clearHoverNative(YES);
+        say(@"page\nmoving\t0");
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ moveTick(); });
 }
 
 void feega_end(void) {
@@ -906,8 +939,10 @@ void feega_end(void) {
         NSView *clip = clips[slot];
         if (!clip) { continue; }
         if (!(seen & (1u << slot))) { clip.hidden = YES; continue; }
-        applyMask(clip, host);
+        clipMasks[slot] = applyMask(clip, host, clipMasks[slot]);
     }
+    for (int slot = 0; slot < FEEGA_SLOTS; slot++) { prevPlaced[slot] = placed[slot]; }
+    if (movedNow) { movedNow = NO; touchNativeMove(); }
     if (playClip) {
         if (!playSeen || !playVisible || !pageURL) {
             playClip.hidden = YES;
@@ -928,7 +963,7 @@ void feega_end(void) {
             }
             applyPlayGeometry();
             if (playFull) { playClip.layer.mask = nil; }
-            else { applyMask(playClip, host); }
+            else { playMask = applyMask(playClip, host, playMask); }
         }
     }
     if (mark && host) {
@@ -954,7 +989,12 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
         return;
     }
     if (slot >= FEEGA_SLOTS) { return; }
-    placed[slot] = (FeegaPlaced){ x, y, w, h, cx, cy, cw, ch, visible ? YES : NO };
+    FeegaPlaced next = (FeegaPlaced){ x, y, w, h, cx, cy, cw, ch, visible ? YES : NO };
+    FeegaPlaced old = prevPlaced[slot];
+    if (old.visible != next.visible || fabs(old.x - next.x) > 0.25 || fabs(old.y - next.y) > 0.25 || fabs(old.w - next.w) > 0.25 || fabs(old.h - next.h) > 0.25 || fabs(old.cx - next.cx) > 0.25 || fabs(old.cy - next.cy) > 0.25 || fabs(old.cw - next.cw) > 0.25 || fabs(old.ch - next.ch) > 0.25) {
+        movedNow = YES;
+    }
+    placed[slot] = next;
     if (!pageURL) { return; }
     if (!clips[slot]) {
         clips[slot] = [[FeegaPass alloc] initWithFrame:NSZeroRect];
@@ -981,12 +1021,15 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
     clips[slot].hidden = !visible;
     if (!visible) { return; }
     double top = host.isFlipped ? cy : host.bounds.size.height - cy - ch;
-    clips[slot].frame = NSMakeRect(cx, top, cw, ch);
+    NSRect clipFrame = NSMakeRect(cx, top, cw, ch);
+    if (!NSEqualRects(clips[slot].frame, clipFrame)) { clips[slot].frame = clipFrame; }
     double tall = round(h * kWidths[slot] / w);
     if (fabs(tall - sizes[slot].height) > 2 * kWidths[slot] / w) {
         sizes[slot] = NSMakeSize(kWidths[slot], tall);
-        webs[slot].frame = NSMakeRect(0, 0, sizes[slot].width, sizes[slot].height);
+        NSRect webFrame = NSMakeRect(0, 0, sizes[slot].width, sizes[slot].height);
+        if (!NSEqualRects(webs[slot].frame, webFrame)) { webs[slot].frame = webFrame; }
     }
-    frames[slot].frame = NSMakeRect(x - cx, y - cy, w, h);
-    frames[slot].boundsSize = sizes[slot];
+    NSRect frameRect = NSMakeRect(x - cx, y - cy, w, h);
+    if (!NSEqualRects(frames[slot].frame, frameRect)) { frames[slot].frame = frameRect; }
+    if (!NSEqualSizes(frames[slot].bounds.size, sizes[slot])) { frames[slot].boundsSize = sizes[slot]; }
 }

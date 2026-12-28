@@ -181,7 +181,7 @@ priv fn right_select(s: State, p: Pick, mut v: ui.View<Msg>) {
 
 priv fn right_hover(s: State, mut v: ui.View<Msg>) {
     let a = s.page_area
-    if !a.hover { return }
+    if !a.hover || a.moving { return }
     let x = s.pan_x
     for d in s.devices {
         if d.slot == a.hover_slot {
@@ -258,7 +258,7 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
         v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             right_canvas(s, mut v)
             let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
-            if marked && !s.page_area.playing {
+            if marked && !s.page_area.moving && !s.page_area.playing {
                 let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
                 v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
                     if s.mode == EDIT { right_hover(s, mut v) }
