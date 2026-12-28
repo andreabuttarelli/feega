@@ -142,7 +142,10 @@ import { problemOf } from './start-problem';
 import { siteNode } from './own-node';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
-import { GUEST_COMMENTS_FILE, guestComments } from './guest-comments';
+import { GUEST_COMMENTS_FILE, guestComments, inside as insideProject } from './guest-comments';
+import { PAGE_APPROVALS_FILE, pageApprovals } from './page-approvals';
+import { fingerprintOf } from './page-fingerprint';
+import { guestNameOf } from './guest-comments';
 import { appendDesignRule } from './design-rule';
 import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
@@ -1861,6 +1864,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, enabled: checkpointsOn, changes: () => lastRows, undoOnly: (ids) => edits.undoOnly(ids), turnWords: titlesOfTurns.of, lang: () => langOf(recentWords.join(' ')), speaks: () => recentWords.join(' '), agentWriting: () => ai.rows().some((row) => row.running) });
   checkpointsNow.watch();
   void checkpointsNow.baseline().catch(() => undefined);
+  const approvalsNow = pageApprovals({ now: Date.now, file: platform.flowsCacheDir ? join(dirname(platform.flowsCacheDir), PAGE_APPROVALS_FILE) : undefined, fingerprint: (file) => fingerprintOf(root)(file) });
+  const showApprovals = async () => post({ kind: ToView.PageApprovals, pages: await approvalsNow.list() });
   const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir, git: gitHere });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
@@ -3312,7 +3317,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TreeScope]: (m) => treesNow.scope(m.file, m.paths),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
-    [ToHost.Comments]: comments.show,
+    [ToHost.Comments]: async () => (await comments.show(), await showApprovals()),
+    [ToHost.PageApprove]: async (m) => {
+      if (author && insideProject(root, m.file)) {
+        await approvalsNow.approve(author.userId, guestNameOf(m.name ?? author.name), m.route, m.file);
+        await showApprovals();
+      }
+    },
+    [ToHost.PageWithdraw]: async (m) => {
+      if (author && (await approvalsNow.withdraw(author.userId, m.route))) {
+        await showApprovals();
+      }
+    },
     [ToHost.FlowsShow]: flowsNow.show,
     [ToHost.FlowMapShow]: flowMapNow.show,
     [ToHost.Checkpoints]: checkpointsNow.list,

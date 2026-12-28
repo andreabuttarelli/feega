@@ -61,6 +61,8 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.Wiring]: READ,
   [ToHost.Comments]: READ,
   [ToHost.CommentAdd]: READ,
+  [ToHost.PageApprove]: READ,
+  [ToHost.PageWithdraw]: READ,
   [ToHost.IconSearch]: READ,
   [ToHost.IconPreviews]: READ,
   [ToHost.Routes]: READ,

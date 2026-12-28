@@ -66,7 +66,7 @@ function loaded(file: string | undefined): CloudComment[] {
   }
 }
 
-const inside = (root: string, file: string): boolean => {
+export const inside = (root: string, file: string): boolean => {
   const target = resolve(root, file);
   const from = relative(root, target);
 

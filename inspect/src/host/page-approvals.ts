@@ -17,7 +17,7 @@ export type ApprovalView = { route: string; state: ApprovalState; by: string; at
 
 type Fingerprint = Record<string, string>;
 
-type Stored = { route: string; userId: string; by: string; at: string; files: Fingerprint };
+type Stored = { route: string; file: string; userId: string; by: string; at: string; files: Fingerprint };
 
 function loaded(file: string | undefined): Stored[] {
   if (!file) {
@@ -34,7 +34,7 @@ function loaded(file: string | undefined): Stored[] {
 
 const changedFiles = (was: Fingerprint, now: Fingerprint): string[] => [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((name) => was[name] !== now[name]).sort();
 
-export function pageApprovals({ now, file, fingerprint }: { now: () => number; file?: string; fingerprint: (route: string) => Promise<Fingerprint> }) {
+export function pageApprovals({ now, file, fingerprint }: { now: () => number; file?: string; fingerprint: (file: string) => Promise<Fingerprint> }) {
   let kept = loaded(file);
   let writing: Promise<unknown> = Promise.resolve();
 
@@ -56,9 +56,9 @@ export function pageApprovals({ now, file, fingerprint }: { now: () => number; f
   return {
     flush: () => writing,
 
-    async approve(userId: string, by: string, route: string): Promise<void> {
-      const files = await fingerprint(route);
-      kept = [...kept.filter((one) => one.route !== route), { route, userId, by, at: new Date(now()).toISOString(), files }].slice(-APPROVALS_MAX);
+    async approve(userId: string, by: string, route: string, file: string): Promise<void> {
+      const files = await fingerprint(file);
+      kept = [...kept.filter((one) => one.route !== route), { route, file, userId, by, at: new Date(now()).toISOString(), files }].slice(-APPROVALS_MAX);
       save();
     },
 
@@ -76,7 +76,7 @@ export function pageApprovals({ now, file, fingerprint }: { now: () => number; f
     async list(): Promise<ApprovalView[]> {
       return Promise.all(
         kept.map(async (one) => {
-          const changed = changedFiles(one.files, await fingerprint(one.route));
+          const changed = changedFiles(one.files, await fingerprint(one.file));
 
           return { route: one.route, state: changed.length > 0 ? ApprovalState.Review : ApprovalState.Approved, by: one.by, at: one.at, changed };
         })

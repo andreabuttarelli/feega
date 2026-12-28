@@ -50,6 +50,7 @@ import type { RoutineRow } from './host/routines/rows';
 import type { RoutineProblem } from './host/routines/store';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
+import type { ApprovalView } from './host/page-approvals';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
@@ -594,6 +595,8 @@ export enum ToHost {
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
   CommentDelete = 'comment-delete',
+  PageApprove = 'page-approve',
+  PageWithdraw = 'page-withdraw',
   GuestCommentsSet = 'guest-comments-set',
   RevisionPublish = 'revision-publish',
   ShareStart = 'share-start',
@@ -1146,6 +1149,7 @@ export enum ToView {
   Wiring = 'wiring',
   Classes = 'classes',
   Comments = 'comments',
+  PageApprovals = 'page-approvals',
   Flows = 'flows',
   FlowMap = 'flow-map',
   Checkpoints = 'checkpoints',
@@ -1507,6 +1511,8 @@ export type HostMessage =
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
   | { kind: ToHost.CommentDelete; id: string }
+  | { kind: ToHost.PageApprove; route: string; file: string; name?: string }
+  | { kind: ToHost.PageWithdraw; route: string }
   | { kind: ToHost.GuestCommentsSet; on: boolean }
   | { kind: ToHost.RevisionPublish; summary: string }
   | { kind: ToHost.ShareStart; name: string; visibility: ShareVisibility }
@@ -1795,6 +1801,7 @@ export type ViewMessage =
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string; guestsOn?: boolean }
+  | { kind: ToView.PageApprovals; pages: ApprovalView[] }
   | { kind: ToView.FieldHolds; held: string[] }
   | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }
   | { kind: ToView.Pair; state: PhoneState; link?: string; phones: PhoneRow[] }

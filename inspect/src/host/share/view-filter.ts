@@ -74,6 +74,15 @@ const pickFields = (comment: Record<string, unknown>) => {
   return { ...Object.fromEntries(fields.filter((field) => field in comment).map((field) => [field, comment[field]])), ...NO_PLACE };
 };
 
+const toApprovalsFor: Filter = (message, _origin, visitor) => {
+  if (!isGuest(visitor.userId)) {
+    return { text: JSON.stringify(message) };
+  }
+  const pages = ((message.pages as Record<string, unknown>[] | undefined) ?? []).map((page) => ({ ...page, changed: [] }));
+
+  return { text: JSON.stringify({ kind: ToView.PageApprovals, pages }) };
+};
+
 const toCommentsFor: Filter = (message, _origin, visitor) => {
   if (!isGuest(visitor.userId)) {
     return { text: JSON.stringify(message) };
@@ -129,6 +138,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Wiring]: Show.Everyone,
   [ToView.Classes]: Show.Everyone,
   [ToView.Comments]: toCommentsFor,
+  [ToView.PageApprovals]: toApprovalsFor,
   [ToView.Flows]: Show.Editors,
   [ToView.FlowsCache]: Show.Editors,
   [ToView.BoardViews]: Show.Editors,

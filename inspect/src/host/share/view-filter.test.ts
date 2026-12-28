@@ -250,4 +250,12 @@ describe('what a visitor may see, kind by kind', () => {
 
     expect(JSON.parse(viewForVisitor(asText(message), ORIGIN, ADA, WEB).text!)).toEqual(message);
   });
+
+  it('hides the changed file names of an approval from a guest', () => {
+    const guest: VisitorInfo = { userId: 'guest:1', name: 'Guest', role: 'viewer', guest: true };
+    const message = { kind: ToView.PageApprovals, pages: [{ route: '/', state: 'review', by: 'Ana', at: 'x', changed: ['src/Hero.tsx'] }] };
+
+    expect(viewForVisitor(asText(message), ORIGIN, guest, WEB).text).not.toContain('Hero');
+    expect(viewForVisitor(asText(message), ORIGIN, ADA, WEB).text).toContain('Hero');
+  });
 });
