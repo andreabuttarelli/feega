@@ -7,7 +7,7 @@ import { answer as boardAnswer, type Ask, type Reply } from '../../../packages/b
 import { IMAGE_MIME, extOfImage, linkContent } from '../../../packages/boards/src/kinds';
 import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
 import { guideOf, labelOfFlavor, type FrameSupport } from '../../../packages/boards/src/frame-flavor';
-import { ItemKind } from '../../../packages/boards/src/model';
+import { DEVICE_SIZE, Device, ItemKind } from '../../../packages/boards/src/model';
 import { Place } from '../../../inspect/src/agents/agent-place-kind';
 import { drawsFrames } from '../../../packages/boards/src/frame-flavor';
 import { logoShape } from '../../../packages/boards/src/starter-logo';
@@ -30,7 +30,9 @@ const HUG_SIDE = 0;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 
-export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y or nextTo, the ids of the items the new one sits beside (it lands to their right). A new item never covers an existing one. When you name an item in your answer, paste the link its add answer gives, [name](feega:element/<board>/<item>): the user clicks it to open the item: a frame, image, app view or component opens alone in its own tab, any other item opens selected on its board. When you made or changed one graphic and want to show it, open it with feega_show: action open, kind board, target the board id, frame the item id. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written in the framework of the project, React (.tsx), Svelte (.svelte) or Vue (.vue): the frames field of feega_board_list says which one and how to write it, and a frame in another framework is refused with the reason. Content is the whole source file, one root element whose style states its pixel size (React `width: <w>, height: <h>`, Svelte and Vue `width: <w>px; height: <h>px`); the frame takes that size. Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or in React write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "area": {"w": 320}, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON. A post made by feega_board_start is a frame with a canvas that carries data-feega-shader (orb, sun, wave, bloom, ribbon, mosaic), data-colour-1 (ground) to data-colour-4 (light), data-speed and data-scale. To recolour it change those attributes and the root background. To make another one copy the source of a post into a new frame, change its title and picture, and put it beside the others.';
+export const DIRECTIONS_INSTRUCTIONS = 'To explore, make a direction: feega_board_item_add with kind frame and idea, the direction in one line of your own words, a name, and device (phone, tablet, desktop or none). Feega draws the device frame and lands the directions side by side; the frame starts empty and named, so add each direction before you draw it, then fill it with feega_board_item_update. The size comes from the device (phone 390x844, tablet 820x1180, desktop 1280x800): the root element fills it. One call adds one direction; how many, and how they differ, is your call, unless the person gave a number. Make them truly different, not one recoloured. Real names, texts and numbers for the theme, never Lorem ipsum. A direction is usable: one click on it uses it, Esc leaves; keep state in the frame so screens, lists and buttons work. A frame for a web prototype with an iOS look is a web prototype, not an iOS app: say so. Call feega_board_check before you say it is done: it returns the facts of every frame (errors, cut text, contrast) and you judge. When the person changes an existing page, work on that page, not on a direction.';
+
+export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y or nextTo, the ids of the items the new one sits beside (it lands to their right). A new item never covers an existing one. When you name an item in your answer, paste the link its add answer gives, [name](feega:element/<board>/<item>): the user clicks it to open the item: a frame, image, app view or component opens alone in its own tab, any other item opens selected on its board. When you made or changed one graphic and want to show it, open it with feega_show: action open, kind board, target the board id, frame the item id. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written in the framework of the project, React (.tsx), Svelte (.svelte) or Vue (.vue): the frames field of feega_board_list says which one and how to write it, and a frame in another framework is refused with the reason. Content is the whole source file, one root element whose style states its pixel size (React `width: <w>, height: <h>`, Svelte and Vue `width: <w>px; height: <h>px`); the frame takes that size. Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or in React write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "area": {"w": 320}, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON. A post made by feega_board_start is a frame with a canvas that carries data-feega-shader (orb, sun, wave, bloom, ribbon, mosaic), data-colour-1 (ground) to data-colour-4 (light), data-speed and data-scale. To recolour it change those attributes and the root background. To make another one copy the source of a post into a new frame, change its title and picture, and put it beside the others. '+ DIRECTIONS_INSTRUCTIONS;
 
 const LOOKS = 'orb: a glowing planet. sun: a dithered sunset. wave: contour lines. bloom: a halftone flower on the brand colour. ribbon: folded ribbons on paper. mosaic: geometric tiles on paper. Use each once, or leave them all out and Feega chooses';
 
@@ -134,11 +136,11 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
     }
   }
 
-  const withFacts = async <T extends { kind: string; id: string }>(project: string | undefined, board: string, saved: T): Promise<T | (T & Measured)> => (saved.kind === ItemKind.Frame ? { ...saved, ...(await measured(project, board, saved.id)) } : saved);
+  const withFacts = async <T extends { kind: string; id: string; idea?: string }>(project: string | undefined, board: string, saved: T): Promise<T | (T & Measured)> => (saved.kind === ItemKind.Frame && saved.idea === undefined ? { ...saved, ...(await measured(project, board, saved.id)) } : saved);
 
   const sizeTaken = (spec: ComponentSpec) => ({ width: spec.area?.w ?? HUG, height: spec.area?.h ?? HUG });
 
-  const summary = (item: { name?: string; id: string; kind: string; x: number; y: number; w: number; h: number; author: string | null; source: string; content: string }) => ({ id: item.id, name: item.name, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, file: item.source, content: item.kind === ItemKind.Image ? undefined : item.content });
+  const summary = (item: { name?: string; id: string; kind: string; x: number; y: number; w: number; h: number; author: string | null; source: string; content: string; idea?: string; now?: true; device?: Device }) => ({ id: item.id, name: item.name, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, file: item.source, ...(item.idea !== undefined && { idea: item.idea }), ...(item.now && { now: true }), ...(item.device && { device: item.device }), content: item.kind === ItemKind.Image ? undefined : item.content });
 
   return {
     feega_board_list: {
@@ -216,16 +218,21 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
         nextTo: NEXT_TO,
         author: z.string().optional().describe(`Who adds it, shown to the team. Default ${DEFAULT_AUTHOR}`),
         name: z.string().optional().describe('The name shown in the layers tree and above a frame. Give every frame one, for example the poster title'),
+        idea: z.string().optional().describe('For a frame: makes it a direction. The idea of this direction in one line, shown above it. Content may then be left out: the frame starts empty and named'),
+        now: z.boolean().optional().describe('For a frame: the current state of the thing explored, kept beside the directions to compare with'),
+        device: z.nativeEnum(Device).optional().describe('For a frame: the device Feega draws around it and the size it takes: phone, tablet, desktop or none'),
         project: PROJECT
       },
-      run: async ({ board, kind, content, file, x, y, w, h, nextTo, author, name, project }: { board: string; kind: ItemKind; content?: string; file?: string; x?: number; y?: number; w?: number; h?: number; nextTo?: string[]; author?: string; name?: string; project?: string }) => {
+      run: async ({ board, kind, content, file, x, y, w, h, nextTo, author, name, idea, now, device, project }: { board: string; kind: ItemKind; content?: string; file?: string; x?: number; y?: number; w?: number; h?: number; nextTo?: string[]; author?: string; name?: string; idea?: string; now?: boolean; device?: Device; project?: string }) => {
         const image = kind === ItemKind.Image ? (file ? await imageOf(project, file) : problemOf({ ok: false, reason: 'An image needs file' })) : null;
-        if (!image && !content) {
+        const startsEmpty = kind === ItemKind.Frame && idea !== undefined && !content;
+        if (!image && !content && !startsEmpty) {
           throw new Error(`A ${kind} needs content`);
         }
-        const body = image?.content ?? (kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : content!);
-        const stated = kind === ItemKind.Frame ? sizeOfFrameSource(body) : null;
-        const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, nextTo, w: w ?? stated?.w, h: h ?? stated?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext, name } })).item!;
+        const body = image?.content ?? (startsEmpty ? '' : kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : content!);
+        const stated = kind === ItemKind.Frame && body !== '' ? sizeOfFrameSource(body) : null;
+        const boxed = device ? DEVICE_SIZE[device] : null;
+        const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, nextTo, w: w ?? stated?.w ?? boxed?.w, h: h ?? stated?.h ?? boxed?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext, name, idea, now, device } })).item!;
         kind === ItemKind.Link && (await ask(project, { op: 'unfurl', board, id: added.id }).catch(() => undefined));
 
         return linked(board, await withFacts(project, board, summary((await ask(project, { op: 'list' })).boards!.find((one) => one.id === board)!.items.find((one) => one.id === added.id) ?? added)));
@@ -316,6 +323,23 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
       description: 'Remove items from a board, with their files.',
       input: { board: BOARD, ids: z.array(z.string()).describe('Item ids'), project: PROJECT },
       run: async ({ board, ids, project }: { board: string; ids: string[]; project?: string }) => (await ask(project, { op: 'remove', board, ids }), { removed: ids })
+    },
+    feega_board_check: {
+      description: 'Facts measured in the rendered frames of a board, for every frame or only the ids you give: text below 24px at 1080px wide, text cut or outside the frame, low contrast, errors. Call it before you say a prototype is done, fix what matters and judge the rest. A frame that could not be measured says why.',
+      input: { board: BOARD, ids: z.array(z.string()).optional().describe('Frame ids; default every frame of the board'), project: PROJECT },
+      run: async ({ board, ids, project }: { board: string; ids?: string[]; project?: string }) => {
+        const found = (await ask(project, { op: 'list' })).boards?.find((one) => one.id === board);
+        if (!found) {
+          throw new Error('This board does not exist');
+        }
+        const frames = found.items.filter((item) => item.kind === ItemKind.Frame && (!ids || ids.includes(item.id)));
+        const checked = [];
+        for (const frame of frames) {
+          checked.push({ id: frame.id, name: frame.name, ...(await measured(project, board, frame.id)) });
+        }
+
+        return { checked };
+      }
     },
     feega_board_screenshot: {
       description: 'A picture of a board, or of one item when you pass item, as the user sees it in the running Feega editor. The editor opens that board and brings the item into view. Needs Feega open in this project.',

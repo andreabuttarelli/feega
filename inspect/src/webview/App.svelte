@@ -444,7 +444,7 @@ import { canvasSurface } from './canvas-surface';
   import { addToBoard, deleteBoard, draftBoard, duplicate as duplicateItems, removeItems, writeContent, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
   import { parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
-  import { exportScaleFit, insideFrameOf } from './board-inside';
+  import { exportScaleFit, insideFrameOf, whenLoaded } from './board-inside';
   import { ExportEnd, exportPicture, framePicture } from './frame-export';
   import { boardSummaryOf, frameShotUrlOf, insideTarget, textDeviceOf } from './board-frame';
   import { blankComponent, serializeComponent } from '../../../packages/boards/src/component';
@@ -7534,6 +7534,8 @@ import { canvasSurface } from './canvas-surface';
     }
   };
 
+  const FRAME_LOAD_PATIENCE = { tries: 40, gapMs: 250 };
+
   async function frameImage(item: Item, scale: number): Promise<string | null> {
     const page = boards.open ? frameShotUrlOf(url || null, boards.open, item) : null;
     const capture = desktopShell?.capturePage;
@@ -7542,6 +7544,10 @@ import { canvasSurface } from './canvas-surface';
     return framePicture(desktop, async () => {
       shotFrame = item.id;
       try {
+        if (!(await whenLoaded(() => insideFrameOf(item.id), FRAME_LOAD_PATIENCE))) {
+          return null;
+        }
+
         return await bridge.capture(null, 0, { selector: COMPONENT_ROOT, fit: exportScaleFit(item, scale) });
       } finally {
         shotFrame = null;

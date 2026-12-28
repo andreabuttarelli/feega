@@ -6,7 +6,7 @@
   import { BRIDGE_READY } from '../messages';
   import { Size } from './sizes';
   import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf } from './board-view';
-  import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, retryTree, woke, reset, returned, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
+  import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, restart, retryTree, woke, reset, returned, runHeld, saveState, startPlaying, startUsing, stopUsing, views } from './board-view.svelte';
   import { type FrameSize } from '../../../packages/boards/src/frame';
   import { sourceOf } from '../../../packages/boards/src/frame-flavor';
   import { extOfImage } from '../../../packages/boards/src/kinds';
@@ -328,6 +328,8 @@
   const hugGrip = (item: Item, grip: Resize) => hugArea(board.id, item, sidesOf(grip));
 
   function enter(tile: Tile, e: MouseEvent) {
+    clearTimeout(playTimer);
+    views.using === tile.key && stopUsing(tile.key);
     if (tile.item.locked) {
       return;
     }
@@ -346,7 +348,23 @@
     onpick(null);
   }
 
+  const DOUBLE_CLICK_MS = 260;
+  let playTimer: ReturnType<typeof setTimeout> | undefined;
+  const isDirection = (item: Item): boolean => item.kind === ItemKind.Frame && item.idea !== undefined;
+
+  function playSoon(tile: Tile) {
+    clearTimeout(playTimer);
+    playTimer = setTimeout(() => {
+      boards.selected = [tile.key];
+      startPlaying(tile.key);
+    }, DOUBLE_CLICK_MS);
+  }
+
   function aim(tile: Tile, e: MouseEvent) {
+    if (isDirection(tile.item) && boards.inside !== tile.key && views.using !== tile.key && e.detail === 1) {
+      playSoon(tile);
+      return;
+    }
     if (boards.inside !== tile.key) {
       return;
     }
@@ -616,7 +634,7 @@
     [KeyAction.Undo]: () => undo(board.id),
     [KeyAction.Redo]: () => redo(board.id),
     [KeyAction.All]: () => (boards.selected = items.map((one) => one.id)),
-    [KeyAction.Clear]: () => (boards.inside ? leave() : (boards.selected = [])),
+    [KeyAction.Clear]: () => (views.using ? stopUsing(views.using) : boards.inside ? leave() : (boards.selected = [])),
     [KeyAction.Front]: () => stack(Layer.Front),
     [KeyAction.Back]: () => stack(Layer.Back)
   };
@@ -641,6 +659,14 @@
     e.stopPropagation();
     arrange(movable().map((one) => nudged(boxOf(one), e.key, e.shiftKey)));
   }
+
+  $effect(() => {
+    const using = views.using;
+    const item = using ? board.items.find((one) => one.id === using) : null;
+    if (item && isDirection(item) && !(boards.selected.length === 1 && boards.selected[0] === using)) {
+      stopUsing(using!);
+    }
+  });
 
   $effect(() => {
     if (boards.inside !== null && !(boards.selected.length === 1 && boards.selected[0] === boards.inside)) {
@@ -894,6 +920,7 @@
           data-testid="board-item"
           data-item={item.id}
           data-kind={item.kind}
+          data-device={item.device}
           style={`left:${shape(item).x}px;top:${shape(item).y}px;width:${shape(item).w}px;height:${shape(item).h}px`}
           onpointerdown={(e) => grab(item, Grip.Move, e)}
           onclick={() => tapped(item)}
@@ -923,6 +950,15 @@
       <button type="button" data-testid="board-view-use" disabled={views.runs[tile.key]?.phase !== Phase.Ready} onclick={() => startUsing(item)}>Use the app</button>
     {/if}
     <button type="button" data-testid="board-view-reset" onclick={() => reset(tile.key)}>Reset</button>
+    <span class="sep" aria-hidden="true"></span>
+  {/if}
+  {#if isDirection(tile.item)}
+    {#if views.using === tile.key}
+      <button type="button" class="on" data-testid="direction-done" onclick={() => stopUsing(tile.key)}>Done · Esc</button>
+    {:else}
+      <button type="button" data-testid="direction-use" onclick={() => (boards.selected = [tile.key], startPlaying(tile.key))}>Use</button>
+    {/if}
+    <button type="button" data-testid="direction-restart" onclick={() => restart(tile.key)}>Start again</button>
     <span class="sep" aria-hidden="true"></span>
   {/if}
   <button type="button" aria-expanded={exportOpen === tile.key} disabled={boards.exporting !== null} data-testid="board-export" onclick={() => (exportOpen = exportOpen === tile.key ? null : tile.key)}><Download size={14} />{boards.exporting === tile.key ? 'Exporting…' : 'Export'}</button>
@@ -1010,6 +1046,24 @@
 
   .item.on {
     outline: calc(2px / var(--zoom)) solid var(--ui-accent);
+  }
+
+  .item[data-device] {
+    border-radius: var(--bezel-radius);
+    box-shadow:
+      0 0 0 var(--bezel-edge) #000,
+      0 0 0 calc(var(--bezel-edge) + 1px) #2a2a2a;
+    --bezel-edge: 12px;
+    --bezel-radius: 44px;
+  }
+
+  .item[data-device='tablet'] {
+    --bezel-radius: 26px;
+  }
+
+  .item[data-device='desktop'] {
+    --bezel-edge: 6px;
+    --bezel-radius: 8px;
   }
 
   .grip {

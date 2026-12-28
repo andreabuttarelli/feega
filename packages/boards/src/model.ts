@@ -8,7 +8,21 @@ export enum ItemKind {
   Component = 'component'
 }
 
-export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string; name?: string; hidden?: true; locked?: true };
+export enum Device {
+  None = 'none',
+  Phone = 'phone',
+  Tablet = 'tablet',
+  Desktop = 'desktop'
+}
+
+export const DEVICE_SIZE: Record<Device, { w: number; h: number } | null> = {
+  [Device.None]: null,
+  [Device.Phone]: { w: 390, h: 844 },
+  [Device.Tablet]: { w: 820, h: 1180 },
+  [Device.Desktop]: { w: 1280, h: 800 }
+};
+
+export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string; name?: string; hidden?: true; locked?: true; idea?: string; now?: true; device?: Device };
 
 export type Item = Placement & { content: string };
 
@@ -32,6 +46,16 @@ export const MAX_NAME = 80;
 
 const KINDS = new Set<string>(Object.values(ItemKind));
 
+const DEVICES = new Set<string>(Object.values(Device));
+
+const MAX_IDEA = 200;
+
+export const directionOf = (raw: { idea?: unknown; now?: unknown; device?: unknown }): Pick<Placement, 'idea' | 'now' | 'device'> => {
+  const idea = typeof raw.idea === 'string' ? raw.idea.trim().slice(0, MAX_IDEA) : '';
+
+  return { ...(idea && { idea }), ...(raw.now === true && { now: true as const }), ...(typeof raw.device === 'string' && DEVICES.has(raw.device) && raw.device !== Device.None && { device: raw.device as Device }) };
+};
+
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 function placementOf(raw: any): Placement | null {
@@ -44,7 +68,7 @@ function placementOf(raw: any): Placement | null {
 
   const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, MAX_NAME) : '';
 
-  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source, ...(name && { name }), ...(raw.hidden === true && { hidden: true as const }), ...(raw.locked === true && { locked: true as const }) };
+  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source, ...(name && { name }), ...(raw.hidden === true && { hidden: true as const }), ...(raw.locked === true && { locked: true as const }), ...directionOf(raw) };
 }
 
 export function parseLayout(text: string, fallbackTitle: string): Layout {
@@ -69,7 +93,7 @@ export function parseLayout(text: string, fallbackTitle: string): Layout {
 }
 
 export function serializeLayout(layout: Layout): string {
-  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source, ...(item.name && { name: item.name }), ...(item.hidden && { hidden: true }), ...(item.locked && { locked: true }) })}`);
+  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source, ...(item.name && { name: item.name }), ...(item.hidden && { hidden: true }), ...(item.locked && { locked: true }), ...directionOf(item) })}`);
   const body = rows.length ? `\n${rows.join(',\n')}\n  ` : '';
 
   return `{\n  "title": ${JSON.stringify(layout.title)},\n  "items": [${body}]\n}\n`;

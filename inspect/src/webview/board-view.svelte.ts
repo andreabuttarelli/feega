@@ -193,6 +193,12 @@ export function startUsing(item: Item) {
   hearing.set(item.id, () => window.removeEventListener('message', heard));
 }
 
+export const startPlaying = (id: string) => {
+  views.using = id;
+};
+
+export const restart = (id: string) => bump(id);
+
 export function stopUsing(id: string) {
   const frame = insideFrameOf(id);
   frame && record(frame, false);

@@ -153,13 +153,14 @@ export const FAMILIES: Family[] = [
       read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
       start: { tool: 'feega_board_start', hint: 'the first board of a project, laid out by Feega from what you choose; needs title, name, mood, accent, posts, colours, font and components' },
       create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
-      add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the source in the framework of the project, see feega_board_list, sized by its width and height), or file for an image; optional x, y, w, h, author, nextTo (ids of items to sit beside: lands to their right). A saved frame answers with measured facts (small, cut or low contrast text): fix them and save again' },
+      add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the source in the framework of the project, see feega_board_list, sized by its width and height), or file for an image; optional x, y, w, h, author, nextTo (ids of items to sit beside: lands to their right). A saved poster answers with measured facts (small, cut or low contrast text): fix them and save again. For an exploration add idea (one line), name and device (phone, tablet, desktop): the frame starts empty and named beside the others; then feega_board_check before done' },
       add_view: { tool: 'feega_board_view_add', hint: 'an app view: the running app in a state; needs board and route; optional device (phone, tablet, laptop, desktop), scroll (pixels, or {text} to scroll to the element with that text), steps ({kind, name} clicked or typed in order), name, nextTo (ids to sit beside). The answer lists steps held back because they submit a form or delete' },
       update_view: { tool: 'feega_board_view_update', hint: 'change route, device, scroll, steps or name of an app view; needs board and id' },
       component_add: { tool: 'feega_board_component_add', hint: 'one component of the app on its own with variants side by side; needs board, file (the source file) and export; optional variants [{name, props}], width and height of its area in pixels (a side left out hugs the component). Variant props stay in the board file' },
       component_set: { tool: 'feega_board_component_set', hint: 'replace the variants of a component item or set its area (width, height, 0 hugs); needs board and id' },
       update: { tool: 'feega_board_item_update', hint: 'change content or position of an item; needs board and id. Saving frame content answers with measured facts' },
       remove: { tool: 'feega_board_item_remove', hint: 'remove items and their files; needs board and ids' },
+      check: { tool: 'feega_board_check', hint: 'the facts measured in every frame of a board, or in the ids given: cut or small text, low contrast, errors. Call it before you say an exploration is done' },
       screenshot: { tool: 'feega_board_screenshot', hint: 'a picture of the board, or of one item with item, as the user sees it' }
     }
   },

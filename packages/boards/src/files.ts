@@ -9,9 +9,10 @@ import { compilerOf, readHtmlTree, readSvelteTree, readVueTree, type SvelteCompi
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { pictureSize, sizeAsked } from './picture';
 import { unfurl,type Fetch } from './unfurl';
-import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
+import { emptyDirection } from './prototype';
+import { BOARDS_DIR, DEVICE_SIZE, Device, ItemKind, directionOf, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
 
-export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[] };
+export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[]; idea?: string; now?: boolean; device?: Device };
 
 export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; hidden?: boolean; locked?: boolean; base?: string };
 
@@ -194,10 +195,16 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
     return fail(UNKNOWN_BOARD);
   }
   const spec = KINDS[input.kind];
-  if (!spec || !spec.valid(input.content)) {
+  const direction = input.kind === ItemKind.Frame ? directionOf(input) : {};
+  const isDirection = direction.idea !== undefined || direction.now === true;
+  const support = isDirection ? await supportAt(root) : null;
+  const deviceSize = direction.device ? DEVICE_SIZE[direction.device] : null;
+  const drawnSize = { w: input.w ?? deviceSize?.w ?? spec.size.w, h: input.h ?? deviceSize?.h ?? spec.size.h };
+  const content = input.content === '' && support?.ok ? emptyDirection(support.flavor, drawnSize, input.name ?? 'Direction', direction.idea ?? '') : input.content;
+  if (!spec || !spec.valid(content)) {
     return fail(`Invalid ${input.kind} content`);
   }
-  const frame = input.kind === ItemKind.Frame ? await frameProblem(root, input.content) : null;
+  const frame = input.kind === ItemKind.Frame ? await frameProblem(root, content) : null;
   if (frame?.reason) {
     return fail(frame.reason);
   }
@@ -209,19 +216,20 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   if (input.kind === ItemKind.Image && !image) {
     return fail('Image must be a png, jpg, webp, gif or svg data url under 8 MB');
   }
-  const size = sizeAsked({ w: input.w, h: input.h }, image ? pictureSize(image.bytes, image.ext) : null, spec.size);
-  const neighbours = layout.items.filter((one) => input.nextTo?.includes(one.id));
+  const size = sizeAsked({ w: input.w ?? deviceSize?.w, h: input.h ?? deviceSize?.h }, image ? pictureSize(image.bytes, image.ext) : null, spec.size);
+  const lastDirection = isDirection && !input.nextTo && input.x === undefined && input.y === undefined ? layout.items.filter((one) => one.idea !== undefined || one.now === true).slice(-1) : [];
+  const neighbours = lastDirection.length ? lastDirection : layout.items.filter((one) => input.nextTo?.includes(one.id));
   if (input.nextTo && neighbours.length === 0) {
     return fail('nextTo names no item of this board');
   }
   const free = neighbours.length ? nextToBox(neighbours, layout.items, size) : nextSlot(layout.items);
   const asked = { x: input.x ?? free.x, y: input.y ?? free.y };
   const slot = clearSpot(layout.items, asked, size);
-  const placed: Placement = { id, kind: input.kind, x: slot.x, y: slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name) };
-  await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? input.content);
+  const placed: Placement = { id, kind: input.kind, x: slot.x, y: slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name), ...direction };
+  await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? content);
   await saveLayout(root, board, { ...layout, items: [...layout.items, placed] });
 
-  return { ok: true, item: { ...placed, content: input.content } };
+  return { ok: true, item: { ...placed, content } };
 }
 
 const TEXT_KINDS = [ItemKind.Text, ItemKind.Doc];

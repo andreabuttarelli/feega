@@ -261,4 +261,28 @@ describe('board tools', () => {
       expect(shown).toEqual([]);
     });
   });
+
+  describe('directions', () => {
+    it('one call adds a named empty direction of the device size and measures nothing', async () => {
+      const { tools, shown } = await rig();
+      const { board } = (await tools.feega_board_create.run({ title: 'Music' })) as { board: { id: string } };
+
+      const one = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', name: 'Night', idea: 'dark and dense', device: 'phone' })) as { w: number; h: number; idea: string; device: string; facts?: unknown };
+      const two = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', name: 'Paper', idea: 'warm', device: 'phone' })) as { x: number };
+
+      expect([one.w, one.h, one.idea, one.device, one.facts]).toEqual([390, 844, 'dark and dense', 'phone', undefined]);
+      expect(two.x).toBeGreaterThan(390);
+      expect(shown).toEqual([]);
+    });
+
+    it('feega_board_check measures every frame and says which one', async () => {
+      const { tools } = await rig(JSON.stringify({ ok: true, width: 390, height: 844, facts: [] }));
+      const { board } = (await tools.feega_board_create.run({ title: 'Music' })) as { board: { id: string } };
+      await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', name: 'Night', idea: 'dark', device: 'phone' });
+
+      const { checked } = (await tools.feega_board_check.run({ board: board.id })) as { checked: { name: string; facts: unknown[] }[] };
+
+      expect(checked.map((one) => [one.name, one.facts])).toEqual([['Night', []]]);
+    });
+  });
 });

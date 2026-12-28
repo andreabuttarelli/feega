@@ -477,3 +477,16 @@ describe('frames in a folder without an app', () => {
     expect((await ok({ op: 'list' })).frames).toMatchObject({ ok: true, ext: 'tsx' });
   });
 });
+
+describe('directions', () => {
+  it('a direction with an idea and no source gets a named empty frame of the device size, beside the last one', async () => {
+    const board = await created('Music');
+    const one = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: '', name: 'Night', idea: 'dark and dense', device: 'phone' as never } })).item!;
+    const two = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: '', name: 'Paper', idea: 'warm and calm', device: 'phone' as never } })).item!;
+
+    expect([one.w, one.h, one.idea, one.device]).toEqual([390, 844, 'dark and dense', 'phone']);
+    expect(one.content).toContain('Night');
+    expect(one.content).toContain('data-feega-empty');
+    expect([two.y, two.x > one.x + one.w]).toEqual([one.y, true]);
+  });
+});
