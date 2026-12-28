@@ -1,3 +1,7 @@
+import { PHONE_MAX_PX, Pointer, ShellLayout, chatWidthFor, shellLayoutOf } from '../../packages/desktop-ui/src/shell';
+
+export { Pointer, ShellLayout };
+
 export enum Size {
   Phone = 'phone',
   Medium = 'medium',
@@ -15,21 +19,26 @@ export enum Column {
   Grid = 1080
 }
 
-export const MEDIUM_FROM = 600;
+export const MEDIUM_FROM = PHONE_MAX_PX + 1;
 export const WIDE_FROM = 900;
+const FALLBACK_HEIGHT = 1000;
 
-export const LAYOUT: Record<Size, { columns: number; twoPane: boolean; nav: Nav }> = {
-  [Size.Phone]: { columns: 1, twoPane: false, nav: Nav.Bottom },
-  [Size.Medium]: { columns: 2, twoPane: false, nav: Nav.Bottom },
-  [Size.Wide]: { columns: 3, twoPane: true, nav: Nav.Sidebar }
+export const LAYOUT: Record<Size, { columns: number; twoPane: boolean; nav: Nav; mode: ShellLayout }> = {
+  [Size.Phone]: { columns: 1, twoPane: false, nav: Nav.Bottom, mode: ShellLayout.Phone },
+  [Size.Medium]: { columns: 2, twoPane: true, nav: Nav.Sidebar, mode: ShellLayout.Desktop },
+  [Size.Wide]: { columns: 3, twoPane: true, nav: Nav.Sidebar, mode: ShellLayout.Desktop }
 };
 
-export const sizeOf = (width: number): Size => {
-  if (width >= WIDE_FROM) {
-    return Size.Wide;
+export const sizeOf = (width: number, height = FALLBACK_HEIGHT, pointer = Pointer.Coarse): Size => {
+  if (width <= 0 || shellLayoutOf({ width, height, pointer }) === ShellLayout.Phone) {
+    return Size.Phone;
   }
 
-  return width >= MEDIUM_FROM ? Size.Medium : Size.Phone;
+  return width >= WIDE_FROM ? Size.Wide : Size.Medium;
 };
 
-export const layoutFor = (width: number) => ({ size: sizeOf(width), ...LAYOUT[sizeOf(width)] });
+export const layoutFor = (width: number, height = FALLBACK_HEIGHT, pointer = Pointer.Coarse) => {
+  const size = sizeOf(width, height, pointer);
+
+  return { size, width, height, chatWidth: chatWidthFor(width, null), ...LAYOUT[size] };
+};
