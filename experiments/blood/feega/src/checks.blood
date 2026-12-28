@@ -84,45 +84,11 @@ const CK_GAP: f32 = 80.0
     index: u64 = 999u64,
 }
 
-@derive(Eq, std.Json) pub struct CheckgapsProblem {
-    id: str = "",
-    origin: str = "",
-    severity: str = "",
-    from: str = "",
-    label: str = "",
-    text: str = "",
-    src: str = "",
-    level: u64 = 0,
-    ignored: bool = false,
-    a1: str = "",
-    a2: str = "",
-    a3: str = "",
-    prompt: str = "",
-}
-
-@derive(Eq, std.Json) pub struct CheckgapsPin {
-    id: str = "",
-    severity: str = "",
-    slot: u64 = 0,
-    x: f32 = 0.0,
-    y: f32 = 0.0,
-    w: f32 = 0.0,
-    h: f32 = 0.0,
-    probs: Vec<str> = [],
-}
-
 @derive(Eq, std.Json) pub struct CheckgapsOpWrite {
     kind: str,
     op: str,
     key: str,
     value: str,
-}
-
-@derive(Eq, std.Json) pub struct CheckgapsOpAct {
-    kind: str,
-    op: str,
-    id: str,
-    act: str,
 }
 
 @derive(Eq, std.Json) pub struct CheckgapsOpSrc {
@@ -195,10 +161,6 @@ const CK_GAP: f32 = 80.0
     find_persona: str = "",
     find_route: str = "",
     sites: Vec<CheckgapsSite> = [],
-    probs: Vec<CheckgapsProblem> = [],
-    ppins: Vec<CheckgapsPin> = [],
-    open_pp_pin: str = "",
-    pp_card: bool = false,
 }
 
 @derive(Eq) pub enum ChecksAreaMsg {
@@ -229,9 +191,6 @@ const CK_GAP: f32 = 80.0
     CgSeoNet(u64),
     CgSeoToggle(u64),
     CgSeoNote(str),
-    CgProbAct(str, str),
-    CgProbPin(str),
-    CgProbClose,
     CgOpen(str),
     CgFindPersona,
     CgFindRoute,
@@ -355,20 +314,6 @@ priv fn checkgaps_seo_file(a: ChecksArea, key: str) -> (str, str) {
     ("", "")
 }
 
-priv fn checkgaps_prob(a: ChecksArea, id: str) -> (bool, CheckgapsProblem) {
-    for i in 0..a.probs.len() {
-        if a.probs[i].id == id { return (true, a.probs[i].clone()) }
-    }
-    (false, CheckgapsProblem {})
-}
-
-priv fn checkgaps_prob_idx(a: ChecksArea, id: str) -> u64 {
-    for i in 0..a.probs.len() {
-        if a.probs[i].id == id { return i }
-    }
-    0xFFFF_FFFF_FFFFu64
-}
-
 priv fn checkgaps_persona_name(a: ChecksArea, slug: str) -> str {
     for i in 0..a.personas.len() {
         if a.personas[i].slug == slug { return a.personas[i].name.clone() }
@@ -451,23 +396,9 @@ priv fn checkgaps_next_route(a: ChecksArea) -> str {
     ""
 }
 
-priv fn checkgaps_level_label(level: u64) -> str {
-    if level >= 3u64 { "High" } else if level == 2u64 { "Medium" } else { "Low" }
-}
-
 priv fn checkgaps_level_color(level: u64) -> kit.Color {
     if level >= 3u64 { CK_DANGER } else if level >= 2u64 { WARM } else { ACCENT_BLUE }
 }
-
-priv fn checkgaps_act_label(act: str) -> str {
-    if act == "agent" { "Ask agent to fix" } else if act == "text" { "Fix text" } else if act == "link" { "Link" } else if act == "restore" { "Restore" } else { "Ignore" }
-}
-
-priv fn checkgaps_tone(sev: str) -> kit.Color {
-    if sev == "error" { CK_DANGER } else if sev == "info" { ACCENT_BLUE } else { WARM }
-}
-
-
 
 priv fn ck_frame(s: State, slot: u64) -> CkFrame {
     let z = s.zoom
@@ -561,32 +492,6 @@ fn ChecksArea.hear(mut a: ChecksArea, rows: Vec<str>) {
             a.notes = []
         } else if f[0] == "review" && f.len() >= 11u64 {
             a.notes.push(CheckgapsNote { id: ck_f(f, 1u64), persona: ck_f(f, 2u64), route: ck_f(f, 3u64), device: ck_f(f, 4u64), severity: ck_f(f, 5u64), status: ck_f(f, 6u64), source: ck_f(f, 7u64), text: ck_f(f, 8u64), fix_prompt: checkgaps_un(ck_f(f, 9u64)), review_prompt: checkgaps_un(ck_f(f, 10u64)) })
-        } else if f[0] == "probreset" {
-            a.probs = []
-        } else if f[0] == "prob" && f.len() >= 14u64 {
-            a.probs.push(CheckgapsProblem { id: ck_f(f, 1u64), origin: ck_f(f, 2u64), severity: ck_f(f, 3u64), from: ck_f(f, 4u64), label: ck_f(f, 5u64), text: ck_f(f, 6u64), src: ck_f(f, 7u64), level: ck_u(ck_f(f, 8u64)), ignored: ck_f(f, 9u64) == "1", a1: ck_f(f, 10u64), a2: ck_f(f, 11u64), a3: ck_f(f, 12u64), prompt: checkgaps_un(ck_f(f, 13u64)) })
-        } else if f[0] == "openpin" && f.len() >= 2u64 {
-            let id = ck_f(f, 1u64)
-            if a.open_pp_pin == id {
-                a.open_pp_pin = ""
-                a.pp_card = false
-            } else {
-                a.open_pp_pin = id
-                a.pp_card = true
-            }
-        } else if f[0] == "closepin" {
-            a.open_pp_pin = ""
-            a.pp_card = false
-        } else if f[0] == "pinreset" {
-            a.ppins = []
-        } else if f[0] == "ppin" && f.len() >= 8u64 {
-            a.ppins.push(CheckgapsPin { id: ck_f(f, 1u64), severity: ck_f(f, 2u64), slot: ck_u(ck_f(f, 3u64)), x: ck_n(ck_f(f, 4u64)), y: ck_n(ck_f(f, 5u64)), w: ck_n(ck_f(f, 6u64)), h: ck_n(ck_f(f, 7u64)), probs: [] })
-        } else if f[0] == "pinprob" && f.len() >= 3u64 {
-            let pid = ck_f(f, 1u64)
-            let prob = ck_f(f, 2u64)
-            for j in 0..a.ppins.len() {
-                if a.ppins[j].id == pid { a.ppins[j].probs.push(prob.clone()) }
-            }
         } else if f[0] == "snapshot" && f.len() >= 6u64 {
             a.connected = ck_f(f, 1u64) == "1"
             a.checked = ck_f(f, 2u64) == "1"
@@ -643,8 +548,6 @@ fn ChecksArea.update(mut a: ChecksArea, move m: ChecksAreaMsg) -> str {
             a.open_pin_n = 0
             a.open_loose = false
             a.frame_menu = false
-            a.open_pp_pin = ""
-            a.pp_card = false
             a.note = ""
             out = std.json.encode(CkOp { kind: "blood-checks", op: "open" })
         }
@@ -652,8 +555,6 @@ fn ChecksArea.update(mut a: ChecksArea, move m: ChecksAreaMsg) -> str {
             a.open = false
             a.pane = 0
             a.note = ""
-            a.open_pp_pin = ""
-            a.pp_card = false
             out = std.json.encode(CkOp { kind: "blood-checks", op: "close" })
         }
         .Seo => {
@@ -758,21 +659,6 @@ fn ChecksArea.update(mut a: ChecksArea, move m: ChecksAreaMsg) -> str {
         .CgSeoNet(i) => { a.seo_network = i }
         .CgSeoToggle(sec) => { if sec < 4u64 { a.seo_shut = a.seo_shut ^ (1u64 << sec) } }
         .CgSeoNote(text) => { a.note = move text }
-        .CgProbAct(id, act) => {
-            a.note = ""
-            out = std.json.encode(CheckgapsOpAct { kind: "blood-checks", op: "problem-act", id: move id, act: move act })
-        }
-        .CgProbPin(id) => {
-            if a.open_pp_pin == id {
-                a.open_pp_pin = ""
-                a.pp_card = false
-            } else {
-                a.open_pp_pin = move id
-                a.pp_card = true
-            }
-            a.note = ""
-        }
-        .CgProbClose => { a.open_pp_pin = ""; a.pp_card = false }
         .CgOpen(src) => { out = std.json.encode(CheckgapsOpSrc { kind: "blood-checks", op: "open-at", src: move src }) }
         .CgFindPersona => { a.find_persona = checkgaps_next_persona(a) }
         .CgFindRoute => { a.find_route = checkgaps_next_route(a) }
@@ -1334,113 +1220,10 @@ priv fn ck_frame_ui(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn checkgaps_pbtn(label: str, kind: u64, move msg: Msg, mut v: ui.View<Msg>) {
-    let bg = if kind == 1u64 { ACCENT_BLUE } else { kit.NONE }
-    let border = if kind == 2u64 { CK_DIV } else { kit.NONE }
-    let bw = if kind == 2u64 { 1.0 } else { 0.0 }
-    let fg = if kind == 1u64 { WHITE } else if kind == 0u64 { TEXT_2 } else { TEXT_1 }
-    let hov = if kind == 1u64 { WARM } else { INPUT }
-    kit.tap(mut v, "pb${label}", kit.Style { h: .Px(26.0), radius: 6.0, pl: 9.0, pr: 9.0, align: .Center, justify: .Center, bg, hover_bg: hov, border, border_w: bw }, true, move msg) { mut v =>
-        kit.text(mut v, "t", label, kit.Style { size: 11.0, weight: if kind == 1u64 { .Medium } else { .Regular }, fg })
-    }
-}
-
-priv fn checkgaps_act_msg(prob: CheckgapsProblem, act: str) -> Msg {
-    if act == "agent" { .Talk(.Suggest(prob.prompt.clone())) } else { .ChecksArea(.CgProbAct(prob.id.clone(), act.clone())) }
-}
-
 priv fn checkgaps_issue_prompt(a: ChecksArea, label: str, message: str, src: str) -> str {
     let route = if a.route.len() > 0 { a.route.clone() } else { "/".clone() }
     let where = if src.len() > 0 { "\nWhere: ${src}" } else { "" }
     "Fix a problem on the page ${route}.\nProblem: ${label}. ${message}${where}\nFind the cause in the code and fix it."
-}
-
-priv fn checkgaps_pin_src(a: ChecksArea, pin: CheckgapsPin) -> str {
-    for i in 0..pin.probs.len() {
-        let (found, p) = checkgaps_prob(a, pin.probs[i].clone())
-        if found && p.src.len() > 0 { return p.src.clone() }
-    }
-    ""
-}
-
-priv fn checkgaps_prob_card(a: ChecksArea, pin: CheckgapsPin, px: f32, py: f32, mut v: ui.View<Msg>) {
-    let h = 24.0
-    for i in 0..pin.probs.len() {
-        let (found, p) = checkgaps_prob(a, pin.probs[i].clone())
-        if !found { continue }
-        h += 62.0 + ck_lines(p.text) * 17.0
-    }
-    if pin.probs.len() > 1u64 { h += (pin.probs.len() - 1u64).to_f32() * 10.0 }
-    let src = checkgaps_pin_src(a, pin.clone())
-    if src.len() > 0 { h += 28.0 }
-    ck_place(mut v, "ckpcard", px, py, 340.0, h) { mut v =>
-        kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 8.0 }) { mut v =>
-            for i in 0..pin.probs.len() {
-                let (found, p) = checkgaps_prob(a, pin.probs[i].clone())
-                if !found { continue }
-                if i > 0u64 {
-                    kit.col(mut v, "d${i}", kit.Style { w: .Fill, h: .Px(1.0), bg: CK_DIV }) { _v => }
-                }
-                kit.col(mut v, "pr${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
-                    let tone = checkgaps_tone(p.severity)
-                    let lvl = p.level
-                    let tint = if lvl >= 3u64 { kit.rgba(0xE5484D, 0.16) } else if lvl >= 2u64 { kit.rgba(0xFF5100, 0.16) } else { kit.rgba(0x1F5EFF, 0.16) }
-                    kit.row(mut v, "hd${i}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                        kit.row(mut v, "lv", kit.Style { h: .Px(22.0), radius: 11.0, pl: 6.0, pr: 8.0, gap: 5.0, bg: tint, align: .Center, justify: .Center }) { mut v =>
-                            for d in 0..3u64 {
-                                let on = d < lvl
-                                kit.col(mut v, "dt${d}", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 2.5, bg: if on { tone } else { CK_DIV } }) { _v => }
-                            }
-                            kit.text(mut v, "l", checkgaps_level_label(lvl), kit.Style { size: 11.0, weight: .Semibold, fg: tone })
-                        }
-                        kit.text(mut v, "k", "${p.from} · ${p.label}", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: TEXT_2 })
-                    }
-                    kit.text(mut v, "tx${i}", p.text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_1 })
-                    kit.row(mut v, "ac${i}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                        if p.a1.len() > 0 { checkgaps_pbtn(checkgaps_act_label(p.a1.clone()), 1u64, checkgaps_act_msg(p.clone(), p.a1.clone()), mut v) }
-                        if p.a2.len() > 0 { checkgaps_pbtn(checkgaps_act_label(p.a2.clone()), 2u64, checkgaps_act_msg(p.clone(), p.a2.clone()), mut v) }
-                        if p.a3.len() > 0 { checkgaps_pbtn(checkgaps_act_label(p.a3.clone()), 0u64, checkgaps_act_msg(p.clone(), p.a3.clone()), mut v) }
-                    }
-                }
-            }
-            if src.len() > 0 {
-                kit.tap(mut v, "path", kit.Style { w: .Fill, h: .Px(20.0), align: .Center, justify: .Start }, true, .ChecksArea(.CgOpen(src.clone()))) { mut v =>
-                    kit.text(mut v, "p", checkgaps_cut(src.clone(), 46u64), kit.Style { size: 11.0, fg: TEXT_3 })
-                }
-            }
-        }
-    }
-}
-
-priv fn checkgaps_problem_pins(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
-    if !a.badges_on { return }
-    if !a.pp_card || a.open_pp_pin.len() == 0 { return }
-    for i in 0..a.ppins.len() {
-        let pin = a.ppins[i].clone()
-        if pin.id != a.open_pp_pin { continue }
-        let f = ck_frame(s, pin.slot)
-        if f.w <= 0.0 { continue }
-        let sx = f.x + (pin.x + pin.w) * f.z
-        let sy = f.y + (pin.y + pin.h) * f.z
-        let px = sx - 9.0
-        let maxx = f.x + f.w - 346.0
-        if px > maxx { px = maxx }
-        if px < f.x + 6.0 { px = f.x + 6.0 }
-        let gh = 24.0
-        for j in 0..pin.probs.len() {
-            let (found, p) = checkgaps_prob(a, pin.probs[j].clone())
-            if !found { continue }
-            gh += 62.0 + ck_lines(p.text) * 17.0
-        }
-        if pin.probs.len() > 1u64 { gh += (pin.probs.len() - 1u64).to_f32() * 10.0 }
-        if checkgaps_pin_src(a, pin.clone()).len() > 0 { gh += 28.0 }
-        let py = sy + 14.0
-        if py + gh > f.y + f.h - 6.0 { py = sy - gh - 14.0 }
-        if py < f.y + 6.0 { py = f.y + 6.0 }
-        if py + gh > f.y + f.h - 6.0 { py = f.y + f.h - gh - 6.0 }
-        checkgaps_prob_card(a, pin.clone(), px, py, mut v)
-        return
-    }
 }
 
 priv fn ck_toast(a: ChecksArea, mut v: ui.View<Msg>) {
@@ -1460,12 +1243,11 @@ pub fn checks_pane(s: State, mut v: ui.View<Msg>) {
         } else {
             if !s.page_area.moving {
                 ck_label_taps(s, mut v)
-                if a.sources_mask != 0u64 {
+                if a.sources_mask != 0u64 && a.badges_on {
                     ck_markers(s, a, mut v)
                     ck_chips(s, a, mut v)
                 }
                 ck_frame_ui(s, a, mut v)
-                checkgaps_problem_pins(s, a, mut v)
                 ck_pin_pop(s, a, mut v)
                 ck_loose_pop(s, a, mut v)
             }
