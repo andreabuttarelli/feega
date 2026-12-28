@@ -94,6 +94,9 @@ priv const CANVAS_DESKTOP_W: f32 = 1440.0
 priv const CANVAS_DESKTOP_H: f32 = 900.0
 priv const CANVAS_FIT_SHARE: f32 = 0.9
 priv const CANVAS_FIT_PAD: f32 = 80.0
+priv const CANVAS_FIT_NARROW_W: f32 = 640.0
+priv const CANVAS_FIT_NARROW_SHARE: f32 = 0.05
+priv const CANVAS_FIT_NARROW_EDGE: f32 = 14.0
 priv const CANVAS_RAIL_W: f32 = 52.0
 priv const CANVAS_CHAT_GAP: f32 = 8.0
 priv const CANVAS_STAGE_EDGE: f32 = 8.0
@@ -111,7 +114,8 @@ pub fn canvas_stage_h(s: State) -> f32 {
 pub fn canvas_fit(mut s: State) {
     let w = canvas_stage_w(s)
     let h = canvas_stage_h(s)
-    let room_w = w - 2.0 * CANVAS_FIT_PAD
+    let side = if w < CANVAS_FIT_NARROW_W { w * CANVAS_FIT_NARROW_SHARE + CANVAS_FIT_NARROW_EDGE } else { CANVAS_FIT_PAD }
+    let room_w = w - 2.0 * side
     let room_h = h - 2.0 * CANVAS_FIT_PAD
     if room_w <= 0.0 || room_h <= 0.0 {
         s.pan_x = s.views.canvas.canvas_fit_x
@@ -1992,4 +1996,12 @@ test "the device menu opens under its frame label and stays inside the stage" {
     s.views.canvas.canvas_device_slot = 1u64
     let far = canvas_device_spot(s)
     assert far.x == 1012.0 - CANVAS_MENU_W - 4.0
+}
+
+test "a narrow stage fits with the narrow side padding of dev" {
+    let s = State {}
+    canvas_stage(mut s, 1024.0, 720.0)
+    assert std.f32.abs(s.zoom * CANVAS_DESKTOP_W - 565.0) < 1.0
+    assert std.f32.abs(s.pan_x - 16.0) < 1.0
+    assert std.f32.abs(s.pan_y - 157.0) < 1.0
 }
