@@ -262,7 +262,7 @@ test "cli callback authorize sends once and cancel returns to projects" {
     assert a.cli_status == "sending"
     let cancel = a.update(.CliCancel)
     assert cancel.contains("webapp-nav")
-    assert cancel.contains("\"path\":\"/app\"")
+    assert cancel.contains("\"path\":\"/\"")
 }
 
 test "cli device approval trims the code and sends once" {
@@ -419,7 +419,7 @@ test "billing failure codes map to distinct readable messages" {
 }
 
 test "billing upgrade sends the picked currency and interval" {
-    let a = WebappArea {}
+    let a = WebappArea { bill_can_manage: true }
     a.bill_pick_cur = "USD".clone()
     a.bill_pick_int = "monthly".clone()
     let out = a.update(.BillingUpgrade)
@@ -430,7 +430,7 @@ test "billing upgrade sends the picked currency and interval" {
 }
 
 test "manage billing opens the portal" {
-    let a = WebappArea {}
+    let a = WebappArea { bill_can_manage: true }
     a.bill_failure = "old".clone()
     let out = a.update(.BillingManage)
     assert a.bill_busy == "portal"
@@ -439,7 +439,7 @@ test "manage billing opens the portal" {
 }
 
 test "switching interval previews the other interval" {
-    let a = WebappArea {}
+    let a = WebappArea { bill_can_manage: true }
     a.sub_interval = "annual".clone()
     let out = a.update(.BillingSwitch)
     assert out.contains("\"kind\":\"webapp-billing-preview\"")
@@ -451,7 +451,7 @@ test "switching interval previews the other interval" {
 }
 
 test "cancel and resume preview the change" {
-    let a = WebappArea {}
+    let a = WebappArea { bill_can_manage: true }
     let cancel = a.update(.BillingCancel)
     assert cancel.contains("\"change\":\"cancel\"")
     assert cancel.contains("\"interval\":\"\"")
@@ -461,7 +461,7 @@ test "cancel and resume preview the change" {
 }
 
 test "apply repeats the previewed change and dismiss clears it" {
-    let a = WebappArea {}
+    let a = WebappArea { bill_can_manage: true }
     a.hear(wa_one("billask\t1\tcancel\t30\t0\tEUR\t2027-02-01\t\t~"))
     assert a.bill_asked
     assert a.bill_ask_change == "cancel"
@@ -511,8 +511,8 @@ test "credit packs and plans are read in order" {
 }
 
 test "buying a pack sends its index and choosing a plan sends its id" {
-    let a = WebappArea {}
-    a.hear(wa_many(["cpack\t1,200\t€20\t~", "cplan\tcredits_20\t€20\t2,000 credits\t0\t0\t20\t~", "cplan\tcredits_50\t€50\t5,000 credits\t1\t0\t50\t~"]))
+    let a = WebappArea { bill_can_manage: true }
+    a.hear(wa_many(["cpack\t1,200\t€20\t~", "cpack\t3,000\t€50\t~", "cplan\tcredits_20\t€20\t2,000 credits\t0\t0\t20\t~", "cplan\tcredits_50\t€50\t5,000 credits\t1\t0\t50\t~"]))
     let buy = a.update(.CreditsBuy(1u64))
     assert buy.contains("\"kind\":\"webapp-credits-buy\"")
     assert buy.contains("\"index\":1")
@@ -524,7 +524,7 @@ test "buying a pack sends its index and choosing a plan sends its id" {
 }
 
 test "an unknown credit pack or plan is not sent" {
-    let a = WebappArea {}
+    let a = WebappArea { bill_can_manage: true }
     a.hear(wa_one("cpack\t1,200\t€20\t~"))
     let buy = a.update(.CreditsBuy(9u64))
     assert buy == ""
@@ -544,7 +544,7 @@ test "members who cannot bill cannot start a billing action" {
 }
 
 test "non owners cannot buy credits" {
-    let a = WebappArea {}
+    let a = WebappArea { bill_can_manage: true }
     a.cr_owner_only = true
     a.hear(wa_one("cpack\t1,200\t€20\t~"))
     assert a.update(.CreditsBuy(0u64)) == ""

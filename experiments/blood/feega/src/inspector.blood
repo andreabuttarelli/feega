@@ -1498,11 +1498,93 @@ priv fn prop_select(s: State, mut v: ui.View<Msg>, key: str, name: str, label: s
     select_menu(s, mut v, key, name, current, options)
 }
 
+priv fn colour_nibble(b: u8) -> i64 {
+    if b >= '0' && b <= '9' { (b - '0').to_i64() }
+    else if b >= 'a' && b <= 'f' { (b - 'a').to_i64() + 10i64 }
+    else { -1i64 }
+}
+
+priv fn colour_pair(t: str, at: u64) -> i64 {
+    let hi = colour_nibble(t.byte(at))
+    let lo = colour_nibble(t.byte(at + 1u64))
+    if hi < 0i64 || lo < 0i64 { return -1i64 }
+    hi * 16i64 + lo
+}
+
+priv fn colour_byte(x: f64) -> u32 {
+    let v = if x < 0.0 { 0.0 } else if x > 255.0 { 255.0 } else { x }
+    (v + 0.5).floor().to_u32()
+}
+
+priv fn colour_part(part: str, percent_scale: f64) -> f64 {
+    let t = part.trim()
+    let pct = t.ends_with("%")
+    let raw = if pct { t[0u64..t.len() - 1u64].clone() } else { t.clone() }
+    let x = kit.parse(raw)
+    if x.is_nan() { return 0.0 / 0.0 }
+    if pct { x * percent_scale / 100.0 } else { x }
+}
+
+priv fn colour_key(raw: str) -> str {
+    let t = std.text.lower(raw.trim())
+    if t.len() == 0u64 { return "" }
+    if t == "white" { return "255,255,255,255" }
+    if t == "black" { return "0,0,0,255" }
+    if t == "transparent" { return "0,0,0,0" }
+    if t.starts_with("#") {
+        let n = t.len() - 1u64
+        if n == 3u64 || n == 4u64 {
+            let r = colour_nibble(t.byte(1u64))
+            let g = colour_nibble(t.byte(2u64))
+            let b = colour_nibble(t.byte(3u64))
+            let a = if n == 4u64 { colour_nibble(t.byte(4u64)) } else { 15i64 }
+            if r < 0i64 || g < 0i64 || b < 0i64 || a < 0i64 { return "" }
+            return "${r * 17i64},${g * 17i64},${b * 17i64},${a * 17i64}"
+        }
+        if n == 6u64 || n == 8u64 {
+            let r = colour_pair(t.clone(), 1u64)
+            let g = colour_pair(t.clone(), 3u64)
+            let b = colour_pair(t.clone(), 5u64)
+            let a = if n == 8u64 { colour_pair(t.clone(), 7u64) } else { 255i64 }
+            if r < 0i64 || g < 0i64 || b < 0i64 || a < 0i64 { return "" }
+            return "${r},${g},${b},${a}"
+        }
+        return ""
+    }
+    let inner = if t.starts_with("rgba(") {
+        if !t.ends_with(")") { return "" }
+        t[5u64..t.len() - 1u64].clone()
+    } else if t.starts_with("rgb(") {
+        if !t.ends_with(")") { return "" }
+        t[4u64..t.len() - 1u64].clone()
+    } else {
+        return ""
+    }
+    let cleaned = std.text.replace(std.text.replace(inner.clone(), ",", " "), "/", " ")
+    let parts: Vec<str> = []
+    for part in std.text.split(cleaned, " ") {
+        if part.len() > 0u64 { parts.push(part.clone()) }
+    }
+    if parts.len() < 3u64 { return "" }
+    let rv = colour_part(parts[0].clone(), 255.0)
+    let gv = colour_part(parts[1].clone(), 255.0)
+    let bv = colour_part(parts[2].clone(), 255.0)
+    if rv.is_nan() || gv.is_nan() || bv.is_nan() { return "" }
+    let av = if parts.len() >= 4u64 {
+        let x = colour_part(parts[3].clone(), 1.0)
+        if x.is_nan() { return "" }
+        x * 255.0
+    } else {
+        255.0
+    }
+    "${colour_byte(rv)},${colour_byte(gv)},${colour_byte(bv)},${colour_byte(av)}"
+}
+
 priv fn token_name_of(a: Inspector, hex: str) -> str {
-    let needle = std.text.lower(hex.trim())
+    let needle = colour_key(hex.clone())
     if needle.len() == 0 { return "" }
     for i in 0..a.tokens.len() {
-        if std.text.lower(a.tokens[i].val.trim()) == needle { return a.tokens[i].key.clone() }
+        if colour_key(a.tokens[i].val.clone()) == needle { return a.tokens[i].key.clone() }
     }
     ""
 }

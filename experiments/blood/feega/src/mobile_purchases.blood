@@ -136,10 +136,10 @@ impl StorePort for UnlinkedStore {
 }
 
 pub fn guest_view_of(mode: PurchaseMode, offered: Option<u64>, gave_up: bool) -> PaywallView {
-    if mode == .Unavailable { return .Unavailable }
-    if offered is .None { return if gave_up { .Unavailable } else { .Loading } }
+    if mode == .Unavailable { return .Hidden }
+    if offered is .None { return if gave_up { .Hidden } else { .Loading } }
     if offered is .Some(n) && n > 0u64 { return .SignInToBuy }
-    .Unavailable
+    .Hidden
 }
 
 pub fn paywall_view_of(plan: Option<CreditPlan>, mode: PurchaseMode, offered: Option<u64>, signed_in: bool, gave_up: bool, problem: PlanFetch) -> PaywallView {
@@ -147,13 +147,13 @@ pub fn paywall_view_of(plan: Option<CreditPlan>, mode: PurchaseMode, offered: Op
     if plan is .None {
         if problem == .Missing { return .NotOpen }
         if problem == .Failed { return .Unreachable }
-        return if gave_up { .Unavailable } else { .Loading }
+        return if gave_up { .Hidden } else { .Loading }
     }
     let p = plan ?? CreditPlan {}
     if p.managed_on == .Web { return .ManagedOnWeb }
-    if mode == .Unavailable { return .Unavailable }
-    if offered is .None { return if gave_up { .Unavailable } else { .Loading } }
-    if offered is .Some(n) && n == 0u64 { return .Unavailable }
+    if mode == .Unavailable { return .Hidden }
+    if offered is .None { return if gave_up { .Hidden } else { .Loading } }
+    if offered is .Some(n) && n == 0u64 { return .Hidden }
     if p.managed_on == .Store { return .ManagedInStore }
     if p.can_buy { .Sell } else { .OwnerOnly }
 }
@@ -170,12 +170,12 @@ pub fn paywall_note_of(view: PaywallView, problem: str, linked: bool) -> str {
     if problem.len() > 0 { return problem.clone() }
     if !linked { return "Purchases are unavailable in this build until the store SDK is linked." }
     match view {
-        .ManagedOnWeb => "Your team's credit plan is managed on the web."
+        .ManagedOnWeb => "Your team’s credit plan is managed on the web."
         .ManagedInStore => "Your team has Feega Cloud."
         .OwnerOnly => "Only the team owner can buy a credit plan. Ask them."
-        .Hidden => "Feega Cloud isn't available right now."
-        .NotOpen => "Feega Cloud isn't open yet."
-        .Unreachable => "Can't reach Feega."
+        .Hidden => "Feega Cloud isn’t available right now."
+        .NotOpen => "Feega Cloud isn’t open yet."
+        .Unreachable => "Can’t reach Feega."
         .Unavailable => "Purchases are unavailable in this build until the store SDK is linked."
         _ => ""
     }
@@ -210,7 +210,7 @@ fn trial_length(product: StoreProduct) -> Option<(u64, str)> {
     if product.intro_price != 0.0 || product.intro_price < 0.0 { return .None }
     let cycles = std.num.max(1u64, product.intro_cycles)
     let count = product.intro_period_units * cycles
-    let unit = product.intro_period_unit.clone()
+    let unit = std.text.lower(product.intro_period_unit.clone())
     if unit == "week" { return .Some((count * 7u64, "day")) }
     .Some((count, unit))
 }
@@ -297,8 +297,8 @@ test "paywall views match the original rules" {
     let plan = CreditPlan { org_id: "o", can_buy: true, managed_on: .None }
     assert paywall_view_of(.None, .Store, .None, false, false, .Ok) == .Loading
     assert paywall_view_of(.None, .Store, .Some(2u64), false, false, .Ok) == .SignInToBuy
-    assert paywall_view_of(.None, .Store, .Some(0u64), false, false, .Ok) == .Unavailable
-    assert paywall_view_of(.Some(plan.clone()), .Unavailable, .Some(3u64), true, false, .Ok) == .Unavailable
+    assert paywall_view_of(.None, .Store, .Some(0u64), false, false, .Ok) == .Hidden
+    assert paywall_view_of(.Some(plan.clone()), .Unavailable, .Some(3u64), true, false, .Ok) == .Hidden
     assert paywall_view_of(.Some(plan.clone()), .Store, .Some(3u64), true, false, .Ok) == .Sell
     assert paywall_view_of(.Some(CreditPlan { managed_on: .Web, ..plan.clone() }), .Store, .Some(1u64), true, false, .Ok) == .ManagedOnWeb
     assert paywall_view_of(.Some(CreditPlan { managed_on: .Store, ..plan.clone() }), .Store, .Some(1u64), true, false, .Ok) == .ManagedInStore

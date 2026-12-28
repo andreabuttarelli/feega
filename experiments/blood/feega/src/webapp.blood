@@ -17,6 +17,7 @@ pub const WA_GREEN: kit.Color = kit.rgb(0x30D158)
 pub const WA_RED: kit.Color = kit.rgb(0xE5484D)
 pub const WA_AMBER: kit.Color = kit.rgb(0xFFB020)
 pub const WA_DIM: kit.Color = kit.rgb(0x5A5752)
+const WA_TEAM_NAME_MAX: u64 = 80u64
 
 @derive(Eq, std.Json) pub struct WebappApp { client_id: str = "", name: str = "", since: str = "" }
 @derive(Eq, std.Json) pub struct WebappWorkspace { id: str = "", name: str = "", active: bool = false }
@@ -302,6 +303,35 @@ pub fn webapp_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, 
     app.icons.draw(mut v, key, i, size, webapp_ink(c))
 }
 
+fn webapp_safe_next(raw: str) -> str {
+    if raw.len() == 0u64 { return "" }
+    if !raw.starts_with("/") { return "" }
+    if raw.len() > 1u64 {
+        let second = raw.byte(1u64)
+        if second == '/' || second == '\\' { return "" }
+    }
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        if b < 32u8 || b == 127u8 { return "" }
+    }
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse("https://return.invalid${raw}")?) } catch { std.Malformed {} => .None }
+    let u = match parsed {
+        .Some(v) => v
+        .None => return ""
+    }
+    if std.text.lower(u.scheme.clone()) != "https" || u.host != "return.invalid" { return "" }
+    let path = u.path.clone()
+    let query = match u.query {
+        .Some(q) => "?${q}".clone()
+        .None => "".clone()
+    }
+    let fragment = match u.fragment {
+        .Some(f) => "#${f}".clone()
+        .None => "".clone()
+    }
+    "${path}${query}${fragment}"
+}
+
 pub fn webapp_starts(t: str, pre: str) -> bool {
     if t == pre { return true }
     if pre == "/" { return false }
@@ -484,7 +514,7 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.open = true
             a.cli_port = webapp_f(f, 2)
             a.cli_state = webapp_f(f, 3)
-            a.next = webapp_f(f, 4)
+            a.next = webapp_safe_next(webapp_f(f, 4))
             a.invite = webapp_f(f, 5)
         } else if tag == "session" {
             let st = webapp_f(f, 1)
@@ -500,7 +530,7 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.invite = webapp_f(f, 4)
             a.cli_port = webapp_f(f, 5)
             a.cli_state = webapp_f(f, 6)
-            a.next = webapp_f(f, 7)
+            a.next = webapp_safe_next(webapp_f(f, 7))
             let em = webapp_f(f, 8)
             if em.len() > 0 && a.auth_email.len() == 0 { a.auth_email = em }
         } else if tag == "authout" {
@@ -517,7 +547,7 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
         } else if tag == "authcb" {
             a.auth_cb_state = webapp_f(f, 1)
             a.auth_cb_error = webapp_f(f, 2)
-            a.auth_cb_next = webapp_f(f, 3)
+            a.auth_cb_next = webapp_safe_next(webapp_f(f, 3))
         } else if tag == "dash" {
             a.dash_state = webapp_f(f, 1)
             a.dash_error = webapp_f(f, 2)
@@ -758,7 +788,7 @@ fn WebappArea.close_menus(mut a: WebappArea) {
 }
 
 fn WebappArea.login_props(mut a: WebappArea, provider: str) -> str {
-    std.json.encode(WaProvider { kind: "webapp-oauth", provider: provider.clone(), cli_port: a.cli_port.clone(), cli_state: a.cli_state.clone(), next: a.next.clone(), invite: a.invite.clone() })
+    std.json.encode(WaProvider { kind: "webapp-oauth", provider: provider.clone(), cli_port: a.cli_port.clone(), cli_state: a.cli_state.clone(), next: webapp_safe_next(a.next.clone()), invite: a.invite.clone() })
 }
 
 fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
@@ -778,7 +808,7 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
             a.auth_busy = true
             a.auth_error = ""
             a.auth_code = ""
-            out = std.json.encode(WaAuthAsk { kind: "webapp-auth", mode: a.auth_mode.clone(), email: a.auth_email.clone(), password: a.auth_password.clone(), cli_port: a.cli_port.clone(), cli_state: a.cli_state.clone(), next: a.next.clone(), invite: a.invite.clone() })
+            out = std.json.encode(WaAuthAsk { kind: "webapp-auth", mode: a.auth_mode.clone(), email: a.auth_email.clone(), password: a.auth_password.clone(), cli_port: a.cli_port.clone(), cli_state: a.cli_state.clone(), next: webapp_safe_next(a.next.clone()), invite: a.invite.clone() })
         }
         .Forgot => { a.auth_mode = "forgot".clone(); a.auth_error = ""; a.auth_code = ""; a.auth_sent = 0 }
         .ShowSignIn => { a.auth_mode = "signin".clone(); a.auth_error = ""; a.auth_code = ""; a.auth_sent = 0 }
@@ -825,7 +855,7 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
         .NewTeamName(t) => { a.new_team_name = move t; a.new_team_error = "" }
         .NewTeamCreate => {
             let n = a.new_team_name.trim().clone()
-            if n.len() == 0 { a.new_team_error = "Give the team a name of up to 80 characters.".clone() }
+            if n.len() == 0 || n.len() > WA_TEAM_NAME_MAX { a.new_team_error = "Give the team a name of up to 80 characters.".clone() }
             else { a.new_team_busy = true; a.new_team_error = ""; out = std.json.encode(WaTeam { kind: "webapp-team-new", name: n }) }
         }
         .ProjectMenu(i) => { a.account_menu = false; a.team_menu = false; if a.project_menu is .Some(x) { if x == i { a.project_menu = .None } else { a.project_menu = .Some(i) } } else { a.project_menu = .Some(i) } }
@@ -871,19 +901,21 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
             out = std.json.encode(WaCookies { kind: "webapp-cookie-save", analytics: a.cookie_analytics, marketing: a.cookie_marketing })
         }
         .GithubLoad => { a.gh_state = "loading".clone(); out = std.json.encode(WaKind { kind: "webapp-github-load" }) }
-        .GithubDisconnect => { a.gh_busy = true; out = std.json.encode(WaKind { kind: "webapp-github-disconnect" }) }
+        .GithubDisconnect => { if !a.gh_can_manage { return "" }; a.gh_busy = true; out = std.json.encode(WaKind { kind: "webapp-github-disconnect" }) }
         .BillingCurrency(c) => { a.bill_pick_cur = move c }
         .BillingInterval(i) => { a.bill_pick_int = move i }
-        .BillingManage => { a.bill_busy = "portal".clone(); a.bill_failure = ""; out = std.json.encode(WaKind { kind: "webapp-billing-portal" }) }
-        .BillingUpgrade => { a.bill_busy = "checkout".clone(); a.bill_failure = ""; out = std.json.encode(WaPick { kind: "webapp-billing-checkout", currency: a.bill_pick_cur.clone(), interval: a.bill_pick_int.clone() }) }
+        .BillingManage => { if !a.bill_can_manage { return "" }; a.bill_busy = "portal".clone(); a.bill_failure = ""; out = std.json.encode(WaKind { kind: "webapp-billing-portal" }) }
+        .BillingUpgrade => { if !a.bill_can_manage { return "" }; a.bill_busy = "checkout".clone(); a.bill_failure = ""; out = std.json.encode(WaPick { kind: "webapp-billing-checkout", currency: a.bill_pick_cur.clone(), interval: a.bill_pick_int.clone() }) }
         .BillingSwitch => {
+            if !a.bill_can_manage { return "" }
             let other = if a.sub_interval == "annual" { "monthly".clone() } else { "annual".clone() }
             a.bill_busy = "change".clone()
             out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "interval".clone(), interval: other })
         }
-        .BillingCancel => { a.bill_busy = "change".clone(); out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "cancel".clone(), interval: "".clone() }) }
-        .BillingResume => { a.bill_busy = "change".clone(); out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "resume".clone(), interval: "".clone() }) }
+        .BillingCancel => { if !a.bill_can_manage { return "" }; a.bill_busy = "change".clone(); out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "cancel".clone(), interval: "".clone() }) }
+        .BillingResume => { if !a.bill_can_manage { return "" }; a.bill_busy = "change".clone(); out = std.json.encode(WaChange { kind: "webapp-billing-preview", change: "resume".clone(), interval: "".clone() }) }
         .BillingApply => {
+            if !a.bill_can_manage { return "" }
             a.bill_busy = "change".clone()
             out = std.json.encode(WaChange { kind: "webapp-billing-apply", change: a.bill_ask_change.clone(), interval: a.bill_ask_interval.clone() })
         }
@@ -891,15 +923,19 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
         .BillingSeePlans => { a.bill_show_pro = true }
         .BillingBackPlans => { a.bill_show_pro = false }
         .CreditsTopUp => { a.cr_topup = !a.cr_topup }
-        .CreditsBuy(n) => { a.bill_busy = "checkout".clone(); out = std.json.encode(WaCredits { kind: "webapp-credits-buy", index: n }) }
+        .CreditsBuy(n) => {
+            if a.cr_owner_only || !a.bill_can_manage || n >= a.packs.len() { return "" }
+            a.bill_busy = "checkout".clone()
+            out = std.json.encode(WaCredits { kind: "webapp-credits-buy", index: n })
+        }
         .CreditsPlan(i, step) => {
+            if a.cr_owner_only || !a.bill_can_manage || i >= a.plans.len() { return "" }
             a.bill_busy = "change".clone()
-            let pid = if i < a.plans.len() { a.plans[i].id.clone() } else { "".clone() }
-            out = std.json.encode(WaPlanStep { kind: "webapp-billing-plan", step: step.clone(), plan: pid })
+            out = std.json.encode(WaPlanStep { kind: "webapp-billing-plan", step: step.clone(), plan: a.plans[i].id.clone() })
         }
         .CreditsChangePlan => { a.cr_change = !a.cr_change }
         .CliAuthorize => {
-            if a.cli_busy { return "" }
+            if a.cli_busy || !a.cli_signed { return "" }
             a.cli_busy = true
             a.cli_status = "sending".clone()
             out = std.json.encode(WaKind { kind: "webapp-cli-authorize" })
@@ -911,7 +947,7 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
         .CliOpen(client) => { out = std.json.encode(WaText { kind: "webapp-cli-link", text: client.clone() }) }
         .CliCode(t) => { a.cli_code = move t; a.cli_error = "" }
         .CliDeviceApprove => {
-            if a.cli_busy { return "" }
+            if a.cli_busy || !a.cli_signed { return "" }
             a.cli_busy = true
             a.cli_error = ""
             out = std.json.encode(WaCliCode { kind: "webapp-cli-approve", code: a.cli_code.trim().clone() })
