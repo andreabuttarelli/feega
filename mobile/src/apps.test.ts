@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AppCategory, NOT_SIGNED_IN_APPS, connectedFirst, connectUrl, filterApps, listApps, startConnect, type AppRow } from './apps';
+import { APPS_UNREACHABLE, AppCategory, NOT_SIGNED_IN_APPS, connectedFirst, connectUrl, filterApps, listApps, startConnect, type AppRow } from './apps';
 import type { Api } from './transport/relay';
 
 const row = (over: Partial<AppRow> = {}): AppRow => ({ slug: 'github', name: 'GitHub', description: 'Code', logo: null, category: AppCategory.Productivity, connected: false, ...over });
@@ -30,10 +30,10 @@ describe('listApps', () => {
     await expect(listApps(null)).rejects.toThrow(NOT_SIGNED_IN_APPS);
   });
 
-  it('says why when the account API answers an error', async () => {
+  it('says it in plain words when the account API answers an error', async () => {
     const { api } = fake({ ok: false, status: 503, body: { error: 'apps_not_configured' } });
 
-    await expect(listApps(api)).rejects.toThrow('apps_not_configured');
+    await expect(listApps(api)).rejects.toThrow(APPS_UNREACHABLE);
   });
 });
 
