@@ -38,6 +38,7 @@ const VIEWS_STAGE_RADIUS: f32 = 22.0
 @derive(Eq) pub enum ViewsAreaMsg {
     Idle, Remove(u64), NavBack, NavForward, NavReload,
     CanvasMenu(str),
+    CanvasDockTip(u64),
     CanvasMenuAt { key: str, slot: u64 },
     CanvasRouteType(str),
     CanvasRouteGo,

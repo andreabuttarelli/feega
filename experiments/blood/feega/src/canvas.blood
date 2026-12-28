@@ -21,6 +21,7 @@ const CANVAS_PAD: f32 = 8.0
 
 @derive(Eq, std.Json) pub struct CanvasState {
     canvas_menu: str = ""
+    canvas_dock_tip: u64 = 0,
     canvas_win_w: f32 = 0.0
     canvas_win_h: f32 = 0.0
     canvas_fit_x: f32 = 17.0
@@ -472,6 +473,7 @@ pub fn canvas_views_apply(mut s: State, move m: ViewsAreaMsg) {
             s.request("send\t{\"kind\":\"__canvas\",\"op\":\"variant-to-page\",\"id\":${canvas_q(id)},\"path\":${canvas_q(route)}}")
             canvas_close_main(mut s)
         }
+        .CanvasDockTip(n) => { s.views.canvas.canvas_dock_tip = n }
         .CanvasToggle(what) => {
             if what == "motion" { s.views.canvas.canvas_motion = !s.views.canvas.canvas_motion }
             if what == "logs" { s.views.canvas.canvas_logs = !s.views.canvas.canvas_logs }
