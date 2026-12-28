@@ -17,6 +17,9 @@ const HOLDS = globalThis.feegaDesktop?.stretchesPages === true
 let movingNow = false, settleTimer = 0, lastZoom = 0
 const resting = new Set()
 let wheelPanX = 0, wheelPanY = 0, wheelZoom = 1, wheelAt = null, wheelRaf = 0
+const sayQueue = []; let sayTimer = 0
+let toolWanted = 'navigate'
+let pageStateWanted = 'default'
 const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const B = () => globalThis.blood
@@ -63,7 +66,7 @@ function shield(slot) {
 }
 function showShields() {
   for (const one of all.values()) {
-    const sh = one.w?.querySelector?.('.shield')
+    const sh = one.p?.querySelector?.('.shield')
     if (sh) sh.style.pointerEvents = toolWanted === 'interact' ? 'none' : 'auto'
   }
 }
@@ -247,7 +250,7 @@ function atStyle(slot, x, y) {
 function pagePointIn(slot, event) {
   const one = all.get(slot)
   if (!one) return null
-  const rect = one.w.getBoundingClientRect()
+  const rect = one.p.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return null
   const styleW = W[slot] || 1440
   const x = (event.clientX - rect.left) * styleW / rect.width
@@ -288,7 +291,7 @@ function showSnap(png, slot) {
   img.src = png.startsWith('data:') ? png : `data:image/png;base64,${png}`
   img.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;background:#111;pointer-events:auto;cursor:pointer;z-index:5'
   img.addEventListener('click', () => { snapEl?.remove(); snapEl = null })
-  one.w.append(img)
+  one.p.append(img)
   snapEl = img
   sayViews(['snapshot	ok'])
 }
@@ -697,7 +700,7 @@ globalThis.placeSurfaces = list => {
     }
   }
   placeWorld(list.filter(s => seen.has(s.slotId)))
-  for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) { e.p.style.visibility = 'hidden' } }
+  for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) { e.shown = false; e.p.style.visibility = 'hidden' } }
   if (!pending) { pending = true; queueMicrotask(pump) }
 }
 const SLACK_PX = 1.5
@@ -961,7 +964,7 @@ document.getElementById('surface').addEventListener('dblclick', e => {
   if (!zoomable(e.clientX, e.clientY)) return
   for (const [slot, one] of all) {
     if (slot === PLAY_SLOT || !one.f) continue
-    const r = one.w.getBoundingClientRect()
+    const r = one.p.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue
     const pt = pagePointIn(slot, e)
     if (pt) { editTextAt(slot, pt.x, pt.y, false); return }
