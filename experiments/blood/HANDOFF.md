@@ -21,6 +21,8 @@ Known open faults:
 - Chat: real replies, edits, stop and queue work on the web. Undo in the turn footer did not revert an
   agent edit, "see it" does nothing, and markdown has no tables or code copy button. Answering
   permissions and the connect flow were not tried.
+- Canvas: old page pictures show during gestures in WebKit, a white border shows on zoom, clicking the
+  dock also selects the element below, and the fit is not redone when the chat width changes.
 
 Never verified: the native app on a screen since the last changes, boards and flows in the running app,
 undo and redo, a real VS Code window, Linux and Windows page views, purchases and sign-in on iOS.
