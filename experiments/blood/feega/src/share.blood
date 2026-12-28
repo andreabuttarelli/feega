@@ -24,6 +24,7 @@ const IC_ARROW: u64 = 1
 const IC_GLOBE: u64 = 2
 const IC_CLOCK: u64 = 3
 const IC_COMMIT: u64 = 4
+const SHAREGAPS_FRAME_HEAD: str = "Content-Security-Policy: frame-ancestors "
 
 @derive(Eq, std.Json) pub struct ShareVisitor {
     user_id: str = ""
@@ -43,6 +44,26 @@ const IC_COMMIT: u64 = 4
     id: str = ""
     name: str = ""
     seen: str = ""
+    live: bool = false
+}
+
+@derive(Eq, std.Json) pub struct SharegapsInvStep {
+    step: str = ""
+    result: str = ""
+    text: str = ""
+    who: str = ""
+}
+
+@derive(Eq, std.Json) pub struct SharegapsContentEntry {
+    id: str = ""
+    status: str = ""
+    text: str = ""
+    time: str = ""
+    by: str = ""
+    commit: str = ""
+    branch: str = ""
+    note: str = ""
+    fields: u64 = 0
 }
 
 @derive(Eq, std.Json) pub struct ShareSite {
@@ -104,6 +125,37 @@ const IC_COMMIT: u64 = 4
     PersonRole(str, str),
     PersonKick(str),
     PairRemove(str),
+    SharegapsName(str),
+    SharegapsVis(str),
+    SharegapsOpenPreview,
+    SharegapsPreviewDays(u64),
+    SharegapsPreviewMake,
+    SharegapsPreviewCopy,
+    SharegapsPreviewRevoke,
+    SharegapsHandoffManual,
+    SharegapsHfSite(str),
+    SharegapsHfEmails(str),
+    SharegapsHfUpload,
+    SharegapsHfSubmit,
+    SharegapsHfInvite,
+    SharegapsHfRerun,
+    SharegapsInvClose,
+    SharegapsInvRetry,
+    SharegapsInvEmail(str),
+    SharegapsInvSite(str),
+    SharegapsInvUpload,
+    SharegapsInvSubmit,
+    SharegapsInvSignIn,
+    SharegapsInvRecheck,
+    SharegapsInvOpen,
+    SharegapsPubRules,
+    SharegapsPubList,
+    SharegapsPubBack,
+    SharegapsPubChoice(str, str),
+    SharegapsPubBranch(str),
+    SharegapsPubApprove(str),
+    SharegapsPubReject(str),
+    SharegapsPubUndo(str),
 }
 
 @derive(Eq, std.Json) pub struct ShareArea {
@@ -156,6 +208,59 @@ const IC_COMMIT: u64 = 4
     emails: str = ""
     team_right: u64 = 0
     invited: Vec<InvitedRow> = []
+    sharegaps_qr: Vec<str> = []
+    sharegaps_pair_qr: Vec<str> = []
+    sharegaps_expiry: str = ""
+    sharegaps_visitor_role: str = ""
+    sharegaps_visitor_kind: str = ""
+    sharegaps_visitor_url: str = ""
+    sharegaps_cloud: bool = false
+    sharegaps_preview_locked: bool = false
+    sharegaps_preview_open: u64 = 0
+    sharegaps_pv_state: str = "idle"
+    sharegaps_pv_id: str = ""
+    sharegaps_pv_url: str = ""
+    sharegaps_pv_until: str = ""
+    sharegaps_pv_error: str = ""
+    sharegaps_pv_notices: Vec<str> = []
+    sharegaps_pv_days: u64 = 7
+    sharegaps_manual: bool = false
+    sharegaps_hf_site: str = ""
+    sharegaps_hf_emails: str = ""
+    sharegaps_hf_upload: bool = true
+    sharegaps_inv_loaded: bool = false
+    sharegaps_inv_has: bool = false
+    sharegaps_inv_repo: str = ""
+    sharegaps_inv_branch: str = ""
+    sharegaps_inv_site: str = ""
+    sharegaps_inv_keys: Vec<str> = []
+    sharegaps_inv_problem: str = ""
+    sharegaps_inv_action: str = ""
+    sharegaps_inv_email: str = ""
+    sharegaps_inv_site_input: str = ""
+    sharegaps_inv_upload: bool = false
+    sharegaps_inv_acct_known: bool = false
+    sharegaps_inv_acct_ok: bool = false
+    sharegaps_inv_acct_role: str = ""
+    sharegaps_inv_acct_msg: str = ""
+    sharegaps_inv_acct_action: str = ""
+    sharegaps_inv_signing: bool = false
+    sharegaps_inv_waiting: bool = false
+    sharegaps_inv_running: bool = false
+    sharegaps_inv_finished: bool = false
+    sharegaps_inv_studio: str = ""
+    sharegaps_inv_steps: Vec<SharegapsInvStep> = []
+    sharegaps_inv_req_site: str = ""
+    sharegaps_inv_req_emails: str = ""
+    sharegaps_inv_req_upload: bool = false
+    sharegaps_content_loaded: bool = false
+    sharegaps_content_ok: bool = false
+    sharegaps_content_deploy: str = ""
+    sharegaps_content_site: str = ""
+    sharegaps_content_remote: bool = false
+    sharegaps_policy: Vec<str> = []
+    sharegaps_entries: Vec<SharegapsContentEntry> = []
+    sharegaps_pub_view: u64 = 0
 }
 
 @derive(Eq, std.Json) priv struct ShareAskKind { kind: str }
@@ -169,6 +274,8 @@ const IC_COMMIT: u64 = 4
 @derive(Eq, std.Json) priv struct ShareAskOpen { kind: str, url: str }
 
 @derive(Eq, std.Json) priv struct ShareAskInvite { kind: str, emails: str, role: str }
+
+@derive(Eq, std.Json) priv struct ShareAskUser { kind: str, id: str }
 
 @derive(Eq, std.Json) priv struct ShareAskAgent {
     kind: str
@@ -243,6 +350,173 @@ priv fn share_changes(t: str) -> str {
     "${t} changes"
 }
 
+priv fn sharegaps_is_email(w: str) -> bool {
+    let t = w.trim()
+    if t.len() < 3 { return false }
+    let ats = 0u64
+    let at = 0u64
+    let dots = 0u64
+    for i in 0..t.len() {
+        let b = t.byte(i)
+        if b == 64u8 {
+            ats += 1u64
+            at = i
+        } else if b == 46u8 && ats == 1u64 && i > at + 1u64 {
+            dots += 1u64
+        }
+    }
+    if ats != 1u64 || at == 0u64 || dots == 0u64 { return false }
+    let last = t.byte(t.len() - 1u64)
+    last != 46u8 && last != 64u8
+}
+
+priv fn sharegaps_parse_emails(raw: str) -> (Vec<str>, Vec<str>) {
+    let valid: Vec<str> = []
+    let bad: Vec<str> = []
+    let text = std.text.replace(std.text.replace(std.text.replace(raw, ",", " "), ";", " "), "\t", " ")
+    for word in std.text.split(text, " ") {
+        let w = word.trim()
+        if w.len() == 0 { continue }
+        let low = std.text.lower(w.clone())
+        let seen = false
+        for i in 0..valid.len() { if valid[i] == low { seen = true } }
+        for i in 0..bad.len() { if std.text.lower(bad[i].clone()) == low { seen = true } }
+        if seen { continue }
+        if sharegaps_is_email(w) { valid.push(low) } else { bad.push(w.clone()) }
+    }
+    (valid, bad)
+}
+
+priv fn sharegaps_valid_site(raw: str) -> bool {
+    let t = raw.trim()
+    if t.len() == 0 || t.contains(" ") { return false }
+    let u = std.text.replace(std.text.replace(t, "https://", ""), "http://", "")
+    let parts = std.text.split(u, "/")
+    if parts.len() == 0 { return false }
+    let h = parts[0].trim()
+    if h.len() < 3 || !h.contains(".") || h.starts_with(".") || h.ends_with(".") { return false }
+    true
+}
+
+priv fn sharegaps_join(xs: Vec<str>, sep: str) -> str { std.text.join(xs, sep) }
+
+priv fn sharegaps_can_handoff(a: ShareArea) -> bool {
+    let raw = a.sharegaps_hf_emails.clone()
+    let parsed = sharegaps_parse_emails(raw)
+    let bad = parsed.1
+    sharegaps_valid_site(a.sharegaps_hf_site.clone()) && bad.len() == 0
+}
+
+priv fn sharegaps_can_invite(a: ShareArea) -> bool {
+    let raw = a.sharegaps_hf_emails.clone()
+    let parsed = sharegaps_parse_emails(raw)
+    let good = parsed.0
+    let bad = parsed.1
+    sharegaps_valid_site(a.sharegaps_hf_site.clone()) && bad.len() == 0 && good.len() > 0
+}
+
+priv fn sharegaps_submit_label(a: ShareArea) -> str {
+    let parsed = sharegaps_parse_emails(a.sharegaps_hf_emails.clone())
+    let n = parsed.0.len()
+    if n == 0 { return "set up studio".clone() }
+    if n == 1 { return "hand off to client".clone() }
+    "hand off to ${n} clients"
+}
+
+priv fn sharegaps_manages(a: ShareArea) -> bool {
+    if a.account_state != "signed-in" { return false }
+    a.hf_role.len() == 0 || a.hf_role == "owner" || a.hf_role == "admin"
+}
+
+priv fn sharegaps_site_hint(a: ShareArea) -> str {
+    let n = a.hf_sites.len()
+    if n == 0 { return "not online yet? deploy first, then come back.".clone() }
+    if n == 1 { return "detected from ${a.hf_sites[0].source}.".clone() }
+    "detected from ${a.hf_sites[0].source}. found others, pick one or type yours."
+}
+
+priv fn sharegaps_framework_label(f: str) -> str {
+    if f == "next" { return "Next.js".clone() }
+    if f == "astro" { return "Astro".clone() }
+    if f == "sveltekit" { return "SvelteKit".clone() }
+    if f == "html" { return "plain HTML".clone() }
+    "".clone()
+}
+
+priv fn sharegaps_header_place(h: str) -> str {
+    if h == "vercel-json" { return "vercel.json, under \"headers\"".clone() }
+    if h == "next-config" { return "the headers() function in the Next config".clone() }
+    if h == "headers-file" { return "a _headers file in the public folder".clone() }
+    if h == "netlify-toml" { return "netlify.toml, under [[headers]]".clone() }
+    if h == "svelte-hooks" { return "src/hooks.server (set the response header in handle)".clone() }
+    "".clone()
+}
+
+priv fn sharegaps_prompt(a: ShareArea) -> str {
+    let label = sharegaps_framework_label(a.hf_framework.clone())
+    let place = sharegaps_header_place(a.hf_headers.clone())
+    let project = if label.len() > 0 && place.len() > 0 { "This is a ${label} project. Put the header in ${place}." } else { "Work out the framework and host from the project files.".clone() }
+    let found = if a.hf_sites.len() == 0 { "Feega found no public address.".clone() } else {
+        let items: Vec<str> = []
+        for i in 0..a.hf_sites.len() { items.push("${a.hf_sites[i].origin} (${a.hf_sites[i].source})") }
+        "Feega detected: ${sharegaps_join(items, ", ")}."
+    }
+    let script = "<script src=\"${a.hf_feega}/feega-site.js\" defer></script>"
+    let header = "${SHAREGAPS_FRAME_HEAD}${a.hf_feega}"
+    "Set up Feega Studio on this project so my client can edit the live site.\n\n1. Add this script before the closing </body> of the root layout or every page, once:\n${script}\n\n2. Let Feega show the site: add this response header, merging with any existing frame-ancestors:\n${header}\n\n${project}\n\n3. Tell me the live URL of this site, the public address people visit. ${found}\n\nOnly edit files. Do not deploy, push or commit. Tell me what to deploy; Feega registers the site once I confirm the address."
+}
+
+priv fn sharegaps_rights(a: ShareArea) -> (bool, bool) {
+    let look = false
+    let edit = false
+    for i in 0..a.roles.len() {
+        if a.roles[i] == "viewer" { look = true }
+        if a.roles[i] == "content_editor" { edit = true }
+    }
+    (look, edit)
+}
+
+priv fn sharegaps_right(a: ShareArea) -> u64 {
+    let r = sharegaps_rights(a)
+    let look = r.0
+    let edit = r.1
+    if a.team_right == 1u64 && edit { return 1u64 }
+    if a.team_right == 0u64 && look { return 0u64 }
+    if edit { return 1u64 }
+    0u64
+}
+
+priv fn sharegaps_qr_band(rows: Vec<str>, band: u64, mut c: ui.canvas.Ctx) {
+    let n = rows.len()
+    if n == 0u64 { return }
+    let cell = 160.0 / n.to_f32()
+    let st = ui.canvas.StrokeStyle { width: cell, ink: share_ink(kit.rgb(0x0A0A0A)) }
+    let per = (n + 2u64) / 3u64
+    let from = band * per
+    let to = std.num.min(from + per, n)
+    for r in from..to {
+        let line = rows[r]
+        let x = 0u64
+        while x < line.len() {
+            if line.byte(x) != 49u8 { x += 1u64; continue }
+            let start = x
+            while x < line.len() && line.byte(x) == 49u8 { x += 1u64 }
+            let y = r.to_f32() * cell + cell / 2.0
+            c.line(ui.canvas.Pt { x: start.to_f32() * cell, y }, ui.canvas.Pt { x: x.to_f32() * cell, y }, st)
+        }
+    }
+}
+
+priv fn sharegaps_qr_box(rows: Vec<str>, mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, key, kit.Style { w: .Px(180.0), h: .Px(180.0), bg: kit.rgb(0xFFFFFF), radius: 16.0, align: .Center, justify: .Center }) { mut v =>
+        v.stack("${key}c", ui.Box { w: ui.Sizing.Fixed { pt: 160.0 }, h: ui.Sizing.Fixed { pt: 160.0 } }) { mut v =>
+            for band in 0..3u64 {
+                v.canvas_static("${key}b${band}", ui.Size { w: 160.0, h: 160.0 }) { mut c => sharegaps_qr_band(rows.clone(), band, mut c) }
+            }
+        }
+    }
+}
+
 fn ShareArea.hear(mut a: ShareArea, rows: Vec<str>) {
     for i in 1..rows.len() {
         let f = std.text.split(rows[i], "\t")
@@ -264,7 +538,11 @@ fn ShareArea.hear(mut a: ShareArea, rows: Vec<str>) {
             a.notice = f[11] == "1"
             a.error = f[12].clone()
             a.cloud_project = f[13].clone()
+            a.sharegaps_expiry = if f.len() >= 16 { f[14].clone() } else { "".clone() }
+            a.sharegaps_qr = []
             a.visitors = []
+        } else if f[0] == "qrrow" && f.len() >= 3 {
+            a.sharegaps_qr.push(f[1].clone())
         } else if f[0] == "visitor" && f.len() >= 6 {
             a.visitors.push(ShareVisitor { user_id: f[1].clone(), name: f[2].clone(), role: f[3].clone(), guest: f[4] == "1" })
         } else if f[0] == "publish" && f.len() >= 4 {
@@ -280,7 +558,79 @@ fn ShareArea.hear(mut a: ShareArea, rows: Vec<str>) {
         } else if f[0] == "account" && f.len() >= 4 {
             a.account_state = f[1].clone()
             a.account_email = f[2].clone()
-        } else if f[0] == "profile" && f.len() >= 4 {
+            if f.len() >= 7 {
+                a.sharegaps_visitor_role = f[3].clone()
+                a.sharegaps_visitor_kind = f[4].clone()
+                a.sharegaps_visitor_url = f[5].clone()
+            }
+        } else if f[0] == "cloud" && f.len() >= 3 {
+            a.sharegaps_cloud = true
+            a.sharegaps_preview_locked = f[1] != "1"
+        } else if f[0] == "previewerr" && f.len() >= 3 {
+            a.sharegaps_pv_state = "failed".clone()
+            a.sharegaps_pv_error = f[1].clone()
+        } else if f[0] == "preview" && f.len() >= 5 {
+            a.sharegaps_pv_state = "ready".clone()
+            a.sharegaps_pv_id = f[1].clone()
+            a.sharegaps_pv_url = f[2].clone()
+            a.sharegaps_pv_until = f[3].clone()
+            a.sharegaps_pv_error = "".clone()
+            a.sharegaps_pv_notices = []
+            for j in 4..f.len() - 1 { a.sharegaps_pv_notices.push(f[j].clone()) }
+        } else if f[0] == "previewnone" {
+            a.sharegaps_pv_state = "idle".clone()
+            a.sharegaps_pv_id = "".clone()
+            a.sharegaps_pv_url = "".clone()
+            a.sharegaps_pv_until = "".clone()
+            a.sharegaps_pv_notices = []
+        } else if f[0] == "inviteprep" && f.len() >= 9 {
+            a.sharegaps_inv_loaded = true
+            a.sharegaps_inv_has = f[1] == "1"
+            a.sharegaps_inv_repo = f[2].clone()
+            a.sharegaps_inv_branch = f[3].clone()
+            a.sharegaps_inv_site = if a.sharegaps_inv_req_site.len() > 0 { a.sharegaps_inv_req_site.clone() } else { f[4].clone() }
+            a.sharegaps_inv_site_input = a.sharegaps_inv_site.clone()
+            a.sharegaps_inv_email = a.sharegaps_inv_req_emails.clone()
+            a.sharegaps_inv_keys = []
+            if f[5].len() > 0 {
+                for k in std.text.split(f[5], " ") { if k.len() > 0 { a.sharegaps_inv_keys.push(k.clone()) } }
+            }
+            a.sharegaps_inv_problem = if f[1] == "1" { "".clone() } else { f[6].clone() }
+            a.sharegaps_inv_action = if f[1] == "1" { "".clone() } else { f[7].clone() }
+            a.sharegaps_inv_upload = a.sharegaps_inv_req_upload && a.sharegaps_inv_keys.len() > 0
+        } else if f[0] == "inviteacct" && f.len() >= 5 {
+            a.sharegaps_inv_acct_known = true
+            a.sharegaps_inv_acct_ok = f[1] == "1"
+            a.sharegaps_inv_acct_role = if f[1] == "1" { f[2].clone() } else { "".clone() }
+            a.sharegaps_inv_acct_msg = if f[1] == "1" { "".clone() } else { f[2].clone() }
+            a.sharegaps_inv_acct_action = if f[1] == "1" { "".clone() } else { f[3].clone() }
+            a.sharegaps_inv_signing = false
+            a.sharegaps_inv_waiting = false
+        } else if f[0] == "invitestep" && f.len() >= 6 {
+            let step = SharegapsInvStep { step: f[1].clone(), result: f[2].clone(), text: f[3].clone(), who: f[4].clone() }
+            let found = false
+            for j in 0..a.sharegaps_inv_steps.len() {
+                if a.sharegaps_inv_steps[j].step == step.step && a.sharegaps_inv_steps[j].who == step.who {
+                    a.sharegaps_inv_steps[j] = step.clone()
+                    found = true
+                }
+            }
+            if !found { a.sharegaps_inv_steps.push(step) }
+        } else if f[0] == "invitedone" && f.len() >= 3 {
+            a.sharegaps_inv_studio = f[1].clone()
+            a.sharegaps_inv_running = false
+            a.sharegaps_inv_finished = true
+        } else if f[0] == "cstate" && f.len() >= 11 {
+            a.sharegaps_content_loaded = true
+            a.sharegaps_content_ok = f[1] == "1"
+            a.sharegaps_content_deploy = f[2].clone()
+            a.sharegaps_content_site = f[3].clone()
+            a.sharegaps_content_remote = f[4] == "1"
+            a.sharegaps_policy = [f[5].clone(), f[6].clone(), f[7].clone(), f[8].clone(), f[9].clone()]
+            a.sharegaps_entries = []
+        } else if f[0] == "centry" && f.len() >= 11 {
+            a.sharegaps_entries.push(SharegapsContentEntry { id: f[1].clone(), status: f[2].clone(), text: f[3].clone(), time: f[4].clone(), by: f[5].clone(), commit: f[6].clone(), branch: f[7].clone(), note: f[8].clone(), fields: share_num(f[9].clone()) })
+        } else if f[0] == "profile" && f.len() >= 3 {
             a.can_invite = f[1] == "1"
             a.roles = []
             for j in 2..f.len() - 1 { a.roles.push(f[j].clone()) }
@@ -292,9 +642,12 @@ fn ShareArea.hear(mut a: ShareArea, rows: Vec<str>) {
         } else if f[0] == "pair" && f.len() >= 4 {
             a.pair_state = f[1].clone()
             a.pair_link = f[2].clone()
+            a.sharegaps_pair_qr = []
             a.phones = []
+        } else if f[0] == "pqrow" && f.len() >= 3 {
+            a.sharegaps_pair_qr.push(f[1].clone())
         } else if f[0] == "phone" && f.len() >= 5 {
-            a.phones.push(SharePhone { id: f[1].clone(), name: f[2].clone(), seen: if f[3].len() > 0 { "seen before" } else { "" } })
+            a.phones.push(SharePhone { id: f[1].clone(), name: f[2].clone(), seen: if f.len() >= 7 { f[4].clone() } else if f[3].len() > 0 { "seen before".clone() } else { "".clone() }, live: f.len() >= 7 && f[5] == "1" })
         } else if f[0] == "handoff" && f.len() >= 9 {
             a.hf_loaded = true
             a.hf_site = f[1].clone()
@@ -306,6 +659,7 @@ fn ShareArea.hear(mut a: ShareArea, rows: Vec<str>) {
             a.hf_role = f[7].clone()
             a.hf_sites = []
             a.hf_keys = []
+            if a.sharegaps_hf_site.len() == 0 { a.sharegaps_hf_site = a.hf_site.clone() }
         } else if f[0] == "hsite" && f.len() >= 4 {
             a.hf_sites.push(ShareSite { origin: f[1].clone(), source: f[2].clone() })
         } else if f[0] == "hkey" && f.len() >= 3 {
@@ -363,15 +717,68 @@ priv fn share_fix(a: ShareArea, t: PubTarget) -> str {
     "The Feega Publish panel ran the ${t.target} deploy script and it failed. Last lines:\n\n${lines}\n\nFix the script or tell me what I need to do. ${t.prompt}"
 }
 
+priv fn sharegaps_policy_json(a: ShareArea) -> str {
+    let p = a.sharegaps_policy.clone()
+    while p.len() < 5u64 { p.push("auto".clone()) }
+    "{\"kind\":\"content-policy\",\"policy\":{\"text\":\"${p[0]}\",\"link\":\"${p[1]}\",\"image\":\"${p[2]}\",\"data-write\":\"${p[3]}\",\"new-block\":\"${p[4]}\"}}"
+}
+
+priv fn sharegaps_policy_index(kind: str) -> u64 {
+    if kind == "text" { return 0u64 }
+    if kind == "link" { return 1u64 }
+    if kind == "image" { return 2u64 }
+    if kind == "data-write" { return 3u64 }
+    4u64
+}
+
+priv fn sharegaps_inv_ready(a: ShareArea) -> bool {
+    if !a.sharegaps_inv_has || a.sharegaps_inv_repo.len() == 0 { return false }
+    if a.sharegaps_inv_site.trim().len() == 0 { return false }
+    let e = a.sharegaps_inv_email.trim()
+    if e.len() == 0 { return true }
+    let parsed = sharegaps_parse_emails(e)
+    parsed.1.len() == 0
+}
+
+priv fn sharegaps_begin_invite(mut a: ShareArea, site: str, emails: str, upload: bool) -> str {
+    a.open = 4u64
+    a.sharegaps_inv_loaded = false
+    a.sharegaps_inv_has = false
+    a.sharegaps_inv_repo = "".clone()
+    a.sharegaps_inv_branch = "".clone()
+    a.sharegaps_inv_site = "".clone()
+    a.sharegaps_inv_keys = []
+    a.sharegaps_inv_problem = "".clone()
+    a.sharegaps_inv_action = "".clone()
+    a.sharegaps_inv_email = "".clone()
+    a.sharegaps_inv_site_input = site.trim().clone()
+    a.sharegaps_inv_upload = upload
+    a.sharegaps_inv_acct_known = false
+    a.sharegaps_inv_acct_ok = false
+    a.sharegaps_inv_acct_role = "".clone()
+    a.sharegaps_inv_acct_msg = "".clone()
+    a.sharegaps_inv_acct_action = "".clone()
+    a.sharegaps_inv_signing = false
+    a.sharegaps_inv_waiting = false
+    a.sharegaps_inv_running = false
+    a.sharegaps_inv_finished = false
+    a.sharegaps_inv_studio = "".clone()
+    a.sharegaps_inv_steps = []
+    a.sharegaps_inv_req_site = site.trim().clone()
+    a.sharegaps_inv_req_emails = emails.trim().clone()
+    a.sharegaps_inv_req_upload = upload
+    share_ask_kind("invite-prepare")
+}
+
 fn ShareArea.update(mut a: ShareArea, move m: ShareAreaMsg) -> str {
     match move m {
         .Idle => ""
         .ToggleShare => if a.open == 1u64 { a.open = 0; a.page = 0; "" } else { a.open = 1; a.page = 0; a.busy = false; a.confirming = false; share_ask_kind("share-show") }
-        .TogglePublish => if a.open == 2u64 { a.open = 0; a.pub_second = false; "" } else { a.open = 2; a.pub_second = false; share_ask_kind("publish-info") }
-        .Close => { a.open = 0; a.page = 0; a.confirming = false; "" }
-        .Page(p) => { a.page = p; "" }
+        .TogglePublish => if a.open == 2u64 { a.open = 0; a.pub_second = false; a.sharegaps_pub_view = 0; "" } else { a.open = 2; a.pub_second = false; a.sharegaps_pub_view = 0; share_ask_kind("publish-info") }
+        .Close => { a.open = 0; a.page = 0; a.confirming = false; a.sharegaps_pub_view = 0; "" }
+        .Page(p) => { a.page = p; if p == 1u64 { share_ask_kind("pair-show") } else { "" } }
         .Back => { a.page = 0; "" }
-        .Handoff => { a.open = 3; share_ask_kind("handoff-facts") }
+        .Handoff => { a.open = 3; a.sharegaps_manual = false; a.sharegaps_hf_site = "".clone(); a.sharegaps_hf_emails = "".clone(); a.sharegaps_hf_upload = true; share_ask_kind("handoff-facts") }
         .SignIn => share_ask_kind("sign-in")
         .Create => if a.notice && !a.confirming {
             a.confirming = true
@@ -379,14 +786,16 @@ fn ShareArea.update(mut a: ShareArea, move m: ShareAreaMsg) -> str {
         } else {
             a.confirming = false
             a.busy = true
-            let n = if a.name.len() > 0 { a.name.clone() } else { "project".clone() }
-            std.json.encode(ShareAskStart { kind: "share-start", name: n, visibility: "link" })
+            let n = a.name.trim()
+            let nm = if n.len() > 0 { n.clone() } else { "project".clone() }
+            let vis = if a.visibility == "org" && a.org_sharing { "org".clone() } else { "link".clone() }
+            std.json.encode(ShareAskStart { kind: "share-start", name: nm, visibility: vis })
         }
         .Stop => { a.busy = true; share_ask_kind("share-stop") }
         .CopyLink => if a.url.len() > 0 { std.json.encode(ShareAskCopy { kind: "copy", text: a.url.clone() }) } else { "" }
         .OpenLink => if a.url.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: a.url.clone() }) } else { "" }
         .PublishTab(t) => { a.pub_tab = t; "" }
-        .PublishSecond(b) => { a.pub_second = b; "" }
+        .PublishSecond(b) => { a.pub_second = b; a.sharegaps_pub_view = 0; if b { share_ask_kind("content") } else { "".clone() } }
         .PublishDeploy => std.json.encode(ShareAskPublish { kind: "publish", target: pub_name(a) })
         .PublishCopy => if pub_at(a) is .Some(i) {
             std.json.encode(ShareAskCopy { kind: "copy", text: a.pub_targets[i].prompt.clone() })
@@ -403,17 +812,19 @@ fn ShareArea.update(mut a: ShareArea, move m: ShareAreaMsg) -> str {
             if u.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: u }) } else { "" }
         } else { "" }
         .HandoffDocs => std.json.encode(ShareAskOpen { kind: "external", url: HANDOFF_DOCS.clone() })
-        .HandoffCopyPrompt => share_ask_kind("handoff-facts")
-        .HandoffAgent => share_ask_kind("handoff-facts")
+        .HandoffCopyPrompt => if a.hf_loaded { std.json.encode(ShareAskCopy { kind: "copy", text: sharegaps_prompt(a) }) } else { share_ask_kind("handoff-facts") }
+        .HandoffAgent => if a.hf_loaded { std.json.encode(ShareAskAgent { kind: "ai-send", text: sharegaps_prompt(a), context: .None, images: [] }) } else { share_ask_kind("handoff-facts") }
         .HandoffStudio => if a.hf_studio.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: a.hf_studio.clone() }) } else { "" }
         .HandoffRecheck => share_ask_kind("handoff-facts")
         .HandoffCopyLink => if a.hf_studio.len() > 0 { std.json.encode(ShareAskCopy { kind: "copy", text: a.hf_studio.clone() }) } else { "" }
         .TeamInviteOpen => { a.team_inviting = true; "" }
         .TeamInviteQuery(t) => { a.emails = move t; "" }
         .TeamInviteSend => {
-            let e = a.emails.trim()
-            if e.len() > 0 {
-                let out = std.json.encode(ShareAskInvite { kind: "team-invite", emails: std.text.replace(e, " ", ", "), role: share_team_role(a.team_right) })
+            let parsed = sharegaps_parse_emails(a.emails.clone())
+            let good = parsed.0
+            let bad = parsed.1
+            if good.len() > 0 && bad.len() == 0 {
+                let out = std.json.encode(ShareAskInvite { kind: "team-invite", emails: sharegaps_join(good, " "), role: share_team_role(sharegaps_right(a)) })
                 a.emails = ""
                 out
             } else { "" }
@@ -424,6 +835,85 @@ fn ShareArea.update(mut a: ShareArea, move m: ShareAreaMsg) -> str {
         .PersonRole(id, r) => share_ask_role(id, share_other_role(r))
         .PersonKick(id) => share_ask_user("share-kick", id)
         .PairRemove(id) => share_ask_pair_remove(id)
+        .SharegapsName(t) => { a.name = move t; "" }
+        .SharegapsVis(v) => { if v == "org" && a.org_sharing { a.visibility = "org".clone() } else { a.visibility = "link".clone() }; "" }
+        .SharegapsOpenPreview => { a.page = 4u64; "" }
+        .SharegapsPreviewDays(d) => { a.sharegaps_pv_days = d; "" }
+        .SharegapsPreviewMake => {
+            if !a.sharegaps_cloud || a.sharegaps_preview_locked { "" } else {
+                a.sharegaps_pv_state = "building".clone()
+                a.sharegaps_pv_error = "".clone()
+                a.sharegaps_pv_notices = []
+                "{\"kind\":\"client-preview\",\"days\":${a.sharegaps_pv_days}}"
+            }
+        }
+        .SharegapsPreviewCopy => if a.sharegaps_pv_url.len() > 0 { std.json.encode(ShareAskCopy { kind: "copy", text: a.sharegaps_pv_url.clone() }) } else { "" }
+        .SharegapsPreviewRevoke => if a.sharegaps_pv_id.len() > 0 {
+            let id = a.sharegaps_pv_id.clone()
+            a.sharegaps_pv_state = "idle".clone()
+            a.sharegaps_pv_id = "".clone()
+            a.sharegaps_pv_url = "".clone()
+            a.sharegaps_pv_until = "".clone()
+            a.sharegaps_pv_notices = []
+            std.json.encode(ShareAskUser { kind: "client-preview-revoke", id: id })
+        } else { "" }
+        .SharegapsHandoffManual => { a.sharegaps_manual = !a.sharegaps_manual; "" }
+        .SharegapsHfSite(t) => { a.sharegaps_hf_site = move t; "" }
+        .SharegapsHfEmails(t) => { a.sharegaps_hf_emails = move t; "" }
+        .SharegapsHfUpload => { a.sharegaps_hf_upload = !a.sharegaps_hf_upload; "" }
+        .SharegapsHfSubmit => if sharegaps_can_handoff(a) { sharegaps_begin_invite(mut a, a.sharegaps_hf_site.clone(), a.sharegaps_hf_emails.clone(), a.sharegaps_hf_upload && a.hf_keys.len() > 0) } else { "" }
+        .SharegapsHfInvite => if sharegaps_can_invite(a) { sharegaps_begin_invite(mut a, a.hf_site.clone(), a.sharegaps_hf_emails.clone(), false) } else { "" }
+        .SharegapsHfRerun => {
+            let site = if a.hf_site.len() > 0 { a.hf_site.clone() } else { a.sharegaps_hf_site.clone() }
+            sharegaps_begin_invite(mut a, site, "".clone(), false)
+        }
+        .SharegapsInvClose => { a.open = 0u64; a.sharegaps_inv_running = false; "" }
+        .SharegapsInvRetry => share_ask_kind("invite-prepare")
+        .SharegapsInvRecheck => { a.sharegaps_inv_acct_known = false; a.sharegaps_inv_signing = false; share_ask_kind("invite-account") }
+        .SharegapsInvEmail(t) => { a.sharegaps_inv_email = move t; "" }
+        .SharegapsInvSite(t) => { a.sharegaps_inv_site = move t; a.sharegaps_inv_site_input = "".clone(); "" }
+        .SharegapsInvUpload => { a.sharegaps_inv_upload = !a.sharegaps_inv_upload; "" }
+        .SharegapsInvSubmit => if sharegaps_inv_ready(a) && !(a.sharegaps_inv_acct_known && !a.sharegaps_inv_acct_ok) {
+            let parsed = sharegaps_parse_emails(a.sharegaps_inv_email.clone())
+            let emails = parsed.0
+            let site = a.sharegaps_inv_site.trim()
+            let upload = a.sharegaps_inv_upload
+            a.sharegaps_inv_running = true
+            a.sharegaps_inv_finished = false
+            a.sharegaps_inv_studio = "".clone()
+            a.sharegaps_inv_steps = []
+            let ej = std.json.encode(emails)
+            let sj = std.json.encode(site.clone())
+            "{\"kind\":\"invite-run\",\"emails\":${ej},\"site\":${sj},\"uploadKeys\":${if upload { "true" } else { "false" }}}"
+        } else { "" }
+        .SharegapsInvSignIn => { a.sharegaps_inv_signing = true; share_ask_kind("sign-in") }
+        .SharegapsInvOpen => if a.sharegaps_inv_studio.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: a.sharegaps_inv_studio.clone() }) } else { "" }
+        .SharegapsPubRules => { a.sharegaps_pub_view = 2u64; "" }
+        .SharegapsPubList => { a.sharegaps_pub_view = 3u64; "" }
+        .SharegapsPubBack => { if a.sharegaps_pub_view > 0u64 { a.sharegaps_pub_view = 0u64 } else { a.pub_second = false }; "" }
+        .SharegapsPubChoice(kind, decision) => {
+            let idx = sharegaps_policy_index(kind)
+            while a.sharegaps_policy.len() < 5u64 { a.sharegaps_policy.push("auto".clone()) }
+            a.sharegaps_policy[idx] = move decision
+            sharegaps_policy_json(a)
+        }
+        .SharegapsPubBranch(v) => {
+            a.sharegaps_content_deploy = move v
+            let dj = std.json.encode(a.sharegaps_content_deploy.trim())
+            "{\"kind\":\"content-policy\",\"deploy\":${dj}}"
+        }
+        .SharegapsPubApprove(branch) => if branch.len() > 0 {
+            let bj = std.json.encode(branch)
+            "{\"kind\":\"content-approve\",\"branch\":${bj}}"
+        } else { "" }
+        .SharegapsPubReject(branch) => if branch.len() > 0 {
+            let bj = std.json.encode(branch)
+            "{\"kind\":\"content-reject\",\"branch\":${bj}}"
+        } else { "" }
+        .SharegapsPubUndo(commit) => if commit.len() > 0 {
+            let cj = std.json.encode(commit)
+            "{\"kind\":\"content-undo\",\"commit\":${cj}}"
+        } else { "" }
     }
 }
 
@@ -465,8 +955,8 @@ priv fn share_line(mut v: ui.View<Msg>, key: str, text: str, c: kit.Color) {
 }
 
 priv fn share_para(mut v: ui.View<Msg>, key: str, text: str, size: f32, h: f32, w: kit.Weight, c: kit.Color) {
-    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(h), align: .Start }) { mut v =>
-        kit.text(mut v, "t", text, kit.Style { w: .Fill, size, weight: w, fg: c, pt: 1.0 })
+    kit.row(mut v, key, kit.Style { w: .Fill, align: .Start }) { mut v =>
+        kit.text(mut v, "t", text, kit.Style { w: .Fill, size, line: h, weight: w, fg: c, pt: 1.0 })
     }
 }
 
@@ -540,6 +1030,49 @@ priv fn share_face(mut v: ui.View<Msg>, key: str, name: str) {
     }
 }
 
+priv fn sharegaps_vis_word(a: ShareArea) -> str {
+    if a.visibility == "org" && a.org_sharing { "only collaborators can look".clone() } else { "anyone with the link can look".clone() }
+}
+
+priv fn sharegaps_vis_row(mut v: ui.View<Msg>, key: str, label: str, on: bool, enabled: bool, move msg: Msg) {
+    let op = if enabled { 1.0 } else { 0.45 }
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, bg: if on { INPUT } else { kit.NONE }, hover_bg: if enabled { SHARE_HOVER_ROW } else { kit.NONE }, opacity: op }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: SHARE_BODY, fg: TEXT_1 })
+    }
+}
+
+priv fn sharegaps_pill(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: if on { SHARE_HOVER_ROW } else { INPUT }, hover_bg: SHARE_HOVER_ROW }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: SHARE_BODY, fg: if on { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+priv fn sharegaps_opt_label(mut v: ui.View<Msg>, key: str, label: str) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(18.0), align: .Center, pl: 8.0 }) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: SHARE_TINY, weight: .Medium, fg: TEXT_3 })
+    }
+}
+
+priv fn sharegaps_options(a: ShareArea, mut v: ui.View<Msg>) {
+    sharegaps_opt_label(mut v, "onlabel", "project name")
+    kit.field(mut v, "oname", "project name", a.name, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 14.0, pr: 14.0 }, { move t => .ShareArea(.SharegapsName(move t)) })
+    share_gap(mut v, "og0", 4.0)
+    sharegaps_opt_label(mut v, "ovlabel", "who can open it")
+    let org_on = a.visibility == "org" && a.org_sharing
+    sharegaps_vis_row(mut v, "ovlink", "anyone with the link", !org_on, true, .ShareArea(.SharegapsVis("link".clone())))
+    sharegaps_vis_row(mut v, "ovorg", "only collaborators", org_on, a.org_sharing, .ShareArea(.SharegapsVis("org".clone())))
+    if !a.org_sharing {
+        share_line(mut v, "ovnote", "only collaborators needs feega cloud", TEXT_3)
+    }
+}
+
+priv fn sharegaps_client_row(a: ShareArea, mut v: ui.View<Msg>) {
+    if a.sharegaps_cloud {
+        let hint = if a.sharegaps_preview_locked { "needs feega cloud".clone() } else { "".clone() }
+        share_row(mut v, "rpreview", "client preview", hint, .ShareArea(.SharegapsOpenPreview))
+    }
+}
+
 priv fn share_row_people(a: ShareArea, mut v: ui.View<Msg>) {
     kit.col(mut v, "rows", kit.Style { w: .Fill }) { mut v =>
         if a.pair_state.len() > 0 {
@@ -548,6 +1081,7 @@ priv fn share_row_people(a: ShareArea, mut v: ui.View<Msg>) {
         share_row(mut v, "rpeople", "people", "${a.visitors.len()}", .ShareArea(.Page(2)))
         let hint = if share_active_team(a) is .Some(i) { a.teams[i].name.clone() } else { "".clone() }
         share_row(mut v, "rteam", "team", hint, .ShareArea(.Page(3)))
+        sharegaps_client_row(a, mut v)
         share_row(mut v, "rhand", "hand off to client", "", .ShareArea(.Handoff))
     }
 }
@@ -571,12 +1105,16 @@ priv fn share_main(s: State, a: ShareArea, mut v: ui.View<Msg>) {
         share_btn(mut v, "signin", if waiting { "waiting for the browser" } else { "sign in" }, if waiting { .Off } else { .On }, .ShareArea(.SignIn))
         share_gap(mut v, "g2", 6.0)
     } else if live && a.url.len() > 0 {
-        kit.col(mut v, "qr", kit.Style { w: .Hug, h: .Px(180.0), center: true, bg: kit.rgb(0xFFFFFF), radius: 16.0 }) { _v => }
+        sharegaps_qr_box(a.sharegaps_qr.clone(), mut v, "qr")
         share_gap(mut v, "g1", 6.0)
         share_btn(mut v, "copy", "copy the link", .On, .ShareArea(.CopyLink))
         share_gap(mut v, "g2", 6.0)
+        share_link(mut v, "openurl", "open the link", SHARE_SMALL, 17.0, 74.0, TEXT_2, 1.0, .ShareArea(.OpenLink))
+        if a.sharegaps_expiry.len() > 0 {
+            share_line(mut v, "expiry", "ends ${a.sharegaps_expiry}", TEXT_3)
+        }
         kit.row(mut v, "under", kit.Style { w: .Fill, h: .Px(28.0), align: .Center, gap: 8.0 }) { mut v =>
-            kit.text(mut v, "m", "anyone with the link can look", kit.Style { w: .Fill, size: SHARE_BODY, line: 16.9, fg: TEXT_2, pl: 8.0 })
+            kit.text(mut v, "m", sharegaps_vis_word(a), kit.Style { w: .Fill, size: SHARE_BODY, line: 16.9, fg: TEXT_2, pl: 8.0 })
             kit.tap(mut v, "stop", kit.Style { h: .Px(28.0), radius: 16.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .ShareArea(.Stop)) { mut v =>
                 kit.text(mut v, "t", "stop sharing", kit.Style { size: SHARE_BODY, fg: TEXT_3 })
             }
@@ -591,6 +1129,10 @@ priv fn share_main(s: State, a: ShareArea, mut v: ui.View<Msg>) {
         if a.error.len() > 0 {
             share_gap(mut v, "ge", 6.0)
             share_line(mut v, "error", a.error, SHARE_WARN)
+        }
+        if a.account_state == "signed-in" {
+            share_gap(mut v, "go", 6.0)
+            sharegaps_options(a, mut v)
         }
         share_gap(mut v, "g1", 6.0)
         share_btn(mut v, "switch", if a.confirming { "i understand, create" } else { "create a link" }, if !a.busy && a.state != "starting" { .On } else { .Off }, .ShareArea(.Create))
@@ -620,14 +1162,25 @@ priv fn share_people(a: ShareArea, mut v: ui.View<Msg>) {
             kit.row(mut v, "p${i}", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
                 share_face(mut v, "f", p.name)
                 kit.text(mut v, "n", "${p.name}${if p.guest { " (guest)" } else { "" }}", kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
-                kit.tap(mut v, "role", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.PersonRole(p.user_id.clone(), p.role.clone()))) { mut v =>
-                    kit.text(mut v, "t", share_role_word(p.role), kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+                if p.guest {
+                    kit.text(mut v, "r", share_role_word(p.role), kit.Style { size: SHARE_BODY, fg: TEXT_3, pr: 8.0 })
+                } else {
+                    kit.tap(mut v, "role", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.PersonRole(p.user_id.clone(), p.role.clone()))) { mut v =>
+                        kit.text(mut v, "t", share_role_word(p.role), kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+                    }
                 }
                 kit.tap(mut v, "rm", kit.Style { h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .ShareArea(.PersonKick(p.user_id.clone()))) { mut v =>
                     kit.text(mut v, "t", "remove", kit.Style { size: SHARE_SMALL, fg: TEXT_3 })
                 }
             }
         }
+    }
+}
+
+priv fn sharegaps_invite_small(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    let s = if on { kit.Style { h: .Px(28.0), radius: 14.0, pl: 18.0, pr: 18.0, align: .Center, justify: .Center, bg: WARM } } else { kit.Style { h: .Px(28.0), radius: 14.0, pl: 18.0, pr: 18.0, align: .Center, justify: .Center, bg: WARM, opacity: 0.4 } }
+    kit.tap(mut v, key, s, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: SHARE_BODY, weight: .Medium, fg: WHITE })
     }
 }
 
@@ -661,15 +1214,33 @@ priv fn share_team(s: State, a: ShareArea, mut v: ui.View<Msg>) {
     if a.account_state != "signed-in" {
         share_line(mut v, "tsign", "sign in to Feega to invite people", TEXT_2)
     } else if a.can_invite && a.roles.len() > 0 {
+        let rights = sharegaps_rights(a)
+        let can_look = rights.0
+        let can_edit = rights.1
+        let right = sharegaps_right(a)
         if a.team_inviting {
+            let parsed = sharegaps_parse_emails(a.emails.clone())
+            let good = parsed.0
+            let bad = parsed.1
+            let can_send = good.len() > 0 && bad.len() == 0
+            if can_look && can_edit {
+                kit.row(mut v, "rights", kit.Style { w: .Fill, h: .Px(36.0), radius: 18.0, bg: INPUT, pt: 3.0, pb: 3.0, pl: 3.0, pr: 3.0, gap: 2.0, align: .Center }) { mut v =>
+                    sharegaps_pill(mut v, "rlook", "can look", right == 0u64, .ShareArea(.TeamRight(0)))
+                    sharegaps_pill(mut v, "redit", "can edit", right == 1u64, .ShareArea(.TeamRight(1)))
+                }
+            } else {
+                share_line(mut v, "rightline", if right == 1u64 { "can edit".clone() } else { "can look".clone() }, TEXT_2)
+            }
+            share_gap(mut v, "gr", 6.0)
             kit.row(mut v, "inv", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
                 kit.field(mut v, "em", "emails, comma or space", a.emails, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 16.0, pr: 16.0 }, { move t => .ShareArea(.TeamInviteQuery(move t)) })
-                kit.tap(mut v, "go", kit.Style { h: .Px(28.0), radius: 14.0, pl: 18.0, pr: 18.0, align: .Center, justify: .Center, bg: WARM }, true, .ShareArea(.TeamInviteSend)) { mut v =>
-                    kit.text(mut v, "t", "invite", kit.Style { size: SHARE_BODY, weight: .Medium, fg: WHITE })
-                }
+                sharegaps_invite_small(mut v, "go", "invite", can_send, .ShareArea(.TeamInviteSend))
             }
             share_gap(mut v, "gi", 6.0)
             share_line(mut v, "tsees", "they will see every project of the team", TEXT_2)
+            if bad.len() > 0 {
+                share_line(mut v, "tbad", "not an email: ${sharegaps_join(bad, ", ")}", SHARE_WARN)
+            }
         } else {
             share_btn(mut v, "invite", "invite to the team", .On, .ShareArea(.TeamInviteOpen))
         }
@@ -695,7 +1266,7 @@ priv fn share_phone(a: ShareArea, mut v: ui.View<Msg>) {
     share_gap(mut v, "g0", 6.0)
     let code = a.pair_state == "ready" && a.pair_link.len() > 0
     if code {
-        kit.col(mut v, "qr", kit.Style { w: .Hug, h: .Px(180.0), center: true, bg: kit.rgb(0xFFFFFF), radius: 16.0 }) { _v => }
+        sharegaps_qr_box(a.sharegaps_pair_qr.clone(), mut v, "pqr")
         share_gap(mut v, "g1", 6.0)
         share_line(mut v, "phonecode", "works once, ${a.pair_link}", TEXT_2)
         share_gap(mut v, "g2", 6.0)
@@ -705,7 +1276,7 @@ priv fn share_phone(a: ShareArea, mut v: ui.View<Msg>) {
         share_gap(mut v, "g1", 6.0)
         share_line(mut v, "unreach", "this computer is not reachable from outside, so your phone cannot connect", TEXT_2)
     } else if a.pair_state == "off" || a.pair_state == "unavailable" {
-        share_btn(mut v, "pon", "turn on", .On, .ShareArea(.Idle))
+        share_btn(mut v, "pon", "turn on", .On, .ShareArea(.Page(1)))
         share_gap(mut v, "g1", 6.0)
         share_line(mut v, "unreach", "this computer is not reachable from outside, so your phone cannot connect", TEXT_2)
     } else {
@@ -724,14 +1295,60 @@ priv fn share_phone(a: ShareArea, mut v: ui.View<Msg>) {
     } else {
         for i in 0..a.phones.len() {
             let p = a.phones[i]
-            kit.row(mut v, "ph${i}", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+            kit.row(mut v, "ph${i}", kit.Style { w: .Fill, h: .Px(38.0), align: .Center, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
                 share_face(mut v, "f", p.name)
-                kit.text(mut v, "n", p.name, kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
+                kit.col(mut v, "who", kit.Style { w: .Fill }) { mut v =>
+                    kit.text(mut v, "n", p.name, kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
+                    if p.seen.len() > 0 {
+                        kit.text(mut v, "s", p.seen, kit.Style { w: .Fill, size: SHARE_TINY, line: 14.0, fg: if p.live { SHARE_GREEN } else { TEXT_3 } })
+                    }
+                }
                 kit.tap(mut v, "rm", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.PairRemove(p.id.clone()))) { mut v =>
                     kit.text(mut v, "t", "remove", kit.Style { size: SHARE_BODY, fg: TEXT_1 })
                 }
             }
         }
+    }
+}
+
+priv fn sharegaps_preview_page(a: ShareArea, mut v: ui.View<Msg>) {
+    share_head(mut v, "client preview")
+    share_gap(mut v, "g0", 6.0)
+    kit.row(mut v, "pvnote", kit.Style { w: .Fill, align: .Start }) { mut v =>
+        kit.text(mut v, "t", "the built app only, view only, no sign-in. no source code.", kit.Style { w: .Fill, size: SHARE_BODY, line: 16.9, fg: TEXT_2, pl: 8.0, pr: 8.0 })
+    }
+    share_gap(mut v, "g1", 6.0)
+    if a.sharegaps_preview_locked {
+        share_primary(mut v, "pvlock", "make client link", .Off, .ShareArea(.SharegapsPreviewMake))
+        share_gap(mut v, "g2", 6.0)
+        share_link(mut v, "pvteam", "needs feega cloud", SHARE_SMALL, 17.0, 94.0, TEXT_3, 1.0, .ShareArea(.TeamManage))
+    } else if a.sharegaps_pv_state == "building" {
+        share_line(mut v, "building", "building the app…", TEXT_2)
+    } else if a.sharegaps_pv_state == "ready" {
+        kit.row(mut v, "pvlink", kit.Style { w: .Fill, gap: 8.0, align: .Center, bg: INPUT, radius: 16.0, pl: 10.0, pr: 6.0, pt: 6.0, pb: 6.0 }) { mut v =>
+            kit.text(mut v, "u", a.sharegaps_pv_url, kit.Style { w: .Fill, size: SHARE_SMALL, line: SHARE_LINE, fg: TEXT_1 })
+            kit.tap(mut v, "copy", kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: SHARE_HOVER_ROW }, true, .ShareArea(.SharegapsPreviewCopy)) { mut v =>
+                kit.text(mut v, "t", "copy link", kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+            }
+        }
+        for i in 0..a.sharegaps_pv_notices.len() {
+            share_line(mut v, "pvn${i}", a.sharegaps_pv_notices[i].clone(), TEXT_2)
+        }
+        if a.sharegaps_pv_until.len() > 0 {
+            share_line(mut v, "pvuntil", "until ${a.sharegaps_pv_until}.", TEXT_3)
+        }
+        share_link(mut v, "revoke", "revoke", SHARE_SMALL, 17.0, 43.0, TEXT_2, 1.0, .ShareArea(.SharegapsPreviewRevoke))
+    } else {
+        if a.sharegaps_pv_state == "failed" && a.sharegaps_pv_error.len() > 0 {
+            share_line(mut v, "pverr", a.sharegaps_pv_error, SHARE_RED)
+        }
+        kit.row(mut v, "days", kit.Style { w: .Fill, h: .Px(32.0), radius: 16.0, bg: INPUT, gap: 2.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, align: .Center }) { mut v =>
+            sharegaps_pill(mut v, "d1", "1 day", a.sharegaps_pv_days == 1u64, .ShareArea(.SharegapsPreviewDays(1)))
+            sharegaps_pill(mut v, "d7", "7 days", a.sharegaps_pv_days == 7u64, .ShareArea(.SharegapsPreviewDays(7)))
+            sharegaps_pill(mut v, "d30", "30 days", a.sharegaps_pv_days == 30u64, .ShareArea(.SharegapsPreviewDays(30)))
+        }
+        share_gap(mut v, "g2", 6.0)
+        share_primary(mut v, "pvmk", "make client link", if a.sharegaps_cloud { .On } else { .Off }, .ShareArea(.SharegapsPreviewMake))
     }
 }
 
@@ -754,6 +1371,8 @@ priv fn share_float(s: State, a: ShareArea, mut v: ui.View<Msg>) {
                 share_people(a, mut v)
             } else if a.page == 3u64 {
                 share_team(s, a, mut v)
+            } else if a.page == 4u64 {
+                sharegaps_preview_page(a, mut v)
             } else {
                 share_main(s, a, mut v)
             }
@@ -794,15 +1413,95 @@ priv fn pub_tabs(a: ShareArea, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn sharegaps_policy_val(a: ShareArea, at: u64) -> str {
+    if at < a.sharegaps_policy.len() { a.sharegaps_policy[at].clone() } else { "auto".clone() }
+}
+
+priv fn sharegaps_policy_row(a: ShareArea, mut v: ui.View<Msg>, idx: u64, kind: str, label: str, hint: str) {
+    let val = sharegaps_policy_val(a, idx)
+    let auto = val != "approval"
+    kit.col(mut v, "pr${idx}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: SHARE_SMALL, weight: .Semibold, fg: TEXT_1 })
+        kit.text(mut v, "h", hint, kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_3 })
+        kit.row(mut v, "c", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: INPUT, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+            sharegaps_pill(mut v, "a", "goes live", auto, .ShareArea(.SharegapsPubChoice(kind.clone(), "auto".clone())))
+            sharegaps_pill(mut v, "b", "needs approval", !auto, .ShareArea(.SharegapsPubChoice(kind.clone(), "approval".clone())))
+        }
+    }
+}
+
+priv fn sharegaps_pub_rules(a: ShareArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "rhead", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
+        share_pub_dots(mut v, "back", "←", .ShareArea(.SharegapsPubBack))
+        kit.text(mut v, "t", "publishing rules", kit.Style { w: .Fill, size: SHARE_BODY, weight: .Bold, line: SHARE_LINE, fg: TEXT_1, text: .End })
+    }
+    kit.text(mut v, "lead", "what your client can publish without you.", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: TEXT_2 })
+    sharegaps_policy_row(a, mut v, 0, "text", "text", "headlines, paragraphs and prices")
+    sharegaps_policy_row(a, mut v, 1, "link", "links", "where a button or link goes")
+    sharegaps_policy_row(a, mut v, 2, "image", "images", "a new picture on the page")
+    sharegaps_policy_row(a, mut v, 3, "data-write", "data", "rows edited in a data view")
+    sharegaps_policy_row(a, mut v, 4, "new-block", "new sections", "adding a block to a page")
+    share_gap(mut v, "pgap", 2.0)
+    kit.text(mut v, "blabel", "publishes to branch", kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_2 })
+    kit.field(mut v, "branch", "branch", a.sharegaps_content_deploy, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 14.0, pr: 14.0 }, { move t => .ShareArea(.SharegapsPubBranch(move t)) })
+}
+
+priv fn sharegaps_pub_list(a: ShareArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "lhead", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
+        share_pub_dots(mut v, "back", "←", .ShareArea(.SharegapsPubBack))
+        kit.text(mut v, "t", "publishing", kit.Style { w: .Fill, size: SHARE_BODY, weight: .Bold, line: SHARE_LINE, fg: TEXT_1, text: .End })
+    }
+    if a.sharegaps_entries.len() == 0 {
+        kit.text(mut v, "empty", "nothing published yet", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_3 })
+    }
+    for i in 0..a.sharegaps_entries.len() {
+        let e = a.sharegaps_entries[i]
+        kit.col(mut v, "e${i}", kit.Style { w: .Fill, gap: 4.0, radius: 10.0, pt: 6.0, pb: 6.0, pl: 4.0, pr: 4.0 }) { mut v =>
+            kit.row(mut v, "top", kit.Style { w: .Fill, gap: 8.0, align: .Start }) { mut v =>
+                kit.text(mut v, "txt", e.text, kit.Style { w: .Fill, size: SHARE_SMALL, line: SHARE_LINE, fg: TEXT_1 })
+                let word = if e.status == "published" { "published" } else if e.status == "waiting" { "waiting for approval" } else { "reverted" }
+                kit.text(mut v, "badge", word, kit.Style { size: SHARE_TINY, weight: .Semibold, fg: if e.status == "published" { SHARE_GREEN_INK } else if e.status == "waiting" { TEXT_1 } else { TEXT_3 }, bg: if e.status == "published" { SHARE_GREEN } else { INPUT }, radius: 9.0, pt: 1.0, pb: 1.0, pl: 8.0, pr: 8.0, line: 15.0 })
+            }
+            kit.text(mut v, "meta", "${e.by} · ${e.time}", kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_3 })
+            if e.note.len() > 0 {
+                kit.text(mut v, "note", "“${e.note}”", kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_2 })
+            }
+            if e.fields > 0u64 {
+                kit.text(mut v, "fields", "${e.fields} change${if e.fields == 1u64 { "" } else { "s" }}", kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_2 })
+            }
+            if e.status == "waiting" && e.branch.len() > 0 {
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    sharegaps_pill(mut v, "ok", "approve", true, .ShareArea(.SharegapsPubApprove(e.branch.clone())))
+                    sharegaps_pill(mut v, "no", "reject", false, .ShareArea(.SharegapsPubReject(e.branch.clone())))
+                }
+            } else if e.status == "published" && e.commit.len() > 0 {
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    sharegaps_pill(mut v, "undo", "undo publish", false, .ShareArea(.SharegapsPubUndo(e.commit.clone())))
+                }
+            }
+        }
+    }
+}
+
 priv fn publish_full(a: ShareArea, mut v: ui.View<Msg>) {
     if a.pub_second {
-        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
-            share_pub_dots(mut v, "back", "←", .ShareArea(.PublishSecond(false)))
-            kit.text(mut v, "t", "where to publish", kit.Style { w: .Fill, size: SHARE_BODY, weight: .Bold, line: SHARE_LINE, fg: TEXT_1, text: .End })
-        }
-        kit.col(mut v, "tabs", kit.Style { w: .Fill }) { mut v => pub_tabs(a, mut v) }
-        if pub_at(a) is .Some(_) {
-            share_link(mut v, "copy", "copy for another agent", SHARE_SMALL, 17.0, PUBLISH_LINK_W, TEXT_1, 0.65, .ShareArea(.PublishCopy))
+        if a.sharegaps_pub_view == 2u64 {
+            sharegaps_pub_rules(a, mut v)
+        } else if a.sharegaps_pub_view == 3u64 {
+            sharegaps_pub_list(a, mut v)
+        } else {
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
+                share_pub_dots(mut v, "back", "←", .ShareArea(.SharegapsPubBack))
+                kit.text(mut v, "t", "where to publish", kit.Style { w: .Fill, size: SHARE_BODY, weight: .Bold, line: SHARE_LINE, fg: TEXT_1, text: .End })
+            }
+            kit.col(mut v, "tabs", kit.Style { w: .Fill }) { mut v => pub_tabs(a, mut v) }
+            if pub_at(a) is .Some(_) {
+                share_link(mut v, "copy", "copy for another agent", SHARE_SMALL, 17.0, PUBLISH_LINK_W, TEXT_1, 0.65, .ShareArea(.PublishCopy))
+            }
+            if a.sharegaps_content_loaded && a.sharegaps_content_ok {
+                share_row(mut v, "prules", "publishing rules", "", .ShareArea(.SharegapsPubRules))
+                share_row(mut v, "plist", "publishing", "${a.sharegaps_entries.len()}", .ShareArea(.SharegapsPubList))
+            }
         }
     } else {
         kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
@@ -841,10 +1540,69 @@ priv fn handoff_note(a: ShareArea) -> str {
     "almost there: deploy your site so the change goes live.".clone()
 }
 
+priv fn sharegaps_second(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: SHARE_SMALL, weight: .Medium }, msg)
+}
+
+priv fn sharegaps_form_label(mut v: ui.View<Msg>, key: str, label: str) {
+    kit.text(mut v, key, label, kit.Style { w: .Fill, size: SHARE_TINY, weight: .Medium, fg: TEXT_2 })
+}
+
+priv fn sharegaps_help(mut v: ui.View<Msg>, key: str, label: str, bad: bool) {
+    kit.text(mut v, key, label, kit.Style { w: .Fill, size: SHARE_TINY, line: 14.5, fg: if bad { SHARE_RED } else { TEXT_3 } })
+}
+
+priv fn sharegaps_manual_form(a: ShareArea, mut v: ui.View<Msg>) {
+    sharegaps_form_label(mut v, "sl", "where is your site online?")
+    kit.field(mut v, "site", "yoursite.com", a.sharegaps_hf_site, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 10.0, pr: 10.0 }, { move t => .ShareArea(.SharegapsHfSite(move t)) })
+    sharegaps_help(mut v, "sh", "the public address people visit, e.g. yoursite.com or yoursite.vercel.app", false)
+    sharegaps_help(mut v, "shi", sharegaps_site_hint(a), false)
+    if a.hf_sites.len() > 1 {
+        for i in 0..a.hf_sites.len() {
+            let st = a.hf_sites[i]
+            kit.tap(mut v, "ch${i}", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, bg: if a.sharegaps_hf_site == st.origin { SHARE_HOVER_ROW } else { kit.NONE }, hover_bg: SHARE_HOVER_ROW }, true, .ShareArea(.SharegapsHfSite(st.origin.clone()))) { mut v =>
+                kit.text(mut v, "o", st.origin, kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_1 })
+                kit.text(mut v, "s", st.source, kit.Style { size: SHARE_TINY, fg: TEXT_3 })
+            }
+        }
+    }
+    share_gap(mut v, "sg1", 2.0)
+    sharegaps_form_label(mut v, "el", "client emails (optional)")
+    kit.field(mut v, "emails", "name@client.com, other@client.com", a.sharegaps_hf_emails, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 10.0, pr: 10.0 }, { move t => .ShareArea(.SharegapsHfEmails(move t)) })
+    let parsed = sharegaps_parse_emails(a.sharegaps_hf_emails.clone())
+    let bad = parsed.1
+    if bad.len() > 0 {
+        sharegaps_help(mut v, "ei", "not an email: ${sharegaps_join(bad, ", ")}", true)
+    }
+    if a.hf_keys.len() > 0 {
+        kit.check(mut v, "keys", "upload ${sharegaps_join(a.hf_keys.clone(), ", ")} from .env, encrypted. your client never sees them.", "upload keys", a.sharegaps_hf_upload, kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_2, bg: WARM }, { _b => .ShareArea(.SharegapsHfUpload) })
+    }
+    let ok = sharegaps_can_handoff(a)
+    share_primary(mut v, "submit", sharegaps_submit_label(a), if ok { .On } else { .Off }, .ShareArea(.SharegapsHfSubmit))
+    sharegaps_help(mut v, "foot", "Feega adds one line to your site and uses your team's GitHub. Your client gets an email to sign in.", false)
+}
+
+priv fn sharegaps_ready_invite(a: ShareArea, mut v: ui.View<Msg>) {
+    sharegaps_form_label(mut v, "il", "invite someone else")
+    kit.field(mut v, "iemail", "name@client.com, other@client.com", a.sharegaps_hf_emails, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 10.0, pr: 10.0 }, { move t => .ShareArea(.SharegapsHfEmails(move t)) })
+    let parsed = sharegaps_parse_emails(a.sharegaps_hf_emails.clone())
+    let bad = parsed.1
+    if bad.len() > 0 {
+        sharegaps_help(mut v, "iei", "not an email: ${sharegaps_join(bad, ", ")}", true)
+    }
+    let ok = sharegaps_can_invite(a)
+    let s = if ok { kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: SHARE_SMALL, weight: .Medium } } else { kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: SHARE_SMALL, weight: .Medium, opacity: 0.4 } }
+    kit.tap(mut v, "isend", s, true, .ShareArea(.SharegapsHfInvite)) { mut v =>
+        kit.text(mut v, "t", "send invite", kit.Style { size: SHARE_SMALL, weight: .Medium, fg: TEXT_1 })
+    }
+}
+
 priv fn handoff_body(a: ShareArea, mut v: ui.View<Msg>) {
     let signed = a.account_state == "signed-in"
-    let manages = signed && (a.hf_role.len() == 0 || a.hf_role == "owner" || a.hf_role == "admin")
+    let manages = sharegaps_manages(a)
     let not_setup = a.hf_studio.len() == 0
+    let waiting = signed && manages && !not_setup && a.hf_code != "installed"
+    let ready = signed && !not_setup && a.hf_code == "installed"
     let agent_open = manages && (not_setup || a.hf_code != "installed")
     let status = handoff_status(a)
     kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(17.0), align: .Center, justify: .Between }) { mut v =>
@@ -852,7 +1610,10 @@ priv fn handoff_body(a: ShareArea, mut v: ui.View<Msg>) {
         kit.text(mut v, "s", status, kit.Style { size: SHARE_TINY, weight: .Semibold, fg: if status == "ready" { SHARE_GREEN_INK } else { TEXT_2 }, bg: if status == "ready" { SHARE_GREEN } else { INPUT }, radius: 9.0, pt: 1.0, pb: 1.0, pl: 8.0, pr: 8.0, line: 15.0 })
     }
     if agent_open {
-        share_two(mut v, "steps", "1. your site online gets a small script.", "2. your client opens it, edits text and images, and you get a commit.", SHARE_SMALL, .Regular, TEXT_2)
+        kit.col(mut v, "steps", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "s1", "1. your site online gets a small script.", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.39, fg: TEXT_2 })
+            kit.text(mut v, "s2", "2. your client opens it, edits text and images, and you get a commit.", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.39, fg: TEXT_2 })
+        }
     } else {
         share_two(mut v, "intro", "let your client edit this site's text and images. no", "code, no access to your repo.", SHARE_SMALL, .Regular, TEXT_2)
     }
@@ -866,22 +1627,129 @@ priv fn handoff_body(a: ShareArea, mut v: ui.View<Msg>) {
     if agent_open {
         share_primary(mut v, "agent", "ask your agent to set it up", .On, .ShareArea(.HandoffAgent))
         share_link(mut v, "copyp", "copy prompt for your external agent", SHARE_SMALL, 17.0, 210.0, TEXT_2, 1.0, .ShareArea(.HandoffCopyPrompt))
+        if not_setup {
+            sharegaps_second(mut v, "manual", if a.sharegaps_manual { "hide setup" } else { "set it up myself" }, .ShareArea(.SharegapsHandoffManual))
+            if a.sharegaps_manual {
+                sharegaps_manual_form(a, mut v)
+            }
+        }
     }
-    if a.hf_studio.len() > 0 && a.hf_code == "installed" {
+    if ready {
         kit.row(mut v, "linkrow", kit.Style { w: .Fill, gap: 8.0, align: .Center, bg: kit.rgba(0xFFFFFF, 0.05), radius: 18.0, pl: 8.0, pr: 8.0, pt: 8.0, pb: 8.0 }) { mut v =>
             kit.text(mut v, "url", a.hf_studio, kit.Style { w: .Fill, size: SHARE_SMALL, line: SHARE_LINE, fg: TEXT_1 })
             kit.tap(mut v, "copy", kit.Style { h: .Px(28.0), radius: 16.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.HandoffCopyLink)) { mut v =>
                 kit.text(mut v, "t", "copy link", kit.Style { size: SHARE_BODY, fg: TEXT_1 })
             }
         }
+        sharegaps_ready_invite(a, mut v)
     }
-    if manages && a.hf_code != "installed" && a.hf_studio.len() > 0 {
-        kit.button(mut v, "recheck", "check again", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: SHARE_SMALL, weight: .Medium }, .ShareArea(.HandoffRecheck))
+    if waiting {
+        sharegaps_second(mut v, "recheck", "check again", .ShareArea(.HandoffRecheck))
+        sharegaps_second(mut v, "rerun", "run setup again", .ShareArea(.SharegapsHfRerun))
     }
-    if signed && a.hf_studio.len() > 0 && a.hf_code == "installed" && (a.hf_role.len() == 0 || a.hf_role == "owner" || a.hf_role == "admin") {
-        kit.button(mut v, "studio", "open in studio", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: SHARE_SMALL, weight: .Medium }, .ShareArea(.HandoffStudio))
+    if ready && manages {
+        sharegaps_second(mut v, "studio", "open in studio", .ShareArea(.HandoffStudio))
     }
     share_link(mut v, "docs", "how handoff works", SHARE_TINY, 15.0, SHARE_DOCS_W, TEXT_2, 1.0, .ShareArea(.HandoffDocs))
+}
+
+priv fn sharegaps_step_label(step: str) -> str {
+    if step == "project" { return "Project".clone() }
+    if step == "site" { return "Site address".clone() }
+    if step == "code" { return "Code".clone() }
+    if step == "github" { return "GitHub".clone() }
+    if step == "register" { return "Studio site".clone() }
+    if step == "keys" { return "View keys".clone() }
+    if step == "invite" { return "Invite".clone() }
+    step.clone()
+}
+
+priv fn sharegaps_step_mark(result: str) -> str {
+    if result == "done" { return "Done".clone() }
+    if result == "warn" { return "Check".clone() }
+    if result == "waiting" { return "Waiting".clone() }
+    if result == "failed" { return "Failed".clone() }
+    "Skipped".clone()
+}
+
+priv fn sharegaps_inv_open_row(a: ShareArea, mut v: ui.View<Msg>) {
+    if a.sharegaps_inv_studio.len() > 0 {
+        let failed = false
+        for i in 0..a.sharegaps_inv_steps.len() {
+            if a.sharegaps_inv_steps[i].result == "failed" { failed = true }
+        }
+        if !failed {
+            share_primary(mut v, "openstudio", "open in studio", .On, .ShareArea(.SharegapsInvOpen))
+        }
+    }
+}
+
+priv fn sharegaps_inv_card(s: State, a: ShareArea, mut v: ui.View<Msg>) {
+    share_place(mut v, "invpos", 8.0, 4.0) { mut v =>
+        share_card(mut v, "invcard", 340.0, 16.0, 8.0) { mut v =>
+            kit.row(mut v, "ihead", kit.Style { w: .Fill, h: .Px(24.0), align: .Center }) { mut v =>
+                kit.text(mut v, "t", "invite client", kit.Style { w: .Fill, size: SHARE_TITLE, weight: .Medium, line: 21.0, fg: TEXT_1 })
+                share_close(mut v, "x")
+            }
+            if !s.project.connected {
+                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
+            } else if !a.sharegaps_inv_loaded {
+                kit.text(mut v, "loading", "reading this project", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
+            } else if a.sharegaps_inv_running || a.sharegaps_inv_finished {
+                if a.sharegaps_inv_steps.len() == 0 && a.sharegaps_inv_running {
+                    kit.text(mut v, "working", "working", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
+                }
+                for i in 0..a.sharegaps_inv_steps.len() {
+                    let st = a.sharegaps_inv_steps[i]
+                    kit.col(mut v, "st${i}", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                        kit.row(mut v, "sr", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "l", sharegaps_step_label(st.step.clone()), kit.Style { w: .Fill, size: SHARE_SMALL, weight: .Semibold, fg: TEXT_1 })
+                            kit.text(mut v, "m", sharegaps_step_mark(st.result.clone()), kit.Style { size: SHARE_TINY, fg: if st.result == "failed" { SHARE_RED } else if st.result == "done" { SHARE_GREEN } else { TEXT_3 } })
+                        }
+                        kit.text(mut v, "tx", st.text, kit.Style { w: .Fill, size: SHARE_TINY, line: 14.5, fg: TEXT_2 })
+                    }
+                }
+                if a.sharegaps_inv_finished {
+                    sharegaps_inv_open_row(a, mut v)
+                    sharegaps_second(mut v, "iclose", "close", .ShareArea(.SharegapsInvClose))
+                }
+            } else if !a.sharegaps_inv_has {
+                if a.sharegaps_inv_problem.len() > 0 {
+                    kit.text(mut v, "problem", a.sharegaps_inv_problem, kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: SHARE_WARN })
+                }
+                share_primary(mut v, "retry", "try again", .On, .ShareArea(.SharegapsInvRetry))
+            } else {
+                let where = if a.sharegaps_inv_repo.len() > 0 { "${a.sharegaps_inv_repo} · ${a.sharegaps_inv_branch}" } else { "no github remote".clone() }
+                kit.text(mut v, "where", where, kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_3 })
+                if a.sharegaps_inv_repo.len() == 0 {
+                    kit.text(mut v, "blocked", "this project has no GitHub remote. Push it to GitHub, then open Invite client again.", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: SHARE_WARN })
+                }
+                sharegaps_form_label(mut v, "el", "client email")
+                kit.field(mut v, "email", "name@client.com", a.sharegaps_inv_email, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 10.0, pr: 10.0 }, { move t => .ShareArea(.SharegapsInvEmail(move t)) })
+                sharegaps_form_label(mut v, "sl", "site address")
+                kit.field(mut v, "site", "https://client.com", a.sharegaps_inv_site, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 10.0, pr: 10.0 }, { move t => .ShareArea(.SharegapsInvSite(move t)) })
+                if a.sharegaps_inv_keys.len() > 0 {
+                    kit.check(mut v, "keys", "upload ${sharegaps_join(a.sharegaps_inv_keys.clone(), ", ")} from your .env. These keys are uploaded encrypted. Your client will never see them.", "upload keys", a.sharegaps_inv_upload, kit.Style { w: .Fill, size: SHARE_TINY, fg: TEXT_2, bg: WARM }, { _b => .ShareArea(.SharegapsInvUpload) })
+                }
+                if a.sharegaps_inv_acct_known && !a.sharegaps_inv_acct_ok {
+                    kit.col(mut v, "acct", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "am", a.sharegaps_inv_acct_msg, kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: SHARE_WARN })
+                        if a.sharegaps_inv_acct_action == "retry" {
+                            sharegaps_second(mut v, "recheck", "try again", .ShareArea(.SharegapsInvRecheck))
+                        } else if a.sharegaps_inv_acct_action == "sign-in" {
+                            if a.sharegaps_inv_signing {
+                                sharegaps_second(mut v, "signedin", "i have signed in", .ShareArea(.SharegapsInvRecheck))
+                            } else {
+                                sharegaps_second(mut v, "signin", "sign in", .ShareArea(.SharegapsInvSignIn))
+                            }
+                        }
+                    }
+                }
+                let ok = sharegaps_inv_ready(a) && !(a.sharegaps_inv_acct_known && !a.sharegaps_inv_acct_ok)
+                share_primary(mut v, "submit", if a.sharegaps_inv_waiting { "waiting…" } else { "invite client" }, if ok && !a.sharegaps_inv_waiting { .On } else { .Off }, .ShareArea(.SharegapsInvSubmit))
+            }
+        }
+    }
 }
 
 priv fn pub_card(s: State, a: ShareArea, mut v: ui.View<Msg>) {
@@ -918,5 +1786,6 @@ pub fn share_pane(s: State, mut v: ui.View<Msg>) {
         if a.open == 1u64 { share_float(s, a, mut v) }
         if a.open == 2u64 { pub_card(s, a, mut v) }
         if a.open == 3u64 { handoff_card(s, a, mut v) }
+        if a.open == 4u64 { sharegaps_inv_card(s, a, mut v) }
     }
 }
