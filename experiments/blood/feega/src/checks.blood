@@ -3,6 +3,8 @@ namespace app
 const CK_DANGER: kit.Color = kit.rgb(0xE5484D)
 const CK_THUMB: kit.Color = kit.rgb(0x575757)
 const CK_DIV: kit.Color = kit.rgb(0x2A2A2A)
+const CK_RULE_CARD: kit.Color = kit.rgb(0x1C1C1C)
+const CK_RULE_PILL: kit.Color = kit.rgb(0x262626)
 const CK_GAP: f32 = 80.0
 
 @derive(Eq, std.Json) pub struct CkPin {
@@ -107,6 +109,12 @@ const CK_GAP: f32 = 80.0
     route: str,
 }
 
+@derive(Eq, std.Json) pub struct CkRule {
+    label: str,
+    value: str,
+    pages: u64,
+}
+
 @derive(Eq, std.Json) pub struct ChecksArea {
     open: bool = false,
     pane: u64 = 0,
@@ -119,6 +127,7 @@ const CK_GAP: f32 = 80.0
     pins: Vec<CkPin> = [],
     loose: Vec<CkIssue> = [],
     findings: Vec<CkFinding> = [],
+    rules: Vec<CkRule> = [],
     open_pin_slot: u64 = 0,
     open_pin_n: u64 = 0,
     open_loose: bool = false,
@@ -186,6 +195,7 @@ const CK_GAP: f32 = 80.0
     CgFindPersona,
     CgFindRoute,
     CgFindings,
+    CgRulesWrite,
     CgSite(u64),
 }
 
@@ -512,6 +522,10 @@ fn ChecksArea.hear(mut a: ChecksArea, rows: Vec<str>) {
                 message: ck_f(f, 5u64),
                 src: ck_f(f, 6u64),
             })
+        } else if f[0] == "rolesreset" {
+            a.rules = []
+        } else if f[0] == "role" && f.len() >= 4u64 {
+            a.rules.push(CkRule { label: ck_f(f, 1u64), value: ck_f(f, 2u64), pages: ck_u(ck_f(f, 3u64)) })
         } else if f[0] == "findings" {
             a.findings = []
         } else if f[0] == "finding" && f.len() >= 4u64 {
@@ -650,6 +664,7 @@ fn ChecksArea.update(mut a: ChecksArea, move m: ChecksAreaMsg) -> str {
         .CgFindPersona => { a.find_persona = checkgaps_next_persona(a) }
         .CgFindRoute => { a.find_route = checkgaps_next_route(a) }
         .CgFindings => { a.pane = 2u64; a.note = "" }
+        .CgRulesWrite => { out = std.json.encode(CkOp { kind: "blood-checks", op: "rules-write" }) }
         .CgSite(_i) => {}
     }
     out
@@ -786,19 +801,40 @@ priv fn checkgaps_findings(a: ChecksArea, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn ck_rules(a: ChecksArea, mut v: ui.View<Msg>) {
+    if a.rules.len() == 0u64 { return }
+    kit.col(mut v, "rules", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 16.0, pb: 48.0 }) { mut v =>
+        kit.text(mut v, "h", "your rules", kit.Style { w: .Fill, h: .Px(21.0), mb: 13.0, size: 15.0, weight: .Medium, fg: TEXT_1 })
+        kit.col(mut v, "list", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+            for i in 0..a.rules.len() {
+                kit.row(mut v, "rl${i}", kit.Style { w: .Fill, h: .Px(66.0), bg: CK_RULE_CARD, radius: 14.0, pl: 14.0, pr: 14.0, pt: 22.0, pb: 10.0, gap: 14.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", a.rules[i].label, kit.Style { w: .Px(120.0), size: 13.5, weight: .Medium, fg: TEXT_1 })
+                    kit.text(mut v, "v", a.rules[i].value, kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+                    kit.row(mut v, "p", kit.Style { w: .Hug, h: .Px(34.0), radius: 17.0, bg: CK_RULE_PILL, pl: 16.0, pr: 16.0, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", "${a.rules[i].pages} pages", kit.Style { size: 11.5, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+        kit.tap(mut v, "write", kit.Style { w: .Hug, h: .Px(36.0), mt: 12.0, radius: 18.0, bg: CK_RULE_PILL, hover_bg: HOVER_BG, pl: 16.0, pr: 16.0, align: .Center, justify: .Center }, true, .ChecksArea(.CgRulesWrite)) { mut v =>
+            kit.text(mut v, "t", "write these rules in DESIGN.md", kit.Style { size: 13.5, fg: TEXT_1 })
+        }
+    }
+}
+
 priv fn ck_checks(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
     let count = a.findings.len()
     let summary = if !a.connected { "Not checked yet" } else if !a.findings_ready { "Not checked yet" } else if count == 0u64 { "Nothing to improve" } else if count == 1u64 { "1 thing to improve" } else { "${count} things to improve" }
     kit.col(mut v, "cp", kit.Style { w: .Fill, h: .Fill, pt: 24.0, pl: 12.0, pr: 12.0, pb: 8.0 }) { mut v =>
         kit.text(mut v, "title", "checks", kit.Style { w: .Fill, ml: 12.0, mr: 12.0, size: 15.0, weight: .Semibold, fg: TEXT_1 })
         kit.scroll(mut v, "ckbody", kit.Style { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
-            kit.col(mut v, "cbody", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 14.0, pb: 10.0 }) { mut v =>
-                kit.text(mut v, "sum", summary, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1, mb: 10.0 })
+            kit.col(mut v, "cbody", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 17.0, pb: 10.0 }) { mut v =>
+                kit.text(mut v, "sum", summary, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1, mb: 13.0 })
                 if !a.connected {
                     kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                 } else if a.findings_ready {
                     kit.col(mut v, "groups", kit.Style { w: .Fill }) { mut v =>
-                        kit.col(mut v, "gwrap", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                        kit.col(mut v, "gwrap", kit.Style { w: .Fill, gap: 13.0 }) { mut v =>
                             ck_group(a, "error", "ERRORS", mut v)
                             ck_group(a, "warning", "WARNINGS", mut v)
                             ck_group(a, "suggestion", "SUGGESTIONS", mut v)
@@ -825,6 +861,7 @@ priv fn ck_checks(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
             }
             ck_line(mut v, "l3")
             ck_section_btn("Edit page SEO", .ChecksArea(.Seo), mut v)
+            ck_rules(a, mut v)
         }
     }
 }
@@ -992,15 +1029,6 @@ priv fn checkgaps_findings_pane(a: ChecksArea, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn ck_close(mut v: ui.View<Msg>) {
-    let over = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("ckclosewrap", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, style: over, pad: ui.Insets { left: 0.0, top: 10.0, right: 10.0, bottom: 0.0 } }) { mut v =>
-        kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ChecksArea(.Close)) { mut v =>
-            ck_icon(mut v, "i", .X, 15.0, TEXT_3)
-        }
-    }
-}
-
 priv fn ck_panel(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     let frame = v.style(ui.Style { bg: .Some(ck_ink(STAGE)), radius: 22.0, clip_children: true, overlay: true, blocks_input: true })
@@ -1009,7 +1037,6 @@ priv fn ck_panel(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
         v.col("panel", ui.Box { w: .Fill, h: .Fill, style: frame }) { mut v =>
             if a.pane == 1u64 { ck_seo(s, a, mut v) } else if a.pane == 2u64 { checkgaps_findings_pane(a, mut v) } else { ck_checks(s, a, mut v) }
         }
-        ck_close(mut v)
     }
 }
 
