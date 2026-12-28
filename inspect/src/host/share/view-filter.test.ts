@@ -258,4 +258,18 @@ describe('what a visitor may see, kind by kind', () => {
     expect(viewForVisitor(asText(message), ORIGIN, guest, WEB).text).not.toContain('Hero');
     expect(viewForVisitor(asText(message), ORIGIN, ADA, WEB).text).toContain('Hero');
   });
+
+  it('sends a comment refusal only to the guest it is for, and never the host side error', () => {
+    const ana: VisitorInfo = { userId: 'guest:ana', name: 'Guest', role: 'viewer', guest: true };
+    const bo: VisitorInfo = { userId: 'guest:bo', name: 'Guest', role: 'viewer', guest: true };
+    const message = { kind: ToView.Comments, enabled: true, comments: [], error: 'Cloud is down', refusal: { to: 'guest:ana', text: 'Too fast' } };
+
+    const forAna = viewForVisitor(asText(message), ORIGIN, ana, WEB).text ?? '';
+    const forBo = viewForVisitor(asText(message), ORIGIN, bo, WEB).text ?? '';
+
+    expect(forAna).toContain('Too fast');
+    expect(forAna).not.toContain('Cloud is down');
+    expect(forBo).not.toContain('Too fast');
+    expect(forBo).not.toContain('Cloud is down');
+  });
 });

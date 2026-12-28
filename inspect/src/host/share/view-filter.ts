@@ -87,7 +87,8 @@ const toCommentsFor: Filter = (message, _origin, visitor) => {
   if (!isGuest(visitor.userId)) {
     return { text: JSON.stringify(message) };
   }
-  const { enabled, error, guestsOn } = message as { enabled?: unknown; error?: unknown; guestsOn?: unknown };
+  const { enabled, guestsOn, refusal } = message as { enabled?: unknown; guestsOn?: unknown; refusal?: { to: string; text: string } };
+  const error = refusal?.to === visitor.userId ? refusal.text : undefined;
   const comments = ((message.comments as Record<string, unknown>[] | undefined) ?? []).map(pickFields);
 
   return { text: JSON.stringify({ kind: ToView.Comments, enabled, comments, guestsOn, ...(error !== undefined && { error }) }) };

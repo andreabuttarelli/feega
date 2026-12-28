@@ -36,7 +36,7 @@ export function commentsHost(cloud: CommentsCloud | undefined, post: (message: V
     }
   }
 
-  const shown = (error?: string): ViewMessage => ({ kind: ToView.Comments, enabled: true, comments: [...last, ...(guests?.list() ?? [])], review, guestsOn: guests?.isOn(), ...(error && { error }) });
+  const shown = (error?: string, refusal?: { to: string; text: string }): ViewMessage => ({ kind: ToView.Comments, enabled: true, comments: [...last, ...(guests?.list() ?? [])], review, guestsOn: guests?.isOn(), ...(error && { error }), ...(refusal && { refusal }) });
 
   const isGuestComment = (id: string) => guests?.has(id) === true;
 
@@ -75,7 +75,7 @@ export function commentsHost(cloud: CommentsCloud | undefined, post: (message: V
 
     const result = guests.add(by.userId, draft.guestName ?? by.name, draft, session);
     if (result.answer !== GuestAnswer.Added) {
-      await post(shown(GUEST_REFUSAL[result.answer]));
+      await post(shown(undefined, { to: by.userId, text: GUEST_REFUSAL[result.answer] }));
       return;
     }
     await show();

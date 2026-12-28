@@ -1800,7 +1800,7 @@ export type ViewMessage =
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
-  | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string; guestsOn?: boolean }
+  | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string; refusal?: { to: string; text: string }; guestsOn?: boolean }
   | { kind: ToView.PageApprovals; pages: ApprovalView[] }
   | { kind: ToView.FieldHolds; held: string[] }
   | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }

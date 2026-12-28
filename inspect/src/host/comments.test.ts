@@ -50,7 +50,7 @@ describe('commentsHost with guests', () => {
     await host.add(draft, guest);
 
     expect(guests.list()).toEqual([]);
-    expect(last().error).toMatch(/off/i);
+    expect(last().refusal?.text).toMatch(/off/i);
     expect(last().guestsOn).toBe(false);
   });
 });
