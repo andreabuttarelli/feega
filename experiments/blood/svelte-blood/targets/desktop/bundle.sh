@@ -23,6 +23,7 @@ cp -R "$DIST" "$APP/Contents/Resources/web"
 rm -f "$APP/Contents/Resources/web/surface.wasm"
 cp "$BLOOD/feega/web/serve.mjs" "$APP/Contents/Resources/serve.mjs"
 cp "$BLOOD/feega/web/redirects.js" "$BLOOD/feega/web/webapp-nav.js" "$APP/Contents/Resources/"
+echo '{"type":"module"}' > "$APP/Contents/Resources/package.json"
 if [ -d "$ROOT/npx/dist" ]; then
   rm -rf "$APP/Contents/Resources/npx"
   mkdir -p "$APP/Contents/Resources/npx"
