@@ -1169,7 +1169,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     const earlier = record.handoff ? handoffPrompt(record.handoff, record.items, deps.archive?.pathOf(record.id) ?? null) : null;
     const memory = await remembered(record, Boolean(starting));
-    const neverAgain = (await deps.neverAgain?.()) ?? null;
+    const neverAgain = (await deps.neverAgain?.()) || null;
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
 
