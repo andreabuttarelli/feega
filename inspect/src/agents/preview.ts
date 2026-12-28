@@ -17,6 +17,8 @@ export enum PreviewShape {
 export type PreviewSpec = { kind: PreviewKind; target: string; extra?: string };
 
 export const PREVIEW_DIR = '.feega/previews';
+export const KEEP_PREVIEWS = 60;
+export const BLANK_STILL_CHARS = 200;
 
 const SEPARATOR = '--';
 const KINDS = new Set<string>(Object.values(PreviewKind));
@@ -27,23 +29,23 @@ const SLASH = '+';
 const flat = (part: string): string => part.replaceAll('/', SLASH);
 const nested = (part: string): string => part.replaceAll(SLASH, '/');
 
-export function previewFile({ kind, target, extra }: PreviewSpec): string {
-  const parts = [kind, flat(target), ...(extra ? [flat(extra)] : [])];
+export type PreviewRef = PreviewSpec & { stamp: number };
 
-  return `${PREVIEW_DIR}/${parts.join(SEPARATOR)}.png`;
+export function previewName({ kind, target, extra }: PreviewSpec, stamp: number): string {
+  return [kind, flat(target), flat(extra ?? ''), String(stamp)].join(SEPARATOR) + '.png';
 }
 
-export function parsePreviewFile(path: string): PreviewSpec | null {
-  const at = path.indexOf(`${PREVIEW_DIR}/`);
-  if (at < 0 || !path.endsWith('.png')) {
+export function parsePreviewFile(path: string): PreviewRef | null {
+  if (!path.includes(`/${PREVIEW_DIR}/`) || !path.endsWith('.png')) {
     return null;
   }
-  const [kind, target, extra] = path.slice(at + PREVIEW_DIR.length + 1, -'.png'.length).split(SEPARATOR);
-  if (!KINDS.has(kind) || !target) {
+  const name = path.slice(path.lastIndexOf('/') + 1, -'.png'.length);
+  const [kind, target, extra, stamp] = name.split(SEPARATOR);
+  if (!KINDS.has(kind) || !target || !/^\d+$/.test(stamp ?? '')) {
     return null;
   }
 
-  return { kind: kind as PreviewKind, target: nested(target), ...(extra ? { extra: nested(extra) } : {}) };
+  return { kind: kind as PreviewKind, target: nested(target), ...(extra ? { extra: nested(extra) } : {}), stamp: Number(stamp) };
 }
 
 export function previewAsk({ kind, target, extra }: PreviewSpec): CanvasShotAsk {
@@ -54,7 +56,7 @@ export function previewAsk({ kind, target, extra }: PreviewSpec): CanvasShotAsk 
     return { target: CanvasTarget.Board, focus: `${target}/${extra}` };
   }
 
-  return { target: CanvasTarget.Page, focus: kind === PreviewKind.Page && extra ? `${target}::${extra}` : target };
+  return { target: CanvasTarget.Page, focus: kind === PreviewKind.Page && extra ? `${target}::${extra}` : target, painted: true };
 }
 
 export function shapeOf({ kind, extra }: PreviewSpec): PreviewShape {
@@ -66,6 +68,10 @@ export function shapeOf({ kind, extra }: PreviewSpec): PreviewShape {
 }
 
 export const changedSince = (drawnAt: number, changedAt: number | null): boolean => changedAt !== null && changedAt > drawnAt;
+
+export const isBlankStill = (base64: string): boolean => base64.length < BLANK_STILL_CHARS;
+
+export const oldest = (names: string[], keep: number): string[] => [...names].sort((a, b) => (parsePreviewFile(`/${PREVIEW_DIR}/${a}`)?.stamp ?? 0) - (parsePreviewFile(`/${PREVIEW_DIR}/${b}`)?.stamp ?? 0)).slice(0, Math.max(0, names.length - keep));
 
 export function previewSpecOf({ kind, target, frame, value }: ShowStep): PreviewSpec | null {
   if (!target) {
@@ -81,12 +87,18 @@ export function previewSpecOf({ kind, target, frame, value }: ShowStep): Preview
   return null;
 }
 
+const titled = (route: string): string => {
+  const last = route.split('/').filter(Boolean).at(-1);
+
+  return last ? last.charAt(0).toUpperCase() + last.slice(1).replaceAll('-', ' ') : 'Home';
+};
+
 export function labelOf({ kind, target, extra }: PreviewSpec): string {
   const labels: Record<PreviewKind, string> = {
-    [PreviewKind.Page]: `${target}, ${extra}`,
-    [PreviewKind.Canvas]: `${target}, all devices`,
+    [PreviewKind.Page]: `${titled(target)}, ${extra}`,
+    [PreviewKind.Canvas]: `${titled(target)}, all devices`,
     [PreviewKind.Board]: target,
-    [PreviewKind.Frame]: `${target} / ${extra}`
+    [PreviewKind.Frame]: `${target}, ${extra}`
   };
 
   return labels[kind];

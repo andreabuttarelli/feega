@@ -1,32 +1,51 @@
 import { describe, expect, it } from 'vitest';
 import { CanvasTarget } from './canvas-shot';
 import { ShowAction, ShowKind } from './show-steps';
-import { PreviewKind, PreviewShape, changedSince, labelOf, openStepOf, parsePreviewFile, previewAsk, previewSpecOf, previewFile, shapeOf } from './preview';
+import { PreviewKind, PreviewShape, changedSince, isBlankStill, labelOf, openStepOf, oldest, parsePreviewFile, previewAsk, previewName, previewSpecOf, shapeOf } from './preview';
 
-describe('previewFile', () => {
-  it('names the picture after what it shows and reads back', () => {
-    const spec = { kind: PreviewKind.Frame, target: 'posters', extra: 'launch' };
-    expect(parsePreviewFile(previewFile(spec))).toEqual(spec);
+describe('previewName', () => {
+  const at = (name: string) => parsePreviewFile(`/home/u/.feega/previews/abc/${name}`);
+
+  it('reads back what it names', () => {
+    const spec = { kind: PreviewKind.Page, target: '/blog/hello', extra: 'phone' };
+    expect(at(previewName(spec, 42))).toEqual({ ...spec, stamp: 42 });
+    expect(at(previewName({ kind: PreviewKind.Board, target: 'posters' }, 7))).toEqual({ kind: PreviewKind.Board, target: 'posters', stamp: 7 });
   });
 
-  it('keeps a route with slashes whole', () => {
-    const spec = { kind: PreviewKind.Page, target: '/blog/hello', extra: 'phone' };
-    expect(parsePreviewFile(previewFile(spec))).toEqual(spec);
+  it('gives each picture its own file', () => {
+    const spec = { kind: PreviewKind.Board, target: 'posters' };
+    expect(previewName(spec, 1)).not.toBe(previewName(spec, 2));
   });
 
   it('ignores any other picture', () => {
-    expect(parsePreviewFile('.feega/shots/a.png')).toBeNull();
-    expect(parsePreviewFile('.feega/previews/readme.png')).toBeNull();
+    expect(at('a.png')).toBeNull();
+    expect(parsePreviewFile('/p/.feega/shots/board--x----1.png')).toBeNull();
+  });
+});
+
+describe('oldest', () => {
+  it('lists what goes beyond the limit, oldest first', () => {
+    const names = [3, 1, 2].map((stamp) => previewName({ kind: PreviewKind.Board, target: 'b' }, stamp));
+
+    expect(oldest(names, 2)).toEqual([names[1]]);
+    expect(oldest(names, 5)).toEqual([]);
+  });
+});
+
+describe('isBlankStill', () => {
+  it('tells the empty picture left by a failed drawing', () => {
+    expect(isBlankStill('iVBORw0KGgo')).toBe(true);
+    expect(isBlankStill('A'.repeat(500))).toBe(false);
   });
 });
 
 describe('previewAsk', () => {
   it('asks for one device frame of a page', () => {
-    expect(previewAsk({ kind: PreviewKind.Page, target: '/about', extra: 'phone' })).toEqual({ target: CanvasTarget.Page, focus: '/about::phone' });
+    expect(previewAsk({ kind: PreviewKind.Page, target: '/about', extra: 'phone' })).toEqual({ target: CanvasTarget.Page, focus: '/about::phone', painted: true });
   });
 
   it('asks for every device of a page on the canvas', () => {
-    expect(previewAsk({ kind: PreviewKind.Canvas, target: '/about' })).toEqual({ target: CanvasTarget.Page, focus: '/about' });
+    expect(previewAsk({ kind: PreviewKind.Canvas, target: '/about' })).toEqual({ target: CanvasTarget.Page, focus: '/about', painted: true });
   });
 
   it('asks for a board, or one frame of it', () => {
@@ -74,10 +93,11 @@ describe('previewSpecOf', () => {
 
 describe('labelOf', () => {
   it('names a page with its device, a board, and a frame', () => {
-    expect(labelOf({ kind: PreviewKind.Page, target: '/about', extra: 'phone' })).toBe('/about, phone');
-    expect(labelOf({ kind: PreviewKind.Canvas, target: '/about' })).toBe('/about, all devices');
+    expect(labelOf({ kind: PreviewKind.Page, target: '/about', extra: 'phone' })).toBe('About, phone');
+    expect(labelOf({ kind: PreviewKind.Page, target: '/', extra: 'phone' })).toBe('Home, phone');
+    expect(labelOf({ kind: PreviewKind.Canvas, target: '/about' })).toBe('About, all devices');
     expect(labelOf({ kind: PreviewKind.Board, target: 'posters' })).toBe('posters');
-    expect(labelOf({ kind: PreviewKind.Frame, target: 'posters', extra: 'launch' })).toBe('posters / launch');
+    expect(labelOf({ kind: PreviewKind.Frame, target: 'posters', extra: 'launch' })).toBe('posters, launch');
   });
 });
 

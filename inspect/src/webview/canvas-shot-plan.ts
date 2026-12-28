@@ -27,7 +27,12 @@ export type TileAsk = CanvasShotAsk & { target: TileTarget };
 
 export const isTileAsk = (ask: CanvasShotAsk): ask is TileAsk => ask.target !== CanvasTarget.Board;
 
-export type ShotDeps = { world: () => ShotWorld | null; draw: (plan: ShotPlan) => Promise<string | null> };
+export type ShotDeps = { world: () => ShotWorld | null; draw: (plan: ShotPlan) => Promise<string | null>; pause?: (ms: number) => Promise<void> };
+
+const PAINT_TRIES = 40;
+const PAINT_STEP_MS = 250;
+const NOT_PAINTED = 'The page is not painted yet: the picture would be empty.';
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 const MARGIN = 48;
 const CLOSED: Record<TileTarget, string> = {
@@ -73,13 +78,28 @@ export function shotPlanOf(world: ShotWorld, ask: TileAsk): ShotPlan | string {
   return planOf(tiles, world.arrows);
 }
 
-export async function canvasShotOf({ world, draw }: ShotDeps, ask: TileAsk): Promise<CanvasShotReply> {
-  const now = world();
-  const plan = now ? shotPlanOf(now, ask) : CLOSED[ask.target];
+const unpainted = (plan: ShotPlan): boolean => plan.tiles.some((tile) => tile.url === null);
+
+async function planned({ world, pause = sleep }: ShotDeps, ask: TileAsk): Promise<ShotPlan | string> {
+  for (let tries = 0; ; tries++) {
+    const now = world();
+    const plan = now ? shotPlanOf(now, ask) : CLOSED[ask.target];
+    if (typeof plan === 'string' || !ask.painted || !unpainted(plan)) {
+      return plan;
+    }
+    if (tries >= PAINT_TRIES) {
+      return NOT_PAINTED;
+    }
+    await pause(PAINT_STEP_MS);
+  }
+}
+
+export async function canvasShotOf(deps: ShotDeps, ask: TileAsk): Promise<CanvasShotReply> {
+  const plan = await planned(deps, ask);
   if (typeof plan === 'string') {
     return { png: null, note: plan };
   }
-  const png = await draw(plan);
+  const png = await deps.draw(plan);
 
   return png ? { png, note: null } : { png: null, note: 'The canvas picture could not be drawn.' };
 }

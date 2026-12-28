@@ -4,7 +4,7 @@ export enum CanvasTarget {
   Board = 'board'
 }
 
-export type CanvasShotAsk = { target: CanvasTarget; focus?: string; facts?: true };
+export type CanvasShotAsk = { target: CanvasTarget; focus?: string; facts?: true; painted?: true };
 
 export type CanvasShotReply = { png: string | null; note: string | null };
 

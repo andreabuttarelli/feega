@@ -21,6 +21,7 @@ import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import type { CanvasShotAsk, CanvasShotReply } from '../agents/canvas-shot';
 import { presentSteps } from './local-bridge/present';
+import { previewDirOf, savePreview } from './preview-store';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
@@ -2190,7 +2191,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       ...(pluginList ? { plugins: { status: (name: string) => pluginList.status(name), check: (name: string) => pluginList.check(name), refresh: async () => (await pluginList.restart(), { ok: true }) } } : {}),
       point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) },
       show: {
-        present: (steps) => presentSteps(steps, { shot: (ask) => canvasShotNow(ask), write: async (path, base64) => (await mkdir(dirname(join(root, path)), { recursive: true }), void (await writeFile(join(root, path), Buffer.from(base64, 'base64')))) }),
+        present: (steps) => presentSteps(steps, { shot: (ask) => canvasShotNow(ask), now: Date.now, write: (name, base64) => savePreview(previewDirOf(feegaHome(), root), name, base64) }),
         who: whoAsks,
         seeing: () => seeingNow,
         show: (request) =>
