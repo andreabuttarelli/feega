@@ -85,7 +85,7 @@ const WELCOME_SKIP_FOR_NOW: str = "Skip for now"
     HomeOpen, HomeClose, HomeOpenFolder, HomeNewProject, HomeBack, HomeNewDraft(str), HomeNewSend,
     HomeUseRepo, HomeRepoDraft(str), HomeDropRepo, HomeOpenRepo,
     HomeClone, HomeCloneDraft(str), HomeCloneSend, HomeCloneCancel,
-    HomeTemplate, HomeCloud, HomeSignIn, HomeRecent(str), HomeForget(str), HomeAll, HomeImport(u64),
+    HomeTemplate, HomeCloud, HomeSignIn, HomeRecent(str), HomeForget(str), HomeAll, HomeSearch(str), HomeImport(u64),
     ServerAct(str),
     DesktopPick, DesktopRetry, DesktopOpen(str), DesktopClone(str), DesktopTemplate, DesktopCloud, DesktopQuit, DesktopNew
 }
@@ -102,6 +102,7 @@ const WELCOME_SKIP_FOR_NOW: str = "Skip for now"
     desktop_email: str = "",
     recents: Vec<WelcomeRecentRow> = [],
     recents_all: bool = false,
+    search: str = "",
     home_panel: u64 = 0,
     new_draft: str = "",
     repo_draft: str = "",
@@ -418,6 +419,18 @@ fn WelcomeArea.hear(mut a: WelcomeArea, rows: Vec<str>) {
             a.line = welcome_f(f, 1)
         }
     }
+}
+
+pub const WELCOME_SEARCH_ABOVE: u64 = 6u64
+
+pub fn welcome_matching(rows: Vec<WelcomeRecentRow>, query: str) -> Vec<WelcomeRecentRow> {
+    let needle = std.text.lower(query.trim())
+    if needle.len() == 0u64 { return rows.clone() }
+    let kept: Vec<WelcomeRecentRow> = []
+    for r in rows {
+        if std.text.lower(r.name.clone()).contains(needle.clone()) { kept.push(r.clone()) }
+    }
+    kept
 }
 
 fn welcome_goal_fit(a: WelcomeArea, id: str) -> bool {
@@ -916,6 +929,7 @@ fn WelcomeArea.update(mut a: WelcomeArea, move m: WelcomeAreaMsg) -> str {
         .HomeRecent(dir) => { out = welcome_desk_act("open", dir) }
         .HomeForget(dir) => { out = welcome_desk_act("forget", dir) }
         .HomeAll => { a.recents_all = true }
+        .HomeSearch(t) => { a.search = move t }
         .HomeImport(i) => {
             a.line = if i == 0u64 { "Figma import is not connected here" } else { "Penpot import is not connected here" }
         }
@@ -1118,13 +1132,21 @@ fn welcome_list(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
                 if a.desktop_email.len() > 0u64 {
                     welcome_list_row(mut v, "cloud", .Database, "cloud projects", "on feega.app", false, .WelcomeArea(.HomeCloud))
                 }
-                let shown = if a.recents_all { a.recents.len() } else { std.num.min(a.recents.len(), 6u64) }
+                if a.recents.len() > WELCOME_SEARCH_ABOVE {
+                    kit.field(mut v, "find", "find a project", a.search.clone(), kit.Style { w: .Fill, h: .Px(32.0), size: 13.0, fg: WELCOME_TEXT, bg: WELCOME_INPUT, radius: 10.0, pl: 12.0, pr: 12.0 }, { move t => .WelcomeArea(.HomeSearch(move t)) })
+                }
+                let rows = welcome_matching(a.recents.clone(), a.search.clone())
+                let searching = a.search.trim().len() > 0u64
+                let shown = if a.recents_all || searching { rows.len() } else { std.num.min(rows.len(), 6u64) }
                 for i in 0..shown {
-                    let r = a.recents[i]
+                    let r = rows[i]
                     let key = "recent${i}"
                     welcome_list_row(mut v, key, .File, r.name.clone(), if r.exists { welcome_ago_text(r.ago.clone()) } else { "not found" }, !r.exists, .WelcomeArea(.HomeRecent(r.dir.clone())))
                 }
-                if a.recents.len() > shown {
+                if searching && rows.len() == 0u64 {
+                    kit.text(mut v, "none", "no project matches", kit.Style { w: .Fill, size: 12.0, fg: WELCOME_TEXT3, pl: 12.0, pt: 4.0 })
+                }
+                if rows.len() > shown {
                     kit.tap(mut v, "all", kit.Style { h: .Px(30.0), pl: 12.0, pr: 12.0, radius: 8.0, align: .Center, hover_bg: WELCOME_HOVER }, true, .WelcomeArea(.HomeAll)) { mut v =>
                         kit.text(mut v, "t", "all projects", kit.Style { size: 12.0, fg: WELCOME_TEXT3 })
                     }
@@ -1738,6 +1760,12 @@ pub fn welcome_failed_pane(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+pub fn welcome_desk_busy(a: WelcomeArea) -> bool { a.desktop_mode == "starting" || a.desktop_mode == "failed" }
+
+pub fn welcome_desk_screen(s: State, mut v: ui.View<Msg>) {
+    welcome_loading(s, v.width() - 16.0 - 52.0, v.height() - 16.0, mut v)
+}
+
 pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
     let screen = welcome_screen(s)
     if screen == 0u64 || s.welcome.desktop_mode == "failed" { return }
@@ -1755,4 +1783,26 @@ pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
     } else if screen == 7u64 {
         welcome_sign(s, w, h, mut v)
     }
+}
+
+test "the project search keeps recents whose name holds the words" {
+    let a = WelcomeArea {}
+    a.hear(["welcome".clone(), "recent\tShop\t/p/shop\ttoday\t1".clone(), "recent\tBlog\t/p/blog\ttoday\t1".clone(), "recent\tshop-admin\t/p/admin\ttoday\t0".clone()])
+    a.update(.HomeSearch("SHOP".clone()))
+    let found = welcome_matching(a.recents.clone(), a.search.clone())
+    assert found.len() == 2u64
+    assert found[1].name == "shop-admin"
+    a.update(.HomeSearch("".clone()))
+    assert welcome_matching(a.recents.clone(), a.search.clone()).len() == 3u64
+}
+
+test "a project that is starting or failed takes over the start screen" {
+    let a = WelcomeArea {}
+    assert !welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tstarting\tshop\t/p/shop\t\t\t".clone()])
+    assert welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tfailed\tshop\t/p/shop\tnot a web project\t\t".clone()])
+    assert welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tready\tshop\t/p/shop\t\t\t".clone()])
+    assert !welcome_desk_busy(a.clone())
 }
