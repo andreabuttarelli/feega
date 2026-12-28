@@ -174,6 +174,14 @@ async function main() {
   const changed = changedFiles();
   const plan = checkPlan(changed, importGraph());
   console.log(`changed ${changed.length} files: ${plan.tests.length + plan.dom.length} test files, ${plan.projects.length} projects to type check`);
+  const svelteProjects = plan.projects.filter((project) => project !== 'mobile');
+  const lent = svelteProjects.length > 0 && !existsSync(ENV_FILE);
+  if (lent) {
+    copyFileSync(ENV_EXAMPLE, ENV_FILE);
+  }
+  if (svelteProjects.length) {
+    execFileSync('npx', ['svelte-kit', 'sync'], { stdio: 'ignore' });
+  }
   const jobs = [];
   if (plan.tests.length) {
     jobs.push(run('tests', 'npx', ['vitest', 'run', '--poolOptions.forks.maxForks=2', '--poolOptions.forks.minForks=1', ...plan.tests]));
@@ -186,14 +194,6 @@ async function main() {
   }
   if (plan.workflows.length) {
     jobs.push(run('actionlint', 'actionlint', ['-shellcheck=', ...plan.workflows]));
-  }
-  const svelteProjects = plan.projects.filter((project) => project !== 'mobile');
-  const lent = svelteProjects.length > 0 && !existsSync(ENV_FILE);
-  if (lent) {
-    copyFileSync(ENV_EXAMPLE, ENV_FILE);
-  }
-  if (svelteProjects.length) {
-    execFileSync('npx', ['svelte-kit', 'sync'], { stdio: 'ignore' });
   }
   plan.projects.forEach((project) => jobs.push(checkOf(project, process.env, changed)));
   const results = await Promise.all(jobs);
