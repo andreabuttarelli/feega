@@ -227,4 +227,23 @@ describe('what a visitor may see, kind by kind', () => {
       expect(seen !== null || sampled.includes(kind), kind).toBe(shown.includes(kind) || sampled.includes(kind));
     }
   });
+
+  it('sends a guest only the fields of a comment it needs', () => {
+    const guest: VisitorInfo = { userId: 'guest:1', name: 'Guest', role: 'viewer', guest: true };
+    const team = { id: 't1', sessionId: 's', authorId: 'u1', authorName: 'Ada', body: 'Tighter', selector: '.hero h1', sourceFile: 'src/Hero.tsx', sourceLine: 3, sourceCol: 5, parentId: null, createdAt: '2026-12-28T10:00:00Z', resolvedAt: null, resolvedBy: 'u1' };
+    const message = { kind: ToView.Comments, enabled: true, comments: [team], review: { status: 'open', revisions: [{ changes: [{ file: 'src/Hero.tsx', prop: 'color', value: 'red' }] }] } };
+    const wire = viewForVisitor(asText(message), ORIGIN, guest, WEB).text!;
+    const seen = JSON.parse(wire);
+
+    expect(wire).not.toContain('src/Hero.tsx');
+    expect(wire).not.toContain('"u1"');
+    expect(seen.review).toBeUndefined();
+    expect(Object.keys(seen.comments[0]).sort()).toEqual(['authorName', 'body', 'createdAt', 'id', 'parentId', 'resolvedAt']);
+  });
+
+  it('leaves a member comment list as it is', () => {
+    const message = { kind: ToView.Comments, enabled: true, comments: [{ id: 't1', sourceFile: 'src/Hero.tsx' }], review: { status: 'open', revisions: [] } };
+
+    expect(JSON.parse(viewForVisitor(asText(message), ORIGIN, ADA, WEB).text!)).toEqual(message);
+  });
 });
