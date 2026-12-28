@@ -422,7 +422,7 @@ await check('logo: memory, connectors, routines, github and team', async () => {
   await openLogo();
   await at('menu-row-routines').focus();
   await page.keyboard.press('Enter');
-  await page.locator('[data-testid=routines-panel], .swipes-routines').first().waitFor();
+  await at('routines-panel').waitFor();
   await settle();
   await shot('logo-3-routines-1024');
   await page.keyboard.press('Escape');

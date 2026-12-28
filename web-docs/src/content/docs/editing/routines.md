@@ -33,17 +33,15 @@ Ask an agent in chat: "every Monday at 9 check the home page", or "when a push l
 | `signal` | When the named signal crosses its threshold |
 | `webhook` | When a signed request reaches the routine's URL |
 | `github` | When GitHub delivers the named event, such as `issues` or `issues.opened` |
-| `manual` | When you press **Run now** |
+| `manual` | Only when an agent tries it (`feega_routines` try) |
 
 Routines run while the editor or `npx feega host` is running.
 
 ## Runs
 
-A routine that fires on its own, by schedule, signal, webhook or GitHub event, does not run the agent. It leaves one short question in the agent's chat with a token estimate, and runs after your yes. **Run now** is your request and runs at once. A run creates a proposal in the Overview, never a direct edit. Every run is appended to `.feega/routines/<id>.runs.jsonl`: trigger, input digest, agent, outcome, tokens and proposals. A question that was asked is logged as `asked` and does not count against `runsPerDay`. A routine stops at `runsPerDay` and `tokensPerDay`. Agent permissions in `.feega/governance.json` also apply.
+A routine that fires on its own, by schedule, signal, webhook or GitHub event, does not run the agent. It leaves one short question in the agent's chat with a token estimate, and runs after your yes. A run creates a proposal in the Overview, never a direct edit. Every run is appended to `.feega/routines/<id>.runs.jsonl`: trigger, input digest, agent, outcome, tokens and proposals. A question that was asked is logged as `asked` and does not count against `runsPerDay`. A routine stops at `runsPerDay` and `tokensPerDay`. Agent permissions in `.feega/governance.json` also apply.
 
-The **Routines** panel in Swipes (the **Routines** link in its header) lists each routine with its next run, runs today and history, and has **On/Off** and **Run now**.
-
-In the chat layout, **routines** in the Feega menu opens it.
+**routines** in the Feega menu opens a panel beside the sidebar: each routine with what it does, its trigger, agent, model, next run, runs today and last run. The one control is the on/off switch; ask an agent in chat to change anything else.
 
 ## Webhooks
 

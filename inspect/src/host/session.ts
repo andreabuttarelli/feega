@@ -1456,10 +1456,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return { outcome: 'prepared' as const, note: 'Ready for the user to approve in Swipe. It is not sent.' };
   };
-  const routineRan = async (id: string) => {
-    const run = await routinesNow.runNow(id);
-    await routinesShown(run ? undefined : 'Another agent run is in progress. Try again in a minute.');
-  };
   const routineSwitched = async (id: string, enabled: boolean) => {
     await routinesNow.setEnabled(id, enabled);
     await routinesShown();
@@ -3490,7 +3486,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.ProposalsList]: () => proposalsShown(),
     [ToHost.RoutinesList]: () => routinesShown(),
-    [ToHost.RoutineRun]: (m) => routineRan(m.id),
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
