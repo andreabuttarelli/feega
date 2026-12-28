@@ -521,3 +521,14 @@ describe('controlling a helper', () => {
     expect(m.recordOf('kid')?.confined).toBe(true);
   });
 });
+
+describe('an @ mention', () => {
+  it('leaves the message as the user wrote it and still runs it', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+
+    await m.chat.send('@codex hello', null, [], parent);
+
+    await eventually(() => m.textIn(parent).includes('Hello'));
+  });
+});

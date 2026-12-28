@@ -22,3 +22,18 @@ export function pageOf(text: string, page: number): { text: string; page: number
 }
 
 export const descendantsOf = <T extends { id: string; parent?: string | null }>(all: T[], id: string): T[] => all.filter((each) => each.parent === id).flatMap((each) => [each, ...descendantsOf(all, each.id)]);
+
+export type Mention = { provider: string; model: string | undefined; rest: string };
+
+const MENTION = /^@([\w-]+)(?::(\S+))?\s+([\s\S]+)$/;
+
+export function mentionOf(text: string, providers: string[]): Mention | null {
+  const found = MENTION.exec(text.trim());
+  if (!found || !providers.includes(found[1])) {
+    return null;
+  }
+
+  return { provider: found[1], model: found[2], rest: found[3] };
+}
+
+export const mentionHint = ({ provider, model }: Mention): string => `For this message only, the user wants the work done by a helper started with feega_delegate on provider "${provider}"${model ? `, model "${model}"` : ''}.`;

@@ -156,6 +156,8 @@
   let text = $state(store.typed);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
+  const mentioning = $derived(/^@([\w-]*)$/.exec(text));
+  const mentionable = $derived(mentioning ? ai.agents.filter((agent) => agent.installed && agent.helpers !== false && agent.id.startsWith(mentioning[1])) : []);
   const sendable = $derived(text.trim() !== '' || pasted.items.length > 0);
 
   $effect(() => {
@@ -1293,6 +1295,13 @@
       </div>
     {/if}
     {#snippet field()}
+    {#if mentionable.length}
+      <ul class="mention" data-testid="ai-mention" aria-label="Run this message on">
+        {#each mentionable as agent (agent.id)}
+          <li><button type="button" data-testid="ai-mention-{agent.id}" onclick={() => ((text = `@${agent.id} `), input?.focus())}>@{agent.id}<span class="mention-label">{agent.label}</span></button></li>
+        {/each}
+      </ul>
+    {/if}
     <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} onkeyup={(e) => pasted.track(e)} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
     {/snippet}
     {#snippet toolRow()}
@@ -1876,6 +1885,33 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .mention {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 4px;
+    padding: 4px;
+    list-style: none;
+    border-radius: var(--ui-radius);
+    background: var(--ui-surface-2);
+  }
+
+  .mention button {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    padding: 4px 8px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mention-label {
+    opacity: 0.6;
   }
 
   .chat-model {

@@ -36,7 +36,7 @@ import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { activityOf } from '../parallel/activity';
 import { stricter } from '../governance/stricter';
-import { HelperVerb, NOT_YOURS, descendantsOf, pageOf, type HelperAction, type HelperDone } from './helper-control';
+import { HelperVerb, NOT_YOURS, descendantsOf, mentionHint, mentionOf, pageOf, type HelperAction, type HelperDone } from './helper-control';
 import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer } from './helper-choice';
 import { loginByUse, type RunStatus } from './login-billing';
 import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
@@ -927,7 +927,8 @@ export function aiChat(deps: AiChatDeps) {
       return { error: NOT_STARTED };
     }
 
-    const input = { text, context, images, files, by, brief, heard };
+    const mention = mentionOf(text, viewAgents().filter((each) => each.installed && each.helpers !== false).map((each) => each.id));
+    const input = { text, context, images, files, by, brief: mention ? [brief, mentionHint(mention)].filter(Boolean).join('\n') : brief, heard };
 
     return chat.busy || chat.draining ? midTurn(chat, input) : sendIn(chat, withQueue(chat, input));
   }
