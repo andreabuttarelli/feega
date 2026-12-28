@@ -64,11 +64,11 @@ const SPACING_SCALE: Record<string, string> = Object.fromEntries([...SPACING_STE
 const ZERO = { '0px': '0' };
 
 const SIZE_SCALES: Record<string, Record<string, string>> = {
-  w: { ...CONTENT, auto: 'auto', '100vw': 'screen', ...ZERO },
-  h: { ...CONTENT, auto: 'auto', ...HEIGHT_VIEWPORT, ...ZERO },
-  'min-w': { ...CONTENT, ...ZERO },
+  w: { ...SPACING_SCALE, ...CONTENT, auto: 'auto', '100vw': 'screen', ...ZERO },
+  h: { ...SPACING_SCALE, ...CONTENT, auto: 'auto', ...HEIGHT_VIEWPORT, ...ZERO },
+  'min-w': { ...SPACING_SCALE, ...CONTENT, ...ZERO },
   'max-w': { ...CONTENT, ...NO_LIMIT, ...MAX_WIDTH_SCALE, ...ZERO },
-  'min-h': { ...CONTENT, ...HEIGHT_VIEWPORT, ...ZERO },
+  'min-h': { ...SPACING_SCALE, ...CONTENT, ...HEIGHT_VIEWPORT, ...ZERO },
   'max-h': { ...CONTENT, ...NO_LIMIT, ...HEIGHT_VIEWPORT, ...SPACING_SCALE, ...ZERO }
 };
 
