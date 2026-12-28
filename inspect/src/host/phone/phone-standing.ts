@@ -41,6 +41,13 @@ const PARENT = '..';
 
 const SLUG = /^[a-z0-9-]{1,64}$/;
 
+const CHECKPOINT = /^refs\/feega\/checkpoints\/[\w-]{1,100}$/;
+const CHECKPOINT_FIELDS = ['ref', 'title', 'line', 'reason', 'at'];
+const MAX_COMMENT = 4000;
+const MAX_SELECTOR = 2000;
+const COMMENT_FIELDS = ['id', 'authorName', 'body', 'selector', 'sourceFile', 'sourceLine', 'sourceCol', 'parentId', 'createdAt', 'resolvedAt'];
+const REPLY_FIELDS = ['body', 'parentId', 'selector', 'sourceFile', 'sourceLine', 'sourceCol'];
+
 const TEAM_FIELDS = ['slug', 'name', 'role', 'provider', 'face', 'color', 'state'];
 
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -145,6 +152,20 @@ const setting: Said = (message) => {
 
 const cardId: Said = (message) => (isShort(message.id, MAX_ID) && SAFE_ID.test(message.id) ? pick(message, ['kind', 'id']) : null);
 
+const checkpointRef: Said = (message) => (isText(message.ref) && CHECKPOINT.test(message.ref) ? pick(message, ['kind', 'ref']) : null);
+
+const commentReply: Said = (message) => {
+  const draft = message.draft as Wire | null | undefined;
+  if (typeof draft !== 'object' || draft === null) {
+    return null;
+  }
+
+  const says = isShort(draft.body, MAX_COMMENT) && draft.body.trim() !== '' && isShort(draft.parentId, MAX_ID) && SAFE_ID.test(draft.parentId);
+  const placed = isShort(draft.selector, MAX_SELECTOR) && isShort(draft.sourceFile, MAX_PATH) && Number.isInteger(draft.sourceLine) && Number.isInteger(draft.sourceCol);
+
+  return says && placed ? { kind: message.kind, draft: pick(draft, REPLY_FIELDS) } : null;
+};
+
 const neverAdd: Said = (message) => (isShort(message.text, NEVER_AGAIN_MAX_CHARS) && message.text.trim() !== '' ? { kind: message.kind, text: message.text.trim(), where: NeverWhere.Phone } : null);
 
 const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(message, ['kind', 'policy']) : null);
@@ -219,7 +240,12 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'never-again-add': neverAdd,
     'agent-run-approve': cardId,
     'agent-run-reject': cardId,
+    'proposal-undo': cardId,
     'proposal-pictures': cardId,
+    checkpoints: passing,
+    'checkpoint-back': checkpointRef,
+    comments: passing,
+    'comment-add': commentReply,
     'ai-image-get': imageGet,
     'phone-file': phoneFile,
     'phone-show': phoneShow,
@@ -248,6 +274,10 @@ const imageData: Heard = (message) => (isText(message.data) && message.data.leng
 
 const team: Heard = (message) => ({ kind: message.kind, agents: (Array.isArray(message.agents) ? message.agents : []).map((agent: Wire) => pick(agent, TEAM_FIELDS)) });
 
+const versions: Heard = (message) => ({ ...pick(message, ['kind', 'possible', 'say']), checkpoints: asRows(message.checkpoints).map((row) => pick(row, CHECKPOINT_FIELDS)) });
+
+const comments: Heard = (message) => ({ ...pick(message, ['kind', 'enabled', 'error']), comments: asRows(message.comments).map((row) => pick(row, COMMENT_FIELDS)) });
+
 const HEARS: Record<PhoneSet, Record<string, Heard>> = {
   [PhoneSet.Chats]: {
     'ai-chats': whole,
@@ -267,6 +297,9 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'agent-defs': team,
     proposals: whole,
     'proposal-picture': whole,
+    checkpoints: versions,
+    'checkpoint-back': whole,
+    comments,
     'ai-image-data': imageData,
     'phone-file-data': whole,
     'agent-runs': runs,

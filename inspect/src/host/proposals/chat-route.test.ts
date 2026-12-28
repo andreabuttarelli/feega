@@ -54,3 +54,12 @@ describe('chatProposals and the design check', () => {
     expect(await readFile(join(root, FILE), 'utf8')).toBe(ON_DISK);
   });
 });
+
+it('keeps the chat that asked for the change, so the phone can show the card there', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'chat-route-'));
+  const proposals = chatProposals({ root: () => root, route: () => '/', supported: () => true, newId: () => 'p1', now: () => '2026-12-28T10:00:00.000Z' });
+
+  await proposals.write('c1', 'Designer', 'src/Hero.svelte', '<h1>Bold</h1>\n');
+
+  expect((await listProposals(root)).map((proposal) => proposal.chat)).toEqual(['c1']);
+});

@@ -277,6 +277,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.AiChats]: Show.Nobody,
   [ToView.ImportSessions]: Show.Nobody,
   [ToView.NeverAgain]: Show.Nobody,
+  [ToView.Goals]: Show.Nobody,
   [ToView.ImportResult]: Show.Nobody,
   [ToView.Approvals]: Show.Nobody,
   [ToView.AiChat]: Show.Nobody,

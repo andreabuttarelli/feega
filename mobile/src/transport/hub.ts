@@ -1,5 +1,5 @@
 import type { Run } from '../state/runs';
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
@@ -113,7 +113,7 @@ export class Hub implements Transport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    const settled = await Promise.allSettled(this.sources.map((source) => within(this.timeoutMs, source.transport.proposals().then((rows) => rows.map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: projectOf(source, proposal.project) }))))));
+    const settled = await Promise.allSettled(this.sources.map((source) => within(this.timeoutMs, source.transport.proposals().then((rows) => rows.map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), chat: proposal.chat ? join(source.id, proposal.chat) : null, project: projectOf(source, proposal.project) }))))));
     settled.forEach((result, at) => result.status === 'fulfilled' && this.lastCards.set(this.sources[at].id, result.value));
     const rows = settled.flatMap((result, at) => (result.status === 'fulfilled' ? result.value : (this.lastCards.get(this.sources[at].id) ?? []).map((card) => ({ ...card, away: this.sources[at].label }))));
     const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
@@ -266,6 +266,42 @@ export class Hub implements Transport {
     const { source, local } = this.owner(threadId);
 
     return source.transport.showOnComputer(local, path, line);
+  }
+
+  reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.reviews(local, (sets) => onChange(sets.map((set) => ({ ...set, chat: threadId, directions: set.directions.map((one) => ({ ...one, id: join(source.id, one.id), chat: threadId, project: projectOf(source, one.project) })) }))));
+  }
+
+  async undo(proposalId: string): Promise<void> {
+    const { source, local } = this.owner(proposalId);
+
+    return source.transport.undo(local);
+  }
+
+  async versions(threadId: string): Promise<Versions> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.versions(local);
+  }
+
+  async restore(threadId: string, ref: string): Promise<Restored> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.restore(local, ref);
+  }
+
+  async comments(threadId: string): Promise<Comments> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.comments(local);
+  }
+
+  async answerComment(threadId: string, comment: Comment, text: string): Promise<Comments> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.answerComment(local, comment, text);
   }
 
   async pictures(proposalId: string): Promise<Pictures> {

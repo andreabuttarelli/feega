@@ -5,6 +5,7 @@ import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '..
 import { Policy } from '../host/ai/permission-policy';
 import type { AgentTools } from '../host/ai/agent-tools-types';
 import type { MemoryView } from '../memory/memory-view';
+import type { Goal } from '../goals/goals';
 import type { NeverEntry } from '../never-again/never-again';
 import type { ProposedSkill } from '../host/ai/skills/skill-proposals';
 import { answered, heard, said, type Item } from '../host/ai/transcript';
@@ -18,7 +19,7 @@ import { configsAfterEvent, configsAfterSwitch } from './agent-configs';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 import type { Pasted } from '../pasted-text';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; compact: CompactSettings; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; neverAgain: NeverEntry[]; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], compact: NO_COMPACT, credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], configsHeard: false, policy: Policy.Auto, skills: [], tools: {}, memory: {}, neverAgain: [], chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; compact: CompactSettings; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; neverAgain: NeverEntry[]; goals: Goal[]; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], compact: NO_COMPACT, credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], configsHeard: false, policy: Policy.Auto, skills: [], tools: {}, memory: {}, neverAgain: [], goals: [], chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
 
 export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; images: boolean; draft: string | null; pasted: Pasted[]; typed: string; shown: boolean; queue: QueuedView[]; upgrade: Upgrade };
 
@@ -142,6 +143,8 @@ export function aiHeard(message: ViewMessage) {
     ai.memory = { ...ai.memory, [message.memory.slug]: message.memory };
   } else if (message.kind === ToView.NeverAgain) {
     ai.neverAgain = message.entries;
+  } else if (message.kind === ToView.Goals) {
+    ai.goals = message.goals;
   } else if (message.kind === ToView.SkillProposals) {
     ai.skills = message.skills;
   } else if (message.kind === ToView.AiPolicy) {

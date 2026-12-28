@@ -1,4 +1,5 @@
 import type { Finding } from '@feega/live-edit/turn-findings';
+import type { GoalChange } from '../../goals/goals';
 import { briefFrom, type DecisionBrief } from './decision-brief';
 
 export enum ProposalState {
@@ -12,13 +13,13 @@ export type ProposalSignal = { kind: string; fingerprint: string };
 
 export type ProposedFile = { path: string; content: string; base?: string | null };
 
-export type DataProposal = { finding: string; view: string; files: ProposedFile[] };
+export type DataProposal = { finding: string; view: string; files: ProposedFile[]; goal?: GoalChange; was?: string };
 
 export type DesignCheck = { findings: Finding[]; why: string };
 
 export type PartTitle = { file: string; line: number; title: string };
 
-export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; sees?: string; brief?: DecisionBrief; decidedAt?: string; data?: DataProposal; check?: DesignCheck; parts?: PartTitle[] };
+export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; sees?: string; brief?: DecisionBrief; decidedAt?: string; data?: DataProposal; check?: DesignCheck; parts?: PartTitle[]; chat?: string; ask?: string; name?: string };
 
 const NEXT: Record<ProposalState, ProposalState[]> = {
   [ProposalState.Ready]: [ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed],

@@ -17,6 +17,7 @@ const SAYS: Record<string, string> = {
   feega_view: 'change a data view',
   feega_props: 'change the props of a component',
   feega_boards: 'change a board',
+  feega_prototype: 'show a few directions',
   feega_nav: 'change the editor navigation',
   feega_session: 'change the editing session',
   feega_edit: 'change where your edits go',

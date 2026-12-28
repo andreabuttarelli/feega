@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { surface } from '../../../../npx/src/mcp/grouped';
+import { leanSurface, surface } from '../../../../npx/src/mcp/grouped';
 import { localTools } from '../../../../npx/src/mcp/local-tools';
 import { skillTools } from '../../../../npx/src/mcp/skill-tools';
 import { cloudTools } from '../../../../npx/src/mcp/tools';
@@ -9,7 +9,9 @@ const local = localTools({ registry: { list: () => [], save: () => undefined, dr
 
 const cloud = cloudTools({ api: {} as never, share: {} as never, editors: {} as never, cwd: '/work' });
 
-const registered = Object.keys(surface({ ...local, ...skillTools('/home', []), ...cloud }).tools).filter((name) => name.startsWith('feega_'));
+const all = { ...local, ...skillTools('/home', []), ...cloud };
+
+const registered = [...new Set([...Object.keys(surface(all).tools), ...Object.keys(leanSurface(all).tools)])].filter((name) => name.startsWith('feega_'));
 
 describe('the class of Feega own tools', () => {
   it('finds the tools the agent is given', () => {

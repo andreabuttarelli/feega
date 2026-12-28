@@ -40,7 +40,7 @@
   import FacePicker from './FacePicker.svelte';
   import FeegoFaceMenu from './FeegoFaceMenu.svelte';
   import { feegoFace } from './feego-face.svelte';
-  import { openRoutines } from './swipe-state.svelte';
+  import { openRoutines } from './routines-port';
   import { lookBook } from './look-book.svelte';
   import { nameOf } from './chat-face';
   import Smile from '@lucide/svelte/icons/smile';
@@ -174,7 +174,7 @@
   let text = $state(store.typed);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
-  const chatRow = $derived(store.chats.find((row) => row.id === store.chat));
+  const chatRow = $derived(ai.chats.find((row) => row.id === store.chat));
   const chatAgent = $derived(ai.agents.find((each) => each.id === store.agent));
   const chatCompact = $derived(
     chatAgent

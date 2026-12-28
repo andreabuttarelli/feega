@@ -3,6 +3,9 @@ import { dirname, join } from 'node:path';
 import type { FileChange } from '@feega/live-edit/files';
 import { applyPlan, removeOverride, writeOverride } from '../../../../packages/source-map/src/variants-store';
 import type { Applied } from '../page-variants';
+import { billingOf, type AcpId } from '../ai/acp-agents';
+import { allowedByDefault } from '../ai/helper-choice';
+import { resolveGoal } from '../goals/goal-proposal';
 import { applyDataProposal } from './data-apply';
 import { keptChanges, proposalParts, type PartChoice, type ProposalParts } from './parts';
 import { ProposalState, moveTo, type Proposal } from './proposal';
@@ -24,7 +27,7 @@ export type Parted = { ok: true; parts: ProposalParts } | { ok: false; reason: s
 
 const read = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null);
 
-export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString()) {
+export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString(), allows: (provider: string) => boolean = (provider) => allowedByDefault(billingOf(provider as AcpId))) {
   async function ready(): Promise<Proposal[]> {
     const open = (await listProposals(root())).filter((p) => p.state === ProposalState.Ready);
     const present = await Promise.all(open.map((p) => (p.data ? true : variants.has(p.variant))));
@@ -77,10 +80,15 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
   }
 
   async function accept(id: string, choice?: PartChoice): Promise<Applied> {
-    const found = (await ready()).find((p) => p.id === id);
-    if (!found) {
+    const asked = (await ready()).find((p) => p.id === id);
+    if (!asked) {
       return { ok: false, reason: GONE };
     }
+    const resolved = asked.data?.goal ? await resolveGoal(root(), asked, allows) : { ok: true as const, proposal: asked };
+    if (!resolved.ok) {
+      return resolved;
+    }
+    const found = resolved.proposal;
     const plan = choice ? await planned(found) : null;
     if (plan && !plan.ok) {
       return plan;

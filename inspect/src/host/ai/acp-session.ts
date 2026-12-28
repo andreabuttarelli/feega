@@ -8,7 +8,7 @@ import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermission
 import type { McpServer, SessionConfigOption } from '@agentclientprotocol/sdk';
 import { CAUTIOUS, Mode, type Caution } from '../governance/policy-table';
 import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
-import { ActionClass, classOf } from '../governance/action-class';
+import { ActionClass, classOf, isMultiAction } from '../governance/action-class';
 import { ruleReviewer } from '../governance/auto-reviewer';
 import { isPolicyFile } from '../governance/decide';
 import { taintOf, tainting, type TaintSource } from '../governance/taint';
@@ -29,7 +29,8 @@ const RULES_WORDS = 'changing the rules';
 const gatedOf = ({ taintAsks, policyFileAsks }: Caution): string => [...taintAsks.map((each) => TAINT_GATED_WORDS[each]), ...(policyFileAsks ? [RULES_WORDS] : [])].join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 const POLICY_REFUSED = 'Blocked: a run that read untrusted content cannot change the rules agents follow.';
-const ALLOWS = new Set(['allow_once', 'allow_always']);
+const ALLOW_ALWAYS = 'allow_always';
+const ALLOWS = new Set(['allow_once', ALLOW_ALWAYS]);
 
 const STATUSES: Record<string, ToolStatus> = {
   pending: ToolStatus.Pending,
@@ -49,6 +50,8 @@ const commandOf = (input: unknown): string | undefined => {
 
   return typeof given === 'string' ? given : undefined;
 };
+
+const recordOf = (input: unknown): Record<string, unknown> | undefined => (input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : undefined);
 
 const SUBAGENT_TOOLS = new Set(['Task', 'Agent']);
 
@@ -234,6 +237,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
       diffs: update.content ? diffsOf(update.content).map((diff) => ({ ...diff, path: underOpened(diff.path) })) : (known?.diffs ?? []),
       command: commandOf(update.rawInput) ?? known?.command,
       paths: update.locations ? update.locations.map((at) => underOpened(at.path)) : known?.paths,
+      input: recordOf(update.rawInput) ?? known?.input,
       subagent: subagentOf(update) ?? known?.subagent,
       parent: parentOf(update) ?? known?.parent,
       images: pictures.length ? pictures.map(pictureRef) : known?.images
@@ -278,7 +282,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const permitted = async (request: RequestPermissionRequest): Promise<typeof CANCELLED | { outcome: { outcome: 'selected'; optionId: string } }> => {
     const id = String(++asked);
-    const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind) }));
+    const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind), ...(o.kind === ALLOW_ALWAYS && { always: true }) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
     const first = answerOf(deps.policy(), tool, options, taint);
     const review = rulesOf(deps.policy()).review && first.mode === Mode.Allow ? await reviewOf(tool) : undefined;
@@ -288,9 +292,10 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
       deps.emit({ kind: AgentEventKind.Tool, tool });
       return Promise.resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId } });
     }
+    const offered = isMultiAction(tool) && options.some((o) => o.allows && !o.always) ? options.filter((o) => !o.always) : options;
     return new Promise((resolve) => {
       asking.set(id, (optionId) => resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected', optionId } }));
-      deps.emit({ kind: AgentEventKind.Permission, id, tool, options, ...(reason && { reason }) });
+      deps.emit({ kind: AgentEventKind.Permission, id, tool, options: offered, ...(reason && { reason }) });
     });
   };
 

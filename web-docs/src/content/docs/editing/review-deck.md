@@ -46,7 +46,7 @@ Z or the quiet **Undo** in the corner undoes the last decision for real: an acce
 
 Right-click, or press and hold, the agent's face to hush that agent or a kind of card. Hushed cards stop appearing.
 
-Open a routine from the background tasks list to see its panel: each routine with its next run, runs today and history, **On/Off** and **Run now**.
+Open a routine from the background tasks list to see **routines** in the Feega menu: each routine with its next run, runs today, last run and an on/off switch.
 
 ## What the agent knows
 
@@ -59,3 +59,11 @@ When the project has a GitHub remote and `gh` is signed in, a finished run opens
 ## Don't suggest this again
 
 On a card, **Don't suggest this again** tells every Feega agent to stop proposing that idea in this project. Saying the same in chat does it too. The list is in the agent's settings, where you can remove a line. It is kept in `.feega/never-again.json`.
+
+## Project goals
+
+Each project keeps a short list of goals, short term and long term, under **goals and memory** in the Feega menu, and in an agent's settings. The list is read-only: ask an agent in chat to add, reword or close one, then say yes to its card. Every chat and every agent that starts on its own reads them.
+
+An agent never changes the list itself: it proposes to add, change or close a goal as a card, and nothing is written until you say yes. A goal can come with the apps it needs, a view and a routine, shown on the card with how often it runs, its model and whether that model is included or metered. You connect the apps yourself. A yes adds the view and the routine, switched on; each run still asks you first. Drag the card up to ask for another model.
+
+Work an agent starts on its own names the goal it serves; without one it is not proposed, except serious bugs and security risks. What you ask in chat is done as before. A declined goal proposal is not suggested again. A goal untouched for 60 days comes back as **Still valid?**; no leaves it as it is. The list is kept in `.feega/goals.json`.

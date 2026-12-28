@@ -30,6 +30,7 @@ import type { QueuedView } from './host/ai/message-queue';
 import type { Upgrade } from './host/ai/model-upgrade';
 import type { Scope as MemoryScope } from './memory/memory-log';
 import type { MemoryView } from './memory/memory-view';
+import type { Goal } from './goals/goals';
 import type { NeverEntry, NeverWhere } from './never-again/never-again';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
 import type { ReviewNote } from './personas/reviews';
@@ -681,6 +682,7 @@ export enum ToHost {
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
   ProposalFix = 'proposal-fix',
+  ProposalUndo = 'proposal-undo',
   ProposalPictures = 'proposal-pictures',
   ProposalParts = 'proposal-parts',
   SwipesList = 'swipes-list',
@@ -693,7 +695,6 @@ export enum ToHost {
   RoutinesList = 'routines-list',
   FeegoFaceGet = 'feego-face-get',
   FeegoFaceSet = 'feego-face-set',
-  RoutineRun = 'routine-run',
   RoutineEnable = 'routine-enable',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
@@ -759,6 +760,7 @@ export enum ToHost {
   MemoryAsk = 'memory-ask',
   MemorySave = 'memory-save',
   MemoryDecide = 'memory-decide',
+  GoalsList = 'goals-list',
   NeverAgainList = 'never-again-list',
   NeverAgainAdd = 'never-again-add',
   NeverAgainRemove = 'never-again-remove',
@@ -1214,6 +1216,7 @@ export enum ToView {
   AgentTools = 'agent-tools',
   Memory = 'memory',
   NeverAgain = 'never-again',
+  Goals = 'goals',
   Located = 'located',
   ChangeSpot = 'changeSpot',
   Undone = 'undone',
@@ -1607,6 +1610,7 @@ export type HostMessage =
   | { kind: ToHost.ProposalAccept; id: string; choice?: PartChoice }
   | { kind: ToHost.ProposalDiscard; id: string }
   | { kind: ToHost.ProposalFix; id: string }
+  | { kind: ToHost.ProposalUndo; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
   | { kind: ToHost.ProposalParts; id: string }
   | { kind: ToHost.SwipesList }
@@ -1619,7 +1623,6 @@ export type HostMessage =
   | { kind: ToHost.RoutinesList }
   | { kind: ToHost.FeegoFaceGet }
   | { kind: ToHost.FeegoFaceSet; look: FeegoLook; chat?: string }
-  | { kind: ToHost.RoutineRun; id: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
   | { kind: ToHost.Publish; target: DeployTarget }
   | { kind: ToHost.PublishInfo }
@@ -1690,6 +1693,7 @@ export type HostMessage =
   | { kind: ToHost.MemoryAsk; slug: string }
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
+  | { kind: ToHost.GoalsList }
   | { kind: ToHost.NeverAgainList }
   | { kind: ToHost.NeverAgainAdd; text: string; where: NeverWhere }
   | { kind: ToHost.NeverAgainRemove; id: string }
@@ -1929,6 +1933,7 @@ export type ViewMessage =
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }
   | { kind: ToView.NeverAgain; entries: NeverEntry[] }
+  | { kind: ToView.Goals; goals: Goal[] }
   | { kind: ToView.Located; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.ChangeSpot; file: string; line: number | null }
   | { kind: ToView.Patch; at: string; css?: Record<string, string>; text?: string; state?: ElementState; route?: string }

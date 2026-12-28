@@ -26,6 +26,7 @@ import { openPage } from '../../state/open-page';
 import type { Look } from '../../../../packages/faces/src';
 import { useTransport } from '../../transport/context';
 import type { Picture, Pictures } from '../../transport/types';
+import { PageFailed } from '../PageFailed';
 import { PageFrame } from '../PageFrame';
 import { ProjectFace } from '../ProjectFace';
 import { TAP, color, face, radius, stageColor, stageFont, stageLeading, stageRadius, stageSize, stageSpace } from '../tokens';
@@ -314,6 +315,7 @@ export function StagePictures({ id, colors }: { id: string; colors: readonly str
 
 export function StageUrlCompare({ beforeUrl, afterUrl, title }: { beforeUrl: string; afterUrl: string; title: string }) {
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
+  const [failed, setFailed] = useState<string | null>(null);
   const hasBefore = beforeUrl !== '';
   const { state, shown, wipe, choose, hold, release } = useCompareReveal(`${beforeUrl}|${afterUrl}`);
   const measure = (event: LayoutChangeEvent) => setBox(event.nativeEvent.layout);
@@ -346,21 +348,22 @@ export function StageUrlCompare({ beforeUrl, afterUrl, title }: { beforeUrl: str
           hasBefore ? (
             <>
               <View pointerEvents="none" style={{ width: PHONE_WIDTH, height: pageHeight, transform: [{ scale }], transformOrigin: 'top left' }}>
-                <PageFrame url={beforeUrl} />
+                <PageFrame url={beforeUrl} onFail={() => setFailed(beforeUrl)} />
               </View>
               <Animated.View pointerEvents="none" style={[styles.clip, clipStyle]}>
                 <View style={{ width: PHONE_WIDTH, height: pageHeight, transform: [{ scale }], transformOrigin: 'top left' }}>
-                  <PageFrame url={afterUrl} />
+                  <PageFrame url={afterUrl} onFail={() => setFailed(afterUrl)} />
                 </View>
               </Animated.View>
               <Animated.View pointerEvents="none" style={[styles.wipeLine, lineStyle]} />
             </>
           ) : (
             <View pointerEvents="none" style={{ width: PHONE_WIDTH, height: pageHeight, transform: [{ scale }], transformOrigin: 'top left' }}>
-              <PageFrame url={afterUrl} />
+              <PageFrame url={afterUrl} onFail={() => setFailed(afterUrl)} />
             </View>
           )
         ) : null}
+        {failed === openUrl && <PageFailed />}
       </Pressable>
       {hasBefore ? <NowNewSwitch active={shown} onPick={choose} /> : <NewPageCaption />}
     </View>

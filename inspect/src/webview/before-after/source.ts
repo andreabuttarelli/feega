@@ -4,6 +4,7 @@ export enum SourceKind {
   Proposal = 'proposal',
   Checkpoint = 'checkpoint',
   Worktree = 'worktree',
+  Frame = 'frame',
   ChangeBefore = 'change-before',
   ChangeAfter = 'change-after'
 }

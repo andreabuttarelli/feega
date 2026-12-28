@@ -209,10 +209,12 @@ import { projectMetaOf } from './project-meta';
 import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
-import { acpAgents, AcpId } from './ai/acp-agents';
+import { acpAgents, billingOf, AcpId } from './ai/acp-agents';
+import { helperAllowed } from './ai/helper-choice';
 import { allows, Reach as AgentReach } from '../agents/agent-state';
 import { codexListed } from './ai/listed-models';
 import { aiUsage } from './ai/ai-usage';
+import type { TurnEntry } from './ai/turn-log';
 import { viewBlock } from './ai/view-block';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
 import { editKindOf, editsElement } from './edit-kind';
@@ -299,6 +301,9 @@ import { chatFacts } from './memory/chat-facts';
 import { chatFilesOf } from './chats/chat-files';
 import { memoryHost } from './memory/memory-host';
 import { neverAgainStore } from './never-again/never-again-store';
+import { goalsStore } from './goals/goals-store';
+import { standingFor } from './goals/standing';
+import { askStale } from './goals/goal-proposal';
 import { notifyHost } from './notify/notify-host';
 import { newlyReady, phonePush, phonePushEnabled, viewingBoard } from './push/phone-push';
 import { PushKind } from '../../../packages/share-protocol/src/push';
@@ -773,6 +778,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const neverAgain = neverAgainStore(() => root);
   const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
   let projectFace = DEFAULT_FEEGO;
+  const goals = goalsStore(() => root);
+  const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
   const ai = aiChat({
     face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
@@ -819,7 +826,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
-    neverAgain: () => neverAgain.prompt(),
+    standing: standingFor(() => root),
     showing: () => seeingNow !== null,
     archive: chatsOnDisk,
     skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
@@ -847,6 +854,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       get: () => platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {},
       set: (provider, allowed) => void platform.store(Stored.HelperProviders, { ...(platform.stored<Record<string, boolean>>(Stored.HelperProviders) ?? {}), [provider]: allowed })
     },
+    turns: { load: () => platform.stored<TurnEntry[]>(Stored.TurnLog) ?? [], save: (turns) => void platform.store(Stored.TurnLog, turns).catch((error) => platform.log(`Feega: turn record not saved: ${error}`)) },
     compact: { get: () => platform.stored<CompactSettings>(Stored.AutoCompact) ?? NO_COMPACT, set: (settings) => void platform.store(Stored.AutoCompact, settings) },
     write: agentWrote,
     roles: () => readRolesCache(rolesCacheFile(root)),
@@ -1305,7 +1313,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     write: (route, changes) => edits.page(route, changes)
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
-  const proposalsNow = proposalInbox(() => root, { has: async (id) => (await listVariants(root)).some((m) => m.id === id), apply: (id) => pageVariantsNow.apply(id), discard: (id) => pageVariantsNow.discard(id) });
+  const proposalsNow = proposalInbox(() => root, { has: async (id) => (await listVariants(root)).some((m) => m.id === id), apply: (id) => pageVariantsNow.apply(id), discard: (id) => pageVariantsNow.discard(id) }, undefined, (provider) => helperAllowed(billingOf(provider as AcpId), platform.stored<Record<string, boolean>>(Stored.HelperProviders)?.[provider]));
   const proposalsKnown = new Set<string>();
   let proposalsPrimed = false;
   const proposalsShown = async (refused?: string) => {
@@ -1328,6 +1336,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     await showApp();
     await pageVariantsShown();
+    void goalsShown();
     await proposalsShown(out.ok ? undefined : out.reason);
     if (choice) {
       await (out.ok ? swipesShown() : proposalPartsShown(id, out.reason));
@@ -1339,6 +1348,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const proposalDiscarded = async (id: string) => {
     const out = await proposalsNow.discard(id);
+    await showApp();
+    await pageVariantsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
+  };
+  const proposalUndone = async (id: string) => {
+    const out = await proposalsNow.undo(id);
     await showApp();
     await pageVariantsShown();
     await proposalsShown(out.ok ? undefined : out.reason);
@@ -1407,6 +1422,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         const out = await proposalsNow.accept(id);
         await showApp();
         await pageVariantsShown();
+        void goalsShown();
         await proposalsShown();
 
         return out;
@@ -1423,6 +1439,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         const out = await proposalsNow.undo(id);
         await showApp();
         await pageVariantsShown();
+        void goalsShown();
         await proposalsShown();
 
         return out;
@@ -1461,10 +1478,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     void swipesShown();
 
     return { outcome: 'prepared' as const, note: 'Ready for the user to approve in Swipe. It is not sent.' };
-  };
-  const routineRan = async (id: string) => {
-    const run = await routinesNow.runNow(id);
-    await routinesShown(run ? undefined : 'Another agent run is in progress. Try again in a minute.');
   };
   const routineSwitched = async (id: string, enabled: boolean) => {
     await routinesNow.setEnabled(id, enabled);
@@ -2683,6 +2696,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     flowsWatching.dispose();
     flowsWatching = flowsNow.watch();
     void neverAgainShown();
+    void goalsShown();
+    void askStale(root).catch(() => undefined);
   }
 
   async function useApp(next: string) {
@@ -3504,12 +3519,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await faceNow.save(look);
       await faceShown();
     },
-    [ToHost.RoutineRun]: (m) => routineRan(m.id),
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id, m.choice),
     [ToHost.ProposalParts]: (m) => proposalPartsShown(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
     [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
+    [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
     [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
     [ToHost.SwipesRevert]: (m) => swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
@@ -3648,6 +3663,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.MemoryAsk]: (m) => void agentMemory.view(m.slug).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemorySave]: (m) => void agentMemory.edit(m).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemoryDecide]: (m) => void agentMemory.decide(m.id, m.approve).then(() => agentMemory.view(m.slug)).then((memory) => post({ kind: ToView.Memory, memory })),
+    [ToHost.GoalsList]: () => void goalsShown(),
     [ToHost.NeverAgainList]: () => void neverAgainShown(),
     [ToHost.NeverAgainAdd]: async (m) => {
       await neverAgain.add({ text: m.text, where: m.where });
@@ -3733,7 +3749,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
+    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

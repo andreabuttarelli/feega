@@ -41,6 +41,16 @@ Agents can also wake on their own and leave a proposal without being asked: see 
 
 After Accept or Discard, Swipe lets you undo it. Undo of Accept puts the files back as they were, only if nobody changed them since. If a file moved, Feega names it and changes nothing. Undo of Discard brings the variant back. Both return the proposal to ready.
 
+## Review on your phone
+
+In the Feega phone app, the changes an agent proposed stand at the end of its chat. When one request gave several directions, they share a card and you pick one by name.
+
+- Tap the pictures to open before and after full screen. Drag to wipe between the two, or use the button at the top right to see them side by side.
+- **Apply changes** writes the files on your computer, the cross discards. The card says so only when your computer has answered. If it refuses, the reason stays on the card and you can try again.
+- **Undo** takes back the last decision, with the same limits as on the computer.
+
+Tap Feego in the message bar to open **Versions**, the checkpoints of the project, and go back to one. Going back asks first and can be undone. **Comments**, in the same menu, shows the comments of a shared project and lets you answer them. Update Feega on the computer too: an older one refuses undo, versions and comments.
+
 ## Messages to approve
 
 An agent can write an email for you with `feega_outbox prepare`: a title in plain words, the recipient, the subject and the text. Nothing is sent. The message waits in `.feega/outbox/` and shows in Swipe as a card you can edit. It goes out through your connected Gmail only when you say yes, and once: if the app closes in the middle, the message is marked as unknown and Feega never sends it again on its own. The agent cannot send it.

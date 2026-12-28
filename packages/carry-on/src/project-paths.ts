@@ -35,6 +35,7 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'ignored.json': saved('what the person chose to ignore'),
   'reviews.json': saved('persona review notes'),
   'swipes.json': saved('swipe decisions'),
+  'goals.json': saved('project goals'),
   'never-again.json': saved('what the person asked agents not to suggest again'),
   'face.json': saved('how Feego looks in this project'),
   'deploys.json': saved('last deploy of each target; a local project commits it'),
