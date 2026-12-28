@@ -64,16 +64,22 @@ const hidden = (): Filtered => ({ text: null });
 
 const GUEST_COMMENT_FIELDS = ['id', 'parentId', 'authorName', 'body', 'createdAt', 'resolvedAt'];
 
-const pickFields = (comment: Record<string, unknown>) => Object.fromEntries(GUEST_COMMENT_FIELDS.filter((field) => field in comment).map((field) => [field, comment[field]]));
+const GUEST_PLACE_FIELDS = ['guest', 'selector', 'sourceFile', 'sourceLine', 'sourceCol'];
+
+const pickFields = (comment: Record<string, unknown>) => {
+  const fields = comment.guest === true ? [...GUEST_COMMENT_FIELDS, ...GUEST_PLACE_FIELDS] : GUEST_COMMENT_FIELDS;
+
+  return Object.fromEntries(fields.filter((field) => field in comment).map((field) => [field, comment[field]]));
+};
 
 const toCommentsFor: Filter = (message, _origin, visitor) => {
   if (!isGuest(visitor.userId)) {
     return { text: JSON.stringify(message) };
   }
-  const { enabled, error } = message as { enabled?: unknown; error?: unknown };
+  const { enabled, error, guestsOn } = message as { enabled?: unknown; error?: unknown; guestsOn?: unknown };
   const comments = ((message.comments as Record<string, unknown>[] | undefined) ?? []).map(pickFields);
 
-  return { text: JSON.stringify({ kind: ToView.Comments, enabled, comments, ...(error !== undefined && { error }) }) };
+  return { text: JSON.stringify({ kind: ToView.Comments, enabled, comments, guestsOn, ...(error !== undefined && { error }) }) };
 };
 
 const toVisitorStop = (message: View): Filtered => {
