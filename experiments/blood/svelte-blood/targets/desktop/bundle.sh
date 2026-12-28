@@ -42,7 +42,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundleShortVersionString</key><string>0.3.0</string>
 <key>CFBundleVersion</key><string>0.3.0</string>
-<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>app.feega.desktop</string><key>CFBundleURLSchemes</key><array><string>feega</string></array></dict></array>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>app.feega.blood.experiment</string><key>CFBundleURLSchemes</key><array><string>feega-blood</string></array></dict></array>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>NSHighResolutionCapable</key><true/>

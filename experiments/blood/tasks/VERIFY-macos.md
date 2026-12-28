@@ -15,6 +15,21 @@ Da fare, in ordine:
 5. **La prima domanda appare due volte:** schermata iniziale, poi di nuovo dopo "Not now".
 6. **Etichetta della selezione:** nella nativa il percorso lungo va su due righe e copre il titolo.
 
+### Barre di padding e margine: ancora da correggere, chiesto due volte dall'utente
+
+`canvas_spacing_draw` in `feega/src/canvas.blood` non segue le regole di dev (`inspect/src/webview/spacing-bars.ts`, `SpacingBars.svelte` e il punto in cui `PagesCanvas.svelte` le monta).
+
+| Regola | Dev | Blood oggi |
+|---|---|---|
+| Quando appare qualcosa | Solo con un elemento selezionato, senza testo proprio, almeno 80 px a schermo per lato | Sempre |
+| Fascia colorata | Solo con il puntatore sulla barra o mentre si trascina, con il valore scritto | Sempre accesa su tutti i lati |
+| Padding a zero | Nessuna barra | Se gli stili sono a zero o non ancora arrivati, riprende `p.pad` e può disegnare lo stesso |
+| Margine | Barra arancione trascinabile, anche negativo. Niente con `auto`, né ai lati se c'è `max-width` | Solo la fascia, mai la barra |
+| Distanza fra elementi | Barra per flex e grid con almeno due figli | Assente |
+| Trascinare | Anteprima dal vivo, una modifica al rilascio | Non si può |
+
+Primo passo piccolo: togliere il ripiego su `p.pad`, aggiungere la soglia di 80 px e il testo proprio, accendere la fascia solo sotto il puntatore.
+
 ### La UI nativa è ancora molto indietro rispetto a dev
 
 Detto dall'utente il 28/12. Sopra dev (`f630ac3`), sotto la nativa, stessa pagina e stessa finestra. Le tue modifiche in arrivo possono averne già chiuse alcune: rifare questo confronto dopo ogni unione.

@@ -16,6 +16,18 @@ extern service Pages {
     fn attach(host: u64) = "feega_attach"
 }
 
+fn pill_hole(x: f32, y: f32, w: f32, h: f32) needs { Pages } {
+    let r = h / 2.0
+    let top = 0.0f32
+    while top < h {
+        let step = std.f32.min(1.0, h - top)
+        let dy = std.f32.max(std.f32.abs(top - r), std.f32.abs(top + step - r))
+        let inset = r - std.f32.sqrt(std.f32.max(0.0, r * r - dy * dy))
+        Pages.hole(x + inset, y + top, w - inset * 2.0, step)
+        top += step
+    }
+}
+
 fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
 fn on(mut s: app.State, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>) { app.on(mut s, move msg, mut cmds) }
 
@@ -117,7 +129,8 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
             Pages.begin()
             for p in lw.session.scene.surfaces() {
                 if p.slot_id >= app.PANEL_SLOT && p.slot_id < 300u32 && p.visible {
-                    Pages.hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h)
+                    if p.slot_id == app.DOCK_HOLE { pill_hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h) }
+                    else { Pages.hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h) }
                 }
                 if p.slot_id < 4u32 || p.slot_id == app.PLAY_SLOT {
                     Pages.place(p.slot_id, p.rect.x, p.rect.y, p.rect.w, p.rect.h, p.clip.x, p.clip.y, p.clip.w, p.clip.h, if p.visible { 1u32 } else { 0u32 })

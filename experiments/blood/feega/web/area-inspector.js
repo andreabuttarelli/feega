@@ -709,10 +709,19 @@ function wrapSend() {
       return
     }
     orig(json)
+    if (m?.kind === 'apply-props') {
+      orig(JSON.stringify({ kind: 'usage', event: 'focus_props_changed', dims: propDims(m.ask) }))
+    }
   }
   wrapped.__inspectorWrap = true
   globalThis.feegaSend = wrapped
   bridge.wrapped = true
+}
+
+function propDims(ask) {
+  const set = Object.values(ask?.set ?? {})
+  const toggle = set.length > 0 && set.every((value) => String(value) === 'true' || String(value) === 'false')
+  return { control: toggle ? 'toggle' : 'select', prop_count: set.length + (ask?.remove?.length ?? 0) }
 }
 
 function choosePick(pick, hit, mods) {

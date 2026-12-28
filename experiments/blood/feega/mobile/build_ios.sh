@@ -5,7 +5,7 @@ B="$H/ios/build"; P="$B/app"
 rm -rf "$B"; mkdir -p "$P/src/kit"
 cp "$R"/svelte-blood/kit/ui/*.blood "$P/src/kit/"
 for f in "$R"/feega/src/mobile*.blood; do cp "$f" "$P/src/"; done
-cp "$R/feega/src/icons.blood" "$P/src/"
+cp "$R/feega/src/icons.blood" "$R/feega/src/brand.blood" "$P/src/"
 cp "$H/ios/mobile_ios.blood" "$P/src/"
 cat > "$P/package.blood" <<'PKG'
 Package {

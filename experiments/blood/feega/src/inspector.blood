@@ -120,7 +120,6 @@ priv const I_LABEL: kit.Color = kit.rgb(0xB9B4AA)
 priv const I_FAINT: kit.Color = kit.rgb(0x8B877F)
 priv const I_INK: kit.Color = kit.rgb(0xF1EFE9)
 priv const I_BLUE: kit.Color = kit.rgb(0x1F5EFF)
-priv const I_ORANGE: kit.Color = kit.rgb(0xFF5100)
 priv const I_DEFAULT_COLOUR: str = "#d9d9d9"
 priv const I_DEFAULT_SHADOW: str = "0px 4px 12px 0px rgba(0, 0, 0, 0.15)"
 priv const I_FRAME_MS: f64 = 1000.0
@@ -2608,24 +2607,6 @@ priv fn multi_header(s: State, mut v: ui.View<Msg>) {
         }
     }
     divider_tight(mut v, "multi")
-}
-
-priv fn tap_warning(s: State, mut v: ui.View<Msg>) {
-    if s.pick is .Some(p) {
-        if p.press && (p.w < 44.0 || p.h < 44.0) {
-            kit.col(mut v, "tapwarn", kit.Style { w: .Fill, ml: 12.0, mr: 12.0, mb: 8.0, mt: 4.0, bg: PANEL, radius: 8.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 6.0 }) { mut v =>
-                kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                    kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: I_ORANGE }) { _v => }
-                    kit.text(mut v, "w", "Warning", kit.Style { size: 11.5, weight: .Bold, fg: TEXT_1 })
-                    kit.text(mut v, "c", "Checks · Tap target", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
-                }
-                kit.text(mut v, "m", "${p.w.round().to_i64()}×${p.h.round().to_i64()}px is hard to tap: a finger needs 44×44px.", kit.Style { w: .Fill, size: 11.5, line: 16.0, fg: TEXT_1 })
-                kit.tap(mut v, "grow", kit.Style { h: .Px(24.0), radius: 5.0, pl: 8.0, pr: 8.0, bg: INPUT, hover_bg: HOVER_BG, align: .Center }, true, .Grow) { mut v =>
-                    kit.text(mut v, "b", "Grow to 44px", kit.Style { size: 11.0, fg: I_INK })
-                }
-            }
-        }
-    }
 }
 
 pub fn inspector_props(s: State, mut v: ui.View<Msg>) {

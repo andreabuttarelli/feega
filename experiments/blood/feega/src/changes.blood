@@ -1485,41 +1485,6 @@ priv fn changes_diff_lines_count(a: ChangesArea, id: u64) -> u64 {
     n
 }
 
-priv fn changes_tab_box(mut v: ui.View<Msg>, key: str, x: f32, w: f32, active: bool, icon_kind: u64, label: str, msg: Msg) {
-    changes_place(mut v, key, x, -32.0, w, 33.0) { mut v =>
-        let bg = if active { CHANGES_HOVER } else { kit.NONE }
-        let fg = if active { CHANGES_TEXT1 } else { CHANGES_TEXT2 }
-        kit.tap(mut v, "t", kit.Style { w: .Fill, h: .Px(28.0), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, align: .Center, bg, hover_bg: CHANGES_HOVER }, true, msg.clone()) { mut v =>
-            if icon_kind == 20u64 {
-                changes_icon(mut v, "i", .File, 14.0, fg)
-            } else if icon_kind == 21u64 {
-                changes_icon(mut v, "i", .Workflow, 14.0, fg)
-            } else if icon_kind == 22u64 {
-                changes_icon(mut v, "i", .Plus, 16.0, fg)
-            } else {
-                changes_glyph(mut v, "i", 0u64, 14.0, fg)
-            }
-            kit.text(mut v, "t", label, kit.Style { size: 13.0, fg })
-        }
-    }
-}
-
-priv fn changes_tabs(s: State, a: ChangesArea, mut v: ui.View<Msg>) {
-    let title = f_route_title(s.project.route)
-    if a.open {
-        changes_place(mut v, "tabsbg", -20.0, -32.0, 400.0, 33.0) { mut v =>
-            kit.col(mut v, "b", kit.Style { w: .Fill, h: .Px(28.0), bg: CHANGES_DEEP }) { _v => }
-        }
-        changes_tab_box(mut v, "tabhome", 0.0, 116.0, false, 20u64, title, .ChangesArea(.Close))
-        changes_tab_box(mut v, "tabchanges", 120.0, 116.0, true, 0u64, "changes", .ChangesArea(.Idle))
-        changes_place(mut v, "tabplus", 240.0, -32.0, 28.0, 33.0) { mut v =>
-            kit.tap(mut v, "p", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.ToolsToggle)) { mut v =>
-                changes_icon(mut v, "i", .Plus, 16.0, CHANGES_TEXT2)
-            }
-        }
-    }
-}
-
 priv fn changes_small_btn(mut v: ui.View<Msg>, key: str, label: str, c: kit.Color, bg: kit.Color, hover: kit.Color, move msg: Msg) {
     kit.tap(mut v, key, kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, align: .Center, justify: .Center, gap: 5.0, bg, hover_bg: hover }, true, msg) { mut v =>
         kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: c })
@@ -2939,7 +2904,6 @@ pub fn changes_pane(s: State, mut v: ui.View<Msg>) {
     let pw = vp.w - 52.0 - 8.0 - chat_w - gap
     let ph = vp.h - 52.0
     if pw <= 0.0 || ph <= 0.0 { return }
-    if !s.flows.open { changes_tabs(s, a, mut v) }
     if a.open {
         changes_panel(s, a, pw, ph, mut v)
     }
