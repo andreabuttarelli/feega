@@ -13,6 +13,8 @@ Source lines are the original TypeScript or Svelte without tests. Approximate.
 | screens and links, feega/src | | not counted | 8128 | partial |
 | Android host (packaging) | 1 | not counted | 78 (host about 1900 C/Java/sh lines) | done, reuses mobile*.blood |
 
+| iOS networking, keychain, WebView, camera, photos | 16 | ~3200 | ~4600 | done; social OAuth and purchases excluded |
+
 Logic package: 112 files, 36606 Blood lines with tests, 1199 tests.
 
 Totals to port: UI logic ~25000, state and browser ~13000, screens ~87000 (29000 logic), shared packages ~46000, local engine ~66000.

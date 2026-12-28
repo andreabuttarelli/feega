@@ -537,9 +537,10 @@ fn sheet_plus(s: State, mut v: ui.View<Msg>) {
         return
     }
     s_sheet_frame(s, mut v, "Add context", false, false) { mut v =>
-        s_row(mut v, "lib", "Photo library", "", false, false, !s.connected, .Image, .Notice("Photos are not connected in this build."))
-        s_row(mut v, "cam", "Camera", "", false, false, !s.connected, .Camera, .Notice("Camera capture is not connected in this build."))
-        s_row(mut v, "paste", "Paste", "", false, false, !s.connected, .Paste, .Notice("Pasted pictures are not connected in this build."))
+        let room = s.photos.len() < 5u64
+        s_row(mut v, "lib", "Photo library", if s.photos.len() >= 5u64 { "A message takes up to 5 pictures." } else { "" }, false, false, !s.connected || !room, .Image, .PhotoPick(0u8))
+        s_row(mut v, "cam", "Camera", "", false, false, !s.connected || !room, .Camera, .Sheet(.Camera))
+        s_row(mut v, "paste", "Paste", "", false, false, !s.connected || !room, .Paste, .PhotoPick(2u8))
         if s.page_url.len() > 0u64 {
             s_row(mut v, "page", "This page", if s.page_title.len() > 0u64 { s.page_title } else { s.page_url }, false, false, false, .Page, .Notice("Adding context needs a connected computer."))
         }
@@ -793,11 +794,14 @@ fn sheet_camera(s: State, mut v: ui.View<Msg>) {
         }
         kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 16.0, pl: GUTTER, pr: GUTTER }) { mut v =>
             m_icon(mut v, "cam", .Camera, 56.0, TEXT3)
-            kit.text(mut v, "msg", if s.camera_allowed { "Camera capture is not connected in this build." } else { "Feega uses the camera to take photos to send to the agent on your computer." }, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT2 })
+            kit.text(mut v, "msg", if s.camera_allowed { "Point the camera and take a photo to send to the agent." } else { "Feega uses the camera to take photos to send to the agent." }, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT2 })
+            if s.photo_note.len() > 0u64 {
+                kit.text(mut v, "note", s.photo_note, kit.Style { w: .Fill, text: .Center, size: 13.0, line: 18.0, fg: STATUS_INK })
+            }
             if !s.camera_allowed {
                 m_button(mut v, "allow", "Allow the camera", .Primary, false, .CameraAllow)
             } else {
-                m_button(mut v, "shoot", "Take photo", .Primary, false, .CameraShoot)
+                m_button(mut v, "shoot", if s.photo_busy { "One moment" } else { "Take photo" }, .Primary, s.photo_busy, .CameraShoot)
             }
         }
     }
