@@ -2900,35 +2900,8 @@ priv fn d_chart(a: DataArea, w: f32, mut v: ui.View<Msg>) {
 }
 
 
-priv fn d_tab(s: State, label: str, ic: app.icons.Icon, mode: u64, w: f32, mut v: ui.View<Msg>) {
-    let on = s.data.open && s.data.mode == mode
-    kit.tap(mut v, "tab${mode}", kit.Style { w: .Px(w), h: .Px(28.0), radius: 16.0, pl: 6.0, pr: 4.0, gap: 5.0, align: .Center, bg: if on { F_HOVER_F } else { kit.NONE }, hover_bg: F_HOVER_F }, true, .DataArea(.Tab(mode))) { mut v =>
-        d_icon(mut v, "i", ic, 14.0, if on { D_TEXT1 } else { D_TEXT2 })
-        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: if on { D_TEXT1 } else { D_TEXT2 } })
-    }
-}
-
-priv fn d_studio_shown(a: DataArea) -> bool {
+pub fn d_studio_shown(a: DataArea) -> bool {
     a.colls.len() > 0 || a.c_team || a.mode == 1u64
-}
-
-priv fn d_tabs(s: State, mut v: ui.View<Msg>) {
-    let title = f_route_title(s.project.route)
-    let hw = home_w(title)
-    let x = hw + 160.0
-    let studio = d_studio_shown(s.data)
-    let wide = if studio { 168.0 } else { 114.0 }
-    fplace(mut v, "datatabs", x, -32.0, wide, 33.0) { mut v =>
-        kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, bg: F_BACK, pl: 0.0, pr: 2.0, gap: 2.0, align: .Start }) { mut v =>
-            d_tab(s, "data", .Database, 0u64, if studio { 64.0 } else { 88.0 }, mut v)
-            if studio { d_tab(s, "studio", .File, 1u64, 74.0, mut v) }
-            if s.data.open {
-                kit.tap(mut v, "dclose", kit.Style { w: .Px(22.0), h: .Px(28.0), radius: 11.0, align: .Center, justify: .Center, hover_bg: F_CARD }, true, .DataArea(.Close)) { mut v =>
-                    d_icon(mut v, "i", .X, 13.0, D_TEXT2)
-                }
-            }
-        }
-    }
 }
 
 priv fn d_col_w(a: DataArea, col: DCol, avail: f32) -> f32 {
@@ -3334,7 +3307,6 @@ priv fn d_data_view(s: State, a: DataArea, pw: f32, ph: f32, mut v: ui.View<Msg>
     }
 }
 pub fn data_pane(s: State, mut v: ui.View<Msg>) {
-    if s.data.open { d_tabs(s, mut v) }
     if !s.data.open { return }
     let a = s.data
     let vp = v.vp()
