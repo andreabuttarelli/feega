@@ -31,8 +31,8 @@ export const sourceOf = (id: string): { source: Source; key: string } => {
 };
 
 const YES: Record<CardKind, string> = {
-  [CardKind.PageChange]: 'Put it live in the code',
-  [CardKind.ContentChange]: 'Put it live in the code',
+  [CardKind.PageChange]: 'Apply to the project',
+  [CardKind.ContentChange]: 'Apply to the project',
   [CardKind.AgentWork]: 'Bring it into your code',
   [CardKind.Problem]: 'Ask the agent to fix it',
   [CardKind.Offer]: 'Yes, go ahead',

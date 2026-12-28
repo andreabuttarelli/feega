@@ -1,25 +1,25 @@
-import { router } from 'expo-router';
 import { Layers } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color, face, radius, space, type } from '../theme';
+import { countOf } from '../swipes/count';
 import { useDeck } from './DeckProvider';
 
 const SIZE = 40;
 const ICON = 20;
 const BADGE = 18;
 
-export function SwipesButton() {
-  const { waiting } = useDeck();
+export function SwipesButton({ onPress }: { onPress: () => void }) {
+  const { undecided } = useDeck();
 
-  if (waiting === 0) {
+  if (undecided === 0) {
     return null;
   }
 
   return (
-    <Pressable style={styles.button} hitSlop={space.s1} onPress={() => router.push('/swipes')} accessibilityRole="button" accessibilityLabel={`Swipes, ${waiting} waiting`}>
+    <Pressable style={styles.button} hitSlop={space.s1} onPress={onPress} accessibilityRole="button" accessibilityLabel={`Show ${countOf(undecided)}`}>
       <Layers size={ICON} color={color.text} strokeWidth={2} />
       <View style={styles.badge}>
-        <Text style={styles.count}>{waiting}</Text>
+        <Text style={styles.count}>{undecided}</Text>
       </View>
     </Pressable>
   );

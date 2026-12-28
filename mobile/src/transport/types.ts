@@ -87,6 +87,8 @@ export type ToolStep = { id: string; title: string; state: ToolState; kind: stri
 
 export type Queued = { id: string; text: string; atNextStep: boolean };
 
+export type Brief = { asks: string; onYes: string; consequences: string; details: string };
+
 export type Proposal = {
   id: string;
   kind: CardKind;
@@ -106,6 +108,7 @@ export type Proposal = {
   afterUrl: string;
   project: string;
   away?: string;
+  brief?: Brief;
 };
 
 export type Picture = { uri: string } | { reason: string };

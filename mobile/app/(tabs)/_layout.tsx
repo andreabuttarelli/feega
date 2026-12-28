@@ -3,11 +3,12 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dash } from '../../src/dashboard';
 import { Nav } from '../../src/layout';
-import { color } from '../../src/theme';
+import { color, space } from '../../src/theme';
 import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
 import { DeckProvider } from '../../src/ui/DeckProvider';
 import { useLayout } from '../../src/ui/Centered';
 import { Sidebar } from '../../src/ui/Sidebar';
+import { useDecisionNotice } from '../../src/ui/use-decision-notice';
 
 export default function TabsLayout() {
   return (
@@ -21,6 +22,7 @@ function TabsWithBadge() {
   const insets = useSafeAreaInsets();
   const { nav } = useLayout();
   const sidebar = nav === Nav.Sidebar;
+  useDecisionNotice();
 
   return (
     <View style={styles.root}>
@@ -34,7 +36,7 @@ function TabsWithBadge() {
           <Tabs.Screen name="projects" options={{ title: 'Projects' }} />
           <Tabs.Screen name="swipes" options={{ title: 'Swipes' }} />
         </Tabs>
-        <ConnectionBanner style={{ bottom: sidebar ? 0 : insets.bottom }} />
+        <ConnectionBanner style={{ paddingBottom: Math.max(sidebar ? 0 : insets.bottom, space.s2) }} />
       </View>
     </View>
   );
