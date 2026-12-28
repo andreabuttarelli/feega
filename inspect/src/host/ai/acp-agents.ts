@@ -59,7 +59,7 @@ const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Feega]: { label: 'Feega', launch: null, adapter: CLAUDE_ADAPTER, clues: [{ probe: Probe.FeegaOffered, value: '' }], install: 'Sign in to Feega', gateway: true, adapterHome: AcpId.Claude, metered: true }
 };
 
-export type AcpAgent = { id: AcpId; label: string; installed: boolean; install: string; adapter: boolean; billing?: Billing; helpers?: boolean; failing?: boolean };
+export type AcpAgent = { id: AcpId; label: string; installed: boolean; install: string; adapter: boolean; billing?: Billing; helpers?: boolean; failing?: boolean; compacts?: boolean };
 
 export const acpAgents = (env: AgentEnv): AcpAgent[] =>
   (Object.keys(ENTRIES) as AcpId[]).map((id) => ({ id, label: ENTRIES[id].label, installed: ENTRIES[id].clues.some((clue) => seen(env, clue)), install: ENTRIES[id].install, adapter: ENTRIES[id].adapter !== null }));

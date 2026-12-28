@@ -25,9 +25,12 @@ export function gitEditTrees(root: string, base: NodeJS.ProcessEnv = process.env
     }
 
     const branch = lines((await git.run(root, ['symbolic-ref', '--short', '-q', 'HEAD'])).out.toString('utf8'))[0] ?? null;
-    const dirty = (await git.text(root, ['status', '--porcelain', '--untracked-files=no'])) !== '';
+    const status = await git.run(root, ['status', '--porcelain', '--untracked-files=no']);
+    if (status.code !== 0) {
+      return { git: false, branch: null, dirty: false };
+    }
 
-    return { git: true, branch, dirty };
+    return { git: true, branch, dirty: status.out.toString('utf8').trim() !== '' };
   }
 
   async function commitAll({ home }: Tree, message: string) {

@@ -29,7 +29,7 @@ Proposals are JSON files in `.feega/proposals/` in your project. Accepted and di
 
 ## Offer one from an agent
 
-An agent that made a variant with `feega_variant create` and `feega_variant write` offers it with `feega_proposal create`: the variant id, its own name and one line. `feega_proposal list` shows every proposal and its state: ready, accepted, discarded or failed.
+An agent that made a variant with `feega_variant create` and `feega_variant write` offers it with `feega_proposal create`: the variant id, its own name and one line. It can add a `brief`: what it asks, what happens on yes, the consequences and Markdown details. The phone app shows the brief on the card. `feega_proposal list` shows every proposal and its state: ready, accepted, discarded or failed.
 
 Agents can also wake on their own and leave a proposal without being asked: see [Proactive agents](/editing/proactive-agents/).
 
