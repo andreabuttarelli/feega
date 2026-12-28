@@ -27,6 +27,8 @@ const FOOT = leading.b + space.s6;
 const HALF = 0.5;
 const STEP = 0.1;
 const LINE = 2;
+const RIM = 1;
+const LABEL = leading.b + space.s2;
 const STEPS = [
   { name: 'increment', label: 'Show more of before' },
   { name: 'decrement', label: 'Show more of after' }
@@ -56,11 +58,9 @@ function useAspect(uri: string): number {
   return aspect;
 }
 
-function Tag({ text, side }: { text: string; side: 'left' | 'right' }) {
+function Label({ text }: { text: string }) {
   return (
-    <View style={[styles.tag, { [side]: space.s2 }]} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <Text style={styles.tagText}>{text}</Text>
-    </View>
+    <Text style={styles.label} importantForAccessibility="no" accessibilityElementsHidden aria-hidden>{text}</Text>
   );
 }
 
@@ -95,34 +95,38 @@ function Wipe({ before, after, room }: WipeProps) {
   const percent = Math.round(said * 100);
 
   return (
-    <GestureDetector gesture={pan}>
-      <View
-        style={[styles.stage, size]}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel="Before and after"
-        accessibilityHint="Swipe up or down to show more of before or after"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        aria-valuetext={`${percent}% before, ${100 - percent}% after`}
-        accessibilityActions={STEPS}
-        onAccessibilityAction={step}
-      >
-        <Image source={{ uri: after }} style={size} resizeMode="contain" />
-        <Animated.View style={[styles.clip, clip]}>
-          <Image source={{ uri: before }} style={size} resizeMode="contain" />
-        </Animated.View>
-        <Tag text="Before" side="left" />
-        <Tag text="After" side="right" />
-        <Animated.View style={[styles.edge, edge]} pointerEvents="none">
-          <View style={styles.line} />
-          <View style={styles.grip}>
-            <GripVertical size={18} color={color.paperInk} />
-          </View>
-        </Animated.View>
+    <View>
+      <View style={styles.labels}>
+        <Label text="Before" />
+        <Label text="After" />
       </View>
-    </GestureDetector>
+      <GestureDetector gesture={pan}>
+        <View
+          style={[styles.stage, size]}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel="Before and after"
+          accessibilityHint="Swipe up or down to show more of before or after"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-valuetext={`${percent}% before, ${100 - percent}% after`}
+          accessibilityActions={STEPS}
+          onAccessibilityAction={step}
+        >
+          <Image source={{ uri: after }} style={size} resizeMode="contain" />
+          <Animated.View style={[styles.clip, clip]}>
+            <Image source={{ uri: before }} style={size} resizeMode="contain" />
+          </Animated.View>
+          <Animated.View style={[styles.edge, edge]} pointerEvents="none">
+            <View style={styles.line} />
+            <View style={styles.grip}>
+              <GripVertical size={18} color={color.paperInk} />
+            </View>
+          </Animated.View>
+        </View>
+      </GestureDetector>
+    </View>
   );
 }
 
@@ -131,17 +135,21 @@ function Half({ label, picture, room }: { label: string; picture: Picture; room:
 
   if ('uri' in picture) {
     return (
-      <View style={[styles.stage, size]}>
-        <Image source={{ uri: picture.uri }} style={size} resizeMode="contain" accessibilityLabel={`${label} picture`} />
-        <Tag text={label} side="left" />
+      <View>
+        <Label text={label} />
+        <View style={[styles.stage, size]}>
+          <Image source={{ uri: picture.uri }} style={size} resizeMode="contain" accessibilityLabel={`${label} picture`} />
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={[styles.stage, styles.missing, size]} accessible accessibilityLabel={`${label}. ${picture.reason}`}>
-      <Text style={styles.reason}>{picture.reason}</Text>
-      <Tag text={label} side="left" />
+    <View accessible accessibilityLabel={`${label}. ${picture.reason}`}>
+      <Label text={label} />
+      <View style={[styles.stage, styles.missing, size]}>
+        <Text style={styles.reason}>{picture.reason}</Text>
+      </View>
     </View>
   );
 }
@@ -154,7 +162,7 @@ export function BeforeAfter({ title, shots, onRetry, onClose }: Props) {
   const [view, setView] = useState(Layout.Wipe);
   const pictures = shots.state === Load.Ready ? shots.pictures : null;
   const pair = pictures && 'uri' in pictures.before && 'uri' in pictures.after ? { before: pictures.before.uri, after: pictures.after.uri } : null;
-  const room = { width: width - left - right - space.s4 * 2, height: height - top - bottom - HEAD - FOOT - space.s4 };
+  const room = { width: width - left - right - space.s4 * 2, height: height - top - bottom - HEAD - FOOT - LABEL - space.s4 };
   const other = OTHER[view];
   const wiping = pair !== null && view === Layout.Wipe;
 
@@ -206,10 +214,10 @@ const styles = StyleSheet.create({
   stage: { overflow: 'hidden', borderRadius: radius.lg, backgroundColor: color.panel },
   clip: { position: 'absolute', top: 0, bottom: 0, left: 0, overflow: 'hidden' },
   edge: { position: 'absolute', top: 0, bottom: 0, left: 0, width: TAP, alignItems: 'center', justifyContent: 'center' },
-  line: { position: 'absolute', top: 0, bottom: 0, width: LINE, backgroundColor: color.paper },
-  grip: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.paper },
-  tag: { position: 'absolute', top: space.s2, paddingHorizontal: space.s2, paddingVertical: space.s1, borderRadius: radius.sm, backgroundColor: color.scrim },
-  tagText: { ...type.small, color: color.accentInk },
+  line: { position: 'absolute', top: 0, bottom: 0, width: LINE + RIM * 2, borderLeftWidth: RIM, borderRightWidth: RIM, borderColor: color.black, backgroundColor: color.paper },
+  grip: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, borderWidth: RIM * 2, borderColor: color.black, backgroundColor: color.paper },
+  labels: { flexDirection: 'row', justifyContent: 'space-between' },
+  label: { ...type.small, height: LABEL, color: color.text2 },
   side: { flexDirection: 'row', gap: space.s2 },
   missing: { alignItems: 'center', justifyContent: 'center', padding: space.s4 },
   wait: { alignItems: 'center', gap: space.s3 },
