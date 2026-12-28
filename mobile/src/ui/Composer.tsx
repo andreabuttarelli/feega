@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s1 },
   face: { width: KNOB, height: KNOB, alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', top: space.s2, right: space.s2, width: DOT, height: DOT, borderRadius: radius.full, backgroundColor: color.statusInk },
-  input: { flex: 1, minWidth: 0, padding: 0, outlineWidth: 0, color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
+  input: { flex: 1, minWidth: 0, padding: 0, outlineWidth: 0, outlineStyle: 'none' as 'solid', color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
   round: { width: KNOB, height: KNOB, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
   primary: { backgroundColor: color.primary },
   quiet: { backgroundColor: color.inputHover }
