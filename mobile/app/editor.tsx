@@ -22,7 +22,9 @@ import { Leave, dismiss, keptFor, layerRef, present } from '../src/editor/layer'
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
+import { Nav } from '../src/layout';
 import { Button, ButtonLook } from '../src/ui/Button';
+import { useLayout } from '../src/ui/Centered';
 import { HeaderAction } from '../src/ui/kit/Header';
 import { MessageSquare } from 'lucide-react-native';
 
@@ -37,8 +39,9 @@ const BACK_DRIVE_MS = 4000;
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
+  const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '', wide } = useLocalSearchParams<{ wide?: string; host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
   const { api, session } = useApp();
+  const narrow = useLayout().nav === Nav.Bottom;
   const cloud = useOpenCloud();
   const reopened = useRef(false);
   const reopenedAt = useRef<number | null>(null);
@@ -220,8 +223,13 @@ export default function Editor() {
 
   stopPrevent.current = usePreventRemove(phase === Phase.Ready, () => asking.press(Page.Ready));
 
-  const reopenNow = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (wide && narrow) {
+      exit();
+    }
+  }, [wide, narrow]);
 
+  const reopenNow = useRef<() => void>(() => undefined);
 
   const ports: Ports = useMemo(
     () => ({
