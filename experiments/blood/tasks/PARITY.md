@@ -445,6 +445,8 @@ Notes:
 | Entry tags and body | works | tags read; body read only ("not available in this build") | | |
 | Markdown table cell edit, Add row, Delete row | works | inert: no cell edit, no Add row, no Delete | Launch posts table | not done |
 | Show on page, row sheet, history/revert, translations, SEO fields, schedule | present | not seen | | not tested |
+| Delete row (dev code read) | asks through the action dialog (preview, confirm); markdown file moves to `.removed`, no in-app undo | not built | Launch posts table | needs `dwrite` rows from `area-data.js` (ops, columns, types) and a `table-edit` message to the engine |
+| Tab per table, view, dashboard | own tab with name and icon | one data tab with side list | `+` | needs a tab record `kind:id`, title, icon in `tabs.blood`; `+` data submenu, studio row and dashboards at engine link in `plus.blood` |
 
 ## CMS
 
