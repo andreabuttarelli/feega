@@ -9,7 +9,6 @@ import { Artifacts } from '../Artifacts';
 import { Markdown } from '../Markdown';
 import { PictureViewer } from '../PictureViewer';
 import { usePicture } from '../use-picture';
-import { ProposalCard } from '../ProposalCard';
 import { Thumb } from '../Thumb';
 import { useRow, type RowProps } from './env';
 
@@ -107,10 +106,6 @@ export function PreviewRow({ item }: RowProps<ItemKind.Preview>) {
       <Text style={styles.route}>{item.preview.title} · {item.preview.route}</Text>
     </View>
   );
-}
-
-export function ProposalRow({ item }: RowProps<ItemKind.Proposal>) {
-  return <ProposalCard proposal={item.proposal} />;
 }
 
 const firstAllow = (options: PermissionOption[]) => options.find((option) => option.allows);

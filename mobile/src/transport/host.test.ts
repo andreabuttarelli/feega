@@ -166,6 +166,12 @@ describe('HostTransport', () => {
     expect(cards[1]).toMatchObject({ files: 1, added: 4, removed: 1, chat: 'c9' });
   });
 
+  it('gives the chat that made a proposal its card', async () => {
+    const { cards } = await deckOf(fakeLink(), [{ ...ROW, chat: 'c1' }], []);
+
+    expect(cards.map((card) => card.chat)).toEqual(['c1']);
+  });
+
   it('leaves out a run that is still working', async () => {
     const { cards } = await deckOf(fakeLink(), [], [{ ...RUN, status: 'working' }]);
 

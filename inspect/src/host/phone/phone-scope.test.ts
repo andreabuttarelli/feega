@@ -18,7 +18,7 @@ const project = () => {
   return root;
 };
 
-const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine', sees: async () => true, names: (chat, path) => chat === 'mine' && path === 'out/logo.svg', offers: async (agent, slug) => agent === 'claude' && (slug === null || slug === 'designer') });
+const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine', sees: async () => true, decided: async (id) => id === 'accepted', names: (chat, path) => chat === 'mine' && path === 'out/logo.svg', offers: async (agent, slug) => agent === 'claude' && (slug === null || slug === 'designer') });
 
 const refuses = async (root: string, message: Record<string, unknown>) => (await phoneScopeLimit(message, scope(root))) !== null;
 
@@ -37,6 +37,13 @@ describe('a file the phone asks to see', () => {
 
   it('refuses a path named in a chat that is not this one', async () => {
     expect(await refuses(project(), ask('theirs', 'out/logo.svg'))).toBe(true);
+  });
+});
+
+describe('an undo from the phone', () => {
+  it('reaches a proposal somebody decided, and no other', async () => {
+    expect(await refuses(project(), { kind: 'proposal-undo', id: 'accepted' })).toBe(false);
+    expect(await refuses(project(), { kind: 'proposal-undo', id: 'still-ready' })).toBe(true);
   });
 });
 

@@ -113,6 +113,8 @@ export function checkpointHost(deps: CheckpointDeps) {
 
   async function list() {
     if (!enabled()) {
+      await deps.post({ kind: ToView.Checkpoints, checkpoints: [], entries: [], possible: false, say: null });
+
       return;
     }
     const root = deps.root();
