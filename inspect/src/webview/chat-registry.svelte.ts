@@ -1,3 +1,4 @@
+import type { DiffView } from '../host/ai/agent-session';
 import type { Component, ComponentProps, Snippet } from 'svelte';
 import type { AgentDef } from '../agents/agent-def';
 import type AiPanel from './AiPanel.svelte';
@@ -38,7 +39,7 @@ export type FaceProps = {
   controls?: Snippet<[Snippet]>;
   comments?: Snippet;
   oncloseface?: () => void;
-  shared: { home?: HomeChat } & Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
+  shared: { home?: HomeChat } & Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'> & { onsee: (diffs: DiffView[]) => void };
 };
 
 export const FACES: Record<Face, Component<FaceProps>> = {

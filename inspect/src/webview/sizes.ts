@@ -122,3 +122,21 @@ export function fitOf(size: Size, custom: number | null, stage: Stage): Fit {
 const RESTORABLE: Size[] = [...PRESETS, ...DEVICE_SIZES, Size.Custom];
 
 export const savedSize = (value: unknown): Size => RESTORABLE.find((s) => s === value) ?? Size.Full;
+
+export enum SizeSink {
+  Editor = 'editor',
+  Canvas = 'canvas',
+  Single = 'single'
+}
+
+export function sizeKeyOf(key: string, view: { canvas: boolean; single: boolean }): { sink: SizeSink; size: Size } | null {
+  const size = sizeForKey(key);
+  if (!size) {
+    return null;
+  }
+  if (view.single) {
+    return { sink: SizeSink.Single, size };
+  }
+
+  return { sink: view.canvas ? SizeSink.Canvas : SizeSink.Editor, size };
+}

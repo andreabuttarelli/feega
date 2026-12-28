@@ -15,7 +15,7 @@ afterEach(() => {
 describe('the chat column with controls in a sheet', () => {
   it('gives the first run the column, not a click-through layer over the chat', () => {
     showFace(Face.FirstRun);
-    const shared = { context: null, focusTick: 0, tohost: () => undefined, capture: async () => null };
+    const shared = { context: null, focusTick: 0, tohost: () => undefined, onsee: () => undefined, capture: async () => null };
     mounted = mount(ChatColumn, { target: document.body, props: { def: { name: 'Feego', slug: 'feego', role: 'lead' } as never, store: null, project: 'site', folders: [], sheet: true, ...shared } });
     flushSync();
 
