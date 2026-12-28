@@ -34,6 +34,7 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_app_tools: { actionClass: ActionClass.Network, says: 'wants to use a connected app', doing: 'Using a connected app' },
   feega_penpot: { actionClass: ActionClass.Network, says: 'wants to read a Penpot file', doing: 'Reading the Penpot file' },
   feega_variant: { actionClass: ActionClass.Edit, says: 'wants to change a design variant', doing: 'Working on a variant' },
+  feega_prototype: { actionClass: ActionClass.Edit, says: 'wants to show you a few directions', doing: 'Drawing the directions' },
   feega_view: { actionClass: ActionClass.Edit, says: 'wants to change a data view', doing: 'Making the table' },
   feega_props: { actionClass: ActionClass.Edit, says: 'wants to change the props of a component', doing: 'Changing the component' },
   feega_boards: { actionClass: ActionClass.Edit, says: 'wants to change a board', doing: 'Working on the board' },
