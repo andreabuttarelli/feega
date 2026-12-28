@@ -1,3 +1,4 @@
+import { mergeRecents, type EditorRecent } from './editor-recents';
 import { ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
 import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
@@ -53,8 +54,8 @@ export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, pl
 
 export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
 
-export const homeView = (now: Homed): HomeView => ({
-  recents: now.recents.map(({ dir, name, at, exists }) => ({ dir, name, at, exists })),
+export const homeView = (now: Homed, theirs: EditorRecent[] = []): HomeView => ({
+  recents: mergeRecents(now.recents, theirs),
   open: now.tabs.map(({ id, name }) => ({ key: id, name })),
   cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name, cloneUrl: row.cloneUrl })),
   email: now.email,

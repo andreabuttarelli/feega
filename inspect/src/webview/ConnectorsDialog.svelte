@@ -14,8 +14,10 @@
   const POLL_MS = 3000;
   const SEARCH_DELAY_MS = 250;
   const STACK_ICONS = 4;
+  const ANSWER_MS = 8000;
 
   let waiting = $state(false);
+  let late = $state(false);
   let typed: ReturnType<typeof setTimeout> | undefined;
 
   const filter = $derived<AppFilter>({ search: connectors.search, category: connectors.category });
@@ -26,6 +28,19 @@
   $effect(() => {
     onlist({ search: '', category: connectors.category });
   });
+
+  $effect(() => {
+    if (view !== null || late) {
+      return;
+    }
+    const timer = setTimeout(() => (late = true), ANSWER_MS);
+    return () => clearTimeout(timer);
+  });
+
+  function retry() {
+    late = false;
+    onlist(filter);
+  }
 
   $effect(() => {
     if (!waiting) {
@@ -80,7 +95,13 @@
       <button type="button" class="close" aria-label="Close" data-testid="connectors-close" onclick={onclose}><X size={16} /></button>
     </header>
 
-    {#if view === null}
+    {#if view === null && late}
+      <div class="body">
+        <p class="lead">Feega did not answer.</p>
+        <button type="button" class="primary" data-testid="connectors-retry" onclick={retry}>Try again</button>
+        <button type="button" class="primary" data-testid="connectors-signin" onclick={signin}>Sign in</button>
+      </div>
+    {:else if view === null}
       <p class="muted body">Checking your Feega account</p>
     {:else if view.step === AppsStep.SignedOut}
       <div class="body">

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { catalogAt } from '../../../cli/lib/scaffold/node-ports';
@@ -6,6 +7,7 @@ import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { arrivalOf } from '../../../desktop/src/main/arrival';
 import { cliEnv } from '../../../desktop/src/main/cli-env';
 import { runGit } from '../../../desktop/src/main/clone';
+import { editorSource } from '../../../desktop/src/main/editor-recents';
 import { agentChoices, moreAgents } from '../../../desktop/src/main/new-project/agent-link';
 import { registerDesignRead } from '../../../desktop/src/main/new-project/design-read';
 import { newProjectHost } from '../../../desktop/src/main/new-project/host';
@@ -55,6 +57,7 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     web: webUrl,
     agents: () => ({ agents: agentChoices(), moreAgents: moreAgents() }),
     git: runGit,
+    editors: editorSource({ platform: process.platform, env: process.env, home: homedir(), isFolder: existsSync }),
     send,
     arrival: (dir, root, lines) => arrivalOf({ dir, root, lines, agent: store.get().agent, env: env(), now: Date.now(), stage: null }),
     channels

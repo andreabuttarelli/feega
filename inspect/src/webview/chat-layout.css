@@ -826,10 +826,6 @@ body:has(.shell.chat-layout) {
   border-radius: var(--sh-r-row);
 }
 
-[data-home-start] .chat-shell :is(.chat-column, .chat-stage, .chat-divider) {
-  visibility: hidden;
-}
-
 .shell.chat-layout .pillbar {
   padding: 8px 12px 12px;
 }

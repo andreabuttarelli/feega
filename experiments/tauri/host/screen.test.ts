@@ -38,6 +38,7 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
     web: webUrl,
     agents: () => ({ agents: [], moreAgents: [] }),
     git: async (args) => void gitRuns.push(args),
+    editors: () => [],
     send: (order) => void sent.push(order),
     arrival: async () => ({ dir: '', name: '', work: null, first: null, stage: null }),
     channels: {},
@@ -66,6 +67,14 @@ beforeEach(async () => {
 afterEach(() => {
   web.close();
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('the recent folders on the home screen', () => {
+  it('lists the folders of other editors with where they came from', async () => {
+    const home = service({ editors: () => [{ dir: '/work/shop', name: 'shop', at: 7, from: 'VS Code' }] });
+
+    expect((await home.view()).recents).toEqual([{ dir: '/work/shop', name: 'shop', at: 7, exists: true, from: 'VS Code' }]);
+  });
 });
 
 describe('the account on the home screen', () => {
