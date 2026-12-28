@@ -9,6 +9,10 @@ extern service Pages {
     fn hole(x: f32, y: f32, w: f32, h: f32) = "feega_hole"
     fn mode(m: u32) = "feega_mode"
     fn end() = "feega_end"
+    fn bench() -> u32 = "feega_bench"
+    fn secret_store(key: [u8], val: [u8]) -> i32 = "feega_secret_store"
+    fn secret_read(key: [u8], mut out: [u8]) -> i64 = "feega_secret_read"
+    fn secret_delete(key: [u8]) -> i32 = "feega_secret_delete"
 }
 
 fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
@@ -19,6 +23,16 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
     defer r.close()
     let s = app.State {}
+    if Pages.bench() != 0u32 {
+        app.views_add(mut s, 2u64)
+        app.views_add(mut s, 3u64)
+        s.zoom = 0.20
+        s.pan_x = 17.0
+        s.pan_y = 140.0
+        r.set_idle_wait_ms(1u64)
+    } else {
+        r.set_idle_wait_ms(500u64)
+    }
     let opened = false
     let clean = true
     let moved = false
@@ -42,7 +56,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
             mode_sent = s.mode
             Pages.mode(mode_sent.to_u32())
         }
-        let spec = ui.app.WindowSpec.standard(960.0, 680.0)
+        let spec = ui.app.WindowSpec.standard(1440.0, 900.0)
         spec.theme = if s.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }
         r.sh.window_with(ui.app.MAIN, "App", spec)
         r.reconcile_windows()
