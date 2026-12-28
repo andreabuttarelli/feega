@@ -926,8 +926,20 @@ void feega_ask(const uint8_t *text, size_t n) {
     [bridge evaluateJavaScript:[NSString stringWithFormat:@"turn(...%@)", args] completionHandler:nil];
 }
 
+static NSSize staged;
+
+static void tellStage(void) {
+    NSSize size = root().bounds.size;
+    if (!bridge || bridge.loading || NSEqualSizes(size, staged)) { return; }
+    staged = size;
+    [bridge evaluateJavaScript:[NSString stringWithFormat:@"feegaStage(%.0f, %.0f)", size.width, size.height] completionHandler:^(id result, NSError *error) {
+        if (error) { staged = NSZeroSize; }
+    }];
+}
+
 uint32_t feega_input(uint8_t *out, size_t cap) {
     feegaListenRuntime();
+    tellStage();
     NSString *benchLine = shellBenchInput();
     if (benchLine) {
         NSData *data = [benchLine dataUsingEncoding:NSUTF8StringEncoding];
