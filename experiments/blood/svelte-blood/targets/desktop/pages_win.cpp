@@ -2271,11 +2271,11 @@ extern "C" uint32_t feega_input(uint8_t *out, size_t cap) {
     listenRuntime();
     if (HWND host = root()) { setupHook(host); }
     if (g_inbox.empty() || !out || cap == 0) { return 0u; }
+    if (g_inbox.front().size() > cap) { return static_cast<uint32_t>(g_inbox.front().size()); }
     std::string row = std::move(g_inbox.front());
     g_inbox.pop_front();
-    size_t n = row.size() < cap ? row.size() : cap;
-    std::memcpy(out, row.data(), n);
-    return static_cast<uint32_t>(n);
+    std::memcpy(out, row.data(), row.size());
+    return static_cast<uint32_t>(row.size());
 }
 
 extern "C" void feega_begin(void) {
