@@ -421,9 +421,9 @@ fn WelcomeArea.hear(mut a: WelcomeArea, rows: Vec<str>) {
     }
 }
 
-const WELCOME_SEARCH_ABOVE: u64 = 6u64
+pub const WELCOME_SEARCH_ABOVE: u64 = 6u64
 
-fn welcome_matching(rows: Vec<WelcomeRecentRow>, query: str) -> Vec<WelcomeRecentRow> {
+pub fn welcome_matching(rows: Vec<WelcomeRecentRow>, query: str) -> Vec<WelcomeRecentRow> {
     let needle = std.text.lower(query.trim())
     if needle.len() == 0u64 { return rows.clone() }
     let kept: Vec<WelcomeRecentRow> = []
@@ -1762,6 +1762,12 @@ pub fn welcome_failed_pane(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+pub fn welcome_desk_busy(a: WelcomeArea) -> bool { a.desktop_mode == "starting" || a.desktop_mode == "failed" }
+
+pub fn welcome_desk_screen(s: State, mut v: ui.View<Msg>) {
+    welcome_loading(s, v.width() - 16.0 - 52.0, v.height() - 16.0, mut v)
+}
+
 pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
     let screen = welcome_screen(s)
     if screen == 0u64 || s.welcome.desktop_mode == "failed" { return }
@@ -1790,4 +1796,15 @@ test "the project search keeps recents whose name holds the words" {
     assert found[1].name == "shop-admin"
     a.update(.HomeSearch("".clone()))
     assert welcome_matching(a.recents.clone(), a.search.clone()).len() == 3u64
+}
+
+test "a project that is starting or failed takes over the start screen" {
+    let a = WelcomeArea {}
+    assert !welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tstarting\tshop\t/p/shop\t\t\t".clone()])
+    assert welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tfailed\tshop\t/p/shop\tnot a web project\t\t".clone()])
+    assert welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tready\tshop\t/p/shop\t\t\t".clone()])
+    assert !welcome_desk_busy(a.clone())
 }
