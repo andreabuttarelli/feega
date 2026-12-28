@@ -2167,70 +2167,6 @@ fn st_new_project(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn st_tile(mut v: ui.View<Msg>, key: str, label: str, detail: str, on: bool, move msg: Msg) {
-    kit.tap(mut v, key, kit.Style { w: .Fill, bg: if on { kit.rgb(0x1B3575) } else { INPUT }, border: if on { ACCENT_BLUE } else { LINE }, border_w: 1.0, radius: R_ROW, pt: 10.0, pb: 10.0, pl: 11.0, pr: 11.0, gap: 2.0, hover_bg: HOVER_BG }, false, move msg) { mut v =>
-        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-        kit.text(mut v, "d", detail, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2 })
-        if on { st_glyph(mut v, "k", 21u64, TEXT_1) }
-    }
-}
-
-fn st_onboarding(s: State, mut v: ui.View<Msg>) {
-    let a = s.start
-    kit.col(mut v, "st_welcome", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 24.0, pr: 24.0, pt: 24.0, pb: 24.0 }) { mut v =>
-        kit.col(mut v, "card", kit.Style { w: .Px(520.0), bg: PANEL, radius: 22.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 10.0 }) { mut v =>
-            if a.welcome_stage == 0 {
-                kit.text(mut v, "hi", "Hi, I'm Feego. In Feega you edit your running app by hand, or ask me, and the code changes with it.", kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
-                let found = if a.welcome_has_facts { "I found ${if a.welcome_framework.len() > 0 { a.welcome_framework.clone() } else { "your project" }} with ${a.welcome_pages} ${if a.welcome_pages == 1 { "page" } else { "pages" }}." } else { "I'm looking at your project." }
-                kit.text(mut v, "found", found, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
-                if a.welcome_note.len() > 0 { kit.text(mut v, "note", a.welcome_note, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 }) }
-                kit.text(mut v, "q", "What do you want to do first?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-                let total = a.goals.len() + 1u64
-                kit.grid(mut v, "tiles", kit.Style { w: .Fill, gap: 8.0 }, 2u64, total) { mut v, i =>
-                    if i == 0u64 { st_tile(mut v, "sur", "Surprise me", "I look at your app and show you the best I can do", false, st_m(StartMsg.Goal("surprise"))) }
-                    else if i - 1u64 < a.goals.len() {
-                        let g = a.goals[i - 1u64]
-                        let on = a.picked.contains(g.id)
-                        st_tile(mut v, "go${i}", g.label, g.detail, on, st_m(StartMsg.Goal(g.id.clone())))
-                    }
-                }
-                if a.picked.contains("view") {
-                    kit.field(mut v, "wish", "What should it show?", a.wish, kit.Style { w: .Fill, h: .Px(32.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: R_ROW, pl: 10.0, pr: 10.0 }, { move t => st_m(StartMsg.Wish(move t)) })
-                }
-                kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center, mt: 4.0 }) { mut v =>
-                    kit.text(mut v, "hint", "Pick one or more, or write to me below.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
-                    kit.button(mut v, "skip", "Not now", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG, hover_bg: HOVER_BG }, st_m(StartMsg.WelcomeNotNow))
-                    kit.button(mut v, "next", "Continue", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE }, st_m(StartMsg.WelcomeNext))
-                }
-            } else if a.welcome_stage == 1u64 {
-                kit.text(mut v, "q", "Do you already have a design somewhere?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-                kit.grid(mut v, "orig", kit.Style { w: .Fill, gap: 8.0 }, 2u64, 2u64) { mut v, i =>
-                    if i == 0u64 { st_tile(mut v, "fig", "Figma", "Bring in its colours, text styles and shadows", false, st_m(StartMsg.WelcomeOrigin(0))) }
-                    else { st_tile(mut v, "code", "Just the code", "Start from what the project has", false, st_m(StartMsg.WelcomeOrigin(1))) }
-                }
-                kit.button(mut v, "skip", "Skip", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_2, bg: kit.NONE }, st_m(StartMsg.WelcomeOrigin(1)))
-            } else {
-                kit.text(mut v, "q", "Shall I set it up?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-                kit.text(mut v, "d", "I write only in .feega. The code of your app stays as it is.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
-                kit.text(mut v, "na", "I need a coding agent on this computer for this, and it is not connected here. You can keep editing by hand without one.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
-                kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                    kit.button(mut v, "back", "Back", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG }, st_m(StartMsg.WelcomeBack))
-                    kit.grow(mut v, "g")
-                    kit.button(mut v, "later", "Later", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG }, st_m(StartMsg.WelcomeNotNow))
-                    kit.button(mut v, "agent", "Get an agent", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE }, st_m(StartMsg.WelcomeGo))
-                }
-            }
-            if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 }) }
-        }
-    }
-}
-
-fn st_choice_btn(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
-    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, bg: if on { kit.rgb(0x2A2A2A) } else { HOVER_BG }, border: if on { ACCENT_BLUE } else { kit.NONE }, border_w: if on { 1.0 } else { 0.0 }, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, move msg) { mut v =>
-        kit.text(mut v, "t", label, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_1 })
-    }
-}
-
 fn st_first_run(s: State, mut v: ui.View<Msg>) {
     let a = s.start
     kit.col(mut v, "st_first", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
@@ -2367,7 +2303,7 @@ pub fn start_pane(s: State, mut v: ui.View<Msg>) {
             kit.col(mut v, "st_first_bg", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 26.0, clip: true }) { mut v =>
                 v.stack("st_first_stack", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
                     st_dots_off(mut v)
-                    if s.start.welcome_phase == "new" { st_onboarding(s, mut v) } else { st_first_run(s, mut v) }
+                    st_first_run(s, mut v)
                 }
             }
         } else {

@@ -14,6 +14,7 @@ extern service Pages {
     fn secret_read(key: [u8], mut out: [u8]) -> i64 = "feega_secret_read"
     fn secret_delete(key: [u8]) -> i32 = "feega_secret_delete"
     fn attach(host: u64) = "feega_attach"
+    fn ui_family(mut out: [u8]) -> u32 = "feega_ui_family"
 }
 
 fn pill_hole(x: f32, y: f32, w: f32, h: f32) needs { Pages } {
@@ -42,6 +43,14 @@ fn next_message(mut buffer: Vec<u8>, read: |mut [u8]| -> u32) -> str {
     std.text.from_utf8_lossy(buffer[0u64..std.num.min(n, buffer.len())])
 }
 
+fn use_ui_font(host: u64) needs { ui.WindowHost, Pages } {
+    let family = [0u8; 64]
+    let length = Pages.ui_family(mut family).to_u64()
+    for weight in 0u8..4u8 {
+        let _ = ui.WindowHost.font(host, (ui.FACE_USER + weight).to_u64(), family[0u64..length], weight.to_u64())
+    }
+}
+
 /// `ui.app.run` is fixed to the dark theme, so this is its loop with the theme read from `State.dark`.
 fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
@@ -61,6 +70,8 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let clean = true
     let moved = false
     let mode_sent = 999u64
+    let view_w = 0.0f32
+    let view_h = 0.0f32
     let buffer = Vec.filled<u8>(INBOX_BYTES, 0u8)
     defer { if !clean { r.abort_turn() } }
     while !r.should_exit() {
@@ -88,6 +99,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
             if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
             opened = true
             Pages.attach(r.window_handle(ui.app.MAIN))
+            use_ui_font(r.window_handle(ui.app.MAIN))
         }
         let pump = r.begin_pre_shell()
         loop {
@@ -135,6 +147,13 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
                 }
             }
             Pages.end()
+            let view = lw.session.scene.vp()
+            if view.w != view_w || view.h != view_h {
+                view_w = view.w
+                view_h = view.h
+                s.hear("chatwin\nview\t${view_w}\t${view_h}")
+                moved = true
+            }
             let _ = ui.WindowHost.set_cursor(r.window_handle(ui.app.MAIN), kit.cursor_under(lw.session.scene).native().raw())
         }
         let asking = "${s.mode == 2}|${s.ask}"

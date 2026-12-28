@@ -11,6 +11,7 @@ function standIn(slot) {
   wrap.className = 'page'
   wrap.style.cssText = `position:absolute;left:-10000px;top:0;width:${DEVICE_WIDTH[slot]}px;height:900px`
   frame.dataset.slot = String(slot)
+  frame.title = 'Live page'
   frame.style.cssText = 'border:0;width:100%;height:100%'
   Object.defineProperty(frame, 'contentWindow', { value: contentWindow })
   Object.defineProperty(frame, 'src', { get: () => globalThis.feegaEngine?.url || location.href })

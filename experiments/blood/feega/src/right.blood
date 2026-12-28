@@ -10,8 +10,6 @@ const LABEL_ROOM: f32 = 1200.0
 const CRUMB_SEP: str = " › "
 const CRUMBS_SHOWN: u64 = 3
 const FRAME_DIMS: kit.Color = kit.rgb(0x6B6862)
-const NAV_BTN: f32 = 26.0
-const ADDR_W: f32 = 96.0
 priv const PAGE_MENU: str = "__page_menu"
 priv const MENU_ROW_H: f32 = 30.0
 priv const DOCK_GAP: f32 = 2.0
@@ -34,19 +32,6 @@ priv fn right_knob(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, icon_size: 
     kit.tap(mut v, key, kit.Style { w: .Px(KNOB), h: .Px(KNOB), radius: KNOB / 2.0, align: .Center, justify: .Center, bg, hover_bg: hover }, true, move msg) { mut v =>
         right_icon(mut v, "i", i, icon_size, c)
     }
-}
-
-priv fn right_nav_btn(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, label: str, enabled: bool, move msg: Msg) {
-    kit.tap(mut v, key, kit.Style { w: .Px(NAV_BTN), h: .Px(NAV_BTN), radius: 8.0, align: .Center, justify: .Center, bg: kit.NONE, hover_bg: if enabled { HOVER_BG } else { kit.NONE } }, true, if enabled { msg } else { .Nothing }) { mut v =>
-        v.describe(0, label)
-        right_icon(mut v, "i", ic, ICON_S, if enabled { TEXT_2 } else { kit.rgb(0x4A4845) })
-    }
-}
-
-priv fn right_nav(s: State, mut v: ui.View<Msg>) {
-    right_nav_btn(mut v, "navback", .ArrowLeft, "Back", s.project.can_back(), .ViewsArea(.NavBack))
-    right_nav_btn(mut v, "navfwd", .ArrowRight, "Forward", s.project.can_forward(), .ViewsArea(.NavForward))
-    right_nav_btn(mut v, "navreload", .RefreshCw, "Reload", true, .ViewsArea(.NavReload))
 }
 
 priv fn right_pill(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, hover: kit.Color, fg: kit.Color, weight: kit.Weight, move msg: Msg) {
@@ -297,6 +282,10 @@ priv fn right_menu(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+pub fn canvas_clear(s: State) -> bool {
+    tabs_canvas(s) && !welcome_covers(s)
+}
+
 pub fn right_pane(s: State, mut v: ui.View<Msg>) {
     kit.col(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
         right_top(s, mut v)
@@ -304,10 +293,11 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
             let sw = v.width()
             let sh = v.height()
             let canvas = tabs_canvas(s)
+            let clear = canvas_clear(s)
             if canvas {
                 right_canvas(s, mut v)
                 let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
-                if marked && !s.page_area.moving && !s.page_area.playing {
+                if marked && clear && !s.page_area.moving && !s.page_area.playing {
                     let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
                     v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
                         if s.mode == EDIT { right_hover(s, mut v) }
@@ -315,11 +305,12 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                         canvas_spacing_overlay(s, mut v)
                     }
                 }
-                canvas_forced_state(s, mut v)
+                if clear { canvas_forced_state(s, mut v) }
             }
             stage_panels(s, mut v)
             if !canvas { return }
             if !s.checks.open && !s.imports.open { right_dock(s, mut v) }
+            if !clear { return }
             canvas_missing_fonts(s, mut v)
             canvas_variant_band(s, mut v)
             canvas_peers_layer(s, mut v)

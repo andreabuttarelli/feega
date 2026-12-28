@@ -29,6 +29,7 @@ static const NSTimeInterval FE_UPDATE_FIRST = 10.0;
 static const NSTimeInterval FE_UPDATE_EVERY = 6.0 * 60.0 * 60.0;
 static const NSTimeInterval FE_PROPOSAL_EVERY = 5.0;
 static const int FE_BENCH_FRAMES = 240;
+static const CGFloat FE_TOP_STRIP = 28.0;
 static NSString *const FE_SCHEME = @"feega-blood";
 static NSString *const FE_LINK_PREFIX = @"feega-blood://";
 static NSString *const FE_UPDATE_MANIFEST = @"https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/latest-mac.json";
@@ -160,9 +161,15 @@ static void loadPlaySession(void);
 static NSString *const kInspect = @"window.__feegaAt = (slot, x, y, hover, seq) => { const id = `at-${window.__feegaId = (window.__feegaId || 0) + 1}`; const hear = (e) => { if (e.data?.type !== 'feega:inspect:result' || e.data.id !== id) return; removeEventListener('message', hear); webkit.messageHandlers.feega.postMessage({ slot, hover: !!hover, seq: seq || 0, result: JSON.stringify(e.data.result ?? null) }) }; addEventListener('message', hear); postMessage({ type: 'feega:inspect', id, x, y, fromHost: true }, '*') }";
 static NSString *const kRelay = @"addEventListener('message', (e) => { const d = e.data; if (typeof d?.type !== 'string' || !d.type.startsWith('feega:') || d.fromHost || String(d.id).startsWith('at-')) return; webkit.messageHandlers.feega.postMessage({ page: JSON.stringify(d) }) })";
 
+static NSView *feContent;
+
+static NSView *feContentOf(NSWindow *window) {
+    return feContent && window.contentView == feContent.superview ? feContent : window.contentView;
+}
+
 static NSView *root(void) {
     for (NSWindow *window in NSApp.windows) {
-        if (window.isVisible && window.contentView) { return window.contentView; }
+        if (window.isVisible && window.contentView) { return feContentOf(window); }
     }
     return nil;
 }
@@ -867,7 +874,7 @@ static void feegaListenRuntime(void) {
     NSView *host = root();
     if (host && host.window) { host.window.acceptsMouseMovedEvents = YES; }
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskMagnify handler:^NSEvent *(NSEvent *event) {
-        NSView *top = event.window.contentView;
+        NSView *top = feContentOf(event.window);
         NSPoint at = [top convertPoint:event.locationInWindow fromView:nil];
         double y = top.isFlipped ? at.y : top.bounds.size.height - at.y;
         BOOL pinch = event.type == NSEventTypeMagnify;
@@ -2136,12 +2143,37 @@ void feegaHandleLinkExternal(NSString *raw) {
 
 static void feSaveWindowState(BOOL force);
 
+static void feLayoutContent(NSWindow *window) {
+    BOOL full = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    NSSize size = feContent.superview.bounds.size;
+    feContent.frame = NSMakeRect(0.0, 0.0, size.width, size.height - (full ? 0.0 : FE_TOP_STRIP));
+}
+
+static void feInsetContent(NSWindow *window) {
+    NSView *content = window.contentView;
+    NSView *frame = [[NSView alloc] initWithFrame:content.frame];
+    frame.wantsLayer = YES;
+    frame.layer.backgroundColor = [NSColor colorWithSRGBRed:8.0 / 255.0 green:8.0 / 255.0 blue:8.0 / 255.0 alpha:1.0].CGColor;
+    window.contentView = frame;
+    content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [frame addSubview:content];
+    [window makeFirstResponder:content];
+    feContent = content;
+    feLayoutContent(window);
+    for (NSNotificationName name in @[NSWindowDidEnterFullScreenNotification, NSWindowDidExitFullScreenNotification]) {
+        [[NSNotificationCenter defaultCenter] addObserverForName:name object:window queue:nil usingBlock:^(NSNotification *note) {
+            feLayoutContent(window);
+        }];
+    }
+}
+
 static void feApplyWindowState(void) {
     if (feWindowApplied) { return; }
     NSView *host = root();
     NSWindow *window = host.window;
     if (!window) { return; }
     feWindowApplied = YES;
+    feInsetContent(window);
     [window setMinSize:NSMakeSize(900.0, 600.0)];
     NSDictionary *saved = feSettings[@"window"];
     if ([saved isKindOfClass:NSDictionary.class] && [saved[@"w"] doubleValue] > 200.0 && [saved[@"h"] doubleValue] > 200.0) {

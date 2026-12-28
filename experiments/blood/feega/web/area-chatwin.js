@@ -27,6 +27,7 @@ function readState() {
 }
 
 function sendView() {
+  if (window.innerWidth <= 1) { return }
   const row = ['view', window.innerWidth, window.innerHeight].join('\t')
   say([row])
 }

@@ -1,0 +1,25 @@
+namespace app
+
+fn wt_fresh() -> State {
+    let s = State {}
+    s.project.connected = true
+    s.project.url = "http://127.0.0.1:4000"
+    s.project.name = "shop"
+    s.welcome.welcome_phase = "new"
+    s.welcome.scanned = true
+    s.welcome.pages = 3u64
+    s
+}
+
+test "a new project shows no welcome card over the canvas" {
+    let s = wt_fresh()
+    assert !rt_names(s).contains("Not now")
+}
+
+test "the start screen asks no second welcome question" {
+    let s = wt_fresh()
+    s.start.open = true
+    s.start.view = 2u64
+    s.start.welcome_phase = "new"
+    assert !rt_names(s).contains("Not now")
+}

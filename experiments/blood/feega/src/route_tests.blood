@@ -230,3 +230,35 @@ test "the stopped server card sits with chat messages" {
     assert names.contains("Hello from the agent")
     assert names.contains("the packages are not installed yet.")
 }
+
+fn rt_with_variants() -> State {
+    let s = rt_waypoint()
+    s.devices = [Device { slot: 0, w: 1440.0, h: 900.0 }, Device { slot: 1, w: 390.0, h: 844.0 }]
+    s.zoom = 0.1
+    s.views.canvas.canvas_variant_supported = true
+    s.views.canvas.canvas_variants = [CanvasVariantRow { id: "a", name: "Variant A", shared: false, url: "" }]
+    s
+}
+
+test "the canvas shows its variants and the frames to add" {
+    let names = rt_names(rt_with_variants())
+    assert names.contains("Variant A")
+    assert names.contains("+ Tablet")
+}
+
+test "nothing of the canvas shows over the welcome screen" {
+    let s = rt_with_variants()
+    s.welcome.onboarding_open = true
+    let names = rt_names(s)
+    assert !names.contains("Variant A")
+    assert !names.contains("+ Tablet")
+}
+
+test "nothing of the canvas shows over another tab" {
+    let s = rt_with_variants()
+    s.boards.open = true
+    s.tabs.active = "boards"
+    let names = rt_names(s)
+    assert !names.contains("Variant A")
+    assert !names.contains("+ Tablet")
+}

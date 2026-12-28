@@ -258,7 +258,7 @@ priv fn views_dash(mut c: ui.canvas.Ctx, w: f32, h: f32, r: f32) {
 }
 
 priv fn views_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
-    let text = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let text = v.style(ui.Style { font: ui.Font.sized(13.0, kit.face(.Medium)) })
     let look = v.style(ui.Style {
         bg: .Some(views_ink(VIEWS_PANEL))
         hover_bg: .Some(views_ink(VIEWS_ACCENT))
@@ -268,7 +268,7 @@ priv fn views_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
         radius: VIEWS_PILL_H / 2.0
         color: .Some(views_ink(VIEWS_TEXT))
         hover_color: .Some(views_ink(VIEWS_WHITE))
-        font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+        font: ui.Font.sized(13.0, kit.face(.Medium))
     })
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: VIEWS_PILL_H }, align: .Center, justify: .Center, pad: ui.Insets { left: VIEWS_PILL_PX, top: 0.0, right: VIEWS_PILL_PX, bottom: 0.0 }, style: look }) { mut v =>
         v.text_box("label", label, .Hug, .Hug, text)
@@ -342,7 +342,7 @@ priv fn views_extras(s: State, mut v: ui.View<Msg>) {
 }
 
 pub fn views_pane(s: State, mut v: ui.View<Msg>) {
-    if s.page_area.moving { return }
+    if s.page_area.moving || !canvas_clear(s) { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: VIEWS_STAGE_RADIUS })
     v.stack("views", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         views_placeholders(s, mut v)
