@@ -2,8 +2,10 @@
   import { onMount } from 'svelte';
   import { deserialize } from '$app/forms';
   import { goto } from '$app/navigation';
-  import { parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
+  import { renderSVG } from 'uqr';
+  import { IPHONE_APP_LINK, parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
   import { WaveMood } from '../../../packages/pixel-wave/src/wave';
+  import { arrivalOf, Device, deviceOf } from '$lib/phone/arrival';
   import PixelFace from '$lib/phone/PixelFace.svelte';
   import { PhoneOutcome } from '$lib/phone/outcome';
   import { stash, type Computer } from '$lib/phone/stash';
@@ -26,12 +28,15 @@
   let way = $state(Way.App);
   let trouble = $state<Trouble | null>(null);
   let found = $state<Found | null>(null);
+  let scanned = $state<Computer | null>(null);
+  let scannedLink = $state('');
+  let device = $state<Device | null>(null);
   let pasted = $state('');
   let copied = $state(false);
   let video = $state<HTMLVideoElement>();
   let stopCamera = () => undefined as void;
 
-  const waiting = $derived(screen === Screen.Intro || screen === Screen.Busy || screen === Screen.Paste);
+  const waiting = $derived(screen === Screen.Intro || screen === Screen.GetApp || screen === Screen.ScanWithPhone || screen === Screen.Busy || screen === Screen.Paste);
 
   const ask = async (computer: Computer) => {
     const body = new FormData();
@@ -164,12 +169,19 @@
   };
 
   onMount(() => {
-    const fromFragment = linkOf(location.href);
+    const opened = location.href;
+    const fromFragment = linkOf(opened);
+    device = deviceOf(navigator.userAgent, navigator.maxTouchPoints);
     history.replaceState(null, '', location.pathname);
-    const pending = fromFragment ?? stash.pending();
+    const arrival = arrivalOf({ device, scanned: fromFragment, pending: stash.pending(), last: stash.last(), signedIn: data.signedIn });
     stash.keepPending(null);
-    const target = pending ?? (data.signedIn ? stash.last() : null);
-    target && void begin(target);
+    if (arrival?.screen === Screen.Busy) {
+      void begin(arrival.computer);
+    } else if (arrival) {
+      scanned = arrival.computer;
+      scannedLink = opened;
+      screen = arrival.screen;
+    }
 
     return () => stopCamera();
   });
@@ -187,7 +199,7 @@
     <div class="frame"></div>
   {:else}
     {#key waiting}
-      <PixelFace mood={waiting ? WaveMood.Waiting : WaveMood.Done} lifted={trouble !== null} />
+      <PixelFace mood={waiting ? WaveMood.Waiting : WaveMood.Done} lifted={trouble !== null || screen === Screen.ScanWithPhone} />
     {/key}
   {/if}
 
@@ -196,7 +208,23 @@
   </a>
 
   <section class="bottom">
-    {#if screen === Screen.Scan}
+    {#if screen === Screen.GetApp && scanned}
+      <h1>get the app</h1>
+      <p class="lead">Install Feega on your iPhone, then scan the code on your computer again. Android is coming.</p>
+      <a class="go" href={IPHONE_APP_LINK} rel="noreferrer">get it on TestFlight</a>
+      <button class="quiet" type="button" onclick={() => scanned && begin(scanned)}>continue in this browser</button>
+    {:else if screen === Screen.ScanWithPhone && scanned}
+      <h1>scan this with your iPhone</h1>
+      <p class="lead">Use the camera. No app yet? The page it opens has TestFlight.</p>
+      <div class="code" role="img" aria-label="QR code to open this link on your iPhone">{@html renderSVG(scannedLink, { border: 2 })}</div>
+      <a class="go" href={IPHONE_APP_LINK} rel="noreferrer">get it on TestFlight</a>
+      <button class="quiet" type="button" onclick={() => scanned && begin(scanned)}>continue in this browser</button>
+    {:else if screen === Screen.Intro && device === Device.Computer}
+      <h1>use your iPhone</h1>
+      <p class="lead">Open Feega on your computer and press the phone icon in the sidebar. Scan the code with your iPhone camera.</p>
+      {#if trouble}<p class="trouble" role="alert">{TROUBLE_WORDS[trouble]}</p>{/if}
+      <a class="go" href={CLOUD_PATH}>work in Cloud</a>
+    {:else if screen === Screen.Scan}
       <h1>point at the code</h1>
       <p class="lead">It's on your computer's screen. It works once, for two minutes.</p>
       <button class="quiet" type="button" onclick={() => (screen = Screen.Paste)}>paste a link instead</button>
@@ -216,7 +244,7 @@
       {#if trouble}<p class="trouble" role="alert">{TROUBLE_WORDS[trouble]}</p>{/if}
       <button class="go" type="button" onclick={usePasted} disabled={!pasted.trim()}>connect</button>
       <button class="quiet" type="button" onclick={back}>scan the code instead</button>
-    {:else}
+    {:else if device}
       <h1>{screen === Screen.Busy ? 'connecting' : 'use your computer'}</h1>
       {#if screen === Screen.Busy}
         <p class="lead">Looking for your computer…</p>
@@ -289,6 +317,18 @@
     left: 24px;
     max-width: 342px;
     margin: 0 auto;
+  }
+
+  .pair:not(.scanning) .bottom::before {
+    position: absolute;
+    z-index: -1;
+    top: -56px;
+    bottom: -100px;
+    left: 50%;
+    width: 100vw;
+    background: linear-gradient(transparent, #0b0b0b 56px);
+    content: '';
+    transform: translateX(-50%);
   }
 
   h1 {
@@ -400,6 +440,7 @@
     font: inherit;
     font-weight: 500;
     font-size: 18px;
+    text-decoration: none;
   }
 
   .go:disabled {
@@ -487,6 +528,27 @@
 
   .row + .go {
     margin-top: 20px;
+  }
+
+  .code {
+    width: 200px;
+    margin: 0 auto 20px;
+    overflow: hidden;
+    border-radius: 16px;
+    background: #fff;
+  }
+
+  .code :global(svg) {
+    display: block;
+    width: 100%;
+    fill: initial;
+    stroke: none;
+  }
+
+  @media (min-width: 600px) {
+    .pair :global(canvas) {
+      mask-image: radial-gradient(closest-side, #000 55%, transparent);
+    }
   }
 
   .camera {

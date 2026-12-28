@@ -4,6 +4,7 @@ import { isSid } from './sid';
 export const PHONE_LINK_PATH = '/pair';
 export const PHONE_LINK_TTL_MS = 120_000;
 export const PHONE_QR_SWITCH = 'FEEGA_PHONE_QR';
+export const IPHONE_APP_LINK = 'https://www.feega.app/download/mobile/apple';
 
 export type PhoneLink = { hostId: string; keyPrint: string; token: string };
 

@@ -1,4 +1,4 @@
-import { IPHONE_LINK } from '../../webview/iphone-link';
+import { IPHONE_APP_LINK } from '../../../../packages/share-protocol/src/phone-link';
 import { PhoneState, type PhonePort } from '../phone-port';
 
 export enum PhonePairing {
@@ -18,7 +18,7 @@ const CLOUD_TIMEOUT_MS = 2000;
 
 const UNKNOWN_STATES: readonly PhoneState[] = [PhoneState.SignIn, PhoneState.Unavailable];
 
-export const PHONE_TIP = `Phone: the user has no Feega mobile app paired. When it naturally helps (for example a long task or a decision they can approve away from their desk), you may mention the Feega mobile app once in this chat (iPhone TestFlight: ${IPHONE_LINK}; Android is coming soon). Skip it if memory says not to suggest it; if they ask not to be told again, save that preference to shared memory with feega_memory.`;
+export const PHONE_TIP = `Phone: the user has no Feega mobile app paired. When it naturally helps (for example a long task or a decision they can approve away from their desk), you may mention the Feega mobile app once in this chat (iPhone TestFlight: ${IPHONE_APP_LINK}; Android is coming soon). Skip it if memory says not to suggest it; if they ask not to be told again, save that preference to shared memory with feega_memory.`;
 
 export const phoneTipOf = (state: PhonePairing): string | null => (state === PhonePairing.None ? PHONE_TIP : null);
 
