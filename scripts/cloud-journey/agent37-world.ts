@@ -30,14 +30,14 @@ const ID_IN_PATH = /^\/v1\/instances\/([a-z0-9]+)(?:\/(stop|start))?/;
 
 export type Tracked = { id: string; name: string; runningSinceMs: number | null; billedMin: number };
 
-export type Ledger = { machines: Map<string, Tracked>; tripped: boolean };
+export type Ledger = { machines: Map<string, Tracked>; tripped: boolean; unreadable: Set<string> };
 
 export type Edges = { relayUrl: string; webUrl: string };
 
 const HOST_START = 'FEEGA_SHARE_SID=';
 const EXEC_ENV = 'exec env ';
 
-export const newLedger = (): Ledger => ({ machines: new Map(), tripped: false });
+export const newLedger = (): Ledger => ({ machines: new Map(), tripped: false, unreadable: new Set() });
 
 const startedMinutes = (ms: number): number => Math.max(1, Math.ceil(ms / MINUTE_MS));
 
@@ -166,6 +166,15 @@ async function runningNow(call: Call, origin: string): Promise<number> {
   return (body.data ?? []).filter((box) => isJourneyBox(box) && !AT_REST.has(String((box as { status?: string }).status))).length;
 }
 
+const DISK_READ = /feega-private\.list|git write-tree/;
+const SERVER_ERROR = 500;
+
+const readsUnreadable = (ledger: Ledger, call: Call): boolean => {
+  const id = call.path.endsWith('/exec') ? ID_IN_PATH.exec(call.path)?.[1] : undefined;
+
+  return id !== undefined && ledger.unreadable.has(id) && DISK_READ.test(String(jsonOf(call)?.command));
+};
+
 export function agent37World(ledger: Ledger, origin: string, edges: Edges, nowMs: () => number): Handler {
   return async (call) => {
     const creating = call.method === 'POST' && call.path === INSTANCES;
@@ -175,6 +184,10 @@ export function agent37World(ledger: Ledger, origin: string, edges: Edges, nowMs
     const starting = creating || (call.method === 'POST' && ID_IN_PATH.exec(call.path)?.[2] === 'start');
     if (starting && (ledger.tripped || spentUsd(ledger, nowMs()) >= COST_CAP_USD)) {
       return refusal(`journey cost cap of ${COST_CAP_USD} USD reached`);
+    }
+
+    if (readsUnreadable(ledger, call)) {
+      return Response.json({ error: { message: 'journey: this disk cannot be read' } }, { status: SERVER_ERROR });
     }
 
     const sent = outgoing(call, edges);
