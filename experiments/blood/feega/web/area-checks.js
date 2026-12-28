@@ -376,6 +376,37 @@ function buildProblems() {
   })
 }
 
+const lookText = (look) => `${look.size}px, weight ${look.weight}, ${look.color}`
+const lookButton = (look) => `${lookText(look)}, radius ${look.radius}px, fill ${look.fill}, border ${look.border}`
+const ROLES = [
+  ['pageTitle', 'page title', lookText],
+  ['sectionTitle', 'section title', lookText],
+  ['mainButton', 'main button', lookButton],
+  ['secondButton', 'second button', lookButton],
+  ['field', 'field', (look) => `${look.size}px, radius ${look.radius}px, border ${look.border}`]
+]
+const RULE_PAGES = 2
+
+function rulesOfSite() {
+  const widest = [...site.values()].map((map) => [...map.values()].reduce((a, b) => (num(b.viewport?.w) > num(a.viewport?.w) ? b : a)))
+  return ROLES.flatMap(([role, label, value]) => {
+    const counts = new Map()
+    for (const report of widest) {
+      const look = report.design?.roles?.[role]
+      if (look) counts.set(value(look), (counts.get(value(look)) ?? 0) + 1)
+    }
+    const [usual] = [...counts].sort((a, b) => b[1] - a[1])
+    return usual && usual[1] >= RULE_PAGES ? [{ label, value: usual[0], pages: usual[1] }] : []
+  })
+}
+
+function writeRules() {
+  const rules = rulesOfSite()
+  if (rules.length === 0) return
+  const lines = rules.map((rule) => `- ${rule.label}: ${rule.value}`)
+  toEngine({ kind: 'roles-publish', block: ['Feega project roles, measured on the live pages. Reuse them. Never make another style for the same role.', ...lines].join('\n') })
+}
+
 function buildRows() {
   const linked = Boolean(globalThis.feegaEngine?.linked)
   const slot0 = slots.get(0)
@@ -407,6 +438,8 @@ function buildRows() {
   }
   list.push(`findings\t${findings.length}`)
   for (const f of findings) list.push(['finding', f.severity, f.check, clean(f.label), f.fix ? 1 : 0].join('\t'))
+  list.push('rolesreset')
+  for (const rule of rulesOfSite()) list.push(['role', rule.label, clean(rule.value), rule.pages].join('\t'))
   const designState = linked ? design.state : 'off'
   list.push(['design', clean(designState), design.running && linked ? 1 : 0, design.checked ? 1 : 0, design.score ? num(design.score.score) : 0, clean(design.score?.letter ?? ''), clean(design.by ?? ''), design.score ? num(design.score.desktop) : 0, design.score ? num(design.score.mobile) : 0, clean(design.notice ?? ''), design.score ? 1 : 0].join('\t'))
   for (const cat of design.score?.categories ?? []) list.push(['dcat', clean(cat.label), num(cat.score), num(cat.mobile), clean(cat.reason ?? '')].join('\t'))
@@ -658,6 +691,8 @@ function localOp(m) {
   } else if (m.op === 'open-at') {
     const at = sourceParts(m.src)
     if (at) toEngine({ kind: 'open', at })
+  } else if (m.op === 'rules-write') {
+    writeRules()
   } else if (m.op === 'panel-note') {
     seo.status = seo.status
   }
@@ -815,6 +850,7 @@ function onMessage(event) {
     if (slot >= 0) askCheck(slot)
   } else if (data.type === CHECKED) {
     if (slot >= 0) onReport(slot, data.report)
+    else if (data.report?.path) { recordReport(data.report.path, `other:${Math.round(num(data.report.viewport?.w))}`, data.report); emit() }
   } else if (data.type === LINKS_CHECKED) {
     for (const result of data.results ?? []) {
       if (typeof result?.path === 'string') statuses[result.path] = result.status ?? null

@@ -3,6 +3,15 @@ namespace app
 pub const PANEL_SLOT: u32 = 200u32
 pub const MENU_HOLE: u32 = 297u32
 pub const ADD_HOLE: u32 = 298u32
+pub const TIP_HOLE: u32 = 296u32
+
+pub fn hole_radius(slot: u32, h: f32) -> f32 {
+    if slot == DOCK_HOLE { return h / 2.0 }
+    if slot == ADD_HOLE { return 26.0 }
+    if slot == TIP_HOLE { return 6.0 }
+    if slot == PANEL_SLOT || slot == 239u32 { return 22.0 }
+    0.0
+}
 pub const DOCK_HOLE: u32 = 299u32
 
 pub fn panel_box(mut v: ui.View<Msg>, key: str, slot: u32, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {

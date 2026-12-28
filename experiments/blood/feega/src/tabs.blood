@@ -340,6 +340,11 @@ priv fn tabs_area_close(mut s: State, kind: str) {
     if kind == "changes" { s.changes.open = false }
 }
 
+priv fn tabs_pick(s: State) -> Msg {
+    if s.checks.open && s.tabs.press_kind == "page" { return .ChecksArea(.Close) }
+    .TabsArea(.Select(s.tabs.press_kind.clone()))
+}
+
 pub fn tabs_apply(mut s: State, move m: TabsAreaMsg) {
     match move m {
         .Open(kind) => { tabs_area_open(mut s, kind) }
@@ -864,7 +869,7 @@ pub fn tabs_bar(s: State, mut v: ui.View<Msg>) {
             } else if s.tabs.press_close {
                 .Send(tabs_close_msg(s, s.tabs.press_kind.clone()))
             } else {
-                .Send(.TabsArea(.Select(s.tabs.press_kind.clone())))
+                .Send(tabs_pick(s))
             }
         }
         .Cancel => if s.tabs.press_kind.len() > 0 { .Send(.TabsArea(.Cancel)) } else { .Pass }
@@ -986,6 +991,13 @@ test "seven tabs overflow into small and the rest menu" {
     assert c.strip_w == 113.0
     assert c.root_w == 145.0
     assert c.scroll == 3.0
+}
+
+test "picking the page tab leaves the page checks" {
+    let s = State {}
+    s.checks.open = true
+    s.tabs.press_kind = "page".clone()
+    assert tabs_pick(s) is .ChecksArea(.Close)
 }
 
 test "moving a tab onto another reorders it" {
