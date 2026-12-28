@@ -1,6 +1,6 @@
 namespace app
 
-const CANVAS_MENU_W: f32 = 264.0
+const CANVAS_MENU_W: f32 = 260.0
 const CANVAS_MENU_ROW: f32 = 32.0
 const CANVAS_PANEL_BG: kit.Color = kit.rgb(0x141414)
 const CANVAS_PANEL_LINE: kit.Color = kit.rgb(0x2B2B2B)
@@ -994,13 +994,39 @@ priv fn canvas_more_body(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn canvas_more_menu(s: State, mut v: ui.View<Msg>) {
+priv const CANVAS_MENU_EDGE: f32 = 4.0
+priv const CANVAS_STRUCT_W: f32 = 190.0
+priv const CANVAS_DEVICE_H: f32 = 420.0
+priv const CANVAS_LABEL_H: f32 = 24.0
+
+priv fn canvas_inside(at: f32, size: f32, room: f32) -> f32 {
+    canvas_clamp(at, CANVAS_MENU_EDGE, std.f32.max(room - size - CANVAS_MENU_EDGE, CANVAS_MENU_EDGE))
+}
+
+priv fn canvas_struct_spot(s: State, main_h: f32, win_w: f32, win_h: f32) -> Spot {
+    let w = if canvas_stage_w(s) > 0.0 { canvas_stage_w(s) } else { win_w }
+    let h = if canvas_stage_h(s) > 0.0 { canvas_stage_h(s) } else { win_h }
+    Spot { x: canvas_inside(s.views.canvas.canvas_structure_x, CANVAS_STRUCT_W, w), y: canvas_inside(s.views.canvas.canvas_structure_y, main_h, h) }
+}
+
+priv fn canvas_device_spot(s: State) -> Spot {
+    let x = s.pan_x
+    for d in s.devices {
+        if d.slot == s.views.canvas.canvas_device_slot { break }
+        x += (d.w + 80.0) * s.zoom
+    }
+    Spot { x: canvas_inside(x, CANVAS_MENU_W, canvas_stage_w(s)), y: canvas_inside(s.pan_y, CANVAS_DEVICE_H, canvas_stage_h(s)) }
+}
+
+pub fn canvas_more_menu(s: State, mut v: ui.View<Msg>, dock_w: f32) {
     if !s.folded.contains("__canvas_more") || s.views.canvas.canvas_menu == "device" { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("cmenuwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "cbackdrop", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
-        v.col("cpos", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 58.0, bottom: 72.0 } }) { mut v =>
-            canvas_panel(mut v, "", |mut v| canvas_more_body(s, mut v))
+        v.col("cpos", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 72.0 } }) { mut v =>
+            v.row("cposdock", ui.Box { w: ui.Sizing.Fixed { pt: dock_w }, h: .Hug, justify: .End }) { mut v =>
+                canvas_panel(mut v, "", |mut v| canvas_more_body(s, mut v))
+            }
         }
     }
 }
@@ -1041,7 +1067,8 @@ pub fn canvas_device_menu(s: State, mut v: ui.View<Msg>) {
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("cdevwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "cdevback", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
-        v.col("cdevpos", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, pad: ui.Insets { left: 0.0, top: 10.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        let at = canvas_device_spot(s)
+        v.col("cdevpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: at.x, top: at.y, right: 0.0, bottom: 0.0 } }) { mut v =>
             canvas_panel(mut v, "", |mut v| canvas_device_body(s, mut v))
         }
     }
@@ -1452,11 +1479,10 @@ pub fn canvas_structure_menu(s: State, mut v: ui.View<Msg>, sw: f32, sh: f32) {
     let sub = c.canvas_struct_sub.clone()
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     let main_h = if c.canvas_ask_defs.len() > 0 { 8.0 * 32.0 + 8.0 } else { 7.0 * 32.0 + 8.0 }
-    let px = canvas_clamp(c.canvas_structure_x, 4.0, std.f32.max(sw - 194.0, 4.0))
-    let py = canvas_clamp(c.canvas_structure_y, 4.0, std.f32.max(sh - main_h - 4.0, 4.0))
+    let at = canvas_struct_spot(s, main_h, sw, sh)
     v.stack("cstructwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "csback", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
-        v.col("cspos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: px, top: py, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.col("cspos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: at.x, top: at.y, right: 0.0, bottom: 0.0 } }) { mut v =>
             canvas_struct_panel(mut v, "", |mut v| {
                 if c.canvas_ask_defs.len() > 0 { canvas_icon_row(mut v, "ask", "Ask agent", "", "", true, .ViewsArea(.CanvasStructSub("ask".clone()))) }
                 canvas_icon_row(mut v, "copy", "Copy for agent", "", "", false, .ViewsArea(.CanvasCopyAgent))
@@ -1472,9 +1498,12 @@ pub fn canvas_structure_menu(s: State, mut v: ui.View<Msg>, sw: f32, sh: f32) {
     }
     if sub.len() == 0 { return }
     let sub_h = if sub == "ask" { 8.0 + c.canvas_ask_defs.len().to_f32() * 32.0 } else if sub == "add" { 8.0 + 6.0 * 32.0 } else { 8.0 + 8.0 * 32.0 }
-    let to_right = px + 194.0 + 190.0 <= sw - 4.0
-    let sx = if to_right { px + 194.0 } else { std.f32.max(px - 194.0, 4.0) }
-    let sy = canvas_clamp(py, 4.0, std.f32.max(sh - sub_h - 4.0, 4.0))
+    let room_w = if canvas_stage_w(s) > 0.0 { canvas_stage_w(s) } else { sw }
+    let room_h = if canvas_stage_h(s) > 0.0 { canvas_stage_h(s) } else { sh }
+    let step = CANVAS_STRUCT_W + CANVAS_MENU_EDGE
+    let to_right = at.x + step + CANVAS_STRUCT_W <= room_w - CANVAS_MENU_EDGE
+    let sx = if to_right { at.x + step } else { std.f32.max(at.x - step, CANVAS_MENU_EDGE) }
+    let sy = canvas_inside(at.y, sub_h, room_h)
     v.col("cssubpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: sx, top: sy, right: 0.0, bottom: 0.0 } }) { mut v =>
         canvas_struct_panel(mut v, "", |mut v| {
             if sub == "ask" {
@@ -1905,4 +1934,25 @@ test "a resize leaves a moved view alone" {
     s.zoom = 2.0
     canvas_stage(mut s, 1280.0, 800.0)
     assert s.zoom == 2.0
+}
+
+test "the structure menu stays inside the stage" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    s.views.canvas.canvas_structure_x = 1000.0
+    s.views.canvas.canvas_structure_y = 840.0
+    let at = canvas_struct_spot(s, 232.0, 1440.0, 900.0)
+    assert at.x == 1012.0 - 194.0
+    assert at.y == 848.0 - 236.0
+}
+
+test "the device menu opens under its frame label and stays inside the stage" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    s.views.canvas.canvas_device_slot = 0u64
+    let near = canvas_device_spot(s)
+    assert stage_near(near.x, s.pan_x)
+    s.views.canvas.canvas_device_slot = 1u64
+    let far = canvas_device_spot(s)
+    assert far.x == 1012.0 - CANVAS_MENU_W - 4.0
 }
