@@ -23,6 +23,7 @@ import {
   returnPathOf,
   rootTarget,
   isLocalCanvas,
+  isEditorHost,
   routeRedirect,
   signOutDestination
 } from './webapp-nav.js'
@@ -170,6 +171,16 @@ test('invite acceptance lands on the team with the join result or back on login 
   assert.equal(inviteLandingTarget({ accepted: true, already: true, outcome: '' }), '/app/team?joined=already')
   assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'expired' }), '/login?invite_error=expired')
   assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'other' }), '/login?invite_error=invalid')
+})
+
+test('a relay or sandbox host serves the editor canvas at the root, account hosts keep their router', () => {
+  assert.equal(isEditorHost('abcdefghij.relay.feega.link', '/', ''), true)
+  assert.equal(isEditorHost('abc.relay.test', '/', '?token=t&next=%2F'), true)
+  assert.equal(isEditorHost('oh.feega.app', '/', ''), false)
+  assert.equal(isEditorHost('feega.app', '/', ''), false)
+  assert.equal(isEditorHost('localhost', '/login', ''), false)
+  assert.equal(isEditorHost('abcdefghij.relay.feega.link', '/login', ''), false)
+  assert.equal(isEditorHost('abcdefghij.relay.feega.link', '/', '?code=abc'), false)
 })
 
 test('a local engine page keeps the canvas at the root', () => {
