@@ -1,5 +1,5 @@
 const W = { 0: 1440, 1: 390, 2: 768, 3: 1920 }
-const PANEL_FIRST = 200, PANEL_LAST = 299
+const PANEL_FIRST = 200, PANEL_LAST = 299, DOCK_HOLE = 299
 const PLAY_SLOT = 300
 const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
@@ -696,15 +696,25 @@ function handle(what) {
 let stage = { l: 0, t: 0, w: innerWidth, h: innerHeight }
 let panels = []
 function pump() { pending = false; const t = ask(), i = t.indexOf('|'); live = t.slice(0, i) === 'true'; box.classList.toggle('live', live); const j = t.indexOf('|', i + 1); if (j > 0) { const seq = t.slice(i + 1, j); if (seq !== last) { last = seq; handle(t.slice(j + 1)) } } }
+const ARC_STEPS = 6
+function holeRing(a, b, c, d, radius) {
+  const r = Math.min(radius, (c - a) / 2, (d - b) / 2)
+  if (!(r > 0)) return [[a, b], [c, b], [c, d], [a, d]]
+  return [[c - r, b + r, -1], [c - r, d - r, 0], [a + r, d - r, 1], [a + r, b + r, 2]].flatMap(([x, y, quarter]) =>
+    Array.from({ length: ARC_STEPS + 1 }, (_, i) => {
+      const turn = (quarter + i / ARC_STEPS) * Math.PI / 2
+      return [x + r * Math.cos(turn), y + r * Math.sin(turn)]
+    }))
+}
 function panelHoles(l, t, w, h) {
   const home = '0px 0px'
   const pts = [home, `${w}px 0px`, `${w}px ${h}px`, `0px ${h}px`, home]
   let cut = false
-  for (const [px, py, pw, ph] of panels) {
+  for (const [px, py, pw, ph, radius] of panels) {
     const x0 = Math.max(px, l), y0 = Math.max(py, t), x1 = Math.min(px + pw, l + w), y1 = Math.min(py + ph, t + h)
     if (x1 - x0 < 0.5 || y1 - y0 < 0.5) continue
-    const a = x0 - l, b = y0 - t, c = x1 - l, d = y1 - t
-    pts.push(`${a}px ${b}px`, `${c}px ${b}px`, `${c}px ${d}px`, `${a}px ${d}px`, `${a}px ${b}px`, home)
+    const ring = holeRing(x0 - l, y0 - t, x1 - l, y1 - t, radius).map(([x, y]) => `${x}px ${y}px`)
+    pts.push(...ring, ring[0], home)
     cut = true
   }
   return cut ? `polygon(evenodd, ${pts.join(', ')})` : ''
@@ -723,14 +733,14 @@ globalThis.placeSurfaces = list => {
   for (const s of list) {
     if (s.slotId < PANEL_FIRST || s.slotId > PANEL_LAST || !s.visible) continue
     const [x, y, w, h] = s.rect
-    if (w > 0 && h > 0) panels.push([x, y, w, h])
+    if (w > 0 && h > 0) panels.push([x, y, w, h, s.slotId === DOCK_HOLE ? h / 2 : 0])
   }
   for (let i = 0; i < panels.length; i++) {
     for (let j = i + 1; j < panels.length; j++) {
       const [ax, ay, aw, ah] = panels[i], [bx, by, bw, bh] = panels[j]
       if (ax >= bx + bw || bx >= ax + aw || ay >= by + bh || by >= ay + ah) continue
       const x = Math.min(ax, bx), y = Math.min(ay, by)
-      panels[i] = [x, y, Math.max(ax + aw, bx + bw) - x, Math.max(ay + ah, by + bh) - y]
+      panels[i] = [x, y, Math.max(ax + aw, bx + bw) - x, Math.max(ay + ah, by + bh) - y, 0]
       panels.splice(j, 1)
       j = i
     }

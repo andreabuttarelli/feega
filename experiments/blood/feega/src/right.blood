@@ -8,7 +8,7 @@ priv const PAGE_MENU: str = "__page_menu"
 priv const MENU_ROW_H: f32 = 30.0
 priv const DOCK_GAP: f32 = 2.0
 priv const DOCK_EDGE: f32 = 6.0
-priv const DOCK_W: f32 = 310.0
+priv const DOCK_W: f32 = 298.0
 
 priv fn right_ink(c: kit.Color) -> ui.Color {
     ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { test } from 'node:test'
 
 const source = fs.readFileSync(new URL('./embeds.js', import.meta.url), 'utf8')
-const body = source.match(/function panelHoles[\s\S]*?\n}\n/)[0]
+const body = source.match(/const ARC_STEPS[\s\S]*?function panelHoles[\s\S]*?\n}\n/)[0]
 const holesIn = (panels) => new Function('panels', `${body}; return panelHoles`)(panels)
 
 function shown(path, x, y) {
@@ -26,4 +26,12 @@ test('a page is hidden only under the panels above it', () => {
       assert.equal(shown(path, x, y), !covered, `at ${x},${y}`)
     }
   }
+})
+
+test('a pill shaped hole leaves the page visible at its corners', () => {
+  const path = holesIn([[100, 100, 200, 40, 20]])(0, 0, 500, 400)
+  assert.equal(shown(path, 102, 102), true)
+  assert.equal(shown(path, 297, 138), true)
+  assert.equal(shown(path, 103, 120), false)
+  assert.equal(shown(path, 200, 102), false)
 })
