@@ -268,6 +268,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
+  import PhoneServerCard from './PhoneServerCard.svelte';
   import PhoneFeego from './PhoneFeego.svelte';
   import { Where as FeegoWhere } from './phone-gate';
   import PhoneTop from './PhoneTop.svelte';
@@ -8531,7 +8532,9 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </div>
 
-      {#if !url && !chatLayout}
+      {#if !url && !chatLayout && phone}
+        <PhoneServerCard {server} {phase} reason={serverReason} actions={actionsOf(server, false, serverReach)} fix={server === ServerState.Stopped && startProblem ? startHelp.fix : null} onact={(action) => toHost({ kind: ToHost.Server, action })} onattach={serverReach === ServerReach.Any ? (address) => toHost({ kind: ToHost.AttachUrl, url: address }) : null} bind:address={attachAddress} />
+      {:else if !url && !chatLayout}
         <div class="server-card" data-testid="server-card" data-state={server}>
           <p class="server-label"><span class="server-dot-inline {serverLook(server).dot}"></span>{serverLook(server).label}</p>
           {#if phase}<p class="server-phase">{phase}</p>{/if}
