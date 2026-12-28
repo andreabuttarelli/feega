@@ -23,6 +23,14 @@ const CHANGELOG_URL: str = "https://feega.app/changelog"
 const DOCS_URL: str = "https://docs.feega.app/integrations/inspect/"
 const PHONE_URL: str = "https://www.feega.app/download/mobile/apple"
 const RAIL_MAX_H: f32 = 504.0
+const RAIL_DLG_SLOT: u32 = 251u32
+const RAIL_HUB_SLOT: u32 = 252u32
+const BILLING_SAVING: u64 = 20u64
+const BILLING_MSG_BILLING: str = "No billing data reaches this app. It would need ToView.Billing (kind billing) with plan, canManage, editors, seatsPaid, renewsAt, endsAt, interval, pastDue, currency, currencies, access, subscription, credits and machinesStopAt."
+const BILLING_MSG_CREDITS: str = "The breakdown needs ToView.Billing (kind billing): credits with monthly, extra, monthlyEndsAt, aiUsed, machineUsed, currency, packs, plans, plansOpen and plan (state, renewsAt, endsAt, price)."
+const BILLING_MSG_TEAMVIEW: str = "The team page needs ToView.Team (kind team-view) with org, workspaces, userId, role, members, invites, linkActive, assignable, can and plan."
+const BILLING_MSG_TEAMOPS: str = "Team changes need ToHost.TeamOp (kind team-op) with op rename, set_role, remove_member, leave, transfer_ownership, resend_invite, revoke_invite, invite_link or disable_invite_link, then a fresh team-view."
+const BILLING_MSG_LINK: str = "Checkout and plan changes open on oh.feega.app. In place the engine would need ToHost.BillingLink (kind billing-link) with action checkout, portal, credits-plan or subscription, returning the Stripe url."
 const ACCOUNT_PROFILE_URL: str = "https://oh.feega.app/app/settings/profile"
 const ACCOUNT_BILLING_URL: str = "https://oh.feega.app/app/settings/billing"
 const ACCOUNT_GITHUB_URL: str = "https://oh.feega.app/app/settings/github"
@@ -108,6 +116,10 @@ const PAGE_SIGNIN: u64 = 7
 @derive(Eq, std.Json) pub struct AccountCarryName { kind: str, label: str, path: str }
 @derive(Eq, std.Json) pub struct AccountClash { path: str, copy: str, name: str, here_at: str, there_at: str }
 @derive(Eq, std.Json) pub struct AccountLine { side: u64, path: str, text: str }
+@derive(Eq, std.Json) priv struct BillingPlanCard { id: str, price: str, credits: str, squares: u64, current: bool, rec: bool }
+@derive(Eq, std.Json) priv struct BillingPackCard { credits: str, price: str }
+@derive(Eq, std.Json) priv struct BillingMember { user_id: str, name: str, email: str, role: str }
+@derive(Eq, std.Json) priv struct BillingInvite { id: str, email: str, role: str, expiry: str, expired: bool }
 
 @derive(Eq, std.Json) pub struct RailArea {
     open: bool = false,
@@ -204,6 +216,11 @@ const PAGE_SIGNIN: u64 = 7
     credits_buy_url: str = "",
     credits_plan_url: str = "",
     credits_machines_stop: str = "",
+    credits_present: bool = false,
+    credits_low: bool = false,
+    credits_out: bool = false,
+    credits_stop_text: str = "",
+    profile_loaded: bool = false,
     profile_can_invite: bool = false,
     profile_roles: Vec<str> = [],
     profile_org: str = "",
@@ -228,6 +245,79 @@ const PAGE_SIGNIN: u64 = 7
     hub_cookie_marketing: bool = false,
     hub_account_menu: bool = false,
     keys_hidden: bool = false,
+    billing_plan_heard: bool = false,
+    billing_plan: str = "free",
+    billing_can_manage: bool = false,
+    billing_editors: u64 = 0,
+    billing_seats_paid: u64 = 0,
+    billing_renews: str = "",
+    billing_ends: str = "",
+    billing_interval: str = "",
+    billing_past_due: bool = false,
+    billing_currency: str = "EUR",
+    billing_currencies: Vec<str> = [],
+    billing_access: str = "full",
+    billing_credits_off: bool = false,
+    billing_sub: bool = false,
+    billing_sub_editors: str = "",
+    billing_sub_pending: str = "",
+    billing_sub_state: str = "",
+    billing_badge: str = "",
+    billing_badge_warn: bool = false,
+    billing_credit_heard: bool = false,
+    billing_has_credits: bool = false,
+    billing_balance: str = "",
+    billing_monthly: str = "",
+    billing_extra: str = "",
+    billing_monthly_ends: str = "",
+    billing_ai_used: str = "",
+    billing_machine_used: str = "",
+    billing_credit_currency: str = "EUR",
+    billing_plans_open: bool = false,
+    billing_current_plan: str = "",
+    billing_plan_state: str = "",
+    billing_plan_renews: str = "",
+    billing_plan_ends: str = "",
+    billing_plan_price: str = "",
+    billing_plan_credits: str = "",
+    billing_plan_present: bool = false,
+    billing_machines_stop: str = "",
+    billing_out: bool = false,
+    billing_low: bool = false,
+    billing_ending: bool = false,
+    billing_credit_past_due: bool = false,
+    billing_grid: str = "",
+    billing_cols: u64 = 0,
+    billing_plans: Vec<BillingPlanCard> = [],
+    billing_packs: Vec<BillingPackCard> = [],
+    billing_show_plans: bool = false,
+    billing_pick_currency: str = "",
+    billing_pick_interval: str = "annual",
+    billing_faq: u64 = 0,
+    billing_topup_open: bool = false,
+    billing_change_open: bool = false,
+    billing_team_heard: bool = false,
+    billing_team_org: str = "",
+    billing_team_user: str = "",
+    billing_team_role: str = "",
+    billing_team_link_active: bool = false,
+    billing_team_assignable: Vec<str> = [],
+    billing_team_can_invite: bool = false,
+    billing_team_can_members: bool = false,
+    billing_team_can_rename: bool = false,
+    billing_team_can_transfer: bool = false,
+    billing_team_can_leave: bool = false,
+    billing_team_can_billing: bool = false,
+    billing_team_plan: str = "",
+    billing_team_editors: u64 = 0,
+    billing_team_past_due: bool = false,
+    billing_team_currency: str = "EUR",
+    billing_team_price: str = "",
+    billing_members: Vec<BillingMember> = [],
+    billing_invites: Vec<BillingInvite> = [],
+    billing_rename: str = "",
+    billing_rename_set: bool = false,
+    billing_link_url: str = "",
 }
 
 @derive(Eq) pub enum RailAreaMsg {
@@ -250,6 +340,8 @@ const PAGE_SIGNIN: u64 = 7
     InviteEmail(str), InviteRole(str), InviteSend,
     HostCode(str), HostRemote, HostPair, Notice(str),
     CookieToggle(u64), CookieClose, CookieSave,
+    BillingPlans(bool), BillingCurrency(str), BillingInterval(str), BillingFaq(u64), BillingTopup(bool), BillingChange(bool),
+    BillingTeamRename(str), BillingTeamSave, BillingTeamOp(str), BillingLinkCopy(str),
 }
 
 @derive(Eq, std.Json) priv struct AskOne { kind: str }
@@ -371,10 +463,80 @@ fn RailArea.forget(mut a: RailArea) {
     a.credits_buy_url = ""
     a.credits_plan_url = ""
     a.credits_machines_stop = ""
+    a.credits_present = false
+    a.credits_low = false
+    a.credits_out = false
+    a.credits_stop_text = ""
+    a.profile_loaded = false
     a.profile_can_invite = false
     a.profile_roles = []
     a.profile_org = ""
     a.invited = []
+    a.billing_plan_heard = false
+    a.billing_plan = "free"
+    a.billing_can_manage = false
+    a.billing_editors = 0u64
+    a.billing_seats_paid = 0u64
+    a.billing_renews = ""
+    a.billing_ends = ""
+    a.billing_interval = ""
+    a.billing_past_due = false
+    a.billing_currency = "EUR"
+    a.billing_currencies = []
+    a.billing_access = "full"
+    a.billing_credits_off = false
+    a.billing_sub = false
+    a.billing_sub_editors = ""
+    a.billing_sub_pending = ""
+    a.billing_sub_state = ""
+    a.billing_badge = ""
+    a.billing_badge_warn = false
+    a.billing_credit_heard = false
+    a.billing_has_credits = false
+    a.billing_balance = ""
+    a.billing_monthly = ""
+    a.billing_extra = ""
+    a.billing_monthly_ends = ""
+    a.billing_ai_used = ""
+    a.billing_machine_used = ""
+    a.billing_credit_currency = "EUR"
+    a.billing_plans_open = false
+    a.billing_current_plan = ""
+    a.billing_plan_state = ""
+    a.billing_plan_renews = ""
+    a.billing_plan_ends = ""
+    a.billing_plan_price = ""
+    a.billing_plan_credits = ""
+    a.billing_plan_present = false
+    a.billing_machines_stop = ""
+    a.billing_out = false
+    a.billing_low = false
+    a.billing_ending = false
+    a.billing_credit_past_due = false
+    a.billing_grid = ""
+    a.billing_cols = 0u64
+    a.billing_plans = []
+    a.billing_packs = []
+    a.billing_team_heard = false
+    a.billing_team_org = ""
+    a.billing_team_user = ""
+    a.billing_team_role = ""
+    a.billing_team_link_active = false
+    a.billing_team_assignable = []
+    a.billing_team_can_invite = false
+    a.billing_team_can_members = false
+    a.billing_team_can_rename = false
+    a.billing_team_can_transfer = false
+    a.billing_team_can_leave = false
+    a.billing_team_can_billing = false
+    a.billing_team_plan = ""
+    a.billing_team_editors = 0u64
+    a.billing_team_past_due = false
+    a.billing_team_currency = "EUR"
+    a.billing_team_price = ""
+    a.billing_members = []
+    a.billing_invites = []
+    a.billing_link_url = ""
 }
 
 fn RailArea.hear(mut a: RailArea, rows: Vec<str>) {
@@ -486,14 +648,20 @@ fn RailArea.hear(mut a: RailArea, rows: Vec<str>) {
         } else if f[0] == "pqr" && f.len() >= 2 {
             a.pair_qr.push(f[1].clone())
         } else if f[0] == "profile" && f.len() >= 4 {
+            a.profile_loaded = f.len() > 4 && f[4] == "1"
             a.profile_can_invite = f[1] == "1"
             a.profile_roles = []
             for role in std.text.split(f[2], "|") {
                 if role.len() > 0 { a.profile_roles.push(role.clone()) }
             }
             a.profile_org = f[3].clone()
+            if a.profile_roles.len() > 0 && !a.profile_roles.contains(a.hub_invite_role.clone()) {
+                a.hub_invite_role = a.profile_roles[0].clone()
+            }
         } else if f[0] == "invited" && f.len() >= 4 {
             a.invited.push(AccountInvited { email: f[1].clone(), line: f[2].clone(), ok: f[3] == "1" })
+        } else if f[0] == "invitedclear" {
+            a.hub_invite_email = ""
         } else if f[0] == "credits" && f.len() >= 8 {
             a.credits_enabled = f[1] == "1"
             a.credits_balance = f[2].clone()
@@ -502,6 +670,91 @@ fn RailArea.hear(mut a: RailArea, rows: Vec<str>) {
             a.credits_buy_url = f[5].clone()
             a.credits_plan_url = f[6].clone()
             a.credits_machines_stop = f[7].clone()
+            a.credits_present = f.len() > 8 && f[8] == "1"
+            a.credits_low = f.len() > 9 && f[9] == "1"
+            a.credits_out = f.len() > 10 && f[10] == "1"
+            a.credits_stop_text = if f.len() > 11 { f[11].clone() } else { "" }
+        } else if f[0] == "billingview" && f.len() >= 19 {
+            a.billing_plan_heard = true
+            a.billing_plan = f[1].clone()
+            a.billing_can_manage = f[2] == "1"
+            a.billing_editors = rail_num(f[3])
+            a.billing_seats_paid = rail_num(f[4])
+            a.billing_renews = f[5].clone()
+            a.billing_ends = f[6].clone()
+            a.billing_interval = f[7].clone()
+            a.billing_past_due = f[8] == "1"
+            a.billing_currency = f[9].clone()
+            a.billing_currencies = []
+            for one in std.text.split(f[10], "|") {
+                if one.len() > 0 { a.billing_currencies.push(one.clone()) }
+            }
+            a.billing_access = f[11].clone()
+            a.billing_credits_off = f[12] == "1"
+            a.billing_sub = f[13] == "1"
+            a.billing_sub_editors = f[14].clone()
+            a.billing_sub_pending = f[15].clone()
+            a.billing_sub_state = f[16].clone()
+            a.billing_badge = f[17].clone()
+            a.billing_badge_warn = f[18] == "1"
+        } else if f[0] == "billingcredits" && f.len() >= 24 {
+            a.billing_credit_heard = true
+            a.billing_has_credits = f[1] == "1"
+            a.billing_balance = f[2].clone()
+            a.billing_monthly = f[3].clone()
+            a.billing_extra = f[4].clone()
+            a.billing_monthly_ends = f[5].clone()
+            a.billing_ai_used = f[6].clone()
+            a.billing_machine_used = f[7].clone()
+            a.billing_credit_currency = f[8].clone()
+            a.billing_plans_open = f[9] == "1"
+            a.billing_current_plan = f[10].clone()
+            a.billing_plan_state = f[11].clone()
+            a.billing_plan_renews = f[12].clone()
+            a.billing_plan_ends = f[13].clone()
+            a.billing_plan_price = f[14].clone()
+            a.billing_plan_credits = f[15].clone()
+            a.billing_plan_present = f[16] == "1"
+            a.billing_machines_stop = f[17].clone()
+            a.billing_out = f[18] == "1"
+            a.billing_low = f[19] == "1"
+            a.billing_ending = f[20] == "1"
+            a.billing_credit_past_due = f[21] == "1"
+            a.billing_grid = f[22].clone()
+            a.billing_cols = rail_num(f[23])
+        } else if f[0] == "billingplan" && f.len() >= 7 {
+            a.billing_plans.push(BillingPlanCard { id: f[1].clone(), price: f[2].clone(), credits: f[3].clone(), squares: rail_num(f[4]), current: f[5] == "1", rec: f[6] == "1" })
+        } else if f[0] == "billingpack" && f.len() >= 3 {
+            a.billing_packs.push(BillingPackCard { credits: f[1].clone(), price: f[2].clone() })
+        } else if f[0] == "billingteam" && f.len() >= 17 {
+            a.billing_team_heard = true
+            a.billing_team_org = f[1].clone()
+            a.billing_team_user = f[2].clone()
+            a.billing_team_role = f[3].clone()
+            a.billing_team_link_active = f[4] == "1"
+            a.billing_team_assignable = []
+            for one in std.text.split(f[5], "|") {
+                if one.len() > 0 { a.billing_team_assignable.push(one.clone()) }
+            }
+            a.billing_team_can_invite = f[6] == "1"
+            a.billing_team_can_members = f[7] == "1"
+            a.billing_team_can_rename = f[8] == "1"
+            a.billing_team_can_transfer = f[9] == "1"
+            a.billing_team_can_leave = f[10] == "1"
+            a.billing_team_can_billing = f[11] == "1"
+            a.billing_team_plan = f[12].clone()
+            a.billing_team_editors = rail_num(f[13])
+            a.billing_team_past_due = f[14] == "1"
+            a.billing_team_currency = f[15].clone()
+            a.billing_team_price = f[16].clone()
+            if a.billing_team_assignable.len() > 0u64 && !a.billing_team_assignable.contains(a.hub_invite_role.clone()) {
+                a.hub_invite_role = if a.billing_team_assignable.contains("viewer".clone()) { "viewer".clone() } else { a.billing_team_assignable[0].clone() }
+            }
+            if !a.billing_rename_set && a.billing_rename.len() == 0u64 { a.billing_rename = f[1].clone() }
+        } else if f[0] == "billingmember" && f.len() >= 5 {
+            a.billing_members.push(BillingMember { user_id: f[1].clone(), email: f[2].clone(), name: f[3].clone(), role: f[4].clone() })
+        } else if f[0] == "billinginvite" && f.len() >= 6 {
+            a.billing_invites.push(BillingInvite { id: f[1].clone(), email: f[2].clone(), role: f[3].clone(), expiry: f[4].clone(), expired: f[5] == "1" })
         } else if f[0] == "sgroup" && f.len() >= 2 {
             a.groups.push(f[1].clone())
         } else if f[0] == "srow" && f.len() >= 7 {
@@ -671,12 +924,16 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
             a.sign_dialog = false
             a.unanchor()
             if p == ACCOUNT_HUB_HOSTS { out = std.json.encode(AskOne { kind: "pair-show" }) }
+            if p == ACCOUNT_HUB_TEAM { a.billing_rename_set = false; a.billing_rename = "" }
+            if p == ACCOUNT_HUB_BILLING { a.billing_show_plans = false; a.billing_topup_open = false; a.billing_change_open = false }
         }
         .HubPage(p) => {
             a.hub_page = p
             a.hub_account_menu = false
             a.hub_notice = ""
             if p == ACCOUNT_HUB_HOSTS { out = std.json.encode(AskOne { kind: "pair-show" }) }
+            if p == ACCOUNT_HUB_TEAM { a.billing_rename_set = false; a.billing_rename = "" }
+            if p == ACCOUNT_HUB_BILLING { a.billing_show_plans = false; a.billing_topup_open = false; a.billing_change_open = false }
         }
         .HubClose => { a.hub_open = false; a.hub_account_menu = false; a.hub_cookie_open = false; a.hub_notice = "" }
         .HubAccountMenu => { a.hub_account_menu = !a.hub_account_menu }
@@ -745,14 +1002,16 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
         .InviteRole(role) => { a.hub_invite_role = role.clone() }
         .InviteSend => {
             let emails = a.hub_invite_email.trim()
+            let roles = billing_team_roles(a)
             if emails.len() == 0 {
                 a.hub_notice = "type one or more email addresses"
-            } else if !a.profile_can_invite {
+            } else if !billing_team_can_inv(a) {
                 a.hub_notice = "you need an owner or admin role to invite people"
-            } else if a.profile_roles.len() == 0 {
+            } else if roles.len() == 0 {
                 a.hub_notice = "team roles are not connected: invite on oh.feega.app"
             } else {
-                out = std.json.encode(AskInvite { kind: "team-invite", emails, role: a.hub_invite_role.clone() })
+                let role = if roles.contains(a.hub_invite_role.clone()) { a.hub_invite_role.clone() } else { roles[0].clone() }
+                out = std.json.encode(AskInvite { kind: "team-invite", emails, role })
                 a.hub_notice = ""
             }
         }
@@ -766,6 +1025,28 @@ fn RailArea.update(mut a: RailArea, move m: RailAreaMsg) -> str {
         }
         .CookieClose => { a.hub_cookie_open = false }
         .CookieSave => { a.hub_cookie_open = false }
+        .BillingPlans(show) => { a.billing_show_plans = show }
+        .BillingCurrency(cur) => { a.billing_pick_currency = cur.clone() }
+        .BillingInterval(iv) => { a.billing_pick_interval = iv.clone() }
+        .BillingFaq(i) => { a.billing_faq = if a.billing_faq == i { 99u64 } else { i } }
+        .BillingTopup(open) => {
+            a.billing_topup_open = open
+            if open { a.billing_change_open = false }
+        }
+        .BillingChange(open) => {
+            a.billing_change_open = open
+            if open { a.billing_topup_open = false }
+        }
+        .BillingTeamRename(t) => { a.billing_rename = move t; a.billing_rename_set = true }
+        .BillingTeamSave => {
+            if a.billing_team_heard && a.billing_team_can_rename {
+                a.hub_notice = BILLING_MSG_TEAMOPS.clone()
+            } else {
+                a.hub_notice = BILLING_MSG_TEAMVIEW.clone()
+            }
+        }
+        .BillingTeamOp(op) => { a.hub_notice = "That team change needs ToHost.TeamOp (kind team-op) with ${op.clone()}, then a fresh ToView.Team (kind team-view).".clone() }
+        .BillingLinkCopy(text) => { out = std.json.encode(AskText { kind: "rail-copy", text: text.clone() }) }
     }
     std.json.encode(AskCmd { kind: "rail-cmd", veil: a.face || a.phone || a.sign_dialog, send: out })
 }
@@ -1204,6 +1485,7 @@ priv fn account_icon_btn(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, c: k
 
 priv fn account_modal(mut v: ui.View<Msg>, key: str, w: f32, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
     v.stack(key, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.surface("dlghole", RAIL_DLG_SLOT, ui.Sizing.Fill, ui.Sizing.Fill)
         kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.45) }, false, move close) { _v => () }
         v.col("wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
             kit.col(mut v, "card", kit.Style { w: .Px(w), max_h: 600.0, bg: ACCOUNT_CARD, radius: 12.0, border: ACCOUNT_LINE, border_w: 1.0 }) { mut v =>
@@ -1598,21 +1880,35 @@ priv fn account_hub_overview(a: RailArea, mut v: ui.View<Msg>) {
             })
         } else if i == 1u64 {
             account_panel(mut v, "ov1", "Plan and credits", "", { mut v =>
-                let balance = if a.credits_enabled && a.credits_balance.len() > 0 { "${a.credits_balance} credits left".clone() } else { "not connected".clone() }
-                kit.text(mut v, "bal", balance, kit.Style { w: .Fill, size: 18.0, weight: .Medium, fg: TEXT_1 })
-                if a.credits_monthly.len() > 0 {
-                    kit.text(mut v, "mon", "${a.credits_monthly} credits a month", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                let full_cr = a.billing_credit_heard && a.billing_has_credits
+                let cbal = if full_cr { a.billing_balance.clone() } else { a.credits_balance.clone() }
+                let cmon = if full_cr { a.billing_monthly.clone() } else { a.credits_monthly.clone() }
+                let cplan = if full_cr { a.billing_plan_present } else { a.credits_plan }
+                let cout = if full_cr { a.billing_out } else { a.credits_out }
+                let clow = if full_cr { a.billing_low } else { a.credits_low }
+                let balance = if full_cr || (a.credits_present && a.credits_enabled) {
+                    if cbal.len() > 0 { "${cbal} credits".clone() } else { "0 credits".clone() }
+                } else if a.credits_present { "credits off".clone() } else if a.acct_state != "signed-in" { "Sign in to use Feega credits".clone() } else { "engine sent no ai-credits".clone() }
+                let tone = if clow || cout { ACCOUNT_WARN } else { TEXT_1 }
+                kit.text(mut v, "bal", balance, kit.Style { w: .Fill, size: 18.0, weight: .Medium, fg: tone })
+                if (full_cr || (a.credits_present && a.credits_enabled)) && cmon.len() > 0 {
+                    kit.text(mut v, "mon", "${cmon} this month", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                } else if (full_cr || (a.credits_present && a.credits_enabled)) && cplan {
+                    kit.text(mut v, "mon", "monthly credits plan active", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
                 }
                 kit.row(mut v, "bb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
                     account_btn(mut v, "bill_btn", "billing", 1, .RailArea(.HubPage(ACCOUNT_HUB_BILLING)))
-                    if a.credits_buy_url.len() > 0 { account_btn(mut v, "top_btn", "top up", 0, .RailArea(.Link(a.credits_buy_url.clone()))) }
+                    if a.credits_buy_url.len() > 0 { account_btn(mut v, "top_btn", "top up", if cout || clow { 0u64 } else { 1u64 }, .RailArea(.Link(a.credits_buy_url.clone()))) }
+                    else if full_cr { account_btn(mut v, "top_btn", "top up", if cout || clow { 0u64 } else { 1u64 }, .RailArea(.Link(ACCOUNT_BILLING_URL.clone()))) }
                 }
             })
         } else if i == 2u64 {
             account_panel(mut v, "ov2", "Team", "", { mut v =>
                 kit.text(mut v, "team", active_team, kit.Style { w: .Fill, size: 18.0, weight: .Medium, fg: TEXT_1 })
-                let role = if a.teams.len() > 0u64 { a.teams[0].role.clone() } else { "".clone() }
-                kit.text(mut v, "tr", if role.len() > 0 { role } else { "not signed in".clone() }, kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                let role = "".clone()
+                for t in a.teams { if t.active { role = account_role_label(t.role.clone()) } }
+                let team_sub = if role.len() > 0 { role } else if a.billing_team_heard && a.billing_team_role.len() > 0 { account_role_label(a.billing_team_role.clone()) } else if a.acct_state == "signed-in" { "no team".clone() } else { "not signed in".clone() }
+                kit.text(mut v, "tr", team_sub, kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
                 kit.row(mut v, "tb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
                     account_btn(mut v, "team_btn", "team settings", 1, .RailArea(.HubPage(ACCOUNT_HUB_TEAM)))
                 }
@@ -1715,49 +2011,534 @@ priv fn account_hub_profile(a: RailArea, mut v: ui.View<Msg>) {
     })
 }
 
+priv fn billing_money_cur(cur: str, amount: u64) -> str {
+    let sym = if std.text.upper(cur.clone()) == "USD" { "$".clone() } else { "€".clone() }
+    "${sym}${amount}"
+}
+
+priv fn billing_cur(a: RailArea) -> str {
+    if a.billing_pick_currency.len() > 0 { return a.billing_pick_currency.clone() }
+    if a.billing_plan_heard && a.billing_currency.len() > 0 { return a.billing_currency.clone() }
+    if a.billing_credit_heard && a.billing_credit_currency.len() > 0 { return a.billing_credit_currency.clone() }
+    "EUR".clone()
+}
+
+priv fn billing_iv(a: RailArea) -> str {
+    if a.billing_pick_interval.len() > 0 { return a.billing_pick_interval.clone() }
+    "annual".clone()
+}
+
+priv fn billing_price(a: RailArea) -> u64 {
+    if billing_iv(a) == "annual" { 12u64 } else { 15u64 }
+}
+
+priv fn billing_credits(a: RailArea) -> bool {
+    if a.billing_credit_heard && a.billing_has_credits { return true }
+    a.credits_present
+}
+
+priv fn billing_team_can_inv(a: RailArea) -> bool {
+    if a.billing_team_heard { return a.billing_team_can_invite }
+    a.profile_can_invite
+}
+
+priv fn billing_team_roles(a: RailArea) -> Vec<str> {
+    let out: Vec<str> = []
+    if a.billing_team_heard && a.billing_team_assignable.len() > 0u64 {
+        let n = a.billing_team_assignable.len()
+        let i = 0u64
+        while i < n {
+            out.push(a.billing_team_assignable[n - 1u64 - i].clone())
+            i += 1u64
+        }
+    } else {
+        for r in a.profile_roles { out.push(r.clone()) }
+    }
+    out
+}
+
+priv fn billing_team_price(a: RailArea) -> str {
+    if a.billing_team_price.len() > 0 { return a.billing_team_price.clone() }
+    let cur = if a.billing_team_currency.len() > 0 { a.billing_team_currency.clone() } else { "EUR".clone() }
+    billing_money_cur(cur, 15u64)
+}
+
+priv fn billing_missing(mut v: ui.View<Msg>, key: str, text: str) {
+    kit.text(mut v, key, text, kit.Style { w: .Fill, size: 12.0, line: 16.5, fg: TEXT_3, bg: ACCOUNT_CARD_2, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0, mb: 10.0 })
+}
+
+priv fn billing_pill(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: if on { TEXT_1 } else { kit.NONE }, hover_bg: if on { TEXT_1 } else { ACCOUNT_INPUT } }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.5, weight: .Medium, fg: if on { ACCOUNT_BG } else { TEXT_1 } })
+    }
+}
+
+priv fn billing_legend_dot(mut v: ui.View<Msg>, key: str, c: kit.Color, label: str) {
+    kit.row(mut v, key, kit.Style { gap: 6.0, align: .Center }) { mut v =>
+        kit.col(mut v, "d", kit.Style { w: .Px(9.0), h: .Px(9.0), radius: 1.5, bg: c }) { _v => () }
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: TEXT_3 })
+    }
+}
+
+priv fn billing_line(mut v: ui.View<Msg>, key: str, label: str, detail: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 6.0, pt: 6.0, pb: 6.0 }) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l", label, kit.Style { w: .Px(110.0), size: 13.0, weight: .Medium, fg: TEXT_2 })
+            kit.text(mut v, "d", detail, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_1 })
+            body(mut v)
+        }
+    }
+}
+
+priv fn billing_fact(mut v: ui.View<Msg>, key: str, label: str, value: str) {
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+        kit.text(mut v, "v", value, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+    }
+}
+
+priv fn billing_plan_field(mut v: ui.View<Msg>, key: str, squares: u64) {
+    let lit = if squares > 100u64 { 100u64 } else { squares }
+    kit.grid(mut v, key, kit.Style { w: .Fill, gap: 2.0 }, 20u64, 100u64) { mut v, i =>
+        kit.col(mut v, "s${i}", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 1.0, bg: if i >= 100u64 - lit { kit.rgb(0xFF5100) } else { kit.rgb(0x262626) } }) { _v => () }
+    }
+}
+
+priv fn billing_hero_grid(a: RailArea, mut v: ui.View<Msg>) {
+    let n = a.billing_grid.len()
+    if n == 0u64 { return }
+    let cols = std.num.max(a.billing_cols, 1u64)
+    let gap = 4.0
+    let cell = std.f32.min(22.0, std.f32.max(2.0, (656.0 - (cols - 1u64).to_f32() * gap) / cols.to_f32()))
+    kit.grid(mut v, "b_gridpx", kit.Style { w: .Fill, gap, pt: 10.0, pb: 10.0 }, cols, n) { mut v, i =>
+        let ch = a.billing_grid.byte(i)
+        let bg = if ch == '1' { kit.rgb(0xFF5100) } else if ch == '2' { kit.rgb(0x6E6E6E) } else if ch == '3' { kit.rgb(0x474747) } else if ch == '4' { kit.rgb(0x8A4A25) } else { kit.rgb(0x262626) }
+        kit.col(mut v, "q${i}", kit.Style { w: .Px(cell), h: .Px(cell), radius: 1.5, bg }) { _v => () }
+    }
+}
+
+priv fn billing_plan_card(a: RailArea, mut v: ui.View<Msg>, key: str, i: u64) {
+    if i >= a.billing_plans.len() { return }
+    let p = a.billing_plans[i]
+    kit.col(mut v, key, kit.Style { w: .Fill, bg: if p.rec { ACCOUNT_CARD } else { ACCOUNT_CARD_2 }, border: ACCOUNT_LINE, border_w: 1.0, radius: 14.0, pt: 14.0, pb: 14.0, pl: 14.0, pr: 14.0, gap: 8.0 }) { mut v =>
+        billing_plan_field(mut v, "f", p.squares)
+        kit.row(mut v, "pr", kit.Style { w: .Fill, align: .End, gap: 6.0 }) { mut v =>
+            kit.text(mut v, "n", p.price.clone(), kit.Style { size: 26.0, weight: .Medium, line: 28.0, fg: TEXT_1 })
+            kit.text(mut v, "u", "a month", kit.Style { size: 12.0, fg: TEXT_3, pb: 4.0 })
+            if p.rec {
+                kit.grow(mut v, "g")
+                kit.text(mut v, "t", "recommended", kit.Style { size: 11.0, mono: true, fg: kit.rgb(0xFF5100), pb: 4.0 })
+            }
+        }
+        kit.text(mut v, "c", "${p.credits.clone()} credits", kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+        kit.text(mut v, "n", "renewed every month", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+        if p.current {
+            kit.text(mut v, "here", "Your plan", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3, pt: 4.0 })
+        } else {
+            let label = if a.billing_plan_present { "Switch to ${p.credits.clone()}" } else { "Start with ${p.credits.clone()}" }
+            account_btn(mut v, "choose", label, if p.rec { 0u64 } else { 1u64 }, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+        }
+    }
+}
+
+priv fn billing_controls(a: RailArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "b_ctrl", kit.Style { w: .Fill, gap: 10.0, align: .Center, justify: .Between, mb: 12.0 }) { mut v =>
+        if a.billing_plan_heard && a.billing_currencies.len() > 1u64 {
+            kit.row(mut v, "b_cur", kit.Style { h: .Px(36.0), gap: 2.0, pl: 4.0, pr: 4.0, pt: 3.0, pb: 3.0, radius: 18.0, bg: ACCOUNT_CARD, align: .Center }) { mut v =>
+                for i in 0..a.billing_currencies.len() {
+                    let c = a.billing_currencies[i].clone()
+                    billing_pill(mut v, "bc${i}", std.text.upper(c.clone()), billing_cur(a) == c, .RailArea(.BillingCurrency(c)))
+                }
+            }
+        }
+        kit.row(mut v, "b_iv", kit.Style { h: .Px(36.0), gap: 2.0, pl: 4.0, pr: 4.0, pt: 3.0, pb: 3.0, radius: 18.0, bg: ACCOUNT_CARD, align: .Center }) { mut v =>
+            billing_pill(mut v, "biv_m", "monthly", billing_iv(a) == "monthly", .RailArea(.BillingInterval("monthly".clone())))
+            billing_pill(mut v, "biv_a", "annual · save ${BILLING_SAVING}%", billing_iv(a) == "annual", .RailArea(.BillingInterval("annual".clone())))
+        }
+    }
+}
+
+priv fn billing_faq(a: RailArea, mut v: ui.View<Msg>) {
+    account_panel(mut v, "b_faq", "questions", "", { mut v =>
+        for i in 0..4u64 {
+            let q = if i == 0u64 { "Who pays?" } else if i == 1u64 { "Are viewers free?" } else if i == 2u64 { "Is the editor on my computer free?" } else { "Can I cancel?" }
+            let ans = if i == 0u64 { "Editors. Every owner, admin and member takes a seat." } else if i == 1u64 { "Yes. Invite as many viewers as you want, they never take a seat." } else if i == 2u64 { "Yes. The VS Code extension and npx feega stay free." } else { "Anytime, in manage billing. Cloud stays on until the end of the period you paid." }
+            let open = a.billing_faq == i
+            kit.tap(mut v, "b_fq${i}", kit.Style { w: .Fill, h: .Px(34.0), gap: 8.0, align: .Center, justify: .Between }, true, .RailArea(.BillingFaq(i))) { mut v =>
+                kit.text(mut v, "q", q, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+                kit.text(mut v, "ic", if open { "-".clone() } else { "+".clone() }, kit.Style { size: 17.0, fg: TEXT_3 })
+            }
+            if open { kit.text(mut v, "ans${i}", ans, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2, pb: 8.0 }) }
+        }
+    })
+}
+
+priv fn billing_offers(a: RailArea, mut v: ui.View<Msg>) {
+    let cur = billing_cur(a)
+    let iv = billing_iv(a)
+    let price = billing_price(a)
+    kit.grid(mut v, "b_offers", kit.Style { w: .Fill, gap: 12.0, mb: 12.0 }, 2u64, 2u64) { mut v, i =>
+        if i == 0u64 {
+            kit.col(mut v, "b_freecard", kit.Style { w: .Fill, bg: ACCOUNT_CARD, border: ACCOUNT_LINE, border_w: 1.0, radius: 14.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 8.0 }) { mut v =>
+                kit.row(mut v, "tr", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", "Free editor", kit.Style { w: .Fill, size: 19.0, weight: .Medium, fg: TEXT_1 })
+                    if a.billing_plan_heard && a.billing_plan == "free" {
+                        kit.text(mut v, "badge", "current", kit.Style { size: 11.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 10.0, pl: 8.0, pr: 8.0, pt: 2.0, pb: 2.0 })
+                    }
+                }
+                kit.text(mut v, "for", "The editor on your computer.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                kit.row(mut v, "pr", kit.Style { w: .Fill, gap: 6.0, align: .End }) { mut v =>
+                    kit.text(mut v, "n", billing_money_cur(cur.clone(), 0u64), kit.Style { size: 34.0, weight: .Medium, line: 36.0, fg: TEXT_1 })
+                    kit.text(mut v, "u", "forever", kit.Style { size: 14.0, fg: TEXT_3, pb: 5.0 })
+                }
+                kit.col(mut v, "cta", kit.Style { h: .Px(34.0), radius: 17.0, border: TEXT_2, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "free for everyone", kit.Style { size: 13.0, weight: .Medium, fg: TEXT_2 })
+                }
+                kit.text(mut v, "start", "The local editor is free, for everyone, forever.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2 })
+                kit.text(mut v, "l1", "VS Code, npx feega or desktop", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                kit.text(mut v, "l2", "Unlimited edits, written to your source", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                kit.text(mut v, "l3", "No account needed to edit", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+            }
+        } else {
+            kit.col(mut v, "b_cloudcard", kit.Style { w: .Fill, bg: ACCOUNT_CARD, border: ACCOUNT_LINE, border_w: 1.0, radius: 14.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 8.0 }) { mut v =>
+                kit.text(mut v, "t", "Feega Cloud", kit.Style { w: .Fill, size: 19.0, weight: .Medium, fg: TEXT_1 })
+                kit.text(mut v, "for", "For teams that design together.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                kit.row(mut v, "pr", kit.Style { w: .Fill, gap: 6.0, align: .End }) { mut v =>
+                    kit.text(mut v, "n", billing_money_cur(cur.clone(), price), kit.Style { size: 34.0, weight: .Medium, line: 36.0, fg: TEXT_1 })
+                    kit.text(mut v, "u", "per editor / month", kit.Style { size: 13.0, fg: TEXT_3, pb: 5.0 })
+                }
+                if a.billing_plan_heard && !a.billing_can_manage {
+                    kit.col(mut v, "upoff", kit.Style { h: .Px(34.0), radius: 17.0, bg: ACCOUNT_INPUT, align: .Center, justify: .Center, opacity: 0.5 }) { mut v =>
+                        kit.text(mut v, "t", "upgrade to Cloud", kit.Style { size: 13.0, weight: .Medium, fg: TEXT_1 })
+                    }
+                    kit.text(mut v, "ask", "ask the owner to manage billing", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                } else {
+                    account_btn(mut v, "upgrade", "upgrade to Cloud", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+                let billed = if iv == "annual" { "billed ${billing_money_cur(cur.clone(), 144u64)} per editor, yearly".clone() } else { "billed monthly".clone() }
+                kit.text(mut v, "start", "${billed} · billed in ${cur.clone()}.", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                kit.text(mut v, "l1", "Shared sessions, one link to review live", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                kit.text(mut v, "l2", "Comments on elements, from your phone", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                kit.text(mut v, "l3", "Works with your AI agents", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                kit.text(mut v, "l4", "Unlimited viewers, free", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+            }
+        }
+    }
+    account_panel(mut v, "b_summary", "", "", { mut v =>
+        kit.row(mut v, "sr", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            billing_fact(mut v, "eds", "editors in your team", if a.billing_plan_heard { "${a.billing_editors}" } else { "needs ToView.Billing" })
+            billing_fact(mut v, "seats", "editor seats paid", if a.billing_plan_heard { "${a.billing_seats_paid}" } else { "needs ToView.Billing" })
+            billing_fact(mut v, "ren", "renews", if a.billing_plan_heard { if a.billing_plan == "cloud" && a.billing_renews.len() > 0 { a.billing_renews.clone() } else { "no renewal".clone() } } else { "needs ToView.Billing".clone() })
+        }
+    })
+}
+
+priv fn billing_cloud_card(a: RailArea, mut v: ui.View<Msg>) {
+    let cur = billing_cur(a)
+    account_panel(mut v, "b_cloud_now", "Feega Cloud", "", { mut v =>
+        kit.row(mut v, "tr", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", "Feega Cloud", kit.Style { w: .Fill, size: 20.0, weight: .Medium, fg: TEXT_1 })
+            if a.billing_badge.len() > 0 {
+                kit.text(mut v, "badge", a.billing_badge.clone(), kit.Style { size: 12.0, fg: if a.billing_badge_warn { ACCOUNT_WARN } else { TEXT_2 }, bg: ACCOUNT_INPUT, radius: 12.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 })
+            }
+        }
+        if !a.billing_sub && a.billing_interval.len() > 0 {
+            kit.text(mut v, "price", "${billing_money_cur(cur.clone(), billing_price(a))} per editor / month", kit.Style { w: .Fill, size: 15.0, fg: TEXT_2 })
+        }
+        kit.row(mut v, "facts", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            billing_fact(mut v, "seats", "seats paid / editors", "${a.billing_seats_paid} / ${a.billing_editors}")
+            let end_label = if a.billing_ends.len() > 0 { "ends" } else { "renews" }
+            let end_val = if a.billing_ends.len() > 0 { a.billing_ends.clone() } else if a.billing_renews.len() > 0 { a.billing_renews.clone() } else { "no renewal".clone() }
+            billing_fact(mut v, "renew", end_label, end_val)
+        }
+        if a.billing_sub {
+            kit.row(mut v, "subfacts", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                billing_fact(mut v, "next", "next invoice", if a.billing_renews.len() > 0 { a.billing_renews.clone() } else { "none scheduled".clone() })
+                billing_fact(mut v, "billed", "editors billed", if a.billing_sub_editors.len() > 0 { a.billing_sub_editors.clone() } else { "not connected".clone() })
+                if a.billing_sub_pending.len() > 0 { billing_fact(mut v, "sw", "switching to", a.billing_sub_pending.clone()) }
+            }
+            kit.text(mut v, "subnote", "Invoice bands, the editor list and subscription prices need ToView.Billing subscription.editors, subscription.bands and subscription.currency.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_3 })
+        }
+        if a.billing_sub_state == "past_due" || a.billing_past_due {
+            kit.text(mut v, "warn1", "Your last payment failed. Update your card in manage billing to keep Cloud.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: ACCOUNT_RED })
+        } else if a.billing_sub_state == "locked" {
+            kit.text(mut v, "warn2", "Payment failed and the grace period ended. Paid features are locked. The free editor still works. Update your card in manage billing.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: ACCOUNT_RED })
+        } else if a.billing_sub_state == "canceled" {
+            kit.text(mut v, "warn3", "Your plan ended. The free editor still works.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2 })
+        } else if a.billing_ends.len() > 0 {
+            kit.text(mut v, "warn4", "Cloud is canceled and stays on until the end of the period.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2 })
+        }
+        kit.row(mut v, "act", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+            if a.billing_can_manage {
+                account_btn(mut v, "manage", "manage billing", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            } else {
+                kit.text(mut v, "hint", "ask the owner to manage billing", kit.Style { size: 12.5, fg: TEXT_3 })
+            }
+        }
+        if a.billing_can_manage && a.billing_sub {
+            kit.row(mut v, "subact", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                if a.billing_interval.len() > 0 {
+                    let sw = if a.billing_interval == "monthly" { "switch to annual" } else { "switch to monthly" }
+                    account_btn(mut v, "switch", sw, 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+                if a.billing_ends.len() > 0 && a.billing_sub_state != "canceled" {
+                    account_btn(mut v, "resume", "resume plan", 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                } else if a.billing_sub_state != "canceled" {
+                    account_btn(mut v, "cancel", "cancel plan", 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+            }
+        }
+        if a.billing_can_manage && !a.billing_sub {
+            kit.row(mut v, "down", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                account_btn(mut v, "downgrade", "downgrade to free", 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                kit.text(mut v, "dh", "Opens Stripe. Cancel there and Cloud stays on until the end of the period.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+            }
+        }
+        kit.text(mut v, "inc_t", "includes", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, pt: 6.0 })
+        kit.text(mut v, "inc1", "Shared sessions, one link to review live", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+        kit.text(mut v, "inc2", "Comments on elements, from your phone", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+        kit.text(mut v, "inc3", "Works with your AI agents", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+        kit.text(mut v, "inc4", "Unlimited viewers, free", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+    })
+}
+
+priv fn billing_plans_view(a: RailArea, mut v: ui.View<Msg>) {
+    if billing_credits(a) {
+        kit.row(mut v, "b_backrow", kit.Style { w: .Fill, mb: 10.0 }) { mut v =>
+            account_btn(mut v, "b_back", "Back to billing", 2, .RailArea(.BillingPlans(false)))
+        }
+    }
+    if a.billing_plan_heard && !a.billing_can_manage {
+        account_notice(mut v, "b_owner", "Only the workspace owner can change billing. You can see the plan here.", 0)
+    }
+    if a.acct_state != "signed-in" {
+        account_panel(mut v, "b_signin", "Feega credits", "Credits pay for models that run on Feega. Pick Feega as the provider in the editor.", { mut v =>
+            kit.text(mut v, "bal", "Sign in to use Feega credits", kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 })
+            kit.row(mut v, "cb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "signin", "sign in", 0, .RailArea(.SignIn))
+                account_btn(mut v, "manage_b", "Open billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            }
+        })
+    } else if !billing_credits(a) {
+        account_panel(mut v, "b_nocred", "Feega credits", "Credits pay for models that run on Feega. Pick Feega as the provider in the editor.", { mut v =>
+            kit.text(mut v, "bal", "The engine sent no ai-credits.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+            kit.text(mut v, "need", "Feega credits need ToView.AiCredits (kind ai-credits) with balance, monthly, plan, buyUrl, planUrl, machinesStopAt and enabled.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+            kit.row(mut v, "cb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "manage_b", "Open billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            }
+        })
+    }
+    billing_controls(a, mut v)
+    if a.billing_plan_heard && a.billing_plan == "cloud" { billing_cloud_card(a, mut v) } else { billing_offers(a, mut v) }
+    billing_faq(a, mut v)
+    if !a.billing_plan_heard { billing_missing(mut v, "b_need", BILLING_MSG_BILLING) }
+    billing_missing(mut v, "b_link", BILLING_MSG_LINK)
+}
+
+priv fn billing_credits_view(a: RailArea, mut v: ui.View<Msg>) {
+    let full = a.billing_credit_heard && a.billing_has_credits
+    let team_link = account_team_url(a)
+    let cur = billing_cur(a)
+    kit.text(mut v, "b_h1", "billing", kit.Style { w: .Fill, size: 38.0, weight: .Semibold, line: 42.0, fg: TEXT_1, mb: 12.0 })
+    if full {
+        if !a.billing_can_manage { account_notice(mut v, "b_owner", "Only an owner can change billing.", 0) }
+        if a.billing_credit_past_due {
+            kit.row(mut v, "b_failed", kit.Style { w: .Fill, gap: 8.0, align: .Center, mb: 12.0 }) { mut v =>
+                kit.text(mut v, "t", "The last payment failed. Update your card to keep the plan.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: ACCOUNT_RED })
+                if a.billing_can_manage { account_btn(mut v, "card", "Update card", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone()))) }
+            }
+        }
+        if a.billing_access == "read_only" {
+            account_notice(mut v, "b_acc", "More editors than paid seats: the projects are read only. Nobody was removed. Add seats to edit again.", 0)
+        } else if a.billing_access == "read_and_export" {
+            account_notice(mut v, "b_acc", "Your projects stay readable and you can export them. Editing and cloud machines resume when the plan is paid.", 0)
+        }
+    } else if a.credits_present && !a.credits_enabled {
+        account_notice(mut v, "b_off", "Feega credits are not switched on for this workspace.", 0)
+    }
+    account_panel(mut v, "b_credits", "Feega credits", "Credits pay for models that run on Feega. Pick Feega as the provider in the editor.", { mut v =>
+        let big = if full { if a.billing_monthly.len() > 0 { a.billing_monthly.clone() } else { a.billing_balance.clone() } } else { if a.credits_balance.len() > 0 { a.credits_balance.clone() } else { "0".clone() } }
+        let tone = if full { if a.billing_out || a.billing_low { ACCOUNT_WARN } else { TEXT_1 } } else { if a.credits_low || a.credits_out { ACCOUNT_WARN } else { TEXT_1 } }
+        kit.row(mut v, "top", kit.Style { w: .Fill, gap: 12.0, align: .End, justify: .Between }) { mut v =>
+            kit.row(mut v, "left", kit.Style { w: .Fill, gap: 10.0, align: .End }) { mut v =>
+                kit.text(mut v, "bal", big, kit.Style { size: 56.0, weight: .Medium, line: 58.0, fg: tone })
+                let after = if full {
+                    if a.billing_plan_present { "credits left of ${a.billing_plan_credits.clone()} this month".clone() } else { "credits".clone() }
+                } else if a.credits_monthly.len() > 0 {
+                    "credits, ${a.credits_monthly.clone()} this month".clone()
+                } else {
+                    "credits".clone()
+                }
+                kit.text(mut v, "aft", after, kit.Style { size: 15.0, fg: TEXT_2, pb: 8.0 })
+            }
+            let right = if full {
+                if a.billing_ending {
+                    "Your plan ends on ${a.billing_plan_ends.clone()}. Credits left stay until then.".clone()
+                } else if a.billing_plan_renews.len() > 0 {
+                    "Renews ${a.billing_plan_renews.clone()}".clone()
+                } else {
+                    "".clone()
+                }
+            } else if a.credits_plan {
+                "Monthly credits plan active".clone()
+            } else {
+                "No monthly credits plan".clone()
+            }
+            if right.len() > 0 { kit.text(mut v, "right", right, kit.Style { size: 13.0, fg: TEXT_3, pb: 8.0 }) }
+        }
+        if full {
+            billing_hero_grid(a, mut v)
+            kit.row(mut v, "legend", kit.Style { w: .Fill, gap: 14.0, align: .Center }) { mut v =>
+                kit.text(mut v, "sq", "One square is 100 credits", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                billing_legend_dot(mut v, "lg1", kit.rgb(0xFF5100), "Left ${a.billing_monthly.clone()}")
+                billing_legend_dot(mut v, "lg2", kit.rgb(0x6E6E6E), "AI ${a.billing_ai_used.clone()}")
+                billing_legend_dot(mut v, "lg3", kit.rgb(0x474747), "Machines ${a.billing_machine_used.clone()}")
+            }
+            if a.billing_out {
+                let stop = if a.billing_machines_stop.len() > 0 { "Your machines stay on until ${a.billing_machines_stop.clone()}, then sleep once your work is safe." } else { "Your machines sleep once your work is safe." }
+                kit.text(mut v, "out", "Your credits are out. ${stop} You can keep working on your own computer for free. Top up or change plan to carry on here.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: ACCOUNT_WARN, pt: 8.0 })
+            } else if a.billing_low && !a.billing_ending {
+                let note = if a.billing_plan_renews.len() > 0 { "Almost out. The plan renews on ${a.billing_plan_renews.clone()}." } else { "Almost out." }
+                kit.text(mut v, "low", note, kit.Style { w: .Fill, size: 13.5, fg: ACCOUNT_WARN, pt: 8.0 })
+            }
+            if a.billing_ending { kit.text(mut v, "end", "Ends on ${a.billing_plan_ends.clone()}. Credits already granted stay until then.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2, pt: 6.0 }) }
+        } else if a.credits_present {
+            if a.credits_out {
+                let stop = if a.credits_stop_text.len() > 0 { "Your machines stay on until ${a.credits_stop_text.clone()}, then sleep once your work is safe." } else { "Your machines sleep once your work is safe." }
+                kit.text(mut v, "out", "Your credits are out. ${stop} You can keep working on your own computer for free. Top up or change plan to carry on here.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: ACCOUNT_WARN, pt: 6.0 })
+            } else if a.credits_low {
+                kit.text(mut v, "low", "Low on Feega credits: ${a.credits_balance.clone()} left.", kit.Style { w: .Fill, size: 13.5, fg: ACCOUNT_WARN, pt: 6.0 })
+            }
+        }
+        kit.row(mut v, "cb", kit.Style { w: .Fill, gap: 8.0, pt: 6.0 }) { mut v =>
+            if full {
+                if a.billing_can_manage { account_btn(mut v, "topup", if a.billing_topup_open { "Close".clone() } else { "Top up".clone() }, if a.billing_out || a.billing_low { 0u64 } else { 1u64 }, .RailArea(.BillingTopup(!a.billing_topup_open))) }
+                if a.billing_can_manage && a.billing_plans_open && !a.billing_credit_past_due {
+                    let plbl = if a.billing_change_open { "Close".clone() } else if a.billing_plan_present { "Change plan".clone() } else { "Monthly plans".clone() }
+                    account_btn(mut v, "plans", plbl, 1, .RailArea(.BillingChange(!a.billing_change_open)))
+                }
+                account_btn(mut v, "manage_b", "Invoices", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            } else {
+                if a.credits_buy_url.len() > 0 {
+                    account_btn(mut v, "topup", "Top up", if a.credits_out || a.credits_low { 0u64 } else { 1u64 }, .RailArea(.Link(a.credits_buy_url.clone())))
+                } else if a.credits_present {
+                    account_btn(mut v, "topup", "Top up", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+                if a.credits_plan_url.len() > 0 {
+                    account_btn(mut v, "plans", if a.credits_plan { "Change plan".clone() } else { "Monthly plans".clone() }, 1, .RailArea(.Link(a.credits_plan_url.clone())))
+                } else if a.credits_present {
+                    account_btn(mut v, "plans", if a.credits_plan { "Change plan".clone() } else { "Monthly plans".clone() }, 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+                account_btn(mut v, "manage_b", "Invoices", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            }
+        }
+        if !full { billing_missing(mut v, "b_more", BILLING_MSG_CREDITS) }
+    })
+    account_panel(mut v, "b_your", "Your credits", "", { mut v =>
+        if full {
+            let pdet = if a.billing_plan_present { "${a.billing_plan_credits.clone()} credits a month for ${a.billing_plan_price.clone()}, VAT excluded".clone() } else { "No monthly credits plan".clone() }
+            billing_line(mut v, "plan", "Plan", pdet, { mut v =>
+                if a.billing_can_manage && a.billing_plan_present {
+                    if a.billing_ending {
+                        account_btn(mut v, "resume", "Keep plan", 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                    } else {
+                        account_btn(mut v, "cancel", "Cancel", 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                        if a.billing_plans_open && !a.billing_credit_past_due {
+                            let clbl = if a.billing_change_open { "Close".clone() } else { "Change plan".clone() }
+                            account_btn(mut v, "chg", clbl, 2, .RailArea(.BillingChange(!a.billing_change_open)))
+                        }
+                    }
+                }
+            })
+            let extra_n = if a.billing_extra.len() > 0 { a.billing_extra.clone() } else { "0".clone() }
+            billing_line(mut v, "extra", "Extra credits", "${extra_n} left, used after the plan's. They never expire", { mut v =>
+                if a.billing_can_manage { account_btn(mut v, "topup2", if a.billing_topup_open { "Close".clone() } else { "Top up".clone() }, 2, .RailArea(.BillingTopup(!a.billing_topup_open))) }
+            })
+            if a.billing_topup_open && a.billing_can_manage {
+                if a.billing_packs.len() > 0u64 {
+                    kit.row(mut v, "packs", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                        for i in 0..a.billing_packs.len() {
+                            let pk = a.billing_packs[i]
+                            account_btn(mut v, "pk${i}", "${pk.credits.clone()} for ${pk.price.clone()}", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                        }
+                    }
+                } else {
+                    billing_missing(mut v, "pk_need", BILLING_MSG_CREDITS)
+                }
+            }
+            if a.billing_change_open && a.billing_can_manage {
+                if a.billing_plans.len() > 0u64 {
+                    kit.grid(mut v, "b_chg", kit.Style { w: .Fill, gap: 10.0, pt: 6.0 }, 3u64, a.billing_plans.len()) { mut v, i =>
+                        billing_plan_card(a, mut v, "b_pl${i}", i)
+                    }
+                } else {
+                    billing_missing(mut v, "b_chgneed", BILLING_MSG_CREDITS)
+                }
+            }
+        } else {
+            let pdet = if a.credits_plan { "Monthly credits plan active".clone() } else { "No monthly credits plan".clone() }
+            billing_line(mut v, "plan", "Plan", pdet, { mut v =>
+                let plbl = if a.credits_plan { "Change plan".clone() } else { "Monthly plans".clone() }
+                if a.credits_plan_url.len() > 0 {
+                    account_btn(mut v, "chg", plbl, 2, .RailArea(.Link(a.credits_plan_url.clone())))
+                } else {
+                    account_btn(mut v, "chg", plbl, 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+            })
+            billing_line(mut v, "extra", "Extra credits", "Extra credits, top-up packs and plan tiers need ToView.Billing (kind billing).", { mut v =>
+                if a.credits_buy_url.len() > 0 {
+                    account_btn(mut v, "topup2", "Top up", 2, .RailArea(.Link(a.credits_buy_url.clone())))
+                } else {
+                    account_btn(mut v, "topup2", "Top up", 2, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+            })
+        }
+    })
+    let plan_known = a.billing_plan_heard
+    let pro = if plan_known {
+        if a.billing_seats_paid == 0u64 {
+            "Free. Pro is ${billing_money_cur(cur.clone(), 15u64)} per editor a month".clone()
+        } else if a.billing_seats_paid == a.billing_editors {
+            "${a.billing_seats_paid} seats paid, all in use".clone()
+        } else if a.billing_seats_paid > a.billing_editors {
+            "${a.billing_seats_paid} seats paid, ${a.billing_editors} in use".clone()
+        } else {
+            "${a.billing_seats_paid} seats paid, ${a.billing_editors - a.billing_seats_paid} more can only read".clone()
+        }
+    } else {
+        "Pro plan and editor seats need ToView.Billing (kind billing).".clone()
+    }
+    let eds = if plan_known { "${a.billing_editors} people can edit. Viewers and clients are free".clone() } else { "Editor count needs ToView.Billing (kind billing).".clone() }
+    account_panel(mut v, "b_team", "Team", "", { mut v =>
+        billing_line(mut v, "pro", "Pro", pro, { mut v =>
+            account_btn(mut v, "see_plans", "See plans", 2, .RailArea(.BillingPlans(true)))
+        })
+        billing_line(mut v, "eds", "Editors", eds, { mut v =>
+            account_btn(mut v, "manage_team", "Manage", 2, .RailArea(.Link(team_link.clone())))
+        })
+        billing_line(mut v, "cost", "What things cost", "A running machine uses 20 credits an hour, nothing while it sleeps. A small edit uses about 2.5.", { _v => () })
+    })
+    account_panel(mut v, "b_inv", "Invoices", "", { mut v =>
+        billing_line(mut v, "inv_line", "Invoices", "Receipts, invoices and your card", { mut v =>
+            if a.billing_plan_heard && !a.billing_can_manage {
+                kit.text(mut v, "hint", "ask the owner to manage billing", kit.Style { size: 12.5, fg: TEXT_3 })
+            } else {
+                account_btn(mut v, "inv_open", "Open", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            }
+        })
+    })
+    if !a.billing_plan_heard { billing_missing(mut v, "b_need", BILLING_MSG_BILLING) }
+}
+
 priv fn account_hub_billing(a: RailArea, mut v: ui.View<Msg>) {
     account_head(mut v, "Billing", "Your plan and invoices.")
     account_settings_tabs(a, mut v)
-    if a.credits_enabled {
-        account_panel(mut v, "b_credits", "Feega credits", "Credits pay for models that run on Feega. Pick Feega as the provider in the editor.", { mut v =>
-            kit.text(mut v, "bal", if a.credits_balance.len() > 0 { "${a.credits_balance} credits left".clone() } else { "not connected".clone() }, kit.Style { w: .Fill, size: 24.0, weight: .Medium, fg: TEXT_1 })
-            if a.credits_monthly.len() > 0 {
-                kit.text(mut v, "mon", "${a.credits_monthly} left this month", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
-            }
-            kit.row(mut v, "cb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
-                if a.credits_buy_url.len() > 0 { account_btn(mut v, "topup", "Top up", 0, .RailArea(.Link(a.credits_buy_url.clone()))) }
-                if a.credits_plan_url.len() > 0 { account_btn(mut v, "plans", "Change plan", 1, .RailArea(.Link(a.credits_plan_url.clone()))) }
-                account_btn(mut v, "manage_b", "Manage billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
-            }
-        })
+    if a.hub_notice.len() > 0 { account_notice(mut v, "bnotice", a.hub_notice, if a.hub_notice.contains("needs") || a.hub_notice.contains("need") { 2u64 } else { 0u64 }) }
+    if billing_credits(a) && !a.billing_show_plans {
+        billing_credits_view(a, mut v)
     } else {
-        account_notice(mut v, "bcredits_off", "Feega credits are not connected here.", 0)
+        billing_plans_view(a, mut v)
     }
-    account_panel(mut v, "b_free", "Free editor", "The local editor is free, for everyone, forever.", { mut v =>
-        kit.text(mut v, "fl", "VS Code, npx feega or desktop", kit.Style { w: .Fill, size: 13.5, fg: TEXT_1 })
-        kit.text(mut v, "fl2", "Unlimited edits, written to your source", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
-        kit.text(mut v, "fl3", "No account needed to edit", kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
-        kit.text(mut v, "fl4", "free for everyone", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
-    })
-    account_panel(mut v, "b_cloud", "Feega Cloud", "Billed per editor seat. Viewers are always free.", { mut v =>
-        kit.text(mut v, "bc_state", "The plan and invoices are not connected here. Manage them on oh.feega.app.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
-        kit.row(mut v, "bc_actions", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
-            account_btn(mut v, "upgrade", "Upgrade to Cloud", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
-            account_btn(mut v, "manage", "Manage billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
-            account_btn(mut v, "invoices", "Invoices", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
-        }
-        kit.text(mut v, "bhint", "Invoices, card and cancel, on Stripe.", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
-    })
-    account_panel(mut v, "b_faq", "Questions", "", { mut v =>
-        for i in 0..4u64 {
-            let q = if i == 0u64 { "Who pays?" } else if i == 1u64 { "Are viewers free?" } else if i == 2u64 { "Is the editor on my computer free?" } else { "Can I cancel?" }
-            let a1 = if i == 0u64 { "Editors. Every owner, admin and member takes a seat." } else if i == 1u64 { "Yes. Invite as many viewers as you want, they never take a seat." } else if i == 2u64 { "Yes. The VS Code extension and npx feega stay free." } else { "Anytime, in manage billing. Cloud stays on until the end of the period you paid." }
-            kit.col(mut v, "fq${i}", kit.Style { w: .Fill, gap: 2.0, pt: 4.0, pb: 4.0 }) { mut v =>
-                kit.text(mut v, "q", q, kit.Style { w: .Fill, size: 13.5, weight: .Medium, fg: TEXT_1 })
-                kit.text(mut v, "ans", a1, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2 })
-            }
-        }
-    })
 }
 
 priv fn account_role_label(role: str) -> str {
@@ -1776,9 +2557,28 @@ priv fn account_team_index(a: RailArea) -> u64 {
     0u64
 }
 
+priv fn account_team_url(a: RailArea) -> str {
+    if a.team_url.len() > 0 { a.team_url.clone() } else { ACCOUNT_TEAM_URL.clone() }
+}
+
+priv fn billing_member_roles(a: RailArea, mut v: ui.View<Msg>, key: str, m: BillingMember) {
+    kit.row(mut v, key, kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+        for j in 0..a.billing_team_assignable.len() {
+            let role = a.billing_team_assignable[j].clone()
+            let on = role == m.role
+            kit.tap(mut v, "rr${j}", kit.Style { h: .Px(24.0), radius: 12.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: if on { ACCOUNT_BLUE } else { ACCOUNT_INPUT } }, true, .RailArea(.BillingTeamOp("op set_role, userId ${m.user_id.clone()}, role ${role.clone()}".clone()))) { mut v =>
+                kit.text(mut v, "t", account_role_label(role), kit.Style { size: 11.5, fg: if on { RAIL_WHITE } else { TEXT_1 } })
+            }
+        }
+    }
+}
+
 priv fn account_hub_team(a: RailArea, mut v: ui.View<Msg>) {
+    let team_link = account_team_url(a)
+    let roles = billing_team_roles(a)
+    let can_inv = billing_team_can_inv(a)
     account_head(mut v, "Team", "The people in this team and what they can do.")
-    if a.hub_notice.len() > 0 { account_notice(mut v, "tnotice", a.hub_notice, if a.hub_notice.contains("not connected") || a.hub_notice.contains("role") { 2u64 } else { 0u64 }) }
+    if a.hub_notice.len() > 0 { account_notice(mut v, "tnotice", a.hub_notice, if a.hub_notice.contains("needs") || a.hub_notice.contains("need") || a.hub_notice.contains("not connected") || a.hub_notice.contains("role") { 2u64 } else { 0u64 }) }
     if a.teams.len() > 1u64 {
         kit.col(mut v, "tswitch", kit.Style { w: .Fill, mb: 14.0, gap: 6.0 }) { mut v =>
             kit.text(mut v, "l", "Switch team", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
@@ -1793,47 +2593,156 @@ priv fn account_hub_team(a: RailArea, mut v: ui.View<Msg>) {
             }
         }
     }
-    account_panel(mut v, "t_plan", "Team plan", "", { mut v =>
-        kit.text(mut v, "p", "The plan banner is not connected here. Members, seats and the Team plan live on oh.feega.app.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
-        kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
-            account_btn(mut v, "start", "Start Team plan", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
-            account_btn(mut v, "manage_plan", "Open billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+    let plan_kind = if a.billing_team_heard { a.billing_team_plan.clone() } else { "".clone() }
+    let price = billing_team_price(a)
+    let plan_title = if plan_kind == "solo" { "Solo, free".clone() } else if plan_kind == "free_team" { "Feega Cloud is free for now".clone() } else if plan_kind == "needs_payment" { "Team plan needs payment".clone() } else { "Team plan".clone() }
+    account_panel(mut v, "t_plan", plan_title, "Viewers are always free.", { mut v =>
+        if a.billing_team_heard {
+            let eds = a.billing_team_editors
+            if plan_kind == "solo" {
+                kit.text(mut v, "p", "One editor opens apps in Feega Cloud for free. Live share and collaboration need a seat for every editor: ${price.clone()} per editor a month. Viewers are always free.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            } else if plan_kind == "free_team" {
+                kit.text(mut v, "p", "For a limited time every editor and viewer uses Feega Cloud for free, with live share and client previews. Cloud sandboxes are paid.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            } else if plan_kind == "team" {
+                let one = if eds == 1u64 { "1 editor".clone() } else { "${eds} editors".clone() }
+                kit.text(mut v, "p", "${one}, ${price.clone()} per editor a month. Viewers are free.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            } else if plan_kind == "needs_payment" {
+                if a.billing_team_can_billing {
+                    kit.text(mut v, "p", "Your team has ${eds} editors and no Team plan. Editors other than you can't use Feega Cloud.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+                } else {
+                    kit.text(mut v, "p", "This team has ${eds} editors and no subscription yet. Ask the owner to start the Team plan.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+                }
+            }
+            if a.billing_team_past_due {
+                kit.text(mut v, "pd", "Payment is past due. Update your card in billing to keep adding editors.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: ACCOUNT_RED })
+            }
+            if a.billing_team_can_billing {
+                kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                    if plan_kind == "needs_payment" {
+                        account_btn(mut v, "start", "Start Team plan (${eds} × ${price.clone()})", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                    }
+                    account_btn(mut v, "manage_plan", "Open billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                }
+            } else if plan_kind == "needs_payment" {
+                kit.text(mut v, "owner", "Ask the team owner to start the Team plan.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+            }
+        } else if a.acct_state != "signed-in" {
+            kit.text(mut v, "p", "Sign in to see your team plan, editor seats and payment state.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            kit.text(mut v, "need", "The team plan, editor count, seat price and past due need ToView.Team (kind team-view) with plan.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+            kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "start", "Start Team plan", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                account_btn(mut v, "manage_plan", "Open billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            }
+        } else {
+            kit.text(mut v, "p", "The team plan state, editor count, seat price and past due are not connected here. Start or manage the Team plan on oh.feega.app.", kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: TEXT_2 })
+            kit.text(mut v, "need", "They need ToView.Team (kind team-view) with plan { plan, editors, pastDue } and can.billing.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+            kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "start", "Start Team plan", 0, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+                account_btn(mut v, "manage_plan", "Open billing", 1, .RailArea(.Link(ACCOUNT_BILLING_URL.clone())))
+            }
         }
     })
-    if a.teams.len() > 0u64 {
-        let t = a.teams[account_team_index(a)]
+    let view_only = if a.billing_team_heard { !a.billing_team_can_invite } else { a.profile_loaded && !a.profile_can_invite }
+    if a.acct_state == "signed-in" && view_only {
+        account_notice(mut v, "t_view", "You can see the team but not change it. Ask an owner or admin to invite people or change roles.", 0)
+    }
+    if a.billing_team_heard || (a.teams.len() > 0u64 && a.acct_state == "signed-in") {
+        let tname = if a.billing_team_heard { a.billing_team_org.clone() } else { a.teams[account_team_index(a)].name.clone() }
+        let role = if a.billing_team_heard { a.billing_team_role.clone() } else { a.teams[account_team_index(a)].role.clone() }
         account_panel(mut v, "t_name", "Team name", "Shown to everyone in the team and in invite emails.", { mut v =>
-            kit.row(mut v, "rn", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                kit.text(mut v, "nm", t.name, kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 })
-                kit.text(mut v, "role", account_role_label(t.role), kit.Style { size: 12.5, fg: TEXT_3 })
-                account_btn(mut v, "mng", "Manage team", 1, .RailArea(.ManageTeam))
+            if a.billing_team_heard && a.billing_team_can_rename {
+                kit.row(mut v, "rf", kit.Style { w: .Fill, gap: 10.0, align: .End }) { mut v =>
+                    kit.col(mut v, "cw", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "l", "Name", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                        let rename_val = if a.billing_rename_set { a.billing_rename.clone() } else { a.billing_team_org.clone() }
+                        account_field(mut v, "team_name", "Team name", rename_val, { move t => .BillingTeamRename(move t) })
+                    }
+                    account_btn(mut v, "save_name", "Save", 0, .RailArea(.BillingTeamSave))
+                }
+            } else {
+                kit.row(mut v, "rn", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "nm", tname, kit.Style { w: .Fill, size: 18.0, weight: .Medium, fg: TEXT_1 })
+                    kit.text(mut v, "role", account_role_label(role), kit.Style { size: 12.5, fg: TEXT_3 })
+                    account_btn(mut v, "mng", "Manage team", 1, .RailArea(.ManageTeam))
+                }
+                let hint = if a.billing_team_heard { "Only the owner can rename the team.".clone() } else { "Renaming the team is not connected here: the engine sends no team-view.".clone() }
+                kit.text(mut v, "hint", hint, kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
             }
-            kit.text(mut v, "hint", "Renaming the team is not connected here.", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
         })
     } else {
         account_panel(mut v, "t_none", "Team name", "", { mut v =>
             kit.text(mut v, "n", if a.acct_state == "signed-in" { "You are not in a team yet." } else { "Sign in to see your team." }, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
             kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
-                account_btn(mut v, "open_team", "Open team on oh.feega.app", 1, .RailArea(.Link(ACCOUNT_TEAM_URL.clone())))
+                account_btn(mut v, "open_team", "Open team on oh.feega.app", 1, .RailArea(.Link(team_link.clone())))
             }
         })
     }
-    account_panel(mut v, "t_view", "Team visibility", "", { mut v =>
-        kit.text(mut v, "v", "You can see the team but not change it. Ask an owner or admin to invite people or change roles.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
-    })
     account_panel(mut v, "t_members", "Members", "", { mut v =>
-        if a.acct_state == "signed-in" {
-            let team_role = if a.teams.len() > 0u64 { account_role_label(a.teams[account_team_index(a)].role.clone()) } else { "".clone() }
-            let mine = if a.acct_email.len() > 0u64 { "${a.acct_email} · ${team_role}".clone() } else { "signed in".clone() }
-            kit.text(mut v, "me", mine, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+        if a.billing_team_heard {
+            if a.billing_members.len() == 0u64 {
+                kit.text(mut v, "none", "No members.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+            }
+            for i in 0..a.billing_members.len() {
+                let m = a.billing_members[i]
+                let self_m = m.user_id == a.billing_team_user
+                let editable = a.billing_team_can_members && m.role != "owner" && !self_m
+                let transferable = a.billing_team_can_transfer && !self_m
+                let face_name = if m.name.len() > 0 { m.name.clone() } else { m.email.clone() }
+                kit.row(mut v, "mr${i}", kit.Style { w: .Fill, gap: 10.0, align: .Start, pt: 6.0, pb: 6.0 }) { mut v =>
+                    rail_face_circle(mut v, face_name, 30.0, 12.0)
+                    kit.col(mut v, "mw", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+                        kit.row(mut v, "nm", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                            let shown = if m.name.len() > 0 { m.name.clone() } else { m.email.clone() }
+                            kit.text(mut v, "n", shown, kit.Style { size: 14.0, fg: TEXT_1 })
+                            if self_m { kit.text(mut v, "you", "you", kit.Style { size: 12.0, fg: TEXT_3 }) }
+                        }
+                        if m.name.len() > 0 { kit.text(mut v, "em", m.email.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 }) }
+                        if editable {
+                            billing_member_roles(a, mut v, "roles", m)
+                        } else {
+                            kit.text(mut v, "rl", account_role_label(m.role.clone()), kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                        }
+                    }
+                    if transferable || editable {
+                        kit.row(mut v, "acts", kit.Style { gap: 6.0, align: .Center }) { mut v =>
+                            if transferable { account_btn(mut v, "tr${i}", "Make owner", 2, .RailArea(.BillingTeamOp("op transfer_ownership, userId ${m.user_id.clone()}".clone()))) }
+                            if editable { account_btn(mut v, "rm${i}", "Remove", 2, .RailArea(.BillingTeamOp("op remove_member, userId ${m.user_id.clone()}".clone()))) }
+                        }
+                    }
+                }
+            }
+            if a.billing_team_can_leave {
+                kit.row(mut v, "leave", kit.Style { w: .Fill, gap: 8.0, align: .Center, pt: 8.0 }) { mut v =>
+                    kit.text(mut v, "lh", "You lose access to this team and its projects.", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 })
+                    account_btn(mut v, "leave_btn", "Leave team", 2, .RailArea(.BillingTeamOp("op leave".clone())))
+                }
+            }
+        } else {
+            if a.acct_state == "signed-in" {
+                let role = "".clone()
+                if a.teams.len() > 0u64 { role = account_role_label(a.teams[account_team_index(a)].role.clone()) }
+                kit.row(mut v, "me", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                    rail_face_circle(mut v, if a.acct_email.len() > 0u64 { a.acct_email.clone() } else { "?".clone() }, 30.0, 12.0)
+                    kit.col(mut v, "mw", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "em", if a.acct_email.len() > 0u64 { a.acct_email.clone() } else { "signed in".clone() }, kit.Style { w: .Fill, size: 14.0, fg: TEXT_1 })
+                        if role.len() > 0 { kit.text(mut v, "rl", "${role} · you", kit.Style { w: .Fill, size: 12.5, fg: TEXT_3 }) }
+                    }
+                }
+            }
+            kit.text(mut v, "na", "The member list is not connected here: the engine sends no members, roles, transfer or leave.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_3 })
+            kit.text(mut v, "need", "It needs ToView.Team (kind team-view) with members, can.manageMembers, can.transfer and can.leave.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+            kit.row(mut v, "mb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "open_members", "Open team on oh.feega.app", 1, .RailArea(.Link(team_link.clone())))
+            }
         }
-        kit.text(mut v, "na", "The member list is not connected here. See every member and role on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_3 })
     })
     account_panel(mut v, "t_invite", "Invite by email", "Viewers and content editors are free. Admins and developers are paid editors on the Team plan. A content editor can only change the content of your sites in Studio.", { mut v =>
         if a.acct_state != "signed-in" {
             kit.text(mut v, "signedout", "Sign in to invite people.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
             account_btn(mut v, "signin", "sign in", 0, .RailArea(.SignIn))
-        } else if a.profile_can_invite && a.profile_roles.len() > 0u64 {
+        } else if !a.billing_team_heard && !a.profile_loaded {
+            kit.text(mut v, "loading", "Loading team roles…", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+        } else if can_inv && roles.len() > 0u64 {
             kit.row(mut v, "if", kit.Style { w: .Fill, gap: 10.0, align: .End }) { mut v =>
                 kit.col(mut v, "em", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
                     kit.text(mut v, "l", "Email", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
@@ -1841,19 +2750,24 @@ priv fn account_hub_team(a: RailArea, mut v: ui.View<Msg>) {
                 }
                 account_btn(mut v, "send", "Send invite", 0, .RailArea(.InviteSend))
             }
-            kit.row(mut v, "roles", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                kit.text(mut v, "rl", "Role", kit.Style { size: 12.5, fg: TEXT_2 })
-                for i in 0..a.profile_roles.len() {
-                    let role = a.profile_roles[i]
-                    let on = a.hub_invite_role == role
-                    kit.tap(mut v, "rr${i}", kit.Style { h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: if on { ACCOUNT_BLUE } else { ACCOUNT_INPUT } }, true, .RailArea(.InviteRole(role.clone()))) { mut v =>
-                        kit.text(mut v, "t", account_role_label(role), kit.Style { size: 12.5, fg: if on { RAIL_WHITE } else { TEXT_1 } })
+            if roles.len() > 1u64 {
+                kit.row(mut v, "roles", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "rl", "Role", kit.Style { size: 12.5, fg: TEXT_2 })
+                    for i in 0..roles.len() {
+                        let role = roles[i].clone()
+                        let on = a.hub_invite_role == role
+                        kit.tap(mut v, "rr${i}", kit.Style { h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: if on { ACCOUNT_BLUE } else { ACCOUNT_INPUT } }, true, .RailArea(.InviteRole(role.clone()))) { mut v =>
+                            kit.text(mut v, "t", account_role_label(role), kit.Style { size: 12.5, fg: if on { RAIL_WHITE } else { TEXT_1 } })
+                        }
                     }
                 }
+            } else {
+                kit.text(mut v, "role1", "Role: ${account_role_label(roles[0].clone())}", kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
             }
-        } else if a.profile_can_invite {
-            kit.text(mut v, "noroles", "Team roles are not connected here. Invite people on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
-            account_btn(mut v, "open_inv", "Open team on oh.feega.app", 1, .RailArea(.Link(ACCOUNT_TEAM_URL.clone())))
+        } else if can_inv {
+            kit.text(mut v, "noroles", "Team roles are not connected here: the profile sent no roles.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+            kit.text(mut v, "noroles2", "Invite roles need ToView.Profile roles or ToView.Team (kind team-view) assignable.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+            account_btn(mut v, "open_inv", "Open team on oh.feega.app", 1, .RailArea(.Link(team_link.clone())))
         } else {
             kit.text(mut v, "noinv", "Only owners and admins of your team can invite.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
         }
@@ -1861,17 +2775,61 @@ priv fn account_hub_team(a: RailArea, mut v: ui.View<Msg>) {
             kit.col(mut v, "ires", kit.Style { w: .Fill, gap: 4.0, pt: 6.0 }) { mut v =>
                 for i in 0..a.invited.len() {
                     let r = a.invited[i]
-                    kit.text(mut v, "ir${i}", "${r.email} ${r.line}", kit.Style { w: .Fill, size: 12.5, fg: if r.ok { ACCOUNT_GREEN } else { ACCOUNT_WARN } })
+                    kit.text(mut v, "ir${i}", "${r.email}: ${r.line}", kit.Style { w: .Fill, size: 12.5, fg: if r.ok { ACCOUNT_GREEN } else { ACCOUNT_WARN } })
                 }
             }
         }
     })
-    account_panel(mut v, "t_pending", "Pending invites", "No pending invites.", { mut v =>
-        kit.text(mut v, "np", "Pending invites are not connected here.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+    account_panel(mut v, "t_pending", "Pending invites", "", { mut v =>
+        if a.billing_team_heard {
+            if a.billing_invites.len() == 0u64 {
+                kit.text(mut v, "empty", "No pending invites.", kit.Style { w: .Fill, size: 13.5, fg: TEXT_3 })
+            }
+            for i in 0..a.billing_invites.len() {
+                let inv = a.billing_invites[i]
+                let meta = "${account_role_label(inv.role.clone())} · ${inv.expiry.clone()}".clone()
+                kit.row(mut v, "iv${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center, pt: 6.0, pb: 6.0 }) { mut v =>
+                    kit.col(mut v, "iw", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "em", inv.email.clone(), kit.Style { w: .Fill, size: 13.5, fg: TEXT_1 })
+                        kit.text(mut v, "mt", meta, kit.Style { w: .Fill, size: 12.0, fg: if inv.expired { ACCOUNT_RED } else { TEXT_3 } })
+                    }
+                    account_btn(mut v, "rs${i}", "Resend", 1, .RailArea(.BillingTeamOp("op resend_invite, inviteId ${inv.id.clone()}".clone())))
+                    account_btn(mut v, "rv${i}", "Cancel invite", 2, .RailArea(.BillingTeamOp("op revoke_invite, inviteId ${inv.id.clone()}".clone())))
+                }
+            }
+        } else {
+            kit.text(mut v, "np", "Pending invites are not connected here. See them, resend them or cancel them on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_3 })
+            kit.text(mut v, "need", "Pending invites need ToView.Team (kind team-view) with invites [{ id, email, role, expiresAt }].", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+            kit.row(mut v, "pb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "open_pending", "Open team on oh.feega.app", 1, .RailArea(.Link(team_link.clone())))
+            }
+        }
     })
     account_panel(mut v, "t_link", "Invite link", "Anyone with the link joins as a viewer, free. The link is shown once, when you create it.", { mut v =>
-        kit.text(mut v, "nl", "The invite link is not connected here. Create it on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+        if a.billing_team_heard {
+            if a.billing_link_url.len() > 0 {
+                kit.row(mut v, "lurl", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "u", a.billing_link_url.clone(), kit.Style { w: .Fill, size: 12.5, fg: TEXT_1, bg: ACCOUNT_INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 })
+                    account_btn(mut v, "cp", "Copy link", 1, .RailArea(.BillingLinkCopy(a.billing_link_url.clone())))
+                }
+            }
+            kit.row(mut v, "lb", kit.Style { w: .Fill, gap: 8.0, align: .Center, pt: 4.0 }) { mut v =>
+                kit.text(mut v, "st", if a.billing_team_link_active { "The link is on." } else { "The link is off." }, kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                account_btn(mut v, "mk", if a.billing_team_link_active { "Create a new link".clone() } else { "Create link".clone() }, 1, .RailArea(.BillingTeamOp("op invite_link".clone())))
+                if a.billing_team_link_active {
+                    account_btn(mut v, "off", "Turn off", 2, .RailArea(.BillingTeamOp("op disable_invite_link".clone())))
+                }
+            }
+        } else {
+            kit.text(mut v, "nl", "The invite link is not connected here. Create it or turn it off on oh.feega.app.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_3 })
+            kit.text(mut v, "need", "It needs ToView.Team (kind team-view) with linkActive.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+            kit.row(mut v, "lb", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                account_btn(mut v, "open_link", "Open team on oh.feega.app", 1, .RailArea(.Link(team_link.clone())))
+            }
+        }
     })
+    if !a.billing_team_heard { billing_missing(mut v, "t_need", BILLING_MSG_TEAMVIEW) }
+    billing_missing(mut v, "t_ops", BILLING_MSG_TEAMOPS)
 }
 
 priv fn account_hub_github(a: RailArea, mut v: ui.View<Msg>) {
@@ -2286,14 +3244,17 @@ priv fn account_hub_page(a: RailArea, mut v: ui.View<Msg>) {
 
 priv fn account_hub(a: RailArea, mut v: ui.View<Msg>) {
     if !a.hub_open { return }
-    kit.row(mut v, "accthub", kit.Style { w: .Fill, h: .Fill, bg: ACCOUNT_BG }) { mut v =>
-        account_hub_side(a, mut v)
-        kit.col(mut v, "acctmain", kit.Style { w: .Fill, h: .Fill }) { mut v =>
-            kit.scroll(mut v, "acctscroll", kit.Style { w: .Fill, h: .Fill, pt: 28.0, pb: 40.0, pl: 40.0, pr: 40.0 }, { mut v =>
-                kit.col(mut v, "acctinner", kit.Style { w: .Fill, max_w: 760.0, gap: 0.0 }) { mut v =>
-                    account_hub_page(a, mut v)
-                }
-            })
+    v.stack("accthub", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.surface("hubhole", RAIL_HUB_SLOT, ui.Sizing.Fill, ui.Sizing.Fill)
+        kit.row(mut v, "acctrow", kit.Style { w: .Fill, h: .Fill, bg: ACCOUNT_BG }) { mut v =>
+            account_hub_side(a, mut v)
+            kit.col(mut v, "acctmain", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+                kit.scroll(mut v, "acctscroll", kit.Style { w: .Fill, h: .Fill, pt: 28.0, pb: 40.0, pl: 40.0, pr: 40.0 }, { mut v =>
+                    kit.col(mut v, "acctinner", kit.Style { w: .Fill, max_w: 760.0, gap: 0.0 }) { mut v =>
+                        account_hub_page(a, mut v)
+                    }
+                })
+            }
         }
     }
 }
@@ -2301,7 +3262,7 @@ priv fn account_hub(a: RailArea, mut v: ui.View<Msg>) {
 pub fn rail_pane(s: State, mut v: ui.View<Msg>) {
     if s.rail.keys_hidden { return }
     let a = s.rail
-    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    let over = v.style(ui.Style { overlay: true, blocks_input: a.hub_open || a.sign_dialog })
     let wh = v.height()
     v.stack("railover", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         if a.open || a.face || a.phone {

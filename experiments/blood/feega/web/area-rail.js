@@ -71,6 +71,85 @@ function fit(text, max, size = 13, weight = 400) {
   return `${out.trimEnd()}…`
 }
 
+function fmtCredits(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return ''
+  if (value > 0 && value < 1) return '<1'
+  return Math.round(value).toLocaleString('en-US')
+}
+
+function creditsClock(iso) {
+  const until = iso ? Date.parse(iso) : Number.NaN
+  if (Number.isNaN(until)) return ''
+  const now = Date.now()
+  const hour = new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+  return new Date(until).toDateString() === new Date(now).toDateString() ? hour : `tomorrow at ${hour}`
+}
+
+function billingMoney(amount, currency) {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return ''
+  const code = String(currency || 'EUR').toUpperCase()
+  const whole = Number.isInteger(amount)
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: code, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(amount)
+  } catch {
+    return `${amount} ${code}`
+  }
+}
+
+function billingDay(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+}
+
+function billingTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })} UTC`
+}
+
+function billingExpiry(iso) {
+  const left = Date.parse(iso ?? '') - Date.now()
+  if (Number.isNaN(left)) return { text: '', expired: false }
+  if (left <= 0) return { text: 'Expired', expired: true }
+  if (left <= 86400000) return { text: 'Expires today', expired: false }
+  const days = Math.ceil(left / 86400000)
+  return { text: `Expires in ${days} day${days === 1 ? '' : 's'}`, expired: false }
+}
+
+function billingSquares(planCredits, monthly, aiUsed, machineUsed) {
+  const total = Math.ceil(planCredits / 100)
+  const lit = Math.min(Math.max(monthly, 0), planCredits) / 100
+  const used = total - lit
+  const whole = Math.floor(used)
+  const half = used - whole
+  const aiSquares = aiUsed + machineUsed > 0 ? Math.round((whole * aiUsed) / (aiUsed + machineUsed)) : 0
+  let out = ''
+  for (let i = 0; i < total; i += 1) {
+    if (i < whole) out += aiUsed + machineUsed <= 0 ? '0' : i < aiSquares ? '2' : '3'
+    else if (i === whole && half > 0) out += '4'
+    else out += '1'
+  }
+  return out
+}
+
+const BILLING_STATUS_LABEL = { free: 'active', trial: 'trial', active: 'active', past_due: 'payment failed', locked: 'locked', canceled: 'canceled', ending: 'ending' }
+
+function billingBadge(bv) {
+  const sub = bv.subscription ?? null
+  const state = sub?.entitlements?.state ?? null
+  const ending = Boolean(sub?.entitlements?.endsAt) && state !== 'canceled'
+  const key = state ? (ending ? 'ending' : state) : bv.pastDue ? 'past_due' : bv.endsAt ? 'ending' : 'active'
+  const trial = sub?.entitlements?.trialDaysLeft
+  const suffix = trial != null ? ` · ${trial} day${trial === 1 ? '' : 's'} left` : ''
+  return {
+    badge: `current plan · ${BILLING_STATUS_LABEL[key] ?? key}${suffix}`,
+    warn: key === 'past_due' || key === 'locked' || key === 'canceled' || ending || Boolean(bv.pastDue),
+  }
+}
+
 
 const QR_ECC_M = [
   null,
@@ -414,7 +493,10 @@ const model = {
   carry: null,
   credits: null,
   profile: null,
+  billing: null,
+  teamView: null,
   invited: [],
+  inviteClear: false,
   prefs: null,
 }
 
@@ -674,11 +756,67 @@ function snapshot() {
     for (const bits of pairQrRows(model.pair.link)) rows.push(['pqr', bits].join('\t'))
   }
 
-  rows.push(['profile', model.profile?.canInvite ? '1' : '0', (Array.isArray(model.profile?.roles) ? model.profile.roles : []).map(clean).join('|'), clean(model.profile?.orgId ?? '')].join('\t'))
+  rows.push(['profile', model.profile?.canInvite ? '1' : '0', (Array.isArray(model.profile?.roles) ? model.profile.roles : []).map(clean).join('|'), clean(model.profile?.orgId ?? ''), model.profile ? '1' : '0'].join('\t'))
   for (const one of model.invited) rows.push(['invited', clean(one.email), clean(one.message ?? (one.ok ? 'invited' : 'not sent')), one.ok ? '1' : '0'].join('\t'))
+  if (model.inviteClear) {
+    rows.push(['invitedclear'])
+    model.inviteClear = false
+  }
 
   const credits = model.credits
-  rows.push(['credits', credits?.enabled ? '1' : '0', clean(credits?.balance ?? ''), clean(credits?.monthly ?? ''), credits?.plan ? '1' : '0', clean(credits?.buyUrl ?? ''), clean(credits?.planUrl ?? ''), clean(credits?.machinesStopAt ?? '')].join('\t'))
+  const balance = credits?.balance
+  const low = Boolean(credits?.enabled && balance > 0 && balance <= 100)
+  const out = Boolean(credits?.enabled && balance <= 0)
+  rows.push(['credits', credits?.enabled ? '1' : '0', fmtCredits(balance), fmtCredits(credits?.monthly), credits?.plan ? '1' : '0', clean(credits?.buyUrl ?? ''), clean(credits?.planUrl ?? ''), clean(credits?.machinesStopAt ?? ''), credits ? '1' : '0', low ? '1' : '0', out ? '1' : '0', clean(creditsClock(credits?.machinesStopAt))].join('\t'))
+
+  const bv = model.billing
+  if (bv) {
+    const sub = bv.subscription && typeof bv.subscription === 'object' ? bv.subscription : null
+    const badge = billingBadge(bv)
+    const currencies = Array.isArray(bv.currencies) ? bv.currencies : []
+    rows.push(['billingview', clean(bv.plan ?? 'free'), bv.canManage ? '1' : '0', clean(bv.editors ?? 0), clean(bv.seatsPaid ?? 0), billingDay(bv.renewsAt ?? null), billingDay(bv.endsAt ?? null), clean(bv.interval ?? ''), bv.pastDue ? '1' : '0', clean(bv.currency ?? 'EUR'), currencies.map(clean).join('|'), clean(bv.access ?? 'full'), bv.creditsOff ? '1' : '0', sub ? '1' : '0', clean(sub?.editorsBilled ?? ''), clean(sub?.pendingInterval ?? ''), clean(sub?.entitlements?.state ?? ''), clean(badge.badge), badge.warn ? '1' : '0'].join('\t'))
+    const bc = bv.credits && typeof bv.credits === 'object' ? bv.credits : null
+    if (bc) {
+      const cur = String(bc.currency ?? bv.currency ?? 'EUR').toUpperCase()
+      const plan = bc.plan && typeof bc.plan === 'object' ? bc.plan : null
+      const current = plan?.plan && typeof plan.plan === 'object' ? plan.plan : null
+      const planCredits = current ? (current.creditsIn?.[cur.toLowerCase()] ?? current.credits ?? 0) : 0
+      const monthly = Number(bc.monthly ?? 0)
+      const extra = Number(bc.extra ?? 0)
+      const aiUsed = Number(bc.aiUsed ?? 0)
+      const machineUsed = Number(bc.machineUsed ?? 0)
+      const out = Boolean(current) && monthly + extra <= 0
+      const low = Boolean(current) && monthly < planCredits * 0.1
+      const ending = plan?.state === 'ending'
+      const pastDue = plan?.state === 'past_due'
+      const grid = current && planCredits > 0 ? billingSquares(planCredits, monthly, aiUsed, machineUsed) : ''
+      const cols = grid.length > 0 ? Math.min(25, Math.ceil(grid.length / 2)) : 0
+      rows.push(['billingcredits', '1', fmtCredits(bc.balance), fmtCredits(monthly), fmtCredits(extra), billingDay(bc.monthlyEndsAt ?? null), fmtCredits(aiUsed), fmtCredits(machineUsed), cur, bc.plansOpen ? '1' : '0', clean(plan?.id ?? ''), clean(plan?.state ?? ''), billingDay(plan?.renewsAt ?? bc.monthlyEndsAt ?? null), billingDay(plan?.endsAt ?? null), plan?.plan?.price != null ? billingMoney(plan.plan.price, cur) : '', fmtCredits(planCredits), current ? '1' : '0', billingTime(bv.machinesStopAt ?? null), out ? '1' : '0', low ? '1' : '0', ending ? '1' : '0', pastDue ? '1' : '0', grid, String(cols)].join('\t'))
+      for (const one of Array.isArray(bc.plans) ? bc.plans : []) {
+        const pc = one.creditsIn?.[cur.toLowerCase()] ?? one.credits ?? 0
+        rows.push(['billingplan', clean(one.id), billingMoney(one.price, cur), fmtCredits(pc), String(Math.round(pc / 100)), current && one.id === current.id ? '1' : '0', one.price === 50 ? '1' : '0'].join('\t'))
+      }
+      for (const one of Array.isArray(bc.packs) ? bc.packs : []) {
+        rows.push(['billingpack', fmtCredits(one.credits), billingMoney(one.price, one.currency ?? cur)].join('\t'))
+      }
+    } else {
+      rows.push(['billingcredits', '0', '', '', '', '', '', '', '', '0', '', '', '', '', '', '', '0', billingTime(bv.machinesStopAt ?? null), '0', '0', '0', '0', '', '0'].join('\t'))
+    }
+  }
+
+  const tv = model.teamView
+  if (tv) {
+    const cur = String(tv.currency ?? 'EUR').toUpperCase()
+    const plan = tv.plan && typeof tv.plan === 'object' ? tv.plan : null
+    const can = tv.can && typeof tv.can === 'object' ? tv.can : {}
+    const assignable = Array.isArray(tv.assignable) ? tv.assignable : []
+    rows.push(['billingteam', clean(tv.org?.name ?? ''), clean(tv.userId ?? ''), clean(tv.role ?? ''), tv.linkActive ? '1' : '0', assignable.map(clean).join('|'), can.invite ? '1' : '0', can.manageMembers ? '1' : '0', can.rename ? '1' : '0', can.transfer ? '1' : '0', can.leave ? '1' : '0', can.billing ? '1' : '0', clean(plan?.plan ?? ''), clean(plan?.editors ?? 0), plan?.pastDue ? '1' : '0', cur, billingMoney(15, cur)].join('\t'))
+    for (const one of Array.isArray(tv.members) ? tv.members : []) rows.push(['billingmember', clean(one.userId), clean(one.email), clean(one.name ?? ''), clean(one.role ?? '')].join('\t'))
+    for (const one of Array.isArray(tv.invites) ? tv.invites : []) {
+      const exp = billingExpiry(one.expiresAt)
+      rows.push(['billinginvite', clean(one.id), clean(one.email), clean(one.role ?? ''), clean(exp.text), exp.expired ? '1' : '0'].join('\t'))
+    }
+  }
 
   for (const bits of QR_BITS) rows.push(['qr', bits].join('\t'))
   return rows
@@ -722,8 +860,17 @@ function hear(message) {
       model.profile = message.profile ?? null
       send()
       break
+    case 'billing':
+      model.billing = message.billing ?? message.view ?? null
+      send()
+      break
+    case 'team-view':
+      model.teamView = message.team ?? message.view ?? null
+      send()
+      break
     case 'team-invited':
       model.invited = Array.isArray(message.results) ? message.results : []
+      model.inviteClear = true
       send()
       break
     case 'support':
