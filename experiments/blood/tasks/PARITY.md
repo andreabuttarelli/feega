@@ -430,6 +430,22 @@ Notes:
 | Ask agent / read docs when data is empty | DataEmpty actions | `DataEmpty.svelte`, `data-agent-prompt.ts` | partial — CMS studio empty data shows copy prompt/docs, unreachable — `feega/src/doc.blood`, `area-doc.js` |
 | DataBar / DataPanel / DataHome states and header controls | data place header and empty states | `DataBar.svelte`, `DataHome.svelte` | missing — `feega/src/data.blood` (stub) |
 
+### Seen in the running app, 28 Dec (fixture project, 1440x900, branch blood/data-cms)
+
+| Feature | Dev | Blood | Reached from | Notes |
+|---|---|---|---|---|
+| Data tables/views list | tabs under + > data submenu | works, one data tab with side list | + > data | differs: dev opens each table or view as its own tab |
+| Studio (CMS) | + > studio | works | + > studio | Blood shows "No pages yet" where dev lists Home; no Invite client, no Publish bar |
+| Dashboard tabs ("your tabs") | listed in + | absent until Data is opened once | + after Data | Blood menu has no studio row nor dashboards at start |
+| Files table view (Users) | works | works, Read only chip | data list | |
+| Dashboard metric, bar chart, controls | works | works | data list > Launch | Blood: no sparkline, date labels cut ("2026-12-.."), Compare is a chip not a checkbox |
+| Approve functions | works | works | banner | |
+| Run an action | works | works, files written, log written | Count users button | toast covers the button |
+| Edit entry title, draft | works | works, bytes match dev | posts > entry | proved on disk |
+| Entry tags and body | works | tags read; body read only ("not available in this build") | | |
+| Markdown table cell edit, Add row, Delete row | works | inert: no cell edit, no Add row, no Delete | Launch posts table | not done |
+| Show on page, row sheet, history/revert, translations, SEO fields, schedule | present | not seen | | not tested |
+
 ## CMS
 
 | What a user can do | How in the real app | Source | State + Blood |
