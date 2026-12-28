@@ -476,6 +476,18 @@
     border-radius: 10px;
   }
 
+  .phone-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 451.1875px;
+  }
+
+  .phone-panel .fm-group {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
   .phone-tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -518,6 +530,8 @@
 
   .phone-empty {
     display: grid;
+    flex: 1;
+    align-content: center;
     justify-items: center;
     gap: 6px;
     padding: 28px var(--sh-row-pad) 24px;
@@ -548,7 +562,7 @@
     width: 100%;
     justify-items: center;
     gap: 8px;
-    margin: 8px 0;
+    margin: auto 0;
   }
 
   .qr svg {
