@@ -1,0 +1,473 @@
+namespace app
+
+@derive(Eq) pub enum WebappOnboardingMsg {
+    Idle, Retry,
+    First(str), Last(str), Org(str), Save,
+    Role(str), Setting(str), TeamSize(str), Found(str), ProfileNext, ProfileBack, ProfileSkip,
+    InviteEmails(str), InviteRole(str), InviteSend, InviteSkip,
+    TourNext, TourFinish, TourSkip
+}
+
+@derive(Eq, std.Json) priv struct WaOnboardAsk { kind: str, first: str, last: str, org_name: str }
+@derive(Eq, std.Json) priv struct WaAnswersAsk { kind: str, role: str, setting: str, team_size: str, found_via: str }
+@derive(Eq, std.Json) priv struct WaInviteAsk { kind: str, emails: str, role: str }
+@derive(Eq, std.Json) priv struct WaTourAsk { kind: str, status: str, replay: bool }
+
+@derive(Eq, std.Json) pub struct WebappOnboarding {
+    state: str = "idle",
+    error: str = "",
+    next: str = "",
+    needs_name: bool = false,
+    needs_org: bool = false,
+    first: str = "",
+    last: str = "",
+    org_name: str = "",
+    busy: bool = false,
+    role: str = "",
+    setting: str = "",
+    team_size: str = "",
+    found_via: str = "",
+    step: u64 = 0,
+    emails: str = "",
+    invite_role: str = "developer",
+    results: Vec<str> = [],
+    start_title: str = "",
+    start_body: str = "",
+    start_link_label: str = "",
+    start_link_href: str = "",
+    start_link_label2: str = "",
+    start_link_href2: str = "",
+    roles: Vec<str> = [],
+    tour_mode: str = "first",
+    tour_step: u64 = 0,
+}
+
+pub fn webapp_onboarding_reset(mut a: WebappOnboarding) {
+    a.state = "idle".clone()
+    a.error = ""
+    a.busy = false
+    a.step = 0
+    a.role = ""
+    a.setting = ""
+    a.team_size = ""
+    a.found_via = ""
+    a.results = []
+    a.emails = ""
+    a.start_title = ""
+    a.start_body = ""
+    a.start_link_label = ""
+    a.start_link_href = ""
+    a.start_link_label2 = ""
+    a.start_link_href2 = ""
+    a.roles = []
+    a.tour_step = 0
+}
+
+fn WebappOnboarding.hear(mut a: WebappOnboarding, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "onboard" {
+        a.state = webapp_f(f, 1)
+        a.next = webapp_f(f, 2)
+        a.needs_name = webapp_b(webapp_f(f, 3))
+        a.needs_org = webapp_b(webapp_f(f, 4))
+        a.first = webapp_f(f, 5)
+        a.last = webapp_f(f, 6)
+        a.org_name = webapp_f(f, 7)
+        a.error = webapp_f(f, 8)
+        a.busy = false
+    } else if tag == "onboarderr" {
+        a.error = webapp_f(f, 1)
+        a.busy = false
+    } else if tag == "onboardprofile" {
+        a.state = webapp_f(f, 1)
+        a.next = webapp_f(f, 2)
+        a.error = webapp_f(f, 3)
+        a.busy = false
+    } else if tag == "onboardteam" {
+        a.state = webapp_f(f, 1)
+        a.next = webapp_f(f, 2)
+        a.error = webapp_f(f, 3)
+        a.start_title = webapp_f(f, 4)
+        a.start_body = webapp_f(f, 5)
+        a.start_link_label = webapp_f(f, 6)
+        a.start_link_href = webapp_f(f, 7)
+        a.start_link_label2 = webapp_f(f, 8)
+        a.start_link_href2 = webapp_f(f, 9)
+        a.roles = []
+        for part in std.text.split(webapp_f(f, 10), ",") {
+            if part.len() > 0 { a.roles.push(part.clone()) }
+        }
+        if a.invite_role.len() == 0 && a.roles.len() > 0 { a.invite_role = a.roles[0].clone() }
+        a.busy = false
+    } else if tag == "onboardresult" {
+        let ok = webapp_b(webapp_f(f, 1))
+        let email = webapp_f(f, 2)
+        let msg = webapp_f(f, 3)
+        a.results.push(if ok { "${email} · invited".clone() } else { "${email} · ${msg}".clone() })
+        a.busy = false
+    } else if tag == "tour" {
+        a.state = webapp_f(f, 1)
+        a.tour_mode = if webapp_f(f, 2).len() > 0 { webapp_f(f, 2) } else { "first".clone() }
+        a.error = webapp_f(f, 3)
+        if a.state == "ready" { a.tour_step = 0 }
+    }
+}
+
+fn WebappOnboarding.sized(a: WebappOnboarding) -> bool {
+    a.setting == "agency" || a.setting == "company"
+}
+
+fn WebappOnboarding.steps(a: WebappOnboarding) -> u64 {
+    if a.sized() { 4u64 } else { 3u64 }
+}
+
+fn WebappOnboarding.step_kind(a: WebappOnboarding) -> str {
+    if a.step == 0u64 { return "role".clone() }
+    if a.step == 1u64 { return "setting".clone() }
+    if a.sized() && a.step == 2u64 { return "team".clone() }
+    "found".clone()
+}
+
+fn WebappOnboarding.next_text(a: WebappOnboarding) -> str {
+    if a.next.len() > 0 { a.next.clone() } else { "/app".clone() }
+}
+
+fn WebappOnboarding.invite_next(a: WebappOnboarding) -> str {
+    if a.next.len() > 0 { a.next.clone() } else { "/app".clone() }
+}
+
+fn WebappOnboarding.update(mut a: WebappOnboarding, move m: WebappOnboardingMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .First(t) => { a.first = move t; a.error = ""; "" }
+        .Last(t) => { a.last = move t; a.error = ""; "" }
+        .Org(t) => { a.org_name = move t; a.error = ""; "" }
+        .Save => {
+            if a.busy { return "" }
+            a.busy = true
+            a.error = ""
+            std.json.encode(WaOnboardAsk { kind: "webapp-onboarding-save", first: a.first.clone(), last: a.last.clone(), org_name: a.org_name.clone() })
+        }
+        .Role(t) => { a.role = move t; if a.step == 0u64 { a.step = 1u64 }; "" }
+        .Setting(t) => { a.setting = move t; a.team_size = ""; if a.step == 1u64 { a.step = 2u64 }; "" }
+        .TeamSize(t) => { a.team_size = move t; if a.step == 2u64 { a.step += 1u64 }; "" }
+        .Found(t) => { if a.found_via == t { a.found_via = "" } else { a.found_via = move t }; "" }
+        .ProfileNext => {
+            if a.busy { return "" }
+            a.busy = true
+            a.error = ""
+            std.json.encode(WaAnswersAsk { kind: "webapp-onboarding-answers", role: a.role.clone(), setting: a.setting.clone(), team_size: if a.sized() { a.team_size.clone() } else { "".clone() }, found_via: a.found_via.clone() })
+        }
+        .ProfileBack => { if a.step > 0u64 { a.step -= 1u64 }; "" }
+        .ProfileSkip => { if a.busy { return "" }; a.busy = true; std.json.encode(WaAnswersAsk { kind: "webapp-onboarding-skip", role: "".clone(), setting: "".clone(), team_size: "".clone(), found_via: "".clone() }) }
+        .InviteEmails(t) => { a.emails = move t; a.error = ""; "" }
+        .InviteRole(t) => { a.invite_role = move t; "" }
+        .InviteSend => {
+            if a.busy { return "" }
+            if a.emails.trim().len() == 0 { a.error = "add at least one email, or skip".clone(); return "" }
+            a.busy = true
+            a.error = ""
+            a.results = []
+            std.json.encode(WaInviteAsk { kind: "webapp-onboarding-invite", emails: a.emails.clone(), role: a.invite_role.clone() })
+        }
+        .InviteSkip => { if a.busy { return "" }; a.busy = true; std.json.encode(WaInviteAsk { kind: "webapp-onboarding-invite-skip", emails: "".clone(), role: "".clone() }) }
+        .TourNext => { if a.tour_step < 4u64 { a.tour_step += 1u64 }; "" }
+        .TourFinish => { if a.busy { return "" }; a.busy = true; std.json.encode(WaTourAsk { kind: "webapp-tour-finish", status: "completed".clone(), replay: a.tour_mode == "replay" }) }
+        .TourSkip => { if a.busy { return "" }; a.busy = true; std.json.encode(WaTourAsk { kind: "webapp-tour-finish", status: "dismissed".clone(), replay: a.tour_mode == "replay" }) }
+    }
+}
+
+fn webapp_onboard_error(text: str, mut v: ui.View<Msg>) {
+    webapp_notice(mut v, "err", text, 2)
+}
+
+fn webapp_onboard_option(label: str, on: bool, key: str, move msg: Msg, mut v: ui.View<Msg>) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(52.0), radius: 10.0, pl: 14.0, pr: 14.0, align: .Center, bg: if on { WA_CARD2 } else { WA_INPUT }, border: if on { WA_ORANGE } else { WA_LINE }, border_w: if on { 2.0 } else { 1.0 }, hover_bg: WA_HOVER }, false, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: WA_TEXT })
+    }
+}
+
+pub fn webapp_onboarding_name_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let o = a.onboard
+    webapp_centered(mut v, "wa_onboard", 400.0, { mut v =>
+        webapp_brand(mut v, 22.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 14.0 }) { mut v =>
+            kit.text(mut v, "h", "welcome to feega", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT, text: .Center })
+            if o.state == "loading" || o.state == "idle" {
+                kit.text(mut v, "s", "Loading…", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2, text: .Center })
+                return
+            }
+            if o.state == "error" && o.error.len() > 0 {
+                webapp_notice(mut v, "err", o.error, 2)
+            }
+            if o.needs_name {
+                kit.col(mut v, "nm", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "l", "your name", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT3 })
+                    kit.row(mut v, "two", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                        kit.col(mut v, "f", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            kit.text(mut v, "lb", "first name", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                            webapp_field(mut v, "first", "first name", o.first, { move t => .WebappArea(.Onboarding(.First(move t))) })
+                        }
+                        kit.col(mut v, "l", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            kit.text(mut v, "lb", "last name", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                            webapp_field(mut v, "last", "last name", o.last, { move t => .WebappArea(.Onboarding(.Last(move t))) })
+                        }
+                    }
+                }
+            }
+            if o.needs_org {
+                kit.col(mut v, "org", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "l", "your organization", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT3 })
+                    kit.text(mut v, "lb", "organization name", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                    webapp_field(mut v, "orgname", "organization name", o.org_name, { move t => .WebappArea(.Onboarding(.Org(move t))) })
+                }
+            }
+            webapp_btn_w(mut v, "cta", if o.busy { "saving…" } else { "continue" }, 0, .WebappArea(.Onboarding(.Save)))
+        }
+    })
+}
+
+pub fn webapp_onboarding_profile_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let o = a.onboard
+    webapp_centered(mut v, "wa_onboard_profile", 480.0, { mut v =>
+        webapp_brand(mut v, 24.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 14.0 }) { mut v =>
+            kit.text(mut v, "h", "tell us about you", kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT, text: .Center })
+            if o.state == "loading" || o.state == "idle" {
+                kit.text(mut v, "s", "Loading…", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2, text: .Center })
+                return
+            }
+            let kind = o.step_kind()
+            kit.text(mut v, "count", "${o.step + 1u64}/${o.steps()}", kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT3 })
+            let legend = if kind == "role" { "What do you do?".clone() } else if kind == "setting" { "Where do you work?".clone() } else if kind == "team" { "How big is the team?".clone() } else { "How did you find Feega? (optional)".clone() }
+            kit.text(mut v, "q", legend, kit.Style { w: .Fill, size: 13.5, weight: .Medium, fg: WA_TEXT2 })
+            if kind == "role" {
+                let opts: [str; 6] = ["developer", "designer", "marketing", "product", "founder", "other"]
+                let labs: [str; 6] = ["Developer", "Designer", "Marketing", "Product", "Founder", "Other"]
+                for i in 0..6u64 {
+                    webapp_onboard_option(labs[i].clone(), o.role == opts[i], "r${i}", .WebappArea(.Onboarding(.Role(opts[i].clone()))), mut v)
+                }
+            } else if kind == "setting" {
+                let opts: [str; 5] = ["freelance", "agency", "startup", "company", "personal"]
+                let labs: [str; 5] = ["Freelance", "Agency", "Startup", "Company", "Personal project"]
+                for i in 0..5u64 {
+                    webapp_onboard_option(labs[i].clone(), o.setting == opts[i], "s${i}", .WebappArea(.Onboarding(.Setting(opts[i].clone()))), mut v)
+                }
+            } else if kind == "team" {
+                let opts: [str; 4] = ["1-10", "11-50", "51-200", "200+"]
+                let labs: [str; 4] = ["1 to 10", "11 to 50", "51 to 200", "More than 200"]
+                for i in 0..4u64 {
+                    webapp_onboard_option(labs[i].clone(), o.team_size == opts[i], "t${i}", .WebappArea(.Onboarding(.TeamSize(opts[i].clone()))), mut v)
+                }
+            } else {
+                let opts: [str; 6] = ["search", "ai", "social", "friend", "newsletter", "other"]
+                let labs: [str; 6] = ["Search", "AI assistant", "Social", "Friend or colleague", "Newsletter or blog", "Other"]
+                for i in 0..6u64 {
+                    webapp_onboard_option(labs[i].clone(), o.found_via == opts[i], "f${i}", .WebappArea(.Onboarding(.Found(opts[i].clone()))), mut v)
+                }
+            }
+            webapp_onboard_error(o.error, mut v)
+            if o.step + 1u64 == o.steps() {
+                webapp_btn_w(mut v, "next", if o.busy { "saving…" } else { "continue" }, 0, .WebappArea(.Onboarding(.ProfileNext)))
+            }
+            if o.step > 0u64 {
+                webapp_link(mut v, "back", "back", .WebappArea(.Onboarding(.ProfileBack)))
+            }
+            webapp_link(mut v, "skip", "skip", .WebappArea(.Onboarding(.ProfileSkip)))
+        }
+    })
+}
+
+pub fn webapp_onboarding_team_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let o = a.onboard
+    webapp_centered(mut v, "wa_onboard_team", 480.0, { mut v =>
+        webapp_brand(mut v, 24.0, true)
+        kit.col(mut v, "card", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 26.0, pb: 26.0, pl: 26.0, pr: 26.0, gap: 14.0 }) { mut v =>
+            kit.text(mut v, "h", "invite your team", kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT, text: .Center })
+            if o.state == "loading" || o.state == "idle" {
+                kit.text(mut v, "s", "Loading…", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2, text: .Center })
+                return
+            }
+            if o.start_title.len() > 0 {
+                kit.col(mut v, "start", kit.Style { w: .Fill, bg: WA_INPUT, radius: 10.0, pt: 14.0, pb: 14.0, pl: 16.0, pr: 16.0, gap: 5.0 }) { mut v =>
+                    kit.text(mut v, "t", o.start_title, kit.Style { w: .Fill, size: 15.0, weight: .Medium, fg: WA_TEXT })
+                    kit.text(mut v, "b", o.start_body, kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT2 })
+                    kit.row(mut v, "links", kit.Style { w: .Fill, gap: 12.0, pt: 2.0 }) { mut v =>
+                        if o.start_link_label.len() > 0 {
+                            webapp_link(mut v, "l1", o.start_link_label, .WebappArea(.OpenUrl(o.start_link_href.clone())))
+                        }
+                        if o.start_link_label2.len() > 0 {
+                            webapp_link(mut v, "l2", o.start_link_label2, .WebappArea(.OpenUrl(o.start_link_href2.clone())))
+                        }
+                    }
+                }
+            }
+            kit.col(mut v, "emails", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.text(mut v, "l", "Email addresses, up to 5", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                webapp_field(mut v, "emails", "ada@example.com, grace@example.com", o.emails, { move t => .WebappArea(.Onboarding(.InviteEmails(move t))) })
+            }
+            if o.roles.len() > 1u64 {
+                kit.row(mut v, "roles", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    for i in 0..o.roles.len() {
+                        let role = o.roles[i].clone()
+                        let label = if role == "content_editor" { "Content editor".clone() } else if role == "developer" { "Developer".clone() } else if role == "admin" { "Admin".clone() } else { role.clone() }
+                        let on = o.invite_role == role
+                        kit.tap(mut v, "rr${i}", kit.Style { w: .Fill, h: .Px(38.0), radius: 9.0, align: .Center, bg: if on { WA_CARD2 } else { WA_INPUT }, border: if on { WA_ORANGE } else { WA_LINE }, border_w: 1.0, hover_bg: WA_HOVER }, false, .WebappArea(.Onboarding(.InviteRole(role.clone())))) { mut v =>
+                            kit.text(mut v, "t", label, kit.Style { size: 13.5, fg: WA_TEXT })
+                        }
+                    }
+                }
+            }
+            kit.text(mut v, "reward", "They get a month of Feega Cloud free when they join.", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+            webapp_onboard_error(o.error, mut v)
+            if o.results.len() > 0u64 {
+                kit.col(mut v, "res", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    for i in 0..o.results.len() {
+                        kit.text(mut v, "r${i}", o.results[i], kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                    }
+                }
+            }
+            webapp_btn_w(mut v, "send", if o.busy { "sending…" } else { "send invites" }, 0, .WebappArea(.Onboarding(.InviteSend)))
+            webapp_link(mut v, "skip", if o.results.len() > 0u64 { "continue" } else { "skip" }, .WebappArea(.Onboarding(.InviteSkip)))
+        }
+    })
+}
+
+fn webapp_tour_step_title(a: WebappOnboarding) -> str {
+    if a.tour_step == 0u64 { "Edit your running app".clone() }
+    else if a.tour_step == 1u64 { "Share a Live link".clone() }
+    else if a.tour_step == 2u64 { "Your local app, on any device".clone() }
+    else if a.tour_step == 3u64 { "Get Feega on your computer".clone() }
+    else { "Help a free, open-source project".clone() }
+}
+
+fn webapp_tour_step_body(a: WebappOnboarding) -> str {
+    if a.tour_step == 0u64 { "Select an element in your running app, edit it, and the change lands in your code.".clone() }
+    else if a.tour_step == 1u64 { "Others join from the link and appear as avatars. Click one to jump to what they selected, and comment on any element. Viewers are always free, Live share is part of Feega Cloud.".clone() }
+    else if a.tour_step == 2u64 { "A Live link points to the app running on your computer, so it opens from any device without deploying. Teammates can edit, guests can watch.".clone() }
+    else if a.tour_step == 3u64 { "Use the desktop app, run npx feega in a project folder, or install the VS Code extension.".clone() }
+    else { "Optional. Star the repository and follow along. Each one is a small way to keep Feega going.".clone() }
+}
+
+fn webapp_tour_art(a: WebappOnboarding, mut v: ui.View<Msg>) {
+    kit.col(mut v, "art", kit.Style { w: .Fill, bg: kit.rgb(0x0D0D0D), border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 12.0, min_h: 150.0 }) { mut v =>
+        if a.tour_step == 0u64 {
+            kit.row(mut v, "bar", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                for i in 0..3u64 { kit.col(mut v, "d${i}", kit.Style { w: .Px(9.0), h: .Px(9.0), radius: 4.5, bg: WA_DIM }) { _v => () } }
+            }
+            kit.row(mut v, "picked", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "tag", "Select", kit.Style { size: 11.0, fg: kit.rgb(0xFFFFFF), bg: WA_BLUE, radius: 4.0, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+                kit.text(mut v, "b", "button", kit.Style { size: 15.0, fg: WA_TEXT, bg: kit.rgba(0x1F5EFF, 0.16), border: WA_BLUE, border_w: 2.0, radius: 8.0, pl: 18.0, pr: 18.0, pt: 10.0, pb: 10.0 })
+            }
+            kit.col(mut v, "diff", kit.Style { w: .Fill, bg: WA_CARD, radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "m", "- class=\"px-4 py-2\"", kit.Style { w: .Fill, size: 13.0, mono: true, fg: kit.rgb(0xFF7A7A) })
+                kit.text(mut v, "p", "+ class=\"px-6 py-3\"", kit.Style { w: .Fill, size: 13.0, mono: true, fg: kit.rgb(0x6FDC8C) })
+            }
+        } else if a.tour_step == 1u64 {
+            kit.row(mut v, "live", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", "Live", kit.Style { size: 13.0, weight: .Semibold, fg: WA_ORANGE, bg: kit.rgba(0xFF5100, 0.14), radius: 12.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 })
+                kit.text(mut v, "faces", "AB  MC  G", kit.Style { size: 12.0, fg: WA_TEXT })
+            }
+            kit.row(mut v, "other", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "tag", "MC", kit.Style { size: 11.0, fg: kit.rgb(0xFFFFFF), bg: WA_ORANGE, radius: 4.0, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+                kit.text(mut v, "b", "heading", kit.Style { size: 15.0, fg: WA_TEXT, bg: kit.rgba(0xFF5100, 0.16), border: WA_ORANGE, border_w: 2.0, radius: 8.0, pl: 18.0, pr: 18.0, pt: 10.0, pb: 10.0 })
+            }
+            kit.text(mut v, "bubble", "Make it bigger", kit.Style { size: 14.0, fg: WA_TEXT, bg: WA_CARD, radius: 12.0, pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0 })
+        } else if a.tour_step == 2u64 {
+            kit.row(mut v, "devs", kit.Style { w: .Fill, gap: 12.0, align: .End }) { mut v =>
+                kit.col(mut v, "laptop", kit.Style { w: .Fill, h: .Px(100.0), bg: WA_CARD, border: WA_LINE, border_w: 1.0, radius: 12.0, align: .Center, justify: .End, pb: 12.0 }) { mut v =>
+                    kit.text(mut v, "t", "your computer", kit.Style { size: 13.0, fg: WA_TEXT2 })
+                }
+                kit.col(mut v, "phone", kit.Style { w: .Px(70.0), h: .Px(130.0), bg: WA_CARD, border: WA_LINE, border_w: 1.0, radius: 18.0, align: .Center, justify: .End, pb: 12.0 }) { mut v =>
+                    kit.text(mut v, "t", "any device", kit.Style { size: 12.0, fg: WA_TEXT2 })
+                }
+            }
+        } else if a.tour_step == 3u64 {
+            kit.col(mut v, "dl", kit.Style { w: .Fill, gap: 10.0, justify: .Center }) { mut v =>
+                kit.text(mut v, "h", "Feega runs on your computer", kit.Style { w: .Fill, size: 22.0, weight: .Medium, fg: WA_TEXT })
+                kit.row(mut v, "os", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    webapp_btn(mut v, "mac", "Mac", 1, .WebappArea(.OpenUrl("https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/Feega-mac-arm64.dmg".clone())))
+                    webapp_btn(mut v, "win", "Windows", 1, .WebappArea(.OpenUrl("https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/Feega-win-x64.exe".clone())))
+                    webapp_btn(mut v, "lin", "Linux", 1, .WebappArea(.OpenUrl("https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/Feega-linux-x64.AppImage".clone())))
+                }
+                kit.text(mut v, "vs", "VS Code extension", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 })
+            }
+        } else {
+            kit.col(mut v, "sup", kit.Style { w: .Fill, gap: 10.0, justify: .Center }) { mut v =>
+                webapp_btn_w(mut v, "gh", "Star the repository", 1, .WebappArea(.OpenUrl("https://github.com/andreabuttarelli/feega".clone())))
+                webapp_btn_w(mut v, "x", "Follow along", 1, .WebappArea(.OpenUrl("https://x.com/feegaapp".clone())))
+            }
+        }
+    }
+}
+
+pub fn webapp_tour_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let o = a.onboard
+    kit.col(mut v, "wa_tour", kit.Style { w: .Fill, h: .Fill, bg: WA_BG, pt: 24.0, pb: 24.0, pl: 40.0, pr: 40.0, gap: 24.0 }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, align: .Center }) { mut v =>
+            kit.row(mut v, "brand", kit.Style { w: .Fill, align: .Center }) { mut v => webapp_brand(mut v, 22.0, true) }
+            if o.tour_mode != "replay" {
+                webapp_link(mut v, "skip", "Skip", .WebappArea(.Onboarding(.TourSkip)))
+            }
+        }
+        if o.state == "loading" || o.state == "idle" {
+            kit.text(mut v, "loading", "Loading…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2, text: .Center })
+            return
+        }
+        if o.state == "error" && o.error.len() > 0 {
+            webapp_notice(mut v, "err", o.error, 2)
+            return
+        }
+        kit.row(mut v, "stage", kit.Style { w: .Fill, h: .Fill, gap: 56.0, align: .Center, max_w: 1040.0, center: true }) { mut v =>
+            kit.col(mut v, "left", kit.Style { w: .Fill, gap: 14.0 }) { mut v =>
+                webapp_tour_art(o, mut v)
+            }
+            kit.col(mut v, "right", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                kit.text(mut v, "prog", "Step ${o.tour_step + 1u64} of 5", kit.Style { w: .Fill, size: 13.0, fg: WA_ORANGE_H })
+                kit.text(mut v, "title", webapp_tour_step_title(o), kit.Style { w: .Fill, size: 48.0, weight: .Semibold, line: 50.0, fg: WA_TEXT })
+                kit.text(mut v, "body", webapp_tour_step_body(o), kit.Style { w: .Fill, max_w: 520.0, size: 17.0, line: 25.0, fg: WA_TEXT2 })
+            }
+        }
+        kit.row(mut v, "foot", kit.Style { w: .Fill, align: .Center }) { mut v =>
+            kit.row(mut v, "dots", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                for i in 0..5u64 {
+                    kit.col(mut v, "dot${i}", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: if i == o.tour_step { WA_ORANGE } else { WA_LINE } }) { _v => () }
+                }
+            }
+            if o.tour_step == 4u64 {
+                kit.button(mut v, "done", "Open my dashboard", kit.Style { h: .Px(48.0), radius: 24.0, pl: 28.0, pr: 28.0, size: 16.0, weight: .Semibold, bg: kit.rgb(0xFFFFFF), fg: WA_BG, hover_bg: WA_TEXT }, .WebappArea(.Onboarding(.TourFinish)))
+            } else {
+                kit.button(mut v, "next", "Next", kit.Style { h: .Px(48.0), radius: 24.0, pl: 28.0, pr: 28.0, size: 16.0, weight: .Semibold, bg: kit.rgb(0xFFFFFF), fg: WA_BG, hover_bg: WA_TEXT }, .WebappArea(.Onboarding(.TourNext)))
+            }
+        }
+    }
+}
+
+test "onboarding profile steps skip team size for freelance" {
+    let o = WebappOnboarding {}
+    let m = o
+    let _ = m.update(.Role("developer".clone()))
+    let _ = m.update(.Setting("freelance".clone()))
+    assert m.steps() == 3u64
+    assert m.step == 2u64
+    assert m.step_kind() == "found"
+    let _ = m.update(.Setting("agency".clone()))
+    assert m.steps() == 4u64
+    assert m.step_kind() == "team"
+}
+
+test "onboarding invite refuses empty emails without asking the server" {
+    let o = WebappOnboarding {}
+    let out = o.update(.InviteSend)
+    assert out.len() == 0
+    assert o.error == "add at least one email, or skip"
+}
+
+test "tour finish sends completed status and replay flag" {
+    let o = WebappOnboarding { tour_mode: "replay".clone() }
+    let out = o.update(.TourFinish)
+    assert out.contains("\"kind\":\"webapp-tour-finish\"")
+    assert out.contains("\"status\":\"completed\"")
+    assert out.contains("\"replay\":true")
+}

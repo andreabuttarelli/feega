@@ -1,0 +1,373 @@
+namespace app
+
+@derive(Eq) pub enum WebappTeamMsg {
+    Idle, Retry, Rename(str), RenameSave, InviteEmail(str), InviteRole(str), InviteSend,
+    Resend(str), Revoke(str), EnableLink, DisableLink, MemberMenu(u64), SetRole(str, str),
+    AskRemove(str), AskTransfer(str), Confirm, CancelConfirm, Leave, SwitchOrg(str), CopyLink, OpenBilling
+}
+
+@derive(Eq, std.Json) priv struct WaTeamAsk {
+    kind: str, op: str, org_id: str, email: str, role: str, invite_id: str, user_id: str, name: str
+}
+
+@derive(Eq, std.Json) pub struct WebappTeamMember { id: str = "", name: str = "", email: str = "", role: str = "viewer" }
+@derive(Eq, std.Json) pub struct WebappTeamInvite { id: str = "", email: str = "", role: str = "", expires: str = "" }
+@derive(Eq, std.Json) pub struct WebappTeamWs { id: str = "", name: str = "", active: bool = false }
+
+@derive(Eq, std.Json) pub struct WebappTeam {
+    state: str = "idle",
+    error: str = "",
+    org_id: str = "",
+    org_name: str = "",
+    user_id: str = "",
+    role: str = "viewer",
+    can_invite: bool = false,
+    can_manage: bool = false,
+    can_rename: bool = false,
+    can_transfer: bool = false,
+    can_leave: bool = false,
+    can_billing: bool = false,
+    plan: str = "solo",
+    editors: u64 = 0,
+    past_due: bool = false,
+    currency: str = "EUR",
+    link_active: bool = false,
+    joined: str = "",
+    assignable: Vec<str> = [],
+    workspaces: Vec<WebappTeamWs> = [],
+    members: Vec<WebappTeamMember> = [],
+    invites: Vec<WebappTeamInvite> = [],
+    notice: str = "",
+    notice_tone: u64 = 0,
+    link_url: str = "",
+    rename: str = "",
+    invite_email: str = "",
+    invite_role: str = "viewer",
+    confirm_kind: str = "",
+    confirm_id: str = "",
+    member_menu: u64 = 999u64,
+    busy: bool = false,
+}
+
+fn WebappTeam.hear(mut a: WebappTeam, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "team" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.org_id = webapp_f(f, 3)
+        a.org_name = webapp_f(f, 4)
+        a.user_id = webapp_f(f, 5)
+        a.role = webapp_f(f, 6)
+        a.can_invite = webapp_b(webapp_f(f, 7))
+        a.can_manage = webapp_b(webapp_f(f, 8))
+        a.can_rename = webapp_b(webapp_f(f, 9))
+        a.can_transfer = webapp_b(webapp_f(f, 10))
+        a.can_leave = webapp_b(webapp_f(f, 11))
+        a.can_billing = webapp_b(webapp_f(f, 12))
+        a.plan = webapp_f(f, 13)
+        a.editors = webapp_u(webapp_f(f, 14))
+        a.past_due = webapp_b(webapp_f(f, 15))
+        a.currency = if webapp_f(f, 16).len() > 0 { webapp_f(f, 16) } else { "EUR".clone() }
+        a.link_active = webapp_b(webapp_f(f, 17))
+        a.joined = webapp_f(f, 18)
+        a.rename = a.org_name.clone()
+        a.assignable = []
+        for part in std.text.split(webapp_f(f, 19), ",") {
+            if part.len() > 0 { a.assignable.push(part.clone()) }
+        }
+        if a.invite_role.len() == 0 && a.assignable.len() > 0 { a.invite_role = a.assignable[0].clone() }
+        a.workspaces = []
+        a.members = []
+        a.invites = []
+        a.busy = false
+    } else if tag == "teamworkspace" {
+        a.workspaces.push(WebappTeamWs { id: webapp_f(f, 1), name: webapp_f(f, 2), active: webapp_b(webapp_f(f, 3)) })
+    } else if tag == "teammember" {
+        a.members.push(WebappTeamMember { id: webapp_f(f, 1), name: webapp_f(f, 2), email: webapp_f(f, 3), role: webapp_f(f, 4) })
+    } else if tag == "teaminvite" {
+        a.invites.push(WebappTeamInvite { id: webapp_f(f, 1), email: webapp_f(f, 2), role: webapp_f(f, 3), expires: webapp_f(f, 4) })
+    } else if tag == "teamnotice" {
+        a.notice = webapp_f(f, 1)
+        a.notice_tone = webapp_u(webapp_f(f, 2))
+        a.busy = false
+        a.confirm_kind = ""
+        a.confirm_id = ""
+        a.member_menu = 999u64
+    } else if tag == "teamlink" {
+        a.link_url = webapp_f(f, 1)
+        a.busy = false
+        a.notice = webapp_f(f, 2)
+        a.notice_tone = webapp_u(webapp_f(f, 3))
+    }
+}
+
+fn WebappTeam.ask(a: WebappTeam, op: str) -> str {
+    std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: op.clone(), org_id: a.org_id.clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: "".clone(), name: "".clone() })
+}
+
+fn WebappTeam.update(mut a: WebappTeam, move m: WebappTeamMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .Rename(t) => { a.rename = move t; "" }
+        .RenameSave => {
+            let n = a.rename.trim()
+            if n.len() == 0 { a.notice = "Give the team a name of up to 80 characters.".clone(); a.notice_tone = 2u64; return "" }
+            if a.busy { return "" }
+            a.busy = true
+            std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: "rename".clone(), org_id: a.org_id.clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: "".clone(), name: n.clone() })
+        }
+        .InviteEmail(t) => { a.invite_email = move t; "" }
+        .InviteRole(t) => { a.invite_role = move t; "" }
+        .InviteSend => {
+            if a.busy { return "" }
+            a.busy = true
+            a.notice = ""
+            std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: "invite".clone(), org_id: a.org_id.clone(), email: a.invite_email.trim().clone(), role: a.invite_role.clone(), invite_id: "".clone(), user_id: "".clone(), name: "".clone() })
+        }
+        .Resend(id) => { if a.busy { return "" }; a.busy = true; std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: "resend_invite".clone(), org_id: a.org_id.clone(), email: "".clone(), role: "".clone(), invite_id: id.clone(), user_id: "".clone(), name: "".clone() }) }
+        .Revoke(id) => { if a.busy { return "" }; a.busy = true; std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: "revoke_invite".clone(), org_id: a.org_id.clone(), email: "".clone(), role: "".clone(), invite_id: id.clone(), user_id: "".clone(), name: "".clone() }) }
+        .EnableLink => { if a.busy { return "" }; a.busy = true; std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: "invite_link".clone(), org_id: a.org_id.clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: "".clone(), name: "".clone() }) }
+        .DisableLink => { if a.busy { return "" }; a.busy = true; std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: "disable_invite_link".clone(), org_id: a.org_id.clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: "".clone(), name: "".clone() }) }
+        .MemberMenu(i) => { if a.member_menu == i { a.member_menu = 999u64 } else { a.member_menu = i }; "" }
+        .SetRole(id, role) => { if a.busy { return "" }; a.busy = true; a.member_menu = 999u64; std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: "set_role".clone(), org_id: a.org_id.clone(), email: "".clone(), role: role.clone(), invite_id: "".clone(), user_id: id.clone(), name: "".clone() }) }
+        .AskRemove(id) => { a.confirm_kind = "remove".clone(); a.confirm_id = move id; a.member_menu = 999u64; "" }
+        .AskTransfer(id) => { a.confirm_kind = "transfer".clone(); a.confirm_id = move id; a.member_menu = 999u64; "" }
+        .Confirm => {
+            if a.busy { return "" }
+            a.busy = true
+            let op = if a.confirm_kind == "transfer" { "transfer_ownership".clone() } else { "remove_member".clone() }
+            std.json.encode(WaTeamAsk { kind: "webapp-team-op", op: op, org_id: a.org_id.clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: a.confirm_id.clone(), name: "".clone() })
+        }
+        .CancelConfirm => { a.confirm_kind = ""; a.confirm_id = ""; "" }
+        .Leave => { a.confirm_kind = "leave".clone(); a.confirm_id = a.user_id.clone(); "" }
+        .SwitchOrg(id) => std.json.encode(WaTeamAsk { kind: "webapp-team-switch", op: "".clone(), org_id: id.clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: "".clone(), name: "".clone() })
+        .CopyLink => { std.json.encode(WaTeamAsk { kind: "webapp-team-copy", op: "".clone(), org_id: "".clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: "".clone(), name: a.link_url.clone() }) }
+        .OpenBilling => std.json.encode(WaTeamAsk { kind: "webapp-nav", op: "".clone(), org_id: "".clone(), email: "".clone(), role: "".clone(), invite_id: "".clone(), user_id: "".clone(), name: "/app/settings/billing".clone() })
+    }
+}
+
+fn webapp_team_role_label(role: str) -> str {
+    if role == "owner" { "Owner".clone() }
+    else if role == "admin" { "Admin".clone() }
+    else if role == "developer" { "Developer".clone() }
+    else if role == "content_editor" { "Content editor".clone() }
+    else if role == "viewer" { "Viewer".clone() }
+    else { role.clone() }
+}
+
+fn webapp_team_action_size() -> f32 { 28.0 }
+
+fn webapp_team_chip(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(32.0), radius: 16.0, pl: 12.0, pr: 12.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_INPUT }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+    }
+}
+
+pub fn webapp_team_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let t = a.team
+    webapp_dash_head("Team", "The people in this team and what they can do.", mut v)
+    if t.state == "loading" || t.state == "idle" {
+        kit.text(mut v, "load", "Loading your team…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+        return
+    }
+    if t.state == "error" || t.error.len() > 0 {
+        kit.col(mut v, "errbox", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            webapp_notice(mut v, "e", if t.error.len() > 0 { t.error.clone() } else { "Could not load your team.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+        }
+        return
+    }
+    if t.workspaces.len() > 1u64 {
+        kit.row(mut v, "ws", kit.Style { w: .Fill, gap: 6.0, mb: 14.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l", "Switch team", kit.Style { size: 12.5, fg: WA_TEXT3 })
+            for i in 0..t.workspaces.len() {
+                let w = t.workspaces[i]
+                webapp_team_chip(mut v, "w${i}", w.name.clone(), w.active, .WebappArea(.Team(.SwitchOrg(w.id.clone()))))
+            }
+        }
+    }
+    if t.joined.len() > 0 {
+        let role = webapp_team_role_label(t.role.clone())
+        let msg = if t.joined == "already" { "You are already in ${t.org_name} as ${role}.".clone() } else { "You joined ${t.org_name} as ${role}.".clone() }
+        webapp_notice(mut v, "joined", msg, 1)
+    }
+    webapp_notice(mut v, "tnotice", t.notice, t.notice_tone)
+    let (plan_title, plan_body) = if t.plan == "team" { ("Team plan".clone(), "${t.editors} editors, billed per editor a month. Viewers are free.".clone()) }
+        else if t.plan == "free_team" { ("Feega Cloud is free for now".clone(), "For a limited time every editor and viewer uses Feega Cloud for free, with live share and client previews. Cloud sandboxes are paid.".clone()) }
+        else if t.plan == "needs_payment" { ("Team plan needs payment".clone(), "Your team has ${t.editors} editors and no Team plan. Editors other than you can't use Feega Cloud.".clone()) }
+        else { ("Solo, free".clone(), "One editor opens apps in Feega Cloud for free. Live share and collaboration need a seat for every editor. Viewers are always free.".clone()) }
+    kit.col(mut v, "plan", kit.Style { w: .Fill, bg: WA_CARD, radius: 14.0, pt: 18.0, pb: 18.0, pl: 20.0, pr: 20.0, gap: 8.0, mb: 14.0 }) { mut v =>
+        kit.row(mut v, "pr", kit.Style { w: .Fill, align: .Center, gap: 12.0 }) { mut v =>
+            kit.col(mut v, "pw", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+                kit.text(mut v, "pt", plan_title, kit.Style { w: .Fill, size: 17.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "pb", plan_body, kit.Style { w: .Fill, size: 13.5, line: 19.0, fg: WA_TEXT2 })
+                if t.past_due { kit.text(mut v, "due", "Payment is past due. Update your card in billing to keep adding editors.", kit.Style { w: .Fill, size: 13.0, fg: WA_RED }) }
+            }
+            if t.can_billing {
+                webapp_btn(mut v, "bill", "Open billing", 1, .WebappArea(.Navigate("/app/settings/billing".clone())))
+            }
+        }
+    }
+    if !t.can_invite {
+        webapp_notice(mut v, "ro", "You can see the team but not change it. Ask an owner or admin to invite people or change roles.", 0)
+    }
+    kit.col(mut v, "stack", kit.Style { w: .Fill, gap: 14.0 }) { mut v =>
+        webapp_panel(mut v, "p_name", "Team name", "Shown to everyone in the team and in invite emails.", { mut v =>
+            if t.can_rename {
+                kit.row(mut v, "ren", kit.Style { w: .Fill, gap: 10.0, align: .End }) { mut v =>
+                    kit.col(mut v, "f", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "l", "Name", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                        webapp_field(mut v, "rename", "Name", t.rename, { move s => .WebappArea(.Team(.Rename(move s))) })
+                    }
+                    webapp_btn(mut v, "save", "Save", 0, .WebappArea(.Team(.RenameSave)))
+                }
+            } else {
+                kit.text(mut v, "plain", t.org_name, kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+            }
+        })
+        webapp_panel(mut v, "p_members", "Members", "", { mut v =>
+            for i in 0..t.members.len() {
+                let m = t.members[i]
+                let is_self = m.id == t.user_id
+                let editable = t.can_manage && m.role != "owner" && !is_self
+                kit.col(mut v, "mrow${i}", kit.Style { w: .Fill, gap: 6.0, pt: 4.0, pb: 4.0 }) { mut v =>
+                    kit.row(mut v, "row", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                        webapp_avatar(mut v, "av", if m.name.len() > 0 { m.name.clone() } else { m.email.clone() }, 32.0)
+                        kit.col(mut v, "who", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                            kit.text(mut v, "n", if m.name.len() > 0 { "${m.name}${if is_self { " (you)" } else { "" }}" } else { "${m.email}${if is_self { " (you)" } else { "" }}" }, kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+                            if m.name.len() > 0 { kit.text(mut v, "e", m.email, kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT3 }) }
+                        }
+                        kit.text(mut v, "role", webapp_team_role_label(m.role.clone()), kit.Style { size: 13.0, fg: WA_TEXT2 })
+                        if editable || (t.can_transfer && !is_self) {
+                            kit.tap(mut v, "more", kit.Style { w: .Px(30.0), h: .Px(30.0), radius: 15.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.Team(.MemberMenu(i)))) { mut v =>
+                                webapp_icon(mut v, "i", .Ellipsis, 15.0, WA_TEXT2)
+                            }
+                        }
+                    }
+                    if t.member_menu == i {
+                        kit.col(mut v, "menu", kit.Style { w: .Fill, bg: WA_CARD, radius: 10.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 4.0, ml: 44.0 }) { mut v =>
+                            if editable {
+                                kit.row(mut v, "roles", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                                    for j in 0..t.assignable.len() {
+                                        let r = t.assignable[j].clone()
+                                        let on = m.role == r
+                                        kit.tap(mut v, "r${j}", kit.Style { h: .Px(28.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Team(.SetRole(m.id.clone(), r.clone())))) { mut v =>
+                                            kit.text(mut v, "t", webapp_team_role_label(r), kit.Style { size: 12.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+                                        }
+                                    }
+                                }
+                            }
+                            if t.can_transfer && !is_self {
+                                webapp_link(mut v, "tr", "Make owner", .WebappArea(.Team(.AskTransfer(m.id.clone()))))
+                            }
+                            if editable {
+                                webapp_link(mut v, "rm", "Remove", .WebappArea(.Team(.AskRemove(m.id.clone()))))
+                            }
+                        }
+                    }
+                    if t.confirm_kind == "remove" && t.confirm_id == m.id {
+                        kit.row(mut v, "conf", kit.Style { w: .Fill, gap: 8.0, ml: 44.0 }) { mut v =>
+                            webapp_btn(mut v, "ok", "Confirm remove", 3, .WebappArea(.Team(.Confirm)))
+                            webapp_btn(mut v, "no", "Cancel", 1, .WebappArea(.Team(.CancelConfirm)))
+                        }
+                    }
+                    if t.confirm_kind == "transfer" && t.confirm_id == m.id {
+                        kit.row(mut v, "conft", kit.Style { w: .Fill, gap: 8.0, ml: 44.0 }) { mut v =>
+                            webapp_btn(mut v, "ok", "Confirm transfer", 3, .WebappArea(.Team(.Confirm)))
+                            webapp_btn(mut v, "no", "Cancel", 1, .WebappArea(.Team(.CancelConfirm)))
+                        }
+                    }
+                }
+                if i + 1u64 < t.members.len() { webapp_rule(mut v, "mr${i}") }
+            }
+            if t.can_leave {
+                kit.row(mut v, "leave", kit.Style { w: .Fill, align: .Center, gap: 10.0, pt: 8.0 }) { mut v =>
+                    kit.text(mut v, "h", "You lose access to this team and its projects.", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+                    if t.confirm_kind == "leave" {
+                        webapp_btn(mut v, "ok", "Confirm leave", 3, .WebappArea(.Team(.Confirm)))
+                        webapp_btn(mut v, "no", "Cancel", 1, .WebappArea(.Team(.CancelConfirm)))
+                    } else {
+                        webapp_btn(mut v, "l", "Leave team", 2, .WebappArea(.Team(.Leave)))
+                    }
+                }
+            }
+        })
+        if t.can_invite {
+            webapp_panel(mut v, "p_invite", "Invite by email", "Viewers and content editors are free. Admins and developers are paid editors on the Team plan. A content editor can only change the content of your sites in Studio.", { mut v =>
+                kit.row(mut v, "inv", kit.Style { w: .Fill, gap: 10.0, align: .End }) { mut v =>
+                    kit.col(mut v, "f", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "l", "Email", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                        webapp_field(mut v, "email", "name@company.com", t.invite_email, { move s => .WebappArea(.Team(.InviteEmail(move s))) })
+                    }
+                    kit.col(mut v, "r", kit.Style { w: .Px(150.0), gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "l", "Role", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                        kit.row(mut v, "roles", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                            for j in 0..t.assignable.len() {
+                                let r = t.assignable[j].clone()
+                                let on = t.invite_role == r
+                                kit.tap(mut v, "ir${j}", kit.Style { h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Team(.InviteRole(r.clone())))) { mut v =>
+                                    kit.text(mut v, "t", webapp_team_role_label(r), kit.Style { size: 12.0, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+                                }
+                            }
+                        }
+                    }
+                    webapp_btn(mut v, "send", if t.busy { "Sending" } else { "Send invite" }, 0, .WebappArea(.Team(.InviteSend)))
+                }
+            })
+            webapp_panel(mut v, "p_pending", "Pending invites", "", { mut v =>
+                if t.invites.len() == 0u64 {
+                    kit.text(mut v, "empty", "No pending invites.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT3 })
+                }
+                for i in 0..t.invites.len() {
+                    let inv = t.invites[i]
+                    kit.row(mut v, "inv${i}", kit.Style { w: .Fill, gap: 10.0, align: .Center, pt: 4.0, pb: 4.0 }) { mut v =>
+                        kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                            kit.text(mut v, "e", inv.email, kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+                            kit.text(mut v, "m", "${webapp_team_role_label(inv.role.clone())} · ${inv.expires}", kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT3 })
+                        }
+                        webapp_btn(mut v, "re", "Resend", 1, .WebappArea(.Team(.Resend(inv.id.clone()))))
+                        webapp_btn(mut v, "rv", "Cancel invite", 2, .WebappArea(.Team(.Revoke(inv.id.clone()))))
+                    }
+                }
+            })
+            webapp_panel(mut v, "p_link", "Invite link", "Anyone with the link joins as a viewer, free. The link is shown once, when you create it.", { mut v =>
+                if t.link_url.len() > 0 {
+                    kit.row(mut v, "url", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "u", t.link_url, kit.Style { w: .Fill, size: 12.5, mono: true, fg: WA_TEXT })
+                        webapp_btn(mut v, "cp", "Copy link", 1, .WebappArea(.Team(.CopyLink)))
+                    }
+                }
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "state", if t.link_active { "The link is on." } else { "The link is off." }, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                    webapp_btn(mut v, "en", if t.link_active { "Create a new link" } else { "Create link" }, 1, .WebappArea(.Team(.EnableLink)))
+                    if t.link_active { webapp_btn(mut v, "dis", "Turn off", 2, .WebappArea(.Team(.DisableLink))) }
+                }
+            })
+        }
+    }
+}
+
+test "team invite sends the typed email and role" {
+    let t = WebappTeam { org_id: "o1".clone(), invite_email: "ada@example.com".clone(), invite_role: "content_editor".clone() }
+    let out = t.update(.InviteSend)
+    assert out.contains("\"kind\":\"webapp-team-op\"")
+    assert out.contains("\"op\":\"invite\"")
+    assert out.contains("\"email\":\"ada@example.com\"")
+    assert out.contains("\"role\":\"content_editor\"")
+    assert out.contains("\"org_id\":\"o1\"")
+}
+
+test "team rename refuses an empty name before asking the server" {
+    let t = WebappTeam { rename: "   ".clone() }
+    let out = t.update(.RenameSave)
+    assert out.len() == 0
+    assert t.notice_tone == 2u64
+}
+
+test "team confirm uses the pending kind and id" {
+    let t = WebappTeam { org_id: "o1".clone(), confirm_kind: "transfer".clone(), confirm_id: "u2".clone() }
+    let out = t.update(.Confirm)
+    assert out.contains("\"op\":\"transfer_ownership\"")
+    assert out.contains("\"user_id\":\"u2\"")
+}

@@ -49,6 +49,8 @@ pub const WA_DIM: kit.Color = kit.rgb(0x5A5752)
     BillingSeePlans, BillingBackPlans, CreditsTopUp, CreditsBuy(u64), CreditsPlan(u64, str), CreditsChangePlan
     CliAuthorize, CliCancel, CliSignIn, CliOpen(str), CliCode(str), CliDeviceApprove
     ConnectTab(u64), Faq(u64)
+    Onboarding(WebappOnboardingMsg), Oauth(WebappOauthMsg), Pair(WebappPairMsg), Share(WebappShareMsg), Links(WebappLinksMsg)
+    Team(WebappTeamMsg), Studios(WebappStudiosMsg), Studio(WebappStudioMsg), NewProj(WebappNewProjMsg), Env(WebappEnvMsg), Sandbox(WebappSandboxMsg), Editor(WebappEditorPageMsg), Admin(WebappAdminMsg)
     Escape
 }
 
@@ -239,6 +241,20 @@ pub const WA_DIM: kit.Color = kit.rgb(0x5A5752)
     export_state: str = "idle",
     export_error: str = "",
     export_done: bool = false,
+
+    onboard: WebappOnboarding = WebappOnboarding {},
+    oauth: WebappOauth = WebappOauth {},
+    pair: WebappPair = WebappPair {},
+    share: WebappShare = WebappShare {},
+    links: WebappLinks = WebappLinks {},
+    team: WebappTeam = WebappTeam {},
+    studios: WebappStudios = WebappStudios {},
+    studio: WebappStudio = WebappStudio {},
+    newproj: WebappNewProj = WebappNewProj {},
+    env: WebappEnv = WebappEnv {},
+    sandbox: WebappSandbox = WebappSandbox {},
+    editor: WebappEditorPage = WebappEditorPage {},
+    admin: WebappAdmin = WebappAdmin {},
 }
 
 @derive(Eq, std.Json) priv struct WaKind { kind: str }
@@ -443,6 +459,19 @@ fn WebappArea.reset_route(mut a: WebappArea, path: str) {
     if path == "/account/export" { a.export_state = "idle" }
     if path == "/auth/callback" || path == "/auth/confirm" { a.auth_cb_state = "loading"; a.auth_cb_error = "" }
     if path == "/cli/callback" || path == "/cli/device" { a.cli_busy = false; a.cli_error = "" }
+    if path == "/welcome" { a.onboard.state = "loading"; a.onboard.tour_step = 0; a.onboard.error = "" }
+    if path == "/onboarding" || path == "/onboarding/profile" || path == "/onboarding/team" { a.onboard.state = "loading"; a.onboard.error = ""; a.onboard.busy = false; a.onboard.results = [] }
+    if path == "/oauth/authorize" { a.oauth.state = "loading"; a.oauth.error = ""; a.oauth.failure = ""; a.oauth.busy = false }
+    if path == "/pair" { a.pair.state = "loading"; a.pair.error = ""; a.pair.screen = "intro"; a.pair.trouble = ""; a.pair.busy = false; a.pair.pasted = "" }
+    if webapp_share_route(path.clone()) { a.share.state = "loading"; a.share.error = ""; a.share.busy = false }
+    if path == "/app/links" { a.links.state = "loading"; a.links.error = ""; a.links.links = [] }
+    if path == "/app/team" { a.team.state = "loading"; a.team.error = ""; a.team.notice = ""; a.team.busy = false }
+    if path == "/app/studios" { a.studios.state = "loading"; a.studios.error = ""; a.studios.panel = ""; a.studios.busy = false }
+    if webapp_starts(path.clone(), "/studio") { a.studio.state = "loading"; a.studio.error = ""; a.studio.panel = ""; a.studio.notice = ""; a.studio.busy = false }
+    if webapp_starts(path.clone(), "/app/env") { a.env.state = "loading"; a.env.error = ""; a.env.notice = ""; a.env.key_name = ""; a.env.key_value = ""; a.env.busy = false }
+    if webapp_starts(path.clone(), "/app/sandbox") { a.sandbox.state = "loading"; a.sandbox.error = ""; a.sandbox.busy = false }
+    if webapp_starts(path.clone(), "/app/p") { a.editor.state = "loading"; a.editor.error = "" }
+    if webapp_starts(path.clone(), "/app/admin") { a.admin.state = "loading"; a.admin.error = ""; a.admin.lines = [] }
 }
 
 fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
@@ -688,6 +717,30 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.export_state = webapp_f(f, 1)
             a.export_error = webapp_f(f, 2)
             a.export_done = webapp_b(webapp_f(f, 3))
+        } else if tag == "onboard" || tag == "onboardprofile" || tag == "onboardteam" || tag == "onboardresult" || tag == "tour" {
+            a.onboard.hear(f.clone())
+        } else if tag == "oauth" || tag == "confirm" {
+            a.oauth.hear(f.clone())
+        } else if tag == "pair" || tag == "pairscreen" || tag == "pairfound" || tag == "pairtrouble" {
+            a.pair.hear(f.clone())
+        } else if tag == "share" || tag == "sharerev" || tag == "sharecomment" || tag == "sharenote" || tag == "sharestatus" {
+            a.share.hear(f.clone())
+        } else if tag == "links" || tag == "link" || tag == "linksnotice" {
+            a.links.hear(f.clone())
+        } else if tag == "team" || tag == "teamworkspace" || tag == "teammember" || tag == "teaminvite" || tag == "teamnotice" || tag == "teamlink" {
+            a.team.hear(f.clone())
+        } else if tag == "studios" || tag == "studiossite" || tag == "studiosrequest" || tag == "studiosstatus" || tag == "studiosnote" || tag == "studiosinvite" || tag == "studiokey" {
+            a.studios.hear(f.clone())
+        } else if tag == "studio" || tag == "studiopage" || tag == "studiostatus" || tag == "studionote" || tag == "studioinvite" {
+            a.studio.hear(f.clone())
+        } else if tag == "env" || tag == "envnotice" {
+            a.env.hear(f.clone())
+        } else if tag == "sandbox" || tag == "sandboxnotice" {
+            a.sandbox.hear(f.clone())
+        } else if tag == "editor" {
+            a.editor.hear(f.clone())
+        } else if tag == "admin" || tag == "adminline" {
+            a.admin.hear(f.clone())
         }
     }
 }
@@ -863,6 +916,19 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
             a.cli_error = ""
             out = std.json.encode(WaCliCode { kind: "webapp-cli-approve", code: a.cli_code.trim().clone() })
         }
+        .Onboarding(m) => { out = a.onboard.update(m) }
+        .Oauth(m) => { out = a.oauth.update(m) }
+        .Pair(m) => { out = a.pair.update(m) }
+        .Share(m) => { out = a.share.update(m) }
+        .Links(m) => { out = a.links.update(m) }
+        .Team(m) => { out = a.team.update(m) }
+        .Studios(m) => { out = a.studios.update(m) }
+        .Studio(m) => { out = a.studio.update(m) }
+        .NewProj(m) => { out = a.newproj.update(m) }
+        .Env(m) => { out = a.env.update(m) }
+        .Sandbox(m) => { out = a.sandbox.update(m) }
+        .Editor(m) => { out = a.editor.update(m) }
+        .Admin(m) => { out = a.admin.update(m) }
     }
     out
 }
@@ -878,6 +944,18 @@ pub fn webapp_pane(s: State, mut v: ui.View<Msg>) {
         else if a.route == "/auth/callback" || a.route == "/auth/confirm" { webapp_authcb_view(a, mut v) }
         else if a.route == "/cli/callback" || a.route == "/cli/device" { webapp_cli_view(a, mut v) }
         else if a.route == "/account/export" { webapp_export_view(a, mut v) }
+        else if a.route == "/onboarding" { webapp_onboarding_name_view(a, mut v) }
+        else if a.route == "/onboarding/profile" { webapp_onboarding_profile_view(a, mut v) }
+        else if a.route == "/onboarding/team" { webapp_onboarding_team_view(a, mut v) }
+        else if a.route == "/welcome" { webapp_tour_view(a, mut v) }
+        else if a.route == "/oauth/authorize" { webapp_oauth_view(a, mut v) }
+        else if a.route == "/pair" { webapp_pair_view(a, mut v) }
+        else if webapp_share_route(a.route.clone()) { webapp_share_view(a, mut v) }
+        else if webapp_starts(a.route.clone(), "/studio") { webapp_studio_view(a, mut v) }
+        else if webapp_starts(a.route.clone(), "/app/admin") { webapp_admin_view(a, mut v) }
+        else if webapp_starts(a.route.clone(), "/app/env") { webapp_env_view(a, mut v) }
+        else if webapp_starts(a.route.clone(), "/app/sandbox") { webapp_sandbox_view(a, mut v) }
+        else if webapp_starts(a.route.clone(), "/app/p") { webapp_editor_page_view(a, mut v) }
         else if webapp_starts(a.route, "/app") { webapp_shell_view(a, mut v) }
         else { webapp_missing_view(a, mut v) }
         if a.cookie_open { webapp_cookie_dialog(a, mut v) }

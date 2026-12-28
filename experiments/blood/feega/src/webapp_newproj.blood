@@ -1,0 +1,87 @@
+namespace app
+
+@derive(Eq) pub enum WebappNewProjMsg { Idle, Name(str), Template(str), Stack(str), ToggleAdvanced, Start }
+
+@derive(Eq, std.Json) priv struct WaNewProjAsk { kind: str, url: str }
+
+@derive(Eq, std.Json) pub struct WebappNewProj {
+    name: str = "",
+    template: str = "landing",
+    stack: str = "next",
+    advanced: bool = false,
+}
+
+fn WebappNewProj.update(mut a: WebappNewProj, move m: WebappNewProjMsg) -> str {
+    match m {
+        .Idle => ""
+        .Name(t) => { a.name = move t; "" }
+        .Template(t) => { a.template = move t; "" }
+        .Stack(t) => { a.stack = move t; "" }
+        .ToggleAdvanced => { a.advanced = !a.advanced; "" }
+        .Start => {
+            let n = a.name.trim()
+            if n.len() == 0 || n.len() > 60u64 { return "" }
+            let url = "/app/p/new?stack=${a.stack}&template=${a.template}&name=${n}"
+            std.json.encode(WaNewProjAsk { kind: "webapp-new-tab", url })
+        }
+    }
+}
+
+fn webapp_newproj_choice(mut v: ui.View<Msg>, key: str, label: str, hint: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(46.0), radius: 12.0, pl: 14.0, pr: 14.0, gap: 6.0, align: .Center, bg: if on { WA_CARD2 } else { kit.NONE }, border: if on { WA_TEXT } else { WA_LINE }, border_w: 1.0, hover_bg: WA_HOVER }, false, move msg) { mut v =>
+        kit.row(mut v, "r", kit.Style { gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l", label, kit.Style { size: 14.0, fg: WA_TEXT })
+            if hint.len() > 0 { kit.text(mut v, "h", hint, kit.Style { size: 12.5, fg: WA_TEXT2 }) }
+        }
+    }
+}
+
+pub fn webapp_newproj_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let n = a.newproj
+    webapp_dash_head("New project", "", mut v)
+    kit.col(mut v, "panel", kit.Style { w: .Fill, max_w: 760.0, gap: 24.0 }) { mut v =>
+        kit.col(mut v, "tpl", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+            kit.text(mut v, "l", "Template", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+            kit.row(mut v, "choices", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                let ids: [str; 4] = ["blank", "landing", "portfolio", "dashboard"]
+                let labs: [str; 4] = ["Blank", "Landing", "Portfolio", "Dashboard"]
+                let hints: [str; 4] = ["empty page", "6 sections", "6 sections", "4 sections"]
+                for i in 0..4u64 {
+                    webapp_newproj_choice(mut v, "t${i}", labs[i].clone(), hints[i].clone(), n.template == ids[i], .WebappArea(.NewProj(.Template(ids[i].clone()))))
+                }
+            }
+        }
+        kit.col(mut v, "nm", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+            kit.text(mut v, "l", "Name", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+            webapp_field(mut v, "name", "my-app", n.name, { move t => .WebappArea(.NewProj(.Name(move t))) })
+        }
+        webapp_link(mut v, "adv", "Advanced", .WebappArea(.NewProj(.ToggleAdvanced)))
+        if n.advanced {
+            kit.col(mut v, "fw", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                kit.text(mut v, "l", "Framework", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 })
+                kit.row(mut v, "choices", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                    let ids: [str; 6] = ["next", "nuxt", "sveltekit", "astro", "react-vite", "vue-vite"]
+                    let labs: [str; 6] = ["Next.js", "Nuxt", "SvelteKit", "Astro", "React (Vite)", "Vue (Vite)"]
+                    for i in 0..6u64 {
+                        webapp_newproj_choice(mut v, "s${i}", labs[i].clone(), "".clone(), n.stack == ids[i], .WebappArea(.NewProj(.Stack(ids[i].clone()))))
+                    }
+                }
+            }
+        }
+        kit.row(mut v, "actions", kit.Style { w: .Fill, gap: 16.0, align: .Center }) { mut v =>
+            let ready = n.name.trim().len() > 0
+            webapp_btn(mut v, "start", if ready { "Start project" } else { "Type a name first" }, 0, .WebappArea(.NewProj(.Start)))
+            kit.text(mut v, "note", "Nothing is created on GitHub until you choose Save to GitHub in the editor.", kit.Style { size: 13.0, fg: WA_TEXT2 })
+        }
+    }
+}
+
+test "new project start builds the draft url and refuses an empty name" {
+    let n = WebappNewProj { name: "  ".clone() }
+    assert n.update(.Start).len() == 0
+    let _ = n.update(.Name("my-app".clone()))
+    let _ = n.update(.Template("portfolio".clone()))
+    let out = n.update(.Start)
+    assert out.contains("\"kind\":\"webapp-new-tab\"")
+    assert out.contains("\"url\":\"/app/p/new?stack=next&template=portfolio&name=my-app\"")
+}

@@ -260,6 +260,10 @@ export function redirectOf({ path, search = '', signedIn, inviteError = '', prov
   if (staticRedirect) {
     return staticRedirect
   }
+  const editorRedirect = projectEditorRedirect(path)
+  if (editorRedirect) {
+    return editorRedirect
+  }
   if (isAppPath(path) && !isReachableAppPath(path)) {
     return DASHBOARD_PATH
   }
@@ -292,4 +296,92 @@ export function inviteLandingTarget({ accepted, already, outcome }) {
   }
   const known = ['invalid', 'expired', 'used', 'wrong_email']
   return `${LOGIN_PATH}?${INVITE_ERROR_PARAM}=${known.includes(outcome) ? outcome : 'invalid'}`
+}
+
+const ROLE_ACTIONS = {
+  view: ['owner', 'admin', 'developer', 'viewer'],
+  edit: ['owner', 'admin', 'developer'],
+  manageSecrets: ['owner', 'admin'],
+  invite: ['owner', 'admin'],
+  manageMembers: ['owner', 'admin'],
+  rename: ['owner'],
+  billing: ['owner', 'admin'],
+  transferOwnership: ['owner'],
+  leave: ['admin', 'developer', 'content_editor', 'viewer'],
+  useStudio: ['owner', 'admin', 'developer', 'content_editor'],
+  manageSites: ['owner', 'admin'],
+  manageGithub: ['owner', 'admin']
+}
+
+export function roleCan(role, action) {
+  return Boolean(ROLE_ACTIONS[action]?.includes(role))
+}
+
+export function projectEditorRedirect(path) {
+  if (!path.startsWith(`${PROJECT_PATH}/`)) {
+    return null
+  }
+  const trimmed = trimTrailing(path)
+  const slug = trimmed.slice(PROJECT_PATH.length + 1)
+  if (slug === SLUG_SEPARATOR || slug === 'new') {
+    return slug === 'new' ? null : DASHBOARD_PATH
+  }
+  if (!slug || slug.includes('/')) {
+    return DASHBOARD_PATH
+  }
+  return repoOfSlug(slug) ? null : DASHBOARD_PATH
+}
+
+export function repoOfSlug(slug) {
+  const at = slug.indexOf(SLUG_SEPARATOR)
+  const repo = `${slug.slice(0, at)}/${slug.slice(at + SLUG_SEPARATOR.length)}`
+  return at > 0 && REPO.test(repo) ? repo : null
+}
+
+export function welcomeRedirect({ mode, seen }) {
+  return mode === 'first' && seen ? DASHBOARD_PATH : null
+}
+
+export function onboardingStepTarget({ needsName, needsOrg, profilePending, next }) {
+  const safe = returnPathOf(next) ?? DASHBOARD_PATH
+  if (needsName || needsOrg) {
+    return `/onboarding?${new URLSearchParams({ [RETURN_PARAM]: safe })}`
+  }
+  if (profilePending) {
+    return `/onboarding/profile?${new URLSearchParams({ [RETURN_PARAM]: safe })}`
+  }
+  return null
+}
+
+export function adminGate({ signedIn, confirmed, admin }) {
+  if (!signedIn) {
+    return LOGIN_PATH
+  }
+  return confirmed && admin ? null : 'not_found'
+}
+
+const SID = /^[a-z2-7]{10}$/
+const PAIR_KEY = /^[A-Za-z0-9_-]{22}$/
+const PAIR_TOKEN = /^[A-Za-z0-9_-]{16,128}$/
+const PAIR_LOCAL = new Set(['localhost', '127.0.0.1'])
+
+export function parsePairLink(text) {
+  try {
+    const url = new URL(String(text).trim())
+    const local = url.protocol === 'http:' && PAIR_LOCAL.has(url.hostname)
+    if (!(url.protocol === 'https:' || local) || url.pathname !== '/pair' || url.search !== '') {
+      return null
+    }
+    const parts = url.hash.replace(/^#/, '').split('.')
+    if (parts.length !== 3) {
+      return null
+    }
+    const [hostId, keyPrint, token] = parts
+    if (!SID.test(hostId) || !PAIR_KEY.test(keyPrint) || !PAIR_TOKEN.test(token)) {
+      return null
+    }
+    return { hostId, keyPrint, token, origin: url.origin }
+  } catch {
+    return null
+  }
 }

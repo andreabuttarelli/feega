@@ -1,0 +1,278 @@
+namespace app
+
+@derive(Eq) pub enum WebappStudiosMsg {
+    Idle, Retry, Check(str), Panel(str, str), Close, InviteEmail(str), InviteSend,
+    SiteOrigin(str), SiteRepo(str), SiteBranch(str), SiteRoot(str), SettingsSave, RemoveConfirm, CreateNew,
+    KeysPaste(str), KeysUpload, DisconnectGithub
+}
+
+@derive(Eq, std.Json) priv struct WaStudiosAsk {
+    kind: str, slug: str, origin: str, repo: str, branch: str, root: str, text: str
+}
+
+@derive(Eq, std.Json) pub struct WebappStudiosSite { origin: str = "", slug: str = "", org_id: str = "", repo: str = "", status: str = "checking", people: u64 = 0 }
+@derive(Eq, std.Json) pub struct WebappStudiosKey { name: str = "", published: bool = false }
+
+@derive(Eq, std.Json) pub struct WebappStudios {
+    state: str = "idle",
+    error: str = "",
+    email: str = "",
+    admin: bool = false,
+    github_login: str = "",
+    github_connected: bool = false,
+    sites: Vec<WebappStudiosSite> = [],
+    requests: Vec<str> = [],
+    panel: str = "",
+    panel_origin: str = "",
+    panel_slug: str = "",
+    panel_org: str = "",
+    edit_origin: str = "",
+    edit_repo: str = "",
+    edit_branch: str = "",
+    edit_root: str = "",
+    edit_note: str = "",
+    invite_email: str = "",
+    invite_note: str = "",
+    invite_link: str = "",
+    keys: Vec<WebappStudiosKey> = [],
+    pasted: str = "",
+    key_message: str = "",
+    busy: bool = false,
+}
+
+fn WebappStudios.hear(mut a: WebappStudios, f: Vec<str>) {
+    let tag = webapp_f(f, 0)
+    if tag == "studios" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.email = webapp_f(f, 3)
+        a.admin = webapp_b(webapp_f(f, 4))
+        a.github_login = webapp_f(f, 5)
+        a.github_connected = webapp_b(webapp_f(f, 6))
+        a.sites = []
+        a.requests = []
+        a.busy = false
+    } else if tag == "studiossite" {
+        a.sites.push(WebappStudiosSite { origin: webapp_f(f, 1), slug: webapp_f(f, 2), org_id: webapp_f(f, 3), repo: webapp_f(f, 4), status: webapp_f(f, 5), people: webapp_u(webapp_f(f, 6)) })
+    } else if tag == "studiosrequest" {
+        a.requests.push(webapp_f(f, 1))
+    } else if tag == "studiopeople" {
+        let origin = webapp_f(f, 1)
+        let n = webapp_u(webapp_f(f, 2))
+        for i in 0..a.sites.len() { if a.sites[i].origin == origin { a.sites[i].people = n } }
+    } else if tag == "studiosstatus" {
+        let origin = webapp_f(f, 1)
+        let status = webapp_f(f, 2)
+        for i in 0..a.sites.len() { if a.sites[i].origin == origin { a.sites[i].status = status.clone() } }
+    } else if tag == "studiosnote" {
+        a.edit_note = webapp_f(f, 1)
+        a.invite_note = webapp_f(f, 1)
+        a.key_message = webapp_f(f, 1)
+        a.busy = false
+    } else if tag == "studiosinvite" {
+        a.invite_note = webapp_f(f, 1)
+        a.invite_link = webapp_f(f, 2)
+        a.busy = false
+    } else if tag == "studiokey" {
+        a.keys.push(WebappStudiosKey { name: webapp_f(f, 1), published: webapp_b(webapp_f(f, 2)) })
+    }
+}
+
+fn WebappStudios.ask(a: WebappStudios, kind: str) -> str {
+    std.json.encode(WaStudiosAsk { kind: kind.clone(), slug: a.panel_slug.clone(), origin: a.edit_origin.clone(), repo: a.edit_repo.clone(), branch: a.edit_branch.clone(), root: a.edit_root.clone(), text: "".clone() })
+}
+
+fn WebappStudios.update(mut a: WebappStudios, move m: WebappStudiosMsg) -> str {
+    match m {
+        .Idle => ""
+        .Retry => ""
+        .Check(origin) => std.json.encode(WaStudiosAsk { kind: "webapp-studios-check", slug: "".clone(), origin: origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() })
+        .Panel(kind, origin) => {
+            a.panel = kind.clone()
+            a.panel_origin = origin.clone()
+            a.edit_note = ""
+            a.invite_note = ""
+            a.invite_link = ""
+            a.key_message = ""
+            a.keys = []
+            for i in 0..a.sites.len() {
+                if a.sites[i].origin == origin {
+                    a.panel_slug = a.sites[i].slug.clone()
+                    a.panel_org = a.sites[i].org_id.clone()
+                    a.edit_origin = a.sites[i].origin.clone()
+                    a.edit_repo = a.sites[i].repo.clone()
+                    a.edit_branch = "main".clone()
+                    a.edit_root = "".clone()
+                }
+            }
+            if kind == "create" { a.edit_origin = ""; a.edit_repo = ""; a.edit_branch = "main".clone(); a.edit_root = "" }
+            if kind == "settings" { std.json.encode(WaStudiosAsk { kind: "webapp-studios-keys", slug: a.panel_slug.clone(), origin: origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() }) } else { "" }
+        }
+        .Close => { a.panel = ""; "" }
+        .InviteEmail(t) => { a.invite_email = move t; "" }
+        .InviteSend => { if a.busy { return "" }; a.busy = true; std.json.encode(WaStudiosAsk { kind: "webapp-studios-invite", slug: "".clone(), origin: a.panel_org.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: a.invite_email.trim().clone() }) }
+        .SiteOrigin(t) => { a.edit_origin = move t; "" }
+        .SiteRepo(t) => { a.edit_repo = move t; "" }
+        .SiteBranch(t) => { a.edit_branch = move t; "" }
+        .SiteRoot(t) => { a.edit_root = move t; "" }
+        .SettingsSave => {
+            if a.busy { return "" }
+            a.busy = true
+            let creating = a.panel == "create"
+            std.json.encode(WaStudiosAsk { kind: if creating { "webapp-studios-create" } else { "webapp-studios-save" }, slug: "".clone(), origin: a.edit_origin.clone(), repo: a.edit_repo.clone(), branch: a.edit_branch.clone(), root: a.edit_root.clone(), text: a.panel_origin.clone() })
+        }
+        .RemoveConfirm => { if a.busy { return "" }; a.busy = true; std.json.encode(WaStudiosAsk { kind: "webapp-studios-remove", slug: "".clone(), origin: a.panel_origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() }) }
+        .CreateNew => { a.panel = "create".clone(); a.edit_origin = ""; a.edit_repo = ""; a.edit_branch = "main".clone(); a.edit_root = ""; a.edit_note = ""; "" }
+        .KeysPaste(t) => { a.pasted = move t; "" }
+        .KeysUpload => { if a.busy { return "" }; a.busy = true; std.json.encode(WaStudiosAsk { kind: "webapp-studios-keys-upload", slug: "".clone(), origin: a.panel_origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: a.pasted.clone() }) }
+        .DisconnectGithub => std.json.encode(WaStudiosAsk { kind: "webapp-studios-github-logout", slug: "".clone(), origin: "".clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() })
+    }
+}
+
+fn webapp_studios_host(origin: str) -> str {
+    let rest = origin.replace("https://", "").replace("http://", "")
+    let parts = std.text.split(rest, "/")
+    if parts.len() > 0 { parts[0].clone() } else { rest.clone() }
+}
+
+fn webapp_studios_status_text(status: str) -> str {
+    if status == "ready" { "Ready".clone() } else if status == "waiting" { "Waiting for the snippet".clone() } else if status == "unreachable" { "Not set up".clone() } else { "Checking".clone() }
+}
+
+pub fn webapp_studios_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let s = a.studios
+    webapp_dash_head("Studios", "Sites your clients edit without touching code.", mut v)
+    if s.state == "loading" || s.state == "idle" {
+        kit.text(mut v, "load", "Loading your studios…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+        return
+    }
+    if s.state == "error" || s.error.len() > 0 {
+        kit.col(mut v, "err", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            webapp_notice(mut v, "e", if s.error.len() > 0 { s.error.clone() } else { "Could not load your studios.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+        }
+        return
+    }
+    if s.admin {
+        kit.row(mut v, "top", kit.Style { w: .Fill, align: .Center, gap: 10.0, mb: 14.0 }) { mut v =>
+            kit.grow(mut v, "g")
+            webapp_btn(mut v, "new", "New studio", 0, .WebappArea(.Studios(.CreateNew)))
+        }
+    }
+    for i in 0..s.requests.len() {
+        webapp_notice(mut v, "req${i}", "A teammate asked you to connect GitHub for ${s.requests[i]}.", 3)
+    }
+    if s.sites.len() == 0u64 {
+        kit.col(mut v, "empty", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 22.0, pb: 22.0, pl: 22.0, pr: 22.0, gap: 8.0 }) { mut v =>
+            kit.text(mut v, "h", "No studios yet", kit.Style { w: .Fill, size: 24.0, weight: .Medium, fg: WA_TEXT })
+            kit.text(mut v, "p", "Hand a site off to a client and it shows up here.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+            kit.text(mut v, "s1", "1. Open the project in the Feega editor.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+            kit.text(mut v, "s2", "2. Press Handoff in the top bar.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+            kit.text(mut v, "s3", "3. Add your client's email. Feega sets the site up and sends the invite.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+            webapp_link(mut v, "docs", "how to hand off a site", .WebappArea(.OpenUrl("https://docs.feega.app/more/invite-client/".clone())))
+        }
+    } else {
+        kit.row(mut v, "grid", kit.Style { w: .Fill, gap: 14.0, align: .Start }) { mut v =>
+            for i in 0..s.sites.len() {
+                let site = s.sites[i]
+                kit.col(mut v, "sc${i}", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 20.0, pb: 20.0, pl: 20.0, pr: 20.0, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "h", webapp_studios_host(site.origin.clone()), kit.Style { w: .Fill, size: 24.0, weight: .Medium, fg: WA_TEXT })
+                    kit.text(mut v, "o", site.origin, kit.Style { w: .Fill, size: 12.0, mono: true, fg: WA_TEXT3 })
+                    kit.row(mut v, "line", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.col(mut v, "dot", kit.Style { w: .Px(7.0), h: .Px(7.0), radius: 3.5, bg: if site.status == "ready" { WA_BLUE } else if site.status == "waiting" { WA_ORANGE } else { WA_DIM } }) { _v => () }
+                        kit.text(mut v, "st", webapp_studios_status_text(site.status.clone()), kit.Style { size: 13.0, fg: WA_TEXT2 })
+                        if site.status == "waiting" || site.status == "unreachable" {
+                            webapp_link(mut v, "re${i}", "Check again", .WebappArea(.Studios(.Check(site.origin.clone()))))
+                        }
+                    }
+                    kit.text(mut v, "pp", "${site.people} ${if site.people == 1u64 { "person" } else { "people" }}", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT2 })
+                    kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center, pt: 4.0 }) { mut v =>
+                        webapp_btn(mut v, "open${i}", "Open", 0, .WebappArea(.Navigate("/studio/${site.slug}".clone())))
+                        if s.admin {
+                            webapp_btn(mut v, "inv${i}", "Invite", 1, .WebappArea(.Studios(.Panel("invite".clone(), site.origin.clone()))))
+                            webapp_btn(mut v, "set${i}", "Settings", 1, .WebappArea(.Studios(.Panel("settings".clone(), site.origin.clone()))))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if s.github_connected || s.admin {
+        kit.col(mut v, "gh", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0, pt: 16.0, pb: 16.0, pl: 18.0, pr: 18.0, gap: 8.0, mt: 16.0 }) { mut v =>
+            if s.github_connected {
+                kit.text(mut v, "t", "GitHub: connected as ${s.github_login}", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+                if s.admin { webapp_btn(mut v, "out", "Disconnect", 1, .WebappArea(.Studios(.DisconnectGithub))) }
+            } else if s.admin {
+                kit.text(mut v, "t", "Connect GitHub once for your whole team. Content editors never connect their own.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+                webapp_btn(mut v, "conn", "Connect GitHub", 0, .WebappArea(.OpenUrl("/api/cloud/github?next=%2Fapp%2Fstudios".clone())))
+            } else {
+                kit.text(mut v, "t", "Your team has not connected GitHub yet. Ask an owner or admin to connect it.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT2 })
+            }
+        }
+    }
+    if s.panel.len() > 0u64 { webapp_studios_panel(a, mut v) }
+}
+
+fn webapp_studios_field(mut v: ui.View<Msg>, key: str, label: str, hint: str, value: str, send: |move str| -> Msg) {
+    kit.col(mut v, "c${key}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 12.5, weight: .Medium, fg: WA_TEXT })
+        if hint.len() > 0 { kit.text(mut v, "h", hint, kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3 }) }
+        webapp_field(mut v, key, label, value, send)
+    }
+}
+
+fn webapp_studios_panel(a: WebappArea, mut v: ui.View<Msg>) {
+    let s = a.studios
+    v.stack("studios_panel", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.55) }, true, .WebappArea(.Studios(.Close))) { _v => () }
+        kit.col(mut v, "wrap", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 24.0, pr: 24.0 }) { mut v =>
+            kit.col(mut v, "card", kit.Style { w: .Px(460.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 22.0, pb: 22.0, pl: 22.0, pr: 22.0, gap: 12.0 }) { mut v =>
+                kit.row(mut v, "ph", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                    let title = if s.panel == "invite" { "Invite a client".clone() } else if s.panel == "settings" { "Settings".clone() } else { "New studio".clone() }
+                    kit.col(mut v, "t", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "h", title, kit.Style { w: .Fill, size: 18.0, weight: .Semibold, fg: WA_TEXT })
+                        if s.panel != "create" { kit.text(mut v, "d", webapp_studios_host(s.panel_origin.clone()), kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 }) }
+                    }
+                    kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.Studios(.Close))) { mut v => webapp_icon(mut v, "i", .X, 14.0, WA_TEXT2) }
+                }
+                if s.panel == "invite" {
+                    webapp_studios_field(mut v, "inv_email", "Client email", "", s.invite_email, { move t => .WebappArea(.Studios(.InviteEmail(move t))) })
+                    if s.invite_note.len() > 0 { kit.text(mut v, "n", s.invite_note, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 }) }
+                    if s.invite_link.len() > 0 { kit.text(mut v, "u", s.invite_link, kit.Style { w: .Fill, size: 12.0, mono: true, fg: WA_TEXT2 }) }
+                    webapp_btn(mut v, "send", "Send invite", 0, .WebappArea(.Studios(.InviteSend)))
+                } else {
+                    webapp_studios_field(mut v, "s_origin", "Site address", "", s.edit_origin, { move t => .WebappArea(.Studios(.SiteOrigin(move t))) })
+                    webapp_studios_field(mut v, "s_repo", "Repository", "", s.edit_repo, { move t => .WebappArea(.Studios(.SiteRepo(move t))) })
+                    webapp_studios_field(mut v, "s_branch", "Branch", "", s.edit_branch, { move t => .WebappArea(.Studios(.SiteBranch(move t))) })
+                    webapp_studios_field(mut v, "s_root", "Folder (optional)", "For repos with several apps.", s.edit_root, { move t => .WebappArea(.Studios(.SiteRoot(move t))) })
+                    if s.edit_note.len() > 0 { webapp_notice(mut v, "en", s.edit_note, 2) }
+                    kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                        webapp_btn(mut v, "save", if s.panel == "create" { "Create studio" } else { "Save" }, 0, .WebappArea(.Studios(.SettingsSave)))
+                        if s.panel == "settings" { webapp_btn(mut v, "rm", "Remove studio", 3, .WebappArea(.Studios(.RemoveConfirm))) }
+                    }
+                    if s.panel == "settings" {
+                        for i in 0..s.keys.len() {
+                            kit.text(mut v, "k${i}", "${s.keys[i].name} · ${if s.keys[i].published { "published" } else { "missing" }}", kit.Style { w: .Fill, size: 12.5, mono: true, fg: WA_TEXT2 })
+                        }
+                        webapp_field(mut v, "paste", "Paste the matching lines of your local .env", s.pasted, { move t => .WebappArea(.Studios(.KeysPaste(move t))) })
+                        if s.key_message.len() > 0 { kit.text(mut v, "km", s.key_message, kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT2 }) }
+                        webapp_btn(mut v, "up", "Upload to Feega (encrypted)", 1, .WebappArea(.Studios(.KeysUpload)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "studios settings save carries previous origin" {
+    let s = WebappStudios { panel_origin: "https://old.example".clone(), edit_origin: "https://new.example".clone(), edit_repo: "o/r".clone(), edit_branch: "main".clone() }
+    let out = s.update(.SettingsSave)
+    assert out.contains("\"kind\":\"webapp-studios-save\"")
+    assert out.contains("\"text\":\"https://old.example\"")
+}
+
+test "studios create has its own kind" {
+    let s = WebappStudios { panel: "create".clone(), edit_origin: "https://new.example".clone() }
+    let out = s.update(.SettingsSave)
+    assert out.contains("\"kind\":\"webapp-studios-create\"")
+}
