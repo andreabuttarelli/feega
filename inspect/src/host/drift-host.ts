@@ -6,7 +6,7 @@ import { driftOf } from './design-view';
 import { withSelectors } from './rule-selector';
 import type { DesignPass, fileEdits } from './file-edits';
 
-type Edits = Pick<ReturnType<typeof fileEdits>, 'colourDrift' | 'textDrift' | 'buttonScan' | 'driftLink' | 'driftExceptions'>;
+type Edits = Pick<ReturnType<typeof fileEdits>, 'colourDrift' | 'textDrift' | 'scaleDrift' | 'buttonScan' | 'driftLink' | 'driftExceptions'>;
 
 type Written = Awaited<ReturnType<Edits['driftLink']>>;
 
@@ -14,7 +14,8 @@ type Deps = { root: () => string; edits: () => Edits; post: (message: ViewMessag
 
 const SCOPE_OF: Record<DriftKind, DriftScope> = {
   [DriftKind.Colour]: DriftScope.Colour,
-  [DriftKind.Text]: DriftScope.Text
+  [DriftKind.Text]: DriftScope.Text,
+  [DriftKind.Scale]: DriftScope.Scale
 };
 
 const exceptionOf = ({ file, context, literal }: Occurrence): Exception => ({ file, context, literal });
@@ -22,7 +23,8 @@ const exceptionOf = ({ file, context, literal }: Occurrence): Exception => ({ fi
 export function driftHost({ root: rootNow, edits: editsNow, post, written, designShown }: Deps) {
   const scans: Record<DriftScope, (exceptions: Exception[]) => Promise<Drift>> = {
     [DriftScope.Colour]: (exceptions) => editsNow().colourDrift(exceptions),
-    [DriftScope.Text]: (exceptions) => editsNow().textDrift(exceptions)
+    [DriftScope.Text]: (exceptions) => editsNow().textDrift(exceptions),
+    [DriftScope.Scale]: (exceptions) => editsNow().scaleDrift(exceptions)
   };
 
   async function located(view: DriftView): Promise<DriftView> {
@@ -31,16 +33,18 @@ export function driftHost({ root: rootNow, edits: editsNow, post, written, desig
     return { ...view, styles };
   }
 
-  async function show({ colour, text, buttons, types }: DesignPass, signal?: AbortSignal) {
+  async function show({ colour, text, scale, buttons, types }: DesignPass, signal?: AbortSignal) {
     const exceptions = await driftExceptions(rootNow());
     const colourView = await located(driftOf(colour, exceptions));
     const textView = await located(driftOf(text, exceptions));
+    const scaleView = await located(driftOf(scale, exceptions));
     if (signal?.aborted) {
       return;
     }
 
     post({ kind: ToView.Drift, ...colourView });
     post({ kind: ToView.TextDrift, ...textView, repeated: text.repeated });
+    post({ kind: ToView.ScaleDrift, ...scaleView });
     post({ kind: ToView.Buttons, report: buttons });
     post({ kind: ToView.Typography, rows: types });
   }

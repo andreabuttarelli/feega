@@ -124,6 +124,17 @@ export function loopTools(answer: Answer, cwd: string, editing: Editing, chat?: 
       input: { token: z.string().optional().describe('Text style, like text-lg'), file: z.string().optional(), line: z.number().int().optional(), action: z.nativeEnum(LinkAction).optional(), project: PROJECT },
       run: (input: LinkInput) => linked(DriftKind.Text, input)
     },
+    feega_unlinked_sizes: {
+      description:
+        'Style drift in spacing, radius, height and shadow: values written by hand (CSS, inline styles, Tailwind arbitrary classes) that equal or nearly equal a step of the project scale, like 17px where the scale has 16px. Per step: each occurrence with file:line and the reference that would replace it. Link with feega_tokens link_sizes. Reads the project folder; no editor needed.',
+      input: { project: PROJECT },
+      run: ({ project }: Ask) => unlinkedColours(project ?? cwd, DriftKind.Scale)
+    },
+    feega_link_sizes: {
+      description: 'Replace hand-written spacing, radius, height and shadow values with the step of the project scale they are next to. Narrow it with token (like --spacing-4), file and line. Pass action except to keep one raw on purpose (saved in .feega/design.json). With Feega open it goes through the editor, so it lands in its undo and Changes; otherwise it writes the files directly and says so.',
+      input: { token: z.string().optional().describe('Scale step, like --spacing-4'), file: z.string().optional(), line: z.number().int().optional(), action: z.nativeEnum(LinkAction).optional(), project: PROJECT },
+      run: (input: LinkInput) => linked(DriftKind.Scale, input)
+    },
     feega_detached_buttons: {
       description:
         'Buttons that skip the shared one: finds the Button component or button class the project uses most, then lists every raw button, a styled as a button and role=button, with file:line, the nearest variant and how it differs (padding, radius, colour, font). Replace each with the shared Button yourself, keeping its label and handlers; this is not a mechanical edit. Reads the project folder; no editor needed.',

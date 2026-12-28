@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { SKIPPED_DIRS } from '../project-scan';
+import type { ChangedFile } from '@feega/live-edit/turn-findings';
 import type { UndoFile } from '../proposals/undo-store';
 
 const run = promisify(execFile);
@@ -20,6 +21,7 @@ export type TurnWatch = {
   begin: () => Promise<void>;
   wrote: (path: string, content: string) => void;
   settle: () => Promise<TurnChange[]>;
+  changed: () => ChangedFile[];
   takeBack: () => UndoFile[] | null;
 };
 
@@ -72,6 +74,7 @@ export function turnWatch(root: string): TurnWatch {
   const unkept = new Map<string, string>();
   const turn: Running = { alone: true };
   let kept: UndoFile[] | null = null;
+  let moved: ChangedFile[] = [];
 
   const stampOf = async (path: string): Promise<string> => {
     const info = await stat(join(root, path)).catch(() => null);
@@ -90,6 +93,7 @@ export function turnWatch(root: string): TurnWatch {
     wrote.clear();
     unkept.clear();
     kept = null;
+    moved = [];
     entered();
     let total = 0;
     const paths = await listed(root);
@@ -153,9 +157,10 @@ export function turnWatch(root: string): TurnWatch {
     const unseen = [...wrote.keys()].some((path) => !paths.has(path));
     kept = turn.alone && !unseen && !net.includes('lost') ? files : null;
     running.get(root)?.delete(turn);
+    moved = files.filter((file) => turn.alone || wrote.has(file.path));
 
     return found.filter((change): change is TurnChange => change !== null);
   };
 
-  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept };
+  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved };
 }

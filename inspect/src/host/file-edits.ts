@@ -47,6 +47,7 @@ import { scanTypography } from '@feega/live-edit/type-styles';
 import { scanButtons } from '@feega/live-edit/detached-buttons';
 import { isSettings } from './settings-safe/settings-path';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
+import { scanUnlinkedScales } from '@feega/live-edit/unlinked-scales';
 import { planLink, scanUnlinked, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
 import { homeOf } from '@feega/live-edit/token-home';
 import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
@@ -99,7 +100,7 @@ export const ALREADY_SET = 'Already set';
 
 export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; instance?: number; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
-export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
+export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; scale: ReturnType<typeof scanUnlinkedScales>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
 
 type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -441,7 +442,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return null;
     }
 
-    return resultOf(`pass${JSON.stringify(exceptions)}`, sources, () => ({ items: scanDesign(sources), colour: scanUnlinked(sources, []), text: scanUnlinkedText(sources, []), buttons: scanButtons(sources, exceptions), types: scanTypography(sources) }));
+    return resultOf(`pass${JSON.stringify(exceptions)}`, sources, () => ({ items: scanDesign(sources), colour: scanUnlinked(sources, []), text: scanUnlinkedText(sources, []), scale: scanUnlinkedScales(sources, []), buttons: scanButtons(sources, exceptions), types: scanTypography(sources) }));
   }
 
   async function designApplied(edit: DesignEdit): Promise<Written> {
@@ -1132,6 +1133,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     driftExceptions: (op: ExceptionOp, list: Exception[]) => inTurn(() => exceptionsEdited(op, list)),
     problemsIgnored: (op: IgnoreOp, list: Ignored[]) => inTurn(() => ignoredEdited(op, list)),
     textDrift: (exceptions: Exception[]) => inTurn(() => scanned(`text${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedText(sources, exceptions))),
+    scaleDrift: (exceptions: Exception[]) => inTurn(() => scanned(`scale${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedScales(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
     tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma) => inTurn(() => tokensImported(rows, drafts, fonts, from)),

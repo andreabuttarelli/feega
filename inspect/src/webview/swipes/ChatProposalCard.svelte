@@ -3,6 +3,7 @@
   import X from '@lucide/svelte/icons/x';
   import { Decision } from '../../../../packages/swipe-model/src';
   import CardBody from './CardBody.svelte';
+  import ProposalCheck from '../ProposalCheck.svelte';
   import StageGround from './StageGround.svelte';
   import { openBeforeAfter, Tone } from '../before-after/before-after.svelte';
   import { SourceKind } from '../before-after/source';
@@ -48,6 +49,9 @@
         <button type="button" class="see" data-testid="chat-proposal-compare" onclick={() => compare(page, words.yes)}>see before and after{pages.length > 1 ? `: ${lowerTitle(page.line)}` : ''}</button>
       {/each}
     {/if}
+    {#each pages as page (page.id)}
+      <ProposalCheck proposal={page} />
+    {/each}
     <div class="foot">
       <div class="actions">
         <button type="button" class="no" aria-label="Close this card" data-testid="chat-proposal-no" onclick={() => decide(Decision.No)}><X size={14} /></button>

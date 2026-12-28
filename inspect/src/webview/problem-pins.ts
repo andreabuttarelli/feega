@@ -70,7 +70,7 @@ export enum BadgeVisibility {
 
 export const onPage = (problems: Problem[], sources: Origin[], visibility: BadgeVisibility): Problem[] => (visibility === BadgeVisibility.Hidden ? [] : problems.filter((one) => sources.includes(one.origin)));
 
-const DRIFT_LABEL: Record<DriftScope, string> = { [DriftScope.Colour]: 'Unlinked colour', [DriftScope.Text]: 'Hand-set text style' };
+const DRIFT_LABEL: Record<DriftScope, string> = { [DriftScope.Colour]: 'Unlinked colour', [DriftScope.Text]: 'Hand-set text style', [DriftScope.Scale]: 'Off the scale' };
 
 const driftPlaces = (place: DriftPlace & { selector?: string }, resolved: Resolved): string[] => (place.selector ? (resolved[resolveKey(place.selector)] ?? []) : [`${place.file}:${place.line}:${place.col}`]);
 
@@ -190,6 +190,7 @@ const SEVERITY_LEVEL: Record<Severity, Level> = { [Severity.Error]: Level.High, 
 const RULE_LEVEL: Record<string, Level> = {
   [`${Origin.Drift}|${DRIFT_LABEL[DriftScope.Colour]}`]: Level.Low,
   [`${Origin.Drift}|${DRIFT_LABEL[DriftScope.Text]}`]: Level.Low,
+  [`${Origin.Drift}|${DRIFT_LABEL[DriftScope.Scale]}`]: Level.Low,
   [`${Origin.Drift}|Detached button`]: Level.Low
 };
 

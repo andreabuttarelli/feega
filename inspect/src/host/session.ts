@@ -160,6 +160,7 @@ import { copyImage, listImages, previewImage, previewsOf } from './image-copy';
 import { propsBridge } from './prop-bridge';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
+import { designCheck } from './design-check';
 import { driftExceptions } from './design-config';
 import { ignoredProblems } from './ignored-config';
 import { sessions, type Saved } from './git-session/sessions';
@@ -847,7 +848,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     write: agentWrote,
     roles: () => readRolesCache(rolesCacheFile(root)),
     review: async () => reviewNote(await listProposals(root), sessionStart, toldDecisions, (runsNow?.list() ?? []).filter((run) => run.status === RunStatus.Review)),
-    propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat) },
+    propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat), resume: (chat, id) => chatProposalsNow.resume(chat, id), read: (chat, path) => chatProposalsNow.read(chat, path), explain: (id, findings, why) => chatProposalsNow.explain(id, findings, why).finally(() => void proposalsShown()) },
+    check: designCheck,
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
       if (!out.ok) {
@@ -1319,6 +1321,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     await showApp();
     await pageVariantsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
+  };
+  const proposalFixed = async (id: string) => {
+    const out = await chatProposalsNow.fix(id);
     await proposalsShown(out.ok ? undefined : out.reason);
   };
   const proposalDiscarded = async (id: string) => {
@@ -3484,6 +3490,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
+    [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
     [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
     [ToHost.SwipesRevert]: (m) => swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),

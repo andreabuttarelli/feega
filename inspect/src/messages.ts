@@ -352,7 +352,8 @@ export type Ignored = { id: string; text: string };
 
 export enum DriftScope {
   Colour = 'colour',
-  Text = 'text'
+  Text = 'text',
+  Scale = 'scale'
 }
 
 export enum PluginCall {
@@ -678,6 +679,7 @@ export enum ToHost {
   ProposalsList = 'proposals-list',
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
+  ProposalFix = 'proposal-fix',
   ProposalPictures = 'proposal-pictures',
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
@@ -1119,6 +1121,7 @@ export enum ToView {
   Ignored = 'ignored',
   Drift = 'drift',
   TextDrift = 'text-drift',
+  ScaleDrift = 'scale-drift',
   Buttons = 'buttons',
   Typography = 'typography',
   Pick = 'pick',
@@ -1600,6 +1603,7 @@ export type HostMessage =
   | { kind: ToHost.ProposalsList }
   | { kind: ToHost.ProposalAccept; id: string }
   | { kind: ToHost.ProposalDiscard; id: string }
+  | { kind: ToHost.ProposalFix; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
@@ -1774,6 +1778,7 @@ export type ViewMessage =
   | { kind: ToView.Ignored; entries: Ignored[] }
   | ({ kind: ToView.Drift } & DriftView)
   | ({ kind: ToView.TextDrift } & TextDriftView)
+  | ({ kind: ToView.ScaleDrift } & DriftView)
   | { kind: ToView.Buttons; report: ButtonReport }
   | { kind: ToView.Typography; rows: TypeRow[] }
   | { kind: ToView.Visual; change: number; before: string | null; after: string | null }
