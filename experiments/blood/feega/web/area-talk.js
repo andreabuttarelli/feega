@@ -131,7 +131,29 @@ const chipWords = (chip) => {
   return CHIP_WORDS.find(([test]) => test.test(chip.name))?.[1] ?? chip.name.toLowerCase()
 }
 
+const connectsAt = (items) => {
+  const cards = new Map()
+  let waiting = []
+  items.forEach((item, at) => {
+    if (item.kind === 'user' && item.connect) waiting.push({ at, connect: item.connect, byFeega: item.origin === 'feega' })
+    if (item.kind === 'agent' && waiting.length) {
+      const answered = waiting.filter((task) => task.byFeega).flatMap((task) => task.connect)
+      if (answered.length) cards.set(at, answered)
+      waiting = []
+    }
+  })
+  for (const task of waiting) cards.set(task.at, task.connect)
+  return cards
+}
+
+const chatRows = (items) => {
+  const cards = connectsAt(items)
+  if (cards.size > 0) rawSend?.(JSON.stringify({ kind: 'apps-list', filter: { search: '', category: 'all' } }))
+  return items.flatMap((item, at) => [...itemRows(item), ...(cards.get(at) ?? []).map((app) => `item\tconnect\t${clean(app.toolkit)}\t${enc(app.label)}`)])
+}
+
 const userRows = (item) => {
+  if (item.origin === 'feega') return ['item\tfeega']
   const chip = chipOf(item.context)
   const { words, pasted } = splitPaste(item.text)
   const prompt = SENT_PROMPTS.find(([test]) => test.test(item.text ?? ''))
@@ -647,7 +669,7 @@ const hear = (m) => {
     const rows = [`snapshot\t${clean(m.chat)}\t${clean(m.agent)}\t${clean(m.state)}\t${clean(m.mode)}\t${flag(m.images)}\t${flag((m.configs ?? []).length > 0)}\t${flag(usage !== null)}\t${usage ? num(usage.used) : '0'}\t${usage ? num(usage.size) : '0'}\t${clean(m.upgrade?.phase ?? 'none')}\t${clean(m.upgrade?.to?.name ?? '')}\t${clean(m.upgrade?.reason ?? '')}`]
     for (const mode of m.modes ?? []) rows.push(`mode\t${clean(mode.id)}\t${clean(mode.name)}\t${clean(mode.description)}`)
     rows.push(...configRows(m.configs))
-    for (const item of m.items ?? []) rows.push(...itemRows(item))
+    rows.push(...chatRows(m.items ?? []))
     rows.push(...queueRows(m.queue))
     return emit(rows)
   }
@@ -685,6 +707,7 @@ const hear = (m) => {
     if (m.chat && currentChat && m.chat !== currentChat) return
     return emit([upgradeRow(m.upgrade)])
   }
+  if (kind === 'connected-apps') return emit([`linked\t${(m.view?.toolkits ?? []).filter((one) => one.connected).map((one) => clean(one.slug)).join('|')}`])
   if (kind === 'ai-policy') return emit([`policy\t${clean(m.policy)}`])
   if (kind === 'ai-credits') {
     const credits = m.credits

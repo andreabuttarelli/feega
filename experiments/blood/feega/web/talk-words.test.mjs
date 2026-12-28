@@ -86,3 +86,18 @@ test('a prompt Feega wrote shows its words and keeps the rest', () => {
   assert.equal(rows.find((row) => row[1] === 'user')[2], 'fix these problems')
   assert.deepEqual(rows.find((row) => row[0] === 'sent'), ['sent', 'Fix these problems:\\n- one'])
 })
+
+test('a Feega task asking for an app shows its card after the reply', () => {
+  const rows = snapshot([
+    { kind: 'user', text: 'Read my mail', origin: 'feega', connect: [{ toolkit: 'gmail', label: 'Gmail' }] },
+    { kind: 'agent', text: 'I need your mail.' }
+  ])
+
+  assert.deepEqual(rows.filter((row) => row[0] === 'item').map((row) => row.slice(1, 4)), [['feega'], ['agent', 'I need your mail.'], ['connect', 'gmail', 'Gmail']])
+})
+
+test('connected apps mark their cards', () => {
+  const [row] = tell({ kind: 'connected-apps', view: { step: 'ready', toolkits: [{ slug: 'gmail', connected: true }, { slug: 'slack', connected: false }] } })
+
+  assert.deepEqual(row, ['linked', 'gmail'])
+})

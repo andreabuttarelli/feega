@@ -111,6 +111,7 @@ namespace app
     queue_text: str = "",
     seen: str = "",
     loose: bool = false,
+    linked_apps: Vec<str> = [],
 }
 
 @derive(Eq) pub enum TalkMsg {
@@ -149,6 +150,7 @@ namespace app
     ToggleFile(str),
     ToggleTool(str),
     ToggleThought(str),
+    Connect(str),
     ChatSearch(str),
     RenameStart(str, str),
     RenameText(str),
@@ -603,6 +605,11 @@ priv fn row_item(mut a: Talk, f: Vec<str>) {
         a.items[n - 1].cut_off = fld(f, 3) == "1"
         return
     }
+    if kind == "feega" { a.items.push(ItemRow { kind: "feega" }); return }
+    if kind == "connect" {
+        a.items.push(ItemRow { kind: "connect", tool_id: fld(f, 2), title: talk_dec(fld(f, 3)) })
+        return
+    }
     if kind == "peer" {
         a.items.push(ItemRow { kind: "peer", peer_from: talk_dec(fld(f, 2)), peer_kind: fld(f, 3), text: talk_dec(fld(f, 4)) })
     }
@@ -721,6 +728,7 @@ fn Talk.hear(mut a: Talk, rows: Vec<str>) {
         if k == "item" { row_item(mut a, f); continue }
         if k == "pasted" { row_pasted(mut a, f); continue }
         if k == "chip" { row_chip(mut a, f); continue }
+        if k == "linked" { a.linked_apps = list_of(fld(f, 1)); continue }
         if k == "sent" { row_sent(mut a, f); continue }
         if k == "planentry" { row_planentry(mut a, f); continue }
         if k == "option" { row_option(mut a, f); continue }
@@ -977,6 +985,7 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
             if a.open_tools.contains(k.clone()) { a.open_tools.retain { x => x != k.clone() } } else { a.open_tools.push(k.clone()) }
             ""
         }
+        .Connect(toolkit) => "{\"kind\":\"connect-app\",\"toolkit\":\"${jesc(toolkit)}\"}",
         .ToggleThought(key) => {
             let k = move key
             if a.open_thoughts.contains(k.clone()) { a.open_thoughts.retain { x => x != k.clone() } } else { a.open_thoughts.push(k.clone()) }
@@ -1372,6 +1381,25 @@ priv fn t_info(mut v: ui.View<Msg>) {
     }
 }
 
+priv fn t_connect(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    let toolkit = t.items[i].tool_id.clone()
+    let name = t.items[i].title.clone()
+    let linked = t.linked_apps.contains(toolkit.clone())
+    let initial = if name.len() > 0 { name[0..std.num.min(name.floor_char_boundary(1u64), name.len())].clone() } else { "?".clone() }
+    kit.row(mut v, "m${i}", kit.Style { w: .Fill, max_w: 320.0, gap: 14.0, align: .Center, radius: 20.0, bg: CARD, pt: 14.0, pb: 14.0, pl: 14.0, pr: 14.0 }) { mut v =>
+        kit.col(mut v, "tile", kit.Style { w: .Px(56.0), h: .Px(56.0), radius: 14.0, bg: kit.rgb(0xF4F4F5), align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "i", initial, kit.Style { size: 22.0, weight: .Semibold, fg: kit.rgb(0x111111) })
+        }
+        kit.col(mut v, "body", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "n", name, kit.Style { size: 15.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "s", if linked { "Connected" } else { "Not connected" }, kit.Style { size: 13.0, fg: TEXT_3 })
+        }
+        if !linked {
+            kit.button(mut v, "go", "Connect", kit.Style { h: .Px(32.0), radius: 16.0, pl: 18.0, pr: 18.0, size: 13.0, bg: WHITE, fg: kit.rgb(0x111111), hover_bg: kit.rgb(0xE4E4E7) }, .Talk(.Connect(toolkit.clone())))
+        }
+    }
+}
+
 priv fn t_working(t: Talk, mut v: ui.View<Msg>) {
     let busy = t_busy(t)
     if busy.len() == 0 { return }
@@ -1431,7 +1459,7 @@ priv fn t_tool_line(it: ItemRow) -> str {
 priv fn t_activity(t: Talk) -> str {
     let start = 0u64
     for i in 0..t.items.len() {
-        if t.items[i].kind == "user" { start = i + 1 }
+        if t.items[i].kind == "user" || t.items[i].kind == "feega" { start = i + 1 }
     }
     let k = t.items.len()
     while k > start {
@@ -1461,7 +1489,7 @@ priv fn t_turn(t: Talk, end: u64) -> Turn {
     let out = Turn {}
     let start = 0u64
     for j in 0..=end {
-        if t.items[j].kind == "user" { start = j + 1 }
+        if t.items[j].kind == "user" || t.items[j].kind == "feega" { start = j + 1 }
     }
     for j in start..=end {
         if t.items[j].kind != "tool" { continue }
@@ -1718,7 +1746,7 @@ priv fn t_done(t: Talk, i: u64, mut v: ui.View<Msg>) {
     if !has_steps && !has_changes { return }
     let start = 0u64
     for j in 0..=i {
-        if t.items[j].kind == "user" { start = j + 1 }
+        if t.items[j].kind == "user" || t.items[j].kind == "feega" { start = j + 1 }
     }
     kit.col(mut v, "done${i}", kit.Style { w: .Fill, gap: 4.0, align: .Start }) { mut v =>
         if has_steps {
@@ -1850,6 +1878,7 @@ priv fn t_item(s: State, i: u64, mut v: ui.View<Msg>) {
     }
     if kind == "permission" { t_perm(t, i, mut v); return }
     if kind == "error" { t_error(t, i, mut v); return }
+    if kind == "connect" { t_connect(t, i, mut v); return }
     if kind == "note" { t_note(t, i, mut v); return }
     if kind == "peer" {
         kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
@@ -1903,7 +1932,7 @@ priv fn t_thread(s: State, mut v: ui.View<Msg>) {
     let t = s.talk
     for i in 0..t.items.len() {
         t_item(s, i, mut v)
-        let next_user = i + 1 < t.items.len() && t.items[i + 1].kind == "user"
+        let next_user = i + 1 < t.items.len() && (t.items[i + 1].kind == "user" || t.items[i + 1].kind == "feega")
         if i + 1 == t.items.len() || next_user { t_done(t, i, mut v) }
     }
     t_working(t, mut v)
@@ -2525,4 +2554,12 @@ test "the thread keeps what the bridge says about a message" {
     assert t.items[1].details == "more" && t.items[1].info && t.items[1].cut_off
     t.hear(["talk".clone(), "item\tnote\tStopped\t0".clone()])
     assert !t.items[2].cut_off
+}
+
+test "a connect card asks the engine to connect its app" {
+    let t = Talk {}
+    t.hear(["talk".clone(), "item\tconnect\tgmail\tGmail".clone(), "linked\tslack".clone()])
+    assert t.items[0].kind == "connect" && t.items[0].tool_id == "gmail"
+    assert !t.linked_apps.contains("gmail".clone())
+    assert t.update(.Connect("gmail".clone())) == "{\"kind\":\"connect-app\",\"toolkit\":\"gmail\"}"
 }
