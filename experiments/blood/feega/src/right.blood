@@ -254,26 +254,30 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
         v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             let sw = v.width()
             let sh = v.height()
-            right_canvas(s, mut v)
-            let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
-            if marked && !s.page_area.moving && !s.page_area.playing {
-                let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
-                v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
-                    if s.mode == EDIT { right_hover(s, mut v) }
-                    if s.pick is .Some(p) { right_select(s, p, mut v) }
-                    canvas_spacing_overlay(s, mut v)
+            let canvas = tabs_canvas(s)
+            if canvas {
+                right_canvas(s, mut v)
+                let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
+                if marked && !s.page_area.moving && !s.page_area.playing {
+                    let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
+                    v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
+                        if s.mode == EDIT { right_hover(s, mut v) }
+                        if s.pick is .Some(p) { right_select(s, p, mut v) }
+                        canvas_spacing_overlay(s, mut v)
+                    }
                 }
+                canvas_forced_state(s, mut v)
             }
-            canvas_forced_state(s, mut v)
             stage_panels(s, mut v)
-            if !s.checks.open && !s.flows.open && !s.imports.open && !s.changes.open && !s.system.open && !s.boards.open { right_dock(s, mut v) }
+            if !canvas { return }
+            if !s.checks.open && !s.imports.open { right_dock(s, mut v) }
             canvas_missing_fonts(s, mut v)
             canvas_variant_band(s, mut v)
             canvas_peers_layer(s, mut v)
             canvas_live_strip(s, mut v)
             canvas_preview_bar(s, mut v)
             canvas_zoom_hud(s, sw, sh, mut v)
-            if s.project.connected && !s.flows.open && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
+            if s.project.connected && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
             canvas_more_menu(s, mut v)
             canvas_device_menu(s, mut v)
             canvas_structure_menu(s, mut v, sw, sh)
