@@ -1,75 +1,114 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View, type ViewStyle } from 'react-native';
-import { Shape, Tone, faceOf } from '../state/project-face';
+import { useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import Svg, { G, Path } from 'react-native-svg';
+import { SHAPES, outlineOf } from '../state/face-shapes';
+import { Tone, type Look } from '../state/project-face';
 import { ChatStatus } from '../state/status';
 import { color, radius } from '../theme';
+import { FACES, inkOn } from './agent-face';
+import { drawn } from './Avatar';
 import { useMoving } from './pixel/use-moving';
 
 const TONE_FILL: Record<Tone, string> = { [Tone.Orange]: color.primary, [Tone.Blue]: color.feego, [Tone.Neutral]: color.inputHover };
 
-const shapeOf = (shape: Shape, size: number): ViewStyle => {
-  const half = size / 2;
-  const SHAPES: Record<Shape, ViewStyle> = {
-    [Shape.Circle]: { width: size, height: size, borderRadius: half },
-    [Shape.Squircle]: { width: size, height: size, borderRadius: size * 0.32 },
-    [Shape.Pill]: { width: size, height: size * 0.72, borderRadius: radius.full },
-    [Shape.Leaf]: { width: size, height: size, borderRadius: half, borderTopRightRadius: size * 0.12 },
-    [Shape.Tile]: { width: size, height: size, borderRadius: size * 0.16 }
-  };
-
-  return SHAPES[shape];
-};
-
-const EYE_W = 0.1;
-const EYE_H = 0.22;
-const EYE_GAP = 0.14;
-const DOT_RATIO = 0.27;
+const BALL = 40;
+const CENTRE = 20;
+const PAD = 6;
+const VIEW = BALL + PAD * 2;
+const BODY_SHARE = 0.9;
+const DOT_RATIO = 0.3;
 const PULSE_MS = 900;
 const PULSE_LOW = 0.3;
+const SWAY_MS = 1400;
+const SWAY_DEGREES = 6;
 
-function Pulse({ size }: { size: number }) {
+const outlines = new Map<string, string>();
+
+const outlineFor = (id: string): string => {
+  const known = outlines.get(id);
+  if (known) {
+    return known;
+  }
+
+  const row = SHAPES.find((one) => one.id === id) ?? SHAPES[0];
+  const path = outlineOf(row);
+  outlines.set(id, path);
+
+  return path;
+};
+
+function Beat({ working, children }: { working: boolean; children: React.ReactNode }) {
   const moving = useMoving();
-  const level = useRef(new Animated.Value(1)).current;
+  const phase = useRef(new Animated.Value(0)).current;
+  const live = working && moving;
 
   useEffect(() => {
-    if (!moving) {
+    if (!live) {
+      phase.setValue(0);
+
+      return;
+    }
+
+    const ease = Easing.inOut(Easing.quad);
+    const loop = Animated.loop(Animated.sequence([Animated.timing(phase, { toValue: 1, duration: SWAY_MS, easing: ease, useNativeDriver: true }), Animated.timing(phase, { toValue: -1, duration: SWAY_MS * 2, easing: ease, useNativeDriver: true }), Animated.timing(phase, { toValue: 0, duration: SWAY_MS, easing: ease, useNativeDriver: true })]));
+    loop.start();
+
+    return () => loop.stop();
+  }, [live, phase]);
+
+  const rotate = phase.interpolate({ inputRange: [-1, 1], outputRange: [`-${SWAY_DEGREES}deg`, `${SWAY_DEGREES}deg`] });
+
+  return <Animated.View style={{ transform: [{ rotate }] }}>{children}</Animated.View>;
+}
+
+function Dot({ size, breathing }: { size: number; breathing: boolean }) {
+  const moving = useMoving();
+  const level = useRef(new Animated.Value(1)).current;
+  const live = breathing && moving;
+
+  useEffect(() => {
+    if (!live) {
       level.setValue(1);
 
       return;
     }
 
-    const loop = Animated.loop(Animated.sequence([Animated.timing(level, { toValue: PULSE_LOW, duration: PULSE_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: true }), Animated.timing(level, { toValue: 1, duration: PULSE_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: true })]));
+    const ease = Easing.inOut(Easing.quad);
+    const loop = Animated.loop(Animated.sequence([Animated.timing(level, { toValue: PULSE_LOW, duration: PULSE_MS, easing: ease, useNativeDriver: true }), Animated.timing(level, { toValue: 1, duration: PULSE_MS, easing: ease, useNativeDriver: true })]));
     loop.start();
 
     return () => loop.stop();
-  }, [moving, level]);
+  }, [live, level]);
 
-  return <Animated.View style={[styles.dot, { width: size, height: size, backgroundColor: color.accent, opacity: level }]} />;
+  return <Animated.View style={[styles.dot, { width: size, height: size, opacity: level }]} />;
 }
 
-type Props = { project: string; size: number; status?: ChatStatus };
+type Props = { look: Look; size: number; status?: ChatStatus };
 
-export function ProjectFace({ project, size, status = ChatStatus.Idle }: Props) {
-  const { shape, tone } = faceOf(project);
-  const dot = Math.round(size * DOT_RATIO);
-  const eye = { width: Math.round(size * EYE_W), height: Math.round(size * EYE_H), borderRadius: radius.full, backgroundColor: color.primaryInk };
+export function ProjectFace({ look, size, status = ChatStatus.Idle }: Props) {
+  const row = SHAPES.find((one) => one.id === look.shape) ?? SHAPES[0];
+  const spec = FACES[look.face] ?? FACES.wide;
+  const fill = TONE_FILL[look.tone];
+  const ink = inkOn(fill);
+  const path = useMemo(() => outlineFor(look.shape), [look.shape]);
+  const drawSize = (size * VIEW * BODY_SHARE) / BALL;
+  const working = status === ChatStatus.Working;
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={[shapeOf(shape, size), styles.body, { backgroundColor: TONE_FILL[tone] }]}>
-        <View style={[styles.eyes, { gap: Math.round(size * EYE_GAP) }]}>
-          <View style={eye} />
-          <View style={eye} />
-        </View>
-      </View>
-      {status === ChatStatus.Working ? <Pulse size={dot} /> : null}
-      {status === ChatStatus.NeedsYou ? <View style={[styles.dot, { width: dot, height: dot, backgroundColor: color.primary }]} /> : null}
+      <Beat working={working}>
+        <Svg width={drawSize} height={drawSize} viewBox={`${-PAD} ${-PAD} ${VIEW} ${VIEW}`}>
+          <Path d={path} fill={fill} />
+          <G transform={`translate(${CENTRE} ${CENTRE + row.lift}) scale(${row.fit}) translate(${-CENTRE} ${-CENTRE})`}>
+            <G transform={`rotate(${spec.roll} ${CENTRE} ${CENTRE})`}>{spec.features.map((feature, at) => drawn(feature, spec.yaw, ink, at))}</G>
+          </G>
+        </Svg>
+      </Beat>
+      {status === ChatStatus.Idle ? null : <Dot size={Math.round(size * DOT_RATIO)} breathing={working} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { alignItems: 'center', justifyContent: 'center' },
-  eyes: { flexDirection: 'row' },
-  dot: { position: 'absolute', right: 0, bottom: 0, borderRadius: radius.full, borderWidth: 2, borderColor: color.panel }
+  dot: { position: 'absolute', right: 0, bottom: 0, borderRadius: radius.full, borderWidth: 2, borderColor: color.panel, backgroundColor: color.paper }
 });

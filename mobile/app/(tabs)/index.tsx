@@ -1,14 +1,13 @@
 import { router } from 'expo-router';
 import { Plus, Search, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../../src/app-state';
 import { Column, Nav } from '../../src/layout';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
 import { Centered, useLayout } from '../../src/ui/Centered';
-import { HomeAsk } from '../../src/ui/HomeAsk';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { SearchField } from '../../src/ui/kit/Inputs';
 import { Body, Screen } from '../../src/ui/kit/Screen';
@@ -48,6 +47,7 @@ export default function Chats() {
       ]
     : [
         ...(project ? [<EditorAction key="editor" name={project} />] : []),
+        <SwipesButton key="swipes" />,
         <HeaderAction key="search" label="Search" onPress={() => setSearching(true)}>
           <Round>
             <Search size={ICON} color={color.text} />
@@ -60,7 +60,7 @@ export default function Chats() {
         </HeaderAction>
       ];
 
-  const center = searching ? <SearchField value={query} onChange={setQuery} placeholder="Search chats" /> : <AccountPill />;
+  const center = searching ? undefined : <AccountPill />;
 
   return (
     <Screen lead={Lead.None} center={center} actions={actions} body={Body.Fixed} column={Column.List}>
@@ -71,12 +71,14 @@ export default function Chats() {
             <X size={14} color={color.text2} />
           </Pressable>
         ) : null}
+        {searching ? (
+          <View style={styles.field}>
+            <SearchField value={query} onChange={setQuery} placeholder="Search chats" />
+          </View>
+        ) : null}
         <QuietLine />
         {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
-        <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={query} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <HomeAsk trailing={<SwipesButton />} />
-        </KeyboardAvoidingView>
+        <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} />
       </Centered>
     </Screen>
   );
@@ -86,6 +88,7 @@ const styles = StyleSheet.create({
   pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
   hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
+  field: { paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s3 },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
   chipText: { ...type.label, color: color.text, maxWidth: 220 }
 });

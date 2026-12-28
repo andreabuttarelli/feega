@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Download } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -5,6 +6,7 @@ import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
 import { homeOf, type HomeRow } from '../state/home-chats';
+import { looksOf, type Look } from '../state/project-face';
 import { relativeTo } from '../state/project-path';
 import { isUnread } from '../state/seen';
 import { ChatStatus, LABEL } from '../state/status';
@@ -39,7 +41,7 @@ type Props = { selected: string | null; onPick: (id: string) => void; look?: Lis
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
-function TopRow({ top, onPick }: { top: HomeRow[]; onPick: (id: string) => void }) {
+function TopRow({ top, looks, onPick }: { top: HomeRow[]; looks: Record<string, Look>; onPick: (id: string) => void }) {
   if (top.length === 0) {
     return null;
   }
@@ -48,8 +50,8 @@ function TopRow({ top, onPick }: { top: HomeRow[]; onPick: (id: string) => void 
     <View style={styles.top}>
       {top.map((row) => (
         <Pressable key={row.thread.id} style={styles.topItem} onPress={() => onPick(row.thread.id)} accessibilityRole="button" accessibilityLabel={labelOf(row, false)}>
-          <ProjectFace project={row.thread.project} size={TOP_FACE} status={row.status} />
-          <Text style={styles.topName} numberOfLines={1}>{row.thread.title}</Text>
+          <ProjectFace look={looks[row.thread.project]} size={TOP_FACE} status={row.status} />
+          <Text style={styles.topName} numberOfLines={2}>{row.thread.title}</Text>
         </Pressable>
       ))}
     </View>
@@ -66,6 +68,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
   const [swiped, setSwiped] = useState<string | null>(null);
   const [failure, setFailure] = useState('');
   const [importing, setImporting] = useState(false);
+  const { bottom } = useSafeAreaInsets();
   const seen = useSeen(all);
   const query = given ?? typed;
   const panel = look === ListLook.Panel;
@@ -83,7 +86,10 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
     return () => clearInterval(timer);
   }, [read]);
 
-  const home = useMemo(() => homeOf(all, proposals, project, query), [all, proposals, project, query]);
+  const searching = given !== undefined;
+  const looks = useMemo(() => looksOf(all.map((thread) => thread.project)), [all]);
+  const found = useMemo(() => homeOf(all, proposals, project, query), [all, proposals, project, query]);
+  const home = searching ? { top: [], rows: [...found.top, ...found.rows] } : found;
   const target = all.find((thread) => thread.id === flow.chat);
   const close = () => (setFlow(back()), setFailure(''), setSwiped(null));
 
@@ -136,8 +142,8 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
         data={home.rows}
         keyExtractor={(row) => row.thread.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={panel ? tools : <TopRow top={home.top} onPick={onPick} />}
+        contentContainerStyle={[styles.list, { paddingBottom: space.s4 + (panel ? 0 : bottom) }]}
+        ListHeaderComponent={panel ? tools : <TopRow top={home.top} looks={looks} onPick={onPick} />}
         ListEmptyComponent={home.top.length > 0 ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
         renderItem={({ item: row }) => {
           const item = row.thread;
@@ -152,7 +158,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
                 accessibilityRole="button"
                 accessibilityLabel={labelOf(row, unread)}
               >
-                <ProjectFace project={item.project} size={FACE} status={row.status} />
+                <ProjectFace look={looks[item.project]} size={FACE} status={row.status} />
                 <View style={styles.body}>
                   <View style={styles.head}>
                     <Text style={styles.title} numberOfLines={1}>{item.title}</Text>

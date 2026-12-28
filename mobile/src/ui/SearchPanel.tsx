@@ -40,7 +40,7 @@ export function SearchPanel({ onChoose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  panel: { paddingHorizontal: space.gutter, paddingBottom: space.s3, gap: space.s3 },
+  panel: { paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s4, gap: space.s3 },
   label: { ...type.small, color: color.text3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
   chip: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },

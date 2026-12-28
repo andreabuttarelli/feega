@@ -11,15 +11,15 @@ const ids = (rows: { thread: Thread }[]) => rows.map((row) => row.thread.id);
 const waiting = (count: number): Thread[] => Array.from({ length: count }, (_, at) => thread(`w${at}`, { waiting: true, updatedAt: 100 - at }));
 
 describe('homeOf', () => {
-  it('puts a chat waiting for an answer in the top row', () => {
-    const { top, rows } = homeOf([thread('a', { waiting: true, running: true })], [], null, '');
+  it('puts chats waiting for an answer in the top row', () => {
+    const { top, rows } = homeOf([thread('a', { waiting: true, running: true }), thread('b', { waiting: true })], [], null, '');
 
-    expect(ids(top)).toEqual(['a']);
+    expect(ids(top).sort()).toEqual(['a', 'b']);
     expect(rows).toEqual([]);
   });
 
-  it('puts a chat with a proposal ready for review in the top row', () => {
-    expect(ids(homeOf([thread('a')], [proposal('p', 'a')], null, '').top)).toEqual(['a']);
+  it('puts chats with a proposal ready for review in the top row', () => {
+    expect(ids(homeOf([thread('a'), thread('b')], [proposal('p', 'a'), proposal('q', 'b')], null, '').top).sort()).toEqual(['a', 'b']);
   });
 
   it('ignores a proposal already decided', () => {
@@ -27,6 +27,17 @@ describe('homeOf', () => {
 
     expect(top).toEqual([]);
     expect(ids(rows)).toEqual(['a']);
+  });
+
+  it('keeps a lone waiting chat first in the list, not in the top row', () => {
+    const { top, rows } = homeOf([thread('a', { waiting: true, updatedAt: 1 }), thread('b', { updatedAt: 9 })], [], null, '');
+
+    expect(top).toEqual([]);
+    expect(ids(rows)).toEqual(['a', 'b']);
+  });
+
+  it('shows the top row from two waiting chats', () => {
+    expect(ids(homeOf(waiting(2), [], null, '').top)).toEqual(['w0', 'w1']);
   });
 
   it('holds at most three in the top row and keeps the rest first in the list', () => {
@@ -44,12 +55,12 @@ describe('homeOf', () => {
   });
 
   it('says the question of a chat that waits for an answer', () => {
-    expect(homeOf([thread('a', { waiting: true, last: 'Which colour?' })], [], null, '').top[0].line).toBe('Which colour?');
+    expect(homeOf([thread('a', { waiting: true, last: 'Which colour?' })], [], null, '').rows[0].line).toBe('Which colour?');
   });
 
   it('says how many changes wait for review', () => {
-    expect(homeOf([thread('a')], [proposal('p', 'a')], null, '').top[0].line).toBe('1 change to review');
-    expect(homeOf([thread('a')], [proposal('p', 'a'), proposal('q', 'a')], null, '').top[0].line).toBe('2 changes to review');
+    expect(homeOf([thread('a')], [proposal('p', 'a')], null, '').rows[0].line).toBe('1 change to review');
+    expect(homeOf([thread('a')], [proposal('p', 'a'), proposal('q', 'a')], null, '').rows[0].line).toBe('2 changes to review');
   });
 
   it('says what a working chat is doing and what a quiet one answered', () => {

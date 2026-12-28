@@ -36,10 +36,9 @@ type Props = {
   placeholder?: string;
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
   inset?: Inset;
-  trailing?: React.ReactNode;
 };
 
-export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSend, onStop, working = false, placeholder = 'ask Feego', inputRef, inset = Inset.Safe, trailing }: Props) {
+export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSend, onStop, working = false, placeholder = 'ask Feego', inputRef, inset = Inset.Safe }: Props) {
   const [typing, setTyping] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
   const { bottom } = useSafeAreaInsets();
@@ -65,8 +64,8 @@ export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSen
   };
 
   return (
-    <View style={[styles.wrap, trailing ? styles.withTrailing : null, { paddingBottom: typing || inset === Inset.None ? space.s2 : Math.max(bottom, space.s2) }]}>
-      <View style={[styles.pill, trailing ? styles.grow : null]}>
+    <View style={[styles.wrap, { paddingBottom: typing || inset === Inset.None ? space.s2 : Math.max(bottom, space.s2) }]}>
+      <View style={styles.pill}>
         {above}
         <View style={styles.row}>
           <Pressable style={styles.face} onPress={onFace} accessibilityRole="button" accessibilityLabel={dot === Dot.Shown ? 'Feego menu, needs a look' : 'Feego menu'}>
@@ -96,20 +95,17 @@ export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSen
               <Square size={14} color={color.text} fill={color.text} />
             </Pressable>
           )}
-          <Pressable style={[styles.round, styles.primary]} onPress={submit} accessibilityRole="button" accessibilityLabel={working ? 'Queue message' : 'Send'}>
-            <ArrowUp size={18} color={color.accentInk} />
+          <Pressable style={[styles.round, value.trim() === '' ? styles.quiet : styles.primary]} onPress={submit} accessibilityRole="button" accessibilityLabel={working ? 'Queue message' : 'Send'}>
+            <ArrowUp size={18} color={value.trim() === '' ? color.text3 : color.accentInk} />
           </Pressable>
         </View>
       </View>
-      {trailing}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: space.gutter, paddingTop: space.s2, backgroundColor: color.panel },
-  withTrailing: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s2 },
-  grow: { flex: 1 },
   pill: { minHeight: PILL, justifyContent: 'center', paddingHorizontal: space.s1, borderRadius: PILL / 2, backgroundColor: color.card },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s1 },
   face: { width: KNOB, height: KNOB, alignItems: 'center', justifyContent: 'center' },
@@ -118,5 +114,6 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', top: space.s2, right: space.s2, width: DOT, height: DOT, borderRadius: radius.full, backgroundColor: color.statusInk },
   input: { flex: 1, minWidth: 0, padding: 0, outlineWidth: 0, color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
   round: { width: KNOB, height: KNOB, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
-  primary: { backgroundColor: color.primary }
+  primary: { backgroundColor: color.primary },
+  quiet: { backgroundColor: color.inputHover }
 });

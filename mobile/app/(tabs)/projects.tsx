@@ -7,7 +7,6 @@ import { useApp } from '../../src/app-state';
 import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
 import { useBilling } from '../../src/purchases/billing';
 import { HomeView, agoLine, gridRowsOf, homeViewOf, tintOf } from '../../src/state/home';
-import { askFocus } from '../../src/state/ask-focus';
 import { cardOfProject, machineOfProject } from '../../src/state/project-cards';
 import { CloudStep, cloudStepOf } from '../../src/start/cloud-step';
 import type { Proposal, Thread } from '../../src/transport/types';
@@ -132,7 +131,7 @@ export default function Projects() {
           />
         ) : shown === HomeView.Empty ? (
           <Art title="nothing here yet" line="Say what you want to make. Feega starts it for you.">
-            <Button label="make something" onPress={() => (router.navigate('/'), askFocus())} />
+            <Button label="make something" onPress={() => router.push('/thread/new')} />
           </Art>
         ) : (
           <Art title={'your projects,\non your phone'} line="Feega Cloud keeps them on, even with your computer closed.">

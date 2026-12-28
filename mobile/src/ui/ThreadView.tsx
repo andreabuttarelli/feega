@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ArrowDown } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { firstOf, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
@@ -20,7 +20,7 @@ import { bytesOf } from '../state/photo-fit';
 import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
-import type { Choice } from '../state/new-chat';
+import { choicesOf, suggested, type Choice } from '../state/new-chat';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
@@ -34,8 +34,10 @@ import { FeegoMenu, useFeegoDot } from './FeegoMenu';
 import { EmptyChat } from './EmptyChat';
 import { SwitchSheet } from './SwitchSheet';
 import { UpgradeLine } from './UpgradeLine';
-import { useSetup, useWho } from './use-crew';
-import { Composer } from './Composer';
+import { useRoster, useSetup, useThreads, useWho } from './use-crew';
+import { Start, startOf } from '../state/home-start';
+import { WhereSheet } from './WhereSheet';
+import { Composer, Delivery } from './Composer';
 import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
 import { PhotoStrip } from './PhotoStrip';
@@ -77,6 +79,7 @@ const aboveLineOf = ({ working, inWorktree, saved }: { working: boolean; inWorkt
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
+const WAIT_NOTE = 'Still looking for your agents. Try again in a moment.';
 const SHEET_SETTLE_MS = 450;
 
 type Sent = { text: string; chips: Context[]; photos: Photo[] };
@@ -117,7 +120,12 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [detail] = useDetail();
   const [info, setInfo] = useState<Thread | null>(null);
   const [target, setTarget] = useState<Choice | null>(null);
-  const [picking, setPicking] = useState(id === NEW_CHAT);
+  const [picking, setPicking] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const { roster, ready } = useRoster();
+  const known = useThreads();
+  const { connected, linked } = useApp();
   const [managing, setManaging] = useState(false);
   const following = useRef(true);
   const dragging = useRef(false);
@@ -286,7 +294,38 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
 
-  const send = async (text: string) => {
+  const suggestion = suggested(choicesOf(roster.team, roster.providers, ''), known);
+  const start = startOf({ connected, online: linked.some((link) => link.online), ready, agent: (target ?? suggestion) !== null });
+
+  useEffect(() => {
+    if (id !== NEW_CHAT) {
+      return;
+    }
+
+    target === null && suggestion !== null && setTarget(suggestion);
+  }, [id, target, suggestion]);
+
+  useEffect(() => {
+    id === NEW_CHAT && start === Start.Ask && setChoosing(true);
+  }, [id, start]);
+
+  useEffect(() => {
+    id === NEW_CHAT && field.current?.focus();
+  }, [id]);
+
+  const send = (text: string) => {
+    if (id !== NEW_CHAT || start === Start.Go) {
+      void sendNow(text);
+
+      return;
+    }
+
+    start === Start.Ask ? setChoosing(true) : setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: WAIT_NOTE }));
+
+    return Delivery.Kept;
+  };
+
+  const sendNow = async (text: string) => {
     if (consentNeeded({ provider: chatProvider, granted: consent.granted })) {
       setConsenting(text);
 
@@ -401,6 +440,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
             <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
           </>
         }
+        inputRef={field}
         onSend={send}
         onStop={() => transport.stop(id)}
         onFace={() => setMenu(true)}
@@ -430,6 +470,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         />
       )}
     </KeyboardAvoidingView>
+    {choosing && <WhereSheet onClose={() => setChoosing(false)} />}
     {picking && !managing && (
       <NewChatSheet
         selected={target?.id ?? lastChoice}

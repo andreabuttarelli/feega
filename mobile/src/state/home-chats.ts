@@ -7,6 +7,7 @@ export type HomeRow = { thread: Thread; status: ChatStatus; line: string };
 export type Home = { top: HomeRow[]; rows: HomeRow[] };
 
 export const MAX_TOP = 3;
+const MIN_TOP = 2;
 
 const reviewLine = (count: number): string => `${count} ${count === 1 ? 'change' : 'changes'} to review`;
 
@@ -37,5 +38,7 @@ export function homeOf(all: Thread[], proposals: Proposal[], project: string | n
   const needs = rows.filter((row) => row.status === ChatStatus.NeedsYou);
   const rest = rows.filter((row) => row.status !== ChatStatus.NeedsYou);
 
-  return { top: needs.slice(0, MAX_TOP), rows: [...needs.slice(MAX_TOP), ...rest] };
+  const top = needs.length < MIN_TOP ? [] : needs.slice(0, MAX_TOP);
+
+  return { top, rows: [...needs.slice(top.length), ...rest] };
 }

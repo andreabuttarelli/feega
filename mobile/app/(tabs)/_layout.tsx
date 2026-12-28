@@ -9,8 +9,6 @@ import { DeckProvider } from '../../src/ui/DeckProvider';
 import { useLayout } from '../../src/ui/Centered';
 import { Sidebar } from '../../src/ui/Sidebar';
 
-const COMPOSER_CLEARANCE = 84;
-
 export default function TabsLayout() {
   return (
     <DeckProvider>
@@ -36,7 +34,7 @@ function TabsWithBadge() {
           <Tabs.Screen name="projects" options={{ title: 'Projects' }} />
           <Tabs.Screen name="swipes" options={{ title: 'Swipes' }} />
         </Tabs>
-        <ConnectionBanner style={{ bottom: sidebar ? 0 : COMPOSER_CLEARANCE + insets.bottom }} />
+        <ConnectionBanner style={{ bottom: sidebar ? 0 : insets.bottom }} />
       </View>
     </View>
   );
