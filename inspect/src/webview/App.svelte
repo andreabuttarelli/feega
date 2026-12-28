@@ -8695,7 +8695,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail projects={railProjects} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail projects={railProjects} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} logo={logoBlock} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
 

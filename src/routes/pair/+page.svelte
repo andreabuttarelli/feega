@@ -2,8 +2,9 @@
   import { onMount } from 'svelte';
   import { deserialize } from '$app/forms';
   import { goto } from '$app/navigation';
-  import { parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
+  import { IPHONE_APP_LINK, parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
   import { WaveMood } from '../../../packages/pixel-wave/src/wave';
+  import { arrivalOf } from '$lib/phone/arrival';
   import PixelFace from '$lib/phone/PixelFace.svelte';
   import { PhoneOutcome } from '$lib/phone/outcome';
   import { stash, type Computer } from '$lib/phone/stash';
@@ -26,12 +27,13 @@
   let way = $state(Way.App);
   let trouble = $state<Trouble | null>(null);
   let found = $state<Found | null>(null);
+  let scanned = $state<Computer | null>(null);
   let pasted = $state('');
   let copied = $state(false);
   let video = $state<HTMLVideoElement>();
   let stopCamera = () => undefined as void;
 
-  const waiting = $derived(screen === Screen.Intro || screen === Screen.Busy || screen === Screen.Paste);
+  const waiting = $derived(screen === Screen.Intro || screen === Screen.GetApp || screen === Screen.Busy || screen === Screen.Paste);
 
   const ask = async (computer: Computer) => {
     const body = new FormData();
@@ -166,10 +168,14 @@
   onMount(() => {
     const fromFragment = linkOf(location.href);
     history.replaceState(null, '', location.pathname);
-    const pending = fromFragment ?? stash.pending();
+    const arrival = arrivalOf({ scanned: fromFragment, pending: stash.pending(), last: stash.last(), signedIn: data.signedIn });
     stash.keepPending(null);
-    const target = pending ?? (data.signedIn ? stash.last() : null);
-    target && void begin(target);
+    if (arrival?.screen === Screen.GetApp) {
+      scanned = arrival.computer;
+      screen = arrival.screen;
+    } else if (arrival) {
+      void begin(arrival.computer);
+    }
 
     return () => stopCamera();
   });
@@ -196,7 +202,12 @@
   </a>
 
   <section class="bottom">
-    {#if screen === Screen.Scan}
+    {#if screen === Screen.GetApp && scanned}
+      <h1>get the app</h1>
+      <p class="lead">Install Feega on your iPhone, then scan the code on your computer again. Android is coming.</p>
+      <a class="go" href={IPHONE_APP_LINK} rel="noreferrer">get it on TestFlight</a>
+      <button class="quiet" type="button" onclick={() => scanned && begin(scanned)}>continue in this browser</button>
+    {:else if screen === Screen.Scan}
       <h1>point at the code</h1>
       <p class="lead">It's on your computer's screen. It works once, for two minutes.</p>
       <button class="quiet" type="button" onclick={() => (screen = Screen.Paste)}>paste a link instead</button>
@@ -400,6 +411,7 @@
     font: inherit;
     font-weight: 500;
     font-size: 18px;
+    text-decoration: none;
   }
 
   .go:disabled {

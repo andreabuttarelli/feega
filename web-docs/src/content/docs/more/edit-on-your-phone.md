@@ -37,4 +37,11 @@ The **more** sheet holds the page name and address, back, forward and reload, a 
 
 The back gesture on iPhone and the back button on Android close the open sheet first. Only with no sheet open do they leave the page.
 
-In the desktop sidebar, the mobile app popover includes an **iOS / Android** switch: **iOS** shows the TestFlight QR code and link actions, and **Android** shows a **coming soon** placeholder until the Android store link is published.
+## Get the app
+
+In the desktop app, the phone button in the sidebar shows one code. Scan it with the iPhone camera.
+
+- When your computer can pair from a code, it connects the app to this computer. Without the app, the page it opens offers TestFlight: install, then scan the code on your computer again. The code renews while the popover is open.
+- Otherwise the code gets the app from TestFlight.
+
+Android is coming.

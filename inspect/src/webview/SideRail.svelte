@@ -20,9 +20,12 @@
   import { copyToClipboard } from './external';
   import { toHost } from './host';
   import { ToHost } from '../messages';
+  import { PhoneState } from '../host/phone-port';
   import { COPIED_MS, showsPhoneMenu } from './phone-menu';
   import { qrOf } from './share-qr';
-  import { IPHONE_LINK } from './iphone-link';
+  import { IPHONE_APP_LINK } from '../../../packages/share-protocol/src/phone-link';
+  import { CODE_LIFE_MS } from './phone-view';
+  import { RailCode, railCodeOf, type Pairing } from './rail-phone';
   import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
@@ -37,36 +40,64 @@
     onsignout: () => void;
     oninvite: (() => void) | null;
     onconnect: (() => void) | null;
+    pairing: Pairing | null;
+    onpair: () => void;
     logo: Snippet<[LogoPlace]>;
   };
 
-  const ANDROID_APP_URL = '';
+  const PHONE_CODE_WORDS: Record<RailCode, { note: string; caption: string }> = {
+    [RailCode.Install]: { note: 'Gets the app from TestFlight. Android is coming.', caption: 'Scan with your iPhone camera' },
+    [RailCode.Wait]: { note: 'Getting your code…', caption: '' },
+    [RailCode.Pair]: { note: 'Connects your iPhone to this computer. No app yet? Get it from the page, then scan again. Android is coming.', caption: 'Scan with your iPhone camera' },
+    [RailCode.Connected]: { note: 'iPhone connected', caption: '' }
+  };
   const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
     { act: DeskAct.CloseProject, label: 'close' },
     { act: DeskAct.OpenBrowser, label: 'open in browser' },
     { act: DeskAct.ShowFolder, label: 'show the folder' }
   ];
 
-  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, logo }: Props = $props();
+  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, onconnect, pairing, onpair, logo }: Props = $props();
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
   let face = $state(false);
   let adding = $state(false);
   let phone = $state(false);
-  let phoneTab = $state<'ios' | 'android'>('ios');
+  let phonesBefore = $state<number | null>(null);
   let copied = $state(false);
   let phoneButton = $state<HTMLButtonElement | null>(null);
 
-  const joinLink = showsPhoneMenu(bridge) ? IPHONE_LINK : null;
-  const joinQr = joinLink ? qrOf(joinLink) : null;
-  const androidQr = ANDROID_APP_URL ? qrOf(ANDROID_APP_URL) : null;
-  const activeLink = $derived(phoneTab === 'ios' ? joinLink : ANDROID_APP_URL || null);
-  const activeQr = $derived(phoneTab === 'ios' ? joinQr : androidQr);
+  const hasPhoneMenu = showsPhoneMenu(bridge);
+  const phoneCode = $derived(railCodeOf(pairing, phonesBefore));
+  const pairLink = $derived(phoneCode === RailCode.Pair ? pairing?.link : undefined);
+  const shownLink = $derived(pairLink ?? (phoneCode === RailCode.Install ? IPHONE_APP_LINK : null));
+  const shownQr = $derived(shownLink ? qrOf(shownLink) : null);
+
+  $effect(() => {
+    if (phone && pairLink && phonesBefore === null) {
+      phonesBefore = pairing?.phones.length ?? 0;
+    }
+  });
+
+  $effect(() => {
+    if (!phone || !pairLink) {
+      return;
+    }
+
+    const renewal = setTimeout(onpair, CODE_LIFE_MS);
+
+    return () => clearTimeout(renewal);
+  });
 
   function togglePhone() {
     face = false;
     menu = null;
     phone = !phone;
+    phonesBefore = null;
+
+    if (phone && pairing) {
+      onpair();
+    }
   }
 
   function closePhone() {
@@ -75,7 +106,7 @@
   }
 
   function copyJoin() {
-    copyToClipboard(activeLink ?? '');
+    copyToClipboard(IPHONE_APP_LINK);
     copied = true;
     setTimeout(() => (copied = false), COPIED_MS);
   }
@@ -135,7 +166,7 @@
       <div class="bottom">
         {#if usage !== null}<RailTip label={usage === null ? 'Usage' : `Usage ${usage}%`}><svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true" data-testid="rail-usage"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg></RailTip>{/if}
         {#if onconnect}<RailTip label="Connect apps"><button type="button" class="me" aria-label="Connect apps" data-testid="rail-connectors" onclick={() => ((phone = false), (face = false), onconnect())}><Blocks size={18} /></button></RailTip>{/if}
-        {#if joinLink}<RailTip label="Feega on your iPhone"><button type="button" class="me phone" bind:this={phoneButton} aria-label="Feega on your iPhone" aria-haspopup="menu" data-testid="rail-phone" aria-expanded={phone} onclick={togglePhone}><Smartphone size={18} /></button></RailTip>{/if}
+        {#if hasPhoneMenu}<RailTip label="Feega on your iPhone"><button type="button" class="me phone" bind:this={phoneButton} aria-label="Feega on your iPhone" aria-haspopup="menu" data-testid="rail-phone" aria-expanded={phone} onclick={togglePhone}><Smartphone size={18} /></button></RailTip>{/if}
         <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => ((phone = false), (face = !face))}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
       </div>
     </div>
@@ -177,29 +208,22 @@
   </div>
 {/if}
 
-{#if phone && joinLink && joinQr}
+{#if phone && hasPhoneMenu}
   <div class="face-panel phone-panel fmenu" role="menu" data-testid="phone-panel">
     <div class="fm-group">
-      <div class="phone-tabs" role="tablist" aria-label="Platform" data-testid="phone-tabs">
-        <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'ios'} aria-selected={phoneTab === 'ios'} data-testid="phone-tab-ios" onclick={() => ((phoneTab = 'ios'), (copied = false))}>iOS</button>
-        <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'android'} aria-selected={phoneTab === 'android'} data-testid="phone-tab-android" onclick={() => ((phoneTab = 'android'), (copied = false))}>Android</button>
-      </div>
-      {#if activeLink && activeQr}
-        <div class="fm-row"><span class="fm-name">{phoneTab === 'ios' ? 'Feega on your iPhone' : 'Feega on Android'}</span></div>
-        <p class="face-note phone-note">{phoneTab === 'ios' ? 'TestFlight beta' : 'Android app'}</p>
-        <figure class="qr" data-testid="phone-qr">
-          <svg viewBox="0 0 {activeQr.size} {activeQr.size}" shape-rendering="crispEdges" role="img" aria-label={phoneTab === 'ios' ? 'QR code of the iPhone link' : 'QR code of the Android link'}><path d={activeQr.path} /></svg>
-          <figcaption>{phoneTab === 'ios' ? 'Scan with your iPhone camera' : 'Scan with your Android camera'}</figcaption>
+      <div class="fm-row"><span class="fm-name">Feega on your iPhone</span></div>
+      <p class="face-note phone-note" role="status" data-testid="phone-note">{PHONE_CODE_WORDS[phoneCode].note}</p>
+      {#if shownQr}
+        <figure class="qr" data-testid="phone-qr" data-code={phoneCode}>
+          <svg viewBox="0 0 {shownQr.size} {shownQr.size}" shape-rendering="crispEdges" role="img" aria-label={phoneCode === RailCode.Pair ? 'QR code to connect your iPhone' : 'QR code of the TestFlight link'}><path d={shownQr.path} /></svg>
+          <figcaption>{PHONE_CODE_WORDS[phoneCode].caption}</figcaption>
         </figure>
+      {/if}
+      {#if phoneCode === RailCode.Install}
         <div class="phone-actions">
-          <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: activeLink }), closePhone())}><ExternalLink size={15} /><span>open the link</span></button>
+          {#if pairing?.state === PhoneState.SignIn}<button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-signin" onclick={onsignin}><LogIn size={15} /><span>sign in to connect</span></button>{/if}
+          <button type="button" class="phone-cta secondary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: IPHONE_APP_LINK }), closePhone())}><ExternalLink size={15} /><span>open the link</span></button>
           <button type="button" class="phone-cta secondary" class:copied role="menuitem" data-testid="phone-copy" onclick={copyJoin}>{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}<span>{copied ? 'copied' : 'copy the link'}</span></button>
-        </div>
-      {:else}
-        <div class="phone-empty" data-testid="phone-android-soon">
-          <div class="phone-empty-icon" aria-hidden="true"><Smartphone size={20} /></div>
-          <p class="phone-empty-title">coming soon</p>
-          <p class="face-note">Android build is on the way</p>
         </div>
       {/if}
     </div>
@@ -444,76 +468,9 @@
     border-radius: 10px;
   }
 
-  .phone-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px;
-    margin: 2px 4px 8px;
-    padding: 2px;
-    border-radius: var(--sh-r-row);
-    background: var(--sh-hover);
-    box-shadow: inset 0 0 0 1px var(--ui-divider);
-  }
-
-  .phone-tab {
-    min-height: 28px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: calc(var(--sh-r-row) - 2px);
-    background: transparent;
-    color: var(--ui-text-3);
-    font: inherit;
-    font-size: var(--sh-t13);
-    font-weight: 500;
-    outline: none;
-    cursor: pointer;
-    transition: background var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease;
-  }
-
-  .phone-tab:hover {
-    color: var(--ui-text);
-  }
-
-  .phone-tab.active {
-    background: var(--sh-raised);
-    color: var(--ui-text);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
-  }
-
-  .phone-tab:focus-visible {
-    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
-  }
-
   .phone-note {
     margin: 0 0 6px;
     padding: 0 var(--sh-row-pad);
-  }
-
-  .phone-empty {
-    display: grid;
-    justify-items: center;
-    gap: 6px;
-    padding: 28px var(--sh-row-pad) 24px;
-    text-align: center;
-  }
-
-  .phone-empty-icon {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    margin-bottom: 4px;
-    border-radius: 12px;
-    background: var(--sh-hover);
-    color: var(--ui-text-3);
-    box-shadow: inset 0 0 0 1px var(--ui-divider);
-  }
-
-  .phone-empty-title {
-    margin: 0;
-    color: var(--ui-text);
-    font-size: var(--sh-t14);
-    font-weight: 500;
   }
 
   .qr {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { IPHONE_LINK } from '../../webview/iphone-link';
+import { IPHONE_APP_LINK } from '../../../../packages/share-protocol/src/phone-link';
 import { PhoneState } from '../phone-port';
 import { PHONE_TIP, PhonePairing, phonePairing, phoneTip, phoneTipOf } from './phone-tip';
 
@@ -63,7 +63,7 @@ describe('phoneTip', () => {
   });
 
   it('uses the real iPhone link and instructs once-per-chat with shared memory', () => {
-    expect(PHONE_TIP).toContain(IPHONE_LINK);
+    expect(PHONE_TIP).toContain(IPHONE_APP_LINK);
     expect(PHONE_TIP).toContain('feega_memory');
     expect(PHONE_TIP).toContain('once in this chat');
     expect(PHONE_TIP).not.toContain('\n');
