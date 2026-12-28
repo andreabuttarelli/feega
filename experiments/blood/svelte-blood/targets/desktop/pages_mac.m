@@ -1237,6 +1237,19 @@ static NSArray<NSString *> *feRecentDirs(void) {
     return dirs;
 }
 
+static NSString *feStoredEmail(void);
+
+static void feShellSayStatus(void) {
+    NSMutableArray<NSString *> *rows = [NSMutableArray arrayWithObject:@"shell"];
+    [rows addObject:@"host\tmacos"];
+    if (currentFolder.length) { [rows addObject:[NSString stringWithFormat:@"folder\t%@", currentFolder]]; }
+    [rows addObject:@"recents"];
+    for (NSString *dir in feRecentDirs()) { [rows addObject:[NSString stringWithFormat:@"recent\t%@", dir]]; }
+    NSString *email = feStoredEmail();
+    [rows addObject:email.length ? [NSString stringWithFormat:@"signin\tsigned-in\t%@", email] : @"signin\tsigned-out\t"];
+    say([rows componentsJoinedByString:@"\n"]);
+}
+
 static void feVisitRecent(NSString *dir) {
     if (!dir.length || !feSettings) { return; }
     NSMutableArray *next = [NSMutableArray arrayWithObject:@{@"dir": dir, @"at": @((long long)([NSDate timeIntervalSinceReferenceDate] * 1000.0))}];
@@ -1346,6 +1359,37 @@ static BOOL feKeychainDelete(NSString *service, NSString *account) {
         (__bridge id)kSecAttrAccount: account
     };
     return SecItemDelete((__bridge CFDictionaryRef)query) == errSecSuccess;
+}
+
+static NSData *feHexData(NSString *hex) {
+    if (!hex.length || hex.length % 2 != 0) { return nil; }
+    NSMutableData *out = [NSMutableData dataWithCapacity:hex.length / 2];
+    for (NSUInteger i = 0; i < hex.length; i += 2) {
+        unsigned int byte = 0;
+        NSScanner *scanner = [NSScanner scannerWithString:[hex substringWithRange:NSMakeRange(i, 2)]];
+        if (![scanner scanHexInt:&byte]) { return nil; }
+        unsigned char b = (unsigned char)byte;
+        [out appendBytes:&b length:1];
+    }
+    return out;
+}
+
+static NSString *feHexEncode(NSData *data) {
+    NSMutableString *out = [NSMutableString stringWithCapacity:data.length * 2];
+    const unsigned char *bytes = data.bytes;
+    for (NSUInteger i = 0; i < data.length; i++) { [out appendFormat:@"%02x", bytes[i]]; }
+    return out;
+}
+
+static BOOL feAccountValid(NSData *data);
+
+static NSString *feStoredEmail(void) {
+    NSData *data = [NSData dataWithContentsOfFile:feSessionPath()];
+    if (!feAccountValid(data)) { return nil; }
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:NSDictionary.class] || ![parsed[@"user"] isKindOfClass:NSDictionary.class]) { return nil; }
+    id email = parsed[@"user"][@"email"];
+    return [email isKindOfClass:NSString.class] && [(NSString *)email length] ? email : nil;
 }
 
 static BOOL feAccountValid(NSData *data) {
@@ -1565,6 +1609,7 @@ static void feOpenFolder(NSString *raw) {
     feVisitRecent(dir);
     feRememberOpen(dir);
     feFocusWindow();
+    feShellSayStatus();
     if (getenv("FEEGA_BENCH")) { return; }
     feRestartEngine(dir);
 }
@@ -1829,6 +1874,7 @@ void feegaHandleLinkExternal(NSString *raw) {
             feSaveAccount(data);
             fePendingSignInState = nil;
             feFocusWindow();
+            say([NSString stringWithFormat:@"shell\nsignin\tsigned-in\t%@", query[@"email"] ?: @""]);
         }
         return;
     }
@@ -1907,6 +1953,28 @@ void feegaHandleLinkExternal(NSString *raw) {
 - (void)actToggleTrace:(id)sender {
     if (shellTracingOn) { feTraceStop(); }
     else { feTraceStart(); }
+}
+
+- (void)handleOpenDocs:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
+    NSAppleEventDescriptor *list = [event paramDescriptorForKeyword:keyDirectObject];
+    for (NSInteger i = 1; i <= list.numberOfItems; i++) {
+        NSAppleEventDescriptor *item = [list descriptorAtIndex:i];
+        NSURL *url = item.fileURLValue;
+        if (!url) {
+            NSString *raw = [[item coerceToDescriptorType:typeFileURL] stringValue];
+            if (raw.length) { url = [NSURL URLWithString:raw]; }
+        }
+        if (!url) {
+            NSString *raw = item.stringValue;
+            if (raw.length) { url = [NSURL fileURLWithPath:raw]; }
+        }
+        if (!url || !url.isFileURL) { continue; }
+        BOOL isDir = NO;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:url.path isDirectory:&isDir] && isDir) {
+            feOpenFolder(url.path);
+            break;
+        }
+    }
 }
 
 - (void)handleGetURL:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
@@ -2152,6 +2220,7 @@ static void shellRuntimeReady(void) {
         feVisitRecent(currentFolder);
         feRememberOpen(currentFolder);
     }
+    feShellSayStatus();
     feShellTick();
     feEnsureMenu();
     feWriteDiagnostics(@"runtime-ready", currentFolder ?: @"");
@@ -2173,6 +2242,7 @@ static void shellHandleCommand(NSString *what) {
         feegaUpdateInstall();
     } else if ([verb isEqualToString:@"notify"] && parts.count > 1) {
         feNotify(parts[1], nil, nil);
+        say(@"shell\nnotice\tNotification sent.");
     } else if ([verb isEqualToString:@"badge"] && parts.count > 1) {
         feSetBadge([parts[1] integerValue]);
     } else if ([verb isEqualToString:@"forget-recent"] && parts.count > 1) {
@@ -2188,7 +2258,39 @@ static void shellHandleCommand(NSString *what) {
         if (feShell) { [feShell performSelector:@selector(actNewWindow:) withObject:nil]; }
     } else if ([verb isEqualToString:@"wake-settings"]) {
         feShowWakeSettings();
+    } else if ([verb isEqualToString:@"reveal-folder"]) {
+        if (currentFolder.length) {
+            [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:currentFolder]]];
+        } else {
+            say(@"shell\nnotice\tOpen a folder first.");
+        }
+    } else if ([verb isEqualToString:@"signin"]) {
+        fePendingSignInState = [@"desktop." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
+        say(@"shell\nsignin\twaiting\t");
+        NSString *state = [fePendingSignInState stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet];
+        NSString *url = [NSString stringWithFormat:@"https://oh.feega.app/cli/callback?cli_port=0&cli_state=%@", state];
+        if (feUrlAllowed(url)) { [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:url]]; }
+    } else if ([verb isEqualToString:@"signout"]) {
+        [[NSFileManager defaultManager] removeItemAtPath:feSessionPath() error:nil];
+        feKeychainDelete(feBundleId(), @"account-session");
+        fePendingSignInState = nil;
+        say(@"shell\nsignin\tsigned-out\t");
+    } else if ([verb isEqualToString:@"secret-store"] && parts.count > 2) {
+        NSString *account = parts[1];
+        NSData *data = feHexData(parts[2]);
+        BOOL ok = account.length && data && feKeychainSet(feBundleId(), account, data);
+        say([NSString stringWithFormat:@"shell\nsecret\t%@\t%@\t", account, ok ? @"stored" : @"failed"]);
+    } else if ([verb isEqualToString:@"secret-read"] && parts.count > 1) {
+        NSString *account = parts[1];
+        NSData *data = account.length ? feKeychainGet(feBundleId(), account) : nil;
+        if (data) { say([NSString stringWithFormat:@"shell\nsecret\t%@\tstored\t%@", account, feHexEncode(data)]); }
+        else { say([NSString stringWithFormat:@"shell\nsecret\t%@\tmissing\t", account]); }
+    } else if ([verb isEqualToString:@"secret-delete"] && parts.count > 1) {
+        NSString *account = parts[1];
+        BOOL ok = account.length && feKeychainDelete(feBundleId(), account);
+        say([NSString stringWithFormat:@"shell\nsecret\t%@\t%@\t", account, ok ? @"deleted" : @"missing"]);
     } else if ([verb isEqualToString:@"status"]) {
+        feShellSayStatus();
         NSMutableDictionary *report = [NSMutableDictionary dictionary];
         report[@"folder"] = currentFolder ?: @"";
         report[@"engine"] = (enginePid > 0 && pageURL.length) ? @"connected" : @"closed";
@@ -2199,6 +2301,7 @@ static void shellHandleCommand(NSString *what) {
         if (shellTracingOn) { feTraceStop(); } else { feTraceStart(); }
     } else if ([verb isEqualToString:@"pending-signin"] && parts.count > 1) {
         fePendingSignInState = parts[1];
+        say(@"shell\nsignin\twaiting\t");
     } else if ([verb isEqualToString:@"open-url"] && parts.count > 1) {
         if (feUrlAllowed(parts[1])) { [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:parts[1]]]; }
     }
@@ -2775,6 +2878,7 @@ static void shellBoot(void) {
     feEnsureMenu();
     NSUserNotificationCenter.defaultUserNotificationCenter.delegate = feShell;
     [[NSAppleEventManager sharedAppleEventManager] setEventHandler:feShell andSelector:@selector(handleGetURL:withReplyEvent:) forEventClass:kInternetEventClass andEventID:kAEGetURL];
+    [[NSAppleEventManager sharedAppleEventManager] setEventHandler:feShell andSelector:@selector(handleOpenDocs:withReplyEvent:) forEventClass:kCoreEventClass andEventID:kAEOpenDocuments];
     [NSTimer scheduledTimerWithTimeInterval:1.0 target:feShell selector:@selector(tick:) userInfo:nil repeats:YES];
     NSString *icon = nil;
     for (NSString *rootDir in searchRoots()) {
