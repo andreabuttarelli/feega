@@ -34,6 +34,14 @@
   import MicButton from './MicButton.svelte';
   import FeegoMark from './FeegoMark.svelte';
   import PillFace from './PillFace.svelte';
+  import FacePicker from './FacePicker.svelte';
+  import FeegoFaceMenu from './FeegoFaceMenu.svelte';
+  import { feegoFace } from './feego-face.svelte';
+  import { openRoutines } from './swipe-state.svelte';
+  import { lookBook } from './look-book.svelte';
+  import Smile from '@lucide/svelte/icons/smile';
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+  import type { FeegoLook } from '../../../packages/faces/src';
   import { Life } from './glance';
   import { GateAction, Where, phoneGate } from './phone-gate';
   import ProviderChoice from './ProviderChoice.svelte';
@@ -139,7 +147,7 @@
   const COLUMN_ONE_LINE_PX = 26;
   const INSTALL_HINTS = 2;
   const PAGE_CHIP_NAME = 'Page';
-  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.History]: 'chats', [FeegoPage.Branch]: 'branch' };
+  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.History]: 'chats', [FeegoPage.Branch]: 'branch', [FeegoPage.Avatar]: 'avatar' };
   const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
@@ -219,6 +227,7 @@
   const connects = $derived(connectsAt(store.items));
 
   const STATUS_AVATAR_PX = 18;
+  const EMPTY_FACE_PX = 96;
   const FALLBACK_AGENT = 'agent';
   const QUEUED_NEXT_STEP = 'Next';
   const QUEUED_NEXT_TURN = 'Next';
@@ -523,10 +532,19 @@
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
       ],
+      [
+        { kind: RowKind.Action, id: 'avatar', label: 'avatar', icon: Smile, run: () => (fpage = FeegoPage.Avatar) },
+        { kind: RowKind.Action, id: 'routines', label: 'routines', icon: CalendarClock, run: closing(openRoutines) }
+      ],
       [{ kind: RowKind.Action, id: 'history', label: 'chats', icon: History, run: () => (fpage = FeegoPage.History) }],
       [{ kind: RowKind.Action, id: 'branch', label: 'branch', icon: GitBranch, run: () => (fpage = FeegoPage.Branch) }]
     ];
   });
+
+  const chooseFace = (look: FeegoLook) => {
+    feegoFace.hear(look);
+    tohost({ kind: ToHost.FeegoFaceSet, look });
+  };
 
   const askFor = (id: string) => {
     const one = asksFor(store.modes).find((each) => each.id === id);
@@ -971,9 +989,21 @@
   </div>
 {/snippet}
 
+{#snippet emptyFace()}
+  <FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={EMPTY_FACE_PX} life={Life.Alive} /></FeegoFaceMenu>
+{/snippet}
+
+{#snippet statusFace(text: string, working: boolean)}
+  <AgentAvatar seed={seed ?? current?.id ?? FALLBACK_AGENT} provider={current?.id ?? FALLBACK_AGENT} label={current?.label ?? FALLBACK_AGENT} size={STATUS_AVATAR_PX} badge={Badge.Hidden} busy={working} still={!working} react={text} />
+{/snippet}
+
 {#snippet runStatus(text: string, working: boolean)}
   <p class="status" data-testid={working ? 'ai-activity' : 'ai-stopped'} aria-live="polite">
-    <AgentAvatar seed={seed ?? current?.id ?? FALLBACK_AGENT} provider={current?.id ?? FALLBACK_AGENT} label={current?.label ?? FALLBACK_AGENT} size={STATUS_AVATAR_PX} badge={Badge.Hidden} busy={working} still={!working} react={text} />
+    {#if seed && lookBook.isFeego(seed)}
+      <FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}>{@render statusFace(text, working)}</FeegoFaceMenu>
+    {:else}
+      {@render statusFace(text, working)}
+    {/if}
     <span>{text}</span>
   </p>
 {/snippet}
@@ -1046,7 +1076,7 @@
       <div class="empty" data-testid="ai-empty">
         {#if phone}
           <div class="empty-core">
-            <FeegoMark size={96} life={Life.Alive} />
+            <FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={96} life={Life.Alive} /></FeegoFaceMenu>
             {#if !feegoMenu}<p>{PHONE_ASK_LINE}</p>{/if}
           </div>
           {#if ready && !feegoMenu}
@@ -1213,7 +1243,7 @@
         </span>
       </div>
     {/each}
-    {#if feegoMenu && !home?.quiet && !choosing}<FeegoAsks empty={store.items.length === 0} />{/if}
+    {#if feegoMenu && !home?.quiet && !choosing}<FeegoAsks empty={store.items.length === 0} face={emptyFace} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
@@ -1536,6 +1566,8 @@
                   </div>
                 {/each}
                 <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
+              {:else if fpage === FeegoPage.Avatar}
+                <FacePicker onchoose={chooseFace} />
               {:else if fpage === FeegoPage.Branch}
                 <FeegoBranches onclose={() => ((more = false), (fpage = FeegoPage.Root))} />
               {/if}

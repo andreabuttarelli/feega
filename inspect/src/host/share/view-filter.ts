@@ -175,6 +175,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Swipes]: Show.Nobody,
   [ToView.SwipesOutcome]: Show.Nobody,
   [ToView.SwipesChange]: Show.Nobody,
+  [ToView.FeegoFace]: Show.Everyone,
   [ToView.PhoneFileData]: Show.Nobody,
   [ToView.Routines]: Show.Nobody,
   [ToView.Impact]: Show.Editors,

@@ -1,6 +1,6 @@
-import { FACES } from '../ui/agent-face';
-import { FACE_COLORS, FEEGO_COLOR } from './face-colors';
-import { SHAPE_IDS } from './face-shapes';
+import { FACE_COLORS, FEEGO_COLOR } from './colors';
+import { FACES } from './features';
+import { SHAPE_IDS } from './shapes';
 
 export type Look = { shape: number; color: number; face: number; seed: number };
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BarCommand, BarOp } from '../../../inspect/src/agents/top-bar';
-import { ElementMode, MAX_STEPS, Outcome, ShowAction, ShowKind } from '../../../inspect/src/agents/show-steps';
+import { ElementMode, PanelMode, MAX_STEPS, Outcome, ShowAction, ShowKind } from '../../../inspect/src/agents/show-steps';
 import { Drop } from '../../../inspect/src/view-places';
 import type { Tool } from './tools';
 
@@ -12,14 +12,16 @@ const { Bar: _bar, ...STEP_ACTIONS } = ShowAction;
 
 const STEP = z
   .object({
-    action: z.nativeEnum(STEP_ACTIONS).describe('open: a tab. focus: a tab already open, or a whole group with its id in target. side: put it beside the current tab. element: select or outline an element. device: desktop, tablet or phone. theme, language: switch. play, stop: the page preview. panel: value layers, with on true or false. chat: put the chat on the left or right, in value. place: show a tab beside another one, as one group. separate: give the tab in target its own tab again, or every view of the group in target, or of the open group without target. present: show a still of a page (target the route, value one device or none for all), a board, or one frame (frame) inside the chat, without opening anything: write the path the answer gives in your message. close: a tab you opened. now: read what the user sees.'),
+    action: z.nativeEnum(STEP_ACTIONS).describe('open: a tab. focus: a tab already open, or a whole group with its id in target. side: put it beside the current tab. element: select or outline an element. device: desktop, tablet or phone. theme, language: switch. play, stop: the page preview. panel: value layers, with on true or false. chat: put the chat on the left or right, in value; with the title of another chat in target, open it in its own panel, value left or right, mode docked or overlay, x and y to place an overlay, on false to close the panel (the chat keeps running). place: show a tab beside another one, as one group. separate: give the tab in target its own tab again, or every view of the group in target, or of the open group without target. present: show a still of a page (target the route, value one device or none for all), a board, or one frame (frame) inside the chat, without opening anything: write the path the answer gives in your message. close: a tab you opened. now: read what the user sees.'),
     kind: z.nativeEnum(ShowKind).optional().describe('What to open or focus, with open, focus, side and place'),
     target: z.string().optional().describe('The route with its slug such as /blog/hello, the board id, the view or table id, the path of a Markdown file with document; with flow, the id of the flow to light on the map. With place, separate and focus and no kind: the id of an open tab or group, from now'),
     frame: z.string().optional().describe('With open and kind board: the item id of one frame, image, app view or component of the board. It opens alone in its own tab, named after it'),
     language: z.string().optional().describe('Language code of a page, such as it'),
     route: z.string().optional().describe('With element: the page route the element is on'),
     selector: z.string().optional().describe('With element: CSS selector'),
-    mode: z.nativeEnum(ElementMode).optional().describe('With element: outline (default) or select'),
+    mode: z.union([z.nativeEnum(ElementMode), z.nativeEnum(PanelMode)]).optional().describe('With element: outline (default) or select. With chat and target: docked or overlay'),
+    x: z.number().optional().describe('With chat and target: left edge of an overlay in pixels'),
+    y: z.number().optional().describe('With chat and target: top edge of an overlay in pixels'),
     value: z.string().optional().describe('With device, theme, language, panel or chat: the value. With element: the card to point at, desktop or phone (default the device shown)'),
     on: z.boolean().optional().describe('With panel: on or off'),
     where: z.nativeEnum(Drop).optional().describe('With place: which side of the other view, right by default'),

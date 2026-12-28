@@ -1,6 +1,6 @@
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { HIDDEN_FROM_READERS } from './hidden';
-import { FACES, arcPath, decalTransform, inkOn, lookOf, type Feature } from './agent-face';
+import { FACES, arcPath, decalTransform, inkOn, lookOf, type Feature } from '../../../packages/faces/src';
 
 const VIEW = 40;
 const BALL_RADIUS = 20;

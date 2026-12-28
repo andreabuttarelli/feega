@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import BringInRow from './BringInRow.svelte';
   import { pagesShown } from './app-state.svelte';
   import EmptyState from './EmptyState.svelte';
@@ -6,7 +7,7 @@
 
   const letgo = (_: HTMLElement, ask: Ask) => ({ destroy: () => ask.onhold?.(false) });
 
-  let { empty }: { empty: boolean } = $props();
+  let { empty, face }: { empty: boolean; face?: Snippet } = $props();
 </script>
 
 {#each asks.list as ask (ask.id)}
@@ -22,7 +23,7 @@
 {/each}
 
 {#if empty && asks.list.length === 0}
-  <EmptyState line={pagesShown() ? 'what are we changing?' : 'what are we making?'} testid="chat-empty"><BringInRow /></EmptyState>
+  <EmptyState line={pagesShown() ? 'what are we changing?' : 'what are we making?'} testid="chat-empty" {face}><BringInRow /></EmptyState>
 {/if}
 
 <style>

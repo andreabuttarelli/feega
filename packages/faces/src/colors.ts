@@ -2,6 +2,26 @@ import { type FaceColor } from '../../../packages/swipe-model/src/face-colors';
 
 export { FACE_COLORS, FEEGO_COLOR, type FaceColor } from '../../../packages/swipe-model/src/face-colors';
 
+const BEFORE_THE_GRAIN: Record<string, string> = {
+  '#f97316': '#ff5100',
+  '#2563eb': '#2b5cff',
+  '#64748b': '#5f7794',
+  '#fdba74': '#e88a00',
+  '#1e40af': '#2f86e8',
+  '#cbd5e1': '#0d93b8',
+  '#c2410c': '#a5561f',
+  '#93c5fd': '#0f7f7c',
+  '#3f3f46': '#4a4b55'
+};
+
+export const knownColor = (hex: string): FaceColor | undefined => {
+  const base = BEFORE_THE_GRAIN[hex] ?? hex;
+
+  return FACE_COLORS.find((one) => one.base === base);
+};
+
+export const colorOf = (hex: string): FaceColor => knownColor(hex) ?? FACE_COLORS[FEEGO_COLOR];
+
 const CHANNEL_AT = [1, 3, 5];
 const BYTE = 255;
 const LINEAR_KNEE = 0.04045;

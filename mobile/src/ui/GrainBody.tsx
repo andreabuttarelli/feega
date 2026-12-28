@@ -1,40 +1,6 @@
 import { useMemo } from 'react';
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
-import { SHAPES, outlineOf } from '../state/face-shapes';
-import { textureOf } from '../state/face-texture';
-import type { FaceColor } from '../state/face-colors';
-
-export const BALL = 40;
-export const CENTRE = 20;
-export const PAD = 6;
-export const VIEW = BALL + PAD * 2;
-export const BODY_SHARE = 0.9;
-
-const WIDE = 100;
-const MID = 40;
-const CELL_WIDE = 3;
-const CELL_MID = 2;
-const CELL_SMALL = 1.5;
-
-const outlines = new Map<string, string>();
-
-const outlineFor = (id: string): string => {
-  const known = outlines.get(id);
-  if (known) {
-    return known;
-  }
-
-  const path = outlineOf(SHAPES.find((row) => row.id === id) ?? SHAPES[0]);
-  outlines.set(id, path);
-
-  return path;
-};
-
-const cellsFor = (size: number): number => {
-  const cell = size > WIDE ? CELL_WIDE : size > MID ? CELL_MID : CELL_SMALL;
-
-  return Math.round((size * VIEW) / BALL / cell);
-};
+import { BALL, BODY_SHARE, PAD, VIEW, cellsFor, outlineFor, textureOf, type FaceColor } from '../../../packages/faces/src';
 
 type Props = { shape: string; color: FaceColor; seed: number; size: number; children?: React.ReactNode };
 

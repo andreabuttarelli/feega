@@ -1,4 +1,4 @@
-import { SHADES, shadesOf, type FaceColor } from './face-colors';
+import { SHADES, shadesOf, type FaceColor } from './colors';
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16 - 0.5);
 const BAYER_SIDE = 4;
