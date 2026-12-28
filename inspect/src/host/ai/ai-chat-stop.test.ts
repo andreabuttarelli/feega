@@ -21,6 +21,7 @@ import { DENIED_TOOLS } from '../governance/confined';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 20_000;
+const NOT_STARTED_MS = 80;
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -51,7 +52,7 @@ const alive = (pid: number): boolean => {
   }
 };
 
-function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapterReady = true, records = [] as ChatRecord[] } = {}) {
+function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapterReady = true, records = [] as ChatRecord[], startMs }: { idleMs?: number; lingerMs?: number; worktrees?: boolean; adapterReady?: boolean; records?: ChatRecord[]; startMs?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'acs-'));
   const root = join(dir, 'work');
   mkdirSync(root);
@@ -140,7 +141,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
     alerts: { raise: async () => undefined, clear: () => undefined },
     images: imageStore({ dir: join(dir, 'images'), maxBytes: 1_000_000 }),
     mcp: () => [],
-    startMs: 80,
+    startMs,
     helpers: { get: () => allowedHelpers, set: (provider, allowed) => void (allowedHelpers[provider] = allowed) },
     loginStatus: async () => 'Logged in using ChatGPT',
     agents: async () => [],
@@ -320,7 +321,7 @@ describe('listing providers', () => {
 
 describe('a chat that never starts', () => {
   it('fails with a clear message after the limit and offers another provider', async () => {
-    const m = machine();
+    const m = machine({ startMs: NOT_STARTED_MS });
     m.hang();
 
     await m.chat.start(AcpId.Claude);
@@ -330,7 +331,7 @@ describe('a chat that never starts', () => {
   });
 
   it('is not the default provider next time', async () => {
-    const m = machine();
+    const m = machine({ startMs: NOT_STARTED_MS });
     m.hang();
     await m.chat.start(AcpId.Claude);
     await eventually(() => m.failures().length > 0);
