@@ -1,6 +1,28 @@
 namespace app
 
-@derive(Eq) pub enum WebappEditorPageMsg { Idle, Retry }
+@derive(Eq) pub enum WebappEditorPageMsg {
+    Idle, Retry, RepoQuery(str), RepoTyped(str), OpenTyped, PickRepo(u64),
+    BranchQuery(str), PickBranch(u64), BranchBack, BranchOpen, ChooseApp(str)
+}
+
+@derive(Eq, std.Json) priv struct WaCloudAsk { kind: str, op: str, value: str, index: u64, app: str }
+
+@derive(Eq, std.Json) pub struct WebappEditorRepo {
+    name: str = "",
+    private: bool = false,
+    branch: str = "",
+    updated: str = "",
+}
+
+@derive(Eq, std.Json) pub struct WebappEditorBranch {
+    name: str = "",
+    selected: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct WebappEditorChoice {
+    dir: str = "",
+    framework: str = "",
+}
 
 @derive(Eq, std.Json) pub struct WebappEditorPage {
     state: str = "idle",
@@ -13,27 +35,113 @@ namespace app
     banner_editors: u64 = 0,
     email: str = "",
     detail: str = "",
+    live: bool = false,
+    screen: str = "picker",
+    sign_in: str = "loading",
+    login: str = "",
+    avatar: str = "",
+    install_url: str = "",
+    needs_install: bool = false,
+    repo_query: str = "",
+    repos_loading: bool = false,
+    chosen_repo: str = "",
+    branch: str = "",
+    branch_query: str = "",
+    typed_repo: str = "",
+    boot_phase: str = "",
+    problem_title: str = "",
+    problem_cause: str = "",
+    problem_action: str = "none",
+    problem_label: str = "",
+    problem_href: str = "",
+    error_id: str = "",
+    offer_upgrade: str = "",
+    offer_computer: str = "",
+    branches: Vec<str> = [],
+    repos: Vec<WebappEditorRepo> = [],
+    branch_rows: Vec<WebappEditorBranch> = [],
+    choices: Vec<WebappEditorChoice> = [],
 }
 
 fn WebappEditorPage.hear(mut a: WebappEditorPage, f: Vec<str>) {
-    if webapp_f(f, 0) != "editor" { return }
-    a.state = webapp_f(f, 1)
-    a.error = webapp_f(f, 2)
-    a.project = webapp_f(f, 3)
-    a.project_name = webapp_f(f, 4)
-    a.access = if webapp_f(f, 5).len() > 0 { webapp_f(f, 5) } else { "open".clone() }
-    a.editors = webapp_u(webapp_f(f, 6))
-    a.free_days = webapp_f(f, 7)
-    a.banner_editors = webapp_u(webapp_f(f, 8))
-    a.email = webapp_f(f, 9)
-    a.detail = webapp_f(f, 10)
+    let tag = webapp_f(f, 0)
+    if tag == "editorpage" {
+        a.state = webapp_f(f, 1)
+        a.error = webapp_f(f, 2)
+        a.project = webapp_f(f, 3)
+        a.project_name = webapp_f(f, 4)
+        a.access = if webapp_f(f, 5).len() > 0 { webapp_f(f, 5) } else { "open".clone() }
+        a.editors = webapp_u(webapp_f(f, 6))
+        a.free_days = webapp_f(f, 7)
+        a.banner_editors = webapp_u(webapp_f(f, 8))
+        a.email = webapp_f(f, 9)
+        a.detail = webapp_f(f, 10)
+        a.live = webapp_b(webapp_f(f, 11))
+        a.screen = if webapp_f(f, 12).len() > 0 { webapp_f(f, 12) } else { "picker".clone() }
+        a.sign_in = if webapp_f(f, 13).len() > 0 { webapp_f(f, 13) } else { "loading".clone() }
+        a.login = webapp_f(f, 14)
+        a.avatar = webapp_f(f, 15)
+        a.install_url = webapp_f(f, 16)
+        a.needs_install = webapp_b(webapp_f(f, 17))
+        a.repo_query = webapp_f(f, 18)
+        a.repos_loading = webapp_b(webapp_f(f, 19))
+        a.chosen_repo = webapp_f(f, 20)
+        a.branch = webapp_f(f, 21)
+        a.branch_query = webapp_f(f, 22)
+        a.typed_repo = webapp_f(f, 23)
+        a.boot_phase = webapp_f(f, 24)
+        a.problem_title = webapp_f(f, 25)
+        a.problem_cause = webapp_f(f, 26)
+        a.problem_action = if webapp_f(f, 27).len() > 0 { webapp_f(f, 27) } else { "none".clone() }
+        a.problem_label = webapp_f(f, 28)
+        a.problem_href = webapp_f(f, 29)
+        a.error_id = webapp_f(f, 30)
+        a.offer_upgrade = webapp_f(f, 31)
+        a.offer_computer = webapp_f(f, 32)
+        a.branches = []
+        for part in std.text.split(webapp_f(f, 33), ",") {
+            if part.len() > 0 { a.branches.push(part.clone()) }
+        }
+        a.repos = []
+        a.branch_rows = []
+        a.choices = []
+    } else if tag == "edrepo" {
+        a.repos.push(WebappEditorRepo { name: webapp_f(f, 1), private: webapp_b(webapp_f(f, 2)), branch: webapp_f(f, 3), updated: webapp_f(f, 4) })
+    } else if tag == "edbranch" {
+        a.branch_rows.push(WebappEditorBranch { name: webapp_f(f, 1), selected: webapp_b(webapp_f(f, 2)) })
+    } else if tag == "edchoice" {
+        a.choices.push(WebappEditorChoice { dir: webapp_f(f, 1), framework: webapp_f(f, 2) })
+    }
 }
 
 fn WebappEditorPage.update(mut a: WebappEditorPage, move m: WebappEditorPageMsg) -> str {
     match m {
         .Idle => ""
-        .Retry => ""
+        .Retry => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "retry".clone(), value: "".clone(), index: 0u64, app: "".clone() })
+        .RepoQuery(t) => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "repo-query".clone(), value: t.clone(), index: 0u64, app: "".clone() })
+        .RepoTyped(t) => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "repo-typed".clone(), value: t.clone(), index: 0u64, app: "".clone() })
+        .OpenTyped => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "open-typed".clone(), value: "".clone(), index: 0u64, app: "".clone() })
+        .PickRepo(i) => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "pick-repo".clone(), value: "".clone(), index: i, app: "".clone() })
+        .BranchQuery(t) => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "branch-query".clone(), value: t.clone(), index: 0u64, app: "".clone() })
+        .PickBranch(i) => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "pick-branch".clone(), value: "".clone(), index: i, app: "".clone() })
+        .BranchBack => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "branch-back".clone(), value: "".clone(), index: 0u64, app: "".clone() })
+        .BranchOpen => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "branch-open".clone(), value: "".clone(), index: 0u64, app: "".clone() })
+        .ChooseApp(app) => std.json.encode(WaCloudAsk { kind: "webapp-cloud-editor", op: "choose-app".clone(), value: "".clone(), index: 0u64, app: app.clone() })
     }
+}
+
+fn webapp_editor_short(name: str) -> str {
+    let parts = std.text.split(name, "/")
+    if parts.len() > 1u64 { parts[parts.len() - 1u64].clone() } else { name.clone() }
+}
+
+fn webapp_editor_owner(name: str) -> str {
+    let parts = std.text.split(name, "/")
+    if parts.len() > 1u64 { parts[0].clone() } else { "".clone() }
+}
+
+fn webapp_editor_branch_label(name: str) -> str {
+    if name.len() == 0 { "default".clone() } else { name.clone() }
 }
 
 pub fn webapp_editor_page_view(a: WebappArea, mut v: ui.View<Msg>) {
@@ -51,6 +159,10 @@ pub fn webapp_editor_page_view(a: WebappArea, mut v: ui.View<Msg>) {
                 webapp_notice(mut v, "m", if e.error.len() > 0 { e.error.clone() } else { "Could not open this project.".clone() }, 2)
                 webapp_btn(mut v, "back", "Back to projects", 1, .WebappArea(.Navigate("/app".clone())))
             }
+            return
+        }
+        if e.live {
+            kit.col(mut v, "live", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { _v => () }
             return
         }
         kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(44.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
@@ -72,23 +184,195 @@ pub fn webapp_editor_page_view(a: WebappArea, mut v: ui.View<Msg>) {
             }
             return
         }
-        kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 10.0, pl: 24.0, pr: 24.0 }) { mut v =>
-            webapp_notice(mut v, "banner", "The Feega Cloud editor runtime is not connected in this Blood port. The route, the access check and the project data come from the real account server.", 0)
-            if e.banner_editors > 0u64 { kit.text(mut v, "tb", "Only the team owner can edit until a seat is added (${e.banner_editors} editors).", kit.Style { size: 13.5, fg: WA_AMBER }) }
-            if e.free_days.len() > 0 { kit.text(mut v, "free", "Feega Cloud is free for ${e.free_days} more days.", kit.Style { size: 13.5, fg: WA_TEXT2 }) }
-            if e.detail.len() > 0 { kit.text(mut v, "detail", e.detail, kit.Style { size: 13.5, fg: WA_TEXT2 }) }
-            if e.access == "open" {
-                kit.row(mut v, "acts", kit.Style { w: .Hug, gap: 8.0 }) { mut v =>
-                    webapp_btn(mut v, "env", "Keys", 1, .WebappArea(.Navigate("/app/env/${e.project}".clone())))
-                    webapp_btn(mut v, "back", "Projects", 1, .WebappArea(.Navigate("/app".clone())))
-                    if e.project != "new" { webapp_btn(mut v, "sandbox", "Opening screen", 1, .WebappArea(.Navigate("/app/sandbox/${e.project}".clone()))) }
+        kit.scroll(mut v, "sc", kit.Style { w: .Fill, h: .Fill, pt: 28.0, pb: 32.0, pl: 24.0, pr: 24.0 }, { mut v =>
+            kit.col(mut v, "inner", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }, { mut v =>
+                kit.col(mut v, "col", kit.Style { w: .Px(620.0), max_w: 620.0, gap: 16.0 }, { mut v =>
+                    if e.banner_editors > 0u64 {
+                        kit.text(mut v, "team", "Your team has ${e.banner_editors} editors and no Team plan. Editors other than you can't use Feega Cloud.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_AMBER, bg: kit.rgba(0xFFB020, 0.12), radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0 })
+                    }
+                    if e.free_days.len() > 0 {
+                        kit.text(mut v, "free", "Feega Cloud is free for ${e.free_days} more days.", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2, bg: WA_PANEL, radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0 })
+                    }
+                    if e.detail.len() > 0 { kit.text(mut v, "detail", e.detail, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT2 }) }
+                    if e.screen == "branch" { webapp_editor_branch(a, mut v) }
+                    else if e.screen == "boot" { webapp_editor_boot(a, mut v) }
+                    else { webapp_editor_picker(a, mut v) }
+                })
+            })
+        })
+    }
+}
+
+fn webapp_editor_picker(a: WebappArea, mut v: ui.View<Msg>) {
+    let e = a.editor
+    if e.sign_in == "loading" {
+        kit.text(mut v, "loading", "Loading your GitHub repositories…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+        return
+    }
+    if e.sign_in == "signed-out" {
+        kit.col(mut v, "connect", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 10.0 }) { mut v =>
+            kit.text(mut v, "h", "Open a GitHub repository in the cloud", kit.Style { w: .Fill, size: 21.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "b", "Connect GitHub so Feega can list your repositories and open one in Feega Cloud.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            webapp_btn(mut v, "gh", "Connect GitHub", 0, .WebappArea(.OpenUrl("/api/cloud/github?next=%2Fapp%2Fp%2Fnew".clone())))
+        }
+        return
+    }
+    if e.sign_in == "unavailable" {
+        webapp_notice(mut v, "unavail", "GitHub sign-in is not set up on this account server, so the repository list is not available.", 2)
+    }
+    if e.sign_in == "signed-in" {
+        if e.needs_install && e.install_url.len() > 0 {
+            kit.col(mut v, "install", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 20.0, pb: 20.0, pl: 20.0, pr: 20.0, gap: 10.0 }) { mut v =>
+                kit.text(mut v, "h", "Give Feega access to your repositories", kit.Style { w: .Fill, size: 18.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "b", "Feega has no repositories yet. Install the GitHub app or add repositories to it, then come back.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+                webapp_btn(mut v, "go", "Give access", 0, .WebappArea(.OpenUrl(e.install_url.clone())))
+            }
+        }
+        kit.row(mut v, "search", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            webapp_field(mut v, "q", "Search repositories", e.repo_query, { move t => .WebappArea(.Editor(.RepoQuery(move t))) })
+            if e.install_url.len() > 0 { webapp_btn(mut v, "add", "Add repos", 1, .WebappArea(.OpenUrl(e.install_url.clone()))) }
+        }
+        if e.repos_loading {
+            kit.text(mut v, "rload", "Loading your repositories…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+        } else if e.repos.len() == 0u64 {
+            kit.text(mut v, "none", "No repositories match that search.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 })
+        }
+        for i in 0..e.repos.len() {
+            let r = e.repos[i]
+            let q = std.text.lower(e.repo_query.clone())
+            let show = q.len() == 0 || std.text.lower(r.name.clone()).contains(q)
+            if show {
+                kit.tap(mut v, "repo${i}", kit.Style { w: .Fill, h: .Px(44.0), radius: 10.0, bg: WA_PANEL, hover_bg: WA_HOVER, align: .Center, pl: 12.0, pr: 12.0, gap: 8.0 }, true, .WebappArea(.Editor(.PickRepo(i)))) { mut v =>
+                    kit.text(mut v, "n", webapp_editor_short(r.name.clone()), kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: WA_TEXT })
+                    kit.text(mut v, "o", webapp_editor_owner(r.name.clone()), kit.Style { size: 12.5, fg: WA_TEXT3 })
+                    if r.private { kit.text(mut v, "p", "private", kit.Style { size: 11.5, fg: WA_TEXT2, bg: WA_INPUT, radius: 6.0, pl: 7.0, pr: 7.0, pt: 2.0, pb: 2.0 }) }
+                    if r.updated.len() > 0 { kit.text(mut v, "u", r.updated, kit.Style { size: 11.5, fg: WA_TEXT3 }) }
                 }
             }
         }
+    }
+    kit.col(mut v, "public", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 16.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 10.0 }) { mut v =>
+        kit.text(mut v, "h", "Open a public repository", kit.Style { w: .Fill, size: 17.0, weight: .Semibold, fg: WA_TEXT })
+        kit.text(mut v, "b", "Paste its owner/name or a GitHub link. Public repositories open without connecting GitHub.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 })
+        kit.row(mut v, "row", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            webapp_field(mut v, "repo", "owner/name", e.typed_repo, { move t => .WebappArea(.Editor(.RepoTyped(move t))) })
+            webapp_btn(mut v, "open", "Open", 0, .WebappArea(.Editor(.OpenTyped)))
+        }
+    }
+    webapp_link(mut v, "back", "Back to projects", .WebappArea(.Navigate("/app".clone())))
+}
+
+fn webapp_editor_branch(a: WebappArea, mut v: ui.View<Msg>) {
+    let e = a.editor
+    kit.row(mut v, "bhead", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+        kit.col(mut v, "t", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "h", webapp_editor_short(e.chosen_repo.clone()), kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "r", e.chosen_repo, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+        }
+        webapp_btn(mut v, "back", "Back", 1, .WebappArea(.Editor(.BranchBack)))
+        webapp_btn(mut v, "open", "Open", 0, .WebappArea(.Editor(.BranchOpen)))
+    }
+    webapp_field(mut v, "q", "Search branches", e.branch_query, { move t => .WebappArea(.Editor(.BranchQuery(move t))) })
+    kit.col(mut v, "list", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+        let q = std.text.lower(e.branch_query.clone())
+        let count = 0u64
+        for i in 0..e.branch_rows.len() {
+            let b = e.branch_rows[i]
+            let show = q.len() == 0 || std.text.lower(b.name.clone()).contains(q)
+            if show {
+                count += 1u64
+                kit.tap(mut v, "br${i}", kit.Style { w: .Fill, h: .Px(42.0), radius: 10.0, bg: if b.selected { WA_CARD2 } else { WA_PANEL }, hover_bg: WA_HOVER, align: .Center, pl: 12.0, pr: 12.0, gap: 8.0 }, true, .WebappArea(.Editor(.PickBranch(i)))) { mut v =>
+                    kit.text(mut v, "n", webapp_editor_branch_label(b.name.clone()), kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+                    if b.selected { kit.text(mut v, "s", "selected", kit.Style { size: 12.0, fg: WA_GREEN }) }
+                }
+            }
+        }
+        if count == 0u64 { kit.text(mut v, "none", "No branches match that search.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 }) }
+    }
+}
+
+fn webapp_editor_boot(a: WebappArea, mut v: ui.View<Msg>) {
+    let e = a.editor
+    if e.problem_title.len() > 0 {
+        kit.col(mut v, "problem", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "h", e.problem_title, kit.Style { w: .Fill, size: 21.0, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "c", e.problem_cause, kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: WA_TEXT2 })
+            if e.error_id.len() > 0 { kit.text(mut v, "id", "Error ID ${e.error_id}", kit.Style { w: .Fill, size: 12.0, mono: true, fg: WA_TEXT3 }) }
+            for i in 0..e.choices.len() {
+                let c = e.choices[i]
+                webapp_btn_w(mut v, "choice${i}", if c.dir.len() > 0 { c.dir.clone() } else { ".".clone() }, 1, .WebappArea(.Editor(.ChooseApp(c.dir.clone()))))
+            }
+            if e.offer_upgrade.len() > 0 {
+                kit.row(mut v, "offer", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    webapp_btn(mut v, "up", "See plans", 0, .WebappArea(.OpenUrl(e.offer_upgrade.clone())))
+                    if e.offer_computer.len() > 0 { webapp_btn(mut v, "comp", "Open on your computer", 1, .WebappArea(.OpenUrl(e.offer_computer.clone()))) }
+                }
+            } else if e.problem_action == "retry" && e.problem_label.len() > 0 {
+                webapp_btn(mut v, "go", e.problem_label, 0, .WebappArea(.Editor(.Retry)))
+            } else if e.problem_action == "link" && e.problem_href.len() > 0 && e.problem_label.len() > 0 {
+                if e.problem_href.starts_with("/") {
+                    webapp_btn(mut v, "go", e.problem_label, 0, .WebappArea(.Navigate(e.problem_href.clone())))
+                } else {
+                    webapp_btn(mut v, "go", e.problem_label, 0, .WebappArea(.OpenUrl(e.problem_href.clone())))
+                }
+            }
+            webapp_link(mut v, "back", "Back to projects", .WebappArea(.Navigate("/app".clone())))
+        }
+        return
+    }
+    kit.col(mut v, "opening", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 18.0, pt: 28.0, pb: 28.0, pl: 24.0, pr: 24.0, gap: 12.0, align: .Center }) { mut v =>
+        webapp_brand(mut v, 24.0, false)
+        kit.text(mut v, "name", webapp_editor_short(e.project_name.clone()), kit.Style { w: .Fill, size: 20.0, weight: .Semibold, fg: WA_TEXT, text: .Center })
+        kit.text(mut v, "phase", if e.boot_phase.len() > 0 { e.boot_phase.clone() } else { "opening the project".clone() }, kit.Style { w: .Fill, size: 13.0, mono: true, fg: WA_TEXT2, text: .Center })
+        webapp_link(mut v, "back", "Back to projects", .WebappArea(.Navigate("/app".clone())))
     }
 }
 
 test "editor access gate needs a seat only when the server says so" {
     let e = WebappEditorPage {}
     assert e.access == "open"
+}
+
+test "editor rows keep the picker, repos, branches and boot problem" {
+    let e = WebappEditorPage {}
+    e.hear(["editorpage", "ready", "", "new", "New project", "open", "3", "4", "2", "ada@example.com", "draft", "0", "picker", "signed-in", "ada", "", "https://github.com/install", "1", "ac", "0", "", "", "", "acme/site", "", "", "", "none", "", "", "", "", "", "main,dev"])
+    e.hear(["edrepo", "acme/site", "0", "main", "2026-12-01"])
+    e.hear(["edbranch", "main", "1"])
+    e.hear(["edbranch", "dev", "0"])
+    assert e.state == "ready"
+    assert e.screen == "picker"
+    assert e.sign_in == "signed-in"
+    assert e.editors == 3u64
+    assert e.free_days == "4"
+    assert e.banner_editors == 2u64
+    assert e.needs_install
+    assert e.repos.len() == 1u64
+    assert e.repos[0].name == "acme/site"
+    assert e.branch_rows.len() == 2u64
+    assert e.branch_rows[0].selected
+    assert e.branches.len() == 2u64
+}
+
+test "editor picker actions carry their value and index" {
+    let e = WebappEditorPage {}
+    let q = e.update(.RepoQuery("shop".clone()))
+    assert q.contains("\"kind\":\"webapp-cloud-editor\"")
+    assert q.contains("\"op\":\"repo-query\"")
+    assert q.contains("\"value\":\"shop\"")
+    let pick = e.update(.PickRepo(2u64))
+    assert pick.contains("\"op\":\"pick-repo\"")
+    assert pick.contains("\"index\":2")
+    let br = e.update(.PickBranch(1u64))
+    assert br.contains("\"op\":\"pick-branch\"")
+    assert br.contains("\"index\":1")
+    let app = e.update(.ChooseApp("admin".clone()))
+    assert app.contains("\"op\":\"choose-app\"")
+    assert app.contains("\"app\":\"admin\"")
+}
+
+test "editor branch back and open send navigation asks" {
+    let e = WebappEditorPage {}
+    assert e.update(.BranchBack).contains("\"op\":\"branch-back\"")
+    assert e.update(.BranchOpen).contains("\"op\":\"branch-open\"")
+    assert e.update(.Retry).contains("\"op\":\"retry\"")
 }

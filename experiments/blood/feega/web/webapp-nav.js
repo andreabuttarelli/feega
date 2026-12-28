@@ -114,11 +114,20 @@ export function dashboardGateFor(pathWithQuery) {
 }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+const ACCOUNT_HOSTS = new Set(['oh.feega.app', 'feega.app', 'www.feega.app'])
 const OAUTH_RETURN = ['code', 'error_description']
 
 export function isLocalCanvas(hostname, path, search = '') {
   const params = new URLSearchParams(search)
   return LOCAL_HOSTS.has(hostname) && path === HOME_PATH && !OAUTH_RETURN.some((key) => params.has(key))
+}
+
+export function isEditorHost(hostname, path, search = '') {
+  if (path !== HOME_PATH || ACCOUNT_HOSTS.has(hostname)) {
+    return false
+  }
+  const params = new URLSearchParams(search)
+  return !OAUTH_RETURN.some((key) => params.has(key))
 }
 
 export function rootTarget(search, signedIn) {

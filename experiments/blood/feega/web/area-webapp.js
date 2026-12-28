@@ -11,9 +11,11 @@ import {
   loginPathFor,
   parsePairLink,
   redirectOf,
-  isLocalCanvas
+  isLocalCanvas,
+  isEditorHost
 } from './webapp-nav.js'
 import { fetchPageData } from './webpage.js'
+import { createCloudApp } from './cloud-app.js'
 
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const bit = (v) => (v ? '1' : '0')
@@ -62,7 +64,6 @@ let pairVideo = null
 let pairStream = null
 let pairTimer = null
 let pairFrame = null
-let sandboxTimer = null
 
 const LOGIN_ERRORS = {
   invalidEmail: 'Enter a valid email address.',
@@ -255,7 +256,7 @@ function stopPairCamera() {
 }
 
 function clearPageOverlays() {
-  if (sandboxTimer) { clearTimeout(sandboxTimer); sandboxTimer = null }
+  cloudApp.stop()
   clearFrame()
   stopPairCamera()
   secureFields()
@@ -401,6 +402,23 @@ async function api(path, init = {}) {
   }
   return { ok: res.ok, status: res.status, body, html, url: res.url, redirected: res.redirected }
 }
+
+const sandboxBeacon = (project) => {
+  try {
+    const blob = new Blob([JSON.stringify({ project })], { type: 'application/json' })
+    navigator.sendBeacon?.('/api/cloud/sandbox/leave', blob)
+  } catch {
+    return
+  }
+}
+
+const cloudApp = createCloudApp({
+  api: (path, init) => api(path, init),
+  emit: (rows) => say(rows),
+  navigate: (target, replace) => navigate(target, replace),
+  assign: (url) => location.assign(url),
+  beacon: sandboxBeacon
+})
 
 async function actionPost(path, fields) {
   const form = new FormData()
@@ -1601,183 +1619,17 @@ async function envRemove(m) {
   say([row('envclear', 'Key removed.', '1')])
 }
 
-const SANDBOX_STAGES = { creating: 'creating the sandbox', installing: 'fetching the repository', starting: 'installing and starting', stopping: 'saving your last changes, then opening' }
-const SANDBOX_ERRORS = {
-  github_not_connected: ['Connect GitHub to open this project', 'connect_github', '/api/cloud/github?next='],
-  view_only: ['You are not a member of this project. Ask its team for edit access.', 'dashboard', '/app'],
-  project_not_found: ['This project does not exist or you cannot see it.', 'dashboard', '/app'],
-  invalid_project: ['This project link is not valid.', 'dashboard', '/app'],
-  project_has_no_repo: ['This project has no repository to open.', 'dashboard', '/app'],
-  sandbox_not_configured: ['Feega Cloud sandboxes are not set up yet.', 'none', '']
-}
-const SANDBOX_REFUSALS = {
-  out_of_credits: ['You used this month\'s credits.', 'buy_credits', '/app/settings/billing'],
-  needs_plan: ['Cloud sandboxes run your app in the browser from any device, part of Feega Cloud.', 'upgrade', '/app/settings/billing'],
-  not_allowed: ['Feega Cloud is not enabled for your team.', 'none', ''],
-  killed: ['Sandboxes are switched off by Feega right now.', 'none', ''],
-  unconfigured: ['Feega Cloud sandboxes are not set up yet, so none can start.', 'none', ''],
-  cap_daily: ['Your team reached its daily sandbox limit. Try again tomorrow.', 'none', ''],
-  cloud_full: ['Cloud is full for today.', 'none', ''],
-  no_machines: ['Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.', 'none', ''],
-  cap_monthly: ['Your team reached its monthly sandbox limit.', 'none', ''],
-  email_unconfirmed: ['Confirm your email to open a sandbox.', 'none', ''],
-  account_too_new: ['Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.', 'none', ''],
-  too_many_starts: ['This project failed to start three times in a row. Try again in a few minutes.', 'none', ''],
-  unsaved_changes: ['Another sandbox has unsaved changes. Save them, then try again.', 'none', ''],
-  no_commit: ['This project has no commit to open yet.', 'none', ''],
-  paused_review: ['Sandboxes are paused for your account while we review its use.', 'none', ''],
-  limit_concurrent: ['You have reached the number of sandboxes that can run at once. Stop one first.', 'none', ''],
-  limit_daily: ['You used your sandbox hours for today. Try again later.', 'none', ''],
-  env_unreadable: ['A variable is unreadable. Replace it in Environment variables.', 'env_vars', '']
-}
-
-function sandboxRow(fields) {
-  const s = store.sandbox ?? {}
-  return row('sandbox', fields.state ?? 'ready', fields.error ?? '', s.projectId ?? '', s.name ?? '', bit(s.member), bit(s.canManage), fields.phase ?? 'opening', fields.message ?? '', fields.action ?? 'none', fields.href ?? '', (fields.apps ?? []).join(','), fields.notice ?? '', fields.saved_text ?? '', fields.saved_href ?? '', fields.credits_notice ?? '', fields.cap_notice ?? '', fields.status_state ?? '', fields.sid ?? '')
-}
-
-function sandboxProblem(reply) {
-  if (!reply) return { phase: 'failed', message: 'That did not work.', action: 'retry' }
-  const { status, body } = reply
-  const why = body?.why
-  if (body?.outcome === 'refused') {
-    if (why === 'limit_concurrent' && body.rival?.id) {
-      store.sandboxRival = body.rival
-      return { phase: 'blocked', message: `${body.rival.name} is running with other people in it.`, action: 'swap', href: '' }
-    }
-    const hit = SANDBOX_REFUSALS[why]
-    if (hit) return { phase: 'blocked', message: hit[0], action: hit[1], href: hit[2] ? (hit[1] === 'connect_github' ? `${hit[2]}${encodeURIComponent(routePath())}` : hit[2]) : '' }
-    return { phase: 'blocked', message: `Not available right now (${String(why).replace('_', ' ')}).`, action: 'none', href: '' }
-  }
-  if (body?.error && SANDBOX_ERRORS[body.error]) {
-    const hit = SANDBOX_ERRORS[body.error]
-    return { phase: 'blocked', message: hit[0], action: hit[1], href: hit[1] === 'connect_github' ? `${hit[2]}${encodeURIComponent(routePath())}` : hit[2] }
-  }
-  if (status >= 500) return { phase: 'failed', message: 'That did not work.', action: 'retry' }
-  if (status >= 400) return { phase: 'blocked', message: 'This request was refused.', action: 'dashboard', href: '/app' }
-  return null
-}
-
-async function sandboxReply(res) {
-  const body = res && typeof res.body === 'object' ? res.body : {}
-  return { status: res?.status ?? 0, body }
-}
-
-async function pollSandbox() {
-  const s = store.sandbox
-  if (!s) return
-  const res = await api(`/api/cloud/sandbox/status?project=${encodeURIComponent(s.projectId)}`)
-  if (!store.sandbox || store.sandbox.projectId !== s.projectId) return
-  if (!res.ok || res.html) {
-    const problem = sandboxProblem(await sandboxReply(res)) ?? { phase: 'failed', message: 'That did not work.', action: 'retry' }
-    say([sandboxRow({ ...problem, status_state: s.statusState ?? '' })])
-    return
-  }
-  const status = res.body ?? {}
-  s.statusState = status.state ?? null
-  const state = status.state ?? null
-  const app = status.app ?? null
-  const sid = status.sid ?? null
-  const base = { status_state: state ?? '', sid: sid ?? '', notice: status.notice ?? '' }
-  if (sid && (state === 'running' || state === 'warning')) store.sandboxSid = sid
-  const enters = (state === 'running' || state === 'warning') && app?.state === 'up'
-  if (state && SANDBOX_STAGES[state]) {
-    say([sandboxRow({ ...base, phase: 'opening', message: SANDBOX_STAGES[state], action: 'none' })])
-  } else if (state === 'failed') {
-    say([sandboxRow({ ...base, phase: 'failed', message: status.failedReason || 'This did not open.', action: s.member ? 'retry' : 'none' })])
-  } else if ((state === 'running' || state === 'warning') && status.warnInMs != null) {
-    say([sandboxRow({ ...base, phase: 'warning', message: `Stops in ${Math.ceil(status.warnInMs / 1000)} s`, action: s.member ? 'stay' : 'none' })])
-  } else if ((state === 'running' || state === 'warning') && app?.state === 'up') {
-    say([sandboxRow({ ...base, phase: 'ready', message: 'Your project is live.', action: 'open_editor', href: sid ? `/s/${sid}` : '' })])
-    if (sid) { navigate(`/s/${sid}`, true); return }
-  } else if ((state === 'running' || state === 'warning') && app?.state === 'down') {
-    const apps = s.member && Array.isArray(app.apps) ? app.apps.map((a) => a.name || a.id || String(a)) : []
-    const message = apps.length ? `This repository holds ${apps.length} apps. Pick the one to open.` : (app.reason || app.output || 'The app is not running.')
-    say([sandboxRow({ ...base, phase: 'no_app', message, action: 'open_editor', href: sid ? `/s/${sid}` : '', apps })])
-  } else if ((state === 'running' || state === 'warning') && app?.state === 'starting') {
-    say([sandboxRow({ ...base, phase: 'opening', message: 'starting the app', action: 'none' })])
-  } else if ((state === 'running' || state === 'warning') && !app) {
-    say([sandboxRow({ ...base, phase: 'ready', message: 'Your project is live.', action: 'open_editor', href: sid ? `/s/${sid}` : '' })])
-    if (sid) { navigate(`/s/${sid}`, true); return }
-  } else {
-    const asleep = state === null || state === 'stopped' || state === 'failed' || state === 'deleted' || state === 'stopping'
-    if (s.member && state !== 'stopping' && asleep && !s.started) {
-      s.started = true
-      await openSandbox()
-      return
-    }
-    if (s.member) say([sandboxRow({ ...base, phase: 'asleep', message: 'Paused to save resources. Wake it to keep editing.', action: 'wake' })])
-    else say([sandboxRow({ ...base, phase: 'asleep', message: 'Host offline. Read only.', action: 'none' })])
-  }
-  if (sandboxTimer) clearTimeout(sandboxTimer)
-  if (store.sandbox && store.sandbox.projectId === s.projectId && routePath().startsWith('/app/sandbox/')) sandboxTimer = setTimeout(() => { void pollSandbox() }, 4000)
-}
-
-async function openSandbox() {
-  const s = store.sandbox
-  if (!s || s.opening) return
-  s.opening = true
-  say([sandboxRow({ phase: 'opening', message: 'creating the sandbox', action: 'none' })])
-  const res = await api('/api/cloud/sandbox/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: s.projectId }) })
-  s.opening = false
-  if (!store.sandbox || store.sandbox.projectId !== s.projectId) return
-  const reply = await sandboxReply(res)
-  if (!res.ok || res.html) {
-    const problem = sandboxProblem({ status: res.status, body: res.html ? {} : reply.body }) ?? { phase: 'failed', message: 'That did not work.', action: 'retry' }
-    say([sandboxRow(problem)])
-    return
-  }
-  const body = reply.body
-  if (body.outcome === 'refused') {
-    const problem = sandboxProblem(reply)
-    say([sandboxRow(problem)])
-    return
-  }
-  if (body.outcome === 'joined' && body.sid) { navigate(`/s/${body.sid}`, true); return }
-  if (body.state && body.sid) store.sandboxSid = body.sid
-  await pollSandbox()
-}
-
 async function sandboxAct(m) {
-  const s = store.sandbox
-  if (!s) return
-  if (m.op === 'reload') { await loadSandboxStart(s); return }
-  if (m.op === 'open' || m.op === 'retry' || m.op === 'wake') { await openSandbox(); return }
-  if (m.op === 'stay') {
-    await api('/api/cloud/sandbox/stay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: s.projectId }) })
-    await pollSandbox()
-    return
-  }
-  if (m.op === 'app') {
-    const res = await api('/api/cloud/sandbox/app', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: s.projectId, app: m.app }) })
-    if (!res.ok) say([sandboxRow({ phase: 'failed', message: 'Could not choose that app.', action: 'retry' })])
-    await pollSandbox()
-    return
-  }
-  if (m.op === 'swap' && store.sandboxRival?.id) {
-    await api('/api/cloud/sandbox/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: store.sandboxRival.id }) })
-    store.sandboxRival = null
-    await openSandbox()
-    return
-  }
-}
-
-async function loadSandboxStart(s) {
-  s.started = true
-  await openSandbox()
+  await cloudApp.sandboxAct(m)
 }
 
 async function loadSandbox() {
   const path = routePath()
-  const id = path.split('/')[3] || ''
   const where = `${path}${queryString(store.query)}`
-  await loadPage(where, async (data) => {
-    store.sandbox = { projectId: blank(data.project) || id, name: blank(data.name) || id, member: Boolean(data.member), canManage: Boolean(data.canManage), started: false, opening: false, statusState: null }
-    say([sandboxRow({ state: 'ready', phase: 'opening', message: 'creating the sandbox', action: 'none' })])
-    await pollSandbox()
+  await loadPage(where, (data) => {
+    cloudApp.loadSandbox({ path, query: store.query, data })
   }, (error) => {
-    store.sandbox = null
-    say([row('sandbox', 'error', error, id, '', '0', '0', 'failed', '', 'none', '', '', '', '', '', '', '', '', '')])
+    cloudApp.showSandboxError(path, error)
   })
 }
 
@@ -1786,13 +1638,9 @@ async function loadProjectEditor() {
   const where = `${path}${queryString(store.query)}`
   const slug = path.split('/')[3] || ''
   await loadPage(where, (data) => {
-    const draft = slug === 'new'
-    const draftName = store.query.get('name') || ''
-    const detail = draft && draftName ? `New project draft: ${draftName} (${store.query.get('stack') || 'next'}, ${store.query.get('template') || 'landing'})` : ''
-    const projectName = draft ? (draftName || 'New project') : slug.replace('--', '/')
-    say([row('editor', 'ready', '', slug, projectName, blank(data.access) || 'open', String(data.editors ?? 0), data.freeDaysLeft != null ? String(data.freeDaysLeft) : '', String(data.teamBanner?.editors ?? 0), blank(data.email) || blank(findSession()?.email), detail)])
+    cloudApp.openEditor({ path, query: store.query, data })
   }, (error) => {
-    say([row('editor', 'error', error, slug, '', 'open', '0', '', '0', '', '')])
+    say([row('editorpage', 'error', error, slug, 'project', 'open', '0', '', '0', blank(findSession()?.email), '')])
   })
 }
 
@@ -2478,9 +2326,9 @@ async function signOut() {
 
 async function handleMessage(m) {
   const kind = m.kind
-  if (kind === 'webapp-nav') { navigate(String(m.path ?? '/app'), false); return }
+  if (kind === 'webapp-nav') { navigate(String(m.path ?? m.project_id ?? '/app'), false); return }
   if (kind === 'webapp-open') {
-    const url = String(m.url ?? '')
+    const url = String(m.url ?? m.project_id ?? '')
     if (!url) return
     if (/^https?:/i.test(url) || url.startsWith('/')) location.href = url
     else location.href = url
@@ -2573,6 +2421,7 @@ async function handleMessage(m) {
   if (kind === 'webapp-env-save') { await envSave(m); return }
   if (kind === 'webapp-env-remove') { await envRemove(m); return }
   if (kind === 'webapp-sandbox-act') { await sandboxAct(m); return }
+  if (kind === 'webapp-cloud-editor') { cloudApp.editorAct(m); return }
   if (kind === 'webapp-new-tab') { await newProjectTab(m); return }
 }
 
@@ -2601,7 +2450,7 @@ function desktopShell() {
 }
 
 function localCanvas() {
-  return isLocalCanvas(location.hostname, location.pathname, location.search) && !new URLSearchParams(location.search).has('route')
+  return (isLocalCanvas(location.hostname, location.pathname, location.search) || isEditorHost(location.hostname, location.pathname, location.search)) && !new URLSearchParams(location.search).has('route')
 }
 
 function locationTarget() {
@@ -2631,6 +2480,7 @@ function boot() {
   store.booted = true
   store.useQuery = new URLSearchParams(location.search).has('route')
   bootRoute()
+  addEventListener('pagehide', () => cloudApp.leaveNow())
   const watch = () => {
     const root = document.getElementById('access')
     const over = document.getElementById('access-overlay')
