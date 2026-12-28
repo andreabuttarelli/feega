@@ -108,6 +108,10 @@ export type Proposal = {
   away?: string;
 };
 
+export type Direction = Proposal & { name: string };
+
+export type DirectionSet = { id: string; chat: string | null; title: string; directions: Direction[] };
+
 export type Picture = { uri: string } | { reason: string };
 
 export type Pictures = { before: Picture; after: Picture };
