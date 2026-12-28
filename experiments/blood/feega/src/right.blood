@@ -62,9 +62,7 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
         kit.row(mut v, "acts", kit.Style { w: .Hug, h: .Px(KNOB), gap: 6.0, align: .Center }) { mut v =>
             right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .ShareArea(.ToggleShare))
             right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Medium, .ShareArea(.TogglePublish))
-            kit.col(mut v, "widebox", kit.Style { w: .Hug, h: .Px(KNOB), pl: 6.0, align: .Center }) { mut v =>
-                right_knob(mut v, "wide", .Maximize2, ICON, kit.NONE, CARD, TEXT_2, .ToggleChat)
-            }
+            kit.col(mut v, "widebox", kit.Style { w: .Px(34.0), h: .Px(KNOB) }) { _v => }
         }
     }
 }

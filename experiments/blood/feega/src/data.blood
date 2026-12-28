@@ -3334,7 +3334,7 @@ priv fn d_data_view(s: State, a: DataArea, pw: f32, ph: f32, mut v: ui.View<Msg>
     }
 }
 pub fn data_pane(s: State, mut v: ui.View<Msg>) {
-    d_tabs(s, mut v)
+    if s.data.open { d_tabs(s, mut v) }
     if !s.data.open { return }
     let a = s.data
     let vp = v.vp()

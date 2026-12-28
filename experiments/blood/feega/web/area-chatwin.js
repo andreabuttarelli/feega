@@ -82,7 +82,7 @@ function install() {
 
 function boot() {
   if (booted) return
-  if (typeof globalThis.feegaSay !== 'function') return
+  if (!globalThis.feegaSay || !globalThis.blood) { setTimeout(boot, 30); return }
   booted = true
   install()
   sendView()
