@@ -19,6 +19,11 @@ const CANVAS_PAD: f32 = 8.0
 
 @derive(Eq, std.Json) pub struct CanvasState {
     canvas_menu: str = ""
+    canvas_win_w: f32 = 0.0
+    canvas_win_h: f32 = 0.0
+    canvas_fit_x: f32 = 17.0
+    canvas_fit_y: f32 = 135.0
+    canvas_fit_zoom: f32 = 0.39
     canvas_route_query: str = ""
     canvas_route_editing: bool = false
     canvas_param: str = ""
@@ -84,6 +89,53 @@ priv fn canvas_jesc(s: str) -> str {
 priv fn canvas_q(s: str) -> str { "\"${canvas_jesc(s)}\"" }
 priv fn canvas_num(t: str) -> f32 { let x = kit.parse(t); if x.is_nan() { 0.0 } else { x.to_f32() } }
 priv fn canvas_clamp(v: f32, lo: f32, hi: f32) -> f32 { std.f32.clamp(v, lo, hi) }
+
+priv const CANVAS_DESKTOP_W: f32 = 1440.0
+priv const CANVAS_DESKTOP_H: f32 = 900.0
+priv const CANVAS_FIT_SHARE: f32 = 0.9
+priv const CANVAS_FIT_PAD: f32 = 80.0
+priv const CANVAS_RAIL_W: f32 = 52.0
+priv const CANVAS_CHAT_GAP: f32 = 8.0
+priv const CANVAS_STAGE_EDGE: f32 = 8.0
+priv const CANVAS_TOP_H: f32 = 52.0
+
+pub fn canvas_stage_w(s: State) -> f32 {
+    let left = CANVAS_RAIL_W + s.width() + if s.chat { CANVAS_CHAT_GAP } else { 0.0 }
+    std.f32.max(s.views.canvas.canvas_win_w - left - CANVAS_STAGE_EDGE, 0.0)
+}
+
+pub fn canvas_stage_h(s: State) -> f32 {
+    std.f32.max(s.views.canvas.canvas_win_h - CANVAS_TOP_H, 0.0)
+}
+
+pub fn canvas_fit(mut s: State) {
+    let w = canvas_stage_w(s)
+    let h = canvas_stage_h(s)
+    let room_w = w - 2.0 * CANVAS_FIT_PAD
+    let room_h = h - 2.0 * CANVAS_FIT_PAD
+    if room_w <= 0.0 || room_h <= 0.0 {
+        s.pan_x = s.views.canvas.canvas_fit_x
+        s.pan_y = s.views.canvas.canvas_fit_y
+        s.zoom = s.views.canvas.canvas_fit_zoom
+        return
+    }
+    let by_w = room_w / (CANVAS_DESKTOP_W * CANVAS_FIT_SHARE)
+    let by_h = room_h / (CANVAS_DESKTOP_H * CANVAS_FIT_SHARE)
+    s.zoom = std.f32.min(1.0, std.f32.min(by_w, by_h))
+    s.pan_x = (w - CANVAS_DESKTOP_W * s.zoom) / 2.0
+    s.pan_y = (h - CANVAS_DESKTOP_H * s.zoom) / 2.0
+    s.views.canvas.canvas_fit_x = s.pan_x
+    s.views.canvas.canvas_fit_y = s.pan_y
+    s.views.canvas.canvas_fit_zoom = s.zoom
+}
+
+pub fn canvas_stage(mut s: State, win_w: f32, win_h: f32) {
+    let c = s.views.canvas
+    let untouched = s.pan_x == c.canvas_fit_x && s.pan_y == c.canvas_fit_y && s.zoom == c.canvas_fit_zoom
+    s.views.canvas.canvas_win_w = win_w
+    s.views.canvas.canvas_win_h = win_h
+    if untouched { canvas_fit(mut s) }
+}
 
 pub fn canvas_sync_devices(mut s: State) {
     let out = ""
@@ -1826,4 +1878,31 @@ test "a padding drag stops at zero and a margin drag goes below it" {
     assert spacing_value(16.0, -100.0, 1.0, SPACING_PADDING, 1.0) == 0.0
     assert spacing_value(4.0, 20.0, -1.0, SPACING_MARGIN, 1.0) == -16.0
     assert spacing_value(10.0, 10.0, 1.0, SPACING_GAP, 0.5) == 30.0
+}
+
+priv fn stage_near(a: f32, b: f32) -> bool {
+    a - b < 0.1 && b - a < 0.1
+}
+
+test "the first view fits the desktop alone in the middle of the stage" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    assert stage_near(s.zoom, 852.0 / 1296.0)
+    assert stage_near(s.pan_x, 506.0 - 720.0 * s.zoom)
+    assert stage_near(s.pan_y, 424.0 - 450.0 * s.zoom)
+}
+
+test "a resize refits an untouched view" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    canvas_stage(mut s, 1280.0, 800.0)
+    assert stage_near(s.zoom, 692.0 / 1296.0)
+}
+
+test "a resize leaves a moved view alone" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    s.zoom = 2.0
+    canvas_stage(mut s, 1280.0, 800.0)
+    assert s.zoom == 2.0
 }

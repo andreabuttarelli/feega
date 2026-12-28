@@ -13,6 +13,12 @@ const SHIFT_ZOOM_KEYS = { Equal: 'in', Digit0: 'actual', Digit1: 'fit' }
 
 const fire = (rows) => { globalThis.feegaSay?.('keys', rows) }
 const send = (message) => { globalThis.feegaSend?.(JSON.stringify(message)) }
+const NATIVE = Boolean(globalThis.webkit?.messageHandlers?.feega)
+
+globalThis.feegaStage = (width, height) => fire([`stage\t${width}\t${height}`])
+const windowStage = () => { if (!NATIVE && globalThis.innerWidth) { globalThis.feegaStage(globalThis.innerWidth, globalThis.innerHeight) } }
+globalThis.addEventListener?.('resize', windowStage)
+globalThis.addEventListener?.('feega-engine', windowStage)
 const editable = (target) => Boolean(target && (EDITABLE_TAGS.has(target.tagName) || target.isContentEditable === true))
 
 function letterOf(e) {
