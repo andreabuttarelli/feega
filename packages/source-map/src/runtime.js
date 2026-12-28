@@ -830,10 +830,10 @@ function hasAuthoredLength(element, prop) {
   return Boolean(cached[prop]);
 }
 
-function collectAuthored(element, rules, out) {
+export function collectAuthored(element, rules, out) {
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i];
-    if (rule.cssRules) {
+    if (!rule.selectorText && rule.cssRules) {
       const media = rule.media?.mediaText;
       if (!media || element.ownerDocument.defaultView.matchMedia(media).matches) {
         collectAuthored(element, rule.cssRules, out);
