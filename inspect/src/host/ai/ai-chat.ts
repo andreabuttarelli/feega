@@ -35,6 +35,8 @@ import { edited, enqueue, merged, removed, viewOf, type Queued } from './message
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { activityOf } from '../parallel/activity';
+import { stricter } from '../governance/stricter';
+import { HelperVerb, NOT_YOURS, descendantsOf, mentionHint, mentionOf, pageOf, type HelperAction, type HelperDone } from './helper-control';
 import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer } from './helper-choice';
 import { loginByUse, type RunStatus } from './login-billing';
 import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
@@ -141,7 +143,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string> };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true; delegated?: true };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -156,10 +158,12 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; later: { agent: AcpId; role: RoleStart | null } | null };
 
 const THINKING = 'thinking';
+const INTERRUPTED_NOTE = 'Interrupted by a restart. It was not run again.';
+const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 1 ? 'helper' : 'helpers'}.`;
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: false, later: null });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, later: null });
 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
@@ -680,7 +684,9 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   function stanceOf(chat: Chat): Stance {
-    const stance = deps.policy.stance?.(chat.record.agent) ?? deps.policy.get();
+    const parent = chat.record.parent ? chats.get(chat.record.parent) : undefined;
+    const own = deps.policy.stance?.(chat.record.agent) ?? deps.policy.get();
+    const stance = parent ? stricter(rulesOf(own), rulesOf(stanceOf(parent))) : own;
 
     return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(stance), confined: true } : stance;
   }
@@ -804,12 +810,26 @@ export function aiChat(deps: AiChatDeps) {
     chat.record.id === active && snapshot(chat);
   };
 
+  const noteIn = (chat: Chat, text: string) => {
+    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text }];
+    chat.record.id === active && snapshot(chat);
+    persist();
+  };
+
+  function interrupted(child: Chat) {
+    delete child.record.delegated;
+    child.record.items = [...child.record.items, { kind: ItemKind.Note, text: INTERRUPTED_NOTE }];
+    const parent = child.record.parent ? chats.get(child.record.parent) : undefined;
+    parent && (parent.record.items = [...parent.record.items, { kind: ItemKind.Note, text: `${child.record.title} was interrupted by a restart and not run again.` }]);
+  }
+
   function load() {
     if (loaded) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach(({ working, ...record }) => (working && cutOff.add(record.id), chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
+    deps.store.load().forEach(({ working, ...record }) => (working && !record.delegated && cutOff.add(record.id), chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
+    [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
     active = rows()[0]?.id ?? null;
   }
 
@@ -907,7 +927,8 @@ export function aiChat(deps: AiChatDeps) {
       return { error: NOT_STARTED };
     }
 
-    const input = { text, context, images, files, by, brief, heard };
+    const mention = mentionOf(text, viewAgents().filter((each) => each.installed && each.helpers !== false).map((each) => each.id));
+    const input = { text, context, images, files, by, brief: mention ? [brief, mentionHint(mention)].filter(Boolean).join('\n') : brief, heard };
 
     return chat.busy || chat.draining ? midTurn(chat, input) : sendIn(chat, withQueue(chat, input));
   }
@@ -1496,17 +1517,72 @@ export function aiChat(deps: AiChatDeps) {
     return sendIn(child, { text: task, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: DELEGATE_BRIEF });
   }
 
-  async function handBack(parent: Chat, child: Chat, ask: Delegation) {
-    const ran = await delegateRun(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
+  const followUp = (child: Chat, { task }: Delegation): Promise<Outcome> => sendIn(child, { text: task, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: DELEGATE_BRIEF });
+
+  async function handBack(parent: Chat, child: Chat, ask: Delegation, run: (child: Chat, ask: Delegation) => Promise<Outcome> = delegateRun) {
+    const ran = await run(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
     const outcome: Outcome = 'error' in ran && child.record.pinned ? { error: `${labelOf(child.record.agent)} stopped and no other provider was tried: ${ran.error}` } : ran;
     delegating.delete(child.record.id);
+    delete child.record.delegated;
+    persist();
     postChats();
+    if (stoppedOnPurpose.delete(child.record.id)) {
+      return;
+    }
     if (chats.get(parent.record.id) !== parent) {
       return;
     }
     const launched = launchedOf(child.record);
     const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id, launched: [launched.model, launched.effort].filter(Boolean).join(', ') || undefined };
     await converse(parent, { from, kind: PeerKind.Reply, turn: freshTurn(parent) }, resultText(outcome, ask.isolation));
+  }
+
+  const lastReply = (child: Chat): string => (child.record.items.findLast((item) => item.kind === ItemKind.Agent) as { text: string } | undefined)?.text ?? '';
+
+  async function helper({ from, helper: id, verb, task, page = 1 }: HelperAction): Promise<HelperDone> {
+    load();
+    const parent = chats.get(from);
+    const child = chats.get(id);
+    if (!parent || !child || child.record.parent !== parent.record.id) {
+      return { ok: false, error: NOT_YOURS };
+    }
+    if (verb === HelperVerb.Result) {
+      const found = pageOf(lastReply(child), page);
+
+      return found ? { ok: true, chat: id, ...found } : { ok: false, error: 'There is no such page of the result.' };
+    }
+    if (verb === HelperVerb.Stop) {
+      delegating.has(id) && stoppedOnPurpose.add(id);
+      await child.live?.cancel();
+      await endAgent(child);
+
+      return { ok: true, chat: id, state: 'stopped' };
+    }
+    if (!task?.trim()) {
+      return { ok: false, error: 'Continuing a helper needs a task.' };
+    }
+    if (child.busy || delegating.has(id)) {
+      return { ok: false, error: 'That helper is still working.' };
+    }
+    if (!room()) {
+      return { ok: false, error: `${MAX_LIVE} chats are already working. Stop one or wait for it to finish.` };
+    }
+    const agent = viewAgents().find((each) => each.id === child.record.agent);
+    if (!agent) {
+      return { ok: false, error: `${labelOf(child.record.agent)} is not available here.` };
+    }
+    if (child.record.agent !== parent.record.agent && !helperAllowed(agent.billing ?? Billing.Checking, deps.helpers?.get()[agent.id])) {
+      return { ok: false, error: `${agent.label} is off for helpers because it is billed by use. The user turns it on in agent settings.` };
+    }
+    child.confined = parent.confined;
+    parent.confined ? (child.record.confined = true) : delete child.record.confined;
+    delegating.add(id);
+    child.record.delegated = true;
+    persist();
+    postChats();
+    void handBack(parent, child, { from, task, isolation: child.record.isolation ?? Isolation.Project }, followUp);
+
+    return { ok: true, chat: id, state: 'continued' };
   }
 
   const configsKnown = (agent: AcpId): ConfigView[] | undefined =>
@@ -1675,6 +1751,9 @@ export function aiChat(deps: AiChatDeps) {
     Object.assign(child.record.chosen, picked.provider === parent.record.agent && picked.explicit ? parent.record.chosen : {}, picked.chosen);
     picked.explicit && (child.record.pinned = picked.chosen);
     child.record.parent = parent.record.id;
+    child.record.delegated = true;
+    child.confined = parent.confined;
+    parent.confined && (child.record.confined = true);
     child.record.title = titleOf(ask.title ?? ask.task.split('\n')[0]);
     delegating.add(child.record.id);
     persist();
@@ -1737,13 +1816,21 @@ export function aiChat(deps: AiChatDeps) {
   async function cancel(id?: string) {
     const chat = target(id);
     const run = chat?.turn?.run;
-    const chain = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
+    const own = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
+    const helpers = chat ? workingBelow(chat.record.id) : [];
+    helpers.filter((each) => delegating.has(each.record.id)).forEach((each) => stoppedOnPurpose.add(each.record.id));
+    const chain = [...new Set([...own, ...helpers])];
+    helpers.length && chat && noteIn(chat, stoppedHelpers(helpers.length));
     if (run) {
       run.stopped = true;
     }
     await Promise.all(chain.map((c) => c.live?.cancel()));
     await Promise.all(chain.filter((c) => c.record.parent).map(endAgent));
   }
+
+  const stoppedOnPurpose = new Set<string>();
+
+  const workingBelow = (id: string): Chat[] => descendantsOf([...chats.values()].map((c) => ({ id: c.record.id, parent: c.record.parent, chat: c })), id).map((each) => each.chat).filter((c) => c.busy || delegating.has(c.record.id));
 
   async function endAgent(chat: Chat) {
     await Promise.race([untilIdle(chat), new Promise((wake) => setTimeout(wake, STOP_GRACE_MS))]);
@@ -2113,6 +2200,7 @@ export function aiChat(deps: AiChatDeps) {
     },
     message,
     delegate,
+    helper,
     choices,
     nameOf,
     task,
