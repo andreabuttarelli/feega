@@ -29,7 +29,8 @@ static const NSTimeInterval FE_UPDATE_FIRST = 10.0;
 static const NSTimeInterval FE_UPDATE_EVERY = 6.0 * 60.0 * 60.0;
 static const NSTimeInterval FE_PROPOSAL_EVERY = 5.0;
 static const int FE_BENCH_FRAMES = 240;
-static NSString *const FE_SCHEME = @"feega";
+static NSString *const FE_SCHEME = @"feega-blood";
+static NSString *const FE_LINK_PREFIX = @"feega-blood://";
 static NSString *const FE_UPDATE_MANIFEST = @"https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/latest-mac.json";
 static NSString *const FE_BUNDLE_IDENTIFIER = @"app.feega.desktop";
 static NSString *const FE_UPDATE_ENV = @"FEEGA_UPDATE_MANIFEST_URL";
@@ -639,7 +640,7 @@ static BOOL waitPort(int port, NSTimeInterval timeout, pid_t *pidp) {
 static NSString *folderFromArgs(void) {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     for (NSUInteger i = 1; i < args.count; i++) {
-        if ([args[i] hasPrefix:@"-"] || [args[i] hasPrefix:@"feega://"]) { continue; }
+        if ([args[i] hasPrefix:@"-"] || [args[i] hasPrefix:FE_LINK_PREFIX]) { continue; }
         NSString *path = [args[i] stringByExpandingTildeInPath];
         if (![path isAbsolutePath]) {
             path = [[NSFileManager.defaultManager currentDirectoryPath] stringByAppendingPathComponent:path];
@@ -1109,7 +1110,7 @@ static NSString *feHome(void) {
 static NSString *feUserData(void) {
     const char *dir = getenv("FEEGA_USER_DATA");
     if (dir && *dir) { return [NSString stringWithUTF8String:dir]; }
-    return [feHome() stringByAppendingPathComponent:@"Library/Application Support/Feega"];
+    return [feHome() stringByAppendingPathComponent:@"Library/Application Support/Feega Blood"];
 }
 
 static NSString *feBundleId(void) {
@@ -1118,7 +1119,7 @@ static NSString *feBundleId(void) {
 }
 
 static NSString *feSessionPath(void) {
-    return [feHome() stringByAppendingPathComponent:@".config/feega/session.json"];
+    return [feHome() stringByAppendingPathComponent:@".config/feega-blood/session.json"];
 }
 
 static NSString *feEditorSettingsPath(void) {
@@ -1778,7 +1779,7 @@ static void fePollProposals(void) {
         if (autoOpen) { feFocusWindow(); continue; }
         NSString *agent = [proposal[@"agent"] isKindOfClass:NSString.class] ? proposal[@"agent"] : @"agent";
         NSString *line = [proposal[@"line"] isKindOfClass:NSString.class] ? proposal[@"line"] : @"proposal ready";
-        NSString *link = [NSString stringWithFormat:@"feega://proposal?dir=%@&id=%@", [currentFolder stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet], [pid stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]];
+        NSString *link = [NSString stringWithFormat:@"feega-blood://proposal?dir=%@&id=%@", [currentFolder stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet], [pid stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]];
         feNotify([NSString stringWithFormat:@"%@: %@", agent, line], [NSString stringWithFormat:@"proposal-%@", pid], @{@"link": link});
     }
     if (changed) {
@@ -2888,7 +2889,7 @@ static void shellBoot(void) {
     feAdoptStoredAccount();
     fePendingLinks = [NSMutableArray array];
     for (NSString *arg in NSProcessInfo.processInfo.arguments) {
-        if ([arg hasPrefix:@"feega://"]) { [fePendingLinks addObject:arg]; }
+        if ([arg hasPrefix:FE_LINK_PREFIX]) { [fePendingLinks addObject:arg]; }
     }
     feEnsureMenu();
     NSUserNotificationCenter.defaultUserNotificationCenter.delegate = feShell;
