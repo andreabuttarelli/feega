@@ -23,8 +23,10 @@ type Shown = {
   behind: DeckCard[];
   progress: { done: number; total: number };
   waiting: number;
+  undecided: number;
+  ready: boolean;
   confirming: boolean;
-  canUndo: boolean;
+  undoBy: number | null;
   lastChat: string | null;
   trouble: string | null;
   changing: DeckCard | null;
@@ -45,8 +47,10 @@ const NOTHING: Shown = {
   behind: [],
   progress: { done: 0, total: 0 },
   waiting: 0,
+  undecided: 0,
+  ready: false,
   confirming: false,
-  canUndo: false,
+  undoBy: null,
   lastChat: null,
   trouble: null,
   changing: null,
@@ -81,6 +85,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const later = useRef(new Set<string>());
   const front = useRef<string | null>(null);
   const last = useRef<string | null>(null);
+  const windows = useRef<number[]>([]);
   const deck = useRef<Deck | null>(null);
   const port = useRef<HeldPort | null>(null);
 
@@ -178,15 +183,23 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       card.members.includes(front.current ?? '') && (front.current = null);
     };
     const after = () => render((n) => n + 1);
+    const arm = () => {
+      windows.current.push(Date.now() + UNDO_WINDOW_MS);
+      setTimeout(after, UNDO_WINDOW_MS);
+    };
+    const undoBy = windows.current.at(-1) ?? 0;
+    const waitingNow = top ? 1 + held.upNext().length : 0;
     const remember = (card: DeckCard | null) => card && (last.current = chatOf(rows.current, card));
 
     return {
       top,
       behind: held.upNext(),
       progress: held.progress(),
-      waiting: top ? 1 + held.upNext().length : 0,
+      waiting: waitingNow,
+      undecided: waitingNow + later.current.size,
+      ready: true,
       confirming: held.confirming(),
-      canUndo: held.canUndo(),
+      undoBy: held.canUndo() && undoBy > Date.now() ? undoBy : null,
       lastChat: last.current,
       trouble,
       changing,
@@ -194,6 +207,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       decide: (decision) => {
         const card = held.current();
         const step = held.decide(decision);
+        step === Step.Moved && arm();
         card && decision !== Decision.Change && decision !== Decision.Later && step === Step.Moved && (mark(card), remember(card));
         card && decision === Decision.Later && !held.current() && card.members.forEach((id) => later.current.add(id));
         after();
@@ -201,6 +215,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       confirm: () => {
         const card = held.current();
         held.confirm();
+        arm();
         card && (mark(card), remember(card));
         after();
       },
@@ -209,6 +224,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         void held.undo().then((step) => {
           if (step === UndoStep.Undone) {
             last.current = null;
+            windows.current.pop();
             remaining().forEach((card) => card.members.forEach((id) => (decided.current.delete(id), later.current.delete(id))));
           }
           after();
