@@ -31,7 +31,7 @@ export const MAX_ASK = 600;
 const FIXED = ['share', 'publish', 'full-screen'];
 const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LINK_PROTOCOL = 'https:';
-const NOT_STEPS: string[] = [ShowAction.Now, ShowAction.Close, ShowAction.Bar];
+const NOT_STEPS: string[] = [ShowAction.Now, ShowAction.Close, ShowAction.Bar, ShowAction.Present];
 const STEPS: string[] = Object.values(ShowAction).filter((action) => !NOT_STEPS.includes(action));
 const COMMANDS: string[] = Object.values(BarCommand);
 

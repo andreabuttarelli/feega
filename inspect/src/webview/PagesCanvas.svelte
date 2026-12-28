@@ -591,10 +591,20 @@
     return found !== null;
   }
 
+  let liveStills = $state<Record<string, string>>({});
+
+  export async function paintLive(keys: string[]): Promise<void> {
+    for (const key of keys) {
+      const el = shownIframe(key) ?? readyIframe(key);
+      const png = el ? await shotOf(el) : null;
+      png && (liveStills[key] = png);
+    }
+  }
+
   export function shotWorld(): ShotWorld {
     return {
       focusedRoute: focus,
-      frames: layout.frames.map((f) => ({ key: f.key, label: `${f.route} ${f.size}`, route: f.route, size: f.size, x: f.x, y: f.y, width: f.width, height: f.height, url: shown[f.key]?.url ?? null })),
+      frames: layout.frames.map((f) => ({ key: f.key, label: `${f.route} ${f.size}`, route: f.route, size: f.size, x: f.x, y: f.y, width: f.width, height: f.height, url: shown[f.key]?.url ?? liveStills[f.key] ?? null })),
       cards: recorded.cards.map((c) => ({ key: `flow:${c.key}`, label: c.label, flow: c.flow, x: c.x, y: c.y, width: c.width, height: c.height, url: c.image })),
       arrows: recordedLines.map((arrow) => shotArrowOf(arrow, view.scale))
     };
