@@ -2844,6 +2844,22 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => (due.board ? showBoardItem(due.board, undefined) : go(due.route, Arrival.Typed)));
   });
 
+  onMount(() => {
+    const moveTo = () => {
+      const due = readBack(location.hash);
+      if (!due) {
+        return;
+      }
+
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      due.board ? showBoardItem(due.board, undefined) : go(due.route, Arrival.Typed);
+    };
+
+    window.addEventListener('hashchange', moveTo);
+
+    return () => window.removeEventListener('hashchange', moveTo);
+  });
+
   function pickRailAgent(def: AgentDef) {
     agentFocus.slug = def.slug;
     settingsSlug = null;

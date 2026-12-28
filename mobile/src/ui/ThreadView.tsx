@@ -88,9 +88,13 @@ type Sent = { text: string; chips: Context[]; photos: Photo[] };
 
 let lastChoice: string | null = null;
 
-type Props = { id: string; project?: string; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+export type DevSeed = { draft?: string; scroll?: number };
 
-export function ThreadView({ id, project, onThread, onStatus }: Props) {
+const SEED_SCROLL_MS = 1500;
+
+type Props = { id: string; project?: string; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+
+export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
@@ -117,6 +121,17 @@ export function ThreadView({ id, project, onThread, onStatus }: Props) {
   const waiting = useRef<Queued[]>([]);
   const removed = useRef(new Set<string>());
   const list = useRef<FlatList<ThreadRow>>(null);
+
+  useEffect(() => {
+    if (!__DEV__ || !seed) {
+      return;
+    }
+
+    seed.draft && setDraft(seed.draft);
+    const timer = setTimeout(() => seed.scroll && list.current?.scrollToOffset({ offset: seed.scroll, animated: false }), SEED_SCROLL_MS);
+
+    return () => clearTimeout(timer);
+  }, []);
   const screen = useRef<ComponentRef<typeof View>>(null);
   const [top, setTop] = useState(0);
   const [detail] = useDetail();
