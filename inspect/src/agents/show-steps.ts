@@ -16,6 +16,7 @@ export enum ShowAction {
   Separate = 'separate',
   Bar = 'bar',
   Close = 'close',
+  Present = 'present',
   Now = 'now'
 }
 

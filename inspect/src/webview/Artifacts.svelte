@@ -4,6 +4,11 @@
   import X from '@lucide/svelte/icons/x';
   import FileText from '@lucide/svelte/icons/file-text';
   import SquarePlus from '@lucide/svelte/icons/square-plus';
+  import Smartphone from '@lucide/svelte/icons/smartphone';
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
+  import Frame from '@lucide/svelte/icons/frame';
+  import { PreviewKind, labelOf, openStepOf, parsePreviewFile, shapeOf } from '../agents/preview';
   import { FileKind } from '../file-kind';
   import { FileShow } from '../messages';
   import type { ArtifactRef } from './ai-markdown';
@@ -11,7 +16,7 @@
   import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard } from './artifact-view';
   import { artifactBytes } from './file-refs.svelte';
   import { addToBoard, boards } from './boards-state.svelte';
-  import { openDocument } from './view-actions.svelte';
+  import { openDocument, showSteps } from './view-actions.svelte';
   import { BOARDABLE, boardItemOf } from './artifact-board';
 
   type Picture = { key: string; name: string; mimeType: string; data: string };
@@ -23,7 +28,10 @@
     ...refs.map(({ path, kind }) => ({ key: path, kind, name: nameOf(path), path, bytes: artifactBytes(path) }))
   ]);
   const shown = $derived(cards.filter((card) => card.kind in ARTIFACT_VIEWS && card.bytes !== null));
-  const thumbs = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline === Inline.Thumb));
+  const stillOf = (card: ArtifactCard) => (card.path ? parsePreviewFile(card.path) : null);
+  const stills = $derived(cards.filter((card) => card.kind === FileKind.Image && stillOf(card) && card.bytes !== undefined));
+  const thumbs = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline === Inline.Thumb && !stillOf(card)));
+  const STILL_ICONS = { [PreviewKind.Page]: Smartphone, [PreviewKind.Canvas]: Monitor, [PreviewKind.Board]: LayoutDashboard, [PreviewKind.Frame]: Frame };
   const others = $derived(shown.filter((card) => ARTIFACT_VIEWS[card.kind]?.inline !== Inline.Thumb));
 
   let opened = $state<string | null>(null);
@@ -146,6 +154,27 @@
   {/if}
 {/snippet}
 
+{#if stills.length}
+  <div class="stills" data-testid="chat-stills">
+    {#each stills as card (card.key)}
+      {@const spec = stillOf(card)!}
+      {@const Icon = STILL_ICONS[spec.kind]}
+      <div class="still" data-shape={shapeOf(spec)} data-testid="chat-still">
+        {#if card.bytes}
+          <button type="button" class="open" aria-label="Enlarge {labelOf(spec)}" data-testid="chat-thumb" onclick={() => (opened = card.key)}><img src={dataUrl(card.bytes)} alt={labelOf(spec)} /></button>
+        {:else if card.bytes === null}
+          <span class="open gone" data-testid="chat-still-gone">No longer here</span>
+        {/if}
+        <div class="head">
+          <Icon size={13} />
+          <span class="name" title={labelOf(spec)}>{labelOf(spec)}</span>
+          <button type="button" class="board" data-testid="chat-still-open" onclick={() => void showSteps([openStepOf(spec)])}>Open</button>
+        </div>
+      </div>
+    {/each}
+  </div>
+{/if}
+
 {#if thumbs.length}
   <div class="grid" class:column data-testid="chat-thumbs">
     {#each thumbs as card (card.key)}
@@ -217,6 +246,59 @@
 
   .grid .thumb {
     margin-top: 0;
+  }
+
+  .stills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .still {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--ui-text-3);
+  }
+
+  .still[data-shape='tall'] {
+    width: 120px;
+  }
+
+  .still[data-shape='wide'] {
+    width: 240px;
+  }
+
+  .still[data-shape='square'] {
+    width: 168px;
+  }
+
+  .still[data-shape='tall'] .open {
+    aspect-ratio: 9 / 16;
+  }
+
+  .still[data-shape='wide'] .open {
+    aspect-ratio: 16 / 10;
+  }
+
+  .still[data-shape='square'] .open {
+    aspect-ratio: 1;
+  }
+
+  .still .open img {
+    object-fit: contain;
+  }
+
+  .gone {
+    display: grid;
+    place-items: center;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+    cursor: default;
   }
 
   .open {

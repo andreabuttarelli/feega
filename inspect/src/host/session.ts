@@ -19,6 +19,8 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import type { CanvasShotAsk, CanvasShotReply } from '../agents/canvas-shot';
+import { presentSteps } from './local-bridge/present';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
@@ -2167,11 +2169,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       changes: () => edits.history(),
       screenshot: async (selection) => (await viewAsks.ask(AgentAsk.Screenshot, selection))?.png ?? null,
       context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
-      canvasShot: async (canvas) => {
-        const reply = await viewAsks.ask(AgentAsk.CanvasShot, false, CANVAS_SHOT_MS, undefined, canvas);
-
-        return { png: reply?.png ?? null, note: reply ? reply.text : NO_PANEL };
-      },
+      canvasShot: (canvas) => canvasShotNow(canvas),
       flows: { save: flowsNow.saveForAgent },
       boards: { show: async (board, item) => (post({ kind: ToView.BoardOpen, board, item }), void (await new Promise((done) => setTimeout(done, BOARD_SETTLE_MS)))) },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
@@ -2192,6 +2190,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       ...(pluginList ? { plugins: { status: (name: string) => pluginList.status(name), check: (name: string) => pluginList.check(name), refresh: async () => (await pluginList.restart(), { ok: true }) } } : {}),
       point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) },
       show: {
+        present: (steps) => presentSteps(steps, { shot: (ask) => canvasShotNow(ask), write: async (path, base64) => (await mkdir(dirname(join(root, path)), { recursive: true }), void (await writeFile(join(root, path), Buffer.from(base64, 'base64')))) }),
         who: whoAsks,
         seeing: () => seeingNow,
         show: (request) =>
@@ -2203,6 +2202,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       }
     })
     ?.catch(() => null);
+
+  async function canvasShotNow(canvas: CanvasShotAsk): Promise<CanvasShotReply> {
+    const reply = await viewAsks.ask(AgentAsk.CanvasShot, false, CANVAS_SHOT_MS, undefined, canvas);
+
+    return { png: reply?.png ?? null, note: reply ? reply.text : NO_PANEL };
+  }
 
   async function impactFound(ask: ImpactAsk): Promise<Impact> {
     if (ask.cls) {
