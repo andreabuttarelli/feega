@@ -46,7 +46,7 @@ Z or the quiet **Undo** in the corner undoes the last decision for real: an acce
 
 Right-click, or press and hold, the agent's face to hush that agent or a kind of card. Hushed cards stop appearing.
 
-Open a routine from the background tasks list to see its panel: each routine with its next run, runs today and history, **On/Off** and **Run now**.
+Open a routine from the background tasks list to see **routines** in the Feega menu: each routine with its next run, runs today, last run and an on/off switch.
 
 ## What the agent knows
 

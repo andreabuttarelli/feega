@@ -687,7 +687,6 @@ export enum ToHost {
   PhoneFile = 'phone-file',
   PhoneShow = 'phone-show',
   RoutinesList = 'routines-list',
-  RoutineRun = 'routine-run',
   RoutineEnable = 'routine-enable',
   Plugin = 'plugin',
   PluginEnable = 'plugin-enable',
@@ -1609,7 +1608,6 @@ export type HostMessage =
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
-  | { kind: ToHost.RoutineRun; id: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
   | { kind: ToHost.Publish; target: DeployTarget }
   | { kind: ToHost.PublishInfo }

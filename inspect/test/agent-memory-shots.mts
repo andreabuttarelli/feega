@@ -118,7 +118,6 @@ await page.locator('[data-testid=swipe-link]').click({ timeout: 10_000 });
 await page.locator('[data-testid=swipe-overlay]').waitFor();
 await shot('6-routines-overview');
 await page.locator('[data-testid=swipe-overlay] .body').evaluate((el) => el.scrollTo(0, el.scrollHeight));
-await page.locator('[data-testid=routines-panel] summary').first().click();
 await shot('7-routines-history');
 await panel.close();
 process.exit(0);
