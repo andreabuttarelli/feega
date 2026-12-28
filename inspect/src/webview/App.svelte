@@ -341,6 +341,7 @@
   import { isLoginPath } from '../login-page';
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import GuestPhone from './GuestPhone.svelte';
+  import type { ApprovalView } from '../host/page-approval-types';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import SharePanel from './SharePanel.svelte';
@@ -802,6 +803,7 @@ import { canvasSurface } from './canvas-surface';
     tab = pick ? Tab.Properties : tab;
     selection = pick ? only(refOf(pick.source, pick.instanceIndex)) : NONE;
     if (guestPhone) {
+      lastPickedFile = pick?.source.file ?? lastPickedFile;
       composing = pick !== null && mayComment;
       return;
     }
@@ -1275,6 +1277,21 @@ import { canvasSurface } from './canvas-surface';
   const commentsAccess = $derived(commentsAccessOf(account));
   const guestPhone = $derived(phone && commentsAccess === CommentsAccess.Guest);
   let guestSheet = $state(false);
+  $effect(() => {
+    if (guestPhone && bridged) {
+      untrack(() => setMode(Mode.Design));
+    }
+  });
+  let approvals = $state<ApprovalView[]>([]);
+  let lastPickedFile: string | null = null;
+  const routeApproval = $derived(approvals.find((a) => a.route === route) ?? null);
+  const approvedByGuest = $derived(routeApproval !== null && typeof localStorage !== 'undefined' && routeApproval.by === localStorage.getItem('feega-guest-name'));
+  function approvePage() {
+    const file = fileOfRoute(route) ?? lastPickedFile;
+    if (file) {
+      toHost({ kind: ToHost.PageApprove, route, file, name: localStorage.getItem('feega-guest-name') ?? undefined });
+    }
+  }
   const mayComment = $derived(cloudOn && !(commentsAccess === CommentsAccess.Guest && cloud.guestsOn === false));
   const motionOn = $derived(settings?.[SettingKey.Motion] === true);
   let warningsOn = $state(true);
@@ -5254,6 +5271,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.BoardViews]: (m) => adoptViews(m.board, m.entries),
     [ToView.FlowsCacheStale]: (m) => (flowsCacheStale = m.keys),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
+    [ToView.PageApprovals]: (m) => (approvals = m.pages),
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '', guestsOn: m.guestsOn }),
     [ToView.Welcome]: (m) => heardWelcome(m.welcome),
     [ToView.BoardsReply]: (m) => heardBoards(m.id, m),
@@ -8194,7 +8212,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet commentsList()}
-  <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} ondelete={(id) => toHost({ kind: ToHost.CommentDelete, id })} onguests={(on) => toHost({ kind: ToHost.GuestCommentsSet, on })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+  <CommentsList {approvals} onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} ondelete={(id) => toHost({ kind: ToHost.CommentDelete, id })} onguests={(on) => toHost({ kind: ToHost.GuestCommentsSet, on })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
 {/snippet}
 
 {#snippet branchRow()}
@@ -8400,7 +8418,7 @@ import { canvasSurface } from './canvas-surface';
           {#if picked}<PluginOverlay {plugins} {picked} scale={fit.scale} />{/if}
           {#each others as other (keyOf(refOf(other.source, other.instanceIndex)))}<div class="outline picked" data-testid="selected-outline" style={box(other)}></div>{/each}
           <PeerLayer {peers} rects={peerRects} scale={fit.scale} />
-          {#if warningsOn}<ProblemBadges area={stageEl} viewKey={`${route}|${zoomNow}`} pins={badgePins} rects={problemTrack.rects} scale={fit.scale} onact={act} onselect={(pin) => ((wantIssues = true), select(pin.source))} onopen={(at) => toHost({ kind: ToHost.Open, at })} />{/if}
+          {#if warningsOn && !guestPhone}<ProblemBadges area={stageEl} viewKey={`${route}|${zoomNow}`} pins={badgePins} rects={problemTrack.rects} scale={fit.scale} onact={act} onselect={(pin) => ((wantIssues = true), select(pin.source))} onopen={(at) => toHost({ kind: ToHost.Open, at })} />{/if}
           <ReviewPins pins={reviewPins} rects={reviewTrack.rects} notes={personasShared.notes} folk={personaFolk} scale={fit.scale} onfix={(note) => askAiAbout(fixNotePrompt(note, fileOfRoute(note.route)))} onreview={(note) => askAiAbout(reviewPrompt(note.route, note.persona, note.device ?? 'desktop', personasShared.notes))} onresolve={(note) => personasShared.update(note.id, { status: ReviewStatus.Resolved })} />
           {#if picked && !lostSlots[Slot.Selected]}<div class="outline picked" style={box(picked)}><div class="tags">{#if !(viewing === View.Focus && showGrid)}<span class="label"><Breadcrumb pick={picked} onselect={select} compact state={elementState} /></span>{/if}{#if translation}<TranslationBadge name={translation.key} onopen={openTranslations} />{/if}</div></div>{/if}
           
@@ -8958,7 +8976,7 @@ import { canvasSurface } from './canvas-surface';
 
 
 {#if guestPhone}
-  <GuestPhone name={phoneName} count={threadsOf(cloud.comments, false).length} open={guestSheet || composing} onopen={() => (guestSheet = true)} onclose={() => ((guestSheet = false), (composing = false), (picked = null))}>
+  <GuestPhone approval={routeApproval} mine={approvedByGuest} onapprove={approvePage} onwithdraw={() => toHost({ kind: ToHost.PageWithdraw, route })} name={phoneName} count={threadsOf(cloud.comments, false).length} open={guestSheet || composing} onopen={() => (guestSheet = true)} onclose={() => ((guestSheet = false), (composing = false), (picked = null))}>
     {@render commentsList()}
   </GuestPhone>
 {:else if phone}
@@ -9881,7 +9899,7 @@ import { canvasSurface } from './canvas-surface';
     padding: 0;
     border: 1.5px solid #fff;
     border-radius: var(--ui-radius-full);
-    background: var(--ui-accent);
+    background: var(--sh-warm, #ff5100);
     color: #fff;
     font: inherit;
     font-size: 10px;

@@ -2501,8 +2501,8 @@
     padding: 0.1em 0.7em;
     border: 0;
     border-radius: var(--ui-radius-full);
-    background: color-mix(in srgb, var(--ui-orange) 22%, transparent);
-    color: var(--ui-orange);
+    background: color-mix(in srgb, var(--sh-warm, #ff5100) 22%, transparent);
+    color: var(--sh-warm, #ff5100);
     font: inherit;
     font-size: 0.7em;
     font-weight: 500;
@@ -2545,7 +2545,7 @@
     padding: 0;
     border: 1.5px solid #fff;
     border-radius: var(--ui-radius-full);
-    background: var(--ui-orange);
+    background: var(--sh-warm, #ff5100);
     color: #fff;
     font: inherit;
     font-size: 10px;

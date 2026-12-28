@@ -83,7 +83,9 @@ import { previewQueue } from '../src/host/icon-previews.ts';
 import { breakpointsOf } from '../src/host/breakpoints.ts';
 import { themesOf } from '../src/host/themes.ts';
 import { commentsHost, type CommentsCloud } from '../src/host/comments.ts';
-import { guestComments } from '../src/host/guest-comments.ts';
+import { guestComments, guestNameOf, inside } from '../src/host/guest-comments.ts';
+import { pageApprovals } from '../src/host/page-approvals.ts';
+import { fingerprintOf } from '../src/host/page-fingerprint.ts';
 import { appendDesignRule } from '../src/host/design-rule.ts';
 import { driftHost } from '../src/host/drift-host.ts';
 import { viewOf } from '../src/host/design-view.ts';
@@ -344,7 +346,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   let savedWindows: unknown;
   let savedHeight: unknown;
   const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows, pageHeight: savedHeight } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
-  const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()), guestComments({ now: Date.now, newId: () => randomUUID().slice(0, 8) }));
+  const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()), guestComments({ now: Date.now, newId: () => randomUUID().slice(0, 8), root: appRoot }));
+  const approvals = pageApprovals({ now: Date.now, fingerprint: fingerprintOf(appRoot) });
+  const showApprovals = async () => reply({ kind: ToView.PageApprovals, pages: await approvals.list() });
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
   const shots = captureRegistry({ store: diskShotStore(join(appRoot, '.feega/visual')) });
@@ -1065,6 +1069,20 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.CommentAdd) {
       await comments.add(m.draft!, speaker ? { userId: speaker.userId, name: speaker.name } : undefined);
+    }
+    if (m.kind === ToHost.PageApprove && speaker) {
+      const ask = m as unknown as { route: string; file: string; name?: string };
+      if (inside(appRoot, ask.file)) {
+        await approvals.approve(speaker.userId, guestNameOf(ask.name ?? speaker.name), ask.route, ask.file);
+      }
+      await showApprovals();
+    }
+    if (m.kind === ToHost.PageWithdraw && speaker) {
+      await approvals.withdraw(speaker.userId, (m as unknown as { route: string }).route);
+      await showApprovals();
+    }
+    if (m.kind === ToHost.Comments) {
+      await showApprovals();
     }
     if (m.kind === ToHost.CommentDelete) {
       await comments.remove((m as unknown as { id: string }).id);

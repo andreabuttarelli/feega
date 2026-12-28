@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CloudComment, CloudRevisions, CommentDraft } from '../host/cloud-api';
+  import { ApprovalState, type ApprovalView } from '../host/page-approval-types';
   import { ResolveAs, type Pick, type Source } from '../messages';
   import { CommentsAccess } from './visitor-account';
   import type { PageTarget } from './comments';
@@ -10,7 +11,7 @@
 
   const GUEST_NAME_KEY = 'feega-guest-name';
 
-  let { cloud, picked, page = null, activeId = null, access, composing, onsubmit, oncancel, onresolve, onselect, onsnap = () => undefined, oncopy, onsend, onpublish, ondelete = () => undefined, onguests = () => undefined }: { ondelete?: (id: string) => void; onguests?: (on: boolean) => void; cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; activeId?: string | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; onsnap?: (id: string, target: SnapTarget) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
+  let { cloud, picked, page = null, activeId = null, access, composing, onsubmit, oncancel, onresolve, onselect, onsnap = () => undefined, oncopy, onsend, onpublish, approvals = [], ondelete = () => undefined, onguests = () => undefined }: { approvals?: ApprovalView[]; ondelete?: (id: string) => void; onguests?: (on: boolean) => void; cloud: CommentsState; picked: Pick | null; page?: PageTarget | null; activeId?: string | null; access: CommentsAccess; composing: boolean; onsubmit: (draft: CommentDraft) => void; oncancel: () => void; onresolve: (id: string, as: ResolveAs) => void; onselect: (source: Source) => void; onsnap?: (id: string, target: SnapTarget) => void; oncopy: (comment: CloudComment, replies: CloudComment[]) => void; onsend: (comment: CloudComment, replies: CloudComment[]) => void; onpublish: (summary: string) => void } = $props();
 
   let showResolved = $state(false);
   let text = $state('');
@@ -100,6 +101,14 @@
       {#if access === CommentsAccess.Host}<label class="meta guests switch"><input type="checkbox" role="switch" checked={cloud.guestsOn !== false} data-testid="guests-toggle" onchange={(e) => onguests(e.currentTarget.checked)} /><span class="track"></span>Guests can comment</label>{/if}
       <button type="button" class="link" data-testid="comments-resolved-toggle" onclick={() => (showResolved = !showResolved)}>{showResolved ? 'Hide resolved' : 'Show resolved'}</button>
     </header>{/if}
+    {#if access === CommentsAccess.Host && approvals.length}
+      <section class="review" data-testid="page-approvals">
+        <strong>Pages</strong>
+        {#each approvals as a (a.route)}
+          <span class="meta" data-testid="page-approval" data-state={a.state}>{a.route} · {a.state === ApprovalState.Approved ? `Approved by ${a.by}, ${timeOf(a.at)}` : `To review, changed: ${a.changed.map((f) => f.split('/').pop()).join(', ')}`}</span>
+        {/each}
+      </section>
+    {/if}
     {#if !isGuestViewer}<section class="review" data-testid="review">
       <strong data-testid="review-line">{reviewLine(cloud.review)}</strong>
       {#each verdictLines(cloud.review) as line (line)}<span class="meta">{line}</span>{/each}
@@ -251,7 +260,7 @@
 
   textarea:focus-visible,
   .name:focus-visible {
-    outline: 1px solid var(--ui-orange);
+    outline: 1px solid var(--sh-warm, #ff5100);
   }
 
   .actions {
@@ -284,7 +293,7 @@
     padding: 0 10px;
     border: 0;
     border-radius: var(--ui-radius-sm);
-    background: var(--ui-orange);
+    background: var(--sh-warm, #ff5100);
     color: #fff;
     font: inherit;
     font-size: var(--ui-text-xs);
@@ -342,7 +351,7 @@
   }
 
   .switch input:checked + .track {
-    background: var(--ui-orange);
+    background: var(--sh-warm, #ff5100);
   }
 
   .switch input:checked + .track::after {
@@ -350,7 +359,7 @@
   }
 
   .switch input:focus-visible + .track {
-    outline: 1px solid var(--ui-orange);
+    outline: 1px solid var(--sh-warm, #ff5100);
   }
 
   .guests {
@@ -374,6 +383,6 @@
   }
 
   .thread.active {
-    outline: 2px solid var(--ui-orange);
+    outline: 2px solid var(--sh-warm, #ff5100);
   }
 </style>

@@ -8,12 +8,9 @@ export const APPROVALS_MAX = 200;
 const FILE_VERSION = 1;
 const TEMP_SUFFIX = '.tmp';
 
-export enum ApprovalState {
-  Approved = 'approved',
-  Review = 'review'
-}
+import { ApprovalState, type ApprovalView } from './page-approval-types';
 
-export type ApprovalView = { route: string; state: ApprovalState; by: string; at: string; changed: string[] };
+export { ApprovalState, type ApprovalView };
 
 type Fingerprint = Record<string, string>;
 

@@ -50,7 +50,7 @@ import type { RoutineRow } from './host/routines/rows';
 import type { RoutineProblem } from './host/routines/store';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
-import type { ApprovalView } from './host/page-approvals';
+import type { ApprovalView } from './host/page-approval-types';
 import type { Prepared, StepReport } from './host/invite/invite-types';
 import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
