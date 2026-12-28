@@ -900,7 +900,7 @@ priv fn publish_ended_modal(mut v: ui.View<Msg>) {
 pub fn publish_pane(s: State, mut v: ui.View<Msg>) {
     let a = s.publish
     let show_content = publish_content_shown(a)
-    let show_drift = a.drift_styles.len() > 0
+    let show_drift = s.system.open && a.drift_styles.len() > 0
     if show_content || show_drift || a.still_on || (a.lost.len() > 0 && !a.lost_closed) || a.session_ended {
         let over = v.style(ui.Style { overlay: true, blocks_input: false })
         let vp = v.vp()
