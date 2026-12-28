@@ -21,6 +21,7 @@ chmod +x "$APP/Contents/MacOS/Blood"
 rm -rf "$APP/Contents/Resources/web"
 cp -R "$DIST" "$APP/Contents/Resources/web"
 cp "$BLOOD/feega/web/serve.mjs" "$APP/Contents/Resources/serve.mjs"
+cp "$BLOOD/feega/web/redirects.js" "$BLOOD/feega/web/webapp-nav.js" "$APP/Contents/Resources/"
 if [ -d "$ROOT/npx/dist" ]; then
   rm -rf "$APP/Contents/Resources/npx"
   mkdir -p "$APP/Contents/Resources/npx"
