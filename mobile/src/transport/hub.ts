@@ -1,5 +1,5 @@
 import type { Run } from '../state/runs';
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
@@ -266,6 +266,42 @@ export class Hub implements Transport {
     const { source, local } = this.owner(threadId);
 
     return source.transport.showOnComputer(local, path, line);
+  }
+
+  reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.reviews(local, (sets) => onChange(sets.map((set) => ({ ...set, chat: threadId, directions: set.directions.map((one) => ({ ...one, id: join(source.id, one.id), chat: threadId, project: projectOf(source, one.project) })) }))));
+  }
+
+  async undo(proposalId: string): Promise<void> {
+    const { source, local } = this.owner(proposalId);
+
+    return source.transport.undo(local);
+  }
+
+  async versions(threadId: string): Promise<Versions> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.versions(local);
+  }
+
+  async restore(threadId: string, ref: string): Promise<Restored> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.restore(local, ref);
+  }
+
+  async comments(threadId: string): Promise<Comments> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.comments(local);
+  }
+
+  async answerComment(threadId: string, comment: Comment, text: string): Promise<Comments> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.answerComment(local, comment, text);
   }
 
   async pictures(proposalId: string): Promise<Pictures> {
