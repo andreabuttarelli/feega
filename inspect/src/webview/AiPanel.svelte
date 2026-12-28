@@ -1893,8 +1893,8 @@
     margin: 0 0 4px;
     padding: 4px;
     list-style: none;
-    border-radius: var(--ui-radius);
-    background: var(--ui-surface-2);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-panel);
   }
 
   .mention button {
