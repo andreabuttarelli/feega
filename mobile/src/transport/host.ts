@@ -379,7 +379,7 @@ export class HostTransport implements Transport {
   }
 
   async start(text: string, target: StartTarget = { provider: DEFAULT_AGENT }, attach?: Attach): Promise<string> {
-    const named = target.slug ? { slug: target.slug } : {};
+    const named = { ...(target.slug && { slug: target.slug }), ...(target.project && { project: target.project }) };
 
     const request = nextRequest();
     const chat = await this.ask({ kind: 'ai-start', agent: target.provider, request, ...named }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? message.chat : undefined));
@@ -435,7 +435,7 @@ export class HostTransport implements Transport {
   }
 
   async switchAgent(threadId: string, target: StartTarget): Promise<void> {
-    const named = target.slug ? { slug: target.slug } : {};
+    const named = { ...(target.slug && { slug: target.slug }), ...(target.project && { project: target.project }) };
     const switched = this.ask({ kind: 'ai-switch', chat: threadId, agent: target.provider, ...named }, (message) => (message.kind === 'ai-chat' && message.chat === threadId ? true : undefined));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(SWITCH_FAILED)), SWITCH_WAIT_MS)));

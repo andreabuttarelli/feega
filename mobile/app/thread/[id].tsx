@@ -8,14 +8,14 @@ import { ThreadView } from '../../src/ui/ThreadView';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 
 export default function ThreadScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, project } = useLocalSearchParams<{ id: string; project?: string }>();
   const [thread, setThread] = useState<Thread | null>(null);
   const [status, setStatus] = useState(ChatStatus.Idle);
   useOpenChat(id === 'new' ? null : id);
 
   return (
     <Screen body={Body.Fixed} center={<ThreadHeader id={id} thread={thread} status={status} />}>
-      <ThreadView id={id} onThread={setThread} onStatus={setStatus} />
+      <ThreadView id={id} project={project} onThread={setThread} onStatus={setStatus} />
     </Screen>
   );
 }

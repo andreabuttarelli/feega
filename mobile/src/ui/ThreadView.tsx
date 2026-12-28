@@ -86,9 +86,9 @@ type Sent = { text: string; chips: Context[]; photos: Photo[] };
 
 let lastChoice: string | null = null;
 
-type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+type Props = { id: string; project?: string; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
-export function ThreadView({ id, onThread, onStatus }: Props) {
+export function ThreadView({ id, project, onThread, onStatus }: Props) {
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
@@ -357,7 +357,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target?.target, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
 
       return;
     }

@@ -6,7 +6,7 @@ import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
 import { homeOf, type HomeRow } from '../state/home-chats';
-import { looksOf, type Look } from '../state/project-face';
+import type { Looks } from '../state/project-face';
 import { relativeTo } from '../state/project-path';
 import { isUnread } from '../state/seen';
 import { ChatStatus, LABEL } from '../state/status';
@@ -18,6 +18,7 @@ import { HomeEmpty } from './HomeEmpty';
 import { SearchField } from './kit/Inputs';
 import { ImportSheet } from './ImportSheet';
 import { ProjectFace } from './ProjectFace';
+import { useLooks } from './use-looks';
 import { StatusBanner } from './StatusBanner';
 import { SwipeRow } from './SwipeRow';
 import { useSeen } from './use-seen';
@@ -41,7 +42,7 @@ type Props = { selected: string | null; onPick: (id: string) => void; look?: Lis
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
-function TopRow({ top, looks, onPick }: { top: HomeRow[]; looks: Record<string, Look>; onPick: (id: string) => void }) {
+function TopRow({ top, looks, onPick }: { top: HomeRow[]; looks: Looks; onPick: (id: string) => void }) {
   if (top.length === 0) {
     return null;
   }
@@ -50,7 +51,7 @@ function TopRow({ top, looks, onPick }: { top: HomeRow[]; looks: Record<string, 
     <View style={styles.top}>
       {top.map((row) => (
         <Pressable key={row.thread.id} style={styles.topItem} onPress={() => onPick(row.thread.id)} accessibilityRole="button" accessibilityLabel={labelOf(row, false)}>
-          <ProjectFace look={looks[row.thread.project]} size={TOP_FACE} status={row.status} />
+          {looks[row.thread.project] ? <ProjectFace look={looks[row.thread.project]} size={TOP_FACE} status={row.status} /> : <View style={{ width: TOP_FACE, height: TOP_FACE }} />}
           <Text style={styles.topName} numberOfLines={2}>{row.thread.title}</Text>
         </Pressable>
       ))}
@@ -87,7 +88,8 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
   }, [read]);
 
   const searching = given !== undefined;
-  const looks = useMemo(() => looksOf(all.map((thread) => thread.project)), [all]);
+  const projects = useMemo(() => all.map((thread) => thread.project), [all]);
+  const looks = useLooks(projects);
   const found = useMemo(() => homeOf(all, proposals, project, query), [all, proposals, project, query]);
   const home = searching ? { top: [], rows: [...found.top, ...found.rows] } : found;
   const target = all.find((thread) => thread.id === flow.chat);
@@ -126,12 +128,14 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
 
   const tools = (
     <View style={styles.tools}>
-      <View style={styles.fill}>
-        <SearchField value={typed} onChange={setTyped} placeholder="Search chats" />
+      <View style={styles.search}>
+        <View style={styles.fill}>
+          <SearchField value={typed} onChange={setTyped} placeholder="Search chats" />
+        </View>
+        <Pressable style={styles.import} onPress={() => setImporting(true)} accessibilityRole="button" accessibilityLabel="Import conversation">
+          <Download size={20} color={color.text} />
+        </Pressable>
       </View>
-      <Pressable style={styles.import} onPress={() => setImporting(true)} accessibilityRole="button" accessibilityLabel="Import conversation">
-        <Download size={20} color={color.text} />
-      </Pressable>
       <StatusBanner />
     </View>
   );
@@ -139,6 +143,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
   return (
     <>
       <FlatList
+        style={styles.fill}
         data={home.rows}
         keyExtractor={(row) => row.thread.id}
         keyboardShouldPersistTaps="handled"
@@ -158,7 +163,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
                 accessibilityRole="button"
                 accessibilityLabel={labelOf(row, unread)}
               >
-                <ProjectFace look={looks[item.project]} size={FACE} status={row.status} />
+                {looks[item.project] ? <ProjectFace look={looks[item.project]} size={FACE} status={row.status} /> : <View style={{ width: FACE, height: FACE }} />}
                 <View style={styles.body}>
                   <View style={styles.head}>
                     <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
@@ -183,7 +188,8 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
 const styles = StyleSheet.create({
   list: { paddingHorizontal: space.gutter, paddingBottom: space.s4, flexGrow: 1 },
   fill: { flex: 1 },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingBottom: space.s3, flexWrap: 'wrap' },
+  tools: { gap: space.s2, paddingBottom: space.s3 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.input },
   none: { ...type.body, color: color.text3, textAlign: 'center', padding: space.s6 },
   selected: { backgroundColor: color.card },

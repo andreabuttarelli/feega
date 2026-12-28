@@ -1,41 +1,23 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import Svg, { G, Path } from 'react-native-svg';
-import { SHAPES, outlineOf } from '../state/face-shapes';
-import { Tone, type Look } from '../state/project-face';
+import { G } from 'react-native-svg';
+import { FACE_COLORS } from '../state/face-colors';
+import { SHAPES } from '../state/face-shapes';
+import type { Look } from '../state/project-face';
 import { ChatStatus } from '../state/status';
 import { color, radius } from '../theme';
-import { FACES, inkOn } from './agent-face';
+import { FACES } from './agent-face';
 import { drawn } from './Avatar';
+import { CENTRE, GrainBody } from './GrainBody';
 import { useMoving } from './pixel/use-moving';
 
-const TONE_FILL: Record<Tone, string> = { [Tone.Orange]: color.primary, [Tone.Blue]: color.feego, [Tone.Neutral]: color.inputHover };
-
-const BALL = 40;
-const CENTRE = 20;
-const PAD = 6;
-const VIEW = BALL + PAD * 2;
-const BODY_SHARE = 0.9;
+const INK = '#ffffff';
 const DOT_RATIO = 0.3;
 const PULSE_MS = 900;
 const PULSE_LOW = 0.3;
 const SWAY_MS = 1400;
 const SWAY_DEGREES = 6;
-
-const outlines = new Map<string, string>();
-
-const outlineFor = (id: string): string => {
-  const known = outlines.get(id);
-  if (known) {
-    return known;
-  }
-
-  const row = SHAPES.find((one) => one.id === id) ?? SHAPES[0];
-  const path = outlineOf(row);
-  outlines.set(id, path);
-
-  return path;
-};
+const FACE_NAMES = Object.keys(FACES);
 
 function Beat({ working, children }: { working: boolean; children: React.ReactNode }) {
   const moving = useMoving();
@@ -86,23 +68,18 @@ function Dot({ size, breathing }: { size: number; breathing: boolean }) {
 type Props = { look: Look; size: number; status?: ChatStatus };
 
 export function ProjectFace({ look, size, status = ChatStatus.Idle }: Props) {
-  const row = SHAPES.find((one) => one.id === look.shape) ?? SHAPES[0];
-  const spec = FACES[look.face] ?? FACES.wide;
-  const fill = TONE_FILL[look.tone];
-  const ink = inkOn(fill);
-  const path = useMemo(() => outlineFor(look.shape), [look.shape]);
-  const drawSize = (size * VIEW * BODY_SHARE) / BALL;
+  const row = SHAPES[look.shape] ?? SHAPES[0];
+  const spec = FACES[FACE_NAMES[look.face]] ?? FACES.wide;
   const working = status === ChatStatus.Working;
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Beat working={working}>
-        <Svg width={drawSize} height={drawSize} viewBox={`${-PAD} ${-PAD} ${VIEW} ${VIEW}`}>
-          <Path d={path} fill={fill} />
+        <GrainBody shape={row.id} color={FACE_COLORS[look.color]} seed={look.seed} size={size}>
           <G transform={`translate(${CENTRE} ${CENTRE + row.lift}) scale(${row.fit}) translate(${-CENTRE} ${-CENTRE})`}>
-            <G transform={`rotate(${spec.roll} ${CENTRE} ${CENTRE})`}>{spec.features.map((feature, at) => drawn(feature, spec.yaw, ink, at))}</G>
+            <G transform={`rotate(${spec.roll} ${CENTRE} ${CENTRE})`}>{spec.features.map((feature, at) => drawn(feature, spec.yaw, INK, at))}</G>
           </G>
-        </Svg>
+        </GrainBody>
       </Beat>
       {status === ChatStatus.Idle ? null : <Dot size={Math.round(size * DOT_RATIO)} breathing={working} />}
     </View>

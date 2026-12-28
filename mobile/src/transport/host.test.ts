@@ -390,6 +390,20 @@ describe('chat parity with the editor', () => {
 });
 
 describe('starting a chat from the phone', () => {
+  it('names the project when the chat is to start in one', () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).start('make it blue', { provider: 'claude', project: 'landing' });
+
+    expect(sent[0]).toMatchObject({ kind: 'ai-start', project: 'landing' });
+  });
+
+  it('names no project when none is chosen', () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).start('make it blue');
+
+    expect(sent[0]).not.toHaveProperty('project');
+  });
+
   it('sends the first message to Claude and returns the new chat id', async () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).start('make it blue');

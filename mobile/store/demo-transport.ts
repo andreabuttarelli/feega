@@ -29,6 +29,10 @@ const THREADS: Thread[] = [
   { id: 'mac|dark', agent: 'Claude Code', title: 'Add a dark theme', last: 'Colours are variables now.', updatedAt: NOW - 26 * HOUR_MS, running: false, project: 'studio-pages' },
   { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 12 * MINUTE_MS, running: true, project: 'feega-site' },
   { id: 'mac|pricing', agent: 'Codex', title: 'Rework the pricing page so the three plans line up on small screens and the yearly toggle stays visible', last: 'Both plans now share one card height and the toggle sticks under the header.', updatedAt: NOW - 6 * HOUR_MS, running: false, project: 'shop' },
+  { id: 'mac|mail', agent: 'Claude Code', title: 'Fix the unsubscribe link', last: 'Link now works in every client.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'mail' },
+  { id: 'mac|blog', agent: 'Codex', title: 'Add reading time to posts', last: 'Shown under every title.', updatedAt: NOW - 31 * HOUR_MS, running: false, project: 'blog' },
+  { id: 'mac|kit', agent: 'Claude Code', title: 'Split the button variants', last: 'Three files instead of one.', updatedAt: NOW - 32 * HOUR_MS, running: false, project: 'landing-kit' },
+  { id: 'mac|api', agent: 'Gemini', title: 'Rename the status field', last: 'Renamed in 14 places.', updatedAt: NOW - 33 * HOUR_MS, running: false, project: 'api' },
   { id: 'mac|forms', agent: 'Gemini', title: 'Label every form field', last: 'Seven fields had no label.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'notes-app' }
 ];
 

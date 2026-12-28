@@ -53,7 +53,7 @@ export default function Chats() {
             <Search size={ICON} color={color.text} />
           </Round>
         </HeaderAction>,
-        <HeaderAction key="new" label="New chat" onPress={() => router.push('/thread/new')}>
+        <HeaderAction key="new" label="New chat" onPress={() => router.push(project ? { pathname: '/thread/[id]', params: { id: 'new', project } } : '/thread/new')}>
           <Round>
             <Plus size={ICON} color={color.text} />
           </Round>
