@@ -1,0 +1,45 @@
+namespace app.brand
+
+const ARC_STEPS: u64 = 24
+const BITE_STEPS: u64 = 6
+const DEG: f32 = 0.017453293
+const LOBE_X: f32 = 99.0
+const LOBE_Y: f32 = 99.0
+const LOBE_R: f32 = 57.0
+const BITE_Y: f32 = 201.0
+const BITE_R: f32 = 69.5
+
+pub fn orange() -> ui.Color { ui.Color.from_rgb(0xFF5100, 1.0) }
+
+priv fn lobe() -> Vec<ui.canvas.Pt> {
+    let out: Vec<ui.canvas.Pt> = []
+    for i in 0..ARC_STEPS {
+        let at = (130.6 + 278.8 * i.to_f32() / ARC_STEPS.to_f32()) * DEG
+        out.push(ui.canvas.Pt { x: LOBE_X + LOBE_R * std.f32.cos(at), y: LOBE_Y + LOBE_R * std.f32.sin(at) })
+    }
+    for i in 0..BITE_STEPS + 1u64 {
+        let at = (-57.7 - 64.6 * i.to_f32() / BITE_STEPS.to_f32()) * DEG
+        out.push(ui.canvas.Pt { x: LOBE_X + BITE_R * std.f32.cos(at), y: BITE_Y + BITE_R * std.f32.sin(at) })
+    }
+    out
+}
+
+priv fn turned(p: ui.canvas.Pt, turn: u64, k: f32) -> ui.canvas.Pt {
+    let (x, y) = if turn == 1u64 { (300.0 - p.y, p.x) } else if turn == 2u64 { (300.0 - p.x, 300.0 - p.y) } else if turn == 3u64 { (p.y, 300.0 - p.x) } else { (p.x, p.y) }
+    ui.canvas.Pt { x: x * k, y: y * k }
+}
+
+pub fn mark<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, size: f32, ink: ui.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c =>
+        let outline = lobe()
+        let k = size / 300.0
+        let inner = ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA
+        for turn in 0..4u64 {
+            let hub = turned(ui.canvas.Pt { x: LOBE_X, y: LOBE_Y }, turn, k)
+            for i in 0..outline.len() {
+                let next = outline[(i + 1u64) % outline.len()]
+                c.tri_solid(hub, turned(outline[i], turn, k), turned(next, turn, k), ink, inner)
+            }
+        }
+    }
+}

@@ -48,6 +48,7 @@ namespace app
     state: str = "idle",
     chat: str = "",
     agent: str = "",
+    attempted: bool = false,
     slug: str = "",
     items: Vec<ItemRow> = [],
     modes: Vec<ModeRow> = [],
@@ -103,6 +104,8 @@ namespace app
     talk_active: bool = false,
     queue_edit: str = "",
     queue_text: str = "",
+    seen: str = "",
+    loose: bool = false,
 }
 
 @derive(Eq) pub enum TalkMsg {
@@ -160,6 +163,32 @@ namespace app
     ChooseProvider,
     OpenConnectors,
     ImportChats,
+}
+
+pub const TALK_FOLLOW_SLOT: u32 = 96u32
+pub struct TalkScroll { pub x: f32 = 0.0, pub y: f32 = 0.0, pub dy: f32 = 0.0 }
+
+const TALK_NEAR_BOTTOM: f32 = 80.0
+
+priv fn talk_stamp(t: Talk) -> str {
+    let last = if t.items.len() > 0 { t.items[t.items.len() - 1].text.len() } else { 0u64 }
+    "${t.chat}:${t.items.len()}:${last}:${t.queue.len()}:${t.state}"
+}
+
+pub fn talk_follow(mut t: Talk, surfaces: [ui.engine.SurfacePlacement]) -> Option<TalkScroll> {
+    for p in surfaces {
+        if p.slot_id != TALK_FOLLOW_SLOT { continue }
+        let gap = p.rect.y + p.rect.h - p.clip.y - p.clip.h
+        let stamp = talk_stamp(t)
+        if stamp == t.seen {
+            t.loose = gap > TALK_NEAR_BOTTOM
+            return .None
+        }
+        t.seen = stamp
+        if t.loose || gap < 0.5 { return .None }
+        return .Some(TalkScroll { x: p.clip.x + p.clip.w / 2.0, y: p.clip.y + p.clip.h / 2.0, dy: gap })
+    }
+    .None
 }
 
 const T_GREEN: kit.Color = kit.rgb(0x30D158)
@@ -374,6 +403,12 @@ priv fn installed_count(t: Talk) -> u64 {
         if t.agents[i].installed { n += 1 }
     }
     n
+}
+
+priv fn shown_block(t: Talk) -> str {
+    let out_of_credits = t.agent == "feega" && t.credits_known && t.credits_balance <= 0
+    if !t.attempted && !out_of_credits { return "" }
+    block_of(t)
 }
 
 priv fn block_of(t: Talk) -> str {
@@ -593,6 +628,7 @@ priv fn row_snapshot(mut a: Talk, f: Vec<str>) {
     a.open_files = []
     a.open_tools = []
     a.open_thoughts = []
+    a.loose = false
     a.chat = fld(f, 1)
     a.agent = fld(f, 2)
     a.state = fld(f, 3)
@@ -713,7 +749,7 @@ fn Talk.hear(mut a: Talk, rows: Vec<str>) {
 fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
     match move m {
         .Idle => ""
-        .Draft(t) => { a.draft = move t; "" }
+        .Draft(t) => { a.draft = move t; a.attempted = true; "" }
         .Search(q) => { a.query = move q; "" }
         .ToggleSteps(i) => { if a.open_steps == i { a.open_steps = -1 } else { a.open_steps = i }; "" }
         .ToggleChanges(i) => { if a.open_changes == i { a.open_changes = -1 } else { a.open_changes = i }; "" }
@@ -758,8 +794,10 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
             "{\"kind\":\"ai-upgrade-switch\"${extra}}"
         }
         .Send => {
+            a.attempted = true
             let blocked = block_of(a)
             if blocked.len() > 0 { return "" }
+            a.attempted = false
             let text = a.draft.trim()
             if text.len() == 0 && a.attachments.len() == 0 && a.pasted_pending.len() == 0 { return "" }
             let body = jesc(text.clone())
@@ -1193,11 +1231,11 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
             kit.tap(mut v, "go", kit.Style { h: .Px(32.0), radius: 16.0, bg: HOVER_BG, pl: 14.0, pr: 14.0, align: .Center, hover_bg: RAISED_BG }, true, .Talk(.Go("provider"))) { mut v =>
                 kit.text(mut v, "t", "Install or connect an agent", kit.Style { size: 13.0, fg: TEXT_1 })
             }
-            if !t.linked { kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 }) }
+            if !t.linked { kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 }) }
         }
         return
     }
-    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 11.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 56.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
         t_ghost(mut v)
         kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
         kit.row(mut v, "from", kit.Style { w: .Fill, gap: 8.0, justify: .Center, mt: 8.0 }) { mut v =>
@@ -1205,7 +1243,7 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
             t_pill(mut v, "p", 1u64, "Penpot", .ImportsArea(.Open(1u64)))
         }
         if !t.linked {
-            kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 })
+            kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 })
         }
     }
 }
@@ -1500,9 +1538,6 @@ priv fn talk_tool_row(t: Talk, i: u64, mut v: ui.View<Msg>) {
                 if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
             }
             if open {
-                if it.command.len() > 0 && it.command != it.title {
-                    kit.text(mut v, "cmd", it.command.clone(), kit.Style { w: .Fill, size: 11.5, line: 16.5, mono: true, fg: TEXT_3, pl: 8.0, pr: 8.0, pb: 4.0 })
-                }
                 if it.diff_files.len() > 0 {
                     kit.col(mut v, "d", kit.Style { w: .Fill, pl: 8.0, pr: 8.0, pb: 8.0 }) { mut v =>
                         talk_diff_block("df", it.diff_files.clone(), "tool", mut v)
@@ -1723,12 +1758,15 @@ priv fn t_item(s: State, i: u64, mut v: ui.View<Msg>) {
         return
     }
     if kind == "tool" {
+        if t.detail != "conversation" { talk_tool_row(t, i, mut v) }
         if t.items[i].tool_images > 0 { elements_artifacts_at(s, i.to_i64(), false, mut v) }
         return
     }
     if kind == "thought" { talk_thought(t, i, mut v); return }
-    if kind == "tool" { talk_tool_row(t, i, mut v); return }
-    if kind == "plan" { talk_plan(t, i, mut v); return }
+    if kind == "plan" {
+        if t.detail != "conversation" { talk_plan(t, i, mut v) }
+        return
+    }
     if kind == "permission" { t_perm(t, i, mut v); return }
     if kind == "error" {
         kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 6.0, align: .Start }) { mut v =>
@@ -2196,9 +2234,10 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "bg", "${n} agent${if n == 1 { "" } else { "s" }} working", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
             }
         }
+        crew_chat_running(s, mut v)
         t_upgrade(t, mut v)
         if t.menu.len() > 0 { t_menu(s, t, s.project.branch.clone(), mut v) }
-        let b = block_of(t)
+        let b = shown_block(t)
         let out_credits = t.agent == "feega" && t.credits_known && t.credits_balance <= 0 && t.credits_buy.len() > 0
         let low_credits = t.agent == "feega" && t.credits_known && t.credits_balance > 0 && t.credits_balance <= 100 && t.credits_buy.len() > 0
         if b.len() > 0 || low_credits {
@@ -2252,7 +2291,7 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
         }
         let dict_line = if t.dict_state == "preparing" { "Preparing dictation…".clone() } else if t.dict_state == "listening" { "Listening…".clone() } else if t.dict_state == "transcribing" { "Transcribing…".clone() } else { t.dict_notice.clone() }
         if dict_line.len() > 0 { kit.text(mut v, "dict", dict_line, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, text: .End }) }
-        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(row_h), radius: 20.0, bg: CARD, align: .End, pl: 6.0, pr: 6.0, pt: 6.0, pb: 6.0, gap: 8.0 }) { mut v =>
+        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(row_h), radius: 20.0, bg: CARD, align: if shown > 1u64 { .End } else { .Center }, pl: 6.0, pr: 6.0, pt: 6.0, pb: 6.0, gap: 8.0 }) { mut v =>
             kit.tap(mut v, "face", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.Face)) { mut v =>
                 t_face(mut v, "f", 24.0)
             }
@@ -2260,13 +2299,14 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
             v.on_key(.Enter, ui.Mods {}, .Talk(.Send))
             if t.state == "busy" {
                 kit.tap(mut v, "stop", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: RAISED_BG, align: .Center, justify: .Center }, true, .Talk(.Stop)) { mut v =>
-                    t_icon(mut v, "i", .Square, 11.0, TEXT_1)
+                    t_icon(mut v, "i", .Square, 10.0, TEXT_2)
                 }
             }
             if t.state != "busy" || full {
-                kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { PRESS_BG }, align: .Center, justify: .Center }, true, .Talk(.Send)) { mut v =>
+                kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { RAISED_BG }, align: .Center, justify: .Center, opacity: if full { 1.0 } else { 0.4 } }, true, .Talk(.Send)) { mut v =>
                     t_icon(mut v, "i", .ArrowUp, 14.0, if full { WHITE } else { TEXT_3 })
                 }
+                if !full { v.describe(ui.DISABLED, "") }
             }
         }
     }
@@ -2297,7 +2337,7 @@ priv fn talk_skills(t: Talk, mut v: ui.View<Msg>) {
 }
 
 pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
-    let w = if s.chat { PAGE_W } else { 0.0 }
+    let w = if !s.chat { 0.0 } else if s.chatwin.floating { PAGE_W } else { s.width() }
     kit.col(mut v, "chat", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: PANEL_R, clip: true }) { mut v =>
         elements_chat_header(s, w, mut v)
         kit.col(mut v, "ai", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
@@ -2307,14 +2347,108 @@ pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if s.talk.items.len() == 0 {
-                t_empty(s.talk, mut v)
+                if server_ask_shown(s) {
+                    server_ask_card(s, mut v)
+                } else {
+                    t_empty(s.talk, mut v)
+                }
             } else {
                 kit.scroll(mut v, "thread", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 12.0, pb: 0.0, gap: MSG_GAP }) { mut v =>
                     t_thread(s, mut v)
+                    if server_ask_shown(s) { server_ask_card(s, mut v) }
+                    v.surface("end", TALK_FOLLOW_SLOT, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 1.0 })
                 }
             }
             t_dock(s, mut v)
-            elements_chat_footer(s, mut v)
         }
     }
+}
+
+test "a missing agent is mentioned only after a send attempt" {
+    let t = Talk { linked: true, agents_heard: true, agents: [AgentRow { id: "claude", installed: true }] }
+    assert shown_block(t).len() == 0
+    let _ = t.update(.Send)
+    assert shown_block(t) == "Choose an agent to send this message."
+}
+
+fn talk_test_gap(surfaces: [ui.engine.SurfacePlacement]) -> f32 {
+    for q in surfaces { if q.slot_id == TALK_FOLLOW_SLOT { return q.rect.y + q.rect.h - q.clip.y - q.clip.h } }
+    -9999.0
+}
+
+fn talk_test_rows(count: u64) -> Vec<str> {
+    let rows: Vec<str> = ["talk".clone(), "snapshot\tc1\topencode\tready\t\t0\t0\t0\t0\t0\tnone\t\t".clone()]
+    for i in 0..count { rows.push("item\tuser\tmessage ${i}\t\t\t0") }
+    rows
+}
+
+fn talk_test_draw(mut w: ui.Scene<Msg>, mut s: State, mut shell: ui.Window) {
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, { s: State, mut v: ui.View<Msg> => draw(s, mut v) })
+}
+
+fn talk_test_wheel(mut w: ui.Scene<Msg>, mut s: State, x: f32, y: f32, dy: f32) {
+    let _ = w.input_with(mut s, .Wheel { x: x, y: y, dy: dy }, { s: State, mut v: ui.View<Msg> => draw(s, mut v) }, { mut s: State, move m: Msg, move cmds: ui.Cmds<Msg> => cmds })
+}
+
+test "a new message scrolls the pinned thread to its end" {
+    let w = ui.Scene.open<Msg>(8192, 1280.0, 800.0)
+    let shell = ui.Window.headless(.Dark)
+    let s = State {}
+    s.talk.hear(talk_test_rows(60u64))
+    talk_test_draw(mut w, mut s, mut shell)
+    assert talk_test_gap(w.surfaces()) > 500.0
+    let first = talk_follow(mut s.talk, w.surfaces())
+    assert first is .Some(_)
+    if first is .Some(c) { talk_test_wheel(mut w, mut s, c.x, c.y, c.dy) }
+    talk_test_draw(mut w, mut s, mut shell)
+    assert talk_test_gap(w.surfaces()) < 1.0
+    assert talk_follow(mut s.talk, w.surfaces()) is .None
+    assert !s.talk.loose
+}
+
+test "a thread scrolled up stays where it was left" {
+    let w = ui.Scene.open<Msg>(8192, 1280.0, 800.0)
+    let shell = ui.Window.headless(.Dark)
+    let s = State {}
+    s.talk.hear(talk_test_rows(60u64))
+    talk_test_draw(mut w, mut s, mut shell)
+    let first = talk_follow(mut s.talk, w.surfaces())
+    if first is .Some(c) {
+        talk_test_wheel(mut w, mut s, c.x, c.y, c.dy)
+        talk_test_draw(mut w, mut s, mut shell)
+        talk_test_wheel(mut w, mut s, c.x, c.y, -600.0)
+    }
+    talk_test_draw(mut w, mut s, mut shell)
+    assert talk_follow(mut s.talk, w.surfaces()) is .None
+    assert s.talk.loose
+    s.talk.hear(["talk".clone(), "item\tagent\tone more reply".clone()])
+    talk_test_draw(mut w, mut s, mut shell)
+    assert talk_follow(mut s.talk, w.surfaces()) is .None
+}
+
+fn talk_test_height(detail: str, rows: Vec<str>) -> f32 {
+    let w = ui.Scene.open<Msg>(8192, 1280.0, 800.0)
+    let shell = ui.Window.headless(.Dark)
+    let s = State {}
+    s.talk.hear(["talk".clone(), "snapshot\tc1\topencode\tready\t\t0\t0\t0\t0\t0\tnone\t\t".clone()])
+    s.talk.detail = detail.clone()
+    s.talk.hear(["talk".clone(), "item\tuser\tgo\t\t\t0".clone()])
+    s.talk.hear(rows)
+    talk_test_draw(mut w, mut s, mut shell)
+    talk_test_gap(w.surfaces())
+}
+
+test "tool rows are drawn in steps and full detail only" {
+    let none: Vec<str> = ["talk".clone()]
+    let tool: Vec<str> = ["talk".clone(), "item\ttool\tt1\tnpm test\texecute\tdone\t\t\t0\t\t".clone()]
+    assert talk_test_height("conversation", tool.clone()) - talk_test_height("conversation", none.clone()) < 40.0
+    assert talk_test_height("steps", tool.clone()) - talk_test_height("steps", none.clone()) > 20.0
+    assert talk_test_height("full", tool) - talk_test_height("full", none) > 20.0
+}
+
+test "a plan is not drawn in conversation detail" {
+    let none: Vec<str> = ["talk".clone()]
+    let plan: Vec<str> = ["talk".clone(), "item\tplan".clone(), "planentry\tpending\tone".clone(), "planentry\tpending\ttwo".clone()]
+    assert talk_test_height("conversation", plan.clone()) - talk_test_height("conversation", none.clone()) < 10.0
+    assert talk_test_height("steps", plan) - talk_test_height("steps", none) > 30.0
 }

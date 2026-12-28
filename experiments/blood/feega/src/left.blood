@@ -40,51 +40,40 @@ priv fn left_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c
     app.icons.draw(mut v, key, i, size, left_ink(c))
 }
 
-/// 2x2 rounded-dot Feega mark.
-priv fn feega_mark(mut v: ui.View<Msg>, key: str, dot: f32, gap: f32, rad: f32, top_c: kit.Color, bot_c: kit.Color) {
-    kit.col(mut v, key, kit.Style { gap }) { mut v =>
-        for r in 0..2u64 {
-            v.row_ix(r, ui.Box { gap }) { mut v =>
-                for c in 0..2u64 {
-                    kit.col(mut v, "${c}", kit.Style { w: .Px(dot), h: .Px(dot), radius: rad, bg: if r == 0 { top_c } else { bot_c } }) { _v => }
-                }
-            }
-        }
-    }
-}
-
 priv fn project_initials(name: str) -> str {
     let t = name.trim()
     if t.len() == 0 { return "" }
     let cut = std.num.min(t.floor_char_boundary(2u64), t.len())
-    std.text.ascii_upper_str(t[0..cut].clone())
+    std.text.ascii_lower_str(t[0..cut].clone())
 }
 
-/// Global left rail (52 px): Feega logo, project letter, plus, phone icon, avatar.
+/// Global left rail (52 px): Feega logo, project tile, account.
 pub fn left_rail(mut v: ui.View<Msg>) {
     left_rail_of(State {}, mut v)
 }
 
+pub fn rail_top(s: State) -> f32 {
+    if s.shell.host == "macos" { 8.0 } else { 16.0 }
+}
+
 pub fn left_rail_of(s: State, mut v: ui.View<Msg>) {
     let p = s.project
-    kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: 16.0, pb: 12.0, align: .Center }) { mut v =>
+    let top = rail_top(s)
+    kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: top, pb: 12.0, align: .Center }) { mut v =>
         kit.col(mut v, "logo", kit.Style { w: .Px(36.0), h: .Px(36.0), mb: 6.0, align: .Center, justify: .Center }) { mut v =>
-            feega_mark(mut v, "m", 6.8, 0.8, 3.0, WARM, WARM)
+            app.brand.mark(mut v, "m", 20.0, app.brand.orange())
         }
         kit.col(mut v, "tiles", kit.Style { w: .Fill, h: .Fill, gap: 6.0, align: .Center }) { mut v =>
             if p.name.len() > 0 {
-                kit.button(mut v, "p", project_initials(p.name), kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, size: 14.5, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: RAISED_BG }, .Fit)
+                kit.button(mut v, "p", project_initials(p.name), kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, size: 14.5, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: HOVER_BG }, .Fit)
             }
-            kit.tap(mut v, "add", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
-                left_icon(mut v, "i", .Plus, 16.0, RAIL_DIM)
-            }
-            agents_rail(s.agents, mut v)
+            crew_rail_mark(s.crew, mut v)
         }
         kit.col(mut v, "bottom", kit.Style { gap: 6.0, align: .Center }) { mut v =>
-            kit.tap(mut v, "phone", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
+            kit.col(mut v, "phone", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
                 left_icon(mut v, "i", .Smartphone, 18.0, RAIL_DIM)
             }
-            kit.tap(mut v, "me", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
+            kit.col(mut v, "me", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, align: .Center, justify: .Center }) { mut v =>
                 left_icon(mut v, "i", .CircleUserRound, 20.0, RAIL_DIM)
             }
         }
@@ -110,7 +99,7 @@ priv fn agent_icon(mut v: ui.View<Msg>, key: str, idx: u64) {
 priv fn feega_card(mut v: ui.View<Msg>) {
     kit.row(mut v, "feega", kit.Style { w: .Fill, h: .Px(64.0), bg: FEEGA_CARD_BG, border: ACCENT_BLUE, border_w: 1.5, radius: R_CARD, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
         kit.col(mut v, "ic", kit.Style { w: .Px(22.0), h: .Px(22.0), align: .Center, justify: .Center }) { mut v =>
-            feega_mark(mut v, "m", 6.5, 1.5, 2.5, WHITE, WHITE)
+            app.brand.mark(mut v, "m", 20.0, left_ink(WHITE))
         }
         kit.col(mut v, "info", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
             kit.row(mut v, "top", kit.Style { w: .Hug, gap: 8.0, align: .Center }) { mut v =>

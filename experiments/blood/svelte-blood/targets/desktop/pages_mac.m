@@ -29,7 +29,15 @@ static const NSTimeInterval FE_UPDATE_FIRST = 10.0;
 static const NSTimeInterval FE_UPDATE_EVERY = 6.0 * 60.0 * 60.0;
 static const NSTimeInterval FE_PROPOSAL_EVERY = 5.0;
 static const int FE_BENCH_FRAMES = 240;
-static NSString *const FE_SCHEME = @"feega";
+static const CGFloat FE_TOP_STRIP = 28.0;
+static const NSUInteger FE_ENGINE_RETRIES = 3u;
+static const NSTimeInterval FE_ENGINE_WINDOW = 60.0;
+static const NSTimeInterval FE_ENGINE_DRAIN = 0.2;
+static const NSUInteger FE_ENGINE_TAIL = 20u;
+static NSString *const FE_STOPPED_EARLY = @"it stopped before it was ready.";
+static NSString *const FE_KEEPS_STOPPING = @"Feega keeps stopping on this project. Your saved edits are in your files. Retry, or see why in the log.";
+static NSString *const FE_SCHEME = @"feega-blood";
+static NSString *const FE_LINK_PREFIX = @"feega-blood://";
 static NSString *const FE_UPDATE_MANIFEST = @"https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/latest-mac.json";
 static NSString *const FE_BUNDLE_IDENTIFIER = @"app.feega.desktop";
 static NSString *const FE_UPDATE_ENV = @"FEEGA_UPDATE_MANIFEST_URL";
@@ -103,6 +111,9 @@ static pid_t enginePid = -1;
 static pid_t servePid = -1;
 static int engineStdin = -1;
 static int serveStdin = -1;
+static BOOL engineAnswered;
+static NSMutableArray<NSString *> *engineTail;
+static NSMutableArray<NSDate *> *engineExits;
 static NSString *cliPath;
 static NSString *servePath;
 static NSString *distDir;
@@ -122,6 +133,10 @@ static void shellRuntimeReady(void);
 static void feTraceLine(NSString *text);
 static BOOL feBenchOnValue(void);
 static void feEnsureMenu(void);
+static void feDeskSet(NSString *mode, NSString *name, NSString *folder, NSString *message);
+static void feDeskReady(void);
+static NSString *feFolderProblem(NSString *dir);
+static void feWatchEngine(void);
 
 
 @interface FeegaMark : NSView
@@ -150,18 +165,76 @@ static void feEnsureMenu(void);
 @end
 
 static FeegaMark *mark;
+static const CGFloat FRAME_CORNER = 10.0;
 
 static NSURL *resolvedURL(NSString *route);
 static void reloadLive(NSString *route);
 static void loadPlaySession(void);
 
-static NSString *const kInspect = @"window.__feegaAt = (slot, x, y, hover, seq) => { const id = (window.__feegaId = (window.__feegaId || 0) + 1); const hear = (e) => { if (e.data?.type !== 'feega:inspect:result' || e.data.id !== id) return; removeEventListener('message', hear); webkit.messageHandlers.feega.postMessage({ slot, hover: !!hover, seq: seq || 0, result: JSON.stringify(e.data.result ?? null) }) }; addEventListener('message', hear); postMessage({ type: 'feega:inspect', id, x, y }, '*') }";
+static NSString *const kInspect = @"window.__feegaAt = (slot, x, y, hover, seq) => { const id = `at-${window.__feegaId = (window.__feegaId || 0) + 1}`; const hear = (e) => { if (e.data?.type !== 'feega:inspect:result' || e.data.id !== id) return; removeEventListener('message', hear); webkit.messageHandlers.feega.postMessage({ slot, hover: !!hover, seq: seq || 0, result: JSON.stringify(e.data.result ?? null) }) }; addEventListener('message', hear); postMessage({ type: 'feega:inspect', id, x, y, fromHost: true }, '*') }";
+static NSString *const kRelay = @"addEventListener('message', (e) => { const d = e.data; if (typeof d?.type !== 'string' || !d.type.startsWith('feega:') || d.fromHost || String(d.id).startsWith('at-')) return; webkit.messageHandlers.feega.postMessage({ page: JSON.stringify(d) }) })";
+
+static NSView *feContent;
+
+static NSView *feContentOf(NSWindow *window) {
+    return feContent && window.contentView == feContent.superview ? feContent : window.contentView;
+}
 
 static NSView *root(void) {
     for (NSWindow *window in NSApp.windows) {
-        if (window.isVisible && window.contentView) { return window.contentView; }
+        if (window.isVisible && window.contentView) { return feContentOf(window); }
     }
     return nil;
+}
+
+static void say(NSString *text);
+static void feRestartEngine(NSString *folder);
+static void feChooseFolderAsync(void);
+
+static BOOL feFail(NSString *reason) {
+    fprintf(stderr, "blood: %s\n", reason.UTF8String);
+    feDeskSet(@"failed", currentFolder.lastPathComponent, currentFolder, reason);
+    return NO;
+}
+
+static void feKeepOutput(NSString *text) {
+    NSRegularExpression *colours = [NSRegularExpression regularExpressionWithPattern:@"\x1b\\[[0-9;]*[A-Za-z]|\t" options:0 error:nil];
+    for (NSString *raw in [text componentsSeparatedByString:@"\n"]) {
+        NSString *line = [colours stringByReplacingMatchesInString:raw options:0 range:NSMakeRange(0, raw.length) withTemplate:@""];
+        line = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if ([line hasPrefix:@"feega: "]) { line = [line substringFromIndex:7]; }
+        if (!line.length) { continue; }
+        if ([line containsString:@"editor ready on"]) { engineAnswered = YES; }
+        @synchronized (engineTail) {
+            [engineTail addObject:line];
+            if (engineTail.count > FE_ENGINE_TAIL) { [engineTail removeObjectAtIndex:0]; }
+        }
+    }
+}
+
+static void feTeeEngine(int fd) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        char chunk[4096];
+        ssize_t n = 0;
+        while ((n = read(fd, chunk, sizeof(chunk))) > 0) {
+            fwrite(chunk, 1, (size_t)n, stderr);
+            feKeepOutput([[NSString alloc] initWithBytes:chunk length:(NSUInteger)n encoding:NSUTF8StringEncoding] ?: @"");
+        }
+        close(fd);
+    });
+}
+
+static NSString *feEngineReason(void) {
+    NSArray<NSString *> *lines = nil;
+    @synchronized (engineTail) { lines = [engineTail copy]; }
+    NSString *all = [lines componentsJoinedByString:@" "].lowercaseString;
+    if ([all containsString:@"eaddrinuse"] || [all containsString:@"address already in use"]) {
+        return @"another program is using the port this project asks for. close it, then try again.";
+    }
+    for (NSString *line in lines.reverseObjectEnumerator) {
+        if ([line containsString:@"Error"]) { return line; }
+    }
+    return lines.lastObject ?: FE_STOPPED_EARLY;
 }
 
 static void say(NSString *text) {
@@ -175,6 +248,7 @@ static void say(NSString *text) {
         NSString *nextRoute = parts.count > 3 && parts[3].length ? parts[3] : @"/";
         pageURL = nextURL.length ? nextURL : nil;
         engineRoute = nextRoute;
+        if (pageURL.length) { feDeskReady(); }
         if (![oldURL isEqualToString:(pageURL ?: @"")] || ![oldRoute isEqualToString:nextRoute]) {
             reloadLive(engineRoute);
             if (playShown && !playSessionLoaded) { loadPlaySession(); }
@@ -377,7 +451,19 @@ static void setPlayFull(BOOL on);
     if ([message.body isKindOfClass:NSString.class]) { say(message.body); return; }
     if (![message.body isKindOfClass:NSDictionary.class]) { return; }
     NSDictionary *body = message.body;
+    if ([body[@"page"] isKindOfClass:NSString.class]) {
+        for (int i = 0; i < FEEGA_SLOTS && bridge; i++) {
+            if (webs[i] == message.webView) { [bridge evaluateJavaScript:[NSString stringWithFormat:@"feegaPageSaid(%d, %@)", i, body[@"page"]] completionHandler:nil]; }
+        }
+        return;
+    }
     int slot = [body[@"slot"] intValue];
+    if ([body[@"post"] isKindOfClass:NSString.class]) {
+        if (message.webView == bridge && slot >= 0 && slot < FEEGA_SLOTS) {
+            [webs[slot] evaluateJavaScript:[NSString stringWithFormat:@"postMessage({ ...%@, fromHost: true }, '*')", body[@"post"]] completionHandler:nil];
+        }
+        return;
+    }
     NSString *result = body[@"result"];
     if ([body[@"hover"] boolValue]) {
         parseHoverResult(slot, [body[@"seq"] intValue], result);
@@ -542,7 +628,7 @@ static void freeEnv(char **env) {
     free(env);
 }
 
-static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NSString *> *env, int *stdinOut) {
+static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NSString *> *env, int *stdinOut, int *outputOut) {
     int fds[2];
     if (pipe(fds) != 0) { return -1; }
     fcntl(fds[1], F_SETFD, FD_CLOEXEC);
@@ -551,6 +637,13 @@ static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NS
     posix_spawn_file_actions_adddup2(&actions, fds[0], STDIN_FILENO);
     posix_spawn_file_actions_addclose(&actions, fds[0]);
     posix_spawn_file_actions_addclose(&actions, fds[1]);
+    int said[2] = {-1, -1};
+    if (outputOut && pipe(said) == 0) {
+        fcntl(said[0], F_SETFD, FD_CLOEXEC);
+        posix_spawn_file_actions_adddup2(&actions, said[1], STDOUT_FILENO);
+        posix_spawn_file_actions_adddup2(&actions, said[1], STDERR_FILENO);
+        posix_spawn_file_actions_addclose(&actions, said[1]);
+    }
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
@@ -567,16 +660,62 @@ static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NS
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attr);
     close(fds[0]);
+    if (said[1] >= 0) { close(said[1]); }
     if (rc != 0) {
+        if (said[0] >= 0) { close(said[0]); }
         close(fds[1]);
         fprintf(stderr, "blood: spawn %s: %s\n", argv[0].UTF8String, strerror(rc));
         return -1;
     }
     *stdinOut = fds[1];
+    if (outputOut) { *outputOut = said[0]; }
     return pid;
 }
 
-static int listenPort(int *keepFd) {
+static void feEngineExited(void) {
+    if (!engineAnswered) {
+        feFail(feEngineReason());
+        return;
+    }
+    NSDate *now = NSDate.date;
+    if (!engineExits) { engineExits = [NSMutableArray new]; }
+    while (engineExits.count && [now timeIntervalSinceDate:engineExits.firstObject] > FE_ENGINE_WINDOW) { [engineExits removeObjectAtIndex:0]; }
+    [engineExits addObject:now];
+    if (engineExits.count > FE_ENGINE_RETRIES) {
+        feFail(FE_KEEPS_STOPPING);
+        return;
+    }
+    feRestartEngine(currentFolder);
+}
+
+static BOOL feStartEngine(NSString *folder) {
+    feDeskSet(@"starting", folder.lastPathComponent, folder, @"Starting the editor");
+    engineAnswered = NO;
+    engineTail = [NSMutableArray new];
+    int said = -1;
+    NSArray<NSString *> *argv = @[nodeBinary(), cliPath, folder, @"--no-open", @"--port", [NSString stringWithFormat:@"%d", enginePort]];
+    enginePid = spawnProgram(argv, shellEnv(), &engineStdin, &said);
+    if (enginePid <= 0) { return feFail(@"Node.js could not be started."); }
+    if (said >= 0) { feTeeEngine(said); }
+    pid_t pid = enginePid;
+    dispatch_source_t watch = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, (uintptr_t)pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(watch, ^{
+        dispatch_source_cancel(watch);
+        if (enginePid != pid) { return; }
+        int status = 0;
+        waitpid(pid, &status, 0);
+        enginePid = -1;
+        if (engineStdin >= 0) { close(engineStdin); engineStdin = -1; }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(FE_ENGINE_DRAIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ feEngineExited(); });
+    });
+    dispatch_resume(watch);
+    feWatchEngine();
+    return YES;
+}
+
+static const int BRIDGE_PORT = 24790;
+
+static int listenPort(int preferred, int *keepFd) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) { return 0; }
     int yes = 1;
@@ -584,11 +723,11 @@ static int listenPort(int *keepFd) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_port = 0;
+    addr.sin_port = htons(preferred);
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(fd, 1) != 0) {
         close(fd);
-        return 0;
+        return preferred ? listenPort(0, keepFd) : 0;
     }
     socklen_t len = sizeof(addr);
     if (getsockname(fd, (struct sockaddr *)&addr, &len) != 0) { close(fd); return 0; }
@@ -626,7 +765,7 @@ static BOOL waitPort(int port, NSTimeInterval timeout, pid_t *pidp) {
 static NSString *folderFromArgs(void) {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     for (NSUInteger i = 1; i < args.count; i++) {
-        if ([args[i] hasPrefix:@"-"] || [args[i] hasPrefix:@"feega://"]) { continue; }
+        if ([args[i] hasPrefix:@"-"] || [args[i] hasPrefix:FE_LINK_PREFIX]) { continue; }
         NSString *path = [args[i] stringByExpandingTildeInPath];
         if (![path isAbsolutePath]) {
             path = [[NSFileManager.defaultManager currentDirectoryPath] stringByAppendingPathComponent:path];
@@ -638,17 +777,6 @@ static NSString *folderFromArgs(void) {
         return nil;
     }
     return nil;
-}
-
-static NSString *chooseFolder(void) {
-    if (![NSThread isMainThread]) { return nil; }
-    NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.canChooseDirectories = YES;
-    panel.canChooseFiles = NO;
-    panel.allowsMultipleSelection = NO;
-    panel.prompt = @"Open";
-    if ([panel runModal] != NSModalResponseOK) { return nil; }
-    return panel.URL.path;
 }
 
 static BOOL startRuntime(void) {
@@ -665,32 +793,31 @@ static BOOL startRuntime(void) {
     cliPath = (cliOverride && strlen(cliOverride)) ? [NSString stringWithUTF8String:cliOverride] : findFile(roots, @[@"npx/dist/cli.cjs", @"../../npx/dist/cli.cjs"]);
     servePath = findFile(roots, @[@"feega/web/serve.mjs", @"../feega/web/serve.mjs", @"serve.mjs"]);
     distDir = findDist(roots, @[@"feega/build/web/dist", @"experiments/blood/feega/build/web/dist", @"../feega/build/web/dist", @"web"]);
-    if (!cliPath) { fprintf(stderr, "blood: npx/dist/cli.cjs not found\n"); return NO; }
-    if (!servePath) { fprintf(stderr, "blood: feega/web/serve.mjs not found\n"); return NO; }
-    if (!distDir) { fprintf(stderr, "blood: feega/build/web/dist not found\n"); return NO; }
     NSString *folder = currentFolder ?: shellStartFolder();
-    currentFolder = folder;
-    if (!folder) {
-        if (feBenchOnValue()) { printf("bench: no project folder\n"); fflush(stdout); exit(2); }
-        fprintf(stderr, "blood: no project folder\n");
-        return NO;
+    if (!folder && feBenchOnValue()) { printf("bench: no project folder\n"); fflush(stdout); exit(2); }
+    if (!cliPath) { return feFail(@"the Feega engine (npx/dist/cli.cjs) was not found."); }
+    if (!servePath) { return feFail(@"the bridge server (serve.mjs) was not found."); }
+    if (!distDir) { return feFail(@"the editor files (web) were not found."); }
+    NSString *problem = folder ? feFolderProblem(folder) : nil;
+    if (problem) {
+        feDeskSet(@"failed", folder.lastPathComponent, folder, problem);
+        folder = nil;
     }
+    currentFolder = folder;
     int fd1 = -1, fd2 = -1;
-    enginePort = listenPort(&fd1);
-    bridgePort = listenPort(&fd2);
+    enginePort = listenPort(0, &fd1);
+    bridgePort = listenPort(BRIDGE_PORT, &fd2);
     if (fd1 >= 0) { close(fd1); }
     if (fd2 >= 0) { close(fd2); }
     if (!enginePort || !bridgePort || enginePort == bridgePort) {
-        fprintf(stderr, "blood: no free port\n");
-        return NO;
+        return feFail(@"no free port on this Mac.");
     }
     NSString *node = nodeBinary();
     NSDictionary<NSString *, NSString *> *env = shellEnv();
-    enginePid = spawnProgram(@[node, cliPath, folder, @"--no-open", @"--port", [NSString stringWithFormat:@"%d", enginePort]], env, &engineStdin);
-    if (enginePid <= 0) { fprintf(stderr, "blood: engine did not start\n"); return NO; }
-    servePid = spawnProgram(@[node, servePath, distDir, [NSString stringWithFormat:@"%d", bridgePort]], env, &serveStdin);
-    if (servePid <= 0) { fprintf(stderr, "blood: bridge server did not start\n"); stopRuntime(); return NO; }
-    if (!waitPort(bridgePort, READY_WAIT, &servePid)) { fprintf(stderr, "blood: bridge server did not answer\n"); stopRuntime(); return NO; }
+    if (folder) { feStartEngine(folder); }
+    servePid = spawnProgram(@[node, servePath, distDir, [NSString stringWithFormat:@"%d", bridgePort]], env, &serveStdin, NULL);
+    if (servePid <= 0) { stopRuntime(); return feFail(@"the bridge server did not start."); }
+    if (!waitPort(bridgePort, READY_WAIT, &servePid)) { stopRuntime(); return feFail(@"the bridge server did not answer."); }
     bridgeURL = [NSString stringWithFormat:@"http://127.0.0.1:%d/bridge.html", bridgePort];
     if (!atexitDone) {
         atexitDone = YES;
@@ -810,6 +937,17 @@ static void handlePlayOp(NSString *op) {
     }
 }
 
+static void feDeskAct(NSDictionary *ask);
+static void feInstallDrop(NSView *host);
+
+static BOOL feDeskHandles(NSString *what) {
+    if (![what hasPrefix:@"send\t"]) { return NO; }
+    id obj = [NSJSONSerialization JSONObjectWithData:[[what substringFromIndex:5] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![obj isKindOfClass:NSDictionary.class] || ![obj[@"kind"] isEqual:@"welcome-desktop"]) { return NO; }
+    feDeskAct(obj);
+    return YES;
+}
+
 static void handleCommand(NSString *what) {
     if ([what hasPrefix:@"shell\t"]) { shellHandleCommand(what); return; }
     if ([what hasPrefix:@"page\t"]) {
@@ -852,7 +990,7 @@ static void feegaListenRuntime(void) {
     NSView *host = root();
     if (host && host.window) { host.window.acceptsMouseMovedEvents = YES; }
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel | NSEventMaskMagnify handler:^NSEvent *(NSEvent *event) {
-        NSView *top = event.window.contentView;
+        NSView *top = feContentOf(event.window);
         NSPoint at = [top convertPoint:event.locationInWindow fromView:nil];
         double y = top.isFlipped ? at.y : top.bounds.size.height - at.y;
         BOOL pinch = event.type == NSEventTypeMagnify;
@@ -896,8 +1034,6 @@ void feega_ask(const uint8_t *text, size_t n) {
     openBridge();
     NSString *ask = [[NSString alloc] initWithBytes:text length:n encoding:NSUTF8StringEncoding];
     if (!ask || [ask isEqualToString:asked]) { return; }
-    if (!bridge || bridge.loading) { return; }
-    asked = ask;
     NSString *what = ask;
     NSRange first = [ask rangeOfString:@"|"];
     if (first.location != NSNotFound) {
@@ -906,14 +1042,32 @@ void feega_ask(const uint8_t *text, size_t n) {
         if (second.location != NSNotFound) { what = [ask substringFromIndex:NSMaxRange(second)]; }
         else { what = [ask substringFromIndex:start]; }
     }
+    if (feDeskHandles(what)) {
+        asked = ask;
+        return;
+    }
+    if (!bridge || bridge.loading) { return; }
+    asked = ask;
     handleCommand(what);
     NSData *json = [NSJSONSerialization dataWithJSONObject:@[ask] options:0 error:nil];
     NSString *args = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
     [bridge evaluateJavaScript:[NSString stringWithFormat:@"turn(...%@)", args] completionHandler:nil];
 }
 
+static NSSize staged;
+
+static void tellStage(void) {
+    NSSize size = root().bounds.size;
+    if (!bridge || bridge.loading || NSEqualSizes(size, staged)) { return; }
+    staged = size;
+    [bridge evaluateJavaScript:[NSString stringWithFormat:@"feegaStage(%.0f, %.0f)", size.width, size.height] completionHandler:^(id result, NSError *error) {
+        if (error) { staged = NSZeroSize; }
+    }];
+}
+
 uint32_t feega_input(uint8_t *out, size_t cap) {
     feegaListenRuntime();
+    tellStage();
     NSString *benchLine = shellBenchInput();
     if (benchLine) {
         NSData *data = [benchLine dataUsingEncoding:NSUTF8StringEncoding];
@@ -921,12 +1075,13 @@ uint32_t feega_input(uint8_t *out, size_t cap) {
         memcpy(out, data.bytes, n);
         return (uint32_t)n;
     }
+    while (inbox.count > 0 && inbox[0].length == 0) { [inbox removeObjectAtIndex:0]; }
     if (inbox.count == 0) { return 0; }
     NSData *data = [inbox[0] dataUsingEncoding:NSUTF8StringEncoding];
+    if (data.length > cap) { return (uint32_t)data.length; }
     [inbox removeObjectAtIndex:0];
-    size_t n = MIN(data.length, cap);
-    memcpy(out, data.bytes, n);
-    return (uint32_t)n;
+    memcpy(out, data.bytes, data.length);
+    return (uint32_t)data.length;
 }
 
 void feega_begin(void) {
@@ -947,17 +1102,19 @@ void feega_hole(float x, float y, float w, float h) {
 static CAShapeLayer *applyMask(NSView *clip, NSView *host, CAShapeLayer *mask) {
     if (!clip || !host) { return mask; }
     CGMutablePathRef path = CGPathCreateMutable();
-    CGPathAddRect(path, NULL, clip.bounds);
     double top = host.isFlipped ? clip.frame.origin.y : host.bounds.size.height - NSMaxY(clip.frame);
     for (NSValue *hole in holes) {
         NSRect r = NSIntersectionRect(NSOffsetRect(hole.rectValue, -clip.frame.origin.x, -top), clip.bounds);
         if (!NSIsEmptyRect(r)) { CGPathAddRect(path, NULL, r); }
     }
+    CGPathRef whole = CGPathCreateWithRect(clip.bounds, NULL);
+    CGPathRef shape = CGPathCreateCopyBySubtractingPath(whole, path, false);
     if (!mask) { mask = [CAShapeLayer layer]; }
     mask.frame = clip.bounds;
-    mask.fillRule = kCAFillRuleEvenOdd;
-    mask.path = path;
+    mask.path = shape;
     clip.layer.mask = mask;
+    CGPathRelease(shape);
+    CGPathRelease(whole);
     CGPathRelease(path);
     return mask;
 }
@@ -1018,6 +1175,7 @@ void feega_end(void) {
         markFront(host);
         updateMark();
     }
+    feInstallDrop(host);
     shellAfterFrame();
 }
 
@@ -1051,9 +1209,12 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
         clips[slot].layer.masksToBounds = YES;
         frames[slot] = [[FeegaPass alloc] initWithFrame:NSZeroRect];
         frames[slot].wantsLayer = YES;
+        frames[slot].layer.cornerRadius = FRAME_CORNER;
+        frames[slot].layer.masksToBounds = YES;
         WKWebViewConfiguration *config = [WKWebViewConfiguration new];
         unlockRate(config.preferences);
         [config.userContentController addScriptMessageHandler:loader name:@"feega"];
+        [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:kRelay injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
         [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:kInspect injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
         WKWebView *web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, kWidths[slot], 900) configuration:config];
         webs[slot] = web;
@@ -1094,7 +1255,7 @@ static NSString *feHome(void) {
 static NSString *feUserData(void) {
     const char *dir = getenv("FEEGA_USER_DATA");
     if (dir && *dir) { return [NSString stringWithUTF8String:dir]; }
-    return [feHome() stringByAppendingPathComponent:@"Library/Application Support/Feega"];
+    return [feHome() stringByAppendingPathComponent:@"Library/Application Support/Feega Blood"];
 }
 
 static NSString *feBundleId(void) {
@@ -1103,7 +1264,7 @@ static NSString *feBundleId(void) {
 }
 
 static NSString *feSessionPath(void) {
-    return [feHome() stringByAppendingPathComponent:@".config/feega/session.json"];
+    return [feHome() stringByAppendingPathComponent:@".config/feega-blood/session.json"];
 }
 
 static NSString *feEditorSettingsPath(void) {
@@ -1237,6 +1398,19 @@ static NSArray<NSString *> *feRecentDirs(void) {
     return dirs;
 }
 
+static NSString *feStoredEmail(void);
+
+static void feShellSayStatus(void) {
+    NSMutableArray<NSString *> *rows = [NSMutableArray arrayWithObject:@"shell"];
+    [rows addObject:@"host\tmacos"];
+    if (currentFolder.length) { [rows addObject:[NSString stringWithFormat:@"folder\t%@", currentFolder]]; }
+    [rows addObject:@"recents"];
+    for (NSString *dir in feRecentDirs()) { [rows addObject:[NSString stringWithFormat:@"recent\t%@", dir]]; }
+    NSString *email = feStoredEmail();
+    [rows addObject:email.length ? [NSString stringWithFormat:@"signin\tsigned-in\t%@", email] : @"signin\tsigned-out\t"];
+    say([rows componentsJoinedByString:@"\n"]);
+}
+
 static void feVisitRecent(NSString *dir) {
     if (!dir.length || !feSettings) { return; }
     NSMutableArray *next = [NSMutableArray arrayWithObject:@{@"dir": dir, @"at": @((long long)([NSDate timeIntervalSinceReferenceDate] * 1000.0))}];
@@ -1346,6 +1520,37 @@ static BOOL feKeychainDelete(NSString *service, NSString *account) {
         (__bridge id)kSecAttrAccount: account
     };
     return SecItemDelete((__bridge CFDictionaryRef)query) == errSecSuccess;
+}
+
+static NSData *feHexData(NSString *hex) {
+    if (!hex.length || hex.length % 2 != 0) { return nil; }
+    NSMutableData *out = [NSMutableData dataWithCapacity:hex.length / 2];
+    for (NSUInteger i = 0; i < hex.length; i += 2) {
+        unsigned int byte = 0;
+        NSScanner *scanner = [NSScanner scannerWithString:[hex substringWithRange:NSMakeRange(i, 2)]];
+        if (![scanner scanHexInt:&byte]) { return nil; }
+        unsigned char b = (unsigned char)byte;
+        [out appendBytes:&b length:1];
+    }
+    return out;
+}
+
+static NSString *feHexEncode(NSData *data) {
+    NSMutableString *out = [NSMutableString stringWithCapacity:data.length * 2];
+    const unsigned char *bytes = data.bytes;
+    for (NSUInteger i = 0; i < data.length; i++) { [out appendFormat:@"%02x", bytes[i]]; }
+    return out;
+}
+
+static BOOL feAccountValid(NSData *data);
+
+static NSString *feStoredEmail(void) {
+    NSData *data = [NSData dataWithContentsOfFile:feSessionPath()];
+    if (!feAccountValid(data)) { return nil; }
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:NSDictionary.class] || ![parsed[@"user"] isKindOfClass:NSDictionary.class]) { return nil; }
+    id email = parsed[@"user"][@"email"];
+    return [email isKindOfClass:NSString.class] && [(NSString *)email length] ? email : nil;
 }
 
 static BOOL feAccountValid(NSData *data) {
@@ -1518,10 +1723,89 @@ static NSArray<NSString *> *feStartupDirs(NSString *folder) {
 static NSString *shellStartFolder(void) {
     NSString *given = folderFromArgs();
     if (given.length) { return given; }
-    NSArray<NSString *> *dirs = feStartupDirs(nil);
-    if (dirs.count > 0) { return dirs.firstObject; }
-    if (getenv("FEEGA_BENCH")) { return nil; }
-    return chooseFolder();
+    if (!fePrefBool(@"reopenOnLaunch")) { return nil; }
+    id last = feSettings[@"activeDir"];
+    BOOL isDir = NO;
+    if ([last isKindOfClass:NSString.class] && [[NSFileManager defaultManager] fileExistsAtPath:last isDirectory:&isDir] && isDir) { return last; }
+    return nil;
+}
+
+static NSString *feClean(NSString *text) {
+    NSString *flat = [[text stringByReplacingOccurrencesOfString:@"\t" withString:@" "] stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+    return flat ?: @"";
+}
+
+static NSString *feAgo(long long at) {
+    if (at <= 0) { return @"today"; }
+    if (at > 1200000000000LL) { at -= 978307200000LL; }
+    long long days = ((long long)([NSDate timeIntervalSinceReferenceDate] * 1000.0) - at) / 86400000LL;
+    if (days < 1) { return @"today"; }
+    if (days == 1) { return @"yesterday"; }
+    if (days < 14) { return [NSString stringWithFormat:@"%lld days ago", days]; }
+    return [NSString stringWithFormat:@"%lld weeks ago", days / 7];
+}
+
+static NSString *deskMode = @"home";
+static NSString *deskName = @"";
+static NSString *deskFolder = @"";
+static NSString *deskMessage = @"";
+static NSUInteger deskRun;
+
+static void feDeskSay(void) {
+    NSMutableArray<NSString *> *rows = [NSMutableArray arrayWithObject:@"welcome"];
+    [rows addObject:[NSString stringWithFormat:@"desktop\t%@\t%@\t%@\t%@\t\t", deskMode, feClean(deskName), feClean(deskFolder), feClean(deskMessage)]];
+    for (id entry in (NSArray *)feSettings[@"recents"]) {
+        if (![entry isKindOfClass:NSDictionary.class] || ![entry[@"dir"] isKindOfClass:NSString.class]) { continue; }
+        NSString *dir = entry[@"dir"];
+        BOOL isDir = NO;
+        BOOL there = [[NSFileManager defaultManager] fileExistsAtPath:dir isDirectory:&isDir] && isDir;
+        [rows addObject:[NSString stringWithFormat:@"recent\t%@\t%@\t%@\t%@", feClean(dir.lastPathComponent), feClean(dir), feAgo([entry[@"at"] longLongValue]), there ? @"1" : @"0"]];
+    }
+    say([rows componentsJoinedByString:@"\n"]);
+}
+
+static void feDeskSet(NSString *mode, NSString *name, NSString *folder, NSString *message) {
+    deskRun += 1;
+    deskMode = mode;
+    deskName = name ?: @"";
+    deskFolder = folder ?: @"";
+    deskMessage = message ?: @"";
+    if (!feSettings) { feLoadSettings(); }
+    feDeskSay();
+}
+
+static void feDeskReady(void) {
+    if (![deskMode isEqualToString:@"starting"]) { return; }
+    feDeskSet(@"ready", deskName, deskFolder, @"");
+}
+
+static NSString *feFolderProblem(NSString *dir) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    BOOL isDir = NO;
+    if (![fm fileExistsAtPath:dir isDirectory:&isDir] || !isDir) { return @"That folder is not there anymore."; }
+    NSArray<NSString *> *markers = @[@"package.json", @"index.html"];
+    NSMutableArray<NSString *> *places = [NSMutableArray arrayWithObject:dir];
+    for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+        BOOL sub = NO;
+        NSString *path = [dir stringByAppendingPathComponent:name];
+        if (![name hasPrefix:@"."] && ![name isEqualToString:@"node_modules"] && [fm fileExistsAtPath:path isDirectory:&sub] && sub) { [places addObject:path]; }
+    }
+    for (NSString *place in places) {
+        for (NSString *marker in markers) {
+            if ([fm fileExistsAtPath:[place stringByAppendingPathComponent:marker]]) { return nil; }
+        }
+    }
+    return @"No package.json or index.html here, so this is not a web project. Pick the folder of your app.";
+}
+
+static const NSTimeInterval ENGINE_START_LIMIT = 90.0;
+
+static void feWatchEngine(void) {
+    NSUInteger run = deskRun;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ENGINE_START_LIMIT * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (run != deskRun || ![deskMode isEqualToString:@"starting"]) { return; }
+        feDeskSet(@"failed", deskName, deskFolder, @"The editor did not answer in time. Try again, or pick another folder.");
+    });
 }
 
 static void feRestartEngine(NSString *folder) {
@@ -1535,12 +1819,9 @@ static void feRestartEngine(NSString *folder) {
     pageURL = nil;
     engineRoute = @"/";
     for (int slot = 0; slot < FEEGA_SLOTS; slot++) { pageLoaded[slot] = NO; }
-    NSString *node = nodeBinary();
-    NSDictionary<NSString *, NSString *> *env = shellEnv();
     if (!cliPath.length) { cliPath = findFile(searchRoots(), @[@"npx/dist/cli.cjs", @"../../npx/dist/cli.cjs"]); }
-    if (!cliPath.length) { feNotify(@"The engine could not be found.", nil, nil); return; }
-    enginePid = spawnProgram(@[node, cliPath, folder, @"--no-open", @"--port", [NSString stringWithFormat:@"%d", enginePort]], env, &engineStdin);
-    if (enginePid <= 0) { feNotify(@"The engine did not start.", nil, nil); return; }
+    if (!cliPath.length) { feFail(@"the Feega engine (npx/dist/cli.cjs) was not found."); return; }
+    if (!feStartEngine(folder)) { return; }
     if (bridge) { [bridge reload]; }
     feWriteDiagnostics(@"engine-restart", folder);
 }
@@ -1550,21 +1831,20 @@ static void feOpenFolder(NSString *raw) {
     NSString *dir = [raw stringByExpandingTildeInPath];
     if (![dir isAbsolutePath]) { dir = [[NSFileManager.defaultManager currentDirectoryPath] stringByAppendingPathComponent:dir]; }
     dir = [dir stringByStandardizingPath];
-    BOOL isDir = NO;
-    if (![[NSFileManager defaultManager] fileExistsAtPath:dir isDirectory:&isDir] || !isDir) {
-        NSAlert *alert = [[NSAlert alloc] init];
-        alert.messageText = [dir lastPathComponent];
-        alert.informativeText = @"That folder is not there anymore.";
-        [alert addButtonWithTitle:@"OK"];
-        [alert runModal];
+    NSString *problem = feFolderProblem(dir);
+    if (problem) {
+        feDeskSet(@"failed", dir.lastPathComponent, dir, problem);
+        feFocusWindow();
         return;
     }
-    if (currentFolder.length && [currentFolder isEqualToString:dir]) { feFocusWindow(); return; }
+    BOOL running = [deskMode isEqualToString:@"ready"] || [deskMode isEqualToString:@"starting"];
+    if (running && currentFolder.length && [currentFolder isEqualToString:dir]) { feFocusWindow(); return; }
     currentFolder = dir;
     if (!feSettings) { feLoadSettings(); }
     feVisitRecent(dir);
     feRememberOpen(dir);
     feFocusWindow();
+    feShellSayStatus();
     if (getenv("FEEGA_BENCH")) { return; }
     feRestartEngine(dir);
 }
@@ -1718,7 +1998,7 @@ static void fePollProposals(void) {
         if (autoOpen) { feFocusWindow(); continue; }
         NSString *agent = [proposal[@"agent"] isKindOfClass:NSString.class] ? proposal[@"agent"] : @"agent";
         NSString *line = [proposal[@"line"] isKindOfClass:NSString.class] ? proposal[@"line"] : @"proposal ready";
-        NSString *link = [NSString stringWithFormat:@"feega://proposal?dir=%@&id=%@", [currentFolder stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet], [pid stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]];
+        NSString *link = [NSString stringWithFormat:@"feega-blood://proposal?dir=%@&id=%@", [currentFolder stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet], [pid stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]];
         feNotify([NSString stringWithFormat:@"%@: %@", agent, line], [NSString stringWithFormat:@"proposal-%@", pid], @{@"link": link});
     }
     if (changed) {
@@ -1829,6 +2109,7 @@ void feegaHandleLinkExternal(NSString *raw) {
             feSaveAccount(data);
             fePendingSignInState = nil;
             feFocusWindow();
+            say([NSString stringWithFormat:@"shell\nsignin\tsigned-in\t%@", query[@"email"] ?: @""]);
         }
         return;
     }
@@ -1907,6 +2188,28 @@ void feegaHandleLinkExternal(NSString *raw) {
 - (void)actToggleTrace:(id)sender {
     if (shellTracingOn) { feTraceStop(); }
     else { feTraceStart(); }
+}
+
+- (void)handleOpenDocs:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
+    NSAppleEventDescriptor *list = [event paramDescriptorForKeyword:keyDirectObject];
+    for (NSInteger i = 1; i <= list.numberOfItems; i++) {
+        NSAppleEventDescriptor *item = [list descriptorAtIndex:i];
+        NSURL *url = item.fileURLValue;
+        if (!url) {
+            NSString *raw = [[item coerceToDescriptorType:typeFileURL] stringValue];
+            if (raw.length) { url = [NSURL URLWithString:raw]; }
+        }
+        if (!url) {
+            NSString *raw = item.stringValue;
+            if (raw.length) { url = [NSURL fileURLWithPath:raw]; }
+        }
+        if (!url || !url.isFileURL) { continue; }
+        BOOL isDir = NO;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:url.path isDirectory:&isDir] && isDir) {
+            feOpenFolder(url.path);
+            break;
+        }
+    }
 }
 
 - (void)handleGetURL:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
@@ -2035,12 +2338,37 @@ void feegaHandleLinkExternal(NSString *raw) {
 
 static void feSaveWindowState(BOOL force);
 
+static void feLayoutContent(NSWindow *window) {
+    BOOL full = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    NSSize size = feContent.superview.bounds.size;
+    feContent.frame = NSMakeRect(0.0, 0.0, size.width, size.height - (full ? 0.0 : FE_TOP_STRIP));
+}
+
+static void feInsetContent(NSWindow *window) {
+    NSView *content = window.contentView;
+    NSView *frame = [[NSView alloc] initWithFrame:content.frame];
+    frame.wantsLayer = YES;
+    frame.layer.backgroundColor = [NSColor colorWithSRGBRed:8.0 / 255.0 green:8.0 / 255.0 blue:8.0 / 255.0 alpha:1.0].CGColor;
+    window.contentView = frame;
+    content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [frame addSubview:content];
+    [window makeFirstResponder:content];
+    feContent = content;
+    feLayoutContent(window);
+    for (NSNotificationName name in @[NSWindowDidEnterFullScreenNotification, NSWindowDidExitFullScreenNotification]) {
+        [[NSNotificationCenter defaultCenter] addObserverForName:name object:window queue:nil usingBlock:^(NSNotification *note) {
+            feLayoutContent(window);
+        }];
+    }
+}
+
 static void feApplyWindowState(void) {
     if (feWindowApplied) { return; }
     NSView *host = root();
     NSWindow *window = host.window;
     if (!window) { return; }
     feWindowApplied = YES;
+    feInsetContent(window);
     [window setMinSize:NSMakeSize(900.0, 600.0)];
     NSDictionary *saved = feSettings[@"window"];
     if ([saved isKindOfClass:NSDictionary.class] && [saved[@"w"] doubleValue] > 200.0 && [saved[@"h"] doubleValue] > 200.0) {
@@ -2152,10 +2480,74 @@ static void shellRuntimeReady(void) {
         feVisitRecent(currentFolder);
         feRememberOpen(currentFolder);
     }
+    feShellSayStatus();
+    feDeskSay();
     feShellTick();
     feEnsureMenu();
     feWriteDiagnostics(@"runtime-ready", currentFolder ?: @"");
     fePollProposals();
+}
+
+static void feForgetRecent(NSString *dir) {
+    if (!feSettings) { feLoadSettings(); }
+    NSMutableArray *next = [NSMutableArray array];
+    for (id entry in (NSArray *)feSettings[@"recents"]) {
+        if ([entry isKindOfClass:NSDictionary.class] && [entry[@"dir"] isKindOfClass:NSString.class] && ![entry[@"dir"] isEqualToString:dir]) { [next addObject:entry]; }
+    }
+    feSettings[@"recents"] = next;
+    feSaveSettings();
+    if (feShell) { [feShell installMenu]; }
+    feDeskSay();
+}
+
+static void feDeskAct(NSDictionary *ask) {
+    NSString *act = [ask[@"act"] isKindOfClass:NSString.class] ? ask[@"act"] : @"";
+    NSString *arg = [ask[@"arg"] isKindOfClass:NSString.class] ? ask[@"arg"] : @"";
+    if ([act isEqualToString:@"pick"]) { feChooseFolderAsync(); }
+    else if ([act isEqualToString:@"open"]) { feOpenFolder(arg); }
+    else if ([act isEqualToString:@"forget"]) { feForgetRecent(arg); }
+    else if ([act isEqualToString:@"retry"]) { [engineExits removeAllObjects]; if (deskFolder.length) { feOpenFolder(deskFolder); } }
+    else if ([act isEqualToString:@"quit"]) { [NSApp terminate:nil]; }
+    else { say([NSString stringWithFormat:@"welcome\nmsg\t%@ is not connected in this build", feClean(act)]); }
+}
+
+static NSArray<NSString *> *feDroppedFolders(NSPasteboard *board) {
+    NSMutableArray<NSString *> *dirs = [NSMutableArray array];
+    NSArray *urls = [board readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    for (NSURL *url in urls) {
+        BOOL isDir = NO;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:url.path isDirectory:&isDir] && isDir) { [dirs addObject:url.path]; }
+    }
+    return dirs;
+}
+
+@interface FeegaDrop : NSView
+@end
+@implementation FeegaDrop
+- (NSView *)hitTest:(NSPoint)point { return nil; }
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info {
+    return feDroppedFolders(info.draggingPasteboard).count > 0 ? NSDragOperationCopy : NSDragOperationNone;
+}
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
+    NSArray<NSString *> *dirs = feDroppedFolders(info.draggingPasteboard);
+    if (dirs.count == 0) { return NO; }
+    feOpenFolder(dirs.firstObject);
+    return YES;
+}
+@end
+
+static FeegaDrop *dropView;
+
+static void feInstallDrop(NSView *host) {
+    if (!host) { return; }
+    if (!dropView) {
+        dropView = [[FeegaDrop alloc] initWithFrame:host.bounds];
+        dropView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [dropView registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    }
+    if (dropView.superview != host) { [host addSubview:dropView]; }
+    else if (host.subviews.lastObject != dropView) { [host addSubview:dropView positioned:NSWindowAbove relativeTo:nil]; }
+    dropView.frame = host.bounds;
 }
 
 static void shellHandleCommand(NSString *what) {
@@ -2173,22 +2565,48 @@ static void shellHandleCommand(NSString *what) {
         feegaUpdateInstall();
     } else if ([verb isEqualToString:@"notify"] && parts.count > 1) {
         feNotify(parts[1], nil, nil);
+        say(@"shell\nnotice\tNotification sent.");
     } else if ([verb isEqualToString:@"badge"] && parts.count > 1) {
         feSetBadge([parts[1] integerValue]);
     } else if ([verb isEqualToString:@"forget-recent"] && parts.count > 1) {
-        if (!feSettings) { feLoadSettings(); }
-        NSMutableArray *next = [NSMutableArray array];
-        for (id entry in (NSArray *)feSettings[@"recents"]) {
-            if ([entry isKindOfClass:NSDictionary.class] && [entry[@"dir"] isKindOfClass:NSString.class] && ![entry[@"dir"] isEqualToString:parts[1]]) { [next addObject:entry]; }
-        }
-        feSettings[@"recents"] = next;
-        feSaveSettings();
-        if (feShell) { [feShell installMenu]; }
+        feForgetRecent(parts[1]);
     } else if ([verb isEqualToString:@"new-window"]) {
         if (feShell) { [feShell performSelector:@selector(actNewWindow:) withObject:nil]; }
     } else if ([verb isEqualToString:@"wake-settings"]) {
         feShowWakeSettings();
+    } else if ([verb isEqualToString:@"reveal-folder"]) {
+        if (currentFolder.length) {
+            [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:currentFolder]]];
+        } else {
+            say(@"shell\nnotice\tOpen a folder first.");
+        }
+    } else if ([verb isEqualToString:@"signin"]) {
+        fePendingSignInState = [@"desktop." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
+        say(@"shell\nsignin\twaiting\t");
+        NSString *state = [fePendingSignInState stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet];
+        NSString *url = [NSString stringWithFormat:@"https://oh.feega.app/cli/callback?cli_port=0&cli_state=%@", state];
+        if (feUrlAllowed(url)) { [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:url]]; }
+    } else if ([verb isEqualToString:@"signout"]) {
+        [[NSFileManager defaultManager] removeItemAtPath:feSessionPath() error:nil];
+        feKeychainDelete(feBundleId(), @"account-session");
+        fePendingSignInState = nil;
+        say(@"shell\nsignin\tsigned-out\t");
+    } else if ([verb isEqualToString:@"secret-store"] && parts.count > 2) {
+        NSString *account = parts[1];
+        NSData *data = feHexData(parts[2]);
+        BOOL ok = account.length && data && feKeychainSet(feBundleId(), account, data);
+        say([NSString stringWithFormat:@"shell\nsecret\t%@\t%@\t", account, ok ? @"stored" : @"failed"]);
+    } else if ([verb isEqualToString:@"secret-read"] && parts.count > 1) {
+        NSString *account = parts[1];
+        NSData *data = account.length ? feKeychainGet(feBundleId(), account) : nil;
+        if (data) { say([NSString stringWithFormat:@"shell\nsecret\t%@\tstored\t%@", account, feHexEncode(data)]); }
+        else { say([NSString stringWithFormat:@"shell\nsecret\t%@\tmissing\t", account]); }
+    } else if ([verb isEqualToString:@"secret-delete"] && parts.count > 1) {
+        NSString *account = parts[1];
+        BOOL ok = account.length && feKeychainDelete(feBundleId(), account);
+        say([NSString stringWithFormat:@"shell\nsecret\t%@\t%@\t", account, ok ? @"deleted" : @"missing"]);
     } else if ([verb isEqualToString:@"status"]) {
+        feShellSayStatus();
         NSMutableDictionary *report = [NSMutableDictionary dictionary];
         report[@"folder"] = currentFolder ?: @"";
         report[@"engine"] = (enginePid > 0 && pageURL.length) ? @"connected" : @"closed";
@@ -2199,6 +2617,7 @@ static void shellHandleCommand(NSString *what) {
         if (shellTracingOn) { feTraceStop(); } else { feTraceStart(); }
     } else if ([verb isEqualToString:@"pending-signin"] && parts.count > 1) {
         fePendingSignInState = parts[1];
+        say(@"shell\nsignin\twaiting\t");
     } else if ([verb isEqualToString:@"open-url"] && parts.count > 1) {
         if (feUrlAllowed(parts[1])) { [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:parts[1]]]; }
     }
@@ -2518,8 +2937,8 @@ static void feUpdateCheck(FeUpdateMode mode) {
         }
         return;
     }
-    BOOL packaged = [[NSBundle mainBundle].bundlePath hasSuffix:@".app"];
-    if (!packaged) {
+    BOOL official = [[NSBundle mainBundle].bundleIdentifier isEqualToString:FE_BUNDLE_IDENTIFIER];
+    if (!official) {
         if (mode == FeUpdateManual) {
             feUpState = FeUpdateUpToDate;
             feUpVersion = @"";
@@ -2770,11 +3189,12 @@ static void shellBoot(void) {
     feAdoptStoredAccount();
     fePendingLinks = [NSMutableArray array];
     for (NSString *arg in NSProcessInfo.processInfo.arguments) {
-        if ([arg hasPrefix:@"feega://"]) { [fePendingLinks addObject:arg]; }
+        if ([arg hasPrefix:FE_LINK_PREFIX]) { [fePendingLinks addObject:arg]; }
     }
     feEnsureMenu();
     NSUserNotificationCenter.defaultUserNotificationCenter.delegate = feShell;
     [[NSAppleEventManager sharedAppleEventManager] setEventHandler:feShell andSelector:@selector(handleGetURL:withReplyEvent:) forEventClass:kInternetEventClass andEventID:kAEGetURL];
+    [[NSAppleEventManager sharedAppleEventManager] setEventHandler:feShell andSelector:@selector(handleOpenDocs:withReplyEvent:) forEventClass:kCoreEventClass andEventID:kAEOpenDocuments];
     [NSTimer scheduledTimerWithTimeInterval:1.0 target:feShell selector:@selector(tick:) userInfo:nil repeats:YES];
     NSString *icon = nil;
     for (NSString *rootDir in searchRoots()) {

@@ -849,7 +849,7 @@ pub fn doc_pane(s: State, mut v: ui.View<Msg>) {
         kit.col(mut v, "docpanel", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 22.0, clip: true }) { mut v =>
             if !a.link {
                 kit.col(mut v, "doff", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                    kit.text(mut v, "t", "engine not connected", kit.Style { size: 13.0, fg: TEXT_3 })
+                    kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { size: 13.0, fg: TEXT_3 })
                 }
             } else if a.screen == 2u64 {
                 doc_entry(s, a, mut v)

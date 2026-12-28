@@ -34,6 +34,8 @@ function stage(dir, target) {
   mkdirSync(join(src, 'kit'), { recursive: true })
   const kit = join(root, 'kit', 'ui')
   for (const f of bloodFiles(kit)) copyFileSync(join(kit, f), join(src, 'kit', f))
+  const systemKit = join(from, 'kit')
+  for (const f of existsSync(systemKit) ? bloodFiles(systemKit) : []) copyFileSync(join(systemKit, f), join(src, 'kit', f))
   for (const f of bloodFiles(app)) {
     writeFileSync(join(src, f), readFileSync(join(app, f), 'utf8').replace(/\bkit\.View</g, 'ui.View<'))
   }
@@ -44,6 +46,12 @@ function stage(dir, target) {
   for (const f of bloodFiles(from)) copyFileSync(join(from, f), join(src, `host_${f}`))
   copyFileSync(join(from, 'package.blood'), join(pkg, 'package.blood'))
   for (const f of readdirSync(from).filter((f) => /\.(m|c|cpp|h)$/.test(f))) copyFileSync(join(from, f), join(pkg, f))
+  if (target === 'desktop') {
+    const vendorOut = join(pkg, 'vendor')
+    rmSync(vendorOut, { recursive: true, force: true })
+    const vendorIn = join(from, 'vendor')
+    if (existsSync(vendorIn)) cpSync(vendorIn, vendorOut, { recursive: true })
+  }
   if (target === 'web') {
     cpSync(join(from, 'uiweb'), join(out, 'uiweb'), { recursive: true })
     writeFileSync(join(out, 'workspace.blood'), 'Workspace { members: ["app", "uiweb"] }\n')
@@ -71,7 +79,9 @@ export function sync(dir, targets = TARGETS) {
 }
 
 function lock(out) {
-  if (!existsSync(join(out, 'package.lock'))) must('blood', ['pkg', 'lock', '--offline'], out)
+  if (existsSync(join(out, 'package.lock'))) return
+  if (exec('blood', ['pkg', 'lock', '--offline'], out).ok) return
+  must('blood', ['pkg', 'lock'], out)
 }
 
 export async function check(dir, targets = TARGETS) {

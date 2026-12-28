@@ -17,7 +17,6 @@ const WELCOME_BLUE: kit.Color = kit.rgb(0x1F5EFF)
 const WELCOME_GREEN: kit.Color = kit.rgb(0x30D158)
 const WELCOME_RED: kit.Color = kit.rgb(0xE5484D)
 const WELCOME_LINE: kit.Color = kit.rgb(0x2E2E2E)
-const WELCOME_SELECT: kit.Color = kit.rgb(0x1B3575)
 const WELCOME_WHITE: kit.Color = kit.rgb(0xFFFFFF)
 const WELCOME_FEED_BLUE: kit.Color = kit.rgb(0x1F5EFF)
 const WELCOME_FEED_BLUE_TOP: kit.Color = kit.rgb(0x4C80FF)
@@ -43,7 +42,6 @@ const WELCOME_MCP_DOCS: str = "https://docs.feega.app/more/connect-your-agent-vi
 const WELCOME_CLAUDE_CODE: str = "claude mcp add --transport http feega https://oh.feega.app/mcp"
 const WELCOME_CLAUDE_PLUGIN: str = "/plugin marketplace add andreabuttarelli/feega\n/plugin install feega@feega"
 const WELCOME_ANY_AGENT: str = "set up feega — https://www.feega.app/llms.txt"
-const WELCOME_SIGNIN_OFFER: str = "Sign in to connect apps, keep your projects in sync and share live. You can edit without it."
 const WELCOME_SKIP_FOR_NOW: str = "Skip for now"
 
 @derive(Eq, std.Json) pub struct WelcomeGoalRow { id: str = "", label: str = "", detail: str = "", fit: bool = false }
@@ -87,12 +85,12 @@ const WELCOME_SKIP_FOR_NOW: str = "Skip for now"
     HomeOpen, HomeClose, HomeOpenFolder, HomeNewProject, HomeBack, HomeNewDraft(str), HomeNewSend,
     HomeUseRepo, HomeRepoDraft(str), HomeDropRepo, HomeOpenRepo,
     HomeClone, HomeCloneDraft(str), HomeCloneSend, HomeCloneCancel,
-    HomeTemplate, HomeCloud, HomeSignIn, HomeRecent(str), HomeForget(str), HomeAll, HomeImport(u64),
+    HomeTemplate, HomeCloud, HomeSignIn, HomeRecent(str), HomeForget(str), HomeAll, HomeSearch(str), HomeImport(u64),
     ServerAct(str),
     DesktopPick, DesktopRetry, DesktopOpen(str), DesktopClone(str), DesktopTemplate, DesktopCloud, DesktopQuit, DesktopNew
 }
 
-@derive(Eq) pub struct WelcomeArea {
+@derive(Eq, std.Json) pub struct WelcomeArea {
     conn: bool = false,
     project: str = "",
     app_url: str = "",
@@ -104,6 +102,7 @@ const WELCOME_SKIP_FOR_NOW: str = "Skip for now"
     desktop_email: str = "",
     recents: Vec<WelcomeRecentRow> = [],
     recents_all: bool = false,
+    search: str = "",
     home_panel: u64 = 0,
     new_draft: str = "",
     repo_draft: str = "",
@@ -422,6 +421,18 @@ fn WelcomeArea.hear(mut a: WelcomeArea, rows: Vec<str>) {
     }
 }
 
+pub const WELCOME_SEARCH_ABOVE: u64 = 6u64
+
+pub fn welcome_matching(rows: Vec<WelcomeRecentRow>, query: str) -> Vec<WelcomeRecentRow> {
+    let needle = std.text.lower(query.trim())
+    if needle.len() == 0u64 { return rows.clone() }
+    let kept: Vec<WelcomeRecentRow> = []
+    for r in rows {
+        if std.text.lower(r.name.clone()).contains(needle.clone()) { kept.push(r.clone()) }
+    }
+    kept
+}
+
 fn welcome_goal_fit(a: WelcomeArea, id: str) -> bool {
     for g in a.goals {
         if g.id == id { return g.fit }
@@ -472,76 +483,6 @@ fn welcome_find_agent(a: WelcomeArea, id: str) -> Option<WelcomeAgentRow> {
     .None
 }
 
-fn welcome_first_installed(a: WelcomeArea) -> Option<WelcomeAgentRow> {
-    for agent in a.agents {
-        if agent.id != "feega" && agent.installed { return .Some(agent.clone()) }
-    }
-    .None
-}
-
-fn welcome_setup_agent(a: WelcomeArea) -> Option<WelcomeAgentRow> {
-    for agent in a.agents {
-        if agent.id == "claude" && agent.installed { return .Some(agent.clone()) }
-    }
-    .None
-}
-
-fn welcome_setup_refusal(a: WelcomeArea) -> str {
-    if welcome_setup_agent(a) is .Some(_) { return "" }
-    if welcome_first_installed(a) is .Some(other) {
-        if other.id == "codex" || other.id == "opencode" {
-            return "${other.label} can change files without asking, so I can't promise that your code stays as it is. The setup needs Claude Code. You can still ask me for each thing in this chat."
-        }
-        return "I can't promise that ${other.label} writes only in those folders, so I don't run the setup with it. The setup needs Claude Code. You can still ask me for each thing in this chat."
-    }
-    ""
-}
-
-fn welcome_missing_line(a: WelcomeArea) -> str {
-    let parts: Vec<str> = []
-    for m in a.missing {
-        if m.id == "flows" {
-            parts.push(if m.count == 1u64 { "1 flow is missing" } else { "${m.count} flows are missing" })
-        } else if m.id == "board" {
-            parts.push("The board is missing")
-        } else if m.id == "data" {
-            parts.push("The table is missing")
-        } else if m.id == "view" {
-            parts.push("Your view is missing")
-        }
-    }
-    if parts.len() == 0u64 { return "" }
-    let joined = ""
-    for i in 0..parts.len() {
-        if i > 0u64 { joined = "${joined}. " }
-        joined = "${joined}${parts[i]}"
-    }
-    "${joined}. Shall I finish?"
-}
-
-fn welcome_article(word: str) -> str {
-    let low = std.text.lower(word)
-    if low.len() == 0u64 { return "a" }
-    let c = low[0..1].clone()
-    if c == "a" || c == "e" || c == "i" || c == "o" || c == "u" { "an" } else { "a" }
-}
-
-fn welcome_counted(n: u64, one: str) -> str {
-    if n == 1u64 { "1 ${one}" } else { "${n} ${one}s" }
-}
-
-fn welcome_found_line(a: WelcomeArea) -> str {
-    if !a.has_facts { return "I'm looking at your project." }
-    let parts: Vec<str> = []
-    if a.pages > 1u64 { parts.push(welcome_counted(a.pages, "page")) }
-    if a.components > 0u64 { parts.push(welcome_counted(a.components, "component")) }
-    let project = if a.framework.len() > 0u64 { "${welcome_article(a.framework)} ${a.framework} project" } else { "your project" }
-    let asleep = if a.running { "" } else { " It is not running yet." }
-    if parts.len() == 0u64 { return "I see ${project}, with no pages yet.${asleep}" }
-    let joined = if parts.len() > 1u64 { "${parts[0]} and ${parts[1]}" } else { "${parts[0]}" }
-    "I found ${project} with ${joined}.${asleep}"
-}
-
 fn welcome_active_agents(a: WelcomeArea) -> Vec<WelcomeAgentRow> {
     let out: Vec<WelcomeAgentRow> = []
     for agent in a.agents {
@@ -582,9 +523,7 @@ fn welcome_sign_visible(a: WelcomeArea) -> bool {
 }
 
 fn welcome_loading_on(a: WelcomeArea) -> bool {
-    if a.desktop_mode == "starting" { return true }
-    if a.desktop_mode == "failed" { return true }
-    a.server_state == "detecting" || a.server_state == "installing" || a.server_state == "starting" || a.server_state == "restarting" || a.server_state == "stopped" || a.devstop_on
+    a.desktop_mode == "starting" || a.desktop_mode == "failed"
 }
 
 fn WelcomeArea.shows(a: WelcomeArea) -> bool {
@@ -609,8 +548,12 @@ fn welcome_screen(s: State) -> u64 {
     if a.desktop_mode == "starting" { return 5u64 }
     if welcome_loading_on(a) && a.welcome_phase != "closed" { return 5u64 }
     if welcome_loading_on(a) && a.conn { return 5u64 }
-    if a.shows() { return 2u64 }
     0u64
+}
+
+pub fn welcome_covers(s: State) -> bool {
+    let screen = welcome_screen(s)
+    screen != 0u64 && screen != 6u64
 }
 
 fn welcome_onboarding_count(a: WelcomeArea) -> u64 {
@@ -986,6 +929,7 @@ fn WelcomeArea.update(mut a: WelcomeArea, move m: WelcomeAreaMsg) -> str {
         .HomeRecent(dir) => { out = welcome_desk_act("open", dir) }
         .HomeForget(dir) => { out = welcome_desk_act("forget", dir) }
         .HomeAll => { a.recents_all = true }
+        .HomeSearch(t) => { a.search = move t }
         .HomeImport(i) => {
             a.line = if i == 0u64 { "Figma import is not connected here" } else { "Penpot import is not connected here" }
         }
@@ -1114,31 +1058,6 @@ fn welcome_feego(mut v: ui.View<Msg>, key: str, cell: f32) {
     }
 }
 
-fn welcome_goal_icon(id: str) -> app.icons.Icon {
-    if id == "interface" { .MousePointerClick }
-    else if id == "paths" { .Workflow }
-    else if id == "boards" { .Shapes }
-    else if id == "data" { .Table2 }
-    else if id == "view" { .ChartColumn }
-    else { .Sparkles }
-}
-
-fn welcome_tile(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, label: str, detail: str, on: bool, move msg: Msg) {
-    kit.tap(mut v, key, kit.Style { w: .Fill, min_h: 68.0, bg: if on { WELCOME_SELECT } else { WELCOME_INPUT }, border: if on { WELCOME_BLUE } else { WELCOME_LINE }, border_w: 1.0, radius: 12.0, pt: 10.0, pb: 10.0, pl: 11.0, pr: 11.0, gap: 2.0, hover_bg: if on { WELCOME_SELECT } else { WELCOME_HOVER } }, false, move msg) { mut v =>
-        kit.row(mut v, "top", kit.Style { w: .Fill, align: .Center }) { mut v =>
-            welcome_icon(mut v, "i", icon, 20.0, WELCOME_TEXT2)
-            kit.grow(mut v, "g")
-            if on { kit.text(mut v, "k", "✓", kit.Style { size: 12.0, weight: .Bold, fg: WELCOME_WHITE, bg: WELCOME_BLUE, radius: 5.0, pl: 4.0, pr: 4.0 }) }
-        }
-        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: WELCOME_TEXT })
-        kit.text(mut v, "d", detail, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: WELCOME_TEXT2 })
-    }
-}
-
-fn welcome_center_title(mut v: ui.View<Msg>, key: str, text: str) {
-    kit.text(mut v, key, text, kit.Style { w: .Fill, text: .Center, size: 34.0, weight: .Medium, line: 38.0, fg: WELCOME_TEXT })
-}
-
 fn welcome_list_row(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, label: str, hint: str, gone: bool, move msg: Msg) {
     kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(40.0), radius: 12.0, gap: 10.0, align: .Center, pl: 12.0, pr: 12.0, hover_bg: if gone { kit.NONE } else { WELCOME_HOVER }, opacity: if gone { 0.6 } else { 1.0 } }, true, msg) { mut v =>
         welcome_icon(mut v, "i", icon, 16.0, if gone { WELCOME_TEXT3 } else { WELCOME_TEXT2 })
@@ -1213,13 +1132,21 @@ fn welcome_list(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
                 if a.desktop_email.len() > 0u64 {
                     welcome_list_row(mut v, "cloud", .Database, "cloud projects", "on feega.app", false, .WelcomeArea(.HomeCloud))
                 }
-                let shown = if a.recents_all { a.recents.len() } else { std.num.min(a.recents.len(), 6u64) }
+                if a.recents.len() > WELCOME_SEARCH_ABOVE {
+                    kit.field(mut v, "find", "find a project", a.search.clone(), kit.Style { w: .Fill, h: .Px(32.0), size: 13.0, fg: WELCOME_TEXT, bg: WELCOME_INPUT, radius: 10.0, pl: 12.0, pr: 12.0 }, { move t => .WelcomeArea(.HomeSearch(move t)) })
+                }
+                let rows = welcome_matching(a.recents.clone(), a.search.clone())
+                let searching = a.search.trim().len() > 0u64
+                let shown = if a.recents_all || searching { rows.len() } else { std.num.min(rows.len(), 6u64) }
                 for i in 0..shown {
-                    let r = a.recents[i]
+                    let r = rows[i]
                     let key = "recent${i}"
                     welcome_list_row(mut v, key, .File, r.name.clone(), if r.exists { welcome_ago_text(r.ago.clone()) } else { "not found" }, !r.exists, .WelcomeArea(.HomeRecent(r.dir.clone())))
                 }
-                if a.recents.len() > shown {
+                if searching && rows.len() == 0u64 {
+                    kit.text(mut v, "none", "no project matches", kit.Style { w: .Fill, size: 12.0, fg: WELCOME_TEXT3, pl: 12.0, pt: 4.0 })
+                }
+                if rows.len() > shown {
                     kit.tap(mut v, "all", kit.Style { h: .Px(30.0), pl: 12.0, pr: 12.0, radius: 8.0, align: .Center, hover_bg: WELCOME_HOVER }, true, .WelcomeArea(.HomeAll)) { mut v =>
                         kit.text(mut v, "t", "all projects", kit.Style { size: 12.0, fg: WELCOME_TEXT3 })
                     }
@@ -1300,218 +1227,6 @@ fn welcome_clone(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
                 welcome_small_btn(mut v, "go", "Clone", WELCOME_BLUE, WELCOME_WHITE, .WelcomeArea(.HomeCloneSend))
             }
             if a.line.len() > 0u64 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, size: 12.0, fg: WELCOME_TEXT2 }) }
-        }
-    }
-}
-
-fn welcome_goals(s: State, w: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    let cw = std.f32.min(w - 32.0, 540.0)
-    let fitgoals: Vec<WelcomeGoalRow> = []
-    for g in a.goals {
-        if g.fit { fitgoals.push(g.clone()) }
-    }
-    kit.col(mut v, "goals", kit.Style { w: .Px(cw), gap: 10.0 }) { mut v =>
-        kit.text(mut v, "hello", "Hi, I'm Feego. In Feega you edit your running app by hand, or ask me, and the code changes with it.", kit.Style { w: .Fill, size: 13.0, line: 20.0, fg: WELCOME_TEXT })
-        kit.text(mut v, "found", welcome_found_line(a), kit.Style { w: .Fill, size: 13.0, line: 20.0, fg: WELCOME_TEXT })
-        if a.note.len() > 0u64 { kit.text(mut v, "note", a.note, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_TEXT2 }) }
-        kit.text(mut v, "q", "What do you want to do first?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: WELCOME_TEXT })
-        let total = fitgoals.len() + 1u64
-        kit.grid(mut v, "tiles", kit.Style { w: .Fill, gap: 8.0 }, 2u64, total) { mut v, i =>
-            if i == 0u64 {
-                welcome_tile(mut v, "sur", .Sparkles, "Surprise me", "I look at your app and show you the best I can do", a.surprise, .WelcomeArea(.Goal("surprise".clone())))
-            } else if i - 1u64 < fitgoals.len() {
-                let g = fitgoals[i - 1u64]
-                let on = welcome_has(a.picked, g.id)
-                welcome_tile(mut v, "go${i}", welcome_goal_icon(g.id), g.label, g.detail, on, .WelcomeArea(.Goal(g.id.clone())))
-            }
-        }
-        if welcome_has(a.picked, "view") {
-            kit.field(mut v, "wish", "What should it show?", a.wish, kit.Style { w: .Fill, h: .Px(32.0), size: 13.0, fg: WELCOME_TEXT, bg: WELCOME_INPUT, radius: 8.0, pl: 10.0, pr: 10.0 }, { move t => .WelcomeArea(.Wish(move t)) })
-        }
-        kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center, mt: 4.0 }) { mut v =>
-            kit.text(mut v, "hint", "Pick one or more, or write to me below.", kit.Style { w: .Fill, size: 12.0, fg: WELCOME_TEXT2 })
-            kit.button(mut v, "later", "Not now", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, fg: WELCOME_TEXT, bg: WELCOME_RAISED, hover_bg: WELCOME_HOVER }, .WelcomeArea(.Later))
-            let ready = a.picked.len() > 0u64 && (!welcome_has(a.picked, "view") || a.wish.trim().len() > 0u64)
-            kit.button(mut v, "next", "Continue", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, fg: WELCOME_WHITE, bg: if ready { WELCOME_BLUE } else { kit.rgb(0x1D3A8A) }, hover_bg: if ready { kit.rgb(0x3B74FF) } else { kit.rgb(0x1D3A8A) } }, .WelcomeArea(.Continue))
-        }
-        if a.line.len() > 0u64 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, size: 12.0, fg: WELCOME_TEXT2 }) }
-    }
-}
-
-fn welcome_origin(s: State, w: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    let cw = std.f32.min(w - 32.0, 540.0)
-    kit.col(mut v, "origin", kit.Style { w: .Px(cw), gap: 10.0 }) { mut v =>
-        kit.text(mut v, "q", "Do you already have a design somewhere?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: WELCOME_TEXT })
-        kit.grid(mut v, "orig", kit.Style { w: .Fill, gap: 8.0 }, 2u64, 2u64) { mut v, i =>
-            if i == 0u64 {
-                welcome_tile(mut v, "fig", .PenTool, "Figma", "Bring in its colours, text styles and shadows", false, .WelcomeArea(.Origin(0)))
-            } else {
-                welcome_tile(mut v, "code", .File, "Just the code", "Start from what the project has", false, .WelcomeArea(.Origin(1)))
-            }
-        }
-        if a.origin_note.len() > 0u64 { kit.text(mut v, "note", a.origin_note, kit.Style { w: .Fill, size: 12.0, fg: WELCOME_TEXT2 }) }
-        kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
-            welcome_ghost(mut v, "skip", "Skip", .WelcomeArea(.OriginSkip))
-        }
-    }
-}
-
-fn welcome_consent(s: State, w: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    let cw = std.f32.min(w - 32.0, 540.0)
-    let steps = welcome_steps(a)
-    let agent = welcome_setup_agent(a)
-    let refusal = welcome_setup_refusal(a)
-    let has_agent = agent is .Some(_)
-    kit.col(mut v, "consent", kit.Style { w: .Px(cw), gap: 10.0 }) { mut v =>
-        kit.text(mut v, "q", "Shall I set it up?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: WELCOME_TEXT })
-        kit.col(mut v, "steps", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
-            for i in 0..steps.len() {
-                let st = steps[i]
-                let kept = !welcome_has(a.refused, st.id)
-                let key = "st${i}"
-                kit.tap(mut v, key, kit.Style { w: .Fill, bg: WELCOME_INPUT, border: WELCOME_LINE, border_w: 1.0, radius: 12.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 2.0, hover_bg: WELCOME_HOVER }, true, .WelcomeArea(.StepToggle(st.id.clone()))) { mut v =>
-                    kit.row(mut v, "row", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                        kit.col(mut v, "box", kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 3.0, bg: if kept { WELCOME_BLUE } else { kit.NONE }, border: if kept { WELCOME_BLUE } else { WELCOME_TEXT3 }, border_w: 1.5, align: .Center, justify: .Center }) { mut v =>
-                            if kept { kit.text(mut v, "k", "✓", kit.Style { size: 10.0, weight: .Bold, fg: WELCOME_WHITE }) }
-                        }
-                        kit.text(mut v, "l", st.label, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WELCOME_TEXT })
-                    }
-                    kit.text(mut v, "d", "Writes in ${st.folder}", kit.Style { w: .Fill, size: 11.0, fg: WELCOME_TEXT2, pl: 22.0 })
-                }
-            }
-        }
-        if refusal.len() == 0u64 {
-            let plan = if has_agent { " This runs on your own Claude Code plan." } else { "" }
-            kit.text(mut v, "writes", "I write only there. The code of your app stays as it is.${plan}", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_TEXT2 })
-        }
-        if refusal.len() > 0u64 {
-            kit.text(mut v, "refusal", refusal, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_TEXT2 })
-        } else if !has_agent {
-            kit.text(mut v, "noagent", "I need a coding agent on this computer for this, and it is Claude Code. You can keep editing by hand without one.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_TEXT2 })
-        }
-        kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-            welcome_small_btn(mut v, "back", "Back", WELCOME_RAISED, WELCOME_TEXT, .WelcomeArea(.ConsentBack))
-            kit.grow(mut v, "g")
-            welcome_small_btn(mut v, "later", "Later", WELCOME_RAISED, WELCOME_TEXT, .WelcomeArea(.Later))
-            if has_agent && refusal.len() == 0u64 {
-                welcome_small_btn(mut v, "go", "Set it up", WELCOME_BLUE, WELCOME_WHITE, .WelcomeArea(.StartSetup))
-            } else {
-                welcome_small_btn(mut v, "agent", "Get an agent", WELCOME_BLUE, WELCOME_WHITE, .WelcomeArea(.GetAgent))
-            }
-        }
-    }
-}
-
-fn welcome_working(s: State, w: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    let cw = std.f32.min(w - 32.0, 540.0)
-    kit.col(mut v, "working", kit.Style { w: .Px(cw), gap: 8.0 }) { mut v =>
-        kit.text(mut v, "t", "Feego is setting up your project.", kit.Style { w: .Fill, size: 16.0, weight: .Semibold, fg: WELCOME_TEXT })
-        kit.text(mut v, "p", "You can keep working while I do this.", kit.Style { w: .Fill, size: 13.0, fg: WELCOME_TEXT2 })
-        let steps = welcome_steps(a)
-        for st in steps {
-            kit.text(mut v, "s", st.label, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_TEXT2 })
-        }
-    }
-}
-
-fn welcome_end(s: State, w: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    let cw = std.f32.min(w - 32.0, 540.0)
-    let missing = welcome_missing_line(a)
-    kit.col(mut v, "end", kit.Style { w: .Px(cw), gap: 10.0 }) { mut v =>
-        if a.made.len() > 0u64 {
-            kit.col(mut v, "made", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
-                for i in 0..a.made.len() {
-                    let row = a.made[i]
-                    kit.row(mut v, "m${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                        kit.text(mut v, "l", row.label, kit.Style { w: .Px(52.0), size: 12.0, fg: WELCOME_TEXT2 })
-                        kit.tap(mut v, "n", kit.Style { h: .Px(24.0), pl: 4.0, pr: 4.0, radius: 6.0, align: .Center, hover_bg: WELCOME_HOVER }, true, .WelcomeArea(.TryNext)) { mut v =>
-                            kit.text(mut v, "t", row.name, kit.Style { size: 13.0, fg: kit.rgb(0x7EA2FF) })
-                        }
-                    }
-                }
-            }
-        }
-        if a.next_goal.len() > 0u64 {
-            kit.col(mut v, "try", kit.Style { w: .Fill, bg: WELCOME_INPUT, radius: 12.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
-                kit.text(mut v, "q", "Try this", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: WELCOME_TEXT })
-                kit.text(mut v, "p", a.next_text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_TEXT2 })
-                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, justify: .End }) { mut v =>
-                    kit.button(mut v, "go", a.next_label, kit.Style { h: .Px(28.0), radius: 8.0, pl: 10.0, pr: 10.0, size: 12.0, fg: WELCOME_TEXT, bg: WELCOME_RAISED, hover_bg: WELCOME_HOVER }, .WelcomeArea(.TryNext))
-                }
-            }
-        }
-        if a.apps.len() > 0u64 && a.error.len() == 0u64 {
-            kit.text(mut v, "aq", "Apps I could use with you", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: WELCOME_TEXT })
-            for i in 0..a.apps.len() {
-                let app = a.apps[i]
-                kit.text(mut v, "w${i}", "${app.why}.", kit.Style { w: .Fill, size: 12.0, fg: WELCOME_TEXT2 })
-                kit.row(mut v, "ar${i}", kit.Style { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-                    kit.text(mut v, "n", app.label, kit.Style { w: .Fill, size: 13.0, fg: WELCOME_TEXT })
-                    welcome_small_btn(mut v, "c", "Connect", WELCOME_RAISED, WELCOME_TEXT, .WelcomeArea(.AppConnect(app.toolkit.clone())))
-                }
-            }
-        }
-        if a.account_state != "signed-in" && !a.sign_offer_hidden && a.error.len() == 0u64 {
-            kit.col(mut v, "signin", kit.Style { w: .Fill, bg: WELCOME_INPUT, radius: 12.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
-                kit.text(mut v, "p", WELCOME_SIGNIN_OFFER, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_TEXT2 })
-                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, justify: .End }) { mut v =>
-                    kit.button(mut v, "skip", "Skip for now", kit.Style { h: .Px(28.0), radius: 8.0, pl: 10.0, pr: 10.0, size: 12.0, fg: WELCOME_TEXT2, bg: kit.NONE }, .WelcomeArea(.HideSignIn))
-                    kit.button(mut v, "in", "Sign in", kit.Style { h: .Px(28.0), radius: 8.0, pl: 10.0, pr: 10.0, size: 12.0, fg: WELCOME_TEXT, bg: WELCOME_RAISED, hover_bg: WELCOME_HOVER }, .WelcomeArea(.SignInOffer))
-                }
-            }
-        }
-        if missing.len() > 0u64 && a.error.len() == 0u64 {
-            kit.text(mut v, "missing", missing, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: WELCOME_TEXT })
-        }
-        if a.error.len() > 0u64 {
-            kit.text(mut v, "err", a.error, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WELCOME_RED })
-        }
-        kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, justify: .End, align: .Center }) { mut v =>
-            kit.button(mut v, "done", "Done", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, fg: WELCOME_TEXT, bg: WELCOME_RAISED, hover_bg: WELCOME_HOVER }, .WelcomeArea(.EndDone))
-            if missing.len() > 0u64 {
-                kit.button(mut v, "finish", if a.error.len() > 0u64 { "Try again" } else { "Finish" }, kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, fg: WELCOME_WHITE, bg: WELCOME_BLUE, hover_bg: kit.rgb(0x3B74FF) }, .WelcomeArea(.Finish))
-            }
-        }
-    }
-}
-
-fn welcome_unfinished(s: State, w: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    let cw = std.f32.min(w - 32.0, 540.0)
-    let missing = welcome_missing_line(a)
-    kit.col(mut v, "unfinished", kit.Style { w: .Px(cw), gap: 10.0 }) { mut v =>
-        kit.text(mut v, "p", missing, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: WELCOME_TEXT })
-        kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, justify: .End }) { mut v =>
-            kit.button(mut v, "no", "No thanks", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, fg: WELCOME_TEXT, bg: WELCOME_RAISED, hover_bg: WELCOME_HOVER }, .WelcomeArea(.EndDone))
-            kit.button(mut v, "finish", "Finish", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, fg: WELCOME_WHITE, bg: WELCOME_BLUE, hover_bg: kit.rgb(0x3B74FF) }, .WelcomeArea(.Finish))
-        }
-    }
-}
-
-fn welcome_card(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
-    let a = s.welcome
-    welcome_panel(mut v, "welcome_card_panel", w, h, WELCOME_PANEL) { mut v =>
-        kit.col(mut v, "center", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 16.0, pr: 16.0, pt: 16.0, pb: 16.0 }) { mut v =>
-            if a.welcome_phase == "working" {
-                welcome_working(s, w, mut v)
-            } else if a.welcome_phase == "ready" || a.welcome_phase == "partial" {
-                if a.watched {
-                    welcome_end(s, w, mut v)
-                } else {
-                    welcome_unfinished(s, w, mut v)
-                }
-            } else if a.stage == 1u64 {
-                welcome_origin(s, w, mut v)
-            } else if a.stage == 2u64 {
-                welcome_consent(s, w, mut v)
-            } else {
-                welcome_goals(s, w, mut v)
-            }
         }
     }
 }
@@ -1954,22 +1669,12 @@ fn welcome_sign(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
 
 fn welcome_loading(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
     let a = s.welcome
-    let failed = a.desktop_mode == "failed" || (a.desktop_mode != "starting" && (a.devstop_on || a.server_state == "stopped"))
+    let failed = a.desktop_mode != "starting" && (a.devstop_on || a.server_state == "stopped")
     let cw = std.f32.min(w - 32.0, 420.0)
     welcome_panel(mut v, "welcome_loading_panel", w, h, WELCOME_STAGE) { mut v =>
         kit.col(mut v, "center", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 20.0, pr: 20.0, pt: 20.0, pb: 20.0 }) { mut v =>
             kit.col(mut v, "card", kit.Style { w: .Px(cw), bg: WELCOME_CARD, radius: 16.0, pt: 18.0, pb: 16.0, pl: 18.0, pr: 18.0, gap: 10.0 }) { mut v =>
-                if a.desktop_mode == "failed" {
-                    kit.text(mut v, "h", "Feega could not open this folder.", kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: WELCOME_TEXT })
-                    if a.desktop_name.len() > 0u64 { kit.text(mut v, "n", a.desktop_name, kit.Style { w: .Fill, size: 13.0, fg: WELCOME_TEXT2 }) }
-                    if a.desktop_message.len() > 0u64 { kit.text(mut v, "m", a.desktop_message, kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WELCOME_TEXT2 }) }
-                    kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, justify: .End }) { mut v =>
-                        kit.button(mut v, "pick", "Choose folder", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, fg: WELCOME_TEXT, bg: WELCOME_RAISED, hover_bg: WELCOME_HOVER }, .WelcomeArea(.DesktopPick))
-                        if a.desktop_folder.len() > 0u64 {
-                            kit.button(mut v, "retry", "Try again", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, fg: WELCOME_WHITE, bg: WELCOME_BLUE, hover_bg: kit.rgb(0x3B74FF) }, .WelcomeArea(.DesktopRetry))
-                        }
-                    }
-                } else if failed {
+                if failed {
                     let headline = if a.devstop_on && a.devstop_headline.len() > 0u64 { a.devstop_headline.clone() } else { welcome_server_label(a.server_state) }
                     let detail = if a.devstop_on && a.devstop_detail.len() > 0u64 { a.devstop_detail.clone() } else if a.server_reason.len() > 0u64 { a.server_reason.clone() } else { "the project does not start.".clone() }
                     kit.text(mut v, "h", headline, kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: WELCOME_TEXT })
@@ -2020,16 +1725,55 @@ fn welcome_loading(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn welcome_choice(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(48.0), radius: 24.0, pl: 20.0, pr: 20.0, align: .Center, bg: WELCOME_CARD, hover_bg: WELCOME_HOVER }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 16.0, weight: .Medium, fg: WELCOME_TEXT })
+    }
+}
+
+pub fn welcome_failed_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.welcome
+    if a.desktop_mode != "failed" { return }
+    let w = v.width() - 52.0
+    let h = v.height()
+    let name = std.text.lower(a.desktop_name.clone())
+    panel_box(mut v, "welcome_failed", WELCOME_SLOT, 52.0, 0.0, w, h) { mut v =>
+        kit.row(mut v, "launch", kit.Style { w: .Fill, h: .Fill, bg: WELCOME_BACK, pl: 8.0, pr: 12.0, gap: 12.0 }) { mut v =>
+            kit.col(mut v, "side", kit.Style { w: .Px(552.0), h: .Fill, pt: 8.0, pb: 8.0 }) { mut v =>
+                kit.col(mut v, "chat", kit.Style { w: .Fill, h: .Fill, radius: 26.0, bg: WELCOME_PANEL, clip: true }) { mut v =>
+                    kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(52.0), align: .Center, pl: 22.0, pr: 20.0 }) { mut v =>
+                        kit.text(mut v, "name", name.clone(), kit.Style { size: 34.0, line: 34.0, weight: .Medium, fg: WELCOME_TEXT })
+                    }
+                    kit.col(mut v, "said", kit.Style { w: .Fill, pl: 22.0, pr: 22.0, pt: 18.0, gap: 12.0 }) { mut v =>
+                        kit.text(mut v, "bubble", "${a.desktop_name} did not start. ${a.desktop_message}", kit.Style { w: .Fill, size: 16.0, line: 22.0, fg: WELCOME_TEXT })
+                        kit.col(mut v, "choices", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                            if a.desktop_folder.len() > 0u64 { welcome_choice(mut v, "retry", "try again", .WelcomeArea(.DesktopRetry)) }
+                            welcome_choice(mut v, "pick", "open another folder", .WelcomeArea(.DesktopPick))
+                        }
+                    }
+                }
+            }
+            kit.col(mut v, "rest", kit.Style { w: .Fill, h: .Fill, pt: 44.0, pb: 12.0 }) { mut v =>
+                kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, radius: 22.0, bg: WELCOME_CARD }) { _v => }
+            }
+        }
+    }
+}
+
+pub fn welcome_desk_busy(a: WelcomeArea) -> bool { a.desktop_mode == "starting" || a.desktop_mode == "failed" }
+
+pub fn welcome_desk_screen(s: State, mut v: ui.View<Msg>) {
+    welcome_loading(s, v.width() - 16.0 - 52.0, v.height() - 16.0, mut v)
+}
+
 pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
     let screen = welcome_screen(s)
-    if screen == 0u64 { return }
+    if screen == 0u64 || s.welcome.desktop_mode == "failed" { return }
     let w = v.width() - 52.0 - 8.0 - s.width()
     if s.chat { w -= 8.0 }
     let h = v.height() - 16.0 - 36.0
     if screen == 1u64 {
         welcome_home(s, w, h, mut v)
-    } else if screen == 2u64 {
-        welcome_card(s, w, h, mut v)
     } else if screen == 3u64 {
         welcome_provider(s, w, h, mut v)
     } else if screen == 4u64 {
@@ -2039,4 +1783,26 @@ pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
     } else if screen == 7u64 {
         welcome_sign(s, w, h, mut v)
     }
+}
+
+test "the project search keeps recents whose name holds the words" {
+    let a = WelcomeArea {}
+    a.hear(["welcome".clone(), "recent\tShop\t/p/shop\ttoday\t1".clone(), "recent\tBlog\t/p/blog\ttoday\t1".clone(), "recent\tshop-admin\t/p/admin\ttoday\t0".clone()])
+    a.update(.HomeSearch("SHOP".clone()))
+    let found = welcome_matching(a.recents.clone(), a.search.clone())
+    assert found.len() == 2u64
+    assert found[1].name == "shop-admin"
+    a.update(.HomeSearch("".clone()))
+    assert welcome_matching(a.recents.clone(), a.search.clone()).len() == 3u64
+}
+
+test "a project that is starting or failed takes over the start screen" {
+    let a = WelcomeArea {}
+    assert !welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tstarting\tshop\t/p/shop\t\t\t".clone()])
+    assert welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tfailed\tshop\t/p/shop\tnot a web project\t\t".clone()])
+    assert welcome_desk_busy(a.clone())
+    a.hear(["welcome".clone(), "desktop\tready\tshop\t/p/shop\t\t\t".clone()])
+    assert !welcome_desk_busy(a.clone())
 }

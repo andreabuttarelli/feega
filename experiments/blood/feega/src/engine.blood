@@ -1,5 +1,7 @@
 namespace app
 
+pub const ENGINE_WAIT: str = "starting your site"
+
 @derive(Eq, std.Json) pub struct Project {
     connected: bool = false
     name: str = ""
@@ -11,6 +13,8 @@ namespace app
     phone_h: f32 = 0.0
     tablet_h: f32 = 0.0
     xl_h: f32 = 0.0
+    history: Vec<str> = []
+    history_at: i64 = -1i64
 }
 
 fn Project.reset(mut p: Project) {
@@ -23,6 +27,47 @@ fn Project.reset(mut p: Project) {
     p.phone_h = 0.0
     p.tablet_h = 0.0
     p.xl_h = 0.0
+    p.history = []
+    p.history_at = -1i64
+}
+
+pub fn Project.visit(mut p: Project, route: str) {
+    let next = if route.len() == 0 { "/".clone() } else { route.clone() }
+    if p.history_at >= 0i64 && p.history_at.to_u64() < p.history.len() && p.history[p.history_at.to_u64()] == next {
+        return
+    }
+    let kept: Vec<str> = []
+    let end = if p.history_at >= 0i64 { p.history_at.to_u64() + 1u64 } else { 0u64 }
+    for i in 0..std.num.min(end, p.history.len()) {
+        kept.push(p.history[i].clone())
+    }
+    kept.push(next)
+    p.history = kept
+    p.history_at = p.history.len().to_i64() - 1i64
+}
+
+pub fn Project.can_back(p: Project) -> bool { p.history_at > 0i64 }
+
+pub fn Project.can_forward(p: Project) -> bool {
+    p.history_at >= 0i64 && p.history_at + 1i64 < p.history.len().to_i64()
+}
+
+pub fn Project.nav_back(mut p: Project) -> Option<str> {
+    if p.history_at <= 0i64 { return .None }
+    if p.history_at.to_u64() >= p.history.len() { return .None }
+    p.history_at -= 1i64
+    let route = p.history[p.history_at.to_u64()].clone()
+    p.route = route.clone()
+    .Some(route)
+}
+
+pub fn Project.nav_forward(mut p: Project) -> Option<str> {
+    let next = p.history_at + 1i64
+    if p.history_at < 0i64 || next >= p.history.len().to_i64() { return .None }
+    p.history_at = next
+    let route = p.history[p.history_at.to_u64()].clone()
+    p.route = route.clone()
+    .Some(route)
 }
 
 fn Project.hear(mut p: Project, rows: Vec<str>) {
@@ -35,7 +80,9 @@ fn Project.hear(mut p: Project, rows: Vec<str>) {
         } else if f[0] == "app" {
             p.url = if f.len() > 1 { f[1].clone() } else { "" }
             p.name = if f.len() > 2 { f[2].clone() } else { "" }
-            p.route = if f.len() > 3 { f[3].clone() } else { "" }
+            let route = if f.len() > 3 { f[3].clone() } else { "" }
+            p.route = route.clone()
+            if route.len() > 0 { p.visit(route) }
         } else if f[0] == "branch" {
             p.branch = if f.len() > 1 { f[1].clone() } else { "" }
         } else if f[0] == "routes" {

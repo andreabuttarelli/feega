@@ -1,7 +1,7 @@
 /// Lucide icons (ISC licence) as strokes. Generated.
 namespace app.icons
 
-@derive(Copy, Eq) pub enum Icon { PenTool, Workflow, Shapes, Palette, Database, LayoutDashboard, Ellipsis, Plus, GitBranch, Blocks, History, Minus, Maximize2, X, ChevronDown, ChevronRight, PanelLeft, PanelRight, RefreshCw, Eye, ListChecks, ExternalLink, ClipboardPlus, Play, File, Square, Menu, Sparkles, MousePointerClick, Table2, ChartColumn, Mic, ArrowUp, Monitor, Smartphone, Tablet, Hand, Undo2, Redo2, Download, Type, Image, MousePointer2, ListTree, CircleUserRound, MessageCircle, Copy, Trash2, ClaudeCode, Codex, Gemini, Cursor, Copilot }
+@derive(Copy, Eq) pub enum Icon { PenTool, Workflow, Shapes, Palette, Database, LayoutDashboard, Ellipsis, Plus, GitBranch, Blocks, History, Minus, Maximize2, X, ChevronDown, ChevronRight, PanelLeft, PanelRight, RefreshCw, Eye, ListChecks, ExternalLink, ClipboardPlus, Play, File, Square, Menu, Sparkles, MousePointerClick, Table2, ChartColumn, Mic, ArrowUp, ArrowLeft, ArrowRight, Monitor, Smartphone, Tablet, Hand, Undo2, Redo2, Download, Type, Image, MousePointer2, ListTree, CircleUserRound, MessageCircle, Copy, Trash2, ClaudeCode, Codex, Gemini, Cursor, Copilot }
 
 priv fn l(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32) {
     c.line(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, st)
@@ -237,6 +237,16 @@ priv fn strokes(mut c: ui.canvas.Ctx, i: Icon, k: f32, st: ui.canvas.StrokeStyle
         .X => {
             l(mut c, k, st, 18.0, 6.0, 6.0, 18.0)
             l(mut c, k, st, 6.0, 6.0, 18.0, 18.0)
+        }
+        .ArrowLeft => {
+            l(mut c, k, st, 12.0, 19.0, 5.0, 12.0)
+            l(mut c, k, st, 5.0, 12.0, 12.0, 5.0)
+            l(mut c, k, st, 19.0, 12.0, 5.0, 12.0)
+        }
+        .ArrowRight => {
+            l(mut c, k, st, 5.0, 12.0, 19.0, 12.0)
+            l(mut c, k, st, 12.0, 5.0, 19.0, 12.0)
+            l(mut c, k, st, 19.0, 12.0, 12.0, 19.0)
         }
         .ChevronDown => {
             l(mut c, k, st, 6.0, 9.0, 12.0, 15.0)

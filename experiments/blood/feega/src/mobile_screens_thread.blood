@@ -219,6 +219,26 @@ fn m_composer(s: State, mut v: ui.View<Msg>) {
                 }
             }
         }
+        if s.photos.len() > 0u64 || s.photo_busy || s.photo_note.len() > 0u64 {
+            kit.col(mut v, "photos", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.row(mut v, "strip", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    for i in 0..s.photos.len() {
+                        let ph = s.photos[i]
+                        kit.tap(mut v, "ph${i}", kit.Style { w: .Px(58.0), h: .Px(58.0), radius: 8.0, bg: TILE, align: .Center, justify: .Center }, false, .PhotoRemove(ph.id.clone())) { mut v =>
+                            m_icon(mut v, "i", .Image, 22.0, TEXT2)
+                        }
+                    }
+                    if s.photo_busy { m_spinner(mut v, "prep", "Preparing picture…", TEXT3) }
+                    kit.grow(mut v, "pg")
+                    if s.photos.len() > 0u64 {
+                        kit.button(mut v, "clear", "Clear", kit.Style { h: .Px(32.0), pl: 10.0, pr: 10.0, size: 13.0, fg: TEXT2 }, .PhotoClear)
+                    }
+                }
+                if s.photo_note.len() > 0u64 {
+                    kit.text(mut v, "pnote", s.photo_note, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: STATUS_INK })
+                }
+            }
+        }
         kit.col(mut v, "box", kit.Style { w: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, border: FIELD_BORDER, border_w: 1.0, radius: 10.0, bg: INPUT }) { mut v =>
             let hint = if s.thread_working { "Add a message for the agent" } else { "Message the agent" }
             kit.field(mut v, "draft", hint, s.draft, kit.Style { w: .Fill, h: .Px(44.0), size: 15.0, fg: TEXT }, { move t => .ThreadDraft(move t) })
@@ -480,13 +500,7 @@ fn screen_editor(s: State, mut v: ui.View<Msg>) {
             }
             return
         }
-        kit.col(mut v, "ready", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: GUTTER, pr: GUTTER, gap: 12.0 }) { mut v =>
-            m_icon(mut v, "i", .Page, 40.0, TEXT3)
-            let title = if s.editor_name.len() > 0u64 { "Editor · ${s.editor_name}" } else { "Editor" }
-            kit.text(mut v, "t", title, kit.Style { size: 20.0, weight: .Semibold, fg: BRIGHT })
-            kit.text(mut v, "n", "The editor page is hosted by Feega Cloud or your computer. No editor session is connected in this build.", kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT2 })
-            m_button(mut v, "plans", "See credit plans", .Secondary, false, .PaywallOpen)
-        }
+        kit.col(mut v, "ready", kit.Style { w: .Fill, h: .Fill, bg: kit.rgb(0x000000) }) { _v => }
     }
 }
 
@@ -528,10 +542,6 @@ fn screen_page(s: State, mut v: ui.View<Msg>) {
         kit.col(mut v, "frame", kit.Style { w: .Fill, h: .Fill, bg: kit.rgb(0x000000), align: .Center, justify: .Center, pl: GUTTER, pr: GUTTER, gap: 12.0 }) { mut v =>
             if s.page_url.len() == 0u64 {
                 kit.text(mut v, "none", "No page open.", kit.Style { size: 15.0, fg: TEXT2 })
-            } else {
-                m_icon(mut v, "i", .Page, 40.0, TEXT3)
-                kit.text(mut v, "url", s.page_url, kit.Style { w: .Fill, text: .Center, size: 13.0, mono: true, fg: TEXT2 })
-                kit.text(mut v, "note", "Page content is served by the web view on the phone. No page is connected in this build.", kit.Style { w: .Fill, text: .Center, size: 13.0, line: 18.0, fg: TEXT3 })
             }
         }
     }

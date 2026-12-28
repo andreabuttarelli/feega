@@ -230,6 +230,7 @@ fn flows_map(s: State, pw: f32, ph: f32, head_h: f32, mut v: ui.View<Msg>) {
             .Cancel => .Send(.FlowsArea(.Drop))
             _ => .Pass
         } })
+        kit.cursor(mut v, .Grab)
     }
 }
 
@@ -478,7 +479,7 @@ pub fn flows_pane(s: State, mut v: ui.View<Msg>) {
             if !s.project.connected {
                 fplace(mut v, "foff", 0.0, head_h, pw, ph - head_h) { mut v =>
                     kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                        kit.text(mut v, "t", "engine not connected", kit.Style { size: 13.0, fg: F_TEXT3 })
+                        kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { size: 13.0, fg: F_TEXT3 })
                     }
                 }
             } else if s.flows.view == 0u64 {

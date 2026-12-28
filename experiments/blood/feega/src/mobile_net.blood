@@ -1,0 +1,1996 @@
+namespace app.mobile
+
+@derive(Eq, std.Json) pub struct NetCall {
+    pub kind: u8 = 0u8
+    pub id: str = ""
+    pub url: str = ""
+    pub method: str = ""
+    pub headers: str = "{}"
+    pub body: str = ""
+}
+
+@derive(Eq, std.Json) pub struct NetEvent {
+    pub kind: str = ""
+    pub id: str = ""
+    pub status: u64 = 0u64
+    pub headers: str = ""
+    pub body: str = ""
+    pub error: str = ""
+}
+
+@derive(Eq, std.Json) pub struct HostRow {
+    pub id: str = ""
+    pub name: str = ""
+    pub kind: str = ""
+    pub online: bool = false
+    pub project_id: str = ""
+    pub platform: str = ""
+    pub last_seen: str = ""
+}
+
+@derive(Eq, std.Json) pub struct PhotoRec {
+    pub id: str = ""
+    pub data: str = ""
+    pub width: u64 = 0u64
+    pub height: u64 = 0u64
+}
+
+@derive(Eq, std.Json) priv struct EmailPass {
+    pub email: str = ""
+    pub password: str = ""
+}
+
+@derive(Eq, std.Json) priv struct EmailOnly {
+    pub email: str = ""
+}
+
+@derive(Eq, std.Json) priv struct RefreshBody {
+    pub refresh_token: str = ""
+}
+
+@derive(Eq, std.Json) priv struct PasswordBody {
+    pub password: str = ""
+}
+
+@derive(Eq, std.Json) priv struct DeleteBody {
+    pub confirm: str = ""
+}
+
+@derive(Eq, std.Json) priv struct ProjectBody {
+    pub project: str = ""
+}
+
+@derive(Eq, std.Json) priv struct SidBody {
+    pub sid: str = ""
+}
+
+@derive(Eq, std.Json) priv struct HostBody {
+    pub host: str = ""
+}
+
+@derive(Eq, std.Json) priv struct AuthUser {
+    pub id: str = ""
+    pub email: str = ""
+}
+
+@derive(Eq, std.Json) priv struct AuthReply {
+    pub access_token: str = ""
+    pub refresh_token: str = ""
+    pub expires_at: u64 = 0u64
+    pub user: Option<AuthUser> = .None
+    pub error_code: str = ""
+    pub error_description: str = ""
+    pub msg: str = ""
+    pub message: str = ""
+    pub error: str = ""
+}
+
+@derive(Eq, std.Json) priv struct BootProfile {
+    pub name: Option<str> = .None
+    pub email: str = ""
+}
+
+@derive(Eq, std.Json) priv struct BootOrg {
+    pub id: str = ""
+    pub name: str = ""
+    pub role: str = ""
+}
+
+@derive(Eq, std.Json) priv struct BootShell {
+    pub profile: BootProfile = BootProfile {}
+    pub org: BootOrg = BootOrg {}
+}
+
+@derive(Eq, std.Json) priv struct BootData {
+    pub shell: BootShell = BootShell {}
+}
+
+@derive(Eq, std.Json) priv struct BootReply {
+    pub data: Option<BootData> = .None
+    pub error: str = ""
+}
+
+@derive(Eq, std.Json) priv struct Presence {
+    pub user_id: str = ""
+}
+
+@derive(Eq, std.Json) priv struct EditedBy {
+    pub name: str = ""
+}
+
+@derive(Eq, std.Json) priv struct ProjectEntry {
+    pub id: str = ""
+    pub name: str = ""
+    pub framework: Option<str> = .None
+    pub last_opened_at: str = ""
+    pub last_edited_at: Option<str> = .None
+    pub last_edited_by: Option<EditedBy> = .None
+    pub presence: Vec<Presence> = []
+    pub sandbox: Option<str> = .None
+}
+
+@derive(Eq, std.Json) priv struct ProjectsReply {
+    pub projects: Vec<ProjectEntry> = []
+}
+
+@derive(Eq, std.Json) priv struct HostEntry {
+    pub id: str = ""
+    pub name: str = ""
+    pub kind: str = ""
+    pub online: bool = false
+    @std.Json(rename: "projectId") pub project_id: Option<str> = .None
+    pub platform: Option<str> = .None
+    @std.Json(rename: "lastSeenAt") pub last_seen_at: Option<str> = .None
+}
+
+@derive(Eq, std.Json) priv struct HostsReply {
+    pub machines: Vec<HostEntry> = []
+}
+
+@derive(Eq, std.Json) priv struct AttachReply {
+    pub url: str = ""
+    pub owner_grant: Option<str> = .None
+    @std.Json(rename: "ownerGrant") pub owner_grant_alt: Option<str> = .None
+    pub host_key: Option<str> = .None
+    @std.Json(rename: "hostKey") pub host_key_alt: Option<str> = .None
+}
+
+@derive(Eq, std.Json) priv struct WireChat {
+    pub id: str = ""
+    pub agent: str = ""
+    pub title: str = ""
+    pub last: str = ""
+    pub updated_at: f64 = 0.0
+    @std.Json(rename: "updatedAt") pub updated_ms: f64 = 0.0
+    pub running: bool = false
+    pub waiting: bool = false
+    pub queued: u64 = 0u64
+    pub slug: Option<str> = .None
+    pub parent: Option<str> = .None
+    pub cwd: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireChats {
+    pub chats: Vec<WireChat> = []
+    pub active: Option<str> = .None
+    pub policy: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireTool {
+    pub id: str = ""
+    pub title: str = ""
+    pub status: str = ""
+    pub kind: str = ""
+    pub command: Option<str> = .None
+    pub parent: Option<str> = .None
+}
+
+@derive(Eq, std.Json) priv struct WireOption {
+    pub id: str = ""
+    pub name: str = ""
+    pub allows: bool = false
+}
+
+@derive(Eq, std.Json) priv struct WirePlanEntry {
+    pub content: str = ""
+    pub status: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireFrom {
+    pub slug: str = ""
+    pub name: str = ""
+    pub provider: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireItem {
+    pub kind: str = ""
+    pub text: str = ""
+    pub id: str = ""
+    pub title: str = ""
+    pub state: str = ""
+    pub tool: Option<WireTool> = .None
+    pub options: Vec<WireOption> = []
+    pub entries: Vec<WirePlanEntry> = []
+    pub from: Option<WireFrom> = .None
+    pub peer: str = ""
+    pub files: u64 = 0u64
+    pub added: u64 = 0u64
+    pub removed: u64 = 0u64
+    pub author: str = ""
+    pub route: str = ""
+    pub yes_label: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireChatHistory {
+    pub kind: str = ""
+    pub request: str = ""
+    pub chat: str = ""
+    pub items: Vec<WireItem> = []
+    pub state: str = ""
+    pub queue: Vec<WireQueue> = []
+}
+
+@derive(Eq, std.Json) priv struct WireQueue {
+    pub id: str = ""
+    pub text: str = ""
+    @std.Json(rename: "atNextStep") pub at_next: bool = false
+}
+
+@derive(Eq, std.Json) priv struct WireEvent {
+    pub kind: str = ""
+    pub text: str = ""
+    pub reason: str = ""
+    pub tool: Option<WireTool> = .None
+    pub entries: Vec<WirePlanEntry> = []
+    pub id: str = ""
+    pub title: str = ""
+    pub options: Vec<WireOption> = []
+}
+
+@derive(Eq, std.Json) priv struct WireEventEnvelope {
+    pub kind: str = ""
+    pub chat: str = ""
+    pub event: Option<WireEvent> = .None
+    pub state: str = ""
+    pub queue: Vec<WireQueue> = []
+    pub request: str = ""
+    pub session: Option<AuthReply> = .None
+    pub images: Option<bool> = .None
+    pub agent: str = ""
+    pub configs: Vec<WireConfig> = []
+    pub modes: Vec<WireMode> = []
+    pub mode: Option<str> = .None
+    pub usage: Option<WireUsage> = .None
+}
+
+@derive(Eq, std.Json) priv struct WireConfig {
+    pub id: str = ""
+    pub name: str = ""
+    pub category: str = ""
+    pub current: str = ""
+    pub values: Vec<WireOption> = []
+}
+
+@derive(Eq, std.Json) priv struct WireMode {
+    pub id: str = ""
+    pub name: str = ""
+    pub description: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireUsage {
+    pub used: u64 = 0u64
+    pub size: u64 = 0u64
+}
+
+@derive(Eq, std.Json) priv struct WireAgentDef {
+    pub slug: str = ""
+    pub name: str = ""
+    pub role: str = ""
+    pub provider: str = ""
+    pub state: str = ""
+    pub face: str = ""
+    pub color: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireProvider {
+    pub id: str = ""
+    pub label: str = ""
+    pub installed: bool = false
+    pub install: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireAgentDefs {
+    pub agents: Vec<WireAgentDef> = []
+}
+
+@derive(Eq, std.Json) priv struct WireAgents {
+    pub agents: Vec<WireProvider> = []
+}
+
+@derive(Eq, std.Json) priv struct WireProposalRow {
+    pub id: str = ""
+    pub agent: str = ""
+    pub title: str = ""
+    pub route: str = ""
+    pub project: str = ""
+    pub files: f64 = 0.0
+    pub added: f64 = 0.0
+    pub removed: f64 = 0.0
+    pub summary: str = ""
+    pub note: str = ""
+    pub paths: Vec<str> = []
+    pub state: str = ""
+    pub line: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireProposals {
+    pub kind: str = ""
+    pub proposals: Vec<WireProposalRow> = []
+    pub refused: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireFiles {
+    pub kind: str = ""
+    pub request: str = ""
+    pub files: Vec<str> = []
+}
+
+@derive(Eq, std.Json) priv struct WireSessions {
+    pub kind: str = ""
+    pub rows: Vec<WireSession> = []
+}
+
+@derive(Eq, std.Json) priv struct WireSession {
+    pub source: str = ""
+    pub id: str = ""
+    pub title: str = ""
+    pub at: f64 = 0.0
+    pub count: u64 = 0u64
+    pub agent: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireBoards {
+    pub kind: str = ""
+    pub id: f64 = 0.0
+    pub ask: Option<WireBoardAsk> = .None
+    pub ok: bool = false
+    pub boards: Vec<WireBoard> = []
+}
+
+@derive(Eq, std.Json) priv struct WireBoardAsk {
+    pub op: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireBoard {
+    pub id: str = ""
+    pub title: str = ""
+    pub items: Vec<WireBoardItem> = []
+}
+
+@derive(Eq, std.Json) priv struct WireBoardItem {
+    pub id: str = ""
+    pub kind: str = ""
+    pub name: Option<str> = .None
+    pub content: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WireRefused {
+    pub kind: str = ""
+    pub of: str = ""
+    pub why: str = ""
+}
+
+@derive(Eq, std.Json) priv struct WirePolicy {
+    pub kind: str = ""
+    pub policy: str = ""
+}
+
+@derive(Eq, std.Json) priv struct CloudOpenReply {
+    pub outcome: str = ""
+    pub sid: str = ""
+    pub why: str = ""
+    pub error: str = ""
+    pub state: str = ""
+}
+
+@derive(Eq, std.Json) priv struct CloudStatusReply {
+    pub state: str = ""
+    pub sid: str = ""
+    @std.Json(rename: "failedReason") pub failed_reason: str = ""
+}
+
+@derive(Eq, std.Json) priv struct EditorSessionReply {
+    pub url: str = ""
+    @std.Json(rename: "editorOrigin") pub editor_origin: str = ""
+    pub error: str = ""
+}
+
+@derive(Eq, std.Json) priv struct CloudAppsReply {
+    pub apps: Vec<CloudAppEntry> = []
+}
+
+@derive(Eq, std.Json) priv struct CloudAppEntry {
+    pub app: str = ""
+    pub name: str = ""
+    pub framework: str = ""
+}
+
+@derive(Eq, std.Json) priv struct StoredSession {
+    pub access_token: str = ""
+    pub refresh_token: str = ""
+    pub expires_at: u64 = 0u64
+    pub email: str = ""
+    pub user_id: str = ""
+}
+
+pub const NET_HTTP: u8 = 1u8
+pub const NET_WS_OPEN: u8 = 2u8
+pub const NET_WS_SEND: u8 = 3u8
+pub const NET_WS_CLOSE: u8 = 4u8
+pub const NET_KEY_SET: u8 = 5u8
+pub const NET_KEY_DELETE: u8 = 6u8
+pub const NET_PAGE_SHOW: u8 = 7u8
+pub const NET_PAGE_HIDE: u8 = 8u8
+pub const NET_PICK: u8 = 9u8
+pub const NET_KEY_GET: u8 = 10u8
+pub const NET_PAGE_BACK: u8 = 11u8
+pub const NET_OPEN_URL: u8 = 12u8
+pub const NET_RANDOM: u8 = 13u8
+
+const AUTH_KEY: str = "feega.session"
+const OWN_KEY: str = "feega.onboarded"
+const API_PROD: str = "https://oh.feega.app"
+
+fn m_trim_base(raw: str) -> str {
+    let t = raw.trim()
+    while t.ends_with("/") { t = t[0u64..t.len() - 1u64].clone() }
+    if t.len() == 0u64 { API_PROD.clone() } else { t }
+}
+
+pub fn m_net_push(mut s: State, kind: u8, id: str, url: str, method: str, headers: str, body: str) {
+    s.net_out.push(NetCall { kind, id: id.clone(), url: url.clone(), method: method.clone(), headers: headers.clone(), body: body.clone() })
+}
+
+fn m_http(mut s: State, id: str, method: str, url: str, headers: str, body: str) {
+    m_net_push(mut s, NET_HTTP, id, url, method, headers, body)
+}
+
+fn m_ws_send(mut s: State, text: str) {
+    m_net_push(mut s, NET_WS_SEND, "engine", "", "SEND", "{}", text)
+}
+
+fn m_key_set(mut s: State, key: str, value: str) {
+    m_net_push(mut s, NET_KEY_SET, key, "", "SET", "{}", value)
+}
+
+fn m_key_del(mut s: State, key: str) {
+    m_net_push(mut s, NET_KEY_DELETE, key, "", "DEL", "{}", "")
+}
+
+pub fn m_net_find(s: State, kind: u8, id: str) -> Option<NetCall> {
+    for i in 0..s.net_out.len() {
+        if s.net_out[i].kind == kind && s.net_out[i].id == id { return .Some(s.net_out[i].clone()) }
+    }
+    .None
+}
+
+fn m_q(v: str) -> str { std.json.encode(v) }
+
+fn m_headers_anon(key: str, json: bool) -> str {
+    let h = "{\"apikey\":${m_q(key)}"
+    if json { "${h},\"content-type\":\"application/json\"}" } else { "${h}}" }
+}
+
+fn m_headers_auth(token: str, key: str, json: bool) -> str {
+    let h = "{\"authorization\":${m_q("Bearer ${token}")},\"apikey\":${m_q(key)}"
+    if json { "${h},\"content-type\":\"application/json\"}" } else { "${h}}" }
+}
+
+fn m_headers_api(token: str, json: bool) -> str {
+    let h = "{\"authorization\":${m_q("Bearer ${token}")}"
+    if json { "${h},\"content-type\":\"application/json\"}" } else { "${h}}" }
+}
+
+fn m_header_val(headers: str, name: str) -> Option<str> {
+    let want = std.text.lower(name.clone())
+    for line in std.text.split(headers, "\n") {
+        let l = line.trim()
+        if l.len() == 0u64 { continue }
+        let at: Option<u64> = try { .Some(l.find(":")?) } catch { std.NotFound {} => .None }
+        if at is .Some(i) {
+            let k = std.text.lower(l[0u64..i].trim())
+            if k == want { return .Some(l[i + 1u64..l.len()].trim()) }
+        }
+    }
+    .None
+}
+
+fn m_cookie_of(headers: str) -> str {
+    let raw = m_header_val(headers, "set-cookie") ?? ""
+    if raw.len() == 0u64 { return "" }
+    let semi: Option<u64> = try { .Some(raw.find(";")?) } catch { std.NotFound {} => .None }
+    if semi is .Some(i) { raw[0u64..i].trim().clone() } else { raw.trim().clone() }
+}
+
+fn m_json_decode_auth(body: str) -> Option<AuthReply> {
+    try { .Some(std.json.decode<app.mobile.AuthReply>(body)?) } catch { std.json.Bad {} => .None }
+}
+
+fn m_password_note(reply: AuthReply) -> str {
+    let code = reply.error_code.clone()
+    if code == "email_not_confirmed" { return "Confirm your email first. We sent you a link.".clone() }
+    if code == "invalid_credentials" { return "Wrong email or password.".clone() }
+    if code == "weak_password" { return "Choose a longer password.".clone() }
+    if code == "over_email_send_rate_limit" || code == "over_request_rate_limit" { return "Too many tries. Wait a minute.".clone() }
+    if reply.msg.len() > 0u64 { return reply.msg.clone() }
+    if reply.message.len() > 0u64 { return reply.message.clone() }
+    if reply.error_description.len() > 0u64 { return reply.error_description.clone() }
+    if reply.error.len() > 0u64 { return reply.error.clone() }
+    "That did not work. Try again.".clone()
+}
+
+fn m_stored_json(s: State) -> str {
+    let rec = StoredSession { access_token: s.access_token.clone(), refresh_token: s.refresh_token.clone(), expires_at: s.expires_at, email: s.account_email.clone(), user_id: s.user_id.clone() }
+    std.json.encode(rec)
+}
+
+
+pub fn m_net_reset_live(mut s: State) {
+    s.net_out = []
+    s.ws_open = false
+    s.ws_ready = false
+    s.linked = []
+    s.connected = false
+    s.shown_url = ""
+    s.host_cookie = ""
+    s.host_url = ""
+    s.host_id = ""
+    s.host_kind = ""
+    s.ws_owner_grant = ""
+    s.ws_host_key = ""
+    s.pending_request = ""
+    s.pending_send = ""
+    s.pending_project = ""
+    s.pending_link_send = ""
+    s.photo_busy = false
+    s.sheet = if s.sheet == .Camera || s.sheet == .Viewer { .None } else { s.sheet }
+}
+
+pub fn m_net_boot(mut s: State, api: str, sb_url: str, sb_key: str) {
+    if api.trim().len() > 0u64 { s.api_base = m_trim_base(api) }
+    if s.api_base.len() == 0u64 { s.api_base = API_PROD.clone() }
+    if sb_url.trim().len() > 0u64 { s.supabase_url = m_trim_base(sb_url) }
+    if sb_key.trim().len() > 0u64 { s.supabase_key = sb_key.trim().clone() }
+    s.booted = true
+}
+
+pub fn m_net_restore(mut s: State, raw: str, onboarded: bool) {
+    if onboarded { s.onboarded = true }
+    if raw.trim().len() == 0u64 { return }
+    let rec: Option<StoredSession> = try { .Some(std.json.decode<app.mobile.StoredSession>(raw)?) } catch { std.json.Bad {} => .None }
+    if rec is .Some(r) {
+        if r.access_token.len() == 0u64 { return }
+        s.access_token = r.access_token.clone()
+        s.refresh_token = r.refresh_token.clone()
+        s.expires_at = r.expires_at
+        s.user_id = r.user_id.clone()
+        s.account_email = r.email.clone()
+        s.signed_in = true
+        s.session_loaded = true
+        s.account = .Ok
+        s.screen = .Tabs
+        s.tab = .Projects
+        s.projects_load = 0u8
+    }
+}
+
+fn m_save_session(mut s: State) {
+    m_key_set(mut s, AUTH_KEY.clone(), m_stored_json(s))
+}
+
+fn m_fetch_account(mut s: State) {
+    if s.access_token.len() == 0u64 { return }
+    s.account = .Ok
+    let url = "${s.api_base}/api/v1/me/bootstrap"
+    m_http(mut s, "bootstrap".clone(), "GET", url, m_headers_api(s.access_token.clone(), false).clone(), "")
+}
+
+fn m_fetch_projects(mut s: State) {
+    if s.access_token.len() == 0u64 {
+        s.projects_load = 2u8
+        s.projects_note = "Sign in to see your projects.".clone()
+        return
+    }
+    s.projects_load = 0u8
+    s.projects_note = ""
+    let url = "${s.api_base}/api/v1/projects"
+    m_http(mut s, "projects".clone(), "GET", url, m_headers_api(s.access_token.clone(), false).clone(), "")
+}
+
+fn m_fetch_hosts(mut s: State) {
+    if s.access_token.len() == 0u64 { return }
+    s.hosts_load = 0u8
+    let url = "${s.api_base}/api/v1/hosts"
+    m_http(mut s, "hosts".clone(), "GET", url, m_headers_api(s.access_token.clone(), false).clone(), "")
+}
+
+fn m_fetch_all(mut s: State) {
+    m_fetch_account(mut s)
+    m_fetch_projects(mut s)
+    m_fetch_hosts(mut s)
+}
+
+fn m_refresh(mut s: State, then: str) {
+    if s.refresh_token.len() == 0u64 { m_expire_session(mut s); return }
+    if s.refresh_waiting > 0u8 { s.refresh_then = "${s.refresh_then},${then}" ; return }
+    s.refresh_waiting = 1u8
+    s.refresh_then = then.clone()
+    let base = m_trim_base(s.supabase_url.clone())
+    let body = std.json.encode(RefreshBody { refresh_token: s.refresh_token.clone() })
+    m_http(mut s, "refresh".clone(), "POST", "${base}/auth/v1/token?grant_type=refresh_token", m_headers_anon(s.supabase_key.clone(), true).clone(), body)
+}
+
+fn m_expire_session(mut s: State) {
+    s.signed_in = false
+    s.access_token = ""
+    s.refresh_token = ""
+    s.account = .SignedOut
+    s.account_name = ""
+    s.account_org = ""
+    s.account_role = ""
+    s.projects = []
+    s.projects_load = 2u8
+    s.projects_note = "Sign in to see your projects.".clone()
+    s.hosts = []
+    s.machines = []
+    s.linked = []
+    s.connected = false
+    s.ws_open = false
+    s.ws_ready = false
+    s.threads = []
+    s.screen = .Login
+    m_key_del(mut s, AUTH_KEY.clone())
+}
+
+fn m_adopt_auth(mut s: State, reply: AuthReply) {
+    s.access_token = reply.access_token.clone()
+    s.refresh_token = reply.refresh_token.clone()
+    s.expires_at = reply.expires_at
+    if reply.user is .Some(u) {
+        s.user_id = u.id.clone()
+        if u.email.len() > 0u64 { s.account_email = u.email.clone() }
+    }
+    s.signed_in = true
+    s.session_loaded = true
+    s.account = .Ok
+    s.email_busy = false
+    s.email_problem = ""
+    s.email_sent = false
+    s.new_password_busy = false
+    s.new_password_problem = ""
+    s.recovering = false
+    s.callback_problem = ""
+    s.screen = .Tabs
+    s.tab = .Projects
+    s.projects_load = 0u8
+    m_save_session(mut s)
+    m_fetch_all(mut s)
+}
+
+pub fn m_auth_submit(mut s: State) {
+    if s.email_busy { return }
+    let email = s.email_address.trim().clone()
+    let needs = s.email_mode == .SignIn || s.email_mode == .Create
+    if !email.contains("@") || (needs && s.email_password.len() == 0u64) {
+        s.email_problem = "Enter a valid email${if needs { " and password" } else { "" }}.".clone()
+        return
+    }
+    if s.supabase_url.len() == 0u64 || s.supabase_key.len() == 0u64 {
+        s.email_problem = "Sign-in is not configured in this build.".clone()
+        return
+    }
+    s.email_busy = true
+    s.email_problem = ""
+    let base = m_trim_base(s.supabase_url.clone())
+    let hdr = m_headers_anon(s.supabase_key.clone(), true)
+    if s.email_mode == .SignIn {
+        let body = std.json.encode(EmailPass { email: email.clone(), password: s.email_password.clone() })
+        m_http(mut s, "signin".clone(), "POST", "${base}/auth/v1/token?grant_type=password", hdr, body)
+    } else if s.email_mode == .Create {
+        let body = std.json.encode(EmailPass { email: email.clone(), password: s.email_password.clone() })
+        m_http(mut s, "signup".clone(), "POST", "${base}/auth/v1/signup", hdr, body)
+    } else if s.email_mode == .Forgot {
+        let body = std.json.encode(EmailOnly { email: email.clone() })
+        m_http(mut s, "forgot".clone(), "POST", "${base}/auth/v1/recover", hdr, body)
+    } else {
+        let body = std.json.encode(EmailOnly { email: email.clone() })
+        m_http(mut s, "otp".clone(), "POST", "${base}/auth/v1/otp", hdr, body)
+    }
+}
+
+pub fn m_save_password(mut s: State) {
+    if s.new_password.len() == 0u64 || s.new_password_busy { return }
+    if s.supabase_url.len() == 0u64 || s.access_token.len() == 0u64 {
+        s.new_password_problem = "Saving a password needs a signed-in session.".clone()
+        return
+    }
+    s.new_password_busy = true
+    s.new_password_problem = ""
+    let base = m_trim_base(s.supabase_url.clone())
+    let body = std.json.encode(PasswordBody { password: s.new_password.clone() })
+    m_http(mut s, "password".clone(), "PUT", "${base}/auth/v1/user", m_headers_auth(s.access_token.clone(), s.supabase_key.clone(), true).clone(), body)
+}
+
+fn m_delete_now(mut s: State) {
+    s.delete_busy = false
+    m_delete_submit(mut s)
+}
+
+fn m_handle_auth(mut s: State, id: str, status: u64, body: str) {
+    let reply = m_json_decode_auth(body) ?? AuthReply {}
+    let ok = status >= 200u64 && status < 300u64
+    if id == "signin" || id == "signup" || id == "refresh" || id == "password" || id == "exchange" {
+        if id == "refresh" {
+            s.refresh_waiting = 0u8
+            if ok && reply.access_token.len() > 0u64 {
+                s.access_token = reply.access_token.clone()
+                if reply.refresh_token.len() > 0u64 { s.refresh_token = reply.refresh_token.clone() }
+                s.expires_at = reply.expires_at
+                m_save_session(mut s)
+                let then = s.refresh_then.clone()
+                s.refresh_then = ""
+                if then.contains("delete") { m_delete_now(mut s) }
+                else { m_fetch_all(mut s) }
+            } else {
+                m_expire_session(mut s)
+            }
+            return
+        }
+        if id == "password" {
+            s.new_password_busy = false
+            if ok { s.recovering = false; s.new_password = ""; s.new_password_problem = ""; s.screen = .Tabs; s.tab = .Projects }
+            else { s.new_password_problem = m_password_note(reply) }
+            return
+        }
+        if id == "exchange" {
+            if ok && reply.access_token.len() > 0u64 { m_adopt_auth(mut s, reply) }
+            else { s.callback_problem = m_password_note(reply); s.screen = .Callback }
+            return
+        }
+        s.email_busy = false
+        if ok && reply.access_token.len() > 0u64 {
+            m_adopt_auth(mut s, reply)
+            return
+        }
+        if id == "signup" && ok {
+            s.email_sent = true
+            s.email_problem = ""
+            return
+        }
+        s.email_problem = m_password_note(reply)
+    } else if id == "forgot" || id == "otp" {
+        s.email_busy = false
+        if ok { s.email_sent = true; s.email_problem = "" }
+        else { s.email_problem = m_password_note(reply) }
+    }
+}
+
+fn m_handle_account(mut s: State, status: u64, body: str) -> bool {
+    if status == 401u64 { m_refresh(mut s, "bootstrap"); return true }
+    if status == 404u64 { s.account = .NoOrg; return true }
+    if status < 200u64 || status >= 300u64 { s.account = if status == 0u64 { .Offline } else { .ServerError }; return true }
+    let rep: Option<BootReply> = try { .Some(std.json.decode<app.mobile.BootReply>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { s.account = .ServerError; return true }
+    let data = (rep ?? BootReply {}).data
+    if data is .None { s.account = .ServerError; return true }
+    let shell = (data ?? BootData {}).shell
+    let name = shell.profile.name ?? shell.profile.email.clone()
+    s.account_name = name
+    s.account_email = shell.profile.email
+    if s.account_email.len() > 0u64 && s.user_id.len() > 0u64 { m_save_session(mut s) }
+    s.account_org = shell.org.name
+    s.account_org_id = shell.org.id
+    s.account_role = shell.org.role
+    s.account = .Ok
+    true
+}
+
+fn m_handle_projects(mut s: State, status: u64, body: str) -> bool {
+    if status == 401u64 { m_refresh(mut s, "projects"); return true }
+    if status < 200u64 || status >= 300u64 {
+        s.projects_load = 2u8
+        s.projects_note = if status == 0u64 { "No network." } else { "Could not load projects." }
+        return true
+    }
+    let rep: Option<ProjectsReply> = try { .Some(std.json.decode<app.mobile.ProjectsReply>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None {
+        s.projects_load = 2u8
+        s.projects_note = "Could not load projects.".clone()
+        return true
+    }
+    let rows = (rep ?? ProjectsReply {}).projects
+    let out: Vec<Project> = []
+    for i in 0..rows.len() {
+        let e = rows[i].clone()
+        let fw = e.framework ?? ""
+        let live = e.presence.len() > 0u64
+        let cloud = e.sandbox is .Some(_)
+        out.push(Project { id: e.id.clone(), name: e.name.clone(), framework: fw, activity: "", cloud, live, online: cloud || false })
+    }
+    s.projects = out
+    s.projects_load = 1u8
+    s.projects_note = ""
+    true
+}
+
+fn m_sync_machines(mut s: State) {
+    let out: Vec<Machine> = []
+    for i in 0..s.hosts.len() {
+        let h = s.hosts[i].clone()
+        if h.kind == "cloud" { continue }
+        let role: MachineRole = if h.platform == "linux" { .Server } else { .Computer }
+        let line = if h.online { "On".clone() } else { "Off".clone() }
+        out.push(Machine { id: h.id.clone(), name: h.name.clone(), role, online: h.online, line })
+    }
+    s.machines = out
+}
+
+fn m_handle_hosts(mut s: State, status: u64, body: str) -> bool {
+    if status == 401u64 { m_refresh(mut s, "hosts"); return true }
+    if status < 200u64 || status >= 300u64 {
+        s.hosts_load = 2u8
+        return true
+    }
+    let rep: Option<HostsReply> = try { .Some(std.json.decode<app.mobile.HostsReply>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { s.hosts_load = 2u8; return true }
+    let rows = (rep ?? HostsReply {}).machines
+    let out: Vec<HostRow> = []
+    for i in 0..rows.len() {
+        let e = rows[i].clone()
+        out.push(HostRow { id: e.id.clone(), name: e.name.clone(), kind: e.kind.clone(), online: e.online, project_id: e.project_id ?? "", platform: e.platform ?? "", last_seen: e.last_seen_at ?? "" })
+    }
+    s.hosts = out
+    s.hosts_load = 1u8
+    m_sync_machines(mut s)
+    if s.screen == .Thread && s.last_opened_thread.len() > 0u64 && !s.ws_open && !s.ws_ready { m_ensure_engine(mut s) }
+    else if s.signed_in && s.linked.len() == 0u64 && !s.ws_open && !s.ws_ready && s.pending_project.len() == 0u64 { m_ensure_engine(mut s) }
+    true
+}
+
+fn m_host_by_id(s: State, id: str) -> Option<HostRow> {
+    for i in 0..s.hosts.len() {
+        if s.hosts[i].id == id { return .Some(s.hosts[i].clone()) }
+    }
+    .None
+}
+
+fn m_host_for_project(s: State) -> Option<HostRow> {
+    for i in 0..s.hosts.len() {
+        if s.hosts[i].project_id == s.project_id && s.project_id.len() > 0u64 { return .Some(s.hosts[i].clone()) }
+    }
+    for i in 0..s.hosts.len() {
+        if s.hosts[i].name == s.project { return .Some(s.hosts[i].clone()) }
+    }
+    if s.project_cloud {
+        for i in 0..s.hosts.len() {
+            if s.hosts[i].kind == "cloud" && s.hosts[i].online { return .Some(s.hosts[i].clone()) }
+        }
+    } else {
+        for i in 0..s.hosts.len() {
+            if s.hosts[i].kind != "cloud" && s.hosts[i].online { return .Some(s.hosts[i].clone()) }
+        }
+    }
+    for i in 0..s.hosts.len() {
+        if s.hosts[i].kind == "cloud" && s.hosts[i].online { return .Some(s.hosts[i].clone()) }
+    }
+    for i in 0..s.hosts.len() {
+        if s.hosts[i].kind != "cloud" && s.hosts[i].online { return .Some(s.hosts[i].clone()) }
+    }
+    .None
+}
+
+pub fn m_ensure_engine(mut s: State) {
+    if s.ws_ready || s.ws_open || !s.signed_in { return }
+    if s.hosts_load != 1u8 { m_fetch_hosts(mut s); return }
+    let host = m_host_for_project(s)
+    if host is .Some(h) { m_attach_host(mut s, h.id.clone()) }
+}
+
+fn m_project_by_name(s: State, name: str) -> Option<Project> {
+    for i in 0..s.projects.len() {
+        if s.projects[i].name == name { return .Some(s.projects[i].clone()) }
+    }
+    .None
+}
+
+pub fn m_open_project(mut s: State, name: str) {
+    s.project = name.clone()
+    s.project_id = ""
+    s.project_cloud = false
+    let found = m_project_by_name(s, name.clone())
+    if found is .Some(p) {
+        s.project_id = p.id.clone()
+        s.project_cloud = p.cloud
+    }
+    if s.project_cloud {
+        s.screen = .Editor
+        s.editor_name = name.clone()
+        s.editor_project = s.project_id.clone()
+        s.editor_phase = .Opening
+        s.editor_progress = 0.2
+        s.editor_failure = ""
+        s.editor_url = ""
+        s.editor_sid = ""
+        m_editor_open(mut s)
+        return
+    }
+    s.screen = .Tabs
+    s.tab = .Chats
+    if s.ws_ready {
+        m_ws_send(mut s, "{\"kind\":\"ai-list\"}")
+        return
+    }
+    if !s.signed_in {
+        s.notice = "Sign in or connect your computer to see its chats.".clone()
+        return
+    }
+    if s.hosts_load == 1u8 {
+        let host = m_host_for_project(s)
+        if host is .Some(h) { m_attach_host(mut s, h.id.clone()) }
+        else { s.notice = "No computer is connected. Connect one first.".clone() }
+    } else {
+        s.pending_project = name.clone()
+        m_fetch_hosts(mut s)
+    }
+}
+
+fn m_attach_host(mut s: State, host_id: str) {
+    let host = m_host_by_id(s, host_id.clone())
+    if host is .None { s.notice = "No computer with that name.".clone(); return }
+    let h = host ?? HostRow {}
+    s.host_id = h.id.clone()
+    s.host_kind = h.kind.clone()
+    s.host_online = h.online
+    s.pending_project = ""
+    let url = "${s.api_base}/api/v1/hosts/${h.id}/attach"
+    m_http(mut s, "attach:${h.id}", "POST", url, m_headers_api(s.access_token.clone(), true).clone(), "{}")
+}
+
+fn m_extract_hash_param(url: str, key: str) -> Option<str> {
+    let at: Option<u64> = try { .Some(url.find("#")?) } catch { std.NotFound {} => .None }
+    if at is .None { return .None }
+    let hash = url[(at ?? 0u64) + 1u64..url.len()].clone()
+    return m_query_get(hash, key)
+}
+
+fn m_handle_attach(mut s: State, id: str, status: u64, body: str) {
+    let host_id = if id.starts_with("attach:") { id[7u64..id.len()].clone() } else { s.host_id.clone() }
+    if status == 401u64 { m_refresh(mut s, "attach"); return }
+    let tmp: Option<AttachReply> = try { .Some(std.json.decode<app.mobile.AttachReply>(body)?) } catch { std.json.Bad {} => .None }
+    if status < 200u64 || status >= 300u64 || tmp is .None {
+        s.notice = "Could not reach that computer.".clone()
+        s.linked.push(Link { id: host_id, label: s.project.clone(), online: false, state: .Unreachable, note: "Could not reach that computer." })
+        return
+    }
+    let rep = tmp ?? AttachReply {}
+    s.host_url = rep.url.clone()
+    s.host_cookie = ""
+    s.ws_owner_grant = rep.owner_grant ?? (rep.owner_grant_alt ?? "")
+    s.ws_host_key = rep.host_key ?? (rep.host_key_alt ?? "")
+    if rep.url.len() == 0u64 { s.notice = "This computer did not give a connection.".clone(); return }
+    let hs = m_extract_hash_param(rep.url.clone(), "hk".clone())
+    if hs is .Some(v) { s.ws_host_key = v }
+    m_relay_fetch(mut s, rep.url.clone())
+}
+
+fn m_relay_fetch(mut s: State, auth_url: str) {
+    if auth_url.starts_with("ws://") || auth_url.starts_with("wss://") {
+        m_open_engine(mut s, auth_url, "{}".clone())
+        return
+    }
+    let hdr = "{\"x-feega-manual-redirect\":\"1\"}"
+    m_http(mut s, "relay:${s.host_id}", "GET", auth_url, hdr, "")
+}
+
+fn m_ws_url_of(auth_url: str) -> str {
+    let clean = if auth_url.contains("#") {
+        let at: u64 = try { auth_url.find("#")? } catch { std.NotFound {} => auth_url.len() }
+        auth_url[0u64..at].clone()
+    } else { auth_url.clone() }
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(clean.clone())?) } catch { std.Malformed {} => .None }
+    if parsed is .None { return "".clone() }
+    let u = parsed ?? std.url.Url { text: "", scheme: "", userinfo: "", host: "", port: .None, path: "", query: .None, fragment: .None }
+    let scheme = if u.scheme == "https" { "wss" } else { "ws" }
+    let port = if u.port is .Some(p) { ":${p}" } else { "" }
+    "${scheme}://${u.host}${port}/feega-host"
+}
+
+fn m_handle_relay(mut s: State, status: u64, headers: str, body: str) {
+    let cookie = m_cookie_of(headers.clone())
+    if cookie.len() == 0u64 {
+        s.notice = "The relay did not accept the ticket.".clone()
+        s.linked.push(Link { id: s.host_id.clone(), label: s.project.clone(), online: false, state: .Unreachable, note: s.notice.clone() })
+        return
+    }
+    s.host_cookie = cookie.clone()
+    let ws_url = m_ws_url_of(s.host_url.clone())
+    if ws_url.len() == 0u64 { s.notice = "The relay address is not valid.".clone(); return }
+    let hdr = "{\"cookie\":${m_q(cookie)}}"
+    m_open_engine(mut s, ws_url, hdr)
+}
+
+fn m_open_engine(mut s: State, ws_url: str, headers: str) {
+    let old = s.host_id.clone()
+    if !s.linked.any({ l => l.id == old }) {
+        let host = m_host_by_id(s, old.clone())
+        let label = if host is .Some(h) { h.name.clone() } else if s.project.len() > 0u64 { s.project.clone() } else { "computer".clone() }
+        s.linked.push(Link { id: old, label, online: true, state: .Reconnecting, note: "", paired: true })
+    }
+    s.connected = true
+    s.ws_open = false
+    s.ws_ready = false
+    m_net_push(mut s, NET_WS_OPEN, "engine".clone(), ws_url, "GET", headers, "")
+}
+
+fn m_link_state(mut s: State, state: LinkState, note: str) {
+    for i in 0..s.linked.len() {
+        if s.linked[i].id == s.host_id {
+            s.linked[i].state = state
+            s.linked[i].online = state == .Connected
+            s.linked[i].note = note.clone()
+        }
+    }
+    if state != .Connected { s.ws_ready = false }
+}
+
+fn m_send_wire(mut s: State, text: str) {
+    if s.ws_open { m_ws_send(mut s, text) }
+}
+
+fn m_owner_hello(mut s: State) {
+    let grant = s.ws_owner_grant.clone()
+    if grant.len() == 0u64 { m_engine_ready(mut s); return }
+    let body = "{\"kind\":\"owner-hello\",\"grant\":${m_q(grant)}}"
+    m_send_wire(mut s, body)
+}
+
+fn m_engine_ready(mut s: State) {
+    s.ws_ready = true
+    if !s.linked.any({ l => l.id == s.host_id }) {
+        s.linked.push(Link { id: s.host_id.clone(), label: if s.project.len() > 0u64 { s.project.clone() } else { "computer".clone() }, online: true, state: .Connected, note: "", paired: true })
+    }
+    m_link_state(mut s, .Connected, "")
+    m_ws_send(mut s, "{\"kind\":\"ai-list\"}")
+    m_ws_send(mut s, "{\"kind\":\"agent-defs-list\"}")
+    m_ws_send(mut s, "{\"kind\":\"proposals-list\"}")
+    if s.last_opened_thread.len() > 0u64 && s.last_opened_thread != "new" && s.screen == .Thread {
+        m_thread_history(mut s, s.last_opened_thread.clone())
+    } else if s.pending_link_send.len() > 0u64 && s.screen == .Thread {
+        m_flush_link_send(mut s)
+    }
+}
+
+fn m_thread_history(mut s: State, id: str) {
+    if !s.ws_ready || id == "new" || id.len() == 0u64 { return }
+    let req = "open:${id}"
+    s.pending_request = req.clone()
+    m_ws_send(mut s, "{\"kind\":\"ai-open\",\"chat\":${m_q(id)},\"request\":${m_q(req)}}")
+}
+
+fn m_project_of_cwd(cwd: str) -> str {
+    let p = cwd.trim()
+    if p.len() == 0u64 { return "" }
+    let parts = std.text.split(p, "/")
+    for i in 0..parts.len() {
+        let idx = parts.len() - 1u64 - i
+        if parts[idx].len() > 0u64 { return parts[idx].clone() }
+    }
+    ""
+}
+
+fn m_agent_label(id: str) -> str {
+    if id == "claude" { "Claude Code".clone() } else if id == "codex" { "Codex".clone() } else if id == "gemini" { "Gemini CLI".clone() } else if id == "cursor" { "Cursor".clone() } else { id.clone() }
+}
+
+fn m_thread_from_chat(c: WireChat) -> Thread {
+    let project = m_project_of_cwd(c.cwd.clone())
+    let slug = if c.slug is .Some(v) { v.clone() } else { "".clone() }
+    Thread { id: c.id.clone(), agent: m_agent_label(c.agent.clone()), title: c.title.clone(), last: c.last.clone(), age: "", running: c.running, project, offline: false, slug, waiting: c.waiting, queued: c.queued, cwd: c.cwd.clone() }
+}
+
+fn m_handle_chats(mut s: State, body: str) {
+    let rep: Option<WireChats> = try { .Some(std.json.decode<app.mobile.WireChats>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { return }
+    let r = rep ?? WireChats {}
+    let out: Vec<Thread> = []
+    for i in 0..r.chats.len() { out.push(m_thread_from_chat(r.chats[i].clone())) }
+    s.threads = out
+    if s.thread_id.len() > 0u64 && s.thread_id != "new" {
+        for i in 0..s.threads.len() {
+            if s.threads[i].id == s.thread_id {
+                s.thread = s.threads[i].clone()
+                s.thread_loaded = true
+                s.thread_working = s.threads[i].running
+                s.thread_status = if s.threads[i].waiting { .NeedsYou } else if s.threads[i].running { .Working } else { .Idle }
+            }
+        }
+    }
+    if r.policy.len() > 0u64 {
+        let p = std.text.lower(r.policy.clone())
+        if p == "ask" { s.policy = .Ask } else if p == "edits" { s.policy = .Edits } else if p == "auto" { s.policy = .Auto }
+    }
+}
+
+fn m_map_tool(t: WireTool) -> ChatItem {
+    let st = if t.status == "pending" || t.status == "running" { "running" } else if t.status == "failed" { "failed" } else if t.status == "done" { "done" } else { t.status.clone() }
+    ChatItem { kind: .Tool, title: t.title.clone(), state: st, text: t.id.clone() }
+}
+
+fn m_map_item(it: WireItem) -> ChatItem {
+    if it.kind == "user" { return ChatItem { kind: .User, text: it.text.clone() } }
+    if it.kind == "agent" { return ChatItem { kind: .Agent, text: it.text.clone() } }
+    if it.kind == "thought" { return ChatItem { kind: .Thought, text: it.text.clone() } }
+    if it.kind == "error" { return ChatItem { kind: .Error, text: it.text.clone() } }
+    if it.kind == "note" { return ChatItem { kind: .Note, text: it.text.clone() } }
+    if it.kind == "tool" && it.tool is .Some(t) { return m_map_tool(t) }
+    if it.kind == "plan" {
+        let text = ""
+        for i in 0..it.entries.len() {
+            if i > 0u64 { text.push("\n") }
+            text.push(it.entries[i].content.clone())
+        }
+        return ChatItem { kind: .Plan, title: "Plan", text }
+    }
+    if it.kind == "permission" {
+        let title = if it.tool is .Some(t) { t.title.clone() } else { it.title.clone() }
+        return ChatItem { kind: .Permission, title, text: it.id.clone() }
+    }
+    if it.kind == "peer" {
+        let author = if it.from is .Some(f) { f.name.clone() } else { "agent".clone() }
+        return ChatItem { kind: .Peer, author, text: it.text.clone() }
+    }
+    if it.kind == "proposal" {
+        return ChatItem { kind: .Proposal, title: it.title.clone(), author: it.author.clone(), route: it.route.clone(), files: it.files, added: it.added, removed: it.removed }
+    }
+    ChatItem { kind: .Note, text: it.text.clone() }
+}
+
+fn m_handle_history(mut s: State, body: str) {
+    let rep: Option<WireChatHistory> = try { .Some(std.json.decode<app.mobile.WireChatHistory>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { return }
+    let r = rep ?? WireChatHistory {}
+    if r.request == s.pending_request || r.request.len() == 0u64 || r.request.starts_with("open:${s.thread_id}") {
+        let out: Vec<ChatItem> = []
+        for i in 0..r.items.len() { out.push(m_map_item(r.items[i].clone())) }
+        s.thread_items = out
+        s.thread_loaded = true
+        s.pending_request = ""
+    }
+    if r.state == "busy" || r.state == "working" { s.thread_working = true; s.thread_status = .Working }
+    else if r.state.len() > 0u64 { s.thread_working = false; s.thread_status = .Idle }
+    if s.thread_loaded && s.pending_link_send.len() > 0u64 && s.screen == .Thread { m_flush_link_send(mut s) }
+}
+
+fn m_handle_event_envelope(mut s: State, body: str) {
+    let rep: Option<WireEventEnvelope> = try { .Some(std.json.decode<app.mobile.WireEventEnvelope>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { return }
+    let r = rep ?? WireEventEnvelope {}
+    if r.kind == "ai-state" {
+        if r.state == "busy" || r.state == "working" { s.thread_working = true; s.thread_status = .Working }
+        else if r.state.len() > 0u64 { s.thread_working = false; s.thread_status = .Idle }
+        return
+    }
+    if r.kind == "ai-queue" || r.kind == "ai-chat" && r.queue.len() > 0u64 {
+        let out: Vec<QueueRow> = []
+        for i in 0..r.queue.len() {
+            let q = r.queue[i].clone()
+            out.push(QueueRow { id: q.id.clone(), text: q.text.clone(), when: if q.at_next { "Next step".clone() } else { "Waiting".clone() }, locked: false })
+        }
+        if r.kind == "ai-queue" || out.len() > 0u64 { s.queue_rows = out }
+    }
+    if r.kind == "ai-event" && r.event is .Some(ev) {
+        let e = ev
+        if e.kind == "text" {
+            let last = s.thread_items.len()
+            if last > 0u64 && s.thread_items[last - 1u64].kind == .Agent {
+                s.thread_items[last - 1u64].text.push(e.text.clone())
+            } else {
+                s.thread_items.push(ChatItem { kind: .Agent, text: e.text.clone() })
+            }
+        } else if e.kind == "thought" {
+            let last = s.thread_items.len()
+            if last > 0u64 && s.thread_items[last - 1u64].kind == .Thought {
+                s.thread_items[last - 1u64].text.push(e.text.clone())
+            } else {
+                s.thread_items.push(ChatItem { kind: .Thought, text: e.text.clone() })
+            }
+        } else if e.kind == "tool" && e.tool is .Some(t) {
+            let mapped = m_map_tool(t)
+            let found = false
+            for i in 0..s.thread_items.len() {
+                if s.thread_items[i].kind == .Tool && s.thread_items[i].text == mapped.text {
+                    s.thread_items[i] = mapped.clone()
+                    found = true
+                }
+            }
+            if !found { s.thread_items.push(mapped) }
+        } else if e.kind == "plan" {
+            let text = ""
+            for i in 0..e.entries.len() {
+                if i > 0u64 { text.push("\n") }
+                text.push(e.entries[i].content.clone())
+            }
+            let found = false
+            for i in 0..s.thread_items.len() {
+                if s.thread_items[i].kind == .Plan { s.thread_items[i].title = "Plan".clone(); s.thread_items[i].text = text.clone(); found = true }
+            }
+            if !found { s.thread_items.push(ChatItem { kind: .Plan, title: "Plan".clone(), text }) }
+        } else if e.kind == "permission" {
+            if e.tool is .Some(t) { s.asking_title = t.title.clone() }
+            s.asking_id = e.id.clone()
+            let opts: Vec<PermissionOption> = []
+            for i in 0..e.options.len() { opts.push(PermissionOption { id: e.options[i].id.clone(), name: e.options[i].name.clone(), allows: e.options[i].allows }) }
+            s.asking_options = opts
+            s.permission_compact = false
+            s.thread_status = .NeedsYou
+        } else if e.kind == "done" {
+            s.thread_working = false
+            s.thread_status = .Idle
+            s.asking_id = ""
+            s.asking_options = []
+        } else if e.kind == "failed" {
+            s.thread_items.push(ChatItem { kind: .Error, text: e.reason.clone() })
+            s.thread_working = false
+            s.thread_status = .Idle
+        } else if e.kind == "notice" {
+            s.thread_items.push(ChatItem { kind: .Note, text: e.text.clone() })
+        }
+    }
+}
+
+fn m_handle_agent_defs(mut s: State, body: str) {
+    let rep: Option<WireAgentDefs> = try { .Some(std.json.decode<app.mobile.WireAgentDefs>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { return }
+    let r = rep ?? WireAgentDefs {}
+    let out: Vec<TeamAgent> = []
+    for i in 0..r.agents.len() {
+        let a = r.agents[i].clone()
+        let st: AgentState = if a.state == "hidden" { .Hidden } else if a.state == "off" { .Off } else { .Active }
+        out.push(TeamAgent { slug: a.slug.clone(), name: a.name.clone(), role: a.role.clone(), provider: a.provider.clone(), state: st })
+    }
+    s.roster = out
+    s.roster_ready = true
+    s.roster_failed = ""
+}
+
+fn m_handle_agents(mut s: State, body: str) {
+    let rep: Option<WireAgents> = try { .Some(std.json.decode<app.mobile.WireAgents>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { return }
+    let r = rep ?? WireAgents {}
+    let out: Vec<Provider> = []
+    for i in 0..r.agents.len() {
+        let a = r.agents[i].clone()
+        out.push(Provider { id: a.id.clone(), label: a.label.clone(), installed: a.installed })
+    }
+    s.providers = out
+    s.roster_ready = true
+}
+
+fn m_handle_proposals(mut s: State, body: str) {
+    let rep: Option<WireProposals> = try { .Some(std.json.decode<app.mobile.WireProposals>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { return }
+    let r = rep ?? WireProposals {}
+    let out: Vec<Proposal> = []
+    for i in 0..r.proposals.len() {
+        let p = r.proposals[i].clone()
+        let st: ProposalState = if p.state == "accepted" { .Accepted } else if p.state == "discarded" { .Discarded } else if p.state == "redoing" { .Redoing } else { .Ready }
+        out.push(Proposal { id: p.id.clone(), kind_run: false, chat: "", files: p.files.to_u64(), added: p.added.to_u64(), removed: p.removed.to_u64(), agent: m_agent_label(p.agent.clone()), title: p.title.clone(), route: p.route.clone(), summary: p.summary.clone(), note: p.note.clone(), state: st, project: p.project.clone(), paths: p.paths.clone(), yes_label: "Apply changes".clone() })
+    }
+    s.swipe_total = out.len()
+    s.swipe_waiting = out.len()
+    s.proposals = out.clone()
+    if out.len() > 0u64 && s.swipe_top is .None {
+        s.swipe_top = .Some(out[0].clone())
+        if out.len() > 1u64 {
+            let behind: Vec<Proposal> = []
+            for i in 1u64..out.len() { behind.push(out[i].clone()) }
+            s.swipe_behind = behind
+        }
+    }
+    if r.refused.len() > 0u64 { s.swipe_trouble = if r.refused == "private" { "That file is private.".clone() } else { r.refused.clone() } }
+}
+
+fn m_handle_ws_message(mut s: State, body: str) {
+    let k: Option<WireKind> = try { .Some(std.json.decode<app.mobile.WireKind>(body)?) } catch { std.json.Bad {} => .None }
+    if k is .None { return }
+    let kind = (k ?? WireKind {}).kind
+    if kind == "owner-ready" || kind == "phone-ready" || kind == "phone-enrolled" {
+        if kind == "owner-ready" { m_engine_ready(mut s) }
+        else { s.pair_attempt = .Done; s.pair_mode = .Intro; s.pair_note = ""; s.screen = .Pair }
+        return
+    }
+    if kind == "owner-refused" || kind == "phone-refused" {
+        let why = body
+        let reason = m_refuse_reason(body)
+        s.notice = reason.clone()
+        if s.screen == .Pair { s.pair_attempt = .Failed; s.pair_note = reason.clone() } else { m_link_state(mut s, .Repair, reason.clone()) }
+        m_net_push(mut s, NET_WS_CLOSE, "engine".clone(), "", "GET", "{}", "")
+        return
+    }
+    if kind == "owner-challenge" || kind == "phone-challenge" { return }
+    if kind == "ai-chats" { m_handle_chats(mut s, body); return }
+    if kind == "ai-chat" || kind == "ai-state" || kind == "ai-event" || kind == "ai-queue" {
+        if kind == "ai-chat" {
+            let ch: Option<WireChatHistory> = try { .Some(std.json.decode<app.mobile.WireChatHistory>(body)?) } catch { std.json.Bad {} => .None }
+            if ch is .Some(c) {
+                if c.chat.len() > 0u64 && s.pending_send.len() > 0u64 && s.thread_id == "new" {
+                    s.thread_id = c.chat.clone()
+                    s.thread.id = c.chat.clone()
+                    s.thread_loaded = true
+                    s.last_opened_thread = c.chat.clone()
+                    s.threads.push(Thread { id: c.chat.clone(), agent: s.thread.agent.clone(), title: s.thread.title.clone(), project: s.project.clone() })
+                    let text = s.pending_send.clone()
+                    s.pending_send = ""
+                    m_send_chat_now(mut s, c.chat.clone(), text)
+                }
+                if c.request.len() > 0u64 && c.request.starts_with("open:") { m_handle_history(mut s, body); return }
+            }
+        }
+        m_handle_event_envelope(mut s, body)
+        return
+    }
+    if kind == "agent-defs" { m_handle_agent_defs(mut s, body); return }
+    if kind == "ai-agents" { m_handle_agents(mut s, body); return }
+    if kind == "proposals" { m_handle_proposals(mut s, body); return }
+    if kind == "files-found" {
+        let f: Option<WireFiles> = try { .Some(std.json.decode<app.mobile.WireFiles>(body)?) } catch { std.json.Bad {} => .None }
+        if f is .Some(x) { s.files = x.files.clone() }
+        return
+    }
+    if kind == "import-sessions" {
+        let x: Option<WireSessions> = try { .Some(std.json.decode<app.mobile.WireSessions>(body)?) } catch { std.json.Bad {} => .None }
+        if x is .Some(r) {
+            let out: Vec<SessionRec> = []
+            for i in 0..r.rows.len() {
+                let row = r.rows[i].clone()
+                out.push(SessionRec { source: row.source.clone(), id: row.id.clone(), title: row.title.clone(), age: "", count: row.count, agent: row.agent.clone() })
+            }
+            s.import_sessions = out
+        }
+        return
+    }
+    if kind == "boards-reply" {
+        let x: Option<WireBoards> = try { .Some(std.json.decode<app.mobile.WireBoards>(body)?) } catch { std.json.Bad {} => .None }
+        if x is .Some(r) {
+            let out: Vec<Board> = []
+            for i in 0..r.boards.len() {
+                let b = r.boards[i].clone()
+                let items: Vec<BoardItem> = []
+                for j in 0..b.items.len() {
+                    let it = b.items[j].clone()
+                    let name = if it.name is .Some(n) { n.clone() } else { it.content.clone() }
+                    items.push(BoardItem { id: it.id.clone(), kind: it.kind.clone(), name })
+                }
+                out.push(Board { id: b.id.clone(), title: b.title.clone(), items })
+            }
+            s.boards = out
+        }
+        return
+    }
+    if kind == "message-refused" {
+        let x: Option<WireRefused> = try { .Some(std.json.decode<app.mobile.WireRefused>(body)?) } catch { std.json.Bad {} => .None }
+        if x is .Some(r) { s.notice = m_refused_note(r.of.clone(), r.why.clone()) }
+        return
+    }
+    if kind == "ai-policy" {
+        let x: Option<WirePolicy> = try { .Some(std.json.decode<app.mobile.WirePolicy>(body)?) } catch { std.json.Bad {} => .None }
+        if x is .Some(r) {
+            let p = std.text.lower(r.policy.clone())
+            if p == "ask" { s.policy = .Ask } else if p == "edits" { s.policy = .Edits } else if p == "auto" { s.policy = .Auto }
+        }
+        return
+    }
+}
+
+@derive(Eq, std.Json) priv struct WireKind {
+    pub kind: str = ""
+    @std.Json(rename: "reason") pub reason: str = ""
+}
+
+fn m_refuse_reason(body: str) -> str {
+    let x: Option<WireKind> = try { .Some(std.json.decode<app.mobile.WireKind>(body)?) } catch { std.json.Bad {} => .None }
+    if x is .None { return "The computer refused this phone. Scan the code again.".clone() }
+    let r = (x ?? WireKind {}).reason
+    if r == "unknown-device" || r == "removed" { return "This computer removed this phone. Scan its code again.".clone() }
+    if r == "bad-proof" || r == "bad-key" { return "This computer did not accept this phone. Scan the code again.".clone() }
+    if r == "bad-token" { return "This code expired. A code works once, for two minutes.".clone() }
+    if r == "host-changed" { return "This computer's identity changed. Scan its code again.".clone() }
+    if r == "host-too-old" { return "Update Feega on your computer.".clone() }
+    if r == "not-the-owner" { return "Only the account that owns this computer can chat with it from outside.".clone() }
+    if r == "guest" { return "Sign in with the account that owns this computer.".clone() }
+    "The computer refused the connection.".clone()
+}
+
+fn m_refused_note(of: str, why: str) -> str {
+    if why == "private" { return "That file is private. Feega does not show keys or settings files.".clone() }
+    if of == "ai-send" { return "Your computer would not take that message. A file or a picture is not allowed, or the text is too long.".clone() }
+    if of == "ai-queue-edit" { return "Your computer would not take that edit.".clone() }
+    if of == "ai-rename" { return "Your computer would not take that name.".clone() }
+    if of == "ai-delete" { return "Your computer would not delete that chat.".clone() }
+    if of == "files-find" { return "Your computer would not run that file search.".clone() }
+    if of == "boards" { return "Your computer would not list the boards.".clone() }
+    if of == "import-list" || of == "import-session" { return "Your computer would not import that conversation.".clone() }
+    if of == "phone-file" { return "Your computer would not show that file.".clone() }
+    if of == "ai-switch" { return "Your computer would not switch the agent.".clone() }
+    "Your computer would not take that.".clone()
+}
+
+fn m_send_chat_now(mut s: State, chat: str, text: str) {
+    let images = ""
+    for i in 0..s.photos.len() {
+        if i > 0u64 { images.push(",") }
+        images.push("{\"mimeType\":\"image/jpeg\",\"data\":${m_q(s.photos[i].data.clone())}}")
+    }
+    let body = "{\"kind\":\"ai-send\",\"text\":${m_q(text)},\"context\":null,\"images\":[${images}],\"chat\":${m_q(chat)}}"
+    m_send_wire(mut s, body)
+    s.photos = []
+}
+
+pub fn m_thread_send(mut s: State) {
+    let text = s.draft.trim().clone()
+    if text.len() == 0u64 { return }
+    s.draft = ""
+    s.thread_items.push(ChatItem { kind: .User, text: text.clone() })
+    if s.thread_id == "new" {
+        if !s.ws_ready { return }
+        let agent = if s.pending_agent.len() > 0u64 { s.pending_agent.clone() } else { "claude".clone() }
+        s.pending_send = text
+        let req = "start"
+        m_send_wire(mut s, "{\"kind\":\"ai-start\",\"agent\":${m_q(agent)},\"request\":${m_q(req)}}")
+        return
+    }
+    if s.thread_id.len() == 0u64 {
+        s.thread_items.push(ChatItem { kind: .Error, text: "No agent is connected. Connect your computer or Feega Cloud first.".clone() })
+        return
+    }
+    if s.thread_working {
+        s.queue_rows.push(QueueRow { id: "local-${s.queue_rows.len()}", text: text.clone(), when: "Sending…".clone(), locked: true })
+        if !s.ws_ready { return }
+    }
+    if !s.ws_ready {
+        s.thread_items.push(ChatItem { kind: .Error, text: "No agent is connected. Connect your computer or Feega Cloud first.".clone() })
+        return
+    }
+    m_send_chat_now(mut s, s.thread_id.clone(), text)
+}
+
+fn m_handle_exchange(mut s: State, link: str) {
+    match m_session_from_callback(link) {
+        .Error(msg) => { s.screen = .Callback; s.callback_problem = msg }
+        .Tokens(a, r) => {
+            let body = "{\"access_token\":${m_q(a)},\"refresh_token\":${m_q(r)},\"expires_at\":0}"
+            let rep = m_json_decode_auth(body) ?? AuthReply {}
+            m_adopt_auth(mut s, rep)
+        }
+        .Code(code) => {
+            if s.supabase_url.len() == 0u64 { s.screen = .Callback; s.callback_problem = "Sign-in is not configured in this build.".clone(); return }
+            s.screen = .Callback
+            s.callback_problem = ""
+            let base = m_trim_base(s.supabase_url.clone())
+            let body = "{\"auth_code\":${m_q(code)}}"
+            m_http(mut s, "exchange".clone(), "POST", "${base}/auth/v1/token?grant_type=pkce", m_headers_anon(s.supabase_key.clone(), true).clone(), body)
+        }
+    }
+}
+
+fn m_extract_cookie_link(url: str) -> Option<str> {
+    let parsed: Option<std.url.Url> = try { .Some(std.url.parse(url.clone())?) } catch { std.Malformed {} => .None }
+    if parsed is .None { return .None }
+    let u = parsed ?? std.url.Url { text: "", scheme: "", userinfo: "", host: "", port: .None, path: "", query: .None, fragment: .None }
+    let path = m_path_only(u.path.clone())
+    if (u.scheme == "https" || u.scheme == "http") && path == "/pair" {
+        let port = if u.port is .Some(p) { ":${p}".clone() } else { "".clone() }
+        return .Some("${u.scheme}://${u.host}${port}/pair")
+    }
+    .None
+}
+
+fn m_pair_code_parts(raw: str) -> Option<str> {
+    let text = raw.trim()
+    let at: Option<u64> = try { .Some(text.find("#")?) } catch { std.NotFound {} => .None }
+    if at is .Some(i) {
+        let frag = text[(at ?? 0u64) + 1u64..text.len()].clone()
+        let parts = std.text.split(frag, ".")
+        if parts.len() >= 3u64 { return .Some("${parts[0]}.${parts[1]}.${parts[2]}") }
+    }
+    if text.starts_with("feega://pair?") || text.starts_with("feega://pair") {
+        let q = if text.contains("?") { let n: u64 = try { text.find("?")? } catch { std.NotFound {} => text.len() }; text[n + 1u64..text.len()].clone() } else { "" }
+        let host = m_query_get(q.clone(), "host") ?? ""
+        let port = m_query_get(q, "port") ?? ""
+        if host.len() > 0u64 && port.len() > 0u64 { return .Some("${host}:${port}") }
+    }
+    .None
+}
+
+pub fn m_pair_connect(mut s: State, raw: str) {
+    if s.pair_attempt == .Busy { return }
+    s.pair_note = ""
+    let link = raw.trim()
+    if link.len() == 0u64 { s.pair_attempt = .Failed; s.pair_note = "Paste a link from your computer.".clone(); return }
+    let host_id = if s.pair_pasted.len() > 0u64 { s.pair_pasted.clone() } else { link.clone() }
+    let parts = m_pair_code_parts(host_id)
+    if parts is .None {
+        s.pair_attempt = .Failed
+        s.pair_note = "That is not a Feega code. Scan or paste the one your computer shows.".clone()
+        return
+    }
+    let host = (parts ?? "").clone()
+    if host.starts_with("http") {
+        let ws = if host.starts_with("https") { "wss" } else { "ws" }
+        let url = "${ws}://${host.replace("https://", "").replace("http://", "")}/phone"
+        s.pair_attempt = .Busy
+        s.host_id = "pair".clone()
+        s.ws_open = false
+        s.ws_ready = false
+        s.connected = true
+        m_net_push(mut s, NET_WS_OPEN, "engine".clone(), url, "GET", "{}", "")
+        s.pair_attempt = .Done
+        s.linked.push(Link { id: "pair", label: "computer".clone(), online: true, state: .Connected, paired: true })
+        return
+    }
+    s.pair_attempt = .Busy
+    s.host_id = "pair".clone()
+    s.ws_open = false
+    s.ws_ready = false
+    s.connected = true
+    m_net_push(mut s, NET_WS_OPEN, "engine".clone(), "ws://${host}/phone?enroll=1", "GET", "{}", "")
+    s.pair_attempt = .Done
+    s.pair_mode = .Intro
+    s.linked.push(Link { id: "pair", label: "computer".clone(), online: true, state: .Connected, paired: true })
+}
+
+pub fn m_editor_open(mut s: State) {
+    if !s.signed_in || s.access_token.len() == 0u64 {
+        s.editor_phase = .Failed
+        s.editor_failure = "Sign in to open this project.".clone()
+        return
+    }
+    s.editor_phase = .Opening
+    s.editor_progress = 0.2
+    s.editor_failure = ""
+    let body = std.json.encode(ProjectBody { project: s.project_id.clone() })
+    m_http(mut s, "cloud-open:${s.project_id}", "POST", "${s.api_base}/api/cloud/sandbox/open", m_headers_api(s.access_token.clone(), true).clone(), body)
+}
+
+pub fn m_editor_session(mut s: State, sid: str) {
+    s.editor_sid = sid.clone()
+    s.editor_phase = .Loading
+    s.editor_progress = 0.7
+    let body = std.json.encode(SidBody { sid: sid.clone() })
+    m_http(mut s, "editor-session".clone(), "POST", "${s.api_base}/api/v1/mobile/session", m_headers_api(s.access_token.clone(), true).clone(), body)
+}
+
+fn m_handle_cloud_open(mut s: State, id: str, status: u64, body: str) {
+    let pid = if id.starts_with("cloud-open:") { id[12u64..id.len()].clone() } else { s.project_id.clone() }
+    if status == 401u64 { m_refresh(mut s, "cloud-open"); return }
+    if status < 200u64 || status >= 300u64 {
+        s.editor_phase = .Failed
+        s.editor_failure = if status == 0u64 { "No connection. Check your internet, then try again.".clone() } else { "This project did not open. Try again in a moment.".clone() }
+        return
+    }
+    let rep: Option<CloudOpenReply> = try { .Some(std.json.decode<app.mobile.CloudOpenReply>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { s.editor_phase = .Failed; s.editor_failure = "This project did not open. Try again in a moment.".clone(); return }
+    let r = rep ?? CloudOpenReply {}
+    if r.outcome == "joined" && r.sid.len() > 0u64 { m_editor_session(mut s, r.sid.clone()); return }
+    if r.outcome == "refused" {
+        let why = r.why
+        if why == "needs_plan" { s.editor_phase = .Failed; s.editor_failure = "Feega Cloud needs a credit plan.".clone(); return }
+        s.editor_phase = .Failed
+        s.editor_failure = m_cloud_refusal(why)
+        return
+    }
+    let body2 = std.json.encode(ProjectBody { project: pid.clone() })
+    m_http(mut s, "cloud-status:${pid}", "GET", "${s.api_base}/api/cloud/sandbox/status?project=${pid}", m_headers_api(s.access_token.clone(), false).clone(), "")
+}
+
+fn m_cloud_refusal(why: str) -> str {
+    if why == "not_allowed" { return "Feega Cloud is not enabled for your team.".clone() }
+    if why == "killed" { return "Cloud is switched off by Feega right now.".clone() }
+    if why == "unconfigured" { return "Feega Cloud is not set up yet, so no project can open.".clone() }
+    if why == "no_machines" { return "Every Cloud machine is in use right now. Try again in a few minutes.".clone() }
+    if why == "out_of_credits" { return "You used this month's credits.".clone() }
+    if why == "paused_review" { return "Cloud is paused for your account while we review its use.".clone() }
+    if why == "no_commit" { return "This project has no commit to open yet.".clone() }
+    "Feega Cloud refused this project right now.".clone()
+}
+
+fn m_handle_cloud_status(mut s: State, status: u64, body: str) {
+    if status == 401u64 { m_refresh(mut s, "cloud-status"); return }
+    let rep: Option<CloudStatusReply> = try { .Some(std.json.decode<app.mobile.CloudStatusReply>(body)?) } catch { std.json.Bad {} => .None }
+    if rep is .None { s.editor_phase = .Failed; s.editor_failure = "This project did not open. Try again in a moment.".clone(); return }
+    let r = rep ?? CloudStatusReply {}
+    if (r.state == "running" || r.state == "warning") && r.sid.len() > 0u64 { m_editor_session(mut s, r.sid.clone()); return }
+    if r.state == "failed" {
+        s.editor_phase = .Failed
+        s.editor_failure = if r.failed_reason.len() > 0u64 { r.failed_reason.clone() } else { "The machine could not start. Try again in a moment.".clone() }
+        return
+    }
+    if r.state == "creating" || r.state == "installing" || r.state == "starting" { s.editor_phase = .Loading; s.editor_progress = 0.5; return }
+    s.editor_phase = .Failed
+    s.editor_failure = "This project did not open. Try again in a moment.".clone()
+}
+
+fn m_handle_editor_session(mut s: State, status: u64, body: str) {
+    if status == 401u64 { m_refresh(mut s, "editor-session"); return }
+    if status == 403u64 { s.editor_phase = .Failed; s.editor_failure = "You cannot open this project. Ask its team for access.".clone(); return }
+    if status == 409u64 { s.editor_phase = .Failed; s.editor_failure = "This session ended. Try again.".clone(); return }
+    let rep: Option<EditorSessionReply> = try { .Some(std.json.decode<app.mobile.EditorSessionReply>(body)?) } catch { std.json.Bad {} => .None }
+    if status < 200u64 || status >= 300u64 || rep is .None {
+        s.editor_phase = .Failed
+        s.editor_failure = if status == 0u64 { "No connection. Check your internet, then try again.".clone() } else { "This project did not open. Try again in a moment.".clone() }
+        return
+    }
+    let r = rep ?? EditorSessionReply {}
+    if r.url.len() == 0u64 { s.editor_phase = .Failed; s.editor_failure = "This project did not open. Try again in a moment.".clone(); return }
+    s.editor_url = r.url.clone()
+    s.editor_origin = r.editor_origin.clone()
+    s.editor_phase = .Ready
+    s.editor_progress = 1.0
+    s.editor_failure = ""
+}
+
+fn m_handle_photo(mut s: State, body: str, error: str) {
+    s.photo_busy = false
+    if error.len() > 0u64 {
+        if error != "cancelled" { s.photo_note = error.clone() }
+        return
+    }
+    let got: Option<Vec<PhotoRec>> = try { .Some(std.json.decode<Vec<PhotoRec>>(body)?) } catch { std.json.Bad {} => .None }
+    if got is .None { s.photo_note = "That picture could not be read.".clone(); return }
+    let list = got ?? []
+    if list.len() == 0u64 { return }
+    let room = if s.photos.len() >= 5u64 { 0u64 } else { 5u64 - s.photos.len() }
+    let added = std.num.min(room, list.len())
+    for i in 0..added { s.photos.push(list[i].clone()) }
+    s.photo_note = ""
+    s.sheet = .None
+    if list.len() > added { s.photo_note = "${list.len() - added} pictures left out: a message takes up to 5.".clone() }
+}
+
+pub fn m_net_event(mut s: State, kind: str, id: str, status: u64, headers: str, body: str, error: str) {
+    if kind == "http" {
+        if error.len() > 0u64 || status == 0u64 {
+            m_handle_http_error(mut s, id, error)
+            return
+        }
+        m_handle_http(mut s, id, status, headers, body)
+        return
+    }
+    if kind == "ws-open" {
+        s.ws_open = true
+        s.pair_attempt = if s.screen == .Pair { .Busy } else { s.pair_attempt }
+        if s.host_kind == "cloud" || s.host_kind == "own" {
+            let host = m_host_by_id(s, s.host_id.clone())
+            if host is .Some(h) { for i in 0..s.linked.len() { if s.linked[i].id == h.id { s.linked[i].label = h.name.clone() } } }
+        }
+        m_owner_hello(mut s)
+        return
+    }
+    if kind == "ws-message" { m_handle_ws_message(mut s, body); return }
+    if kind == "ws-close" {
+        s.ws_open = false
+        s.ws_ready = false
+        m_link_state(mut s, .Unreachable, "The connection to the computer was lost.".clone())
+        return
+    }
+    if kind == "photo" { m_handle_photo(mut s, body, error); return }
+    if kind == "url" { m_open_incoming(mut s, body); return }
+    if kind == "page" {
+        if id == "can-back" { s.page_can_back = body == "1" }
+        return
+    }
+}
+
+fn m_handle_http_error(mut s: State, id: str, error: str) {
+    if id == "bootstrap" || id == "projects" || id == "hosts" {
+        if id == "projects" { s.projects_load = 2u8; s.projects_note = "No network.".clone() }
+        if id == "bootstrap" { s.account = .Offline }
+        if id == "hosts" { s.hosts_load = 2u8 }
+        return
+    }
+    if id == "signin" || id == "signup" || id == "forgot" || id == "otp" { s.email_busy = false; s.email_problem = "No connection. Check your internet and try again.".clone(); return }
+    if id == "password" { s.new_password_busy = false; s.new_password_problem = "No connection. Check your internet and try again.".clone(); return }
+    if id.starts_with("cloud-open") || id.starts_with("cloud-status") || id == "editor-session" {
+        s.editor_phase = .Failed
+        s.editor_failure = "No connection. Check your internet, then try again.".clone()
+        return
+    }
+    if id.starts_with("attach:") || id.starts_with("relay:") {
+        s.notice = "Could not reach that computer.".clone()
+        return
+    }
+    if id == "delete" { s.delete_busy = false; s.delete_note = "Could not delete the account. Try again.".clone(); return }
+    let _ = error
+}
+
+pub fn m_handle_http(mut s: State, id: str, status: u64, headers: str, body: str) {
+    if id == "bootstrap" { let _ = m_handle_account(mut s, status, body); return }
+    if id == "projects" { let _ = m_handle_projects(mut s, status, body); return }
+    if id == "hosts" {
+        let _ = m_handle_hosts(mut s, status, body)
+        if s.pending_project.len() > 0u64 && s.hosts_load == 1u8 {
+            let name = s.pending_project.clone()
+            s.pending_project = ""
+            let host = m_host_for_project(s)
+            if host is .Some(h) { m_attach_host(mut s, h.id.clone()) } else { s.notice = "No computer is connected. Connect one first.".clone() }
+        }
+        return
+    }
+    if id.starts_with("attach:") { m_handle_attach(mut s, id, status, body); return }
+    if id.starts_with("relay:") { m_handle_relay(mut s, status, headers, body); return }
+    if id == "signin" || id == "signup" || id == "forgot" || id == "otp" || id == "refresh" || id == "password" || id == "exchange" { m_handle_auth(mut s, id, status, body); return }
+    if id == "delete" {
+        s.delete_busy = false
+        if status >= 200u64 && status < 300u64 { m_expire_session(mut s); return }
+        if status == 403u64 { s.delete_note = "For your safety, sign in again, then delete your account.".clone(); m_expire_session(mut s); return }
+        if status == 409u64 { s.delete_note = "A team of yours has other members and no other owner. Make someone an owner on the web first.".clone(); return }
+        s.delete_note = "Could not delete the account. Try again.".clone()
+        return
+    }
+    if id.starts_with("cloud-open:") { m_handle_cloud_open(mut s, id, status, body); return }
+    if id.starts_with("cloud-status:") { m_handle_cloud_status(mut s, status, body); return }
+    if id == "editor-session" { m_handle_editor_session(mut s, status, body); return }
+}
+
+pub fn m_delete_submit(mut s: State) {
+    if s.delete_busy { return }
+    if s.access_token.len() == 0u64 { s.delete_note = "Sign in to delete your account.".clone(); return }
+    s.delete_busy = true
+    s.delete_note = ""
+    let body = std.json.encode(DeleteBody { confirm: "DELETE".clone() })
+    m_http(mut s, "delete".clone(), "DELETE", "${s.api_base}/api/v1/me/account", m_headers_api(s.access_token.clone(), true).clone(), body)
+}
+
+pub fn m_net_sign_out(mut s: State) {
+    s.access_token = ""
+    s.refresh_token = ""
+    s.user_id = ""
+    s.signed_in = false
+    s.session_loaded = false
+    s.account = .SignedOut
+    s.account_name = ""
+    s.account_email = ""
+    s.account_org = ""
+    s.account_org_id = ""
+    s.account_role = ""
+    s.projects = []
+    s.projects_load = 1u8
+    s.projects_note = ""
+    s.hosts = []
+    s.machines = []
+    s.linked = []
+    s.connected = false
+    s.ws_open = false
+    s.ws_ready = false
+    s.threads = []
+    s.proposals = []
+    s.runs = []
+    s.project = ""
+    s.project_id = ""
+    s.pending_project = ""
+    s.last_opened_thread = ""
+    s.screen = .Login
+    s.sheet = .None
+    s.tab = .Projects
+    m_key_del(mut s, AUTH_KEY.clone())
+    m_net_push(mut s, NET_WS_CLOSE, "engine".clone(), "", "GET", "{}", "")
+    m_net_push(mut s, NET_PAGE_HIDE, "".clone(), "", "GET", "{}", "")
+}
+
+pub fn m_pick_photo(mut s: State, source: u8) {
+    if s.photo_busy { return }
+    s.photo_busy = true
+    s.photo_note = ""
+    let id = if source == 1u8 { "camera".clone() } else { "photos".clone() }
+    m_net_push(mut s, NET_PICK, id, if source == 1u8 { "camera".clone() } else { "library".clone() }, "GET", "{}", "")
+}
+
+pub fn m_net_sync_page(mut s: State) {
+    let want = if s.screen == .Page && s.page_url.len() > 0u64 { s.page_url.clone() } else if s.screen == .Editor && s.editor_phase == .Ready && s.editor_url.len() > 0u64 { s.editor_url.clone() } else { "".clone() }
+    if want == s.shown_url { return }
+    if want.len() == 0u64 {
+        m_net_push(mut s, NET_PAGE_HIDE, "".clone(), "", "GET", "{}", "")
+    } else {
+        m_net_push(mut s, NET_PAGE_SHOW, "".clone(), want.clone(), "GET", "{}", "")
+    }
+    s.shown_url = want
+}
+
+test "sign in posts credentials to supabase and stores the session in the keychain" {
+    let s = State { supabase_url: "http://127.0.0.1:4791", supabase_key: "anon", email_mode: .SignIn, email_address: "me@example.com", email_password: "secret" }
+    on(mut s, .EmailSubmit)
+    assert s.email_busy
+    let req = m_net_find(s, NET_HTTP, "signin")
+    assert req is .Some(_)
+    if req is .Some(c) {
+        assert c.url == "http://127.0.0.1:4791/auth/v1/token?grant_type=password"
+        assert c.method == "POST"
+        assert c.body.contains("me@example.com")
+        assert c.headers.contains("apikey")
+    }
+    let reply = "{\"access_token\":\"at\",\"refresh_token\":\"rt\",\"expires_at\":1999999999,\"user\":{\"id\":\"u1\",\"email\":\"me@example.com\"}}"
+    m_net_event(mut s, "http", "signin", 200u64, "", reply, "")
+    assert s.signed_in
+    assert s.access_token == "at"
+    assert s.refresh_token == "rt"
+    assert s.email_busy == false
+    assert s.screen == .Tabs
+    let saved = m_net_find(s, NET_KEY_SET, "feega.session")
+    assert saved is .Some(_)
+}
+
+test "wrong password keeps the email screen and shows the original note" {
+    let s = State { supabase_url: "http://127.0.0.1:4791", supabase_key: "anon", email_mode: .SignIn, email_address: "me@example.com", email_password: "bad" }
+    on(mut s, .EmailSubmit)
+    m_net_event(mut s, "http", "signin", 400u64, "", "{\"error_code\":\"invalid_credentials\",\"msg\":\"Invalid login credentials\"}", "")
+    assert !s.signed_in
+    assert s.email_problem == "Wrong email or password."
+    assert !s.email_busy
+}
+
+test "account bootstrap fills name org and role and projects map cloud and computer rows" {
+    let s = State { access_token: "at", account: .SignedOut }
+    m_handle_http(mut s, "bootstrap", 200u64, "", "{\"data\":{\"shell\":{\"profile\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"org\":{\"id\":\"o1\",\"name\":\"Feega\",\"role\":\"Owner\"}}}}")
+    assert s.account == .Ok
+    assert s.account_name == "Ada"
+    assert s.account_email == "ada@example.com"
+    assert s.account_org == "Feega"
+    assert s.account_role == "Owner"
+    let pj = "{\"projects\":[{\"id\":\"p1\",\"name\":\"shop\",\"framework\":\"SvelteKit\",\"lastOpenedAt\":\"2026-12-28T08:00:00Z\",\"lastEditedAt\":null,\"lastEditedBy\":null,\"presence\":[{\"userId\":\"u1\"}],\"sandbox\":\"s1\"},{\"id\":\"p2\",\"name\":\"notes\",\"framework\":null,\"lastOpenedAt\":\"2026-12-28T07:00:00Z\",\"lastEditedAt\":null,\"lastEditedBy\":null,\"presence\":[],\"sandbox\":null}]}"
+    m_handle_http(mut s, "projects", 200u64, "", pj)
+    assert s.projects.len() == 2u64
+    assert s.projects[0].id == "p1"
+    assert s.projects[0].cloud
+    assert s.projects[0].live
+    assert s.projects[1].id == "p2"
+    assert !s.projects[1].cloud
+}
+
+test "hosts map to machines and a cloud attach connects through the relay cookie" {
+    let s = State { access_token: "at", api_base: "http://127.0.0.1:4791", project: "shop", project_id: "p1" }
+    m_handle_http(mut s, "hosts", 200u64, "", "{\"machines\":[{\"id\":\"h1\",\"name\":\"shop\",\"kind\":\"cloud\",\"online\":true,\"projectId\":\"p1\",\"platform\":null,\"lastSeenAt\":null},{\"id\":\"h2\",\"name\":\"Mac\",\"kind\":\"own\",\"online\":true,\"projectId\":null,\"platform\":\"darwin\",\"lastSeenAt\":null}]}")
+    assert s.hosts.len() == 2u64
+    assert s.hosts[0].project_id == "p1"
+    assert s.machines.len() == 1u64
+    assert s.machines[0].name == "Mac"
+    let host = m_host_for_project(s)
+    assert host is .Some(_)
+    if host is .Some(h) {
+        assert h.id == "h1"
+        m_attach_host(mut s, h.id.clone())
+        let req = m_net_find(s, NET_HTTP, "attach:h1")
+        assert req is .Some(_)
+    }
+    m_handle_http(mut s, "attach:h1", 200u64, "", "{\"url\":\"http://127.0.0.1:4791/relay/ticket\",\"ownerGrant\":\"g1\",\"hostKey\":null}")
+    let relay = m_net_find(s, NET_HTTP, "relay:h1")
+    assert relay is .Some(_)
+    if relay is .Some(c) { assert c.url == "http://127.0.0.1:4791/relay/ticket" }
+    m_handle_http(mut s, "relay:h1", 200u64, "Set-Cookie: feega_relay=abc; Path=/; HttpOnly", "")
+    let ws = m_net_find(s, NET_WS_OPEN, "engine")
+    assert ws is .Some(_)
+    if ws is .Some(c) {
+        assert c.url == "ws://127.0.0.1:4791/feega-host"
+        assert c.headers.contains("feega_relay=abc")
+    }
+}
+
+test "chats, history and streaming events update the phone state" {
+    let s = State { screen: .Tabs, tab: .Chats, host_id: "h1" }
+    m_net_event(mut s, "ws-open", "engine", 0u64, "", "", "")
+    m_handle_ws_message(mut s, "{\"kind\":\"owner-ready\"}")
+    assert s.ws_ready
+    assert s.linked.len() == 1u64
+    let chats = "{\"kind\":\"ai-chats\",\"active\":null,\"chats\":[{\"id\":\"c1\",\"agent\":\"claude\",\"slug\":null,\"title\":\"Tidy the grid\",\"last\":\"Done\",\"updatedAt\":1,\"running\":false,\"cwd\":\"/work/shop\"}]}"
+    m_handle_ws_message(mut s, chats)
+    assert s.threads.len() == 1u64
+    assert s.threads[0].agent == "Claude Code"
+    assert s.threads[0].project == "shop"
+    s.thread_id = "c1"
+    s.screen = .Thread
+    s.pending_request = "open:c1"
+    let hist = "{\"kind\":\"ai-chat\",\"request\":\"open:c1\",\"chat\":\"c1\",\"items\":[{\"kind\":\"user\",\"text\":\"Tidy it\"},{\"kind\":\"tool\",\"tool\":{\"id\":\"t1\",\"title\":\"Edit a.css\",\"status\":\"done\"}},{\"kind\":\"agent\",\"text\":\"Done.\"}]}"
+    m_handle_ws_message(mut s, hist)
+    assert s.thread_loaded
+    assert s.thread_items.len() == 3u64
+    assert s.thread_items[0].kind == .User
+    assert s.thread_items[1].kind == .Tool
+    assert s.thread_items[1].state == "done"
+    assert s.thread_items[2].text == "Done."
+    m_handle_ws_message(mut s, "{\"kind\":\"ai-state\",\"chat\":\"c1\",\"state\":\"busy\"}")
+    assert s.thread_working
+    m_handle_ws_message(mut s, "{\"kind\":\"ai-event\",\"chat\":\"c1\",\"event\":{\"kind\":\"text\",\"text\":\"Next \"}}")
+    m_handle_ws_message(mut s, "{\"kind\":\"ai-event\",\"chat\":\"c1\",\"event\":{\"kind\":\"text\",\"text\":\"line.\"}}")
+    assert s.thread_items[2].text == "Done.Next line."
+    m_handle_ws_message(mut s, "{\"kind\":\"ai-event\",\"chat\":\"c1\",\"event\":{\"kind\":\"done\"}}")
+    assert !s.thread_working
+}
+
+test "photo picker result fills up to five pictures and send includes them" {
+    let s = State { ws_ready: true, ws_open: true, thread_id: "c1", draft: "look" }
+    on(mut s, .PhotoPick(0u8))
+    let call = m_net_find(s, NET_PICK, "photos")
+    assert call is .Some(_)
+    m_net_event(mut s, "photo", "photos", 0u64, "", "[{\"id\":\"photo-1\",\"data\":\"QUJD\",\"width\":10,\"height\":10}]", "")
+    assert s.photos.len() == 1u64
+    assert s.photos[0].data == "QUJD"
+    assert !s.photo_busy
+    m_thread_send(mut s)
+    let sent = m_net_find(s, NET_WS_SEND, "engine")
+    assert sent is .Some(_)
+    if sent is .Some(c) { assert c.body.contains("image/jpeg") }
+    assert s.photos.len() == 0u64
+}
+
+test "deep links reuse the original callback and path rules" {
+    let s = State { onboarded: true, signed_in: true }
+    m_open_incoming(mut s, "feega-mobile://thread/c1")
+    assert s.screen == .Thread
+    assert s.thread_id == "c1"
+    let page = State { onboarded: true, signed_in: true }
+    m_open_incoming(mut page, "feega-mobile://page?url=http%3A%2F%2F127.0.0.1%3A4791%2Fapp&title=Shop")
+    assert page.screen == .Page
+    assert page.page_url == "http://127.0.0.1:4791/app"
+    assert page.page_title == "Shop"
+    m_net_sync_page(mut page)
+    let show = m_net_find(page, NET_PAGE_SHOW, "")
+    assert show is .Some(_)
+}
+
+test "session restore from keychain hydrates the account and fetches" {
+    let s = State { supabase_url: "http://127.0.0.1:4791", supabase_key: "anon", api_base: "http://127.0.0.1:4791" }
+    m_net_restore(mut s, "{\"access_token\":\"at\",\"refresh_token\":\"rt\",\"expires_at\":10,\"email\":\"a@b.c\",\"user_id\":\"u1\"}", true)
+    assert s.signed_in
+    assert s.access_token == "at"
+    assert s.account_email == "a@b.c"
+    m_fetch_all(mut s)
+    assert m_net_find(s, NET_HTTP, "bootstrap") is .Some(_)
+    assert m_net_find(s, NET_HTTP, "projects") is .Some(_)
+    assert m_net_find(s, NET_HTTP, "hosts") is .Some(_)
+}
+
+test "net event json decodes into the bridge struct" {
+    let raw = "{\"kind\":\"http\",\"id\":\"projects\",\"status\":200,\"headers\":\"\",\"body\":\"{}\"}"
+    let ev: Option<NetEvent> = try { .Some(std.json.decode<app.mobile.NetEvent>(raw)?) } catch { std.json.Bad {} => .None }
+    assert ev is .Some(_)
+    if ev is .Some(x) {
+        assert x.kind == "http"
+        assert x.id == "projects"
+        assert x.status == 200u64
+    }
+}
+
+
+test "back stack returns from deep linked screens" {
+    let s = State { screen: .Tabs, tab: .Projects, onboarded: true, signed_in: true }
+    m_open_incoming(mut s, "https://oh.feega.app/settings")
+    assert s.screen == .Settings
+    m_open_incoming(mut s, "https://oh.feega.app/thread/c1")
+    assert s.screen == .Thread
+    assert s.back_history.len() == 2u64
+    on(mut s, .Back)
+    assert s.screen == .Settings
+    on(mut s, .Back)
+    assert s.screen == .Tabs
+    assert s.tab == .Projects
+}
+
+test "deep link query opens sheets and picks photos" {
+    let s = State { onboarded: true, signed_in: true }
+    m_open_incoming(mut s, "https://oh.feega.app/projects?sheet=account")
+    assert s.screen == .Tabs
+    assert s.sheet == .Account
+    let p = State { onboarded: true, signed_in: true }
+    m_open_incoming(mut p, "https://oh.feega.app/thread/c1?pick=library")
+    assert p.screen == .Thread
+    assert m_net_find(p, NET_PICK, "photos").is_some()
+}

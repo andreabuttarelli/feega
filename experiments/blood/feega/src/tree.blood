@@ -15,9 +15,7 @@ const PANEL_HEAD_PX: f32 = 30.0
 const PANEL_PAD_T: f32 = 4.0
 const PANEL_PAD_B: f32 = 14.0
 const PANEL_PAD_X: f32 = 6.0
-const HANDLE_PX: f32 = 30.0
 const LAYER_SLOT: u32 = 0u32
-const HANDLE_SLOT: u32 = 1u32
 
 @derive(Eq, std.Json) pub struct PageNode {
     id: str,
@@ -59,7 +57,7 @@ const HANDLE_SLOT: u32 = 1u32
     lib: Vec<LibItem> = [],
     lib_loaded: bool = false,
     view: u64 = 0,
-    strip_open: bool = true,
+    strip_open: bool = false,
     lib_kind: str = "section",
     lib_tier: str = "all",
     lib_query: str = "",
@@ -312,7 +310,7 @@ priv fn tree_new_page_form(t: Tree, mut v: ui.View<Msg>) {
 
 priv fn tree_pages_list(s: State, t: Tree, mut v: ui.View<Msg>) {
     if !s.project.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         return
     }
     if !t.pages_loaded {
@@ -354,7 +352,7 @@ priv fn tree_chevron_left(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color
 
 priv fn tree_layers_list(s: State, mut v: ui.View<Msg>) {
     if !s.project.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 2.0 })
+        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 2.0 })
         return
     }
     if s.layers.len() == 0 {
@@ -429,7 +427,7 @@ priv fn tree_pages_layers(s: State, t: Tree, mut v: ui.View<Msg>) {
 
 priv fn tree_comp_rows(s: State, t: Tree, mut v: ui.View<Msg>) {
     if !s.project.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         return
     }
     if !t.comps_loaded {
@@ -545,7 +543,7 @@ priv fn tree_library(s: State, t: Tree, mut v: ui.View<Msg>) {
     }
     if t.lib.len() == 0 && !t.lib_loaded {
         if !s.project.connected {
-            kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+            kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         } else {
             kit.text(mut v, "wait", "Loading library…", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
         }
@@ -645,32 +643,15 @@ priv fn tree_panel_height(s: State, avail: f32) -> f32 {
     std.f32.min(room, need)
 }
 
-priv fn tree_handle(s: State, mut v: ui.View<Msg>) {
-    panel_box(mut v, "treehandle", HANDLE_SLOT, PANEL_X, PANEL_Y, HANDLE_PX, HANDLE_PX) { mut v =>
-        let shadow = v.style(ui.Style { bg: .Some(tree_ink(PANEL)), radius: 15.0, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.4 })
-        v.stack("hb", ui.Box { w: .Fill, h: .Fill, style: shadow }) { mut v =>
-            kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 15.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .Tree(.Strip)) { mut v =>
-                tree_layers_glyph(mut v, "i", 18.0, TEXT_2)
-            }
-        }
-    }
-}
-
 pub fn tree_pane(s: State, mut v: ui.View<Msg>) {
     let t = s.tree
-    if !t.strip_open {
-        tree_handle(s, mut v)
-        return
-    }
     let h = tree_panel_height(s, v.height())
     panel_box(mut v, "treepanel", LAYER_SLOT, PANEL_X, PANEL_Y, PANEL_W, h) { mut v =>
         let panel = v.style(ui.Style { bg: .Some(tree_ink(PANEL)), radius: 22.0, clip_children: true, shadow_blur: 40.0, shadow_dy: 12.0, shadow_alpha: 0.45 })
         v.col("p", ui.Box { w: .Fill, h: .Fill, style: panel }) { mut v =>
-            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(PANEL_HEAD_PX), pl: 16.0, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(PANEL_HEAD_PX), pl: 16.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
                 tree_layers_glyph(mut v, "ic", 16.0, TEXT_2)
                 kit.text(mut v, "title", "layers", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
-                tree_round(mut v, "web", .ExternalLink, 28.0, TEXT_2, .Pickers(.WebOpen))
-                tree_round(mut v, "insert", .Plus, 28.0, TEXT_2, .Pickers(.AddToggle))
                 kit.tap(mut v, "fold", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 16.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .Tree(.Strip)) { mut v =>
                     tree_chevron_left(mut v, "i", 16.0, TEXT_2)
                 }

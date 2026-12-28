@@ -1,27 +1,277 @@
 namespace app
 
-@derive(Eq) pub enum WebappAdminMsg { Idle, Retry }
+fn ad_one(line: str) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone(), line.clone()]
+    rows
+}
 
-@derive(Eq, std.Json) pub struct WebappAdminLine { label: str = "", value: str = "" }
+fn ad_many(lines: Vec<str>) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone()]
+    for line in lines {
+        rows.push(line.clone())
+    }
+    rows
+}
+
+fn ad_feed(mut s: WebappAdmin, lines: Vec<str>) {
+    for line in lines {
+        s.hear(std.text.split(line.clone(), "\t"))
+    }
+}
+
+fn ad_row(mut s: WebappAdmin, line: str) {
+    s.hear(std.text.split(line, "\t"))
+}
+
+
+@derive(Eq) pub enum WebappAdminMsg { Idle, Retry, Field(str, str, str), Submit(str), SelectToggle(str, str), SelectPick(str, str, u64), Check(str, str), PickFile(str, str) }
+
+@derive(Eq, std.Json) pub struct WebappAdminOption { value: str = "", label: str = "" }
+@derive(Eq, std.Json) pub struct WebappAdminField {
+    name: str = "", label: str = "", kind: str = "text", value: str = "", options: Vec<WebappAdminOption> = [],
+    placeholder: str = "", file_name: str = "", required: bool = false, checked: bool = false
+}
+@derive(Eq, std.Json) pub struct WebappAdminForm {
+    id: str = "", action: str = "", method: str = "POST", submit: str = "", auto: bool = false, fields: Vec<WebappAdminField> = []
+}
+@derive(Eq, std.Json) pub struct WebappAdminPoint { day: str = "", value: f32 = 0.0, has_total: bool = false, total: f32 = 0.0, partial: bool = false, note: str = "" }
+@derive(Eq, std.Json) pub struct WebappAdminTile { value: str = "", label: str = "" }
+@derive(Eq, std.Json) pub struct WebappAdminCell { text: str = "", href: str = "", external: bool = false }
+@derive(Eq, std.Json) pub struct WebappAdminRow { cells: Vec<WebappAdminCell> = [] }
+@derive(Eq, std.Json) pub struct WebappAdminBar { label: str = "", count: str = "", share: str = "", rate: str = "", width: f32 = 0.0, active: f32 = -1.0, detail: str = "" }
+@derive(Eq, std.Json) pub struct WebappAdminLink { label: str = "", href: str = "", active: bool = false, external: bool = false }
+@derive(Eq, std.Json) pub struct WebappAdminItem { kind: str = "", body: str = "", sub: str = "", time: str = "" }
+@derive(Eq, std.Json) pub struct WebappAdminTodayItem { label: str = "", text: str = "", when: str = "", href: str = "" }
+
+@derive(Eq, std.Json) pub struct WebappAdminBlock {
+    kind: str = "",
+    text: str = "",
+    tone: str = "plain",
+    level: u64 = 2,
+    tiles: Vec<WebappAdminTile> = [],
+    label: str = "",
+    points: Vec<WebappAdminPoint> = [],
+    chart_kind: str = "count",
+    currency: str = "",
+    unit: str = "day",
+    value_name: str = "Per day",
+    total_name: str = "Cumulative",
+    note_name: str = "",
+    title: str = "",
+    columns: Vec<str> = [],
+    rows: Vec<WebappAdminRow> = [],
+    bars: Vec<WebappAdminBar> = [],
+    links: Vec<WebappAdminLink> = [],
+    form: WebappAdminForm = WebappAdminForm {},
+    items: Vec<WebappAdminItem> = [],
+    subject: str = "",
+    body: str = "",
+    count: u64 = 0,
+    empty: str = "",
+    today_items: Vec<WebappAdminTodayItem> = [],
+    head: str = "",
+}
 
 @derive(Eq, std.Json) pub struct WebappAdmin {
     state: str = "idle",
     error: str = "",
     path: str = "",
     title: str = "Admin",
-    lines: Vec<WebappAdminLine> = [],
+    blocks: Vec<WebappAdminBlock> = [],
+    busy: bool = false,
+    open_select: str = "",
 }
+
+@derive(Eq, std.Json) priv struct WaAdminAsk { kind: str, form: str, action: str, method: str, values: Vec<WaAdminVal> }
+@derive(Eq, std.Json) priv struct WaAdminVal { name: str, value: str }
+@derive(Eq, std.Json) priv struct WaAdminPick { kind: str, form: str, name: str }
 
 fn WebappAdmin.hear(mut a: WebappAdmin, f: Vec<str>) {
     let tag = webapp_f(f, 0)
     if tag == "admin" {
         a.state = webapp_f(f, 1)
-        a.error = webapp_f(f, 2)
+        a.error = webapp_dec(webapp_f(f, 2))
         a.path = webapp_f(f, 3)
-        a.title = if webapp_f(f, 4).len() > 0 { webapp_f(f, 4) } else { "Admin".clone() }
-        a.lines = []
+        a.title = if webapp_f(f, 4).len() > 0u64 { webapp_dec(webapp_f(f, 4)) } else { "Admin".clone() }
+        a.blocks = []
+        a.busy = false
+        a.open_select = ""
     } else if tag == "adminline" {
-        a.lines.push(WebappAdminLine { label: webapp_f(f, 1), value: webapp_f(f, 2) })
+        let block = WebappAdminBlock { kind: "note".clone(), text: webapp_dec(webapp_f(f, 2)), tone: "plain".clone() }
+        a.blocks.push(block)
+    } else if tag == "adminh" {
+        a.blocks.push(WebappAdminBlock { kind: "heading".clone(), level: webapp_u(webapp_f(f, 1)), text: webapp_dec(webapp_f(f, 2)) })
+    } else if tag == "adminnote" {
+        a.blocks.push(WebappAdminBlock { kind: "note".clone(), tone: webapp_f(f, 1), text: webapp_dec(webapp_f(f, 2)) })
+    } else if tag == "admintiles" {
+        a.blocks.push(WebappAdminBlock { kind: "tiles".clone() })
+    } else if tag == "admintile" {
+        if a.blocks.len() == 0u64 || a.blocks[a.blocks.len() - 1u64].kind != "tiles" {
+            a.blocks.push(WebappAdminBlock { kind: "tiles".clone() })
+        }
+        let tile = WebappAdminTile { value: webapp_dec(webapp_f(f, 1)), label: webapp_dec(webapp_f(f, 2)) }
+        let n = a.blocks.len() - 1u64
+        a.blocks[n].tiles.push(tile)
+    } else if tag == "adminchart" {
+        a.blocks.push(WebappAdminBlock {
+            kind: "chart".clone(), chart_kind: webapp_f(f, 1), currency: webapp_dec(webapp_f(f, 2)), unit: webapp_dec(webapp_f(f, 3)),
+            value_name: webapp_dec(webapp_f(f, 4)), total_name: webapp_dec(webapp_f(f, 5)), note_name: webapp_dec(webapp_f(f, 6)),
+            label: webapp_dec(webapp_f(f, 7))
+        })
+    } else if tag == "adminpoint" {
+        if a.blocks.len() > 0u64 && a.blocks[a.blocks.len() - 1u64].kind == "chart" {
+            let point = WebappAdminPoint {
+                day: webapp_dec(webapp_f(f, 1)), value: webapp_ff(webapp_f(f, 2)),
+                has_total: webapp_b(webapp_f(f, 3)), total: webapp_ff(webapp_f(f, 4)),
+                partial: webapp_b(webapp_f(f, 5)), note: webapp_dec(webapp_f(f, 6))
+            }
+            let n = a.blocks.len() - 1u64
+            a.blocks[n].points.push(point)
+        }
+    } else if tag == "admintable" {
+        let block = WebappAdminBlock { kind: "table".clone(), title: webapp_dec(webapp_f(f, 1)) }
+        for k in 2..f.len() {
+            block.columns.push(webapp_dec(f[k].clone()))
+        }
+        a.blocks.push(block)
+    } else if tag == "adminrow" {
+        if a.blocks.len() > 0u64 && a.blocks[a.blocks.len() - 1u64].kind == "table" {
+            let row = WebappAdminRow {}
+            for k in 1..f.len() {
+                row.cells.push(WebappAdminCell { text: webapp_dec(f[k].clone()) })
+            }
+            let n = a.blocks.len() - 1u64
+            a.blocks[n].rows.push(row)
+        }
+    } else if tag == "adminlink" {
+        if a.blocks.len() > 0u64 && a.blocks[a.blocks.len() - 1u64].kind == "table" {
+            let n = a.blocks.len() - 1u64
+            let ri = webapp_u(webapp_f(f, 1))
+            let ci = webapp_u(webapp_f(f, 2))
+            if ri < a.blocks[n].rows.len() && ci < a.blocks[n].rows[ri].cells.len() {
+                a.blocks[n].rows[ri].cells[ci].href = webapp_dec(webapp_f(f, 3))
+                a.blocks[n].rows[ri].cells[ci].external = webapp_b(webapp_f(f, 4))
+            }
+        }
+    } else if tag == "adminbars" {
+        a.blocks.push(WebappAdminBlock { kind: "bars".clone(), title: webapp_dec(webapp_f(f, 1)) })
+    } else if tag == "adminbar" {
+        if a.blocks.len() == 0u64 || a.blocks[a.blocks.len() - 1u64].kind != "bars" {
+            a.blocks.push(WebappAdminBlock { kind: "bars".clone() })
+        }
+        let bar = WebappAdminBar {
+            label: webapp_dec(webapp_f(f, 1)), count: webapp_dec(webapp_f(f, 2)), share: webapp_dec(webapp_f(f, 3)), rate: webapp_dec(webapp_f(f, 4)),
+            width: webapp_ff(webapp_f(f, 5)), active: webapp_ff(webapp_f(f, 6)), detail: webapp_dec(webapp_f(f, 7))
+        }
+        let n = a.blocks.len() - 1u64
+        a.blocks[n].bars.push(bar)
+    } else if tag == "adminlinks" {
+        a.blocks.push(WebappAdminBlock { kind: "links".clone(), title: webapp_dec(webapp_f(f, 1)) })
+    } else if tag == "adminlinkitem" {
+        if a.blocks.len() == 0u64 || a.blocks[a.blocks.len() - 1u64].kind != "links" {
+            a.blocks.push(WebappAdminBlock { kind: "links".clone() })
+        }
+        let link = WebappAdminLink { label: webapp_dec(webapp_f(f, 1)), href: webapp_dec(webapp_f(f, 2)), active: webapp_b(webapp_f(f, 3)), external: webapp_b(webapp_f(f, 4)) }
+        let n = a.blocks.len() - 1u64
+        a.blocks[n].links.push(link)
+    } else if tag == "adminform" {
+        let form = WebappAdminForm {
+            id: webapp_dec(webapp_f(f, 1)), action: webapp_dec(webapp_f(f, 2)), method: webapp_f(f, 3),
+            submit: webapp_dec(webapp_f(f, 4)), auto: webapp_b(webapp_f(f, 5))
+        }
+        a.blocks.push(WebappAdminBlock { kind: "form".clone(), form: form })
+    } else if tag == "adminfield" {
+        if a.blocks.len() > 0u64 && a.blocks[a.blocks.len() - 1u64].kind == "form" {
+            let field = WebappAdminField {
+                name: webapp_dec(webapp_f(f, 1)), label: webapp_dec(webapp_f(f, 2)), kind: webapp_f(f, 3), value: webapp_dec(webapp_f(f, 4)),
+                placeholder: webapp_dec(webapp_f(f, 5)), file_name: webapp_dec(webapp_f(f, 6)), required: webapp_b(webapp_f(f, 7)), checked: webapp_b(webapp_f(f, 8))
+            }
+            let n = a.blocks.len() - 1u64
+            a.blocks[n].form.fields.push(field)
+        }
+    } else if tag == "adminoption" {
+        if a.blocks.len() > 0u64 && a.blocks[a.blocks.len() - 1u64].kind == "form" {
+            let n = a.blocks.len() - 1u64
+            if a.blocks[n].form.fields.len() > 0u64 {
+                let mk = a.blocks[n].form.fields.len() - 1u64
+                a.blocks[n].form.fields[mk].options.push(WebappAdminOption { value: webapp_dec(webapp_f(f, 1)), label: webapp_dec(webapp_f(f, 2)) })
+            }
+        }
+    } else if tag == "admintimeline" {
+        a.blocks.push(WebappAdminBlock { kind: "timeline".clone() })
+    } else if tag == "admintime" {
+        if a.blocks.len() == 0u64 || a.blocks[a.blocks.len() - 1u64].kind != "timeline" {
+            a.blocks.push(WebappAdminBlock { kind: "timeline".clone() })
+        }
+        let item = WebappAdminItem { kind: webapp_dec(webapp_f(f, 1)), body: webapp_dec(webapp_f(f, 2)), sub: webapp_dec(webapp_f(f, 3)), time: webapp_dec(webapp_f(f, 4)) }
+        let n = a.blocks.len() - 1u64
+        a.blocks[n].items.push(item)
+    } else if tag == "adminpreview" {
+        a.blocks.push(WebappAdminBlock { kind: "preview".clone(), subject: webapp_dec(webapp_f(f, 1)), body: webapp_dec(webapp_f(f, 2)) })
+    } else if tag == "adminprepared" {
+        a.blocks.push(WebappAdminBlock { kind: "prepared".clone(), subject: webapp_dec(webapp_f(f, 1)), body: webapp_dec(webapp_f(f, 2)) })
+    } else if tag == "admintoday" {
+        a.blocks.push(WebappAdminBlock { kind: "today".clone(), title: webapp_dec(webapp_f(f, 1)), count: webapp_u(webapp_f(f, 2)), empty: webapp_dec(webapp_f(f, 3)) })
+    } else if tag == "admintodayitem" {
+        if a.blocks.len() > 0u64 && a.blocks[a.blocks.len() - 1u64].kind == "today" {
+            let item = WebappAdminTodayItem { label: webapp_dec(webapp_f(f, 1)), text: webapp_dec(webapp_f(f, 2)), when: webapp_dec(webapp_f(f, 3)), href: webapp_dec(webapp_f(f, 4)) }
+            let n = a.blocks.len() - 1u64
+            a.blocks[n].today_items.push(item)
+        }
+    } else if tag == "adminbusy" {
+        a.busy = webapp_b(webapp_f(f, 1))
+    } else if tag == "adminfile" {
+        let form_id = webapp_dec(webapp_f(f, 1))
+        let name = webapp_dec(webapp_f(f, 2))
+        let file_name = webapp_dec(webapp_f(f, 3))
+        let content = webapp_dec(webapp_f(f, 4))
+        for bi in 0..a.blocks.len() {
+            if a.blocks[bi].kind == "form" && a.blocks[bi].form.id == form_id {
+                for fi in 0..a.blocks[bi].form.fields.len() {
+                    if a.blocks[bi].form.fields[fi].name == name {
+                        a.blocks[bi].form.fields[fi].file_name = file_name.clone()
+                        a.blocks[bi].form.fields[fi].value = content.clone()
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn WebappAdmin.find_form(a: WebappAdmin, id: str) -> Option<u64> {
+    for i in 0..a.blocks.len() {
+        if a.blocks[i].kind == "form" && a.blocks[i].form.id == id { return .Some(i) }
+    }
+    .None
+}
+
+fn WebappAdmin.find_field(a: WebappAdmin, form_id: str, name: str) -> Option<(u64, u64)> {
+    for i in 0..a.blocks.len() {
+        if a.blocks[i].kind == "form" && a.blocks[i].form.id == form_id {
+            for k in 0..a.blocks[i].form.fields.len() {
+                if a.blocks[i].form.fields[k].name == name { return .Some((i, k)) }
+            }
+        }
+    }
+    .None
+}
+
+fn WebappAdmin.ask_submit(a: WebappAdmin, form_id: str) -> str {
+    match a.find_form(form_id.clone()) {
+        .Some(i) => {
+            let form = a.blocks[i].form
+            let values: Vec<WaAdminVal> = []
+            for k in 0..form.fields.len() {
+                let field = form.fields[k]
+                if field.kind == "hidden" || field.kind == "text" || field.kind == "number" || field.kind == "date" || field.kind == "search" || field.kind == "email" || field.kind == "url" || field.kind == "textarea" || field.kind == "file" || field.kind == "select" {
+                    values.push(WaAdminVal { name: field.name.clone(), value: field.value.clone() })
+                } else if field.kind == "checkbox" {
+                    values.push(WaAdminVal { name: field.name.clone(), value: if field.checked { if field.value.len() > 0u64 { field.value.clone() } else { "on".clone() } } else { "".clone() } })
+                }
+            }
+            std.json.encode(WaAdminAsk { kind: "webapp-admin-submit", form: form.id.clone(), action: form.action.clone(), method: form.method.clone(), values: values })
+        }
+        .None => ""
     }
 }
 
@@ -29,75 +279,394 @@ fn WebappAdmin.update(mut a: WebappAdmin, move m: WebappAdminMsg) -> str {
     match m {
         .Idle => ""
         .Retry => ""
+        .Field(form_id, name, value) => {
+            match a.find_field(form_id.clone(), name.clone()) {
+                .Some(pair) => { a.blocks[pair.0].form.fields[pair.1].value = value }
+                .None => {}
+            }
+            ""
+        }
+        .SelectToggle(form_id, name) => {
+            let key = "${form_id}|${name}"
+            if a.open_select == key { a.open_select = "".clone() } else { a.open_select = key }
+            ""
+        }
+        .SelectPick(form_id, name, idx) => {
+            a.open_select = "".clone()
+            let auto = false
+            match a.find_field(form_id.clone(), name.clone()) {
+                .Some(pair) => {
+                    let n = a.blocks[pair.0].form.fields[pair.1].options.len()
+                    if idx < n {
+                        let value = a.blocks[pair.0].form.fields[pair.1].options[idx].value.clone()
+                        a.blocks[pair.0].form.fields[pair.1].value = value
+                    }
+                    auto = a.blocks[pair.0].form.auto
+                }
+                .None => {}
+            }
+            if auto { a.ask_submit(form_id) } else { "".clone() }
+        }
+        .Check(form_id, name) => {
+            let auto = false
+            match a.find_field(form_id.clone(), name.clone()) {
+                .Some(pair) => {
+                    let now = !a.blocks[pair.0].form.fields[pair.1].checked
+                    a.blocks[pair.0].form.fields[pair.1].checked = now
+                    auto = a.blocks[pair.0].form.auto
+                }
+                .None => {}
+            }
+            if auto { a.ask_submit(form_id) } else { "".clone() }
+        }
+        .PickFile(form_id, name) => std.json.encode(WaAdminPick { kind: "webapp-admin-pick", form: form_id.clone(), name: name.clone() })
+        .Submit(form_id) => {
+            if a.busy { return "" }
+            let out = a.ask_submit(form_id.clone())
+            if out.len() > 0u64 { a.busy = true }
+            out
+        }
     }
 }
 
+fn webapp_admin_section(path: str) -> str {
+    if path == "/app/admin/crm" || path.starts_with("/app/admin/crm/") { "crm".clone() } else { "stats".clone() }
+}
+
+fn webapp_admin_stats_paths() -> Vec<(str, str)> {
+    [("", "Overview"), ("/growth", "Growth"), ("/adoption", "Adoption"), ("/collaboration", "Collaboration"), ("/geography", "Geography"), ("/realtime", "Realtime"), ("/retention", "Retention"), ("/usage", "Usage"), ("/projects", "Projects"), ("/billing", "Billing"), ("/sandboxes", "Sandboxes"), ("/traffic", "Traffic"), ("/funnel", "Funnel"), ("/errors", "Errors"), ("/sources", "Sources"), ("/devices", "Internal devices")].clone()
+}
+
+fn webapp_admin_crm_paths() -> Vec<(str, str)> {
+    [("", "Today"), ("/contacts", "Contacts"), ("/pipeline", "Pipeline"), ("/influencers", "Influencers"), ("/templates", "Email templates"), ("/import", "Import")].clone()
+}
+
 fn webapp_admin_tab(a: WebappAdmin, path: str, label: str, mut v: ui.View<Msg>) {
-    let on = a.path == path
+    let current = if a.path.len() > 1u64 && a.path.byte(a.path.len() - 1u64) == '/' { a.path[0..a.path.len() - 1u64].clone() } else { a.path.clone() }
+    let on = if path == "/app/admin/crm/contacts" { current == path || current.starts_with("/app/admin/crm/contacts/") } else if path == "/app/admin/crm/influencers" { current == path || current.starts_with("/app/admin/crm/influencers/") } else { current == path }
     kit.tap(mut v, "nav${path}", kit.Style { w: .Fill, h: .Px(30.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate(path.clone()))) { mut v =>
         kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
     }
 }
 
+fn webapp_admin_num_text(x: f32) -> str {
+    if x == x.trunc() { "${x.to_i64()}" } else { "${x}" }
+}
+
+fn webapp_admin_chart(points: Vec<WebappAdminPoint>, height: f32, mut v: ui.View<Msg>, key: str) {
+    let maxv = 1.0f32
+    for i in 0..points.len() {
+        if points[i].value > maxv { maxv = points[i].value }
+    }
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(height), gap: 2.0, align: .End }) { mut v =>
+        for i in 0..points.len() {
+            let p = points[i]
+            let frac = if maxv <= 0.0 { 0.0 } else { p.value / maxv }
+            let h = std.f32.max(1.0, frac * (height - 14.0))
+            let fill = if p.partial { kit.rgba(0xFF5100, 0.35) } else { WA_ORANGE }
+            kit.col(mut v, "b${i}", kit.Style { w: .Fill, h: .Fill, justify: .End, gap: 2.0 }) { mut v =>
+                kit.col(mut v, "bar${i}", kit.Style { w: .Fill, h: .Px(h), bg: fill, radius: 2.0 }) { _v => () }
+                if i == 0u64 || i + 1u64 == points.len() || i % 7u64 == 0u64 {
+                    kit.text(mut v, "x${i}", if p.day.len() > 5u64 { p.day[5..p.day.len()].clone() } else { p.day.clone() }, kit.Style { size: 9.5, fg: WA_TEXT3 })
+                }
+            }
+        }
+    }
+    let last = if points.len() > 0u64 { points[points.len() - 1u64].value } else { 0.0 }
+    kit.row(mut v, "${key}leg", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+        kit.text(mut v, "max", "max ${webapp_admin_num_text(maxv)}", kit.Style { size: 11.0, fg: WA_TEXT3 })
+        kit.text(mut v, "last", "last ${webapp_admin_num_text(last)}", kit.Style { size: 11.0, fg: WA_TEXT3 })
+    }
+}
+
+fn webapp_admin_cell(c: WebappAdminCell, mut v: ui.View<Msg>, key: str) {
+    if c.href.len() > 0u64 {
+        if c.external {
+            kit.tap(mut v, key, kit.Style { w: .Fill, align: .Start }, true, .WebappArea(.Link(c.href.clone()))) { mut v =>
+                kit.text(mut v, "t", c.text, kit.Style { size: 12.0, fg: WA_BLUE })
+            }
+        } else {
+            kit.tap(mut v, key, kit.Style { w: .Fill, align: .Start }, true, .WebappArea(.Navigate(c.href.clone()))) { mut v =>
+                kit.text(mut v, "t", c.text, kit.Style { size: 12.0, fg: WA_TEXT })
+            }
+        }
+    } else {
+        kit.text(mut v, key, c.text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: WA_TEXT2 })
+    }
+}
+
+fn webapp_admin_table(b: WebappAdminBlock, mut v: ui.View<Msg>, key: str) {
+    if b.columns.len() == 0u64 { return }
+    kit.col(mut v, "${key}h", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        kit.row(mut v, "hr", kit.Style { w: .Fill, gap: 10.0, pb: 6.0, border: WA_LINE, border_w: 1.0 }) { mut v =>
+            for c in 0..b.columns.len() {
+                kit.text(mut v, "c${c}", b.columns[c], kit.Style { w: .Fill, size: 11.5, weight: .Medium, fg: WA_TEXT3 })
+            }
+        }
+        for r in 0..b.rows.len() {
+            let row = b.rows[r]
+            kit.row(mut v, "r${r}", kit.Style { w: .Fill, gap: 10.0, pt: 6.0, pb: 6.0, align: .Start, border: WA_LINE, border_w: 1.0 }) { mut v =>
+                for c in 0..b.columns.len() {
+                    if c < row.cells.len() {
+                        webapp_admin_cell(row.cells[c], mut v, "c${c}")
+                    } else {
+                        kit.col(mut v, "c${c}", kit.Style { w: .Fill }) { _v => () }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn webapp_admin_field(a: WebappAdmin, form_id: str, field: WebappAdminField, index: u64, mut v: ui.View<Msg>, key: str) {
+    let fname = field.name.clone()
+    let fid = form_id.clone()
+    if field.kind == "hidden" { return }
+    if field.kind == "checkbox" {
+        kit.check(mut v, key, field.label, field.label, field.checked, kit.Style { bg: WA_ORANGE }, { _on => .WebappArea(.Admin(.Check(fid.clone(), fname.clone()))) })
+        return
+    }
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        if field.label.len() > 0u64 {
+            kit.text(mut v, "l", field.label, kit.Style { w: .Fill, size: 11.5, weight: .Medium, fg: WA_TEXT2 })
+        }
+        if field.kind == "select" {
+            let labels: Vec<str> = []
+            let current = "".clone()
+            let at = 0u64
+            for i in 0..field.options.len() {
+                labels.push(field.options[i].label.clone())
+                if field.options[i].value == field.value { current = field.options[i].label.clone(); at = i }
+            }
+            let sel_key = "${form_id}|${fname}"
+            let open = a.open_select == sel_key
+            kit.select(mut v, "sel", current, labels, open, .Default, .WebappArea(.Admin(.SelectToggle(fid.clone(), fname.clone()))), { i => .WebappArea(.Admin(.SelectPick(fid.clone(), fname.clone(), i))) })
+        } else if field.kind == "file" {
+            kit.row(mut v, "file", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "pick", kit.Style { w: .Hug, h: .Px(30.0), pl: 12.0, pr: 12.0, radius: 8.0, align: .Center, bg: WA_INPUT, hover_bg: WA_HOVER }, true, .WebappArea(.Admin(.PickFile(fid.clone(), fname.clone())))) { mut v =>
+                    kit.text(mut v, "t", if field.file_name.len() > 0 { field.file_name.clone() } else { "Choose file".clone() }, kit.Style { size: 12.5, fg: WA_TEXT2 })
+                }
+            }
+        } else {
+            let h = if field.kind == "textarea" { 70.0 } else { 34.0 }
+            let hint = if field.placeholder.len() > 0u64 { field.placeholder.clone() } else { field.label.clone() }
+            kit.field(mut v, "in", hint, field.value, kit.Style { w: .Fill, h: .Px(h), size: 12.5, fg: WA_TEXT, bg: WA_INPUT, border: WA_LINE, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, pt: 6.0, pb: 6.0 }, { move t => .WebappArea(.Admin(.Field(fid.clone(), fname.clone(), move t))) })
+        }
+    }
+}
+
+fn webapp_admin_form(a: WebappAdmin, form: WebappAdminForm, mut v: ui.View<Msg>, key: str) {
+    let fid = form.id.clone()
+    kit.col(mut v, key, kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 12.0, pb: 12.0, pl: 14.0, pr: 14.0, gap: 8.0 }) { mut v =>
+        let visible: Vec<u64> = []
+        for i in 0..form.fields.len() {
+            if form.fields[i].kind != "hidden" { visible.push(i) }
+        }
+        let n = 0u64
+        while n < visible.len() {
+            let i = visible[n]
+            let field = form.fields[i]
+            let wide = field.kind == "textarea" || field.kind == "checkbox" || field.kind == "file"
+            if wide || n + 1u64 >= visible.len() {
+                kit.row(mut v, "frow${i}", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+                    webapp_admin_field(a, fid.clone(), field, i, mut v, "f${i}")
+                }
+                n += 1u64
+            } else {
+                let j = visible[n + 1u64]
+                let second = form.fields[j]
+                if second.kind == "textarea" || second.kind == "checkbox" || second.kind == "file" {
+                    kit.row(mut v, "frow${i}", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+                        webapp_admin_field(a, fid.clone(), field, i, mut v, "f${i}")
+                    }
+                    n += 1u64
+                } else {
+                    kit.row(mut v, "frow${i}", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+                        kit.col(mut v, "fp${i}", kit.Style { w: .Fill }) { mut v =>
+                            webapp_admin_field(a, fid.clone(), field, i, mut v, "f${i}")
+                        }
+                        kit.col(mut v, "fp${j}", kit.Style { w: .Fill }) { mut v =>
+                            webapp_admin_field(a, fid.clone(), second, j, mut v, "f${j}")
+                        }
+                    }
+                    n += 2u64
+                }
+            }
+        }
+        if form.submit.len() > 0u64 {
+            kit.row(mut v, "submitrow", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                webapp_btn(mut v, "submit", form.submit, if form.auto { 1 } else { 2 }, .WebappArea(.Admin(.Submit(fid.clone()))))
+            }
+        }
+    }
+}
+
+fn webapp_admin_block(a: WebappAdmin, b: WebappAdminBlock, idx: u64, mut v: ui.View<Msg>) {
+    let key = "blk${idx}"
+    if b.kind == "heading" {
+        kit.text(mut v, key, b.text, kit.Style { w: .Fill, size: if b.level <= 2u64 { 18.0 } else { 14.5 }, weight: .Semibold, fg: WA_TEXT, pt: 12.0 })
+    } else if b.kind == "note" {
+        if b.tone == "error" {
+            webapp_notice(mut v, key, b.text, 2)
+        } else if b.tone == "unavailable" {
+            kit.text(mut v, key, b.text, kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WA_TEXT3 })
+        } else {
+            kit.text(mut v, key, b.text, kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WA_TEXT2 })
+        }
+    } else if b.kind == "tiles" {
+        let cols = if b.tiles.len() <= 2u64 { std.num.max(b.tiles.len(), 1u64) } else { 3u64 }
+        kit.grid(mut v, key, kit.Style { w: .Fill, gap: 10.0 }, cols, b.tiles.len(), { mut v, i =>
+            let tile = b.tiles[i]
+            kit.col(mut v, "tile${i}", kit.Style { w: .Fill, min_h: 64.0, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 12.0, pb: 12.0, pl: 14.0, pr: 14.0, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "v", tile.value, kit.Style { w: .Fill, size: 22.0, weight: .Semibold, fg: WA_TEXT })
+                kit.text(mut v, "l", tile.label, kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3 })
+            }
+        })
+    } else if b.kind == "chart" {
+        kit.col(mut v, key, kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 12.0, pt: 14.0, pb: 10.0, pl: 14.0, pr: 14.0, gap: 8.0 }) { mut v =>
+            kit.text(mut v, "label", b.label, kit.Style { w: .Fill, size: 12.5, weight: .Medium, fg: WA_TEXT2 })
+            webapp_admin_chart(b.points, 140.0, mut v, "bars")
+            kit.row(mut v, "legend", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                kit.text(mut v, "vn", b.value_name, kit.Style { size: 11.0, fg: WA_TEXT3 })
+                if b.points.len() > 0u64 && b.points[0].has_total {
+                    kit.text(mut v, "tn", b.total_name, kit.Style { size: 11.0, fg: WA_TEXT3 })
+                }
+            }
+        }
+    } else if b.kind == "table" {
+        if b.title.len() > 0u64 { kit.text(mut v, "${key}title", b.title, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT2, pt: 6.0 }) }
+        webapp_admin_table(b, mut v, key)
+    } else if b.kind == "bars" {
+        kit.col(mut v, key, kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 12.0, pb: 12.0, pl: 14.0, pr: 14.0, gap: 8.0 }) { mut v =>
+            if b.title.len() > 0u64 { kit.text(mut v, "title", b.title, kit.Style { w: .Fill, size: 12.5, weight: .Medium, fg: WA_TEXT2 }) }
+            for i in 0..b.bars.len() {
+                let bar = b.bars[i]
+                kit.row(mut v, "bar${i}", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", bar.label, kit.Style { w: .Px(150.0), size: 12.0, fg: WA_TEXT2 })
+                    let w = std.f32.clamp(bar.width, 0.0, 1.0) * 220.0
+                    kit.col(mut v, "track", kit.Style { w: .Px(220.0), h: .Px(8.0), bg: WA_INPUT, radius: 4.0 }) { mut v =>
+                        kit.col(mut v, "fill", kit.Style { w: .Px(w), h: .Px(8.0), bg: WA_ORANGE, radius: 4.0 }) { _v => () }
+                    }
+                    kit.text(mut v, "c", bar.count, kit.Style { w: .Px(56.0), size: 12.0, fg: WA_TEXT, text: .End })
+                    kit.text(mut v, "s", bar.share, kit.Style { w: .Px(50.0), size: 11.5, fg: WA_TEXT3, text: .End })
+                    if bar.rate.len() > 0u64 {
+                        kit.text(mut v, "r", bar.rate, kit.Style { w: .Px(56.0), size: 11.5, fg: WA_TEXT3, text: .End })
+                    }
+                }
+            }
+        }
+    } else if b.kind == "links" {
+        kit.row(mut v, key, kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            if b.title.len() > 0u64 { kit.text(mut v, "title", b.title, kit.Style { size: 12.0, fg: WA_TEXT3, pr: 4.0 }) }
+            for i in 0..b.links.len() {
+                let link = b.links[i]
+                let bg = if link.active { WA_INPUT } else { kit.NONE }
+                if link.external {
+                    kit.tap(mut v, "lk${i}", kit.Style { w: .Hug, h: .Px(26.0), pl: 10.0, pr: 10.0, radius: 13.0, align: .Center, bg: bg, hover_bg: WA_HOVER }, true, .WebappArea(.Link(link.href.clone()))) { mut v =>
+                        kit.text(mut v, "t", link.label, kit.Style { size: 12.0, fg: if link.active { WA_TEXT } else { WA_TEXT2 } })
+                    }
+                } else {
+                    kit.tap(mut v, "lk${i}", kit.Style { w: .Hug, h: .Px(26.0), pl: 10.0, pr: 10.0, radius: 13.0, align: .Center, bg: bg, hover_bg: WA_HOVER }, true, .WebappArea(.Navigate(link.href.clone()))) { mut v =>
+                        kit.text(mut v, "t", link.label, kit.Style { size: 12.0, fg: if link.active { WA_TEXT } else { WA_TEXT2 } })
+                    }
+                }
+            }
+        }
+    } else if b.kind == "form" {
+        webapp_admin_form(a, b.form, mut v, key)
+    } else if b.kind == "timeline" {
+        kit.col(mut v, key, kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+            for i in 0..b.items.len() {
+                let item = b.items[i]
+                kit.row(mut v, "ti${i}", kit.Style { w: .Fill, gap: 10.0, align: .Start, pt: 6.0, pb: 6.0, border: WA_LINE, border_w: 1.0 }) { mut v =>
+                    kit.text(mut v, "k", item.kind, kit.Style { w: .Px(88.0), size: 11.5, weight: .Medium, fg: WA_TEXT3 })
+                    kit.col(mut v, "b", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                        kit.text(mut v, "t", item.body, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: WA_TEXT2 })
+                        if item.sub.len() > 0u64 { kit.text(mut v, "s", item.sub, kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3 }) }
+                    }
+                    kit.text(mut v, "w", item.time, kit.Style { size: 11.5, mono: true, fg: WA_TEXT3 })
+                }
+            }
+        }
+    } else if b.kind == "preview" || b.kind == "prepared" {
+        kit.col(mut v, key, kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 10.0, pt: 12.0, pb: 12.0, pl: 14.0, pr: 14.0, gap: 6.0 }) { mut v =>
+            kit.text(mut v, "h", if b.kind == "prepared" { "Prepared email".clone() } else { "Preview".clone() }, kit.Style { w: .Fill, size: 11.5, weight: .Medium, fg: WA_TEXT3 })
+            kit.text(mut v, "s", b.subject, kit.Style { w: .Fill, size: 13.5, weight: .Semibold, fg: WA_TEXT })
+            kit.text(mut v, "b", b.body, kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WA_TEXT2 })
+            if b.kind == "prepared" { kit.text(mut v, "copy", "Copy the prepared email in the browser.", kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3 }) }
+        }
+    } else if b.kind == "today" {
+        kit.col(mut v, key, kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 12.0, pt: 14.0, pb: 14.0, pl: 16.0, pr: 16.0, gap: 8.0 }) { mut v =>
+            kit.text(mut v, "h", "${b.title} ${b.count}", kit.Style { w: .Fill, size: 16.0, weight: .Semibold, fg: WA_TEXT })
+            if b.today_items.len() == 0u64 {
+                kit.text(mut v, "e", b.empty, kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+            }
+            for i in 0..b.today_items.len() {
+                let item = b.today_items[i]
+                kit.tap(mut v, "ti${i}", kit.Style { w: .Fill, bg: WA_INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0, gap: 8.0, align: .Center }, true, .WebappArea(.Navigate(item.href.clone()))) { mut v =>
+                    kit.text(mut v, "l", item.label, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT })
+                    kit.text(mut v, "t", item.text, kit.Style { size: 12.5, fg: WA_TEXT2 })
+                    kit.text(mut v, "w", item.when, kit.Style { size: 12.0, fg: WA_TEXT3 })
+                }
+            }
+        }
+    }
+}
+
 pub fn webapp_admin_view(a: WebappArea, mut v: ui.View<Msg>) {
     let t = a.admin
+    let section = webapp_admin_section(t.path.clone())
     kit.row(mut v, "wa_admin", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
-        kit.col(mut v, "side", kit.Style { w: .Px(208.0), h: .Fill, bg: kit.rgb(0x0D0D0D), pt: 14.0, pb: 14.0, pl: 10.0, pr: 10.0, gap: 2.0 }) { mut v =>
+        kit.col(mut v, "side", kit.Style { w: .Px(216.0), h: .Fill, bg: kit.rgb(0x0D0D0D), pt: 14.0, pb: 14.0, pl: 10.0, pr: 10.0, gap: 2.0 }) { mut v =>
             kit.tap(mut v, "brand", kit.Style { w: .Fill, h: .Px(34.0), pl: 8.0, align: .Center, radius: 8.0, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate("/app".clone()))) { mut v => webapp_brand(mut v, 18.0, true) }
-            kit.text(mut v, "sl", "Stats", kit.Style { w: .Fill, size: 11.0, fg: WA_TEXT3, pt: 10.0, pb: 4.0, pl: 8.0 })
-            webapp_admin_tab(t, "/app/admin/stats", "Overview", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/growth", "Growth", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/adoption", "Adoption", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/collaboration", "Collaboration", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/geography", "Geography", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/realtime", "Realtime", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/retention", "Retention", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/usage", "Usage", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/projects", "Projects", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/billing", "Billing", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/sandboxes", "Sandboxes", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/traffic", "Traffic", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/funnel", "Funnel", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/errors", "Errors", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/sources", "Sources", mut v)
-            webapp_admin_tab(t, "/app/admin/stats/devices", "Devices", mut v)
-            kit.text(mut v, "cl", "CRM", kit.Style { w: .Fill, size: 11.0, fg: WA_TEXT3, pt: 10.0, pb: 4.0, pl: 8.0 })
-            webapp_admin_tab(t, "/app/admin/crm", "Today", mut v)
-            webapp_admin_tab(t, "/app/admin/crm/contacts", "Contacts", mut v)
-            webapp_admin_tab(t, "/app/admin/crm/pipeline", "Pipeline", mut v)
-            webapp_admin_tab(t, "/app/admin/crm/influencers", "Influencers", mut v)
-            webapp_admin_tab(t, "/app/admin/crm/templates", "Templates", mut v)
-            webapp_admin_tab(t, "/app/admin/crm/import", "Import", mut v)
+            kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(30.0), pl: 10.0, align: .Center, radius: 8.0, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate("/app".clone()))) { mut v =>
+                kit.text(mut v, "t", "back to app", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+            }
+            kit.scroll(mut v, "navscroll", kit.Style { w: .Fill, h: .Fill, gap: 2.0 }, { mut v =>
+                if section == "crm" {
+                    let pages = webapp_admin_crm_paths()
+                    for i in 0..pages.len() {
+                        let suffix = pages[i].0.clone()
+                        let label = pages[i].1.clone()
+                        webapp_admin_tab(t, "/app/admin/crm${suffix}", label, mut v)
+                    }
+                    kit.tap(mut v, "switch", kit.Style { w: .Fill, h: .Px(30.0), pl: 10.0, align: .Center, radius: 8.0, mt: 8.0, border: WA_LINE, border_w: 1.0, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate("/app/admin/stats".clone()))) { mut v => kit.text(mut v, "t", "Stats", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT2 }) }
+                } else {
+                    let pages = webapp_admin_stats_paths()
+                    for i in 0..pages.len() {
+                        let suffix = pages[i].0.clone()
+                        let label = pages[i].1.clone()
+                        webapp_admin_tab(t, "/app/admin/stats${suffix}", label, mut v)
+                    }
+                    kit.tap(mut v, "switch", kit.Style { w: .Fill, h: .Px(30.0), pl: 10.0, align: .Center, radius: 8.0, mt: 8.0, border: WA_LINE, border_w: 1.0, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate("/app/admin/crm".clone()))) { mut v => kit.text(mut v, "t", "CRM", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT2 }) }
+                }
+            })
         }
-        kit.col(mut v, "main", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        kit.col(mut v, "main", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
             kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill }, { mut v =>
-                kit.col(mut v, "pad", kit.Style { w: .Fill, pt: 28.0, pb: 60.0, pl: 32.0, pr: 32.0, gap: 12.0 }) { mut v =>
+                kit.col(mut v, "pad", kit.Style { w: .Fill, max_w: 1040.0, center: true, pt: 28.0, pb: 60.0, pl: 32.0, pr: 32.0, gap: 10.0 }) { mut v =>
                     kit.text(mut v, "kick", "feega admin", kit.Style { w: .Fill, size: 11.0, mono: true, fg: WA_TEXT3 })
-                    kit.text(mut v, "h", t.title, kit.Style { w: .Fill, size: 32.0, weight: .Semibold, fg: WA_TEXT })
+                    kit.text(mut v, "h", t.title, kit.Style { w: .Fill, size: 28.0, weight: .Semibold, fg: WA_TEXT })
                     if t.state == "loading" || t.state == "idle" {
                         kit.text(mut v, "load", "Loading admin data…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
                         return
                     }
-                    if t.state == "error" || t.error.len() > 0 {
-                        webapp_notice(mut v, "err", if t.error.len() > 0 { t.error.clone() } else { "Could not load admin data.".clone() }, 2)
+                    if t.state == "error" || t.error.len() > 0u64 {
+                        webapp_notice(mut v, "err", if t.error.len() > 0u64 { t.error.clone() } else { "Could not load admin data.".clone() }, 2)
                         if t.error == "Not found" {
                             kit.text(mut v, "nf", "This admin page needs a confirmed Feega admin account.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT3 })
                         }
-                        webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
-                        webapp_btn(mut v, "dash", "Back to projects", 1, .WebappArea(.Navigate("/app".clone())))
+                        kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+                            webapp_btn(mut v, "dash", "Back to projects", 1, .WebappArea(.Navigate("/app".clone())))
+                        }
                         return
                     }
-                    if t.lines.len() == 0u64 {
+                    if t.blocks.len() == 0u64 {
                         kit.text(mut v, "empty", "This page returned no data.", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT3 })
                     }
-                    kit.col(mut v, "values", kit.Style { w: .Fill, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 2.0 }) { mut v =>
-                        for i in 0..t.lines.len() {
-                            let ln = t.lines[i]
-                            kit.col(mut v, "line${i}", kit.Style { w: .Fill, pt: 7.0, pb: 7.0, pl: 10.0, pr: 10.0, gap: 2.0 }) { mut v =>
-                                kit.text(mut v, "k", ln.label, kit.Style { w: .Fill, size: 11.5, mono: true, fg: WA_TEXT3 })
-                                kit.text(mut v, "v", ln.value, kit.Style { w: .Fill, size: 13.0, mono: true, line: 18.0, fg: WA_TEXT2 })
-                            }
-                        }
+                    for i in 0..t.blocks.len() {
+                        webapp_admin_block(t, t.blocks[i], i, mut v)
                     }
                 }
             })
@@ -107,5 +676,165 @@ pub fn webapp_admin_view(a: WebappArea, mut v: ui.View<Msg>) {
 
 test "admin empty page says it has no data" {
     let a = WebappAdmin {}
-    assert a.lines.len() == 0u64
+    assert a.blocks.len() == 0u64
+}
+
+test "admin blocks keep their order and decode text" {
+    let a = WebappAdmin {}
+    ad_feed(mut a, [
+        "admin\tready\t\t/app/admin/stats/growth\tGrowth",
+        "adminh\t2\tActive%20installs",
+        "admintiles",
+        "admintile\t5\tActive%20now",
+        "admintile\t40\tInstalls%2C%20ever",
+        "adminchart\tcount\tINR\tday\tInstalls%20per%20day\tCumulative\t\tInstalls%20per%20day%20and%20cumulative",
+        "adminpoint\t2026-12-01\t2\t1\t40\t0\t",
+        "adminpoint\t2026-12-02\t3\t1\t43\t0\t%2B50%25",
+        "adminnote\tplain\tNote%20text",
+        "admintable\tSign-ups%20per%20week\tWeek\tReal",
+        "adminrow\t2026-11-30\t4",
+        "adminlink\t0\t0\t%2Fapp%2Fadmin%2Fcrm%2Fcontacts\t0",
+        "adminbars\tCountries\t",
+        "adminbar\tItaly\t10\t50%25\t\t0.5\t-1\tItaly%3A%2010%20installs",
+        "adminlinks\tSites",
+        "adminlinkitem\tVercel\t%2Fapp%2Fadmin%2Fstats%2Ftraffic\t1\t0",
+        "adminform\tcrm-filters\t\tGET\tFilter\t0",
+        "adminfield\tstage\tStage\tselect\t\t\t",
+        "adminoption\t\tAll",
+        "adminoption\tlead\tLead",
+        "adminfield\tq\tSearch\ttext\tada\tName%2C%20company%2C%20tag\t",
+        "admintimeline",
+        "admintime\tEmail%20sent\tIntro\tEmail\tDec%2019%2010%3A00",
+        "adminpreview\tHi%20Alex\tBody",
+        "adminprepared\tHi%20Alex\tBody",
+        "admintoday\tToday\t1\tNothing%20due",
+        "admintodayitem\tAda%20%C2%B7%20Acme\tCall\tDec%2027\t%2Fapp%2Fadmin%2Fcrm%2Fcontacts%2Fc1"
+    ])
+    assert a.state == "ready"
+    assert a.path == "/app/admin/stats/growth"
+    assert a.title == "Growth"
+    assert a.blocks.len() == 12u64
+    assert a.blocks[0].kind == "heading"
+    assert a.blocks[0].text == "Active installs"
+    assert a.blocks[1].kind == "tiles"
+    assert a.blocks[1].tiles.len() == 2u64
+    assert a.blocks[1].tiles[1].value == "40"
+    assert a.blocks[2].kind == "chart"
+    assert a.blocks[2].points.len() == 2u64
+    assert a.blocks[2].points[1].note == "+50%"
+    assert a.blocks[3].kind == "note"
+    assert a.blocks[4].kind == "table"
+    assert a.blocks[4].columns.len() == 2u64
+    assert a.blocks[4].rows[0].cells[0].text == "2026-11-30"
+    assert a.blocks[4].rows[0].cells[0].href == "/app/admin/crm/contacts"
+    assert a.blocks[5].kind == "bars"
+    assert a.blocks[5].bars[0].label == "Italy"
+    assert a.blocks[6].kind == "links"
+    assert a.blocks[6].links[0].active
+    assert a.blocks[7].kind == "form"
+    assert a.blocks[7].form.id == "crm-filters"
+    assert a.blocks[7].form.fields.len() == 2u64
+    assert a.blocks[7].form.fields[0].options.len() == 2u64
+    assert a.blocks[7].form.fields[1].value == "ada"
+    assert a.blocks[8].kind == "timeline"
+    assert a.blocks[8].items[0].body == "Intro"
+    assert a.blocks[9].kind == "preview"
+    assert a.blocks[9].subject == "Hi Alex"
+    assert a.blocks[10].kind == "prepared"
+    assert a.blocks[11].kind == "today"
+    assert a.blocks[11].title == "Today"
+    assert a.blocks[11].today_items[0].label == "Ada · Acme"
+}
+
+test "admin form fields update in place and submit sends hidden and typed values" {
+    let a = WebappAdmin {}
+    ad_feed(mut a, [
+        "admin\tready\t\t/app/admin/crm/contacts\tContacts",
+        "adminform\tadd-contact\t%3F%2Fcreate\tPOST\tAdd\t0",
+        "adminfield\tname\tName\ttext\t\t\t",
+        "adminfield\tcompany\tCompany\ttext\t\t\t",
+        "adminfield\tkind\tKind\tselect\tperson\t\t",
+        "adminoption\tperson\tPerson",
+        "adminoption\tcompany\tCompany"
+    ])
+    a.update(.Field("add-contact".clone(), "name".clone(), "Ada".clone()))
+    let out = a.update(.Submit("add-contact".clone()))
+    assert out.contains("\"kind\":\"webapp-admin-submit\"")
+    assert out.contains("\"form\":\"add-contact\"")
+    assert out.contains("\"action\":\"?/create\"")
+    assert out.contains("\"method\":\"POST\"")
+    assert out.contains("\"name\":\"name\"")
+    assert out.contains("\"value\":\"Ada\"")
+    assert out.contains("\"name\":\"company\"")
+}
+
+test "admin select toggles and picks and an auto form submits on pick" {
+    let a = WebappAdmin {}
+    ad_feed(mut a, [
+        "admin\tready\t\t/app/admin/crm/influencers\tInfluencers",
+        "adminform\tcost-i1\t%3F%2Fcost\tPOST\tSave\t1",
+        "adminfield\tid\t\thidden\ti1\t\t",
+        "adminfield\tcost_status\tCost%20status\tselect\tpublic\t\t",
+        "adminoption\tpublic\tPublic",
+        "adminoption\testimated\tEstimated",
+        "adminfield\tcost_eur\tRate\tnumber\t100\t\t"
+    ])
+    let open = a.update(.SelectToggle("cost-i1".clone(), "cost_status".clone()))
+    assert open == ""
+    assert a.open_select == "cost-i1|cost_status"
+    let out = a.update(.SelectPick("cost-i1".clone(), "cost_status".clone(), 1u64))
+    assert out.contains("\"kind\":\"webapp-admin-submit\"")
+    assert out.contains("\"value\":\"estimated\"")
+    assert a.open_select == ""
+}
+
+test "admin file pick asks the host and the file row fills the field" {
+    let a = WebappAdmin {}
+    ad_feed(mut a, [
+        "admin\tready\t\t/app/admin/crm/import\tImport",
+        "adminform\tcrm-import\t%3F%2Fimport\tPOST\tImport\t0",
+        "adminfield\tfile\tCSV%20file\tfile\t\t\t"
+    ])
+    let pick = a.update(.PickFile("crm-import".clone(), "file".clone()))
+    assert pick.contains("\"kind\":\"webapp-admin-pick\"")
+    assert pick.contains("\"form\":\"crm-import\"")
+    assert pick.contains("\"name\":\"file\"")
+    ad_row(mut a, "adminfile\tcrm-import\tfile\tleads.csv\tname%2Cemail%0AAda%2Cada%40example.com")
+    let f = a.blocks[0].form.fields[0]
+    assert f.file_name == "leads.csv"
+    assert f.value == "name,email\nAda,ada@example.com"
+    let out = a.update(.Submit("crm-import".clone()))
+    assert out.contains("name,email")
+}
+
+test "admin hear resets blocks but keeps a fresh title" {
+    let a = WebappAdmin { title: "Old".clone(), blocks: [WebappAdminBlock { kind: "note".clone(), text: "old".clone() }] }
+    ad_row(mut a, "admin\terror\tNot%20found\t/app/admin/crm\tCRM")
+    assert a.state == "error"
+    assert a.error == "Not found"
+    assert a.blocks.len() == 0u64
+    ad_row(mut a, "admin\tready\t\t/app/admin/crm\tToday")
+    assert a.title == "Today"
+}
+
+test "admin checkbox sends its configured value when checked" {
+    let a = WebappAdmin {}
+    ad_feed(mut a, [
+        "admin\tready\t\t/app/admin/crm/influencers/simulate\tSimulate",
+        "adminform\tpin\t%3F%2Fsimulate\tGET\tSimulate\t0",
+        "adminfield\tin\tPin%20Alex\tcheckbox\ti1\t\t\t0\t1"
+    ])
+    let out = a.update(.Submit("pin".clone()))
+    assert out.contains("\"name\":\"in\"")
+    assert out.contains("\"value\":\"i1\"")
+}
+
+test "admin busy is set while an action is in flight and cleared by rows" {
+    let a = WebappAdmin {}
+    ad_feed(mut a, ["admin\tready\t\t/app/admin/crm/contacts\tContacts", "adminform\tf\t%3F%2Fx\tPOST\tGo\t0", "adminfield\tname\tName\ttext\t\t\t"])
+    a.update(.Field("f".clone(), "name".clone(), "Ada".clone()))
+    a.update(.Submit("f".clone()))
+    assert a.busy
+    ad_row(mut a, "admin\tready\t\t/app/admin/crm/contacts\tContacts")
+    assert a.busy == false
 }

@@ -42,7 +42,7 @@ test "onboarding and login flow through their states" {
     on(mut s, .EmailPassword("secret"))
     assert m_email_can_submit(s)
     on(mut s, .EmailSubmit)
-    assert s.email_problem.contains("not connected")
+    assert s.email_problem.contains("not configured")
     assert s.screen == .Email
     on(mut s, .EmailMode(.Forgot))
     assert m_email_needs_password(s.email_mode) == false
@@ -61,7 +61,7 @@ test "new password and callback cover their states" {
     let s = State { screen: .NewPassword, recovering: true }
     on(mut s, .NewPassword("abcdef"))
     on(mut s, .SaveNewPassword)
-    assert s.new_password_problem.contains("not connected")
+    assert s.new_password_problem.contains("signed-in session")
     assert s.recovering
     on(mut s, .KeepOldPassword)
     assert !s.recovering
@@ -83,7 +83,7 @@ test "pair and connect screens move through their modes" {
     on(mut s, .PairPaste("feega://pair"))
     on(mut s, .PairConnect)
     assert s.pair_attempt == .Failed
-    assert s.pair_note.contains("not connected")
+    assert s.pair_note.contains("not a Feega code")
     on(mut s, .PairBack)
     on(mut s, .PairBack)
     assert s.screen == .Tabs
@@ -285,7 +285,7 @@ test "editor, page, settings, paywall and delete render every state" {
 test "settings and account actions update shared state" {
     let s = State { screen: .Settings, signed_in: true, account: .Ok, account_name: "Andrea", linked: [Link { id: "l1", label: "MacBook", online: true, state: .Connected }], connected: true }
     on(mut s, .SettingsLink("https://www.feega.app/terms"))
-    assert s.settings_note.contains("not connected")
+    assert m_net_find(s, NET_OPEN_URL, "").is_some()
     on(mut s, .SettingsWithdraw("claude"))
     on(mut s, .LinkDrop("l1"))
     assert s.linked.len() == 0u64
@@ -294,7 +294,7 @@ test "settings and account actions update shared state" {
     assert s.screen == .DeleteAccount
     on(mut s, .DeleteTyped("DELETE"))
     on(mut s, .DeleteConfirm)
-    assert s.delete_note.contains("not connected")
+    assert s.delete_note.contains("Sign in")
     on(mut s, .DeleteKeep)
     assert s.screen == .Settings
     on(mut s, .SettingsSignOut)
@@ -475,7 +475,9 @@ test "incoming links open protected routes and fall back to landing" {
     assert cb.screen == .Tabs
     let typed = State { screen: .Login, onboarded: true }
     assert m_open_incoming(mut typed, "feega-mobile://auth/callback#access_token=a&refresh_token=r")
-    assert typed.callback_problem == "Sign-in is not connected in this build."
+    assert typed.signed_in
+    assert typed.access_token == "a"
+    assert typed.screen == .Tabs
     let pair = State { onboarded: true, signed_in: true }
     assert m_open_incoming(mut pair, "https://oh.feega.app/pair?host=10.0.0.2&port=4000&token=t&hk=k&hid=h")
     assert pair.screen == .Pair

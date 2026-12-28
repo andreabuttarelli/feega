@@ -31,7 +31,7 @@ function emit() {
   const rows = [`page\t${clean(title)}\t${textWidth(title).toFixed(2)}`]
   for (const [kind, label] of KINDS) rows.push(`label\t${kind}\t${textWidth(label).toFixed(2)}`)
   const key = rows.join('|')
-  if (key === sent) return
+  if (key === sent || !globalThis.feegaSay) return
   sent = key
   say(rows)
 }

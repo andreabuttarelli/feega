@@ -1,0 +1,61 @@
+namespace app
+
+fn tabs_test_names(draw: (State, mut ui.View<Msg>) -> (), s: State) -> str {
+    let w = ui.Scene.open<Msg>(4096, 1024.0, 720.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let bytes: Vec<u8> = []
+    for b in w.a11y.curr.name_bytes() { bytes.push(b) }
+    std.text.from_utf8(bytes) catch { _e => "".clone() }
+}
+
+test "the data panel draws no tab strip of its own" {
+    let s = State {}
+    s.data.open = true
+    let names = tabs_test_names({ s: State, mut v: ui.View<Msg> => data_pane(s, mut v) }, s)
+    assert names.contains("starting your site")
+    assert !names.contains("data")
+}
+
+test "the changes panel draws no tab strip of its own" {
+    let s = State {}
+    s.changes.open = true
+    let names = tabs_test_names({ s: State, mut v: ui.View<Msg> => changes_pane(s, mut v) }, s)
+    assert names.len() > 0
+    assert !names.contains("home")
+}
+
+test "an open area leaves no canvas drawn over it" {
+    let s = State {}
+    let bare = tabs_test_names({ s: State, mut v: ui.View<Msg> => right_pane(s, mut v) }, State {})
+    assert bare.contains("Desktop")
+    s.data.open = true
+    let covered = tabs_test_names({ s: State, mut v: ui.View<Msg> => right_pane(s, mut v) }, s)
+    assert !covered.contains("Desktop")
+}
+
+test "choosing the page tab puts the data panel away" {
+    let s = State {}
+    s.project.connected = true
+    s.data.open = true
+    let covered = tabs_test_names({ s: State, mut v: ui.View<Msg> => right_pane(s, mut v) }, s)
+    assert covered.contains("Loading…")
+    let _ = s.tabs.update(.Select("page".clone()))
+    let shown = tabs_test_names({ s: State, mut v: ui.View<Msg> => right_pane(s, mut v) }, s)
+    assert !shown.contains("Loading…")
+}
+
+test "an area opened from elsewhere takes the stage from the chosen tab" {
+    let s = State {}
+    s.data.open = true
+    tabs_follow(mut s)
+    let _ = s.tabs.update(.Select("page".clone()))
+    tabs_follow(mut s)
+    assert tabs_is_active(s, "page")
+    s.boards.open = true
+    tabs_follow(mut s)
+    assert tabs_is_active(s, "boards")
+    s.boards.open = false
+    tabs_follow(mut s)
+    assert tabs_is_active(s, "page") || tabs_is_active(s, "data")
+}

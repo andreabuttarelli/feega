@@ -48,6 +48,7 @@ const LAYERS: u64 = 3
     Elements(ElementsMsg)
     Pickers(PickersMsg)
     MotionArea(MotionAreaMsg)
+    ShellArea(ShellAreaMsg)
     Probe { slot: u64, x: f32, y: f32 }, Fit, Set { prop: str, value: str }, Remove, Grow
 }
 
@@ -110,6 +111,7 @@ const LAYERS: u64 = 3
     elements: Elements = Elements {}
     pickers: Pickers = Pickers {}
     agents: AgentsArea = AgentsArea {}
+    shell: ShellArea = ShellArea {}
 }
 
 const NAMES: [str; 4] = ["Desktop", "Phone", "Tablet", "Desktop XL"]
@@ -172,8 +174,9 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "pickers" { s.pickers.hear(rows) }
     if head[0] == "agents" { s.agents.hear(rows) }
     if head[0] == "motion" { s.motion.hear(rows) }
+    if head[0] == "shell" { s.shell.hear(rows) }
     if head[0] == "pan" && head.len() >= 3 { s.pan_x += number(head[1]); s.pan_y += number(head[2]) }
-    if head[0] == "fit" { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
+    if head[0] == "fit" { s.pan_x = 17.0 + chatwin_width(s.chatwin) - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
     if head[0] == "layers" {
         s.layers = []
         for i in 1..rows.len() {
@@ -247,6 +250,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Pickers(m) => { pickers_apply(mut s, move m) }
         .AgentsArea(m) => { s.send(s.agents.update(move m)) }
         .MotionArea(m) => { s.send(app.motion_handle(mut s, move m)) }
+        .ShellArea(m) => {
+            let out = s.shell.update(move m)
+            let ask = shell_ask_of(out)
+            if ask.len() > 0u64 { s.request(ask) }
+        }
         .Mode(m) => {
             // The chat gets narrower beside the element sheet; the devices stay where they are on screen.
             let before = s.width()
@@ -282,15 +290,16 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Drag { x, y } => { if s.grab is .Some(g) { s.pan_x += x - g.x; s.pan_y += y - g.y; s.grab = .Some(Spot { x, y }) } }
         .Drop => { s.grab = .None }
         .Probe { slot, x, y } => { s.typing = ""; s.request("at\t${slot}\t${x}\t${y}") }
-        .Fit => { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
+        .Fit => { s.pan_x = 17.0 + chatwin_width(s.chatwin) - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
         .Set { prop, value } => { s.typing = prop.clone(); s.typed = value.clone(); if s.pick is .Some(p) { let id = p.id.clone(); s.request("set\t${id}\t${prop}\t${value}") } }
         .Grow => { s.typing = ""; if s.pick is .Some(p) { let id = p.id.clone(); s.request("grow\t${id}") } }
         .Remove => { if s.pick is .Some(p) { let id = p.id.clone(); s.pick = .None; s.request("remove\t${id}") } }
     }
+    tabs_follow(mut s)
 }
 
 fn State.sheet(s: State) -> bool { s.mode == EDIT && s.pick is .Some(_) }
-fn State.width(s: State) -> f32 { if s.chat { 360.0 } else { 0.0 } }
+fn State.width(s: State) -> f32 { if s.chat { chatwin_width(s.chatwin) } else { 0.0 } }
 
 fn ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
 fn icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) { app.icons.draw(mut v, key, i, size, ink(c)) }
@@ -605,6 +614,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     webapp_pane(s, mut v)
     publish_pane(s, mut v)
     elements_overlay(s, mut v)
+    shell_pane(s, mut v)
     }
     let escape: Msg = if ag_open(s.agents.clone()) { .AgentsArea(.Escape) } else if s.git.switcher || s.git.panel || s.git.branch_open { .GitArea(.Escape) } else { .DropPick }
     v.key(.Escape, ui.Mods {}, escape)

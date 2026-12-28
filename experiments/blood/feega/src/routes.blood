@@ -1,6 +1,6 @@
 namespace app.routes
 
-pub const SCHEME: str = "feega"
+pub const SCHEME: str = "feega-blood"
 const SIGN_IN_HOST: str = "signin"
 const OPEN_HOST: str = "open"
 const PROPOSAL_HOST: str = "proposal"
@@ -184,7 +184,7 @@ pub fn proposal_target_of(raw: str) -> Option<(str, str)> {
 
 pub fn link_of_argv(argv: Vec<str>) -> Option<str> {
     for arg in argv {
-        if arg.starts_with("feega://") {
+        if arg.starts_with("${SCHEME}://") {
             return .Some(arg.clone())
         }
     }
@@ -239,9 +239,9 @@ test "desktop history remembers routes and walks back and forward" {
 }
 
 test "signin links keep their query and nothing else is accepted" {
-    assert sign_in_query_of("feega://signin?state=app.1&access_token=a") == .Some("state=app.1&access_token=a".clone())
-    assert sign_in_query_of("feega://signin") == .Some("".clone())
-    assert sign_in_query_of("feega://other?state=app.1") is .None
+    assert sign_in_query_of("feega-blood://signin?state=app.1&access_token=a") == .Some("state=app.1&access_token=a".clone())
+    assert sign_in_query_of("feega-blood://signin") == .Some("".clone())
+    assert sign_in_query_of("feega-blood://other?state=app.1") is .None
     assert sign_in_query_of("https://oh.feega.app/signin?state=app.1") is .None
     assert sign_in_query_of("not a url") is .None
     assert accept_sign_in("app.1", "state=app.1&access_token=a")
@@ -252,33 +252,33 @@ test "signin links keep their query and nothing else is accepted" {
 }
 
 test "open links accept only a valid owner and repo" {
-    assert open_request_of("feega://open?repo=acme/shop&branch=dev") == .Some(RouteOpen { repo: "acme/shop".clone(), branch: .Some("dev".clone()) })
-    assert open_request_of("feega://open?repo=acme%2Fshop") == .Some(RouteOpen { repo: "acme/shop".clone(), branch: .None })
-    assert open_request_of("feega://open") is .None
-    assert open_request_of("feega://open?repo=../../etc") is .None
+    assert open_request_of("feega-blood://open?repo=acme/shop&branch=dev") == .Some(RouteOpen { repo: "acme/shop".clone(), branch: .Some("dev".clone()) })
+    assert open_request_of("feega-blood://open?repo=acme%2Fshop") == .Some(RouteOpen { repo: "acme/shop".clone(), branch: .None })
+    assert open_request_of("feega-blood://open") is .None
+    assert open_request_of("feega-blood://open?repo=../../etc") is .None
     for repo in ["../..", "acme/..", "../shop", "./shop", "acme/.", "acme/a/b"] {
-        let link = "feega://open?repo=${repo}"
+        let link = "feega-blood://open?repo=${repo}"
         assert open_request_of(link) is .None
     }
-    assert open_request_of("feega://signin?repo=acme/shop") is .None
+    assert open_request_of("feega-blood://signin?repo=acme/shop") is .None
     assert open_request_of("not a url") is .None
 }
 
 test "proposal links and argv pick the deep link" {
-    assert proposal_target_of("feega://proposal?dir=/tmp/project&id=p-1") == .Some(("/tmp/project".clone(), "p-1".clone()))
-    assert proposal_target_of("feega://proposal?dir=relative&id=p-1") is .None
-    assert proposal_target_of("feega://proposal?dir=/tmp/project&id=../x") is .None
-    assert proposal_target_of("feega://open?dir=/tmp/project&id=p-1") is .None
+    assert proposal_target_of("feega-blood://proposal?dir=/tmp/project&id=p-1") == .Some(("/tmp/project".clone(), "p-1".clone()))
+    assert proposal_target_of("feega-blood://proposal?dir=relative&id=p-1") is .None
+    assert proposal_target_of("feega-blood://proposal?dir=/tmp/project&id=../x") is .None
+    assert proposal_target_of("feega-blood://open?dir=/tmp/project&id=p-1") is .None
     let argv = Vec.new<str>()
     argv.push("/app/Feega".clone())
     argv.push("--flag".clone())
-    argv.push("feega://signin?state=x".clone())
-    assert link_of_argv(argv) == .Some("feega://signin?state=x".clone())
+    argv.push("feega-blood://signin?state=x".clone())
+    assert link_of_argv(argv) == .Some("feega-blood://signin?state=x".clone())
     let plain = Vec.new<str>()
     plain.push("/app/Feega".clone())
     assert link_of_argv(plain) is .None
-    assert desktop_link_of("feega://signin?state=x") == .SignIn("state=x".clone())
-    assert desktop_link_of("feega://open?repo=acme/shop") is .Open(_)
-    assert desktop_link_of("feega://proposal?dir=/tmp/p&id=w1") == .Proposal("/tmp/p".clone(), "w1".clone())
-    assert desktop_link_of("feega://other") == .None
+    assert desktop_link_of("feega-blood://signin?state=x") == .SignIn("state=x".clone())
+    assert desktop_link_of("feega-blood://open?repo=acme/shop") is .Open(_)
+    assert desktop_link_of("feega-blood://proposal?dir=/tmp/p&id=w1") == .Proposal("/tmp/p".clone(), "w1".clone())
+    assert desktop_link_of("feega-blood://other") == .None
 }

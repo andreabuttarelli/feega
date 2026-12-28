@@ -354,18 +354,15 @@ pub fn webapp_jesc(s: str) -> str {
     s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 }
 
+pub fn webapp_dec(raw: str) -> str {
+    let out = ""
+    let ok = try { std.url.decode_component(raw.replace("+", " ").clone(), mut out)?; true } catch { std.Malformed {} => false }
+    if ok { out } else { raw.clone() }
+}
+
 pub fn webapp_brand(mut v: ui.View<Msg>, size: f32, with_word: bool) {
     kit.row(mut v, "wa_brand", kit.Style { h: .Px(size + 6.0), gap: 8.0, align: .Center }) { mut v =>
-        kit.col(mut v, "mark", kit.Style { w: .Px(size), h: .Px(size), gap: 2.0, align: .Center, justify: .Center }) { mut v =>
-            for r in 0..2u64 {
-                v.row_ix(r, ui.Box { gap: 2.0 }) { mut v =>
-                    for c in 0..2u64 {
-                        let side = size * 0.34
-                        kit.col(mut v, "d${c}", kit.Style { w: .Px(side), h: .Px(side), radius: side / 2.0, bg: if r == 0 { WA_ORANGE } else { kit.rgb(0xFF8A3D) } }) { _v => () }
-                    }
-                }
-            }
-        }
+        app.brand.mark(mut v, "mark", size, app.brand.orange())
         if with_word { kit.text(mut v, "w", "feega", kit.Style { size: size + 2.0, weight: .Medium, fg: WA_TEXT }) }
     }
 }
@@ -500,8 +497,8 @@ fn WebappArea.reset_route(mut a: WebappArea, path: str) {
     if webapp_starts(path.clone(), "/studio") { a.studio.state = "loading"; a.studio.error = ""; a.studio.panel = ""; a.studio.notice = ""; a.studio.busy = false }
     if webapp_starts(path.clone(), "/app/env") { a.env.state = "loading"; a.env.error = ""; a.env.notice = ""; a.env.key_name = ""; a.env.key_value = ""; a.env.busy = false }
     if webapp_starts(path.clone(), "/app/sandbox") { a.sandbox.state = "loading"; a.sandbox.error = ""; a.sandbox.busy = false }
-    if webapp_starts(path.clone(), "/app/p") { a.editor.state = "loading"; a.editor.error = "" }
-    if webapp_starts(path.clone(), "/app/admin") { a.admin.state = "loading"; a.admin.error = ""; a.admin.lines = [] }
+    if webapp_starts(path.clone(), "/app/p") { a.editor.state = "loading"; a.editor.error = ""; a.editor.live = false; a.editor.problem_title = ""; a.editor.repos = []; a.editor.repos_loading = false; a.editor.branch_rows = []; a.editor.choices = [] }
+    if webapp_starts(path.clone(), "/app/admin") { a.admin.state = "loading"; a.admin.error = ""; a.admin.blocks = [] }
 }
 
 fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
@@ -753,7 +750,7 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.oauth.hear(f.clone())
         } else if tag == "pair" || tag == "pairscreen" || tag == "pairfound" || tag == "pairtrouble" {
             a.pair.hear(f.clone())
-        } else if tag == "share" || tag == "sharerev" || tag == "sharecomment" || tag == "sharenote" || tag == "sharestatus" {
+        } else if tag == "share" || tag == "sharerev" || tag == "sharechange" || tag == "shareverdict" || tag == "sharecomment" || tag == "sharenote" || tag == "sharestatus" {
             a.share.hear(f.clone())
         } else if tag == "links" || tag == "link" || tag == "linksnotice" {
             a.links.hear(f.clone())
@@ -761,15 +758,15 @@ fn WebappArea.hear(mut a: WebappArea, rows: Vec<str>) {
             a.team.hear(f.clone())
         } else if tag == "studios" || tag == "studiossite" || tag == "studiosrequest" || tag == "studiosstatus" || tag == "studiosnote" || tag == "studiosinvite" || tag == "studiokey" {
             a.studios.hear(f.clone())
-        } else if tag == "studio" || tag == "studiopage" || tag == "studiostatus" || tag == "studionote" || tag == "studioinvite" {
+        } else if tag == "studio" || tag == "studiocard" || tag == "studiopage" || tag == "studiostatus" || tag == "studionote" || tag == "studioinvite" || tag == "studiokey" || tag == "studiofield" || tag == "studiofields" || tag == "studiophase" || tag == "studioload" || tag == "studioremote" || tag == "studioremotes" || tag == "studioschedule" || tag == "studioschedules" || tag == "studioview" || tag == "studioviews" || tag == "studioviewrows" || tag == "studioviewcol" || tag == "studioviewrow" || tag == "studiolocale" || tag == "studiopublish" || tag == "studioreview" || tag == "studiorebase" || tag == "studioroute" || tag == "studiofieldvalue" || tag == "studiopreview" {
             a.studio.hear(f.clone())
         } else if tag == "env" || tag == "envnotice" {
             a.env.hear(f.clone())
         } else if tag == "sandbox" || tag == "sandboxnotice" {
             a.sandbox.hear(f.clone())
-        } else if tag == "editor" {
+        } else if tag == "editorpage" || tag == "edrepo" || tag == "edbranch" || tag == "edchoice" {
             a.editor.hear(f.clone())
-        } else if tag == "admin" || tag == "adminline" {
+        } else if tag == "admin" || tag == "adminline" || tag == "adminh" || tag == "adminnote" || tag == "admintiles" || tag == "admintile" || tag == "adminchart" || tag == "adminpoint" || tag == "admintable" || tag == "adminrow" || tag == "adminlink" || tag == "adminbars" || tag == "adminbar" || tag == "adminlinks" || tag == "adminlinkitem" || tag == "adminform" || tag == "adminfield" || tag == "adminoption" || tag == "admintimeline" || tag == "admintime" || tag == "adminpreview" || tag == "adminprepared" || tag == "admintoday" || tag == "admintodayitem" || tag == "adminfile" || tag == "adminbusy" {
             a.admin.hear(f.clone())
         }
     }
@@ -972,6 +969,7 @@ fn WebappArea.update(mut a: WebappArea, move m: WebappAreaMsg) -> str {
 pub fn webapp_pane(s: State, mut v: ui.View<Msg>) {
     let a = s.webapp
     if !a.open { return }
+    if a.editor.live && webapp_starts(a.route.clone(), "/app/p") { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("webapp_layer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "wa_guard", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }, true, .WebappArea(.Idle)) { _v => () }

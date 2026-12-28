@@ -1,6 +1,6 @@
 namespace app
 
-const CANVAS_MENU_W: f32 = 264.0
+const CANVAS_MENU_W: f32 = 260.0
 const CANVAS_MENU_ROW: f32 = 32.0
 const CANVAS_PANEL_BG: kit.Color = kit.rgb(0x141414)
 const CANVAS_PANEL_LINE: kit.Color = kit.rgb(0x2B2B2B)
@@ -10,7 +10,6 @@ const CANVAS_DIM: kit.Color = kit.rgb(0x8B877F)
 const CANVAS_FAINT: kit.Color = kit.rgb(0xA3A099)
 const CANVAS_WHITE: kit.Color = kit.rgb(0xFFFFFF)
 const CANVAS_PAD: f32 = 8.0
-const CANVAS_ZOOMPILL_H: f32 = 36.0
 
 @derive(Eq, std.Json) pub struct CanvasBp { name: str = "", px: f32 = 0.0 }
 @derive(Eq, std.Json) pub struct CanvasRouteRow { route: str = "", dynamic: bool = false, examples: Vec<str> = [] }
@@ -20,6 +19,11 @@ const CANVAS_ZOOMPILL_H: f32 = 36.0
 
 @derive(Eq, std.Json) pub struct CanvasState {
     canvas_menu: str = ""
+    canvas_win_w: f32 = 0.0
+    canvas_win_h: f32 = 0.0
+    canvas_fit_x: f32 = 17.0
+    canvas_fit_y: f32 = 135.0
+    canvas_fit_zoom: f32 = 0.39
     canvas_route_query: str = ""
     canvas_route_editing: bool = false
     canvas_param: str = ""
@@ -71,6 +75,11 @@ const CANVAS_ZOOMPILL_H: f32 = 36.0
     canvas_drag_start_x: f32 = 0.0
     canvas_drag_start_y: f32 = 0.0
     canvas_drag_active: bool = false
+    canvas_spacing_hot: str = ""
+    canvas_spacing_drag: str = ""
+    canvas_spacing_from: f32 = 0.0
+    canvas_spacing_start: f32 = 0.0
+    canvas_spacing_value: f32 = 0.0
 }
 
 priv fn canvas_jesc(s: str) -> str {
@@ -80,6 +89,53 @@ priv fn canvas_jesc(s: str) -> str {
 priv fn canvas_q(s: str) -> str { "\"${canvas_jesc(s)}\"" }
 priv fn canvas_num(t: str) -> f32 { let x = kit.parse(t); if x.is_nan() { 0.0 } else { x.to_f32() } }
 priv fn canvas_clamp(v: f32, lo: f32, hi: f32) -> f32 { std.f32.clamp(v, lo, hi) }
+
+priv const CANVAS_DESKTOP_W: f32 = 1440.0
+priv const CANVAS_DESKTOP_H: f32 = 900.0
+priv const CANVAS_FIT_SHARE: f32 = 0.9
+priv const CANVAS_FIT_PAD: f32 = 80.0
+priv const CANVAS_RAIL_W: f32 = 52.0
+priv const CANVAS_CHAT_GAP: f32 = 8.0
+priv const CANVAS_STAGE_EDGE: f32 = 8.0
+priv const CANVAS_TOP_H: f32 = 52.0
+
+pub fn canvas_stage_w(s: State) -> f32 {
+    let left = CANVAS_RAIL_W + s.width() + if s.chat { CANVAS_CHAT_GAP } else { 0.0 }
+    std.f32.max(s.views.canvas.canvas_win_w - left - CANVAS_STAGE_EDGE, 0.0)
+}
+
+pub fn canvas_stage_h(s: State) -> f32 {
+    std.f32.max(s.views.canvas.canvas_win_h - CANVAS_TOP_H, 0.0)
+}
+
+pub fn canvas_fit(mut s: State) {
+    let w = canvas_stage_w(s)
+    let h = canvas_stage_h(s)
+    let room_w = w - 2.0 * CANVAS_FIT_PAD
+    let room_h = h - 2.0 * CANVAS_FIT_PAD
+    if room_w <= 0.0 || room_h <= 0.0 {
+        s.pan_x = s.views.canvas.canvas_fit_x
+        s.pan_y = s.views.canvas.canvas_fit_y
+        s.zoom = s.views.canvas.canvas_fit_zoom
+        return
+    }
+    let by_w = room_w / (CANVAS_DESKTOP_W * CANVAS_FIT_SHARE)
+    let by_h = room_h / (CANVAS_DESKTOP_H * CANVAS_FIT_SHARE)
+    s.zoom = std.f32.min(1.0, std.f32.min(by_w, by_h))
+    s.pan_x = (w - CANVAS_DESKTOP_W * s.zoom) / 2.0
+    s.pan_y = (h - CANVAS_DESKTOP_H * s.zoom) / 2.0
+    s.views.canvas.canvas_fit_x = s.pan_x
+    s.views.canvas.canvas_fit_y = s.pan_y
+    s.views.canvas.canvas_fit_zoom = s.zoom
+}
+
+pub fn canvas_stage(mut s: State, win_w: f32, win_h: f32) {
+    let c = s.views.canvas
+    let untouched = s.pan_x == c.canvas_fit_x && s.pan_y == c.canvas_fit_y && s.zoom == c.canvas_fit_zoom
+    s.views.canvas.canvas_win_w = win_w
+    s.views.canvas.canvas_win_h = win_h
+    if untouched { canvas_fit(mut s) }
+}
 
 pub fn canvas_sync_devices(mut s: State) {
     let out = ""
@@ -529,6 +585,10 @@ pub fn canvas_views_apply(mut s: State, move m: ViewsAreaMsg) {
             s.views.canvas.canvas_width_input = "${x}"
         }
         .CanvasResizeEnd => { s.views.canvas.canvas_resize_slot = 999u64 }
+        .SpacingHover(id) => { s.views.canvas.canvas_spacing_hot = id }
+        .SpacingStart { id, x, y } => { spacing_start(mut s, id, x, y) }
+        .SpacingMove { x, y } => { spacing_move(mut s, x, y) }
+        .SpacingEnd => { spacing_end(mut s) }
         .CanvasDrop { from, x, y } => {
             s.request("send\t{\"kind\":\"__canvas\",\"op\":\"move-probe\",\"from\":${canvas_q(from)},\"x\":${kit.num(x.to_f64())},\"y\":${kit.num(y.to_f64())},\"route\":${canvas_q(canvas_route_of(s))}}")
         }
@@ -798,6 +858,10 @@ priv fn canvas_toggle_row(mut v: ui.View<Msg>, key: str, label: str, on: bool, w
 }
 
 priv fn canvas_panel(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    canvas_holed(mut v, "phole", CANVAS_MENU_HOLE, CANVAS_MENU_W, |mut v| canvas_panel_box(mut v, title.clone(), |mut v| body(mut v)))
+}
+
+priv fn canvas_panel_box(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
     kit.col(mut v, "panel", kit.Style { w: .Px(CANVAS_MENU_W), bg: CANVAS_PANEL_BG, radius: 14.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 6.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
         if title.len() > 0 {
             kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
@@ -934,13 +998,39 @@ priv fn canvas_more_body(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn canvas_more_menu(s: State, mut v: ui.View<Msg>) {
+priv const CANVAS_MENU_EDGE: f32 = 4.0
+priv const CANVAS_STRUCT_W: f32 = 190.0
+priv const CANVAS_DEVICE_H: f32 = 420.0
+priv const CANVAS_LABEL_H: f32 = 24.0
+
+priv fn canvas_inside(at: f32, size: f32, room: f32) -> f32 {
+    canvas_clamp(at, CANVAS_MENU_EDGE, std.f32.max(room - size - CANVAS_MENU_EDGE, CANVAS_MENU_EDGE))
+}
+
+priv fn canvas_struct_spot(s: State, main_h: f32, win_w: f32, win_h: f32) -> Spot {
+    let w = if canvas_stage_w(s) > 0.0 { canvas_stage_w(s) } else { win_w }
+    let h = if canvas_stage_h(s) > 0.0 { canvas_stage_h(s) } else { win_h }
+    Spot { x: canvas_inside(s.views.canvas.canvas_structure_x, CANVAS_STRUCT_W, w), y: canvas_inside(s.views.canvas.canvas_structure_y, main_h, h) }
+}
+
+priv fn canvas_device_spot(s: State) -> Spot {
+    let x = s.pan_x
+    for d in s.devices {
+        if d.slot == s.views.canvas.canvas_device_slot { break }
+        x += (d.w + 80.0) * s.zoom
+    }
+    Spot { x: canvas_inside(x, CANVAS_MENU_W, canvas_stage_w(s)), y: canvas_inside(s.pan_y, CANVAS_DEVICE_H, canvas_stage_h(s)) }
+}
+
+pub fn canvas_more_menu(s: State, mut v: ui.View<Msg>, dock_w: f32) {
     if !s.folded.contains("__canvas_more") || s.views.canvas.canvas_menu == "device" { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("cmenuwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "cbackdrop", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
-        v.col("cpos", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 58.0, bottom: 72.0 } }) { mut v =>
-            canvas_panel(mut v, "", |mut v| canvas_more_body(s, mut v))
+        v.col("cpos", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 72.0 } }) { mut v =>
+            v.row("cposdock", ui.Box { w: ui.Sizing.Fixed { pt: dock_w }, h: .Hug, justify: .End }) { mut v =>
+                canvas_panel(mut v, "", |mut v| canvas_more_body(s, mut v))
+            }
         }
     }
 }
@@ -981,25 +1071,9 @@ pub fn canvas_device_menu(s: State, mut v: ui.View<Msg>) {
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("cdevwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "cdevback", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
-        v.col("cdevpos", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, pad: ui.Insets { left: 0.0, top: 10.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        let at = canvas_device_spot(s)
+        v.col("cdevpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: at.x, top: at.y, right: 0.0, bottom: 0.0 } }) { mut v =>
             canvas_panel(mut v, "", |mut v| canvas_device_body(s, mut v))
-        }
-    }
-}
-
-pub fn canvas_zoom_hud(s: State, sw: f32, sh: f32, mut v: ui.View<Msg>) {
-    if s.page_area.playing { return }
-    let zoomed = std.f32.abs(s.zoom - 0.39) > 0.005 || !s.chat
-    if !zoomed { return }
-    let over = v.style(ui.Style { overlay: true, blocks_input: false })
-    let cx = if sw > 10.0 { sw / 2.0 } else { 300.0 }
-    let cy = if sh > 10.0 { sh / 2.0 } else { 320.0 }
-    v.col("zoomwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 76.0 } }) { mut v =>
-        kit.row(mut v, "zoombar", kit.Style { w: .Hug, h: .Px(CANVAS_ZOOMPILL_H), radius: 12.0, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, pl: 4.0, pr: 4.0, gap: 2.0, align: .Center }) { mut v =>
-            kit.tap(mut v, "zout", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 7.0, align: .Center, justify: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .Zoom { by: 0.8, x: cx, y: cy }) { mut v => canvas_icon(mut v, "i", .Minus, 15.0, TEXT_2) }
-            kit.text(mut v, "pct", "${(s.zoom * 100.0).round().to_i64()}%", kit.Style { w: .Px(46.0), size: 11.5, fg: TEXT_2, text: .Center })
-            kit.tap(mut v, "zin", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 7.0, align: .Center, justify: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .Zoom { by: 1.25, x: cx, y: cy }) { mut v => canvas_icon(mut v, "i", .Plus, 15.0, TEXT_2) }
-            kit.tap(mut v, "zfit", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 7.0, align: .Center, justify: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .Fit) { mut v => canvas_icon(mut v, "i", .Maximize2, 14.0, TEXT_2) }
         }
     }
 }
@@ -1020,74 +1094,280 @@ pub fn canvas_forced_state(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn canvas_spacing_overlay(s: State, mut v: ui.View<Msg>) {
-    if s.mode != EDIT || s.page_area.playing { return }
-    if s.pick is .Some(p) { canvas_spacing_draw(s, p, mut v) }
+pub const SPACING_PADDING: u64 = 0
+pub const SPACING_MARGIN: u64 = 1
+pub const SPACING_GAP: u64 = 2
+priv const SPACING_MIN_ELEMENT: f32 = 80.0
+priv const SPACING_BAR: f32 = 8.0
+priv const SPACING_SPAN_MIN: f32 = 28.0
+priv const SPACING_SPAN_MAX: f32 = 64.0
+priv const SPACING_BAND_MIN: f32 = 16.0
+priv const SPACING_THIN_MIN: f32 = 7.0
+priv const SPACING_HOT_SCALE: f32 = 1.22
+priv const SPACING_SIDES: [str; 4] = ["top", "bottom", "left", "right"]
+
+pub struct SpacingRect { x: f32, y: f32, w: f32, h: f32 }
+pub struct SpacingHandle { id: str, kind: u64, prop: str, value: f32, bar: SpacingRect, area: SpacingRect, across: bool, dir: f32 }
+
+priv fn spacing_raw(styles: Vec<KV>, key: str) -> str {
+    for kv in styles { if kv.key == key { return kv.val.clone() } }
+    ""
 }
 
-priv fn canvas_spacing_draw(s: State, p: Pick, mut v: ui.View<Msg>) {
-    let z = s.zoom
-    let dev_x = s.pan_x
+priv fn spacing_px(raw: str) -> f32 { canvas_px(raw).round() }
+
+priv fn spacing_span(length: f32) -> f32 { std.f32.clamp((length * 0.3).round(), SPACING_SPAN_MIN, SPACING_SPAN_MAX) }
+
+priv fn spacing_pad_rects(side: str, w: f32, h: f32, v: f32) -> (SpacingRect, SpacingRect) {
+    let hs = spacing_span(w)
+    let vs = spacing_span(h)
+    let cx = w / 2.0
+    let cy = h / 2.0
+    let at = std.f32.max(4.0, v / 2.0)
+    let band = std.f32.max(SPACING_BAND_MIN, v)
+    let half = SPACING_BAR / 2.0
+    if side == "top" { return (SpacingRect { x: cx - hs / 2.0, y: at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: 0.0, w, h: band }) }
+    if side == "bottom" { return (SpacingRect { x: cx - hs / 2.0, y: h - at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: h - band, w, h: band }) }
+    if side == "left" { return (SpacingRect { x: at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: 0.0, y: 0.0, w: band, h }) }
+    (SpacingRect { x: w - at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: w - band, y: 0.0, w: band, h })
+}
+
+priv fn spacing_margin_rects(side: str, w: f32, h: f32, v: f32) -> (SpacingRect, SpacingRect) {
+    let hs = spacing_span(w)
+    let vs = spacing_span(h)
+    let cx = w / 2.0
+    let cy = h / 2.0
+    let at = std.f32.max(10.0, std.f32.abs(v) / 2.0)
+    let band = std.f32.max(SPACING_BAND_MIN, std.f32.abs(v))
+    let half = SPACING_BAR / 2.0
+    if side == "top" { return (SpacingRect { x: cx - hs / 2.0, y: 0.0 - at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: 0.0 - band, w, h: band }) }
+    if side == "bottom" { return (SpacingRect { x: cx - hs / 2.0, y: h + at - half, w: hs, h: SPACING_BAR }, SpacingRect { x: 0.0, y: h, w, h: band }) }
+    if side == "left" { return (SpacingRect { x: 0.0 - at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: 0.0 - band, y: 0.0, w: band, h }) }
+    (SpacingRect { x: w + at - half, y: cy - vs / 2.0, w: SPACING_BAR, h: vs }, SpacingRect { x: w, y: 0.0, w: band, h })
+}
+
+pub fn spacing_handles(w: f32, h: f32, styles: Vec<KV>, elements: u64, drag: str, held: f32) -> Vec<SpacingHandle> {
+    let out: Vec<SpacingHandle> = []
+    for side in SPACING_SIDES {
+        let id = "padding-${side}"
+        let raw = spacing_raw(styles.clone(), id.clone())
+        let value = if drag == id { held } else { spacing_px(raw.clone()) }
+        if raw.trim() == "auto" || (value <= 0.0 && drag != id) { continue }
+        let rects = spacing_pad_rects(side.clone(), w, h, value)
+        let across = side == "left" || side == "right"
+        let dir: f32 = if side == "top" || side == "left" { 1.0 } else { -1.0 }
+        out.push(SpacingHandle { id: id.clone(), kind: SPACING_PADDING, prop: id, value, bar: rects.0, area: rects.1, across, dir })
+    }
+    let width_capped = spacing_raw(styles.clone(), "max-width".clone())
+    let capped = width_capped.len() > 0 && width_capped != "none"
+    for side in SPACING_SIDES {
+        let id = "margin-${side}"
+        let raw = spacing_raw(styles.clone(), id.clone())
+        let value = if drag == id { held } else { spacing_px(raw.clone()) }
+        let across = side == "left" || side == "right"
+        if raw.trim() == "auto" || (across && capped) || (value == 0.0 && drag != id) { continue }
+        let rects = spacing_margin_rects(side.clone(), w, h, value)
+        let dir: f32 = if side == "top" || side == "left" { -1.0 } else { 1.0 }
+        out.push(SpacingHandle { id: id.clone(), kind: SPACING_MARGIN, prop: id, value, bar: rects.0, area: rects.1, across, dir })
+    }
+    spacing_gap(mut out, w, h, styles, elements, drag, held)
+    out
+}
+
+priv fn spacing_gap(mut out: Vec<SpacingHandle>, w: f32, h: f32, styles: Vec<KV>, elements: u64, drag: str, held: f32) {
+    let display = spacing_raw(styles.clone(), "display".clone())
+    if elements < 2 || (!display.contains("flex") && !display.contains("grid")) { return }
+    let column = spacing_raw(styles.clone(), "flex-direction".clone()).contains("column")
+    let id = if column { "gap-row".clone() } else { "gap-column".clone() }
+    let prop = if column { "row-gap".clone() } else { "column-gap".clone() }
+    let own = spacing_px(spacing_raw(styles.clone(), prop.clone()))
+    let value = if drag == id { held } else if own != 0.0 { own } else { spacing_px(spacing_raw(styles, "gap".clone())) }
+    if value <= 0.0 && drag != id { return }
+    let band = std.f32.max(SPACING_BAND_MIN, value)
+    let cx = w / 2.0
+    let cy = h / 2.0
+    let span = spacing_span(if column { w } else { h })
+    let bar = if column { SpacingRect { x: cx - span / 2.0, y: cy - SPACING_BAR / 2.0, w: span, h: SPACING_BAR } } else { SpacingRect { x: cx - SPACING_BAR / 2.0, y: cy - span / 2.0, w: SPACING_BAR, h: span } }
+    let area = if column { SpacingRect { x: 0.0, y: cy - band / 2.0, w, h: band } } else { SpacingRect { x: cx - band / 2.0, y: 0.0, w: band, h } }
+    out.push(SpacingHandle { id, kind: SPACING_GAP, prop, value, bar, area, across: !column, dir: 1.0 })
+}
+
+pub fn spacing_value(start: f32, moved: f32, dir: f32, kind: u64, scale: f32) -> f32 {
+    let next = (start + moved / (if scale > 0.0 { scale } else { 1.0 }) * dir).round()
+    if kind == SPACING_MARGIN { next } else { std.f32.max(0.0, next) }
+}
+
+pub fn spacing_shown(s: State) -> bool {
+    if s.mode != EDIT || s.page_area.playing || !s.inspector.loaded || s.inspector.own_text { return false }
+    if s.pick is .Some(p) { return s.inspector.source == p.id && p.w * s.zoom >= SPACING_MIN_ELEMENT && p.h * s.zoom >= SPACING_MIN_ELEMENT }
+    false
+}
+
+priv fn spacing_live(s: State) -> Vec<SpacingHandle> {
+    if !spacing_shown(s) { return [] }
+    let c = s.views.canvas
+    if s.pick is .Some(p) { return spacing_handles(p.w, p.h, s.inspector.styles.clone(), s.inspector.elements, c.canvas_spacing_drag.clone(), c.canvas_spacing_value) }
+    []
+}
+
+priv fn spacing_screen(s: State, r: SpacingRect) -> SpacingRect {
+    if s.pick is .Some(p) {
+        let left = s.pan_x
+        for d in s.devices {
+            if d.slot == p.slot { break }
+            left += (d.w + 80.0) * s.zoom
+        }
+        return SpacingRect { x: left + (p.x + r.x) * s.zoom, y: s.pan_y + (p.y + r.y) * s.zoom, w: r.w * s.zoom, h: r.h * s.zoom }
+    }
+    SpacingRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+}
+
+priv fn spacing_bar_screen(s: State, h: SpacingHandle) -> SpacingRect {
+    let r = spacing_screen(s, SpacingRect { x: h.bar.x, y: h.bar.y, w: h.bar.w, h: h.bar.h })
+    let wide = std.f32.max(r.w, if h.across { SPACING_THIN_MIN } else { SPACING_SPAN_MIN })
+    let tall = std.f32.max(r.h, if h.across { SPACING_SPAN_MIN } else { SPACING_THIN_MIN })
+    SpacingRect { x: r.x, y: r.y, w: wide, h: tall }
+}
+
+pub fn spacing_at(s: State, x: f32, y: f32) -> str {
+    let found = "".clone()
+    for h in spacing_live(s) {
+        let r = spacing_bar_screen(s, h)
+        if x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h { found = h.id.clone() }
+    }
+    found
+}
+
+priv fn spacing_find(s: State, id: str) -> Option<SpacingHandle> {
+    for h in spacing_live(s) { if h.id == id { return .Some(SpacingHandle { id: h.id.clone(), kind: h.kind, prop: h.prop.clone(), value: h.value, bar: SpacingRect { x: h.bar.x, y: h.bar.y, w: h.bar.w, h: h.bar.h }, area: SpacingRect { x: h.area.x, y: h.area.y, w: h.area.w, h: h.area.h }, across: h.across, dir: h.dir }) } }
+    .None
+}
+
+priv fn spacing_start(mut s: State, id: str, x: f32, y: f32) {
+    if spacing_find(s, id.clone()) is .Some(h) {
+        s.views.canvas.canvas_spacing_from = if h.across { x } else { y }
+        s.views.canvas.canvas_spacing_start = h.value
+        s.views.canvas.canvas_spacing_value = h.value
+        s.views.canvas.canvas_spacing_drag = id.clone()
+    }
+}
+
+priv fn spacing_camel(prop: str) -> str {
+    let out = "".clone()
+    let first = true
+    for part in std.text.split(prop, "-") {
+        if first { out = "${part}" } else { out = "${out}${std.text.upper(part[0..1u64].clone())}${part[1u64..part.len()]}" }
+        first = false
+    }
+    out
+}
+
+priv fn spacing_move(mut s: State, x: f32, y: f32) {
+    let id = s.views.canvas.canvas_spacing_drag.clone()
+    if id.len() == 0 { return }
+    if spacing_find(s, id) is .Some(h) {
+        let c = s.views.canvas
+        let next = spacing_value(c.canvas_spacing_start, (if h.across { x } else { y }) - c.canvas_spacing_from, h.dir, h.kind, s.zoom)
+        if next == c.canvas_spacing_value { return }
+        s.views.canvas.canvas_spacing_value = next
+        if s.pick is .Some(p) {
+            let style = "{\"${spacing_camel(h.prop)}\":\"${next.to_i64()}px\"}"
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"preview\",\"slot\":${p.slot},\"source\":${canvas_q(p.id.clone())},\"style\":${style}}")
+        }
+    }
+}
+
+priv fn spacing_end(mut s: State) {
+    let id = s.views.canvas.canvas_spacing_drag.clone()
+    if id.len() == 0 { return }
+    let found = spacing_find(s, id)
+    s.views.canvas.canvas_spacing_drag = ""
+    if found is .Some(h) {
+        let value = s.views.canvas.canvas_spacing_value
+        if value != s.views.canvas.canvas_spacing_start {
+            s.send(s.inspector.update(.Apply { name: h.prop.clone(), value: "${value.to_i64()}px" }))
+        } else if s.pick is .Some(p) {
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"preview-clear\",\"slot\":${p.slot},\"source\":${canvas_q(p.id.clone())}}")
+        }
+    }
+}
+
+priv fn spacing_colour(kind: u64, alpha: f32) -> kit.Color {
+    if kind == SPACING_PADDING { kit.rgba(0x10B981, alpha) } else if kind == SPACING_MARGIN { kit.rgba(0xF97316, alpha) } else if alpha < 1.0 { kit.rgba(0x8B5CF6, alpha) } else { kit.rgb(0x3B82F6) }
+}
+
+pub fn canvas_spacing_overlay(s: State, mut v: ui.View<Msg>) {
+    if s.mode != EDIT || s.page_area.playing { return }
+    if s.pick is .None { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("spacing", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
-    for d in s.devices {
-        if d.slot == p.slot {
-            let left = dev_x + p.x * z
-            let top = s.pan_y + p.y * z
-            let w = p.w * z
-            let h = p.h * z
-            let pt = canvas_px(canvas_style(s, "padding-top"))
-            let pr = canvas_px(canvas_style(s, "padding-right"))
-            let pb = canvas_px(canvas_style(s, "padding-bottom"))
-            let pl = canvas_px(canvas_style(s, "padding-left"))
-            if pt <= 0.0 && pr <= 0.0 && pb <= 0.0 && pl <= 0.0 {
-                let parts = std.text.split(p.pad.clone(), " ")
-                let a = canvas_px(parts[0])
-                if parts.len() == 1 { pt = a; pr = a; pb = a; pl = a }
-                else if parts.len() == 2 { pt = a; pb = a; pr = canvas_px(parts[1]); pl = pr }
-                else if parts.len() >= 4 { pt = a; pr = canvas_px(parts[1]); pb = canvas_px(parts[2]); pl = canvas_px(parts[3]) }
-            }
-            let green = kit.rgba(0x10B981, 0.24)
-            let green_bar = kit.rgb(0x10B981)
-            if pt > 2.0 {
-                let t = pt * z
-                canvas_place(mut v, "ptbox", left, top, w, std.f32.min(t, h), |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "ptbar", left + w / 2.0 - 18.0, top + std.f32.min(t / 2.0, h / 2.0) - 4.0, 36.0, 8.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            if pb > 2.0 {
-                let t = std.f32.min(pb * z, h)
-                canvas_place(mut v, "pbbox", left, top + h - t, w, t, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "pbbar", left + w / 2.0 - 18.0, top + h - t / 2.0 - 4.0, 36.0, 8.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            if pl > 2.0 {
-                let t = std.f32.min(pl * z, w)
-                canvas_place(mut v, "plbox", left, top, t, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "plbar", left + t / 2.0 - 4.0, top + h / 2.0 - 18.0, 8.0, 36.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            if pr > 2.0 {
-                let t = std.f32.min(pr * z, w)
-                canvas_place(mut v, "prbox", left + w - t, top, t, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
-                canvas_place(mut v, "prbar", left + w - t / 2.0 - 4.0, top + h / 2.0 - 18.0, 8.0, 36.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
-            }
-            let mt = canvas_px(canvas_style(s, "margin-top"))
-            let mb = canvas_px(canvas_style(s, "margin-bottom"))
-            let ml = canvas_px(canvas_style(s, "margin-left"))
-            let mr = canvas_px(canvas_style(s, "margin-right"))
-            let orange = kit.rgba(0xF97316, 0.18)
-            if mt > 2.0 { canvas_place(mut v, "mtbox", left, top - mt * z, w, mt * z, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            if mb > 2.0 { canvas_place(mut v, "mbbox", left, top + h, w, mb * z, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            if ml > 2.0 { canvas_place(mut v, "mlbox", left - ml * z, top, ml * z, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            if mr > 2.0 { canvas_place(mut v, "mrbox", left + w, top, mr * z, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
-            let impact = if s.sheet.instances > 1u64 { "This file only · ×${s.sheet.instances}" } else { "This element only" }
-            canvas_place(mut v, "impact", left, top + h + 6.0, 160.0, 18.0, |mut v| {
-                kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 4.0, bg: kit.rgba(0x0F172A, 0.86), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
-                    kit.text(mut v, "t", impact, kit.Style { size: 10.5, fg: CANVAS_WHITE })
+        spacing_draw(s, mut v)
+    }
+}
+
+priv fn spacing_draw(s: State, mut v: ui.View<Msg>) {
+    let drag = s.views.canvas.canvas_spacing_drag.clone()
+    let lit = if drag.len() > 0 { drag } else { s.views.canvas.canvas_spacing_hot.clone() }
+    let handles = spacing_live(s)
+    for h in handles {
+        if h.id != lit { continue }
+        let r = spacing_screen(s, SpacingRect { x: h.area.x, y: h.area.y, w: h.area.w, h: h.area.h })
+        let fill = spacing_colour(h.kind, 0.22)
+        let edge = spacing_colour(h.kind, 0.55)
+        canvas_place(mut v, "area", r.x, r.y, r.w, r.h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 2.0, bg: fill, border: edge, border_w: 1.0 }) { _v => } })
+        let text = "${h.value.to_i64()}px"
+        canvas_mark(mut v, "readout", MARK_READOUT, r.x + r.w / 2.0 - 24.0, r.y + r.h / 2.0 - 9.0, 48.0, 18.0, |mut v| {
+            kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 5.0, bg: kit.rgba(0x0F172A, 0.92), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", text, kit.Style { size: 11.0, weight: .Semibold, fg: CANVAS_WHITE })
                 }
-            })
+            }
+        })
+    }
+    for i in 0..handles.len() {
+        let h = handles[i]
+        let r = spacing_bar_screen(s, h)
+        let grow: f32 = if h.id == lit { SPACING_HOT_SCALE } else { 1.0 }
+        let fill = spacing_colour(h.kind, 1.0)
+        let bw = r.w * grow + SPACING_RING * 2.0
+        let bh = r.h * grow + SPACING_RING * 2.0
+        let x = r.x + r.w / 2.0 - bw / 2.0
+        let y = r.y + r.h / 2.0 - bh / 2.0
+        let slot = MARK_BARS + i.to_u32()
+        if slot < MARK_SLOTS { canvas_mark(mut v, "bar-${h.id}", slot, x, y, bw, bh, |mut v| spacing_bar(mut v, bw, bh, fill)) } else { canvas_place(mut v, "bar-${h.id}", x, y, bw, bh, |mut v| spacing_bar(mut v, bw, bh, fill)) }
+    }
+}
+
+priv fn spacing_bar(mut v: ui.View<Msg>, w: f32, h: f32, fill: kit.Color) {
+    kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: std.f32.min(w, h) / 2.0, bg: fill, border: CANVAS_WHITE, border_w: SPACING_RING }) { _v => }
+}
+
+priv const CANVAS_MENU_HOLE: u32 = 246u32
+priv const CANVAS_SUB_HOLE: u32 = 247u32
+priv const CANVAS_PAGE_HOLE: u32 = 248u32
+priv const CANVAS_PAGE_W: f32 = 292.0
+
+priv fn canvas_holed(mut v: ui.View<Msg>, key: str, slot: u32, w: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { w: ui.Sizing.Fixed { pt: w }, h: .Hug }) { mut v =>
+        v.surface("hole", slot, .Fill, .Fill)
+        body(mut v)
+    }
+}
+
+pub const MARK_SLOT: u32 = 226u32
+pub const MARK_SLOTS: u32 = 13u32
+pub const MARK_LABEL: u32 = 4u32
+priv const MARK_READOUT: u32 = 5u32
+priv const MARK_BARS: u32 = 6u32
+priv const SPACING_RING: f32 = 1.5
+
+pub fn canvas_mark(mut v: ui.View<Msg>, key: str, slot: u32, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    canvas_place(mut v, key, x, y, w, h, |mut v| {
+        v.stack("m", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.surface("hole", MARK_SLOT + slot, .Fill, .Fill)
+            body(mut v)
         }
-        dev_x += (d.w + 80.0) * z
-    }
-    }
+    })
 }
 
 priv fn canvas_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
@@ -1211,7 +1491,11 @@ pub fn canvas_peers_layer(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn canvas_struct_panel(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+priv fn canvas_struct_panel(mut v: ui.View<Msg>, slot: u32, title: str, body: |mut ui.View<Msg>| -> ()) {
+    canvas_holed(mut v, "shole", slot, CANVAS_STRUCT_W, |mut v| canvas_struct_box(mut v, title.clone(), |mut v| body(mut v)))
+}
+
+priv fn canvas_struct_box(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
     kit.col(mut v, "sp", kit.Style { w: .Px(190.0), bg: CANVAS_PANEL_BG, radius: 10.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0, clip: false }) { mut v =>
         if title.len() > 0 {
             kit.text(mut v, "heading", title, kit.Style { w: .Fill, size: 11.0, fg: CANVAS_DIM, pl: 8.0, pt: 4.0, pb: 4.0 })
@@ -1226,12 +1510,11 @@ pub fn canvas_structure_menu(s: State, mut v: ui.View<Msg>, sw: f32, sh: f32) {
     let sub = c.canvas_struct_sub.clone()
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     let main_h = if c.canvas_ask_defs.len() > 0 { 8.0 * 32.0 + 8.0 } else { 7.0 * 32.0 + 8.0 }
-    let px = canvas_clamp(c.canvas_structure_x, 4.0, std.f32.max(sw - 194.0, 4.0))
-    let py = canvas_clamp(c.canvas_structure_y, 4.0, std.f32.max(sh - main_h - 4.0, 4.0))
+    let at = canvas_struct_spot(s, main_h, sw, sh)
     v.stack("cstructwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "csback", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
-        v.col("cspos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: px, top: py, right: 0.0, bottom: 0.0 } }) { mut v =>
-            canvas_struct_panel(mut v, "", |mut v| {
+        v.col("cspos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: at.x, top: at.y, right: 0.0, bottom: 0.0 } }) { mut v =>
+            canvas_struct_panel(mut v, CANVAS_MENU_HOLE, "", |mut v| {
                 if c.canvas_ask_defs.len() > 0 { canvas_icon_row(mut v, "ask", "Ask agent", "", "", true, .ViewsArea(.CanvasStructSub("ask".clone()))) }
                 canvas_icon_row(mut v, "copy", "Copy for agent", "", "", false, .ViewsArea(.CanvasCopyAgent))
                 canvas_icon_row(mut v, "flows", "Show in flows", "", "", false, .ViewsArea(.CanvasShowFlows))
@@ -1246,11 +1529,14 @@ pub fn canvas_structure_menu(s: State, mut v: ui.View<Msg>, sw: f32, sh: f32) {
     }
     if sub.len() == 0 { return }
     let sub_h = if sub == "ask" { 8.0 + c.canvas_ask_defs.len().to_f32() * 32.0 } else if sub == "add" { 8.0 + 6.0 * 32.0 } else { 8.0 + 8.0 * 32.0 }
-    let to_right = px + 194.0 + 190.0 <= sw - 4.0
-    let sx = if to_right { px + 194.0 } else { std.f32.max(px - 194.0, 4.0) }
-    let sy = canvas_clamp(py, 4.0, std.f32.max(sh - sub_h - 4.0, 4.0))
+    let room_w = if canvas_stage_w(s) > 0.0 { canvas_stage_w(s) } else { sw }
+    let room_h = if canvas_stage_h(s) > 0.0 { canvas_stage_h(s) } else { sh }
+    let step = CANVAS_STRUCT_W + CANVAS_MENU_EDGE
+    let to_right = at.x + step + CANVAS_STRUCT_W <= room_w - CANVAS_MENU_EDGE
+    let sx = if to_right { at.x + step } else { std.f32.max(at.x - step, CANVAS_MENU_EDGE) }
+    let sy = canvas_inside(at.y, sub_h, room_h)
     v.col("cssubpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: sx, top: sy, right: 0.0, bottom: 0.0 } }) { mut v =>
-        canvas_struct_panel(mut v, "", |mut v| {
+        canvas_struct_panel(mut v, CANVAS_SUB_HOLE, "", |mut v| {
             if sub == "ask" {
                 for i in 0..c.canvas_ask_defs.len() {
                     let label = c.canvas_ask_defs[i].clone()
@@ -1453,6 +1739,100 @@ priv fn canvas_route_match(route: str, q: str) -> bool {
     std.text.lower(route.clone()).contains(std.text.lower(q))
 }
 
+priv fn canvas_page_box(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    let q = if c.canvas_route_editing { c.canvas_route_query.trim() } else { "" }
+    kit.col(mut v, "pm", kit.Style { w: .Px(CANVAS_PAGE_W), bg: CANVAS_PANEL_BG, radius: 12.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 7.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
+        kit.row(mut v, "route", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+            canvas_icon(mut v, "i", .File, 14.0, TEXT_2)
+            kit.field(mut v, "in", "Search or enter a path", if c.canvas_route_editing { c.canvas_route_query.clone() } else { s.project.route.clone() }, kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 7.0, pl: 8.0, pr: 8.0 }, { move t => .ViewsArea(.CanvasRouteType(move t)) })
+            v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasRouteGo))
+            kit.tap(mut v, "go", kit.Style { h: .Px(26.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasRouteGo)) { mut v =>
+                kit.text(mut v, "t", "Go", kit.Style { size: 11.5, fg: TEXT_1 })
+            }
+        }
+        let pattern = canvas_pattern_of(s, s.project.route)
+        let pnames = canvas_param_names(pattern.clone())
+        let active_param = c.canvas_param.clone()
+        if pnames.len() > 0 && !c.canvas_route_editing {
+            kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 5.0, pl: 8.0, pr: 8.0, pb: 5.0, align: .Center }) { mut v =>
+                for j in 0..pnames.len() {
+                    let nm = pnames[j].clone()
+                    let val = canvas_param_value(pattern.clone(), s.project.route.clone(), nm.clone())
+                    let picked = active_param == nm
+                    kit.tap(mut v, "chip_${j}", kit.Style { h: .Px(23.0), radius: 6.0, pl: 7.0, pr: 5.0, gap: 4.0, align: .Center, bg: if picked { CANVAS_ROW_HOVER } else { CANVAS_ROW_HOVER }, border: if picked { ACCENT_BLUE } else { CANVAS_PANEL_LINE }, border_w: 1.0, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParam(nm.clone()))) { mut v =>
+                        kit.text(mut v, "t", "${nm}: ${canvas_param_label(val)}", kit.Style { size: 11.0, fg: TEXT_1 })
+                        canvas_glyph(mut v, "c", "chev", 11.0, CANVAS_DIM)
+                    }
+                }
+            }
+        }
+        canvas_sep(mut v, "pms1")
+        if active_param.len() > 0 && pnames.contains(active_param.clone()) {
+            let row_examples: Vec<str> = []
+            for row in c.canvas_routes {
+                if row.route == pattern { row_examples = row.examples.clone() }
+            }
+            if row_examples.len() > 0 {
+                for j in 0..row_examples.len() {
+                    let ex = row_examples[j].clone()
+                    canvas_row(mut v, "pex_${j}", canvas_param_value(pattern.clone(), ex.clone(), active_param.clone()), if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
+                }
+                canvas_sep(mut v, "pms_ex")
+            }
+            canvas_row(mut v, "p_nf", "Not found (404)", "", .ViewsArea(.CanvasOpenRoute(canvas_param_fill(pattern.clone(), active_param.clone(), "feega-not-found".clone()))))
+            canvas_row(mut v, "p_err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
+            kit.row(mut v, "p_in", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+                kit.field(mut v, "pfield", "Type a ${active_param.clone()}…", c.canvas_param_query.clone(), kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 6.0, pl: 7.0, pr: 7.0 }, { move t => .ViewsArea(.CanvasParamType(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasParamGo))
+                kit.tap(mut v, "pgo", kit.Style { h: .Px(24.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParamGo)) { mut v =>
+                    kit.text(mut v, "t", "Open", kit.Style { size: 11.5, fg: TEXT_1 })
+                }
+            }
+            kit.row(mut v, "p_samples", kit.Style { w: .Fill, gap: 4.0, pl: 8.0, pr: 8.0, pb: 4.0, pt: 4.0, align: .Center }) { mut v =>
+                let sk: [str; 4] = ["uuid", "short", "slug", "number"]
+                let sl: [str; 4] = ["UUID", "Short id", "Slug", "Number"]
+                for j in 0..4u64 {
+                    kit.tap(mut v, "ps_${j}", kit.Style { h: .Px(21.0), radius: 6.0, pl: 6.0, pr: 6.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasOpenRoute(canvas_sample_apply(pattern.clone(), active_param.clone(), sk[j].clone(), j)))) { mut v =>
+                        kit.text(mut v, "t", sl[j].clone(), kit.Style { size: 10.5, fg: CANVAS_DIM })
+                    }
+                }
+            }
+        } else {
+            let shown = 0u64
+            for i in 0..s.project.routes.len() {
+                let route = s.project.routes[i]
+                if !canvas_route_match(route.clone(), q.clone()) { continue }
+                shown += 1u64
+                let on = route == s.project.route
+                canvas_row(mut v, "pr_${i}", canvas_route_title(route.clone()), if on { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(route.clone())))
+            }
+            let dyn_shown = 0u64
+            for i in 0..c.canvas_routes.len() {
+                let row = c.canvas_routes[i]
+                if !row.dynamic { continue }
+                if s.project.routes.contains(row.route.clone()) { continue }
+                if !canvas_route_match(row.route.clone(), q.clone()) { continue }
+                dyn_shown += 1u64
+                let on = row.route == s.project.route
+                let go = if row.examples.len() > 0 { row.examples[0].clone() } else { row.route.clone() }
+                canvas_row(mut v, "dr_${i}", row.route.clone(), if on { "current" } else { "dynamic" }, .ViewsArea(.CanvasOpenRoute(go)))
+                for j in 0..row.examples.len() {
+                    let ex = row.examples[j]
+                    canvas_row(mut v, "dx_${i}_${j}", "  ${ex.clone()}", if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
+                }
+            }
+            if s.project.routes.len() == 0 && c.canvas_routes.len() == 0 {
+                kit.text(mut v, "none", "no pages reported by the engine", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 6.0, pb: 6.0 })
+            }
+        }
+        canvas_sep(mut v, "pms2")
+        canvas_row(mut v, "nf", "Not found (404)", "", .ViewsArea(.CanvasPageState("not-found".clone())))
+        canvas_row(mut v, "err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
+        canvas_row(mut v, "more", "More page options", "", .ViewsArea(.CanvasMenu("more".clone())))
+    }
+}
+
 pub fn canvas_page_menu(s: State, mut v: ui.View<Msg>) {
     if !s.folded.contains("__page_menu") || s.page_area.playing { return }
     let c = s.views.canvas
@@ -1461,95 +1841,155 @@ pub fn canvas_page_menu(s: State, mut v: ui.View<Msg>) {
     v.stack("pagemenuwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         kit.tap(mut v, "pmbackdrop", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
         v.col("pmpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: 6.0, top: 6.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-            kit.col(mut v, "pm", kit.Style { w: .Px(292.0), bg: CANVAS_PANEL_BG, radius: 12.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 7.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
-                kit.row(mut v, "route", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
-                    canvas_icon(mut v, "i", .File, 14.0, TEXT_2)
-                    kit.field(mut v, "in", "Search or enter a path", if c.canvas_route_editing { c.canvas_route_query.clone() } else { s.project.route.clone() }, kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 7.0, pl: 8.0, pr: 8.0 }, { move t => .ViewsArea(.CanvasRouteType(move t)) })
-                    v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasRouteGo))
-                    kit.tap(mut v, "go", kit.Style { h: .Px(26.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasRouteGo)) { mut v =>
-                        kit.text(mut v, "t", "Go", kit.Style { size: 11.5, fg: TEXT_1 })
-                    }
-                }
-                let pattern = canvas_pattern_of(s, s.project.route)
-                let pnames = canvas_param_names(pattern.clone())
-                let active_param = c.canvas_param.clone()
-                if pnames.len() > 0 && !c.canvas_route_editing {
-                    kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 5.0, pl: 8.0, pr: 8.0, pb: 5.0, align: .Center }) { mut v =>
-                        for j in 0..pnames.len() {
-                            let nm = pnames[j].clone()
-                            let val = canvas_param_value(pattern.clone(), s.project.route.clone(), nm.clone())
-                            let picked = active_param == nm
-                            kit.tap(mut v, "chip_${j}", kit.Style { h: .Px(23.0), radius: 6.0, pl: 7.0, pr: 5.0, gap: 4.0, align: .Center, bg: if picked { CANVAS_ROW_HOVER } else { CANVAS_ROW_HOVER }, border: if picked { ACCENT_BLUE } else { CANVAS_PANEL_LINE }, border_w: 1.0, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParam(nm.clone()))) { mut v =>
-                                kit.text(mut v, "t", "${nm}: ${canvas_param_label(val)}", kit.Style { size: 11.0, fg: TEXT_1 })
-                                canvas_glyph(mut v, "c", "chev", 11.0, CANVAS_DIM)
-                            }
-                        }
-                    }
-                }
-                canvas_sep(mut v, "pms1")
-                if active_param.len() > 0 && pnames.contains(active_param.clone()) {
-                    let row_examples: Vec<str> = []
-                    for row in c.canvas_routes {
-                        if row.route == pattern { row_examples = row.examples.clone() }
-                    }
-                    if row_examples.len() > 0 {
-                        for j in 0..row_examples.len() {
-                            let ex = row_examples[j].clone()
-                            canvas_row(mut v, "pex_${j}", canvas_param_value(pattern.clone(), ex.clone(), active_param.clone()), if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
-                        }
-                        canvas_sep(mut v, "pms_ex")
-                    }
-                    canvas_row(mut v, "p_nf", "Not found (404)", "", .ViewsArea(.CanvasOpenRoute(canvas_param_fill(pattern.clone(), active_param.clone(), "feega-not-found".clone()))))
-                    canvas_row(mut v, "p_err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
-                    kit.row(mut v, "p_in", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
-                        kit.field(mut v, "pfield", "Type a ${active_param.clone()}…", c.canvas_param_query.clone(), kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 6.0, pl: 7.0, pr: 7.0 }, { move t => .ViewsArea(.CanvasParamType(move t)) })
-                        v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasParamGo))
-                        kit.tap(mut v, "pgo", kit.Style { h: .Px(24.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParamGo)) { mut v =>
-                            kit.text(mut v, "t", "Open", kit.Style { size: 11.5, fg: TEXT_1 })
-                        }
-                    }
-                    kit.row(mut v, "p_samples", kit.Style { w: .Fill, gap: 4.0, pl: 8.0, pr: 8.0, pb: 4.0, pt: 4.0, align: .Center }) { mut v =>
-                        let sk: [str; 4] = ["uuid", "short", "slug", "number"]
-                        let sl: [str; 4] = ["UUID", "Short id", "Slug", "Number"]
-                        for j in 0..4u64 {
-                            kit.tap(mut v, "ps_${j}", kit.Style { h: .Px(21.0), radius: 6.0, pl: 6.0, pr: 6.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasOpenRoute(canvas_sample_apply(pattern.clone(), active_param.clone(), sk[j].clone(), j)))) { mut v =>
-                                kit.text(mut v, "t", sl[j].clone(), kit.Style { size: 10.5, fg: CANVAS_DIM })
-                            }
-                        }
-                    }
-                } else {
-                    let shown = 0u64
-                    for i in 0..s.project.routes.len() {
-                        let route = s.project.routes[i]
-                        if !canvas_route_match(route.clone(), q.clone()) { continue }
-                        shown += 1u64
-                        let on = route == s.project.route
-                        canvas_row(mut v, "pr_${i}", canvas_route_title(route.clone()), if on { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(route.clone())))
-                    }
-                    let dyn_shown = 0u64
-                    for i in 0..c.canvas_routes.len() {
-                        let row = c.canvas_routes[i]
-                        if !row.dynamic { continue }
-                        if s.project.routes.contains(row.route.clone()) { continue }
-                        if !canvas_route_match(row.route.clone(), q.clone()) { continue }
-                        dyn_shown += 1u64
-                        let on = row.route == s.project.route
-                        let go = if row.examples.len() > 0 { row.examples[0].clone() } else { row.route.clone() }
-                        canvas_row(mut v, "dr_${i}", row.route.clone(), if on { "current" } else { "dynamic" }, .ViewsArea(.CanvasOpenRoute(go)))
-                        for j in 0..row.examples.len() {
-                            let ex = row.examples[j]
-                            canvas_row(mut v, "dx_${i}_${j}", "  ${ex.clone()}", if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
-                        }
-                    }
-                    if s.project.routes.len() == 0 && c.canvas_routes.len() == 0 {
-                        kit.text(mut v, "none", "no pages reported by the engine", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 6.0, pb: 6.0 })
-                    }
-                }
-                canvas_sep(mut v, "pms2")
-                canvas_row(mut v, "nf", "Not found (404)", "", .ViewsArea(.CanvasPageState("not-found".clone())))
-                canvas_row(mut v, "err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
-                canvas_row(mut v, "more", "More page options", "", .ViewsArea(.CanvasMenu("more".clone())))
-            }
+            canvas_holed(mut v, "pmhole", CANVAS_PAGE_HOLE, CANVAS_PAGE_W, |mut v| canvas_page_box(s, mut v))
         }
     }
+}
+
+priv fn spacing_css(pairs: Vec<(str, str)>) -> Vec<KV> {
+    let out: Vec<KV> = []
+    for p in pairs { out.push(KV { key: p.0.clone(), val: p.1.clone() }) }
+    out
+}
+
+priv fn spacing_ids(styles: Vec<KV>, elements: u64) -> str {
+    let out = ""
+    for h in spacing_handles(400.0, 200.0, styles, elements, "", 0.0) { out = "${out}${h.id} " }
+    out.trim().clone()
+}
+
+priv fn spacing_state(w: f32, h: f32) -> State {
+    let s = State {}
+    s.mode = EDIT
+    s.pan_x = 100.0
+    s.pan_y = 100.0
+    s.zoom = 1.0
+    s.pick = .Some(Pick { slot: 0u64, id: "a.svelte:1:1".clone(), label: "div".clone(), x: 10.0, y: 20.0, w, h, text: "", crumbs: "", pad: "8px", font: "", round: "", press: false })
+    s.inspector.loaded = true
+    s.inspector.source = "a.svelte:1:1".clone()
+    s.inspector.styles = spacing_css([("padding-top", "16px")])
+    s
+}
+
+test "a padding bar shows only where the padding is positive" {
+    let styles = spacing_css([("padding-top", "16px"), ("padding-right", "0px"), ("padding-bottom", "0px"), ("padding-left", "4px")])
+    assert spacing_ids(styles, 0u64) == "padding-top padding-left"
+}
+
+test "a margin bar shows for a set margin and never for auto" {
+    let styles = spacing_css([("margin-top", "-8px"), ("margin-left", "auto"), ("margin-bottom", "0px")])
+    assert spacing_ids(styles, 0u64) == "margin-top"
+}
+
+test "a max width hides the left and right margin bars" {
+    let styles = spacing_css([("margin-top", "10px"), ("margin-right", "10px"), ("margin-bottom", "10px"), ("margin-left", "10px"), ("max-width", "600px")])
+    assert spacing_ids(styles, 0u64) == "margin-top margin-bottom"
+}
+
+test "a gap bar needs a flex or grid with two children and follows its direction" {
+    let row = spacing_css([("display", "flex"), ("gap", "12px")])
+    assert spacing_ids(row.clone(), 2u64) == "gap-column"
+    assert spacing_ids(row, 1u64) == ""
+    let column = spacing_css([("display", "flex"), ("flex-direction", "column"), ("row-gap", "6px")])
+    assert spacing_ids(column, 3u64) == "gap-row"
+}
+
+test "bars need a large element without its own text in design mode" {
+    let s = spacing_state(200.0, 100.0)
+    assert spacing_shown(s)
+    s.zoom = 0.5
+    assert !spacing_shown(s)
+    s.zoom = 1.0
+    s.inspector.own_text = true
+    assert !spacing_shown(s)
+    s.inspector.own_text = false
+    s.mode = HAND
+    assert !spacing_shown(s)
+}
+
+test "bars are not drawn for an element the panel has not read yet" {
+    let s = spacing_state(200.0, 100.0)
+    s.inspector.source = "other.svelte:2:2".clone()
+    assert !spacing_shown(s)
+}
+
+test "the pointer is on a bar only over the bar itself" {
+    let s = spacing_state(400.0, 200.0)
+    assert spacing_at(s, 310.0, 128.0) == "padding-top"
+    assert spacing_at(s, 310.0, 250.0) == ""
+}
+
+test "dragging a padding bar previews it and writes it on release" {
+    let s = spacing_state(400.0, 200.0)
+    views_apply(mut s, .SpacingStart { id: "padding-top".clone(), x: 310.0, y: 128.0 })
+    views_apply(mut s, .SpacingMove { x: 310.0, y: 148.0 })
+    assert s.ask.contains("\"op\":\"preview\"")
+    assert s.ask.contains("\"paddingTop\":\"36px\"")
+    views_apply(mut s, .SpacingEnd)
+    assert s.ask.contains("\"kind\":\"edit\"")
+    assert s.ask.contains("36px")
+    assert s.views.canvas.canvas_spacing_drag.len() == 0
+}
+
+test "a drag that returns to the start writes nothing and drops the preview" {
+    let s = spacing_state(400.0, 200.0)
+    views_apply(mut s, .SpacingStart { id: "padding-top".clone(), x: 310.0, y: 128.0 })
+    views_apply(mut s, .SpacingMove { x: 310.0, y: 148.0 })
+    views_apply(mut s, .SpacingMove { x: 310.0, y: 128.0 })
+    views_apply(mut s, .SpacingEnd)
+    assert s.ask.contains("\"op\":\"preview-clear\"")
+}
+
+test "a padding drag stops at zero and a margin drag goes below it" {
+    assert spacing_value(16.0, -100.0, 1.0, SPACING_PADDING, 1.0) == 0.0
+    assert spacing_value(4.0, 20.0, -1.0, SPACING_MARGIN, 1.0) == -16.0
+    assert spacing_value(10.0, 10.0, 1.0, SPACING_GAP, 0.5) == 30.0
+}
+
+priv fn stage_near(a: f32, b: f32) -> bool {
+    a - b < 0.1 && b - a < 0.1
+}
+
+test "the first view fits the desktop alone in the middle of the stage" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    assert stage_near(s.zoom, 852.0 / 1296.0)
+    assert stage_near(s.pan_x, 506.0 - 720.0 * s.zoom)
+    assert stage_near(s.pan_y, 424.0 - 450.0 * s.zoom)
+}
+
+test "a resize refits an untouched view" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    canvas_stage(mut s, 1280.0, 800.0)
+    assert stage_near(s.zoom, 692.0 / 1296.0)
+}
+
+test "a resize leaves a moved view alone" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    s.zoom = 2.0
+    canvas_stage(mut s, 1280.0, 800.0)
+    assert s.zoom == 2.0
+}
+
+test "the structure menu stays inside the stage" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    s.views.canvas.canvas_structure_x = 1000.0
+    s.views.canvas.canvas_structure_y = 840.0
+    let at = canvas_struct_spot(s, 232.0, 1440.0, 900.0)
+    assert at.x == 1012.0 - 194.0
+    assert at.y == 848.0 - 236.0
+}
+
+test "the device menu opens under its frame label and stays inside the stage" {
+    let s = State {}
+    canvas_stage(mut s, 1440.0, 900.0)
+    s.views.canvas.canvas_device_slot = 0u64
+    let near = canvas_device_spot(s)
+    assert stage_near(near.x, s.pan_x)
+    s.views.canvas.canvas_device_slot = 1u64
+    let far = canvas_device_spot(s)
+    assert far.x == 1012.0 - CANVAS_MENU_W - 4.0
 }

@@ -1,11 +1,11 @@
 const W = { 0: 1440, 1: 390, 2: 768, 3: 1920 }
-const PANEL_FIRST = 200, PANEL_LAST = 299, DOCK_HOLE = 299
+const PANEL_FIRST = 200, PANEL_LAST = 299, DOCK_HOLE = 299, TALK_FOLLOW_SLOT = 96
 const PLAY_SLOT = 300
+const MARK_FIRST = 226, MARK_LAST = 238
+const cutsPage = s => s.visible && s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST && (s.slotId < MARK_FIRST || s.slotId > MARK_LAST)
 const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
-const dots = document.createElement('div'); box.append(dots)
-dots.append(document.createElement('div'))
 const sheet = document.createElement('div'), world = document.createElement('div')
 sheet.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;pointer-events:none'
 world.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform'
@@ -295,7 +295,11 @@ function pickRow(slot, result) {
   return ['pick', slot, id, self, rect.x, rect.y, rect.width, rect.height, text, crumbs, pad, clean(styles['font-size'] ?? ''), clean(styles['border-radius'] ?? ''), press].map(clean).join('\t')
 }
 function emitPick(slot, result) { if (result) say(pickRow(slot, result)) }
-globalThis.feegaPick = emitPick
+globalThis.feegaPick = (slot, result) => {
+  emitPick(slot, result)
+  if (result) dispatchEvent(new CustomEvent('feega-native-pick', { detail: { slot, pick: result } }))
+}
+const nativePages = () => globalThis.feegaStandIns ?? new Map()
 function atStyle(slot, x, y) {
   inspectAt(slot, x, y, result => emitPick(slot, result))
 }
@@ -311,10 +315,11 @@ function pagePointIn(slot, event) {
   return { x, y }
 }
 function postSlot(slot, message) {
-  const one = all.get(slot)
-  try { one?.f?.contentWindow?.postMessage(message, '*') } catch {}
+  const frame = all.get(slot)?.f ?? nativePages().get(slot)
+  try { frame?.contentWindow?.postMessage(message, '*') } catch {}
 }
 function postAll(message) {
+  for (const frame of nativePages().values()) frame.contentWindow.postMessage(message)
   for (const [slot, one] of all) {
     if (slot === PLAY_SLOT || !one.f?.getAttribute('src')) continue
     try { one.f.contentWindow?.postMessage(message, '*') } catch {}
@@ -376,6 +381,12 @@ function reloadFrames() {
   }
   sayViews(['live	reloading'])
 }
+let previewed = null
+function settlePreviewOn(what) {
+  if (!previewed || !what.includes('"kind":"edit"')) return
+  postSlot(previewed.slot, { type: 'feega:preview:settle', source: previewed.source })
+  previewed = null
+}
 function canvasOp(m) {
   const op = m.op, v = m.value ?? '', slot = Number.isFinite(+m.slot) ? +m.slot : 0
   if (op === 'page-state') { pageStateWanted = v || 'default'; if (pageStateWanted !== 'not-found') postAll({ type: 'feega:page-state', state: pageStateWanted }); return }
@@ -387,7 +398,7 @@ function canvasOp(m) {
   if (op === 'text-edit') { editTextAt(slot, +m.x || 0, +m.y || 0, m.blocks === true); return }
   if (op === 'text-end') { postAll({ type: 'feega:text:end' }); return }
   if (op === 'text-restore') { postAll({ type: 'feega:text:restore', source: m.source ?? '' }); return }
-  if (op === 'preview') { postSlot(slot, { type: 'feega:preview', source: m.source ?? '', style: m.style ?? {}, inner: m.inner, state: m.state }); return }
+  if (op === 'preview') { previewed = { slot, source: m.source ?? '' }; postSlot(slot, { type: 'feega:preview', source: m.source ?? '', style: m.style ?? {}, inner: m.inner, state: m.state }); return }
   if (op === 'preview-clear') { postSlot(slot, { type: 'feega:preview:clear', source: m.source ?? '', state: m.state }); return }
   if (op === 'preview-clear-all') { postAll({ type: 'feega:preview:clear-all' }); return }
   if (op === 'hide') { postSlot(slot, { type: 'feega:hide', source: m.source ?? '', hidden: m.hidden === true }); return }
@@ -652,7 +663,6 @@ function updatePlay(surf) {
     resetPlay()
   }
   play.last = surf
-  dots.style.display = 'none'
   const one = ensurePlay()
   applyPlayGeometry(one, surf)
   for (const [k, other] of all) { if (k !== PLAY_SLOT) other.p.style.visibility = 'hidden' }
@@ -665,13 +675,23 @@ function stopPlay() {
   if (play.close) { play.close.remove(); play.close = null }
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
   if (play.entry) play.entry.w.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;background:#fff;pointer-events:auto;visibility:hidden'
-  dots.style.display = ''
   clearHover()
   sayPage(['playhist\t0\t0'])
 }
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
-  if (verb === 'page') { route = a; if (snapEl) { snapEl.remove(); snapEl = null } sync(); return }
+  if (verb === 'page') {
+    route = a
+    if (snapEl) { snapEl.remove(); snapEl = null }
+    const e = globalThis.feegaEngine
+    if (e && typeof e === 'object') {
+      e.route = a
+      dispatchEvent(new CustomEvent('feega-message', { detail: { kind: 'app', url: e.url || '', project: e.name || '', route: a } }))
+    }
+    dispatchEvent(new Event('feega-engine'))
+    sync()
+    return
+  }
   if (verb === 'send') {
     if (a && (a.includes('"__page"') || a.includes('"__canvas"'))) {
       try {
@@ -680,7 +700,7 @@ function handle(what) {
         if (m && m.kind === '__canvas') { canvasOp(m); return }
       } catch {}
     }
-    globalThis.feegaSend?.(what.slice(5)); return
+    settlePreviewOn(what); globalThis.feegaSend?.(what.slice(5)); return
   }
   if (verb === 'at') { atStyle(+a, +b, +c); return }
   if (verb === 'select') { const [s, el] = find(a); if (el) pick(s, el); return }
@@ -731,7 +751,7 @@ globalThis.placeSurfaces = list => {
   sheet.style.visibility = ''
   panels = []
   for (const s of list) {
-    if (s.slotId < PANEL_FIRST || s.slotId > PANEL_LAST || !s.visible) continue
+    if (!cutsPage(s)) continue
     const [x, y, w, h] = s.rect
     if (w > 0 && h > 0) panels.push([x, y, w, h, s.slotId === DOCK_HOLE ? h / 2 : 0])
   }
@@ -745,9 +765,9 @@ globalThis.placeSurfaces = list => {
       j = i
     }
   }
-  if (!list.some(s => s.slotId === 100)) dots.style.display = 'none'
   for (const s of list) {
-    if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; stage = { l, t, w, h }; placeDots(x, y, z, l, t, w, h); continue }
+    if (s.slotId === 100) { const [l, t, w, h] = s.clip; stage = { l, t, w, h }; continue }
+    if (s.slotId === TALK_FOLLOW_SLOT) continue
     if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
@@ -790,22 +810,6 @@ function placeWorld(slots) {
     if (moved(e.left, left, z) || moved(e.top, top, z)) { e.left = left; e.top = top; e.p.style.left = Math.round(left) + 'px'; e.p.style.top = Math.round(top) + 'px' }
     if (moved(e.height, height, z)) { e.height = height; e.p.style.width = width + 'px'; e.p.style.height = Math.round(height) + 'px' }
   }
-}
-let dotSize = 0
-function placeDots(x, y, z, l, t, w, h) {
-  const size = Math.max(8, z)
-  if (!dots.style.position) dots.style.cssText = 'position:absolute;overflow:hidden;border-radius:24px'
-  if (dots.style.display) dots.style.display = ''
-  if (size !== dotSize) {
-    dotSize = size
-    dots.firstChild.style.cssText = `position:absolute;left:0;top:0;right:${-size}px;bottom:${-size}px;will-change:transform;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) 0 0/${size}px ${size}px`
-  }
-  const box = `${l},${t},${w},${h}`
-  if (dots.box !== box) { dots.box = box; dots.style.left = l + 'px'; dots.style.top = t + 'px'; dots.style.width = w + 'px'; dots.style.height = h + 'px' }
-  const cutKey = `${box}|${panels.map(p => p.join(',')).join(';')}`
-  if (dots.cutKey !== cutKey) { dots.cutKey = cutKey; dots.style.clipPath = panelHoles(l, t, w, h) || 'none' }
-  const shift = (v) => ((v % size) + size) % size - size
-  dots.firstChild.style.transform = `translate3d(${shift(x - l - z / 2)}px,${shift(y - t - z / 2)}px,0)`
 }
 const FREEZE_AFTER_MS = 1500
 const tellPage = (f, message) => f.contentWindow?.postMessage(message, '*')

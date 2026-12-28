@@ -2,16 +2,13 @@ namespace app
 
 const KEYS_MODE_HAND: u64 = 0u64
 const KEYS_MODE_EDIT: u64 = 1u64
-const KEYS_MODE_LAYERS: u64 = 3u64
 const KEYS_PAGE_SETTINGS: u64 = 1u64
 const KEYS_TABLET: u64 = 2u64
 const KEYS_VIEW_H: f32 = 668.0
 const KEYS_STAGE_W: f32 = 596.0
 const KEYS_CHAT_W: f32 = 360.0
-const KEYS_FIT_X: f32 = 17.0
-const KEYS_FIT_Y: f32 = 135.0
-const KEYS_FIT_Z: f32 = 0.39
 const KEYS_BADGES_ALL: u64 = 31u64
+const KEYS_ZOOM_STEP: f32 = 1.25
 
 priv fn keys_has_device(s: State, slot: u64) -> bool {
     for d in s.devices {
@@ -28,7 +25,7 @@ priv fn keys_mode(mut s: State, m: u64) {
 }
 
 priv fn keys_focus(mut s: State, slot: u64) {
-    let stage_w = KEYS_STAGE_W + if s.chat { 0.0 } else { KEYS_CHAT_W }
+    let stage_w = KEYS_STAGE_W + KEYS_CHAT_W - s.width()
     let dw = 1440.0
     let dh = 900.0
     let before = 0.0
@@ -52,9 +49,7 @@ priv fn keys_focus(mut s: State, slot: u64) {
 priv fn keys_device(mut s: State, key: str) {
     if key == "full" {
         views_route(mut s)
-        s.pan_x = KEYS_FIT_X + KEYS_CHAT_W - s.width()
-        s.pan_y = KEYS_FIT_Y
-        s.zoom = KEYS_FIT_Z
+        canvas_fit(mut s)
         return
     }
     if key == "desktop" {
@@ -95,13 +90,14 @@ priv fn keys_controls(mut s: State) {
     }
 }
 
-priv fn keys_layers(mut s: State) {
-    if s.mode == KEYS_MODE_LAYERS {
-        s.tree.strip_open = !s.tree.strip_open
+priv fn keys_zoom(mut s: State, op: str) {
+    if op == "fit" {
+        canvas_fit(mut s)
         return
     }
-    keys_mode(mut s, KEYS_MODE_LAYERS)
-    s.tree.strip_open = true
+    let stage_w = KEYS_STAGE_W + KEYS_CHAT_W - s.width()
+    let by = if op == "in" { KEYS_ZOOM_STEP } else if op == "out" { 1.0 / KEYS_ZOOM_STEP } else { 1.0 / s.zoom }
+    s.zoom_at(by, stage_w / 2.0, KEYS_VIEW_H / 2.0)
 }
 
 priv fn keys_badges(mut s: State) {
@@ -255,7 +251,9 @@ pub fn keys_hear(mut s: State, rows: Vec<str>) {
         let f = std.text.split(rows[i], "\t")
         if f.len() == 0 { continue }
         let cmd = f[0].clone()
-        if cmd == "escape" {
+        if cmd == "stage" && f.len() >= 3 {
+            canvas_stage(mut s, number(f[1].clone()), number(f[2].clone()))
+        } else if cmd == "escape" {
             keys_escape(mut s)
         } else if cmd == "mode" && f.len() >= 2 {
             let m = f[1].clone()
@@ -271,7 +269,9 @@ pub fn keys_hear(mut s: State, rows: Vec<str>) {
         } else if cmd == "controls" {
             keys_controls(mut s)
         } else if cmd == "layers" {
-            keys_layers(mut s)
+            s.tree.strip_open = !s.tree.strip_open
+        } else if cmd == "zoom" && f.len() >= 2 {
+            keys_zoom(mut s, f[1].clone())
         } else if cmd == "badges" {
             keys_badges(mut s)
         } else if cmd == "rail" {
@@ -282,8 +282,12 @@ pub fn keys_hear(mut s: State, rows: Vec<str>) {
             keys_chat(mut s)
         } else if cmd == "route" && f.len() >= 2 {
             keys_route(mut s, f[1].clone())
+        } else if cmd == "back" {
+            views_apply(mut s, .NavBack)
+        } else if cmd == "forward" {
+            views_apply(mut s, .NavForward)
         } else if cmd == "reload" {
-            s.send(s.page_area.update(.Reload))
+            views_nav_reload(mut s)
         }
     }
 }

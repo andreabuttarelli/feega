@@ -2,13 +2,23 @@
 namespace app
 
 const DOCK_BG: kit.Color = kit.rgb(0x0A0A0A)
-const DOCK_BORDER: kit.Color = kit.rgb(0x262626)
 const DEVICE_GAP: f32 = 80.0
+const FRAME_CORNER: f32 = 10.0
+const OUTLINE_W: f32 = 2.0
+const LABEL_H: f32 = 18.0
+const LABEL_ROOM: f32 = 1200.0
+const CRUMB_SEP: str = " › "
+const CRUMBS_SHOWN: u64 = 3
+const FRAME_DIMS: kit.Color = kit.rgb(0x6B6862)
 priv const PAGE_MENU: str = "__page_menu"
 priv const MENU_ROW_H: f32 = 30.0
 priv const DOCK_GAP: f32 = 2.0
-priv const DOCK_EDGE: f32 = 6.0
-priv const DOCK_W: f32 = 298.0
+priv const DOCK_EDGE: f32 = 4.0
+priv const DOCK_W: f32 = 306.0
+priv const DOCK_H: f32 = 36.0
+priv const DOCK_BOTTOM: f32 = 18.0
+priv const DOCK_OFF: kit.Color = kit.rgb(0x5B5A58)
+priv const DOCK_LAYERS_TOOL: u64 = 3u64
 
 priv fn right_ink(c: kit.Color) -> ui.Color {
     ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
@@ -49,19 +59,15 @@ priv fn route_title(route: str) -> str {
 
 priv fn right_top(s: State, mut v: ui.View<Msg>) {
     kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Start, gap: 0.0 }) { mut v =>
-        if !s.project.connected {
-            kit.row(mut v, "offrow", kit.Style { h: .Px(KNOB), align: .Center, pl: 8.0 }) { mut v =>
-                kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
-            }
-        } else {
-            server_dot(s, mut v)
+        if s.project.connected {
+            if s.srvpop.state != "running" { server_dot(s, mut v) }
             tabs_bar(s, mut v)
             right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))
         }
         kit.grow(mut v, "g")
         kit.row(mut v, "acts", kit.Style { w: .Hug, h: .Px(KNOB), gap: 6.0, align: .Center }) { mut v =>
             right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .ShareArea(.ToggleShare))
-            right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Medium, .ShareArea(.TogglePublish))
+            right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Regular, .ShareArea(.TogglePublish))
             kit.col(mut v, "widebox", kit.Style { w: .Px(34.0), h: .Px(KNOB) }) { _v => }
         }
     }
@@ -82,7 +88,7 @@ priv fn right_tall(s: State, d: Device, fallback: f32) -> f32 {
 priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
     if s.page_area.playing { return }
     let z = s.zoom
-    let clip = v.style(ui.Style { bg: .Some(right_ink(STAGE)), clip_children: true, radius: 22.0 })
+    let clip = v.style(ui.Style { bg: .Some(right_ink(CANVAS_STAGE)), clip_children: true, radius: 22.0 })
     v.stack("canvas", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
         let step = 24.0f32
         let ox = s.pan_x - (s.pan_x / step).floor() * step
@@ -94,8 +100,6 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         for d in s.devices {
             let w = d.w * z
             let h = right_tall(s, d, d.h) * z
-            let active_dev = d.slot == 0
-            // Device label above frame: icon + 'Desktop' + '1440×900'
             right_place(mut v, "l${d.slot}", x, s.pan_y - 24.0, w + DEVICE_GAP * z, 20.0) { mut v =>
                 kit.tap(mut v, "l", kit.Style { w: .Fill, h: .Px(20.0), gap: 6.0, align: .Center }, true, .ViewsArea(.CanvasMenuAt { key: "device".clone(), slot: d.slot })) { mut v =>
                     if w > 90.0 {
@@ -103,23 +107,17 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
                     }
                     if w > 44.0 {
                         let name = if d.slot == 0 { "Desktop" } else if d.slot == 1 { "Phone" } else if d.slot == 2 { "Tablet" } else { "Desktop XL" }
-                        kit.text(mut v, "t", name, kit.Style { size: TEXT_BASE, fg: TEXT_1 })
+                        kit.text(mut v, "t", name, kit.Style { size: TEXT_BASE, fg: TEXT_2 })
                     }
                     if w > 170.0 {
-                        kit.text(mut v, "s", "${d.w.to_i64()}×${d.h.to_i64()}", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
+                        kit.text(mut v, "s", "${d.w.to_i64()}×${d.h.to_i64()}", kit.Style { size: TEXT_BASE, fg: FRAME_DIMS })
                     }
                 }
             }
-            // Device frame with blue border on active Desktop frame
-            let bw: f32 = if active_dev { 2.0 } else { 0.0 }
+            let picked = if s.pick is .Some(p) { p.slot == d.slot } else { false }
+            let bw: f32 = if picked { 2.0 } else { 0.0 }
             right_place(mut v, "d${d.slot}", x - bw, s.pan_y - bw, w + bw * 2.0, h + bw * 2.0) { mut v =>
-                let frame = v.style(ui.Style {
-                    bg: .Some(right_ink(kit.rgb(0xFFFFFF)))
-                    border: if active_dev { .Some(right_ink(ACCENT_BLUE)) } else { .None }
-                    border_w: bw
-                    radius: if active_dev { 4.0 } else { 0.0 }
-                    clip_children: true
-                })
+                let frame = v.style(ui.Style { bg: .Some(right_ink(kit.rgb(0xFFFFFF))), radius: FRAME_CORNER * z, border: if picked { .Some(right_ink(ACCENT_BLUE)) } else { .None }, border_w: bw, clip_children: true })
                 v.col("f", ui.Box { w: ui.Sizing.Fixed { pt: w + bw * 2.0 }, h: ui.Sizing.Fixed { pt: h + bw * 2.0 }, align: .Center, justify: .Center, style: frame }) { mut v =>
                     v.surface("page", d.slot.to_u32(), ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: h })
                 }
@@ -136,6 +134,8 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         .Down { button, .. } => {
             if button == .Right {
                 if s.pick is .Some(_) { .Send(.ViewsArea(.CanvasStructOpen { x: e.x, y: e.y })) } else { .Pass }
+            } else if spacing_at(s, e.x, e.y).len() > 0 {
+                .Send(.ViewsArea(.SpacingStart { id: spacing_at(s, e.x, e.y), x: e.x, y: e.y }))
             } else {
                 let edge = spots.find_index { q => std.f32.abs(e.x - (q.1 + q.2)) <= 6.0 && e.y >= s.pan_y && e.y <= s.pan_y + q.3 }
                 let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
@@ -148,11 +148,38 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
                 else { .Send(.Grab { x: e.x, y: e.y }) }
             }
         }
-        .Move => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeMove(e.x))) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragMove { x: e.x, y: e.y })) } else if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
-        .Up { .. } => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: e.x, y: e.y })) } else { .Send(.Drop) }
-        .Cancel => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: s.pan_x, y: s.pan_y })) } else { .Send(.Drop) }
+        .Move => if s.views.canvas.canvas_spacing_drag.len() > 0 { .Send(.ViewsArea(.SpacingMove { x: e.x, y: e.y })) } else if !grabbed && spacing_at(s, e.x, e.y) != s.views.canvas.canvas_spacing_hot { .Send(.ViewsArea(.SpacingHover(spacing_at(s, e.x, e.y)))) } else if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeMove(e.x))) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragMove { x: e.x, y: e.y })) } else if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
+        .Up { .. } => if s.views.canvas.canvas_spacing_drag.len() > 0 { .Send(.ViewsArea(.SpacingEnd)) } else if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: e.x, y: e.y })) } else { .Send(.Drop) }
+        .Cancel => if s.views.canvas.canvas_spacing_drag.len() > 0 { .Send(.ViewsArea(.SpacingEnd)) } else if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: s.pan_x, y: s.pan_y })) } else { .Send(.Drop) }
         _ => .Pass
     } })
+    kit.cursor(mut v, if s.mode == 0u64 { .Grab } else { .Default })
+}
+
+priv fn right_crumbs(crumbs: str) -> str {
+    let parts = std.text.split(crumbs, CRUMB_SEP)
+    if parts.len() <= CRUMBS_SHOWN { return crumbs.clone() }
+    let out = "…".clone()
+    for i in parts.len() - CRUMBS_SHOWN..parts.len() {
+        out.push(CRUMB_SEP)
+        out.push(parts[i])
+    }
+    out
+}
+
+priv fn right_outline(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32) {
+    let edges: [ui.Rect; 4] = [
+        ui.Rect { x, y, w, h: OUTLINE_W },
+        ui.Rect { x, y: y + h - OUTLINE_W, w, h: OUTLINE_W },
+        ui.Rect { x, y: y + OUTLINE_W, w: OUTLINE_W, h: h - OUTLINE_W * 2.0 },
+        ui.Rect { x: x + w - OUTLINE_W, y: y + OUTLINE_W, w: OUTLINE_W, h: h - OUTLINE_W * 2.0 },
+    ]
+    for i in 0..4u64 {
+        let e = edges[i]
+        canvas_mark(mut v, "edge${i}", i.to_u32(), e.x, e.y, e.w, e.h, |mut v| {
+            kit.col(mut v, "l", kit.Style { w: .Fill, h: .Fill, bg: ACCENT_BLUE }) { _v => }
+        })
+    }
 }
 
 priv fn right_select(s: State, p: Pick, mut v: ui.View<Msg>) {
@@ -161,12 +188,13 @@ priv fn right_select(s: State, p: Pick, mut v: ui.View<Msg>) {
         if d.slot == p.slot {
             let left = x + p.x * s.zoom
             let top = s.pan_y + p.y * s.zoom
-            right_place(mut v, "pick", left - 1.0, top - 1.0, p.w * s.zoom + 2.0, p.h * s.zoom + 2.0) { mut v =>
-                kit.col(mut v, "o", kit.Style { w: .Px(p.w * s.zoom + 2.0), h: .Px(p.h * s.zoom + 2.0), border: ACCENT_BLUE, border_w: 2.0 }) { _v => }
-            }
-            right_place(mut v, "name", left - 1.0, std.f32.max(top - 21.0, 0.0), 320.0, 20.0) { mut v =>
-                kit.row(mut v, "t", kit.Style { h: .Px(20.0), w: .Px(320.0) }) { mut v =>
-                    kit.text(mut v, "n", p.crumbs, kit.Style { size: 11.5, weight: .Medium, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE, pl: 5.0, pr: 5.0, pt: 2.0, pb: 2.0 })
+            right_outline(mut v, left - 1.0, top - 1.0, p.w * s.zoom + 2.0, p.h * s.zoom + 2.0)
+            right_place(mut v, "name", left - 1.0, std.f32.max(top - LABEL_H - 1.0, 0.0), LABEL_ROOM, LABEL_H) { mut v =>
+                kit.row(mut v, "t", kit.Style { h: .Px(LABEL_H), w: .Px(LABEL_ROOM) }) { mut v =>
+                    v.stack("tag", ui.Box { w: .Hug, h: ui.Sizing.Fixed { pt: LABEL_H } }) { mut v =>
+                        v.surface("hole", MARK_SLOT + MARK_LABEL, .Fill, .Fill)
+                        kit.text(mut v, "n", right_crumbs(p.crumbs), kit.Style { size: 12.0, weight: .Medium, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE, pl: 4.0, pr: 4.0, pt: 1.0, pb: 1.0 })
+                    }
                 }
             }
         }
@@ -194,10 +222,11 @@ priv fn right_hover(s: State, mut v: ui.View<Msg>) {
 priv fn right_dock(s: State, mut v: ui.View<Msg>) {
     if s.page_area.playing { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("dockwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 28.0 } }) { mut v =>
-        v.stack("dockbox", ui.Box { w: ui.Sizing.Fixed { pt: DOCK_W }, h: ui.Sizing.Fixed { pt: INPUT_H } }) { mut v =>
+    v.col("dockwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: DOCK_BOTTOM } }) { mut v =>
+        let shade = v.style(ui.Style { bg: .Some(right_ink(DOCK_BG)), radius: DOCK_H / 2.0, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.45 })
+        v.stack("dockbox", ui.Box { w: ui.Sizing.Fixed { pt: DOCK_W }, h: ui.Sizing.Fixed { pt: DOCK_H }, style: shade }) { mut v =>
         v.surface("dockhole", DOCK_HOLE, .Fill, .Fill)
-        kit.row(mut v, "dock", kit.Style { w: .Hug, h: .Px(INPUT_H), radius: INPUT_H / 2.0, pl: DOCK_EDGE, pr: DOCK_EDGE, gap: DOCK_GAP, bg: DOCK_BG, border: DOCK_BORDER, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+        kit.row(mut v, "dock", kit.Style { w: .Fill, h: .Px(DOCK_H), radius: DOCK_H / 2.0, pl: DOCK_EDGE, pr: DOCK_EDGE, gap: DOCK_GAP, bg: DOCK_BG, align: .Center }) { mut v =>
             let tools: [app.icons.Icon; 10] = [.Hand, .PenTool, .MousePointerClick, .ListTree, .Plus, .Undo2, .Redo2, .Play, .MessageCircle, .Ellipsis]
             let has_pick = s.pick is .Some(_)
             let pick_label = if s.pick is .Some(p) { p.label.clone() } else { "" }
@@ -205,15 +234,16 @@ priv fn right_dock(s: State, mut v: ui.View<Msg>) {
             let pick_crumbs = if s.pick is .Some(p) { p.crumbs.clone() } else { "" }
             let pick_text = if s.pick is .Some(p) { p.text.clone() } else { "" }
             for i in 0..10u64 {
-                let active = (i < 4 && s.mode == i) || (i == 4 && s.add.open) || (i == 9 && s.folded.contains("__canvas_more"))
+                let active = (i < DOCK_LAYERS_TOOL && s.mode == i) || (i == DOCK_LAYERS_TOOL && s.tree.strip_open) || (i == 4 && s.add.open)
                 let undo_off = i == 5 && !s.page_area.can_undo
                 let redo_off = i == 6 && !s.page_area.can_redo
                 let off = undo_off || redo_off
                 let bg = if active { ACCENT_BLUE } else { kit.NONE }
-                let hover = if active { ACCENT_BLUE } else if off { kit.NONE } else { HOVER_BG }
-                let fg = if active { kit.rgb(0xFFFFFF) } else if off { kit.rgb(0x4A4845) } else { TEXT_1 }
-                let msg: Msg = if i < 4 { .ViewsArea(.CanvasTool(i)) } else if i == 5 { if s.page_area.can_undo { .PageArea(.Undo) } else { .Nothing } } else if i == 6 { if s.page_area.can_redo { .PageArea(.Redo) } else { .Nothing } } else if i == 4 { .AddArea(.Toggle) } else if i == 7 { .PageArea(.Play) } else if i == 8 { .CommentsArea(.Dock { picked: has_pick, label: pick_label.clone(), source: pick_source.clone(), crumbs: pick_crumbs.clone(), text: pick_text.clone() }) } else if i == 9 { .ViewsArea(.CanvasMenu("more".clone())) } else { .Nothing }
+                let hover = if active { ACCENT_BLUE } else if off { kit.NONE } else { RAISED_BG }
+                let fg = if active { kit.rgb(0xFFFFFF) } else if off { DOCK_OFF } else { TEXT_1 }
+                let msg: Msg = if i < DOCK_LAYERS_TOOL { .ViewsArea(.CanvasTool(i)) } else if i == DOCK_LAYERS_TOOL { .Tree(.Strip) } else if i == 5 { if s.page_area.can_undo { .PageArea(.Undo) } else { .Nothing } } else if i == 6 { if s.page_area.can_redo { .PageArea(.Redo) } else { .Nothing } } else if i == 4 { .AddArea(.Toggle) } else if i == 7 { .PageArea(.Play) } else if i == 8 { .CommentsArea(.Dock { picked: has_pick, label: pick_label.clone(), source: pick_source.clone(), crumbs: pick_crumbs.clone(), text: pick_text.clone() }) } else if i == 9 { .ViewsArea(.CanvasMenu("more".clone())) } else { .Nothing }
                 right_knob(mut v, "t${i}", tools[i], ICON, bg, hover, fg, move msg)
+                if off { v.describe(ui.DISABLED, "") }
             }
         }
         }
@@ -248,35 +278,107 @@ priv fn right_menu(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+pub fn canvas_clear(s: State) -> bool {
+    tabs_canvas(s) && !welcome_covers(s)
+}
+
+priv fn right_tools(s: State, mut v: ui.View<Msg>) {
+    if !s.checks.open && !s.imports.open { right_dock(s, mut v) }
+}
+
+priv fn right_chrome(s: State, mut v: ui.View<Msg>) {
+    canvas_forced_state(s, mut v)
+    views_pane(s, mut v)
+    right_tools(s, mut v)
+    canvas_missing_fonts(s, mut v)
+    canvas_variant_band(s, mut v)
+    canvas_peers_layer(s, mut v)
+    canvas_live_strip(s, mut v)
+    canvas_preview_bar(s, mut v)
+}
+
 pub fn right_pane(s: State, mut v: ui.View<Msg>) {
     kit.col(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
         right_top(s, mut v)
         v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             let sw = v.width()
             let sh = v.height()
-            right_canvas(s, mut v)
-            let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
-            if marked && !s.page_area.moving && !s.page_area.playing {
-                let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
-                v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
-                    if s.mode == EDIT { right_hover(s, mut v) }
-                    if s.pick is .Some(p) { right_select(s, p, mut v) }
-                    canvas_spacing_overlay(s, mut v)
+            let canvas = tabs_canvas(s)
+            let clear = canvas_clear(s)
+            if canvas {
+                right_canvas(s, mut v)
+                let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
+                if marked && clear && !s.page_area.moving && !s.page_area.playing {
+                    let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
+                    v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
+                        if s.mode == EDIT { right_hover(s, mut v) }
+                        if s.pick is .Some(p) { right_select(s, p, mut v) }
+                        canvas_spacing_overlay(s, mut v)
+                    }
+                }
+                if clear { right_chrome(s, mut v) }
+            }
+            let top = v.style(ui.Style { overlay: true, blocks_input: false })
+            v.stack("menus", ui.Box { w: .Fill, h: .Fill, style: top }) { mut v =>
+                stage_panels(s, mut v)
+                if canvas && !clear { right_tools(s, mut v) }
+                if canvas && clear {
+                    if s.project.connected && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
+                    canvas_more_menu(s, mut v, DOCK_W)
+                    canvas_device_menu(s, mut v)
+                    canvas_structure_menu(s, mut v, sw, sh)
                 }
             }
-            canvas_forced_state(s, mut v)
-            stage_panels(s, mut v)
-            if !s.checks.open && !s.flows.open && !s.imports.open && !s.changes.open && !s.system.open && !s.boards.open { right_dock(s, mut v) }
-            canvas_missing_fonts(s, mut v)
-            canvas_variant_band(s, mut v)
-            canvas_peers_layer(s, mut v)
-            canvas_live_strip(s, mut v)
-            canvas_preview_bar(s, mut v)
-            canvas_zoom_hud(s, sw, sh, mut v)
-            if s.project.connected && !s.flows.open && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
-            canvas_more_menu(s, mut v)
-            canvas_device_menu(s, mut v)
-            canvas_structure_menu(s, mut v, sw, sh)
         }
     }
+}
+
+priv fn right_marks_probe(s: State, mut v: ui.View<Msg>) {
+    v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        if s.pick is .Some(p) { right_select(s, p, mut v) }
+        canvas_spacing_overlay(s, mut v)
+    }
+}
+
+test "the selection marks are holes in the native pages" {
+    let s = State {}
+    s.mode = EDIT
+    s.pan_x = 100.0
+    s.pan_y = 100.0
+    s.zoom = 1.0
+    s.pick = .Some(Pick { slot: 0u64, id: "a.svelte:1:1".clone(), label: "div".clone(), x: 10.0, y: 40.0, w: 200.0, h: 120.0, text: "", crumbs: "div".clone(), pad: "", font: "", round: "", press: false })
+    s.inspector.loaded = true
+    s.inspector.source = "a.svelte:1:1".clone()
+    s.inspector.styles.push(KV { key: "padding-top".clone(), val: "16px".clone() })
+
+    let w = ui.Scene.open<Msg>(4096u64, 1024.0, 720.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, right_marks_probe)
+
+    let holes = 0u64
+    let top = false
+    for p in w.surfaces() {
+        if p.slot_id < MARK_SLOT || p.slot_id >= MARK_SLOT + MARK_SLOTS || !p.visible { continue }
+        holes += 1u64
+        if p.slot_id == MARK_SLOT { top = p.rect.x == 109.0 && p.rect.y == 139.0 && p.rect.w == 202.0 && p.rect.h == 2.0 }
+    }
+    assert top
+    assert holes == 6u64
+}
+
+priv fn right_names(s: State) -> str {
+    let w = ui.Scene.open<Msg>(4096u64, 1440.0, 900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, right_pane)
+    let bytes = w.a11y.curr.name_bytes()
+    std.text.from_utf8_lossy(bytes)
+}
+
+test "an open menu is drawn after the canvas chrome, so above it" {
+    let s = State {}
+    s.project.connected = true
+    s.share.open = 1u64
+    let parts = std.text.split(right_names(s), "Loading")
+    assert parts.len() > 1u64
+    assert parts[0].contains("+ Tablet".clone())
 }

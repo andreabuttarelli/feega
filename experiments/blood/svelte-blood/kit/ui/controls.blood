@@ -7,6 +7,7 @@ pub const FG_CARD_HOVER: Color = rgb(0x242424)
 pub const FG_INPUT: Color = rgb(0x1F1F1F)
 pub const FG_FIELD: Color = rgb(0x262626)
 pub const FG_HOVER: Color = rgb(0x262626)
+pub const FG_HINT: Color = rgb(0x8B877F)
 pub const FG_RAISED: Color = rgb(0x2A2A2A)
 pub const FG_PRESS: Color = rgb(0x333333)
 pub const FG_WARM: Color = rgb(0xFF5100)
@@ -52,15 +53,6 @@ pub struct RichBlock {
 
 priv fn ink(c: Color) -> ui.Color {
     ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
-}
-
-priv fn face(w: Weight) -> u8 {
-    match w {
-        .Regular => ui.FACE_REGULAR
-        .Medium => ui.FACE_MEDIUM
-        .Semibold => ui.FACE_SEMIBOLD
-        .Bold => ui.FACE_BOLD
-    }
 }
 
 priv fn font(size: f32, w: Weight) -> ui.Font {

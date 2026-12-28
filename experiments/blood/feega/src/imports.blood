@@ -848,7 +848,7 @@ priv fn imports_title(a: ImportsArea) -> str {
 }
 
 priv fn imports_title_text(mut v: ui.View<Msg>, key: str, text: str) {
-    let f = ui.Font { line_height: IMPORTS_TITLE_LINE, letter_spacing: IMPORTS_TITLE_TRACK, ..ui.Font.sized(IMPORTS_TITLE_SIZE, ui.FACE_SEMIBOLD) }
+    let f = ui.Font { line_height: IMPORTS_TITLE_LINE, letter_spacing: IMPORTS_TITLE_TRACK, ..ui.Font.sized(IMPORTS_TITLE_SIZE, kit.face(.Semibold)) }
     let ink = v.style(ui.Style { color: .Some(imports_ink(TEXT_1)), font: f })
     v.text_box(key, text, .Hug, .Hug, ink)
 }

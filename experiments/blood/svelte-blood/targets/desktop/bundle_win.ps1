@@ -32,6 +32,7 @@ if (Test-Path $WebDir) {
 New-Item -ItemType Directory -Force -Path $WebDir | Out-Null
 Copy-Item (Join-Path $Dist "*") $WebDir -Recurse -Force
 Copy-Item (Join-Path $Blood "feega/web/serve.mjs") (Join-Path $Resources "serve.mjs") -Force
+foreach ($Served in @("redirects.js", "webapp-nav.js")) { Copy-Item (Join-Path $Blood "feega/web/$Served") (Join-Path $Resources $Served) -Force }
 $NpxDist = Join-Path $Root "npx/dist"
 if (Test-Path $NpxDist) {
     $NpxOut = Join-Path $Resources "npx/dist"

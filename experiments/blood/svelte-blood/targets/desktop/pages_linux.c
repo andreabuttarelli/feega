@@ -2,6 +2,7 @@
 #include <gtk/gtk.h>
 #include <gdk/gdkx.h>
 #include <gio/gio.h>
+#include <glib/guri.h>
 #include <webkit2/webkit2.h>
 #if defined(__has_include)
 # if __has_include(<jsc/jsc.h>)
@@ -992,7 +993,7 @@ static void on_script_message(WebKitUserContentManager *manager, WebKitJavascrip
 static void on_load_changed(WebKitWebView *web, WebKitLoadEvent ev, gpointer data) {
     (void)data;
     if (bridge.web && (GtkWidget *)web == bridge.web) {
-        if (ev == WEBKIT_LOAD_FINISHED || ev == WEBKIT_LOAD_FAILED) { bridgeLoading = 0; }
+        if (ev == WEBKIT_LOAD_FINISHED) { bridgeLoading = 0; }
         else if (ev == WEBKIT_LOAD_STARTED) { bridgeLoading = 1; }
         return;
     }
@@ -1823,6 +1824,26 @@ static GdkFilterReturn gdk_filter(GdkXEvent *xevent, GdkEvent *event, gpointer d
     return GDK_FILTER_CONTINUE;
 }
 
+uint32_t feega_bench(void) {
+    const char *value = getenv("FEEGA_BENCH");
+    return (value && *value && strcmp(value, "0") != 0) ? 1u : 0u;
+}
+
+int32_t feega_secret_store(const uint8_t *key, size_t kn, const uint8_t *val, size_t vn) {
+    (void)key; (void)kn; (void)val; (void)vn;
+    return -1;
+}
+
+int64_t feega_secret_read(const uint8_t *key, size_t kn, uint8_t *out, size_t cap) {
+    (void)key; (void)kn; (void)out; (void)cap;
+    return -1;
+}
+
+int32_t feega_secret_delete(const uint8_t *key, size_t kn) {
+    (void)key; (void)kn;
+    return -1;
+}
+
 void feega_mode(uint32_t m) {
     int next = (int)m;
     if (next != viewMode) { lastPtrValid = 0; }
@@ -1862,13 +1883,13 @@ void feega_ask(const uint8_t *text, size_t n) {
 uint32_t feega_input(uint8_t *out, size_t cap) {
     ensure_listen();
     pump_gtk();
+    if (inbox.head >= inbox.len) { return 0; }
+    size_t len = strlen(inbox.v[inbox.head]);
+    if (len > cap) { return (uint32_t)len; }
     char *msg = queue_pop(&inbox);
-    if (!msg) { return 0; }
-    size_t len = strlen(msg);
-    size_t n = len < cap ? len : cap;
-    if (out && n) { memcpy(out, msg, n); }
+    if (out && len) { memcpy(out, msg, len); }
     g_free(msg);
-    return (uint32_t)n;
+    return (uint32_t)len;
 }
 
 void feega_begin(void) {

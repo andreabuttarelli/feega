@@ -71,9 +71,6 @@ const probeDone = new Set()
 let probeQueue = []
 let pickedSource = null
 let panelOpen = false
-let pinSig = ''
-let pinLayer = null
-let openPinId = ''
 let pickedInfo = null
 let impactSeq = 0
 let sheetTick = 0
@@ -266,15 +263,6 @@ function sourceParts(text) {
   return m ? { file: m[1], line: Number(m[2]), col: m[3] ? Number(m[3]) : 0 } : null
 }
 
-function boxesFor(route) {
-  const rows = [...(site.get(route)?.values() ?? [])]
-  const ordered = [...rows].sort((a, b) => num(b.viewport?.w) - num(a.viewport?.w))
-  const boxes = {}
-  for (const row of [...ordered].reverse()) for (const [key, box] of Object.entries(row.boxes ?? {})) boxes[key] = box
-  for (const el of outline) if (el?.src && el.box) boxes[el.src] = el.box
-  return boxes
-}
-
 function driftProblemsOf(view, scope) {
   if (!view?.styles) return []
   const label = scope === 'colour' ? 'Unlinked colour' : 'Hand-set text style'
@@ -339,31 +327,9 @@ function isIgnored(problem) {
   return problem.origin === 'check' && legacyIgnored.includes(problem.id)
 }
 
-function levelOf(problem) {
-  if (problem.origin === 'drift') return 1
-  return problem.severity === 'error' ? 3 : problem.severity === 'warning' ? 2 : 1
-}
-
 function labelOfProblem(p) {
   if (p.origin === 'copy') return p.copy.label
   return p.label
-}
-
-function fixPromptFor(page, file, issue) {
-  const where = file === null ? '' : ` (${file})`
-  const onPhone = RULES[issue.kind]?.group === 'mobile'
-  return [
-    `Fix a problem on the page ${page.route}${where}.`,
-    `Problem: ${RULES[issue.kind].label}. ${issue.message}`,
-    ...(issue.src === null ? [] : [`Where: ${issue.src}`]),
-    ...(issue.count > 1 ? [`Seen ${issue.count} times.`] : []),
-    ...(onPhone ? ['Seen on a phone screen.'] : []),
-    'Find the cause in the code and fix it.'
-  ].join('\n')
-}
-
-function copyFixPrompt(found, route) {
-  return [`Fix a copy problem on the page ${route}.`, `${found.label}: ${found.message}`, `Where: ${found.at}`, `Text: ${found.was}`, 'Rewrite the text in plain words and edit it in the source.'].join('\n')
 }
 
 function noteFixPrompt(note, file) {
@@ -387,31 +353,6 @@ function noteReviewPrompt(note) {
   ].join('\n')
 }
 
-function driftPrompt(problem, route, file) {
-  const where = file === null ? '' : ` (${file})`
-  return [`Fix a design system problem on the page ${route}${where}.`, `${problem.label}: ${problem.text}`, ...(problem.src === null ? [] : [`Where: ${problem.src}`]), 'Use the shared tokens and components from the design system. Find the cause in the code and fix it.'].join('\n')
-}
-
-function designPrompt(problem, route, file) {
-  const finding = problem.finding
-  const where = file === null ? '' : ` (${file})`
-  return [
-    `Fix a design problem on the page ${route}${where}.`,
-    `Impeccable rule ${finding.rule}: ${finding.name}. ${finding.description}`,
-    ...(problem.src === null ? [] : [`Where: ${problem.src}`]),
-    ...(finding.selector === null ? [] : [`Selector: ${finding.selector}`]),
-    ...(finding.snippet === '' ? [] : [`Found: ${finding.snippet}`]),
-    'Follow DESIGN.md. Find the cause in the code and fix it.'
-  ].join('\n')
-}
-
-function actionsOf(problem) {
-  if (problem.ignored) return { a1: 'restore', a2: '', a3: '' }
-  const direct = problem.origin === 'copy' && problem.copy?.fixed ? 'text' : problem.origin === 'drift' && problem.drift ? 'link' : null
-  const agent = problem.origin === 'persona' || problem.origin === 'copy' || problem.origin === 'drift' || problem.origin === 'design' || problem.origin === 'check' ? 'agent' : null
-  return { a1: direct ?? agent ?? '', a2: direct ? agent ?? '' : '', a3: 'ignore' }
-}
-
 function buildProblems() {
   const route = routeNow()
   const merged = mergeIssues([...(site.get(route)?.values() ?? [])].map((report) => issuesOfReport(report)))
@@ -431,55 +372,8 @@ function buildProblems() {
   for (const problem of designProblemsOf([...designSource, ...(designBrowser?.route === route ? designBrowser.findings : [])])) list.push({ ...problem, ignored: false })
   return list.map((problem) => {
     problem.ignored = isIgnored(problem)
-    const actions = actionsOf(problem)
-    problem.a1 = actions.a1
-    problem.a2 = actions.a2
-    problem.a3 = actions.a3
-    problem.level = levelOf(problem)
-    problem.prompt = problem.origin === 'check' && problem.issue ? fixPromptFor({ route, path: route }, file, problem.issue)
-      : problem.origin === 'persona' && problem.note ? noteFixPrompt(problem.note, file)
-      : problem.origin === 'copy' && problem.copy ? copyFixPrompt(problem.copy, route)
-      : problem.origin === 'drift' ? driftPrompt(problem, route, file)
-      : problem.origin === 'design' && problem.finding ? designPrompt(problem, route, file)
-      : ''
     return problem
   })
-}
-
-function placesOf(problem) {
-  if (problem.places?.length) return problem.places
-  return problem.src ? [problem.src] : []
-}
-
-function pinsOf(problems, route) {
-  if (!badgesOn) return []
-  const wanted = problems.filter((p) => !p.ignored && p.origin !== 'persona' && (sourceMask() & (ORIGIN_BIT[p.origin] ?? 0)) !== 0)
-  const boxes = boxesFor(route)
-  const groups = new Map()
-  for (const problem of wanted) {
-    for (const place of placesOf(problem)) {
-      const at = sourceParts(place)
-      if (!at) continue
-      const key = `${at.file}:${at.line}:${at.col}`
-      const group = groups.get(key) ?? { id: key, slot: 0, problems: [], box: null, severity: problem.severity }
-      group.problems.push(problem)
-      group.box = group.box ?? boxes[place] ?? boxes[`${at.file}:${at.line}:${at.col}`] ?? outline.find((el) => sourceParts(el.src)?.file === at.file && sourceParts(el.src)?.line === at.line)?.box ?? null
-      if (rank(problem.severity) > rank(group.severity)) group.severity = problem.severity
-      groups.set(key, group)
-    }
-  }
-  const unique = new Map()
-  for (const group of groups.values()) {
-    if (group.box === null) continue
-    group.problems.sort((a, b) => rank(b.severity) - rank(a.severity))
-    const key = `${group.box.x}|${group.box.y}|${group.box.w ?? group.box.width}|${group.box.h ?? group.box.height}`
-    const known = unique.get(key)
-    if (known) {
-      for (const p of group.problems) if (!known.problems.includes(p)) known.problems.push(p)
-      if (rank(group.severity) > rank(known.severity)) known.severity = group.severity
-    } else unique.set(key, group)
-  }
-  return [...unique.values()]
 }
 
 function buildRows() {
@@ -497,8 +391,6 @@ function buildRows() {
     for (const issue of issues) if (worst === null || rank(issue.severity) > rank(worst)) worst = issue.severity
     marks.push({ slot, report: one.report, issues })
   }
-  const allProblems = buildProblems()
-  const liveProblems = allProblems.filter((p) => !p.ignored)
   const findings = computeFindings()
   const foundReady = Boolean(slot0?.head) && pathsLoaded
   list.push(['ui', sourceMask(), badgesOn ? 1 : 0].join('\t'))
@@ -518,92 +410,13 @@ function buildRows() {
   const designState = linked ? design.state : 'off'
   list.push(['design', clean(designState), design.running && linked ? 1 : 0, design.checked ? 1 : 0, design.score ? num(design.score.score) : 0, clean(design.score?.letter ?? ''), clean(design.by ?? ''), design.score ? num(design.score.desktop) : 0, design.score ? num(design.score.mobile) : 0, clean(design.notice ?? ''), design.score ? 1 : 0].join('\t'))
   for (const cat of design.score?.categories ?? []) list.push(['dcat', clean(cat.label), num(cat.score), num(cat.mobile), clean(cat.reason ?? '')].join('\t'))
-  list.push('sitereset')
-  const routes = [...(site.keys())]
-  for (const routeKey of routes) {
-    const reports = [...(site.get(routeKey)?.values() ?? [])]
-    if (reports.length === 0) continue
-    const issues = mergeIssues(reports.map((report) => issuesOfReport(report))).filter((issue) => !legacyIgnored.includes(issueKey(issue)))
-    const worstSev = issues.reduce((top, issue) => (top === null || rank(issue.severity) > rank(top) ? issue.severity : top), null)
-    const index = (globalThis.feegaEngine?.routes ?? []).indexOf(routeKey)
-    list.push(['site', clean(routeKey), issues.length, worstSev ?? '', reports.some((r) => num(r.viewport?.w) <= LIMITS.phoneWidth) || probeDone.has(routeKey) ? 1 : 0, index < 0 ? 999 : index].join('\t'))
-  }
   list.push('personasreset')
   for (const one of personas) list.push(['persona', clean(one.slug), clean(one.name), clean(one.seed ?? one.slug)].join('\t'))
   list.push('reviewsreset')
   for (const note of reviews.filter((n) => n.status !== 'resolved')) {
     list.push(['review', clean(note.id), clean(note.persona), clean(note.route), clean(note.device ?? 'desktop'), clean(note.severity), clean(note.status), clean(note.source ?? ''), clean(note.text), esc(noteFixPrompt(note, fileOfRoute(note.route))), esc(noteReviewPrompt(note))].join('\t'))
   }
-  list.push('probreset')
-  for (const p of allProblems) {
-    list.push(['prob', clean(p.id), p.origin, p.severity, clean(p.from), clean(p.label), clean(p.text), clean(p.src ?? ''), p.level, p.ignored ? 1 : 0, p.a1, p.a2, p.a3, esc(p.prompt)].join('\t'))
-  }
-  list.push('pinreset')
-  for (const pin of pinsOf(liveProblems, route)) {
-    list.push(['ppin', clean(pin.id), pin.severity, pin.slot, pin.box.x, pin.box.y, pin.box.w, pin.box.h].join('\t'))
-    for (const p of pin.problems) list.push(['pinprob', clean(pin.id), clean(p.id)].join('\t'))
-  }
   return list
-}
-
-function pinLayerRoot() {
-  if (pinLayer) return pinLayer
-  const style = document.createElement('style')
-  style.textContent = `
-    .checkgaps-pins{position:fixed;inset:0;pointer-events:none;z-index:80;font-family:"Feega Layout",system-ui,sans-serif}
-    .checkgaps-pin{position:absolute;pointer-events:auto}
-    .checkgaps-dot{display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:9px;background:#ff5100;color:#fff;font:700 10px/1 "Feega Layout",system-ui,sans-serif;box-shadow:0 0 0 2px #fff,0 2px 6px rgb(0 0 0 / 35%);cursor:pointer}
-    .checkgaps-dot[data-severity="error"]{background:#e5484d}
-    .checkgaps-dot[data-severity="info"]{background:#1f5eff}
-  `
-  document.head.append(style)
-  pinLayer = document.createElement('div')
-  pinLayer.className = 'checkgaps-pins'
-  const surface = document.getElementById('surface')
-  const before = document.getElementById('overlay') ?? document.getElementById('overlay-labels') ?? document.getElementById('access-overlay') ?? null
-  surface.insertBefore(pinLayer, before)
-  return pinLayer
-}
-
-function renderPins(route, problems) {
-  const root = pinLayerRoot()
-  root.style.display = panelOpen || !badgesOn || !globalThis.feegaEngine?.linked ? 'none' : ''
-  if (panelOpen || !badgesOn || !globalThis.feegaEngine?.linked) return
-  const frame = frameOf(0)
-  if (!frame || !frame.src) { root.innerHTML = ''; pinSig = ''; return }
-  const rect = frame.getBoundingClientRect()
-  const styleW = parseFloat(frame.style.width || '') || 1440
-  const scale = rect.width / styleW
-  const pins = pinsOf(problems, route)
-  const sig = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(scale * 1000)},${pins.map((p) => `${p.id}:${p.box.x}:${p.box.y}:${p.problems.length}:${p.severity}`).join(';')}`
-  if (sig === pinSig) return
-  pinSig = sig
-  root.innerHTML = ''
-  for (const pin of pins) {
-    if (openPinId && pin.id !== openPinId) continue
-    const el = document.createElement('div')
-    el.className = 'checkgaps-pin'
-    el.dataset.id = pin.id
-    el.style.left = `${Math.round(rect.left + (pin.box.x + pin.box.w) * scale - 9)}px`
-    el.style.top = `${Math.round(rect.top + (pin.box.y + pin.box.h) * scale - 9)}px`
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'checkgaps-dot'
-    button.dataset.severity = pin.severity
-    button.setAttribute('aria-label', 'Show problems')
-    button.textContent = pin.problems.length > 1 ? String(pin.problems.length) : '!'
-    button.addEventListener('pointerdown', (event) => event.stopPropagation())
-    button.addEventListener('pointerup', (event) => event.stopPropagation())
-    button.addEventListener('click', (event) => {
-      event.stopPropagation()
-      openPinId = openPinId === pin.id ? '' : pin.id
-      pinSig = ''
-      globalThis.feegaSay?.('checks', [`openpin\t${pin.id}`])
-      emit()
-    })
-    el.append(button)
-    root.append(el)
-  }
 }
 
 function emit() {
@@ -613,8 +426,6 @@ function emit() {
   const sig = rows.join('\n')
   if (sig === lastEmit) return
   lastEmit = sig
-  const routeNowForPins = slots.get(0)?.report?.path ?? globalThis.feegaEngine?.route ?? '/'
-  renderPins(routeNowForPins, buildProblems().filter((p) => !p.ignored))
   globalThis.feegaSay('checks', rows)
 }
 
@@ -796,30 +607,6 @@ function seoWrite(key, value) {
   toEngine({ kind: 'seo-write', route, changes: { [key]: value }, locale: {} })
 }
 
-function problemAct(id, act) {
-  const problem = buildProblems().find((one) => one.id === id)
-  if (!problem) return
-  if (act === 'ignore') {
-    if (problem.drift) toEngine({ kind: 'drift-except', ...problem.drift })
-    else if (problem.button) toEngine({ kind: 'button-except', at: { file: problem.button.file, line: problem.button.line, col: problem.button.col } })
-    else {
-      engineIgnored = [...new Set([...engineIgnored.map((e) => (typeof e === 'string' ? e : e?.id)), id])]
-      toEngine({ kind: 'ignore-problems', op: 'add', entries: [{ id, text: problem.text }] })
-    }
-  } else if (act === 'restore') {
-    if (problem.drift) toEngine({ kind: 'drift-restore', ...problem.drift })
-    else {
-      engineIgnored = engineIgnored.filter((e) => (typeof e === 'string' ? e : e?.id) !== id)
-      toEngine({ kind: 'ignore-problems', op: 'restore', entries: [{ id, text: problem.text }] })
-    }
-  } else if (act === 'link') {
-    if (problem.drift) toEngine({ kind: 'drift-link', ...problem.drift })
-  } else if (act === 'text') {
-    if (problem.copy?.fixed) toEngine({ kind: 'edit', ask: { at: problem.copy.at, prop: 'text', value: problem.copy.fixed, was: problem.copy.was, route: routeNow(), locale: {} } })
-  }
-  emit()
-}
-
 function localOp(m) {
   if (m.op === 'ignore' && typeof m.key === 'string') {
     if (!legacyIgnored.includes(m.key)) legacyIgnored.push(m.key)
@@ -831,12 +618,10 @@ function localOp(m) {
     emit()
   } else if (m.op === 'close') {
     panelOpen = false
-    openPinId = ''
     lastEmit = ''
     emit()
   } else if (m.op === 'open' || m.op === 'refresh') {
     panelOpen = true
-    openPinId = ''
     const fresh = m.op === 'refresh'
     toEngine({ kind: 'audit-paths' })
     toEngine({ kind: 'design-read' })
@@ -862,8 +647,6 @@ function localOp(m) {
     requestSeo()
   } else if (m.op === 'seo-write' && typeof m.key === 'string') {
     seoWrite(m.key, String(m.value ?? ''))
-  } else if (m.op === 'problem-act' && typeof m.id === 'string' && typeof m.act === 'string') {
-    problemAct(m.id, m.act)
   } else if (m.op === 'sources') {
     sources = SOURCE_ORDER.filter((one) => (num(m.mask) & ORIGIN_BIT[one]) !== 0)
     try { localStorage.setItem(SOURCE_PREF, JSON.stringify(sources)) } catch {}

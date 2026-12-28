@@ -85,6 +85,7 @@ export const HEADER = Object.freeze({
   focusRev: 88,
   focusValueAt: 96,
   focusValueLen: 100,
+  cursor: 104,
 })
 
 export const STRIDE = Object.freeze({

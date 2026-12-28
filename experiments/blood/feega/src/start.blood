@@ -881,7 +881,12 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
         }
         .WelcomeBack => { if a.welcome_stage > 0 { a.welcome_stage -= 1 } }
         .WelcomeOrigin(_) => { a.welcome_stage = 2 }
-        .WelcomeNotNow => { out = "{\"kind\":\"welcome-close\"}"; a.view = 0; a.welcome_stage = 0 }
+        .WelcomeNotNow => {
+            out = "{\"kind\":\"welcome-close\"}"
+            a.view = 0
+            a.welcome_stage = 0
+            if a.project.len() > 0 { a.close() }
+        }
         .WelcomeGo => { a.line = "setting up the project needs an agent: not connected" }
         .Support(i) => {
             if i < 5u64 { let item = ST_SUPPORT_IDS[i].clone(); out = "{\"kind\":\"support\",\"item\":\"${item}\"}" }
@@ -1224,7 +1229,7 @@ fn st_menu_settings(s: State, mut v: ui.View<Msg>) {
     if !a.settings_heard {
         kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
             kit.row(mut v, "off", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 12.0, pr: 10.0 }) { mut v =>
-                kit.text(mut v, "t", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
             }
         }
         return
@@ -1389,7 +1394,7 @@ fn settings_memory_ui(s: State, mut v: ui.View<Msg>) {
         kit.text(mut v, "notice", a.settings_mem_notice, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2, bg: INPUT, radius: 8.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 })
     }
     if !a.settings_linked {
-        kit.text(mut v, "offline", "engine not connected", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, bg: INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 })
+        kit.text(mut v, "offline", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, bg: INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 })
         return
     }
     if a.settings_mem_heard {
@@ -1516,7 +1521,7 @@ fn settings_apps_panel(s: State, mut v: ui.View<Msg>) {
             }
             if !a.settings_linked {
                 kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0 }) { mut v =>
-                    kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                    kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
                 }
             } else if !a.settings_apps_heard {
                 kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0 }) { mut v =>
@@ -1696,7 +1701,7 @@ fn settings_plugin_dialog(s: State, mut v: ui.View<Msg>) {
                 }
                 kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
                     if !a.settings_linked {
-                        kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                        kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                     } else if !a.settings_plugins_heard {
                         kit.text(mut v, "wait", "loading plugins", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                     } else {
@@ -1807,7 +1812,7 @@ fn settings_routines_panel(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "prob${i}", "${pr.id.clone()}.json is ignored. ${pr.problem.clone()}", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: kit.rgb(0xE8A33D), border: kit.rgb(0xE8A33D), border_w: 1.0, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0, mb: 10.0 })
             }
             if !a.settings_linked {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
             } else if !a.settings_routines_heard {
                 kit.text(mut v, "wait", "loading routines", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
             } else if a.settings_routines.len() == 0u64 {
@@ -1860,7 +1865,7 @@ fn settings_agent_panel(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if !a.settings_linked {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
                 return
             }
             kit.scroll(mut v, "settings_ag_body", kit.Style { w: .Fill, h: .Fill, gap: 16.0 }) { mut v =>
@@ -1956,7 +1961,7 @@ fn settings_backups_panel(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if !a.settings_linked {
-                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
             } else if !a.settings_backups_heard {
                 kit.text(mut v, "wait", "loading backups", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
             } else {
@@ -2020,11 +2025,24 @@ fn st_home_dropdown(s: State, mut v: ui.View<Msg>) {
     let a = s.start
     kit.col(mut v, "proj", kit.Style { w: .Px(260.0), bg: CARD, radius: R_MENU, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, mt: 4.0 }) { mut v =>
         if a.app_heard { st_menu_row(mut v, "p0", 24u64, a.project.clone(), "", false, st_m(StartMsg.OpenProject)) }
-        st_menu_row(mut v, "p1", 24u64, "open a folder", "", false, st_m(StartMsg.OpenFolder))
+        st_menu_row(mut v, "p1", 24u64, "open a folder", "", false, .WelcomeArea(.HomeOpenFolder))
         st_menu_row(mut v, "p2", 22u64, "cloud projects", "sign in", true, st_m(StartMsg.MenuAct(200u64)))
         st_menu_row(mut v, "p3", 8u64, "new project", "", false, st_m(StartMsg.NewProject))
         st_menu_row(mut v, "p4", 23u64, "clone a repository", "", false, st_m(StartMsg.MenuAct(201u64)))
+        let known = s.welcome.recents
+        if known.len() > WELCOME_SEARCH_ABOVE {
+            kit.field(mut v, "find", "find a project", s.welcome.search.clone(), kit.Style { w: .Fill, h: .Px(30.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD }, { move t => .WelcomeArea(.HomeSearch(move t)) })
+        }
+        let rows = welcome_matching(known.clone(), s.welcome.search.clone())
+        for i in 0..std.num.min(rows.len(), 8u64) {
+            let r = rows[i].clone()
+            st_menu_row(mut v, "rec${i}", 24u64, r.name.clone(), if r.exists { r.ago.clone() } else { "not found".clone() }, false, .WelcomeArea(.HomeRecent(r.dir.clone())))
+        }
+        if rows.len() == 0u64 && s.welcome.search.trim().len() > 0u64 {
+            kit.text(mut v, "none", "no project matches", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3, pl: ROW_PAD, pt: 4.0 })
+        }
     }
+    if s.welcome.line.len() > 0 { kit.text(mut v, "wl", s.welcome.line.clone(), kit.Style { size: 12.0, fg: TEXT_3 }) }
     if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { size: 12.0, fg: TEXT_3 }) }
 }
 
@@ -2088,15 +2106,16 @@ fn st_home(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "h1", "design in any folder", kit.Style { w: .Fill, text: .Center, size: 51.0, weight: .Semibold, line: 54.0, fg: TEXT_1 })
                 kit.text(mut v, "p", "an empty one, or the one with your app.", kit.Style { w: .Fill, text: .Center, size: 15.0, fg: TEXT_2 })
                 kit.row(mut v, "two", kit.Style { w: .Hug, gap: 8.0, mt: 16.0, align: .Center }) { mut v =>
-                    st_btn(mut v, "open", "open a folder", WARM, kit.rgb(0xFFFFFF), st_m(StartMsg.OpenFolder))
+                    st_btn(mut v, "open", "open a folder", WARM, kit.rgb(0xFFFFFF), .WelcomeArea(.HomeOpenFolder))
                     st_btn(mut v, "new", "new project", RAISED_BG, TEXT_1, st_m(StartMsg.NewProject))
                 }
-                if a.app_heard {
+                if a.app_heard || s.welcome.recents.len() > 0u64 {
                     kit.tap(mut v, "your", kit.Style { h: .Px(28.0), pl: 16.0, pr: 16.0, radius: 14.0, align: .Center, justify: .Center, hover_bg: CARD }, true, st_m(StartMsg.Projects)) { mut v =>
                         kit.text(mut v, "t", "your projects", kit.Style { size: 13.0, fg: TEXT_2 })
                     }
                 }
                 if a.projects_open { st_home_dropdown(s, mut v) }
+                else if s.welcome.line.len() > 0 { kit.text(mut v, "ln", s.welcome.line.clone(), kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_2 }) }
                 else if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_2 }) }
             }
             st_notice(s, mut v)
@@ -2159,70 +2178,6 @@ fn st_new_project(s: State, mut v: ui.View<Msg>) {
                 if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, size: 13.0, fg: TEXT_2, pl: 8.0, pr: 8.0, pt: 6.0 }) }
             }
         }
-    }
-}
-
-fn st_tile(mut v: ui.View<Msg>, key: str, label: str, detail: str, on: bool, move msg: Msg) {
-    kit.tap(mut v, key, kit.Style { w: .Fill, bg: if on { kit.rgb(0x1B3575) } else { INPUT }, border: if on { ACCENT_BLUE } else { LINE }, border_w: 1.0, radius: R_ROW, pt: 10.0, pb: 10.0, pl: 11.0, pr: 11.0, gap: 2.0, hover_bg: HOVER_BG }, false, move msg) { mut v =>
-        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-        kit.text(mut v, "d", detail, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2 })
-        if on { st_glyph(mut v, "k", 21u64, TEXT_1) }
-    }
-}
-
-fn st_onboarding(s: State, mut v: ui.View<Msg>) {
-    let a = s.start
-    kit.col(mut v, "st_welcome", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 24.0, pr: 24.0, pt: 24.0, pb: 24.0 }) { mut v =>
-        kit.col(mut v, "card", kit.Style { w: .Px(520.0), bg: PANEL, radius: 22.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 10.0 }) { mut v =>
-            if a.welcome_stage == 0 {
-                kit.text(mut v, "hi", "Hi, I'm Feego. In Feega you edit your running app by hand, or ask me, and the code changes with it.", kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
-                let found = if a.welcome_has_facts { "I found ${if a.welcome_framework.len() > 0 { a.welcome_framework.clone() } else { "your project" }} with ${a.welcome_pages} ${if a.welcome_pages == 1 { "page" } else { "pages" }}." } else { "I'm looking at your project." }
-                kit.text(mut v, "found", found, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
-                if a.welcome_note.len() > 0 { kit.text(mut v, "note", a.welcome_note, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 }) }
-                kit.text(mut v, "q", "What do you want to do first?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-                let total = a.goals.len() + 1u64
-                kit.grid(mut v, "tiles", kit.Style { w: .Fill, gap: 8.0 }, 2u64, total) { mut v, i =>
-                    if i == 0u64 { st_tile(mut v, "sur", "Surprise me", "I look at your app and show you the best I can do", false, st_m(StartMsg.Goal("surprise"))) }
-                    else if i - 1u64 < a.goals.len() {
-                        let g = a.goals[i - 1u64]
-                        let on = a.picked.contains(g.id)
-                        st_tile(mut v, "go${i}", g.label, g.detail, on, st_m(StartMsg.Goal(g.id.clone())))
-                    }
-                }
-                if a.picked.contains("view") {
-                    kit.field(mut v, "wish", "What should it show?", a.wish, kit.Style { w: .Fill, h: .Px(32.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: R_ROW, pl: 10.0, pr: 10.0 }, { move t => st_m(StartMsg.Wish(move t)) })
-                }
-                kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center, mt: 4.0 }) { mut v =>
-                    kit.text(mut v, "hint", "Pick one or more, or write to me below.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
-                    kit.button(mut v, "skip", "Not now", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG, hover_bg: HOVER_BG }, st_m(StartMsg.WelcomeNotNow))
-                    kit.button(mut v, "next", "Continue", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE }, st_m(StartMsg.WelcomeNext))
-                }
-            } else if a.welcome_stage == 1u64 {
-                kit.text(mut v, "q", "Do you already have a design somewhere?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-                kit.grid(mut v, "orig", kit.Style { w: .Fill, gap: 8.0 }, 2u64, 2u64) { mut v, i =>
-                    if i == 0u64 { st_tile(mut v, "fig", "Figma", "Bring in its colours, text styles and shadows", false, st_m(StartMsg.WelcomeOrigin(0))) }
-                    else { st_tile(mut v, "code", "Just the code", "Start from what the project has", false, st_m(StartMsg.WelcomeOrigin(1))) }
-                }
-                kit.button(mut v, "skip", "Skip", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_2, bg: kit.NONE }, st_m(StartMsg.WelcomeOrigin(1)))
-            } else {
-                kit.text(mut v, "q", "Shall I set it up?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
-                kit.text(mut v, "d", "I write only in .feega. The code of your app stays as it is.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
-                kit.text(mut v, "na", "I need a coding agent on this computer for this, and it is not connected here. You can keep editing by hand without one.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
-                kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                    kit.button(mut v, "back", "Back", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG }, st_m(StartMsg.WelcomeBack))
-                    kit.grow(mut v, "g")
-                    kit.button(mut v, "later", "Later", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG }, st_m(StartMsg.WelcomeNotNow))
-                    kit.button(mut v, "agent", "Get an agent", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE }, st_m(StartMsg.WelcomeGo))
-                }
-            }
-            if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 }) }
-        }
-    }
-}
-
-fn st_choice_btn(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
-    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, bg: if on { kit.rgb(0x2A2A2A) } else { HOVER_BG }, border: if on { ACCENT_BLUE } else { kit.NONE }, border_w: if on { 1.0 } else { 0.0 }, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, move msg) { mut v =>
-        kit.text(mut v, "t", label, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_1 })
     }
 }
 
@@ -2350,7 +2305,9 @@ pub fn start_menu(s: State, mut v: ui.View<Msg>) {
 
 pub fn start_pane(s: State, mut v: ui.View<Msg>) {
     v.stack("st_root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
-        if s.start.settings_over {
+        if welcome_desk_busy(s.welcome) {
+            welcome_desk_screen(s, mut v)
+        } else if s.start.settings_over {
             if s.start.settings_panel == SETTINGS_PANEL_ROUTINES {
                 settings_panel(s, mut v)
             } else {
@@ -2362,7 +2319,7 @@ pub fn start_pane(s: State, mut v: ui.View<Msg>) {
             kit.col(mut v, "st_first_bg", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 26.0, clip: true }) { mut v =>
                 v.stack("st_first_stack", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
                     st_dots_off(mut v)
-                    if s.start.welcome_phase == "new" { st_onboarding(s, mut v) } else { st_first_run(s, mut v) }
+                    st_first_run(s, mut v)
                 }
             }
         } else {
@@ -2371,4 +2328,18 @@ pub fn start_pane(s: State, mut v: ui.View<Msg>) {
         if s.start.menu && s.start.settings_panel == 0u64 { st_menu(s, mut v) }
         if s.start.settings_panel > 0u64 && !(s.start.settings_over && s.start.settings_panel == SETTINGS_PANEL_ROUTINES) { settings_panel(s, mut v) }
     }
+}
+
+test "not now with an open project goes to the editor" {
+    let a = Start { open: true, view: 2, project: "shop" }
+    let out = a.update(.WelcomeNotNow)
+    assert !a.open
+    assert out == "{\"kind\":\"welcome-close\"}"
+}
+
+test "not now without a project stays on the start screen" {
+    let a = Start { open: true, view: 2 }
+    let _ = a.update(.WelcomeNotNow)
+    assert a.open
+    assert a.view == 0
 }

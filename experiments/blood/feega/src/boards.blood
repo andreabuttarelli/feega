@@ -1948,7 +1948,7 @@ fn boards_grid(s: State, mut v: ui.View<Msg>) {
     let a = s.boards
     if a.offline {
         kit.col(mut v, "boards-off", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-            kit.text(mut v, "t", "engine not connected", kit.Style { size: 13.0, fg: BOARDS_DIM })
+            kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { size: 13.0, fg: BOARDS_DIM })
         }
         return
     }
@@ -2183,6 +2183,7 @@ fn boards_tool_btn(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, on: bool
     kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, bg, hover_bg: hover, align: .Center, justify: .Center }, true, if disabled { .BoardsArea(.Idle) } else { move msg }) { mut v =>
         boards_icon(mut v, "i", icon, 16.0, fg)
     }
+    if disabled { v.describe(ui.DISABLED, "") }
 }
 
 fn boards_custom_btn(mut v: ui.View<Msg>, key: str, code: u64, on: bool, disabled: bool, move msg: Msg) {
@@ -2192,6 +2193,7 @@ fn boards_custom_btn(mut v: ui.View<Msg>, key: str, code: u64, on: bool, disable
     kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, bg, hover_bg: hover, align: .Center, justify: .Center }, true, if disabled { .BoardsArea(.Idle) } else { move msg }) { mut v =>
         boards_canvas_icon(mut v, "i", code, 16.0, fg)
     }
+    if disabled { v.describe(ui.DISABLED, "") }
 }
 
 fn boards_comp_match(a: BoardsArea, text: str) -> Vec<BoardsComp> {

@@ -1,0 +1,10 @@
+namespace kit
+
+pub fn face(w: Weight) -> u8 {
+    FACE_BASE + match w {
+        .Regular => ui.FACE_REGULAR
+        .Medium => ui.FACE_MEDIUM
+        .Semibold => ui.FACE_SEMIBOLD
+        .Bold => ui.FACE_BOLD
+    }
+}

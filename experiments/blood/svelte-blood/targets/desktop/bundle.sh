@@ -21,6 +21,7 @@ chmod +x "$APP/Contents/MacOS/Blood"
 rm -rf "$APP/Contents/Resources/web"
 cp -R "$DIST" "$APP/Contents/Resources/web"
 cp "$BLOOD/feega/web/serve.mjs" "$APP/Contents/Resources/serve.mjs"
+cp "$BLOOD/feega/web/redirects.js" "$BLOOD/feega/web/webapp-nav.js" "$APP/Contents/Resources/"
 if [ -d "$ROOT/npx/dist" ]; then
   rm -rf "$APP/Contents/Resources/npx"
   mkdir -p "$APP/Contents/Resources/npx"
@@ -42,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundleShortVersionString</key><string>0.3.0</string>
 <key>CFBundleVersion</key><string>0.3.0</string>
-<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>app.feega.desktop</string><key>CFBundleURLSchemes</key><array><string>feega</string></array></dict></array>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>app.feega.blood.experiment</string><key>CFBundleURLSchemes</key><array><string>feega-blood</string></array></dict></array>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>NSHighResolutionCapable</key><true/>

@@ -8,9 +8,17 @@ const STRAY = (e) => (IS_MAC ? e.ctrlKey : e.metaKey)
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 const LETTER_CODES = { BracketLeft: '[', BracketRight: ']', Backslash: '\\', Period: '.', Comma: ',' }
 const TOAST_MS = 2400
+const ZOOM_KEYS = { Equal: 'in', NumpadAdd: 'in', Minus: 'out', NumpadSubtract: 'out', Digit0: 'fit', Numpad0: 'fit' }
+const SHIFT_ZOOM_KEYS = { Equal: 'in', Digit0: 'actual', Digit1: 'fit' }
 
 const fire = (rows) => { globalThis.feegaSay?.('keys', rows) }
 const send = (message) => { globalThis.feegaSend?.(JSON.stringify(message)) }
+const NATIVE = Boolean(globalThis.webkit?.messageHandlers?.feega)
+
+globalThis.feegaStage = (width, height) => fire([`stage\t${width}\t${height}`])
+const windowStage = () => { if (!NATIVE && globalThis.innerWidth) { globalThis.feegaStage(globalThis.innerWidth, globalThis.innerHeight) } }
+globalThis.addEventListener?.('resize', windowStage)
+globalThis.addEventListener?.('feega-engine', windowStage)
 const editable = (target) => Boolean(target && (EDITABLE_TAGS.has(target.tagName) || target.isContentEditable === true))
 
 function letterOf(e) {
@@ -122,11 +130,11 @@ function onCommand(e) {
     return true
   }
   if (key === '[') {
-    stepHistory(-1)
+    fire(['back'])
     return true
   }
   if (key === ']') {
-    stepHistory(1)
+    fire(['forward'])
     return true
   }
   if (key === 'r') {
@@ -176,6 +184,11 @@ function onBare(e, key) {
       return true
     }
     return false
+  }
+  const zoom = (e.shiftKey ? SHIFT_ZOOM_KEYS : ZOOM_KEYS)[e.code]
+  if (zoom) {
+    fire([`zoom\t${zoom}`])
+    return true
   }
   if (e.shiftKey) {
     if (key === 'i') {
