@@ -105,6 +105,7 @@ import { PageBridge, useOriginPorts } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
+import type { PartChoice } from './proposals/parts';
 import { PROPOSALS_DIR, listProposals } from './proposals/proposal-store';
 import { SIGNALS_DIR } from './signals/signal-store';
 import { ghHost } from './agent-runs/gh-host';
@@ -1314,14 +1315,21 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const sessionStart = new Date().toISOString();
   const toldDecisions = new Set<string>();
   const chatProposalsNow = chatProposals({ root: () => root, route: () => route ?? HOME_ROUTE, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
-  const proposalAccepted = async (id: string) => {
-    const out = await proposalsNow.accept(id);
+  const proposalPartsShown = async (id: string, refused?: string) => {
+    const out = await proposalsNow.parts(id);
+    post({ kind: ToView.ProposalParts, id, ...(out.ok ? { parts: out.parts, reason: refused } : { reason: refused ?? out.reason }) });
+  };
+  const proposalAccepted = async (id: string, choice?: PartChoice) => {
+    const out = await proposalsNow.accept(id, choice);
     if (out.ok) {
       await postHistory();
     }
     await showApp();
     await pageVariantsShown();
     await proposalsShown(out.ok ? undefined : out.reason);
+    if (choice) {
+      await (out.ok ? swipesShown() : proposalPartsShown(id, out.reason));
+    }
   };
   const proposalFixed = async (id: string) => {
     const out = await chatProposalsNow.fix(id);
@@ -3488,7 +3496,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.RoutineRun]: (m) => routineRan(m.id),
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
-    [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
+    [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id, m.choice),
+    [ToHost.ProposalParts]: (m) => proposalPartsShown(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
     [ToHost.ProposalFix]: (m) => proposalFixed(m.id),
     [ToHost.SwipesList]: () => swipesShown(),

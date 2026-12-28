@@ -23,13 +23,17 @@ In Flows, a dot next to a page name means a proposal is ready for it.
 
 In the chat layout, open the proposal from the stack count above the chat and choose **see before and after**. Your page and the proposal open next to each other, at the same width and the same scroll. Accept or close the proposal from there. The view is described in [Before and after](/editing/undo-and-changes/#before-and-after).
 
+## Keep only part of it
+
+On the proposal card, **choose changes** lists each change with its title, the agent, and the lines removed and added. **Keep** or **Remove** each one, then **Apply N of M**. Changes that need each other, such as a declaration and its use or an opening and closing tag, are kept or removed together. **Comment** on a change and **Ask** takes your notes to the agent's chat, leaving the proposal waiting. Undo brings back the whole proposal. Feega reads dependencies from the code, so check the page after a partial apply.
+
 ## Where they live
 
 Proposals are JSON files in `.feega/proposals/` in your project. Accepted and discarded ones stay there as a record.
 
 ## Offer one from an agent
 
-An agent that made a variant with `feega_variant create` and `feega_variant write` offers it with `feega_proposal create`: the variant id, its own name and one line. It can add a `brief`: what it asks, what happens on yes, the consequences and Markdown details. The phone app shows the brief on the card. `feega_proposal list` shows every proposal and its state: ready, accepted, discarded or failed.
+An agent that made a variant with `feega_variant create` and `feega_variant write` offers it with `feega_proposal create`: the variant id, its own name and one line. It can pass `changes` (file, line in the variant file, title) to name each change; without them the file and line are used. It can add a `brief`: what it asks, what happens on yes, the consequences and Markdown details. The phone app shows the brief on the card. `feega_proposal list` shows every proposal and its state: ready, accepted, discarded or failed.
 
 Agents can also wake on their own and leave a proposal without being asked: see [Proactive agents](/editing/proactive-agents/).
 
