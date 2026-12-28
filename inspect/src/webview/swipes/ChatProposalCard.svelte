@@ -5,25 +5,29 @@
   import CardBody from './CardBody.svelte';
   import { openBeforeAfter, Tone } from '../before-after/before-after.svelte';
   import { SourceKind } from '../before-after/source';
+  import type { Proposal } from '../../host/proposals/proposal';
   import { Shape, wordsOf } from './card-words';
-  import { current, decide, failure, proposalOf, shapeOf, wantPictures } from './swipe-deck.svelte';
+  import { lowerTitle } from './swipe-words';
+  import { current, decide, failure, proposalsOf, shapeOf, wantPictures } from './swipe-deck.svelte';
 
   const card = $derived(current());
   const cardId = $derived(card?.id ?? null);
   const words = $derived(card ? wordsOf(card, shapeOf(card)) : null);
 
-  const proposal = $derived(card ? proposalOf(card) : null);
+  const pages = $derived(card ? proposalsOf(card).filter((one) => !one.data) : []);
 
-  function compare(id: string, route: string, title: string, yes: string) {
+  const decisions = (yes: string) => [
+    { label: 'close this proposal', tone: Tone.Quiet, run: () => decide(Decision.No) },
+    { label: yes, tone: Tone.Primary, run: () => decide(Decision.Yes) }
+  ];
+
+  function compare({ id, route, line }: Proposal, yes: string) {
     openBeforeAfter({
       from: { kind: SourceKind.Page, ref: route },
       to: { kind: SourceKind.Proposal, ref: id },
       route,
-      title,
-      actions: [
-        { label: 'close this proposal', tone: Tone.Quiet, run: () => decide(Decision.No) },
-        { label: yes, tone: Tone.Primary, run: () => decide(Decision.Yes) }
-      ]
+      title: lowerTitle(line),
+      actions: pages.length === 1 ? decisions(yes) : []
     });
   }
 
@@ -37,7 +41,11 @@
   <article class="card" data-testid="chat-proposal">
     <CardBody {card} />
     {#if failure()}<p class="warn" role="alert" data-testid="swipe-failure">{failure()}</p>{/if}
-    {#if words.shape === Shape.Change && proposal && !proposal.data}<button type="button" class="see" data-testid="chat-proposal-compare" onclick={() => compare(proposal.id, proposal.route, words.title, words.yes)}>see before and after</button>{/if}
+    {#if words.shape === Shape.Change}
+      {#each pages as page (page.id)}
+        <button type="button" class="see" data-testid="chat-proposal-compare" onclick={() => compare(page, words.yes)}>see before and after{pages.length > 1 ? `: ${lowerTitle(page.line)}` : ''}</button>
+      {/each}
+    {/if}
     <div class="actions">
       <button type="button" class="no" aria-label="Close this card" data-testid="chat-proposal-no" onclick={() => decide(Decision.No)}><X size={16} /></button>
       <button type="button" class="yes" data-testid="chat-proposal-yes" onclick={() => decide(Decision.Yes)}>{words.yes}</button>
@@ -70,6 +78,13 @@
     font: inherit;
     font-weight: 600;
     cursor: pointer;
+  }
+
+  .see {
+    overflow: hidden;
+    padding: 0 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .see,
