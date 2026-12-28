@@ -1739,7 +1739,9 @@ export function aiChat(deps: AiChatDeps) {
   async function cancel(id?: string) {
     const chat = target(id);
     const run = chat?.turn?.run;
-    const chain = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
+    const own = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
+    const helpers = chat ? [...chats.values()].filter((c) => c.record.parent === chat.record.id && (c.busy || delegating.has(c.record.id))) : [];
+    const chain = [...new Set([...own, ...helpers])];
     if (run) {
       run.stopped = true;
     }

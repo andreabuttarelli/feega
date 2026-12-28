@@ -352,3 +352,16 @@ describe('helper permissions', () => {
     expect(rules(out.chat)).toEqual(rules(parent));
   });
 });
+
+describe('stopping a chat that has helpers', () => {
+  it('stops its working helpers too', async () => {
+    const m = machine();
+    const { parent, child } = await m.delegatedWorking('park');
+    const pid = m.pidOf(child);
+
+    await m.chat.cancel(parent);
+
+    await eventually(() => !alive(pid));
+    await eventually(() => !m.rows().find((row) => row.id === child)?.running);
+  });
+});
