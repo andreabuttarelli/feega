@@ -11,6 +11,7 @@ Source lines are the original TypeScript or Svelte without tests. Approximate.
 | UI logic, batch 4 | 23 | 2529 | | done |
 | layers, pages, components, library | | not counted: partial screen | 781 | column layout, to move over the stage |
 | screens and links, feega/src | | not counted | 8128 | partial |
+| Android host (packaging) | 1 | not counted | 78 (host about 1900 C/Java/sh lines) | done, reuses mobile*.blood |
 
 Logic package: 112 files, 36606 Blood lines with tests, 1199 tests.
 
