@@ -356,7 +356,7 @@ priv fn plus_kind_msg(j: u64) -> Msg {
     else if j == 2u64 { .FlowsArea(.Toggle) }
     else if j == 3u64 { .BoardsArea(.Open) }
     else if j == 4u64 { .SystemArea(.Open) }
-    else if j == 5u64 { .DataArea(.Open) }
+    else if j == 5u64 { .DataArea(.Tab(0u64)) }
     else if j == 6u64 { .ChangesArea(.Open) }
     else { .Nothing }
 }
@@ -517,7 +517,7 @@ priv fn plus_root(s: State, a: PlusArea, mut v: ui.View<Msg>) {
     plus_row(mut v, "flows", "app flows", 3u64, 0u64, .FlowsArea(.Toggle))
     plus_row(mut v, "boards", "boards", 4u64, 0u64, .BoardsArea(.Open))
     plus_row(mut v, "system", "design system", 5u64, 0u64, .SystemArea(.Open))
-    plus_row(mut v, "data", "data", 6u64, 0u64, .DataArea(.Open))
+    plus_row(mut v, "data", "data", 6u64, 0u64, .DataArea(.Tab(0u64)))
     plus_row(mut v, "changes", "changes", 7u64, 0u64, .ChangesArea(.Open))
     if a.note.len() > 0 { plus_note(mut v, "note", a.note) }
 }
