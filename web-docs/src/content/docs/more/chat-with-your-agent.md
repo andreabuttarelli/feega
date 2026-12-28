@@ -35,6 +35,8 @@ Click it for the list. Each row shows the task, its kind, the chat it belongs to
 
 A Claude Code subagent (its Task or Agent call) runs inside the agent's turn, so the agent is busy until the subagent finishes. To keep the agent free, ask it to hand long or independent work to a delegated agent. Feega gives agents the `feega_delegate` tool and tells them to prefer it for long work, never for a small edit.
 
+The agent can also manage the helpers it started, by id: stop one, continue it with a new task in the same chat, or read its whole result in pages (replies in the chat are cut). It cannot touch another chat's helpers, and a helper never has more permissions than the chat that started it. If Feega restarts while a helper is working, the helper is marked as interrupted and is not run again. Stopping a chat stops its helpers and says how many.
+
 A helper can run on a different provider, model and reasoning level than the chat. Say what you want ("one with Claude, one with Codex") and the agent picks them, or it chooses by the work. The agent first lists what is installed and signed in on your computer, with the real model names. A wrong choice is refused with the valid ones, never switched silently. If the provider hits its limit, the helper stops and says so.
 
 Providers billed by use (Feega credits, API keys, OpenCode) are off for helpers until you turn them on: open the agent's settings and use the **Helpers may use** rows. Subscriptions are on. A chat already running on one of those providers may still start helpers on itself. The chat list shows each helper's provider logo, model and reasoning.
