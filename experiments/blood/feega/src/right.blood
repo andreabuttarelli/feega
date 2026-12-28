@@ -157,7 +157,7 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         .Cancel => if s.views.canvas.canvas_spacing_drag.len() > 0 { .Send(.ViewsArea(.SpacingEnd)) } else if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: s.pan_x, y: s.pan_y })) } else { .Send(.Drop) }
         _ => .Pass
     } })
-    kit.cursor(mut v, if s.mode == 0u64 { .Grab } else { .Default })
+    kit.cursor(mut v, if s.mode != 0u64 { .Default } else if grabbed { .Grabbing } else { .Grab })
 }
 
 priv fn right_crumbs(crumbs: str) -> str {

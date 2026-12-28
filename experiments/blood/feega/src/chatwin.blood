@@ -368,7 +368,7 @@ priv fn chatwin_head_hit(s: State, mut v: ui.View<Msg>, key: str, w: f32, h: f32
             .Cancel => if a.drag == "head" || a.drag == "move" { .Send(.ChatPlaceArea(.HeadCancel)) } else { .Pass }
             _ => .Pass
         } })
-        kit.cursor(mut v, .Grab)
+        kit.cursor(mut v, if a.drag == "head" || a.drag == "move" { .Grabbing } else { .Grab })
     }
 }
 

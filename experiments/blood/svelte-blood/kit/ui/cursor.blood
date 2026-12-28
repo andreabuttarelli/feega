@@ -3,9 +3,9 @@ namespace kit
 priv const CURSOR_BASE: u32 = 0xC5000000u32
 
 @derive(Copy, Eq)
-pub enum Cursor { Default, Pointer, Text, ResizeEW, ResizeNS, Grab, ResizeNESW, ResizeNWSE }
+pub enum Cursor { Default, Pointer, Text, ResizeEW, ResizeNS, Grab, ResizeNESW, ResizeNWSE, Grabbing }
 
-priv const CURSOR_CODES: [Cursor; 8] = [.Default, .Pointer, .Text, .ResizeEW, .ResizeNS, .Grab, .ResizeNESW, .ResizeNWSE]
+priv const CURSOR_CODES: [Cursor; 9] = [.Default, .Pointer, .Text, .ResizeEW, .ResizeNS, .Grab, .ResizeNESW, .ResizeNWSE, .Grabbing]
 
 pub fn Cursor.code(c: Cursor) -> u32 {
     for i in 0u64..CURSOR_CODES.len() {
@@ -16,7 +16,7 @@ pub fn Cursor.code(c: Cursor) -> u32 {
 
 pub fn Cursor.native(c: Cursor) -> ui.PointerCursor {
     match c {
-        .Pointer | .Grab => .Pointer
+        .Pointer => .Pointer
         .Text => .Text
         .ResizeEW => .ResizeEW
         .ResizeNS => .ResizeNS

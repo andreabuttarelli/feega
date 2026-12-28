@@ -15,6 +15,7 @@ extern service Pages {
     fn secret_delete(key: [u8]) -> i32 = "feega_secret_delete"
     fn attach(host: u64) = "feega_attach"
     fn ui_family(mut out: [u8]) -> u32 = "feega_ui_family"
+    fn cursor(code: u32) = "feega_cursor"
 }
 
 fn pill_hole(x: f32, y: f32, w: f32, h: f32) needs { Pages } {
@@ -159,7 +160,9 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
                 s.hear("chatwin\nview\t${view_w}\t${view_h}")
                 moved = true
             }
-            let _ = ui.WindowHost.set_cursor(r.window_handle(ui.app.MAIN), kit.cursor_under(lw.session.scene).native().raw())
+            let pointer = kit.cursor_under(lw.session.scene)
+            let _ = ui.WindowHost.set_cursor(r.window_handle(ui.app.MAIN), pointer.native().raw())
+            Pages.cursor(pointer.code())
         }
         let asking = "${s.mode == 2}|${s.ask}"
         let bytes = std.bytes.of_str(asking)
