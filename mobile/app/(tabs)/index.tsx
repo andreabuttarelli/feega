@@ -30,6 +30,7 @@ import { useOpenChat } from '../../src/ui/use-open-chat';
 
 const ICON = 20;
 const ROUND = 40;
+const MAX_SCALE = 1.2;
 
 function Round({ children }: { children: React.ReactNode }) {
   return <View style={styles.round}>{children}</View>;
@@ -46,14 +47,14 @@ export default function Chats() {
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
 
-  const deckTitle = <Text style={type.title} accessibilityRole="header">{countOf(waiting)}</Text>;
+  const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
   const deckActions = [
     <NoticeButton key="notify" />,
     <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
       <Clock size={ICON} color={color.text} />
     </HeaderAction>,
     <Pressable key="chats" style={styles.aside} onPress={putAside} accessibilityRole="button">
-      <Text style={type.label}>Show chats</Text>
+      <Text style={type.label} maxFontSizeMultiplier={MAX_SCALE}>Show chats</Text>
     </Pressable>
   ];
 
@@ -105,12 +106,16 @@ export default function Chats() {
               <X size={14} color={color.text2} />
             </Pressable>
           ) : null}
-          <QuietLine />
+          {over ? null : <QuietLine />}
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} />
           <View style={[styles.foot, over && styles.covered, { paddingBottom: Math.max(bottom, space.s3) }]}>
-            <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
-            <UndoPill />
+            {over ? null : (
+              <>
+                <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
+                <UndoPill />
+              </>
+            )}
             <SearchField value={query} onChange={setQuery} onFocus={() => setSearching(true)} placeholder="Search chats" />
           </View>
         </Centered>

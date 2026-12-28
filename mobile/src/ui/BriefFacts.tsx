@@ -23,7 +23,7 @@ export function BriefFacts({ brief, lines, maxScale }: Props) {
 }
 
 const styles = StyleSheet.create({
-  facts: { gap: space.s3 },
+  facts: { flexShrink: 1, overflow: 'hidden', gap: space.s3 },
   fact: { gap: space.s1 },
   label: { ...type.small, color: color.text2 },
   text: { ...type.body, color: color.bright }
