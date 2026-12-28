@@ -481,7 +481,7 @@ priv fn el_chip(key: str, label: str, on: bool, move msg: Msg, mut v: ui.View<Ms
 
 priv fn el_issue_card(s: State, ignored: bool, i: u64, p: ElProblem, mut v: ui.View<Msg>) {
     let alpha = if p.ignored { 0.6 } else { 1.0 }
-    kit.col(mut v, "issue_${if ignored { "i" } else { "l" }}${i}", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, radius: 12.0, bg: EL_INPUT, opacity: alpha }) { mut v =>
+    kit.col(mut v, "issue_${if ignored { "i" } else { "l" }}${i}", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, radius: 6.0, bg: EL_PANEL, opacity: alpha }) { mut v =>
         kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
             kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: el_sev_col(p.severity.clone()) }) { _v => }
             kit.text(mut v, "sev", el_sev_name(p.severity.clone()), kit.Style { size: 11.0, weight: .Semibold, fg: TEXT_1 })
@@ -489,7 +489,7 @@ priv fn el_issue_card(s: State, ignored: bool, i: u64, p: ElProblem, mut v: ui.V
         }
         kit.text(mut v, "p", p.text.clone(), kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: TEXT_1 })
         kit.row(mut v, "f", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-            let from_txt = if p.src.len() > 0 { p.src.clone() } else { "Page".clone() }
+            let from_txt = if p.src.len() > 0 { el_src(p.src.clone()) } else { "Page".clone() }
             kit.text(mut v, "src", from_txt, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
             let acts = el_actions(p.clone())
             for j in 0..acts.len() {
@@ -571,10 +571,24 @@ priv fn el_bp_label_set(e: Elements, id: str) -> str {
     id.clone()
 }
 
+priv fn el_src(src: str) -> str {
+    if src.len() <= 17 { return src.clone() }
+    "${src[0..14]}…"
+}
+
+priv fn el_device(width: i64) -> str {
+    let widths: [i64; 8] = [1440, 1920, 1280, 1024, 768, 430, 390, 375]
+    let names: [str; 8] = ["Desktop".clone(), "XL".clone(), "Laptop".clone(), "Tablet landscape".clone(), "Tablet".clone(), "Phone 430".clone(), "Phone".clone(), "Phone 375".clone()]
+    for i in 0..widths.len() {
+        if widths[i] == width { return names[i].clone() }
+    }
+    "${width}px"
+}
+
 priv fn el_bp_badge(e: Elements) -> str {
     let choice = e.bp_choice.clone()
-    if choice.len() == 0 { return "editing: all sizes".clone() }
-    if choice == "all" { return "editing: all sizes".clone() }
+    let on = "editing: ${el_device(e.bp_width.round().to_i64())} · "
+    if choice.len() == 0 || choice == "all" { return "${on}all sizes".clone() }
     if choice == "follow" { return "editing: auto · ${e.bp_width.round().to_i64()}px".clone() }
     if choice.starts_with("range:") {
         let parts = std.text.split(choice, ":")
@@ -582,12 +596,12 @@ priv fn el_bp_badge(e: Elements) -> str {
         let high = if parts.len() > 2 { parts[2].clone() } else { "" }
         if low.len() > 0 && high.len() > 0 {
             let h = el_u(high).to_i64() - 1i64
-            return "editing: ${low}–${h}px".clone()
+            return "${on}${low}–${h}px".clone()
         }
-        if high.len() > 0 { return "editing: <${high}px".clone() }
-        if low.len() > 0 { return "editing: ≥${low}px".clone() }
+        if high.len() > 0 { return "${on}<${high}px".clone() }
+        if low.len() > 0 { return "${on}≥${low}px".clone() }
     }
-    "editing: ${el_bp_label_set(e, choice)}".clone()
+    "${on}${el_bp_label_set(e, choice)}".clone()
 }
 
 pub fn elements_breakpoint_bar(s: State, bare: bool, mut v: ui.View<Msg>) {
