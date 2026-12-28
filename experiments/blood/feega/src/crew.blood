@@ -1,22 +1,2193 @@
 namespace app
 
-@derive(Eq) pub enum CrewAreaMsg { Idle, Open, Close }
+const CR_PANEL: kit.Color = kit.rgb(0x141414)
+const CR_BG: kit.Color = kit.rgb(0x080808)
+const CR_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+const CR_HOVER: kit.Color = kit.rgb(0x2A2A2A)
+const CR_RAISED: kit.Color = kit.rgb(0x333333)
+const CR_CARD: kit.Color = kit.rgb(0x1C1C1C)
+const CR_TEXT: kit.Color = kit.rgb(0xF1EFE9)
+const CR_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
+const CR_TEXT3: kit.Color = kit.rgb(0x8B877F)
+const CR_ROLE: kit.Color = kit.rgb(0x7A7873)
+const CR_ACCENT: kit.Color = kit.rgb(0x1F5EFF)
+const CR_ORANGE: kit.Color = kit.rgb(0xFF5100)
+const CR_WARN: kit.Color = kit.rgb(0xE8A33D)
+const CR_GREEN: kit.Color = kit.rgb(0x30D158)
+const CR_RED: kit.Color = kit.rgb(0xE5484D)
+const CR_DIV: kit.Color = kit.rgba(0xF1EFE9, 0.14)
+const CR_LINE: kit.Color = kit.rgba(0xF1EFE9, 0.24)
+const CR_FAINT: kit.Color = kit.rgba(0xF1EFE9, 0.08)
+const CR_TINT: kit.Color = kit.rgba(0xF1EFE9, 0.06)
+const CR_TINT2: kit.Color = kit.rgba(0xF1EFE9, 0.12)
+
+const CR_W: f32 = 380.0
+const CR_X: f32 = 8.0
+const CR_Y: f32 = 78.0
+const CR_MAX_H: f32 = 432.0
+const CR_TRIG_X: f32 = 12.0
+const CR_TRIG_Y: f32 = 40.0
+const CR_TRIG_SIZE: f32 = 32.0
+const CR_PAD: f32 = 4.0
+const CR_ROW_H: f32 = 36.0
+const CR_GROUP_H: f32 = 22.0
+const CR_FOOT_H: f32 = 34.0
+const CR_HEAD_H: f32 = 32.0
+
+const CR_AGENTS: u64 = 0
+const CR_SETTINGS: u64 = 1
+const CR_IMPORT: u64 = 2
+const CR_REVIEW: u64 = 3
+const CR_TEAM: u64 = 4
+const CR_ACTIVITY: u64 = 5
+const CR_ROUTINES: u64 = 6
+const CR_SKILLS: u64 = 7
+const CR_SWARM: u64 = 8
+
+const CR_EXAMPLE_PROMPT: str = "Test the signup with 3 personas: a skeptical founder on desktop, a designer on phone, a PM in a hurry"
+const CR_HOST_COMMAND: str = "npx feega host"
+const CR_CHAT_DETAIL: str = "feegaInspect.chatDetail"
+
+@derive(Eq, std.Json) pub struct CrewDef {
+    slug: str = "",
+    name: str = "",
+    role: str = "",
+    provider: str = "",
+    state: str = "active",
+    instructions: str = "",
+    look_color: u32 = 0x64748B,
+    look_face: u64 = 1u64,
+    face_name: str = "",
+    color_name: str = "",
+    source: str = "",
+    synced: str = "",
+    note: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewFound {
+    ref: str = "",
+    name: str = "",
+    description: str = "",
+    app: str = "",
+    model: str = "",
+    tools: str = "",
+    prompt: str = "",
+    look_color: u32 = 0x64748B,
+    look_face: u64 = 1u64,
+}
+
+@derive(Eq, std.Json) pub struct CrewTeam {
+    id: str = "",
+    name: str = "",
+    slug: str = "",
+    role: str = "",
+    active: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct CrewChat {
+    id: str = "",
+    slug: str = "",
+    title: str = "",
+    last: str = "",
+    running: bool = false,
+    waiting: bool = false,
+    queued: u64 = 0,
+    parent: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewStep {
+    title: str = "",
+    status: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewSub {
+    id: str = "",
+    chat: str = "",
+    name: str = "",
+    status: str = "",
+    started: f32 = 0.0,
+    steps: Vec<CrewStep> = [],
+}
+
+@derive(Eq, std.Json) pub struct CrewRun {
+    id: str = "",
+    chat: str = "",
+    agent: str = "",
+    branch: str = "",
+    prompt: str = "",
+    status: str = "",
+    summary: str = "",
+    note: str = "",
+    pr: str = "",
+    plan_count: u64 = 0,
+    file_count: u64 = 0,
+    plan: Vec<str> = [],
+    files: Vec<str> = [],
+}
+
+@derive(Eq, std.Json) pub struct CrewBg {
+    id: str = "",
+    kind: str = "",
+    title: str = "",
+    parent: str = "",
+    status: str = "",
+    started: f32 = 0.0,
+    elapsed: str = "",
+    chat: str = "",
+    ref: str = "",
+    stop: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewRHist {
+    when: str = "",
+    line: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewRoutine {
+    id: str = "",
+    name: str = "",
+    enabled: bool = false,
+    trigger: str = "",
+    agent: str = "",
+    scope: str = "",
+    next_text: str = "",
+    runs_today: u64 = 0,
+    runs_per_day: u64 = 0,
+    needs_host: bool = false,
+    hook_url: str = "",
+    hook_secret: str = "",
+    running: bool = false,
+    history: Vec<CrewRHist> = [],
+}
+
+@derive(Eq, std.Json) pub struct CrewProblem {
+    id: str = "",
+    problem: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewSkill {
+    name: str = "",
+    description: str = "",
+    source: str = "",
+    expires: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewTSkill {
+    agent: str = "",
+    name: str = "",
+    where: str = "",
+    load: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewMcp {
+    agent: str = "",
+    name: str = "",
+    source: str = "",
+    status: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewMemPend {
+    id: str = "",
+    scope: str = "",
+    taint: str = "",
+    line: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewMemRecent {
+    id: str = "",
+    by: str = "",
+    when: str = "",
+    status: str = "",
+    line: str = "",
+}
+
+@derive(Eq, std.Json) pub struct CrewMemory {
+    slug: str = "",
+    notice: str = "",
+    agent_file: str = "",
+    agent_version: str = "",
+    shared_file: str = "",
+    shared_version: str = "",
+    agent_lines: Vec<str> = [],
+    shared_lines: Vec<str> = [],
+    pending: Vec<CrewMemPend> = [],
+    recent: Vec<CrewMemRecent> = [],
+}
+
+@derive(Eq, std.Json) pub struct CrewReview {
+    id: str = "",
+    persona: str = "",
+    route: str = "",
+    severity: str = "",
+    status: str = "",
+    text: str = "",
+    source: str = "",
+    device: str = "",
+    look_color: u32 = 0x64748B,
+    look_face: u64 = 1u64,
+}
+
+@derive(Eq, std.Json) pub struct CrewPersona {
+    slug: str = "",
+    name: str = "",
+    goals: str = "",
+    look_color: u32 = 0x64748B,
+    look_face: u64 = 1u64,
+}
+
+@derive(Eq, std.Json) pub struct CrewProvider {
+    id: str = "",
+    label: str = "",
+    installed: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct CrewAdapter {
+    agent: str = "",
+    label: str = "",
+    state: str = "",
+}
+
+@derive(Eq) pub enum CrewAreaMsg {
+    Idle,
+    Toggle,
+    Close,
+    Esc,
+    Back,
+    Query(str),
+    ImportQuery(str),
+    Open(str),
+    Eye(str),
+    Power(str),
+    ConfirmOff(str),
+    CancelOff(str),
+    ImportView,
+    Review(str),
+    AddImport,
+    AddOne(str),
+    IgnoreOne(str),
+    IgnoreAll,
+    Restore(str),
+    Rescan,
+    IgnoredToggle,
+    Team,
+    PickTeam(str),
+    ManageTeam,
+    Activity,
+    Routines,
+    Skills,
+    Swarm,
+    RoutineRun(str),
+    RoutineToggle(str),
+    RoutineHist(str),
+    RoutineCopy(str, str),
+    CopyHost,
+    Skill(str, bool),
+    FilterOpen(u64),
+    SetFilterPersona(str),
+    SetFilterRoute(str),
+    CopyPrompt,
+    CopyFix(str),
+    CopyReview(str),
+    NewAgent,
+    Name(str),
+    Role(str),
+    ProviderToggle,
+    ProviderPick(str),
+    InstrEdit,
+    InstrLine(u64, str),
+    InstrAdd,
+    InstrSave,
+    InstrCancel,
+    SaveDef,
+    DeleteDef,
+    Detail(u64),
+    MemTab(u64),
+    MemEdit,
+    MemLine(u64, str),
+    MemAdd,
+    MemSave,
+    MemCancel,
+    MemAllow(str),
+    MemDeny(str),
+    ToolsToggle(u64),
+    StopBg(str, str),
+    RunApprove(str),
+    RunEnter(str),
+    RunLeave,
+    ClearNote,
+}
 
 @derive(Eq, std.Json) pub struct CrewArea {
-    open: bool = false
+    open: bool = false,
+    connected: bool = false,
+    page: u64 = 0,
+    query: str = "",
+    iquery: str = "",
+    ignored_open: bool = false,
+    review_ref: str = "",
+    selected: str = "",
+    asking: str = "",
+    note: str = "",
+    filter_open: u64 = 0,
+    filter_persona: str = "",
+    filter_route: str = "",
+    defs: Vec<CrewDef> = [],
+    providers: Vec<CrewProvider> = [],
+    adapters: Vec<CrewAdapter> = [],
+    found: Vec<CrewFound> = [],
+    ignored: Vec<CrewFound> = [],
+    asked: bool = false,
+    teams: Vec<CrewTeam> = [],
+    manage_url: str = "",
+    active_chat: str = "",
+    chats: Vec<CrewChat> = [],
+    subagents: Vec<CrewSub> = [],
+    runs: Vec<CrewRun> = [],
+    bgs: Vec<CrewBg> = [],
+    entered_run: str = "",
+    entered_agent: str = "",
+    entered_label: str = "",
+    entered_following: bool = false,
+    routines: Vec<CrewRoutine> = [],
+    rproblems: Vec<CrewProblem> = [],
+    rnote: str = "",
+    open_hist: Vec<str> = [],
+    skills: Vec<CrewSkill> = [],
+    tskills: Vec<CrewTSkill> = [],
+    tmcp: Vec<CrewMcp> = [],
+    tools_loaded: Vec<str> = [],
+    memories: Vec<CrewMemory> = [],
+    reviews: Vec<CrewReview> = [],
+    personas: Vec<CrewPersona> = [],
+    chat_detail: str = "conversation",
+    draft_name: str = "",
+    draft_role: str = "",
+    draft_provider: str = "",
+    instr_lines: Vec<str> = [],
+    instr_edit: bool = false,
+    instr_new: str = "",
+    provider_open: bool = false,
+    tools_open: u64 = 0,
+    mem_tab: u64 = 0,
+    mem_edit: bool = false,
+    mem_draft: Vec<str> = [],
+    mem_new: str = "",
+}
+
+@derive(Eq, std.Json) priv struct CrewAskOne { kind: str }
+@derive(Eq, std.Json) priv struct CrewAskSlug { kind: str, slug: str }
+@derive(Eq, std.Json) priv struct CrewAskState { kind: str, slug: str, state: str }
+@derive(Eq, std.Json) priv struct CrewAskRefs { kind: str, refs: Vec<str> }
+@derive(Eq, std.Json) priv struct CrewAskId { kind: str, id: str }
+@derive(Eq, std.Json) priv struct CrewAskCopy { kind: str, text: str }
+@derive(Eq, std.Json) priv struct CrewAskEnable { kind: str, id: str, enabled: bool }
+@derive(Eq, std.Json) priv struct CrewAskSkill { kind: str, name: str, decision: str }
+@derive(Eq, std.Json) priv struct CrewAskMemSave { kind: str, slug: str, scope: str, text: str, base: str }
+@derive(Eq, std.Json) priv struct CrewAskMemDecide { kind: str, slug: str, id: str, approve: bool }
+@derive(Eq, std.Json) priv struct CrewAskCancel { kind: str, chat: str }
+@derive(Eq, std.Json) priv struct CrewAskSetting { kind: str, key: str, value: str }
+
+@derive(Eq, std.Json) priv struct CrewAgentDef {
+    slug: str = "",
+    name: str = "",
+    role: str = "",
+    provider: str = "",
+    instructions: str = "",
+    state: str = "",
+    face: str = "",
+    color: str = "",
+    source: str = "",
+    synced: str = "",
+    note: str = "",
+}
+
+@derive(Eq, std.Json) priv struct CrewAskSave { kind: str, agent: CrewAgentDef }
+
+priv fn crew_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0) }
+
+priv fn crew_icon(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, ic, size, crew_ink(c))
+}
+
+priv fn crew_line(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32) {
+    c.line(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, st)
+}
+
+priv fn crew_back_icon(mut v: ui.View<Msg>, key: str, c: kit.Color) {
+    let size = 14.0
+    let st = ui.canvas.StrokeStyle { width: size * 2.0 / 24.0, ink: crew_ink(c) }
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 24.0
+        crew_line(mut cv, k, st, 19.0, 12.0, 5.0, 12.0)
+        crew_line(mut cv, k, st, 12.0, 5.0, 5.0, 12.0)
+        crew_line(mut cv, k, st, 5.0, 12.0, 12.0, 19.0)
+    }
+}
+
+priv fn crew_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn crew_u64(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn crew_decode(t: str) -> str {
+    std.text.replace(t, "\\n", "\n")
+}
+
+priv fn crew_cut(t: str, max: u64) -> str {
+    let s = t.trim()
+    if s.len() <= max { return s.clone() }
+    let cut = s.floor_char_boundary(max)
+    if cut == 0 { return s.clone() }
+    "${s[0..cut].clone()}…"
+}
+
+priv fn crew_join(xs: Vec<str>) -> str {
+    let out = ""
+    for i in 0..xs.len() {
+        if i > 0u64 { out = "${out}\n" }
+        out = "${out}${xs[i]}"
+    }
+    out
+}
+
+priv fn crew_split_lines(t: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if t.len() == 0 { return out }
+    for line in std.text.split(t, "\n") { out.push(line.clone()) }
+    out
+}
+
+priv fn crew_def_ix(a: CrewArea, slug: str) -> i64 {
+    for i in 0..a.defs.len() {
+        if a.defs[i].slug == slug { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn crew_found_ix(xs: Vec<CrewFound>, ref: str) -> i64 {
+    for i in 0..xs.len() {
+        if xs[i].ref == ref { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn crew_provider_label(a: CrewArea, id: str) -> str {
+    for i in 0..a.providers.len() {
+        if a.providers[i].id == id { return a.providers[i].label.clone() }
+    }
+    id.clone()
+}
+
+priv fn crew_routine_ix(a: CrewArea, id: str) -> i64 {
+    for i in 0..a.routines.len() {
+        if a.routines[i].id == id { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn crew_review_ix(a: CrewArea, id: str) -> i64 {
+    for i in 0..a.reviews.len() {
+        if a.reviews[i].id == id { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn crew_mem_ix(a: CrewArea, slug: str) -> i64 {
+    for i in 0..a.memories.len() {
+        if a.memories[i].slug == slug { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn crew_mem(a: CrewArea, slug: str) -> CrewMemory {
+    let ix = crew_mem_ix(a, slug)
+    if ix >= 0 { a.memories[ix.to_u64()].clone() } else { CrewMemory {} }
+}
+
+priv fn crew_def(a: CrewArea, slug: str) -> CrewDef {
+    let ix = crew_def_ix(a, slug)
+    if ix >= 0 { a.defs[ix.to_u64()].clone() } else { CrewDef {} }
+}
+
+fn CrewArea.crew_reset_snapshot(mut a: CrewArea) {
+    a.defs = []
+    a.providers = []
+    a.adapters = []
+    a.found = []
+    a.ignored = []
+    a.asked = false
+    a.teams = []
+    a.manage_url = ""
+    a.active_chat = ""
+    a.chats = []
+    a.subagents = []
+    a.runs = []
+    a.bgs = []
+    a.entered_run = ""
+    a.entered_agent = ""
+    a.entered_label = ""
+    a.entered_following = false
+    a.routines = []
+    a.rproblems = []
+    a.rnote = ""
+    a.skills = []
+    a.tskills = []
+    a.tmcp = []
+    a.tools_loaded = []
+    a.memories = []
+    a.reviews = []
+    a.personas = []
+    a.chat_detail = "conversation"
 }
 
 fn CrewArea.hear(mut a: CrewArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let tag = f[0].clone()
+        if tag == "snap" {
+            a.crew_reset_snapshot()
+        } else if tag == "conn" && f.len() >= 2 {
+            a.connected = f[1] == "1"
+        } else if tag == "adapter" && f.len() >= 4 {
+            a.adapters.push(CrewAdapter { agent: f[1].clone(), label: f[2].clone(), state: f[3].clone() })
+        } else if tag == "provider" && f.len() >= 4 {
+            a.providers.push(CrewProvider { id: f[1].clone(), label: f[2].clone(), installed: f[3] == "1" })
+        } else if tag == "def" && f.len() >= 14 {
+            a.defs.push(CrewDef {
+                slug: f[1].clone(), name: f[2].clone(), role: f[3].clone(), provider: f[4].clone(), state: f[5].clone(),
+                instructions: crew_decode(f[6].clone()), look_color: crew_u64(f[7]).to_u32(), look_face: crew_u64(f[8]),
+                face_name: f[9].clone(), color_name: f[10].clone(), source: f[11].clone(), synced: f[12].clone(), note: f[13].clone(),
+            })
+        } else if tag == "found" && f.len() >= 8 {
+            a.found.push(CrewFound {
+                ref: f[1].clone(), name: f[2].clone(), description: f[3].clone(), app: f[4].clone(), model: f[5].clone(),
+                tools: f[6].clone(), prompt: crew_decode(f[7].clone()),
+                look_color: if f.len() > 8 { crew_u64(f[8]).to_u32() } else { 0x64748B },
+                look_face: if f.len() > 9 { crew_u64(f[9]) } else { 1u64 },
+            })
+        } else if tag == "ignored" && f.len() >= 5 {
+            a.ignored.push(CrewFound {
+                ref: f[1].clone(), name: f[2].clone(), description: f[3].clone(), app: f[4].clone(),
+                look_color: if f.len() > 5 { crew_u64(f[5]).to_u32() } else { 0x64748B },
+                look_face: if f.len() > 6 { crew_u64(f[6]) } else { 1u64 },
+            })
+        } else if tag == "asked" && f.len() >= 2 {
+            a.asked = f[1] == "1"
+        } else if tag == "team" && f.len() >= 6 {
+            a.teams.push(CrewTeam { id: f[1].clone(), name: f[2].clone(), slug: f[3].clone(), role: f[4].clone(), active: f[5] == "1" })
+        } else if tag == "manage" && f.len() >= 2 {
+            a.manage_url = f[1].clone()
+        } else if tag == "activechat" && f.len() >= 2 {
+            a.active_chat = f[1].clone()
+        } else if tag == "chat" && f.len() >= 9 {
+            a.chats.push(CrewChat { id: f[1].clone(), slug: f[2].clone(), title: f[3].clone(), last: f[4].clone(), running: f[5] == "1", waiting: f[6] == "1", queued: crew_u64(f[7]), parent: f[8].clone() })
+        } else if tag == "subagent" && f.len() >= 6 {
+            a.subagents.push(CrewSub { id: f[1].clone(), chat: f[2].clone(), name: f[3].clone(), status: f[4].clone(), started: crew_num(f[5]) })
+        } else if tag == "substep" && f.len() >= 4 {
+            for j in 0..a.subagents.len() {
+                if a.subagents[j].id == f[1] { a.subagents[j].steps.push(CrewStep { title: f[2].clone(), status: f[3].clone() }) }
+            }
+        } else if tag == "run" && f.len() >= 12 {
+            a.runs.push(CrewRun {
+                id: f[1].clone(), chat: f[2].clone(), agent: f[3].clone(), branch: f[4].clone(), prompt: f[5].clone(),
+                status: f[6].clone(), summary: f[7].clone(), note: f[8].clone(), pr: f[9].clone(),
+                plan_count: crew_u64(f[10]), file_count: crew_u64(f[11]),
+            })
+        } else if tag == "runplan" && f.len() >= 3 {
+            for j in 0..a.runs.len() {
+                if a.runs[j].id == f[1] { a.runs[j].plan.push(f[2].clone()) }
+            }
+        } else if tag == "runfile" && f.len() >= 4 {
+            for j in 0..a.runs.len() {
+                if a.runs[j].id == f[1] { a.runs[j].files.push("${f[2]} (${f[3]})") }
+            }
+        } else if tag == "entered" && f.len() >= 5 {
+            a.entered_run = f[1].clone()
+            a.entered_agent = f[2].clone()
+            a.entered_label = f[3].clone()
+            a.entered_following = f[4] == "1"
+        } else if tag == "bg" && f.len() >= 11 {
+            a.bgs.push(CrewBg {
+                id: f[1].clone(), kind: f[2].clone(), title: f[3].clone(), parent: f[4].clone(), status: f[5].clone(),
+                started: crew_num(f[6]), elapsed: f[7].clone(), chat: f[8].clone(), ref: f[9].clone(), stop: f[10].clone(),
+            })
+        } else if tag == "bgt" && f.len() >= 3 {
+            for j in 0..a.bgs.len() {
+                if a.bgs[j].id == f[1] { a.bgs[j].elapsed = f[2].clone() }
+            }
+        } else if tag == "rnote" && f.len() >= 2 {
+            a.rnote = f[1].clone()
+        } else if tag == "rproblem" && f.len() >= 3 {
+            a.rproblems.push(CrewProblem { id: f[1].clone(), problem: f[2].clone() })
+        } else if tag == "routine" && f.len() >= 14 {
+            a.routines.push(CrewRoutine {
+                id: f[1].clone(), name: f[2].clone(), enabled: f[3] == "1", trigger: f[4].clone(), agent: f[5].clone(),
+                scope: f[6].clone(), next_text: f[7].clone(), runs_today: crew_u64(f[8]), runs_per_day: crew_u64(f[9]),
+                needs_host: f[10] == "1", hook_url: f[11].clone(), hook_secret: f[12].clone(), running: f[13] == "1",
+            })
+        } else if tag == "rhist" && f.len() >= 4 {
+            for j in 0..a.routines.len() {
+                if a.routines[j].id == f[1] { a.routines[j].history.push(CrewRHist { when: f[2].clone(), line: f[3].clone() }) }
+            }
+        } else if tag == "skill" && f.len() >= 5 {
+            a.skills.push(CrewSkill { name: f[1].clone(), description: f[2].clone(), source: f[3].clone(), expires: f[4].clone() })
+        } else if tag == "toolshead" && f.len() >= 3 {
+            a.tskills.retain { x => x.agent != f[1] }
+            a.tmcp.retain { x => x.agent != f[1] }
+            if !a.tools_loaded.contains(f[1].clone()) { a.tools_loaded.push(f[1].clone()) }
+        } else if tag == "tskill" && f.len() >= 5 {
+            a.tskills.push(CrewTSkill { agent: f[1].clone(), name: f[2].clone(), where: f[3].clone(), load: f[4].clone() })
+        } else if tag == "tmcp" && f.len() >= 5 {
+            a.tmcp.push(CrewMcp { agent: f[1].clone(), name: f[2].clone(), source: f[3].clone(), status: f[4].clone() })
+        } else if tag == "memstart" && f.len() >= 7 {
+            a.memories.push(CrewMemory {
+                slug: f[1].clone(), notice: f[2].clone(), agent_file: f[3].clone(), agent_version: f[4].clone(),
+                shared_file: f[5].clone(), shared_version: f[6].clone(),
+            })
+        } else if tag == "memline" && f.len() >= 4 {
+            for j in 0..a.memories.len() {
+                if a.memories[j].slug == f[1] {
+                    if f[2] == "agent" { a.memories[j].agent_lines.push(f[3].clone()) } else { a.memories[j].shared_lines.push(f[3].clone()) }
+                }
+            }
+        } else if tag == "mempend" && f.len() >= 6 {
+            for j in 0..a.memories.len() {
+                if a.memories[j].slug == f[1] {
+                    a.memories[j].pending.push(CrewMemPend { id: f[2].clone(), scope: f[3].clone(), taint: f[4].clone(), line: f[5].clone() })
+                }
+            }
+        } else if tag == "memrecent" && f.len() >= 7 {
+            for j in 0..a.memories.len() {
+                if a.memories[j].slug == f[1] {
+                    a.memories[j].recent.push(CrewMemRecent { id: f[2].clone(), by: f[3].clone(), when: f[4].clone(), status: f[5].clone(), line: f[6].clone() })
+                }
+            }
+        } else if tag == "review" && f.len() >= 9 {
+            a.reviews.push(CrewReview {
+                id: f[1].clone(), persona: f[2].clone(), route: f[3].clone(), severity: f[4].clone(), status: f[5].clone(),
+                text: f[6].clone(), source: f[7].clone(), device: f[8].clone(),
+                look_color: if f.len() > 9 { crew_u64(f[9]).to_u32() } else { 0x64748B },
+                look_face: if f.len() > 10 { crew_u64(f[10]) } else { 1u64 },
+            })
+        } else if tag == "persona" && f.len() >= 4 {
+            a.personas.push(CrewPersona {
+                slug: f[1].clone(), name: f[2].clone(), goals: f[3].clone(),
+                look_color: if f.len() > 4 { crew_u64(f[4]).to_u32() } else { 0x64748B },
+                look_face: if f.len() > 5 { crew_u64(f[5]) } else { 1u64 },
+            })
+        } else if tag == "chatdetail" && f.len() >= 2 {
+            a.chat_detail = f[1].clone()
+        }
+    }
+    if a.page == CR_SETTINGS && crew_def_ix(a, a.selected) < 0 { a.page = CR_AGENTS }
+    if a.page == CR_REVIEW && crew_found_ix(a.found, a.review_ref) < 0 { a.page = CR_IMPORT }
+}
+
+priv fn crew_ask_one(kind: str) -> str { std.json.encode(CrewAskOne { kind: kind.clone() }) }
+priv fn crew_ask_slug(kind: str, slug: str) -> str { std.json.encode(CrewAskSlug { kind: kind.clone(), slug: slug.clone() }) }
+priv fn crew_ask_state(slug: str, state: str) -> str { std.json.encode(CrewAskState { kind: "agent-state-set".clone(), slug: slug.clone(), state: state.clone() }) }
+priv fn crew_ask_id(kind: str, id: str) -> str { std.json.encode(CrewAskId { kind: kind.clone(), id: id.clone() }) }
+priv fn crew_ask_copy(text: str) -> str { std.json.encode(CrewAskCopy { kind: "copy".clone(), text: text.clone() }) }
+priv fn crew_ask_refs(kind: str, refs: Vec<str>) -> str { std.json.encode(CrewAskRefs { kind: kind.clone(), refs: refs.clone() }) }
+priv fn crew_ask_cancel(chat: str) -> str { std.json.encode(CrewAskCancel { kind: "ai-cancel".clone(), chat: chat.clone() }) }
+
+priv fn crew_detail_value(idx: u64) -> str {
+    if idx == 1u64 { "steps".clone() } else if idx == 2u64 { "full".clone() } else { "conversation".clone() }
+}
+
+priv fn crew_waiting(a: CrewArea, slug: str) -> bool {
+    for i in 0..a.chats.len() {
+        if a.chats[i].slug == slug && a.chats[i].waiting { return true }
+    }
+    false
+}
+
+priv fn crew_off_ask(a: CrewArea, def: CrewDef) -> str {
+    let working = false
+    let queued = 0u64
+    let delegated = 0u64
+    for i in 0..a.chats.len() {
+        if a.chats[i].slug != def.slug { continue }
+        if a.chats[i].running { working = true }
+        queued += a.chats[i].queued
+        for j in 0..a.chats.len() {
+            if a.chats[j].parent == a.chats[i].id && a.chats[j].running { delegated += 1u64 }
+        }
+    }
+    if !working && queued == 0u64 && delegated == 0u64 { return "" }
+    let out = ""
+    if working { out = "Working now".clone() }
+    if queued > 0u64 {
+        if out.len() > 0 { out = "${out}, " }
+        out = "${out}${queued} queued"
+    }
+    if delegated > 0u64 {
+        if out.len() > 0 { out = "${out}, " }
+        out = "${out}${delegated} delegated"
+    }
+    "${out}. Turn off after this reply?"
+}
+
+priv fn crew_matches(q: str, def: CrewDef) -> bool {
+    let needle = std.text.lower(q.trim())
+    if needle.len() == 0 { return true }
+    std.text.lower("${def.name} ${def.role}").contains(needle)
+}
+
+priv fn crew_ordered(a: CrewArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let groups: [str; 3] = ["active", "hidden", "off"]
+    for g in groups {
+        for i in 0..a.defs.len() {
+            if a.defs[i].state == g && crew_matches(a.query, a.defs[i]) { out.push(i) }
+        }
+    }
+    out
+}
+
+priv fn crew_import_title(a: CrewArea) -> str {
+    if a.found.len() == 0 { return "Import agents".clone() }
+    let first = ""
+    let same = true
+    for i in 0..a.found.len() {
+        if i == 0u64 { first = a.found[i].app.clone() } else if a.found[i].app != first { same = false }
+    }
+    if same && first.len() > 0 { "Import from ${first}" } else { "Import agents".clone() }
+}
+
+priv fn crew_found_matches(q: str, row: CrewFound) -> bool {
+    let needle = std.text.lower(q.trim())
+    if needle.len() == 0 { return true }
+    std.text.lower("${row.name} ${row.description}").contains(needle)
+}
+
+priv fn crew_found_ordered(a: CrewArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.found.len() {
+        if crew_found_matches(a.iquery, a.found[i]) { out.push(i) }
+    }
+    out
+}
+
+priv fn crew_work_noun(kind: str) -> str {
+    if kind == "subagent" { "subagent".clone() } else if kind == "routine" { "routine".clone() } else { "agent".clone() }
+}
+
+priv fn crew_working_line(a: CrewArea) -> str {
+    let n = a.bgs.len()
+    if n == 0u64 { return "".clone() }
+    let noun = crew_work_noun(a.bgs[0].kind.clone())
+    let same = true
+    for i in 1..a.bgs.len() {
+        if crew_work_noun(a.bgs[i].kind.clone()) != noun { same = false }
+    }
+    let word = if same { noun } else { "agent".clone() }
+    let suffix = if n == 1u64 { "".clone() } else { "s".clone() }
+    "${n} ${word}${suffix} working"
+}
+
+priv fn crew_bg_label(kind: str) -> str {
+    if kind == "subagent" { "Subagent".clone() }
+    else if kind == "run" { "Worktree run".clone() }
+    else if kind == "delegate" { "Delegated agent".clone() }
+    else if kind == "routine" { "Routine".clone() }
+    else { "Team agent".clone() }
+}
+
+priv fn crew_bg_icon(kind: str) -> app.icons.Icon {
+    if kind == "run" { .GitBranch } else if kind == "routine" { .Workflow } else if kind == "subagent" { .Sparkles } else { .CircleUserRound }
+}
+
+priv fn crew_status_color(status: str) -> kit.Color {
+    if status == "done" { CR_GREEN } else if status == "failed" { CR_RED } else if status == "running" || status == "pending" { CR_ORANGE } else { CR_TEXT3 }
+}
+
+priv fn crew_resolved_count(a: CrewArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.reviews.len() {
+        if a.reviews[i].status != "resolved" { n += 1u64 }
+    }
+    n
+}
+
+priv fn crew_persona_name(a: CrewArea, slug: str) -> str {
+    for i in 0..a.personas.len() {
+        if a.personas[i].slug == slug { return a.personas[i].name.clone() }
+    }
+    slug.clone()
+}
+
+priv fn crew_unique_personas(a: CrewArea) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..a.reviews.len() {
+        if a.reviews[i].status == "resolved" { continue }
+        if !out.contains(a.reviews[i].persona.clone()) { out.push(a.reviews[i].persona.clone()) }
+    }
+    out
+}
+
+priv fn crew_unique_routes(a: CrewArea) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..a.reviews.len() {
+        if a.reviews[i].status == "resolved" { continue }
+        if !out.contains(a.reviews[i].route.clone()) { out.push(a.reviews[i].route.clone()) }
+    }
+    out
+}
+
+priv fn crew_findings(a: CrewArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.reviews.len() {
+        let r = a.reviews[i]
+        if r.status == "resolved" { continue }
+        if a.filter_persona.len() > 0 && r.persona != a.filter_persona { continue }
+        if a.filter_route.len() > 0 && r.route != a.filter_route { continue }
+        out.push(i)
+    }
+    out
+}
+
+priv fn crew_fix_prompt(note: CrewReview) -> str {
+    let device = if note.device.len() > 0 { note.device.clone() } else { "desktop".clone() }
+    let where = if note.source.len() > 0 { ", at ${note.source}" } else { "" }
+    let lines: [str; 4] = [
+        "Fix a problem on the page ${note.route}${where}.",
+        "Problem, from the persona ${note.persona} (${note.severity}): ${note.text}",
+        "Find the cause in the code and fix it.",
+        "Then check it again: call feega_review screen with route ${note.route}, persona ${note.persona} and device ${device}. If the problem is gone, call feega_review note with id ${note.id} and status resolved. If it is still there, call it with id ${note.id} and the updated text.",
+    ]
+    let out = ""
+    for i in 0..4u64 {
+        if i > 0u64 { out = "${out}\n" }
+        out = "${out}${lines[i]}"
+    }
+    out
+}
+
+priv fn crew_review_prompt(a: CrewArea, note: CrewReview) -> str {
+    let device = if note.device.len() > 0 { note.device.clone() } else { "desktop".clone() }
+    let out = "Review ${note.route} again as the persona ${note.persona} on ${device}: call feega_review screen with route ${note.route}, persona ${note.persona} and device ${device}.\nEarlier notes, now maybe fixed. Look at the new screen and check each one:"
+    for i in 0..a.reviews.len() {
+        let r = a.reviews[i]
+        if r.route == note.route && r.persona == note.persona && r.status != "resolved" {
+            let src = if r.source.len() > 0 { " (${r.source})" } else { "" }
+            out = "${out}\n- ${r.id}: ${r.text}${src}"
+        }
+    }
+    "${out}\nFor each note that is fixed, call feega_review note with its id and status resolved. For each that is not, call it with id and the updated text. Add new notes for new problems."
+}
+
+priv fn crew_prompt_text(a: CrewArea) -> str {
+    if a.personas.len() == 0 { return CR_EXAMPLE_PROMPT.clone() }
+    let list = ""
+    for i in 0..a.personas.len() {
+        if i > 0u64 { list = "${list}, " }
+        list = "${list}\"${a.personas[i].slug}\""
+    }
+    "Test my app with my saved personas: call feega_swarm start with slugs [${list}]."
+}
+
+priv fn crew_unique_slug(a: CrewArea, base: str) -> str {
+    if crew_def_ix(a, base) < 0 { return base.clone() }
+    for n in 2..1000u64 {
+        let candidate = "${base}-${n}"
+        if crew_def_ix(a, candidate) < 0 { return candidate }
+    }
+    "${base}-new"
+}
+
+priv fn crew_agent_json(def: CrewDef, name: str, role: str, provider: str, instructions: str) -> CrewAgentDef {
+    CrewAgentDef {
+        slug: def.slug.clone(), name: name.clone(), role: role.clone(), provider: provider.clone(), instructions: instructions.clone(),
+        state: def.state.clone(), face: def.face_name.clone(), color: def.color_name.clone(),
+        source: def.source.clone(), synced: def.synced.clone(), note: def.note.clone(),
+    }
 }
 
 fn CrewArea.update(mut a: CrewArea, move m: CrewAreaMsg) -> str {
-    match m {
+    let out = ""
+    match move m {
         .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+        .Toggle => {
+            if a.open {
+                a.open = false
+                a.page = CR_AGENTS
+                a.asking = ""
+                a.query = ""
+                a.iquery = ""
+                a.ignored_open = false
+                a.review_ref = ""
+                a.note = ""
+                a.filter_open = 0u64
+                a.mem_edit = false
+                a.instr_edit = false
+                a.provider_open = false
+                a.tools_open = 0u64
+            } else {
+                a.open = true
+                a.page = CR_AGENTS
+                a.asking = ""
+                a.note = ""
+            }
+        }
+        .Close => {
+            a.open = false
+            a.page = CR_AGENTS
+            a.asking = ""
+            a.note = ""
+        }
+        .Esc => {
+            if a.asking.len() > 0 { a.asking = "" }
+            else if a.page != CR_AGENTS {
+                a.page = CR_AGENTS
+                a.note = ""
+                a.mem_edit = false
+                a.instr_edit = false
+            } else { a.open = false }
+        }
+        .Back => {
+            if a.page == CR_REVIEW { a.page = CR_IMPORT } else { a.page = CR_AGENTS }
+            a.note = ""
+            a.asking = ""
+            a.mem_edit = false
+            a.instr_edit = false
+            a.provider_open = false
+            a.tools_open = 0u64
+            a.filter_open = 0u64
+        }
+        .Query(q) => { a.query = move q }
+        .ImportQuery(q) => { a.iquery = move q }
+        .Open(slug) => {
+            a.selected = slug.clone()
+            a.page = CR_SETTINGS
+            a.mem_tab = 0u64
+            a.mem_edit = false
+            a.instr_edit = false
+            a.provider_open = false
+            a.tools_open = 0u64
+            a.note = ""
+            let def = crew_def(a, slug.clone())
+            if def.slug.len() > 0 {
+                a.draft_name = def.name.clone()
+                a.draft_role = def.role.clone()
+                a.draft_provider = def.provider.clone()
+                a.instr_lines = crew_split_lines(def.instructions.clone())
+                a.instr_new = ""
+            }
+            out = crew_ask_slug("memory-ask", slug)
+        }
+        .Eye(slug) => {
+            let ix = crew_def_ix(a, slug.clone())
+            if ix >= 0 && a.connected {
+                let state = a.defs[ix.to_u64()].state.clone()
+                if state == "active" {
+                    a.defs[ix.to_u64()].state = "hidden".clone()
+                    out = crew_ask_state(slug, "hidden")
+                } else if state == "hidden" {
+                    a.defs[ix.to_u64()].state = "active".clone()
+                    out = crew_ask_state(slug, "active")
+                }
+            }
+        }
+        .Power(slug) => {
+            let ix = crew_def_ix(a, slug.clone())
+            if ix >= 0 && a.connected {
+                let def = crew_def(a, slug.clone())
+                if def.state == "off" {
+                    a.defs[ix.to_u64()].state = "active".clone()
+                    out = crew_ask_state(slug, "active")
+                } else {
+                    let ask = crew_off_ask(a, def)
+                    if ask.len() > 0 {
+                        a.asking = slug.clone()
+                    } else {
+                        a.defs[ix.to_u64()].state = "off".clone()
+                        out = crew_ask_state(slug, "off")
+                    }
+                }
+            }
+        }
+        .ConfirmOff(slug) => {
+            let ix = crew_def_ix(a, slug.clone())
+            a.asking = ""
+            if ix >= 0 {
+                a.defs[ix.to_u64()].state = "off".clone()
+                out = crew_ask_state(slug, "off")
+            }
+        }
+        .CancelOff(_) => { a.asking = "" }
+        .ImportView => { a.page = CR_IMPORT; a.iquery = ""; a.ignored_open = false; a.review_ref = "" }
+        .Review(ref) => { a.review_ref = ref.clone(); a.page = CR_REVIEW }
+        .AddImport => {
+            let refs: Vec<str> = []
+            let rows = crew_found_ordered(a)
+            for i in 0..rows.len() { refs.push(a.found[rows[i]].ref.clone()) }
+            if refs.len() > 0 {
+                out = crew_ask_refs("agent-import-add", refs)
+                a.page = CR_IMPORT
+            }
+        }
+        .AddOne(ref) => {
+            let refs: Vec<str> = []
+            refs.push(ref.clone())
+            out = crew_ask_refs("agent-import-add", refs)
+            a.page = CR_IMPORT
+        }
+        .IgnoreOne(ref) => {
+            let refs: Vec<str> = []
+            refs.push(ref.clone())
+            out = crew_ask_refs("agent-import-ignore", refs)
+            a.page = CR_IMPORT
+        }
+        .IgnoreAll => {
+            let refs: Vec<str> = []
+            for i in 0..a.found.len() { refs.push(a.found[i].ref.clone()) }
+            if refs.len() > 0 {
+                out = crew_ask_refs("agent-import-ignore", refs)
+                a.page = CR_IMPORT
+            }
+        }
+        .Restore(ref) => {
+            let refs: Vec<str> = []
+            refs.push(ref.clone())
+            out = crew_ask_refs("agent-import-restore", refs)
+        }
+        .Rescan => { out = crew_ask_one("agent-import-rescan") }
+        .IgnoredToggle => { a.ignored_open = !a.ignored_open }
+        .Team => { a.page = CR_TEAM; a.note = "" }
+        .PickTeam(id) => { out = crew_ask_id("choose-team", id) }
+        .ManageTeam => { out = crew_ask_one("manage-team") }
+        .Activity => { a.page = CR_ACTIVITY; a.note = "" }
+        .Routines => { a.page = CR_ROUTINES; a.note = "" }
+        .Skills => { a.page = CR_SKILLS; a.note = "" }
+        .Swarm => { a.page = CR_SWARM; a.note = ""; a.filter_open = 0u64 }
+        .RoutineRun(id) => { out = crew_ask_id("routine-run", id) }
+        .RoutineToggle(id) => {
+            let ix = crew_routine_ix(a, id.clone())
+            if ix >= 0 {
+                let on = !a.routines[ix.to_u64()].enabled
+                a.routines[ix.to_u64()].enabled = on
+                out = std.json.encode(CrewAskEnable { kind: "routine-enable".clone(), id: id.clone(), enabled: on })
+            }
+        }
+        .RoutineHist(id) => {
+            if a.open_hist.contains(id.clone()) { a.open_hist.retain { x => x != id.clone() } }
+            else { a.open_hist.push(id.clone()) }
+        }
+        .RoutineCopy(id, which) => {
+            let ix = crew_routine_ix(a, id.clone())
+            if ix >= 0 {
+                let row = a.routines[ix.to_u64()]
+                let text = if which == "url" { row.hook_url.clone() } else if which == "secret" { row.hook_secret.clone() } else { CR_HOST_COMMAND.clone() }
+                if text.len() > 0 {
+                    out = crew_ask_copy(text)
+                    a.note = "Copied".clone()
+                }
+            }
+        }
+        .CopyHost => { out = crew_ask_copy(CR_HOST_COMMAND.clone()); a.note = "Copied".clone() }
+        .Skill(name, accept) => {
+            let decision = if accept { "accept".clone() } else { "dismiss".clone() }
+            out = std.json.encode(CrewAskSkill { kind: "skill-decide".clone(), name: name.clone(), decision })
+        }
+        .FilterOpen(which) => {
+            if a.filter_open == which { a.filter_open = 0u64 } else { a.filter_open = which }
+        }
+        .SetFilterPersona(value) => { a.filter_persona = move value; a.filter_open = 0u64 }
+        .SetFilterRoute(value) => { a.filter_route = move value; a.filter_open = 0u64 }
+        .CopyPrompt => { out = crew_ask_copy(crew_prompt_text(a)); a.note = "Prompt copied".clone() }
+        .CopyFix(id) => {
+            let ix = crew_review_ix(a, id)
+            if ix >= 0 {
+                out = crew_ask_copy(crew_fix_prompt(a.reviews[ix.to_u64()].clone()))
+                a.note = "Prompt copied".clone()
+            }
+        }
+        .CopyReview(id) => {
+            let ix = crew_review_ix(a, id)
+            if ix >= 0 {
+                out = crew_ask_copy(crew_review_prompt(a, a.reviews[ix.to_u64()].clone()))
+                a.note = "Prompt copied".clone()
+            }
+        }
+        .NewAgent => {
+            let slug = crew_unique_slug(a, "new-agent")
+            let agent = CrewAgentDef {
+                slug: slug,
+                name: "New agent".clone(),
+                role: "Describe what this agent does".clone(),
+                provider: "claude".clone(),
+                instructions: "Write the instructions this agent follows.".clone(),
+                state: "active".clone(),
+                face: "".clone(),
+                color: "".clone(),
+                source: "".clone(),
+                synced: "".clone(),
+                note: "".clone(),
+            }
+            out = std.json.encode(CrewAskSave { kind: "agent-def-save".clone(), agent })
+        }
+        .Name(t) => { a.draft_name = move t }
+        .Role(t) => { a.draft_role = move t }
+        .ProviderToggle => { a.provider_open = !a.provider_open }
+        .ProviderPick(id) => { a.draft_provider = move id; a.provider_open = false }
+        .InstrEdit => {
+            if !a.instr_edit {
+                let def = crew_def(a, a.selected.clone())
+                if def.slug.len() > 0 {
+                    a.instr_lines = crew_split_lines(def.instructions.clone())
+                    a.instr_new = ""
+                    a.instr_edit = true
+                }
+            }
+        }
+        .InstrLine(i, value) => {
+            if i < a.instr_lines.len() { a.instr_lines[i] = move value }
+        }
+        .InstrAdd => {
+            let added = a.instr_new.clone()
+            a.instr_lines.push(move added)
+            a.instr_new = ""
+        }
+        .InstrSave => { a.instr_edit = false; a.instr_new = "" }
+        .InstrCancel => {
+            let def = crew_def(a, a.selected.clone())
+            if def.slug.len() > 0 { a.instr_lines = crew_split_lines(def.instructions.clone()) }
+            a.instr_edit = false
+            a.instr_new = ""
+        }
+        .SaveDef => {
+            let def = crew_def(a, a.selected.clone())
+            if def.slug.len() > 0 {
+                let text = crew_join(a.instr_lines.clone())
+                let agent = crew_agent_json(def, a.draft_name.clone(), a.draft_role.clone(), a.draft_provider.clone(), text)
+                out = std.json.encode(CrewAskSave { kind: "agent-def-save".clone(), agent })
+                a.instr_edit = false
+                a.note = "Saved".clone()
+            }
+        }
+        .DeleteDef => {
+            let slug = a.selected.clone()
+            if slug.len() > 0 {
+                out = crew_ask_slug("agent-def-remove", slug)
+                a.page = CR_AGENTS
+                a.selected = ""
+                a.asking = ""
+            }
+        }
+        .Detail(idx) => {
+            let value = crew_detail_value(idx)
+            a.chat_detail = value.clone()
+            out = std.json.encode(CrewAskSetting { kind: "setting".clone(), key: CR_CHAT_DETAIL.clone(), value })
+        }
+        .MemTab(tab) => { a.mem_tab = tab; a.mem_edit = false; a.mem_draft = []; a.mem_new = "" }
+        .MemEdit => {
+            if !a.mem_edit {
+                let mem = crew_mem(a, a.selected.clone())
+                if mem.slug.len() > 0 {
+                    if a.mem_tab == 0u64 { a.mem_draft = mem.agent_lines.clone() } else { a.mem_draft = mem.shared_lines.clone() }
+                    a.mem_new = ""
+                    a.mem_edit = true
+                }
+            }
+        }
+        .MemLine(i, value) => {
+            if i < a.mem_draft.len() { a.mem_draft[i] = move value }
+        }
+        .MemAdd => {
+            let added = a.mem_new.clone()
+            a.mem_draft.push(move added)
+            a.mem_new = ""
+        }
+        .MemSave => {
+            let mem = crew_mem(a, a.selected.clone())
+            if mem.slug.len() > 0 {
+                let scope = if a.mem_tab == 0u64 { "agent".clone() } else { "shared".clone() }
+                let base = if a.mem_tab == 0u64 { mem.agent_version.clone() } else { mem.shared_version.clone() }
+                let text = crew_join(a.mem_draft.clone())
+                out = std.json.encode(CrewAskMemSave { kind: "memory-save".clone(), slug: a.selected.clone(), scope, text, base })
+                a.mem_edit = false
+            }
+        }
+        .MemCancel => { a.mem_edit = false; a.mem_draft = []; a.mem_new = "" }
+        .MemAllow(id) => { out = std.json.encode(CrewAskMemDecide { kind: "memory-decide".clone(), slug: a.selected.clone(), id: id.clone(), approve: true }) }
+        .MemDeny(id) => { out = std.json.encode(CrewAskMemDecide { kind: "memory-decide".clone(), slug: a.selected.clone(), id: id.clone(), approve: false }) }
+        .ToolsToggle(which) => {
+            if a.tools_open == which { a.tools_open = 0u64 } else { a.tools_open = which }
+        }
+        .StopBg(kind, ref) => {
+            if kind == "run" { out = crew_ask_id("agent-run-reject", ref) } else { out = crew_ask_cancel(ref) }
+        }
+        .RunApprove(id) => { out = crew_ask_id("agent-run-approve", id) }
+        .RunEnter(id) => { out = crew_ask_id("agent-run-enter", id) }
+        .RunLeave => { out = crew_ask_one("agent-run-leave") }
+        .ClearNote => { a.note = "" }
     }
-    ""
+    out
+}
+
+
+priv fn crew_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if w <= 0.0 || h <= 0.0 || x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn crew_avatar(mut v: ui.View<Msg>, key: str, color: u32, face: u64, size: f32) {
+    let bg = if color == 0u32 { kit.rgb(0x64748B) } else { kit.rgb(color) }
+    let gap = if face == 11u64 { size * 0.04 } else { size * 0.17 }
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg, align: .Center, justify: .Center, gap }) { mut v =>
+        let ew = if face == 11u64 { size * 0.6 } else { size * 0.12 }
+        let eh = if face == 11u64 { size * 0.2 } else { size * 0.2 }
+        for i in 0..2u64 {
+            if face != 11u64 {
+                kit.col(mut v, "e${i}", kit.Style { w: .Px(ew), h: .Px(eh), radius: 1.5, bg: kit.rgb(0xFFFFFF) }) { _v => }
+            }
+        }
+        if face == 11u64 {
+            kit.col(mut v, "visor", kit.Style { w: .Px(ew), h: .Px(eh), radius: 1.5, bg: kit.rgb(0xFFFFFF) }) { _v => }
+        }
+    }
+}
+
+priv fn crew_switch_draw(mut v: ui.View<Msg>, key: str, on: bool) {
+    let bg = if on { kit.rgba(0xF1EFE9, 0.55) } else { kit.NONE }
+    let border = if on { kit.NONE } else { CR_LINE }
+    let align = if on { kit.Align.End } else { kit.Align.Start }
+    let thumb_bg = if on { CR_PANEL } else { CR_TEXT3 }
+    kit.col(mut v, key, kit.Style { w: .Px(22.0), h: .Px(12.0), radius: 6.0, bg, border, border_w: 1.0, align, justify: .Center, pl: 2.0, pr: 2.0 }) { mut v =>
+        kit.col(mut v, "thumb", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: thumb_bg }) { _v => }
+    }
+}
+
+priv fn crew_quiet_btn(mut v: ui.View<Msg>, key: str, label: str, width: f32, move msg: CrewAreaMsg) {
+    let w: kit.Size = if width > 0.0 { .Px(width) } else { .Hug }
+    kit.tap(mut v, key, kit.Style { w, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_TINT, hover_bg: CR_TINT2 }, true, .CrewArea(msg)) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: CR_TEXT }) }
+}
+
+priv fn crew_head(mut v: ui.View<Msg>, title: str, back: CrewAreaMsg) {
+    kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(CR_HEAD_H), pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "back", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: CR_INPUT }, true, .CrewArea(back.clone())) { mut v =>
+            crew_back_icon(mut v, "i", CR_TEXT2)
+        }
+        kit.text(mut v, "title", title, kit.Style { w: .Fill, size: 12.0, weight: .Medium, fg: CR_TEXT })
+    }
+}
+
+priv fn crew_foot_row(mut v: ui.View<Msg>, key: str, label: str, count: str, move msg: CrewAreaMsg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(CR_FOOT_H), pl: 8.0, pr: 8.0, gap: 8.0, radius: 4.0, align: .Center, hover_bg: CR_INPUT }, true, .CrewArea(msg)) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT2 })
+        if count.len() > 0 { kit.text(mut v, "n", count, kit.Style { size: 11.0, fg: CR_TEXT3 }) }
+        crew_icon(mut v, "c", .ChevronRight, 14.0, CR_TEXT3)
+    }
+}
+
+priv fn crew_foot_n(a: CrewArea) -> u64 {
+    let n = 4u64
+    if a.bgs.len() > 0u64 { n += 1u64 }
+    if a.found.len() + a.ignored.len() > 0u64 { n += 1u64 }
+    if a.teams.len() > 0u64 { n += 1u64 }
+    n
+}
+
+priv fn crew_labels_of(rows: Vec<u64>, a: CrewArea) -> u64 {
+    let labels = 0u64
+    let prev = ""
+    for r in 0..rows.len() {
+        let g = a.defs[rows[r]].state.clone()
+        if g != "active" && (r == 0u64 || g != prev) { labels += 1u64 }
+        prev = g
+    }
+    labels
+}
+
+priv fn crew_agents_height(a: CrewArea) -> f32 {
+    if !a.connected { return 52.0 }
+    let show_search = a.defs.len() > 10u64 || a.query.trim().len() > 0
+    let search_h = if show_search { 32.0 } else { 0.0 }
+    let rows = crew_ordered(a)
+    let labels = crew_labels_of(rows, a)
+    let list_need = if rows.len() == 0u64 { CR_ROW_H } else { rows.len().to_f32() * CR_ROW_H + labels.to_f32() * CR_GROUP_H }
+    let foot_h = crew_foot_n(a).to_f32() * CR_FOOT_H
+    let avail = std.f32.max(CR_ROW_H, CR_MAX_H - 8.0 - search_h - foot_h)
+    let list_h = std.f32.min(list_need, avail)
+    8.0 + search_h + list_h + foot_h
+}
+
+priv fn crew_def_row(s: State, a: CrewArea, ix: u64, mut v: ui.View<Msg>) {
+    let def = a.defs[ix]
+    if a.asking == def.slug {
+        kit.row(mut v, "arow${ix}", kit.Style { w: .Fill, h: .Px(CR_ROW_H), pl: 8.0, pr: 4.0, gap: 8.0, radius: 4.0, align: .Center, bg: CR_INPUT }) { mut v =>
+            crew_avatar(mut v, "av", def.look_color, def.look_face, 22.0)
+            kit.text(mut v, "ask", crew_off_ask(a, def), kit.Style { w: .Fill, size: 11.0, line: 14.0, fg: CR_TEXT2 })
+            crew_quiet_btn(mut v, "offyes", "Turn off", 0.0, .ConfirmOff(def.slug.clone()))
+            kit.tap(mut v, "offno", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, justify: .Center, hover_bg: CR_HOVER }, true, .CrewArea(.CancelOff("".clone()))) { mut v =>
+                kit.text(mut v, "t", "Cancel", kit.Style { size: 11.0, fg: CR_TEXT2 })
+            }
+        }
+        return
+    }
+    let state = def.state.clone()
+    let off = state == "off"
+    kit.row(mut v, "row${ix}", kit.Style { w: .Fill, h: .Px(CR_ROW_H), pl: 8.0, pr: 4.0, gap: 8.0, radius: 4.0, align: .Center, hover_bg: CR_INPUT }) { mut v =>
+        kit.tap(mut v, "open", kit.Style { w: .Fill, h: .Fill, gap: 10.0, align: .Center }, true, .CrewArea(.Open(def.slug.clone()))) { mut v =>
+            crew_avatar(mut v, "av", def.look_color, def.look_face, 22.0)
+            kit.text(mut v, "name", crew_cut(def.name.clone(), 26u64), kit.Style { size: 12.0, fg: if off { CR_ROLE } else { CR_TEXT } })
+            if crew_waiting(a, def.slug.clone()) {
+                kit.col(mut v, "wait", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: CR_ORANGE }) { _v => }
+            }
+            kit.text(mut v, "role", crew_cut(def.role.clone(), 34u64), kit.Style { w: .Fill, size: 11.0, fg: if off { CR_FAINT } else { CR_ROLE } })
+        }
+        let eyec = if off { kit.rgba(0xB9B4AA, 0.35) } else if state == "hidden" { kit.rgba(0xB9B4AA, 0.55) } else { CR_TEXT2 }
+        kit.tap(mut v, "eye", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: CR_HOVER }, true, .CrewArea(.Eye(def.slug.clone()))) { mut v =>
+            crew_icon(mut v, "i", .Eye, 14.0, eyec)
+        }
+        kit.tap(mut v, "pw", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: CR_HOVER }, true, .CrewArea(.Power(def.slug.clone()))) { mut v =>
+            crew_switch_draw(mut v, "s", !off)
+        }
+    }
+}
+
+priv fn crew_agents_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    if !a.connected {
+        kit.col(mut v, "offline", kit.Style { w: .Fill, h: .Px(44.0), pl: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+        }
+        return
+    }
+    let show_search = a.defs.len() > 10u64 || a.query.trim().len() > 0
+    if show_search {
+        kit.field(mut v, "search", "Search agents", a.query, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: CR_TEXT, bg: CR_INPUT, radius: 4.0, pl: 8.0, pr: 8.0, mb: 4.0 }, { move q => .CrewArea(.Query(move q)) })
+    }
+    let rows = crew_ordered(a)
+    let labels = crew_labels_of(rows, a)
+    let list_need = if rows.len() == 0u64 { CR_ROW_H } else { rows.len().to_f32() * CR_ROW_H + labels.to_f32() * CR_GROUP_H }
+    let foot_h = crew_foot_n(a).to_f32() * CR_FOOT_H
+    let avail = std.f32.max(CR_ROW_H, CR_MAX_H - 8.0 - (if show_search { 32.0 } else { 0.0 }) - foot_h)
+    let list_h = std.f32.min(list_need, avail)
+    if rows.len() == 0u64 {
+        kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Px(list_h), pl: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", if a.defs.len() == 0u64 { "No agents yet." } else { "No agents match." }, kit.Style { size: 12.0, fg: CR_TEXT3 })
+        }
+    } else {
+        kit.scroll(mut v, "list", kit.Style { w: .Fill, h: .Px(list_h) }, { mut v =>
+            kit.col(mut v, "rows", kit.Style { w: .Fill }) { mut v =>
+                let prev = ""
+                for r in 0..rows.len() {
+                    let ix = rows[r]
+                    let g = a.defs[ix].state.clone()
+                    if g != "active" && (r == 0u64 || g != prev) {
+                        let label = if g == "hidden" { "Hidden" } else { "Off" }
+                        kit.text(mut v, "grp${r}", label, kit.Style { w: .Fill, h: .Px(CR_GROUP_H), size: 11.0, fg: CR_TEXT3, pt: 6.0, pl: 8.0, pr: 8.0 })
+                    }
+                    prev = g
+                    crew_def_row(s, a, ix, mut v)
+                }
+            }
+        })
+    }
+    kit.col(mut v, "foot", kit.Style { w: .Fill }) { mut v =>
+        if a.bgs.len() > 0u64 { crew_foot_row(mut v, "fwork", crew_working_line(a), "", .Activity) }
+        if a.found.len() + a.ignored.len() > 0u64 {
+            let label = if a.found.len() > 0u64 { crew_import_title(a) } else { "Ignored".clone() }
+            let count = if a.found.len() > 0u64 { "${a.found.len()}" } else { "${a.ignored.len()}" }
+            crew_foot_row(mut v, "fimport", label, count, .ImportView)
+        }
+        if a.teams.len() > 0u64 { crew_foot_row(mut v, "fteam", "Team", "${a.teams.len()}", .Team) }
+        crew_foot_row(mut v, "froutines", "Routines", if a.routines.len() > 0u64 { "${a.routines.len()}" } else { "" }, .Routines)
+        crew_foot_row(mut v, "fskills", "Skills", if a.skills.len() > 0u64 { "${a.skills.len()}" } else { "" }, .Skills)
+        let issues = crew_resolved_count(a)
+        crew_foot_row(mut v, "fswarm", "Tests & reviews", if issues > 0u64 { "${issues}" } else { "" }, .Swarm)
+        crew_foot_row(mut v, "fnew", "New agent", "", .NewAgent)
+    }
+}
+
+priv fn crew_field(mut v: ui.View<Msg>, key: str, value: str, hint: str, send: |move str| -> CrewAreaMsg) {
+    kit.field(mut v, key, hint, value, kit.Style { w: .Fill, h: .Px(24.0), size: 12.0, fg: CR_TEXT, bg: CR_INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .CrewArea(send(move t)) })
+}
+
+priv fn crew_mem_part(a: CrewArea, mut v: ui.View<Msg>) {
+    let mem = crew_mem(a, a.selected.clone())
+    let part_file = if a.mem_tab == 0u64 { mem.agent_file.clone() } else { mem.shared_file.clone() }
+    let lines = if a.mem_tab == 0u64 { mem.agent_lines.clone() } else { mem.shared_lines.clone() }
+    if !a.mem_edit {
+        kit.tap(mut v, "membox", kit.Style { w: .Fill, min_h: 96.0, bg: CR_INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 }, false, .CrewArea(.MemEdit)) { mut v =>
+            let text = crew_join(lines.clone())
+            if text.len() == 0 {
+                kit.text(mut v, "ph", "One note per line, starting with a dash", kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT3 })
+            } else {
+                kit.text(mut v, "tx", text, kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: CR_TEXT })
+            }
+        }
+    } else {
+        kit.col(mut v, "memedit", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+            for i in 0..a.mem_draft.len() {
+                kit.field(mut v, "ml${i}", "note", a.mem_draft[i], kit.Style { w: .Fill, h: .Px(24.0), size: 12.0, fg: CR_TEXT, bg: CR_INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .CrewArea(.MemLine(i, move t)) })
+            }
+            crew_quiet_btn(mut v, "memadd", "+ Add line", 0.0, .MemAdd)
+            kit.row(mut v, "membtns", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.button(mut v, "msave", "Save memory", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, size: 11.0, bg: CR_ACCENT, fg: kit.rgb(0xFFFFFF), hover_bg: CR_ACCENT }, .CrewArea(.MemSave))
+                kit.button(mut v, "mcancel", "Cancel", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, size: 11.0, bg: CR_TINT, fg: CR_TEXT, hover_bg: CR_TINT2 }, .CrewArea(.MemCancel))
+            }
+        }
+    }
+    if part_file.len() > 0 {
+        kit.text(mut v, "mfile", part_file, kit.Style { size: 11.0, fg: CR_TEXT3 })
+    }
+}
+
+priv fn crew_mem_pending(a: CrewArea, mem: CrewMemory, mut v: ui.View<Msg>) {
+    if mem.pending.len() == 0u64 { return }
+    kit.col(mut v, "pend", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "cap", "Waiting for you", kit.Style { size: 11.0, fg: CR_TEXT3 })
+        for i in 0..mem.pending.len() {
+            let row = mem.pending[i]
+            kit.col(mut v, "pc${i}", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "line", row.line, kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                kit.text(mut v, "meta", row.taint, kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, justify: .End, pt: 4.0 }) { mut v =>
+                    kit.tap(mut v, "allow", kit.Style { h: .Px(24.0), pl: 12.0, pr: 12.0, radius: 4.0, border: CR_DIV, border_w: 1.0, align: .Center, justify: .Center, hover_bg: CR_INPUT }, true, .CrewArea(.MemAllow(row.id.clone()))) { mut v => kit.text(mut v, "t", "Allow", kit.Style { size: 12.0, fg: CR_TEXT }) }
+                    kit.tap(mut v, "deny", kit.Style { h: .Px(24.0), pl: 12.0, pr: 12.0, radius: 4.0, border: CR_DIV, border_w: 1.0, align: .Center, justify: .Center, hover_bg: CR_INPUT }, true, .CrewArea(.MemDeny(row.id.clone()))) { mut v => kit.text(mut v, "t", "Deny", kit.Style { size: 12.0, fg: CR_TEXT }) }
+                }
+            }
+        }
+    }
+}
+
+priv fn crew_mem_recent(mem: CrewMemory, mut v: ui.View<Msg>) {
+    if mem.recent.len() == 0u64 { return }
+    kit.col(mut v, "recent", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "cap", "Recent changes", kit.Style { size: 11.0, fg: CR_TEXT3 })
+        for i in 0..mem.recent.len() {
+            let row = mem.recent[i]
+            let who = if row.by == "agent" { "agent".clone() } else { "you".clone() }
+            let tail = if row.status == "applied" { "".clone() } else { ", ${row.status}" }
+            kit.col(mut v, "rc${i}", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "line", row.line, kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                kit.text(mut v, "meta", "${who}, ${row.when}${tail}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+            }
+        }
+    }
+}
+
+priv fn crew_memory_block(a: CrewArea, def: CrewDef, mut v: ui.View<Msg>) {
+    let mem = crew_mem(a, a.selected.clone())
+    kit.col(mut v, "memory", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "cap", "Memory", kit.Style { size: 11.0, fg: CR_TEXT3 })
+        kit.row(mut v, "tabs", kit.Style { w: .Fill, h: .Px(24.0), bg: CR_INPUT, radius: 4.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+            let on0 = a.mem_tab == 0u64
+            kit.tap(mut v, "tab0", kit.Style { w: .Fill, h: .Px(20.0), radius: 3.0, align: .Center, justify: .Center, bg: if on0 { CR_BG } else { kit.NONE }, border: if on0 { CR_LINE } else { kit.NONE }, border_w: 1.0 }, true, .CrewArea(.MemTab(0u64))) { mut v =>
+                kit.text(mut v, "t", crew_cut(def.name.clone(), 20u64), kit.Style { size: 12.0, fg: if on0 { CR_TEXT } else { CR_TEXT2 } })
+            }
+            let on1 = a.mem_tab == 1u64
+            kit.tap(mut v, "tab1", kit.Style { w: .Fill, h: .Px(20.0), radius: 3.0, align: .Center, justify: .Center, bg: if on1 { CR_BG } else { kit.NONE }, border: if on1 { CR_LINE } else { kit.NONE }, border_w: 1.0 }, true, .CrewArea(.MemTab(1u64))) { mut v =>
+                kit.text(mut v, "t", "Project", kit.Style { size: 12.0, fg: if on1 { CR_TEXT } else { CR_TEXT2 } })
+            }
+        }
+        if mem.notice.len() > 0u64 {
+            kit.text(mut v, "notice", mem.notice, kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2, bg: CR_INPUT, radius: 4.0, pl: 8.0, pr: 8.0, pt: 6.0, pb: 6.0 })
+        }
+        crew_mem_part(a, mut v)
+        crew_mem_pending(a, mem, mut v)
+        crew_mem_recent(mem, mut v)
+    }
+}
+
+priv fn crew_tools_block(a: CrewArea, def: CrewDef, mut v: ui.View<Msg>) {
+    let provider = def.provider.clone()
+    let loaded = a.tools_loaded.contains(provider.clone())
+    if !loaded { return }
+    let skills_n = 0u64
+    let mcp_n = 0u64
+    let mcp_ok = 0u64
+    let mcp_wait = 0u64
+    let mcp_off = 0u64
+    for i in 0..a.tskills.len() { if a.tskills[i].agent == provider { skills_n += 1u64 } }
+    for i in 0..a.tmcp.len() {
+        if a.tmcp[i].agent != provider { continue }
+        mcp_n += 1u64
+        let st = a.tmcp[i].status.clone()
+        if st == "added by Feega" || st == "read by the agent" { mcp_ok += 1u64 }
+        if st == "needs approval" { mcp_wait += 1u64 }
+        if st == "disabled" { mcp_off += 1u64 }
+    }
+    let skills_line = if skills_n == 0u64 { "No skills loaded".clone() } else if skills_n == 1u64 { "1 skill loaded".clone() } else { "${skills_n} skills loaded" }
+    let mcp_line = if mcp_n == 0u64 { "No MCPs imported".clone() } else if mcp_ok == 1u64 { "1 MCP imported".clone() } else { "${mcp_ok} MCPs imported" }
+    let note = ""
+    if mcp_wait > 0u64 { note = "${mcp_wait} need approval" }
+    if mcp_off > 0u64 {
+        if note.len() > 0 { note = "${note}, " }
+        note = "${note}${mcp_off} disabled"
+    }
+    kit.col(mut v, "tools", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+        crew_tools_line(mut v, "tskills", skills_line, "", a.tools_open == 1u64, .ToolsToggle(1u64))
+        if a.tools_open == 1u64 {
+            for i in 0..a.tskills.len() {
+                let row = a.tskills[i]
+                if row.agent != provider { continue }
+                let how = if row.load == "itself" { "loaded by the agent".clone() } else { "listed by Feega".clone() }
+                kit.col(mut v, "tsk${i}", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 1.0 }) { mut v =>
+                    kit.text(mut v, "n", row.name, kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                    kit.text(mut v, "w", "${row.where} · ${how}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                }
+            }
+        }
+        crew_tools_line(mut v, "tmcp", mcp_line, note, a.tools_open == 2u64, .ToolsToggle(2u64))
+        if a.tools_open == 2u64 {
+            for i in 0..a.tmcp.len() {
+                let row = a.tmcp[i]
+                if row.agent != provider { continue }
+                kit.col(mut v, "tmc${i}", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 1.0 }) { mut v =>
+                    kit.text(mut v, "n", row.name, kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                    kit.text(mut v, "w", "${row.source} · ${row.status}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                }
+            }
+        }
+    }
+}
+
+priv fn crew_tools_line(mut v: ui.View<Msg>, key: str, line: str, note: str, open: bool, move msg: CrewAreaMsg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(24.0), pl: 8.0, pr: 8.0, gap: 8.0, radius: 4.0, align: .Center, justify: .Start, bg: CR_INPUT, hover_bg: CR_HOVER }, true, .CrewArea(msg)) { mut v =>
+        kit.text(mut v, "l", line, kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+        if note.len() > 0 { kit.text(mut v, "n", note, kit.Style { size: 11.0, fg: CR_TEXT3 }) }
+        crew_icon(mut v, "c", if open { .ChevronDown } else { .ChevronRight }, 12.0, CR_TEXT3)
+    }
+}
+
+priv fn crew_instr_block(a: CrewArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "instr", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "lbl", "Instructions", kit.Style { size: 11.0, fg: CR_TEXT3 })
+        if a.instr_edit {
+            kit.col(mut v, "iedit", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                for i in 0..a.instr_lines.len() {
+                    kit.field(mut v, "il${i}", "instruction", a.instr_lines[i], kit.Style { w: .Fill, h: .Px(24.0), size: 12.0, fg: CR_TEXT, bg: CR_INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .CrewArea(.InstrLine(i, move t)) })
+                }
+                crew_quiet_btn(mut v, "iadd", "+ Add line", 0.0, .InstrAdd)
+                kit.row(mut v, "ibt", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    kit.button(mut v, "isave", "Done", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, size: 11.0, bg: CR_ACCENT, fg: kit.rgb(0xFFFFFF), hover_bg: CR_ACCENT }, .CrewArea(.InstrSave))
+                    kit.button(mut v, "icancel", "Cancel", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, size: 11.0, bg: CR_TINT, fg: CR_TEXT, hover_bg: CR_TINT2 }, .CrewArea(.InstrCancel))
+                }
+            }
+        } else {
+            let text = crew_join(a.instr_lines.clone())
+            kit.tap(mut v, "ibox", kit.Style { w: .Fill, min_h: 96.0, bg: CR_INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 }, false, .CrewArea(.InstrEdit)) { mut v =>
+                kit.text(mut v, "tx", if text.len() > 0 { text } else { "Write the instructions this agent follows.".clone() }, kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: if text.len() > 0 { CR_TEXT } else { CR_TEXT3 } })
+            }
+        }
+    }
+}
+
+priv fn crew_provider_block(a: CrewArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "prov", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "lbl", "Runs on", kit.Style { size: 11.0, fg: CR_TEXT3 })
+        kit.tap(mut v, "pbtn", kit.Style { w: .Fill, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, justify: .Start, bg: CR_INPUT, hover_bg: CR_HOVER }, true, .CrewArea(.ProviderToggle)) { mut v =>
+            kit.text(mut v, "v", crew_provider_label(a, a.draft_provider.clone()), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+            crew_icon(mut v, "c", if a.provider_open { .ChevronDown } else { .ChevronRight }, 12.0, CR_TEXT3)
+        }
+        if a.provider_open {
+            kit.col(mut v, "plist", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                for i in 0..a.providers.len() {
+                    let row = a.providers[i]
+                    if !row.installed && row.id != a.draft_provider { continue }
+                    let on = row.id == a.draft_provider
+                    kit.tap(mut v, "pr${i}", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, gap: 8.0, radius: 4.0, align: .Center, bg: if on { CR_HOVER } else { CR_INPUT }, hover_bg: CR_HOVER }, true, .CrewArea(.ProviderPick(row.id.clone()))) { mut v =>
+                        kit.text(mut v, "l", row.label.clone(), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                        if on { kit.text(mut v, "k", "✓", kit.Style { size: 12.0, fg: CR_ACCENT }) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn crew_detail_block(a: CrewArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "detail", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "cap", "Chat detail", kit.Style { size: 11.0, fg: CR_TEXT3 })
+        kit.row(mut v, "levels", kit.Style { w: .Fill, h: .Px(24.0), bg: CR_INPUT, radius: 4.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+            for i in 0..3u64 {
+                let value = crew_detail_value(i)
+                let on = a.chat_detail == value
+                let label = if i == 0u64 { "Conversation" } else if i == 1u64 { "Steps" } else { "Full" }
+                kit.tap(mut v, "dl${i}", kit.Style { w: .Fill, h: .Px(20.0), radius: 3.0, align: .Center, justify: .Center, bg: if on { CR_BG } else { kit.NONE }, border: if on { CR_LINE } else { kit.NONE }, border_w: 1.0 }, true, .CrewArea(.Detail(i))) { mut v =>
+                    kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { CR_TEXT } else { CR_TEXT2 } })
+                }
+            }
+        }
+    }
+}
+
+priv fn crew_settings_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    let def = crew_def(a, a.selected.clone())
+    if def.slug.len() == 0u64 { return }
+    crew_head(mut v, def.name.clone(), .Back)
+    kit.scroll(mut v, "sbody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "scol", kit.Style { w: .Fill, pt: 16.0, pb: 16.0, pl: 4.0, pr: 4.0, gap: 16.0 }) { mut v =>
+            kit.col(mut v, "fname", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                kit.text(mut v, "l", "Name", kit.Style { size: 11.0, fg: CR_TEXT3 })
+                crew_field(mut v, "v", a.draft_name.clone(), "Name", { move t => .Name(move t) })
+            }
+            kit.col(mut v, "frole", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                kit.text(mut v, "l", "Role", kit.Style { size: 11.0, fg: CR_TEXT3 })
+                crew_field(mut v, "v", a.draft_role.clone(), "Role", { move t => .Role(move t) })
+            }
+            crew_provider_block(a, mut v)
+            crew_instr_block(a, mut v)
+            crew_detail_block(a, mut v)
+            crew_tools_block(a, def, mut v)
+            crew_memory_block(a, def, mut v)
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.button(mut v, "save", "Save agent", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, size: 11.0, bg: CR_ACCENT, fg: kit.rgb(0xFFFFFF), hover_bg: CR_ACCENT }, .CrewArea(.SaveDef))
+                if a.note.len() > 0 { kit.text(mut v, "note", a.note, kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 }) }
+            }
+            kit.tap(mut v, "del", kit.Style { w: .Hug, h: .Px(24.0), align: .Center }, true, .CrewArea(.DeleteDef)) { mut v =>
+                kit.text(mut v, "t", "Delete agent", kit.Style { size: 12.0, fg: CR_TEXT3 })
+            }
+        }
+    })
+}
+
+
+priv fn crew_section_head(mut v: ui.View<Msg>, label: str) {
+    kit.text(mut v, "sh", label, kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: CR_TEXT3, pt: 4.0 })
+}
+
+priv fn crew_import_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    let rows = crew_found_ordered(a)
+    kit.row(mut v, "ihead", kit.Style { w: .Fill, h: .Px(CR_HEAD_H), pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "back", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: CR_INPUT }, true, .CrewArea(.Back)) { mut v =>
+            crew_back_icon(mut v, "i", CR_TEXT2)
+        }
+        kit.text(mut v, "title", crew_import_title(a), kit.Style { w: .Fill, size: 12.0, weight: .Medium, fg: CR_TEXT })
+        if rows.len() > 1u64 {
+            kit.button(mut v, "all", "Import all", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, size: 12.0, bg: CR_ACCENT, fg: kit.rgb(0xFFFFFF), hover_bg: CR_ACCENT }, .CrewArea(.AddImport))
+        }
+    }
+    let show_search = a.found.len() > 10u64 || a.iquery.trim().len() > 0
+    if show_search {
+        kit.field(mut v, "isearch", "Search agents", a.iquery, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: CR_TEXT, bg: CR_INPUT, radius: 4.0, pl: 8.0, pr: 8.0, mb: 4.0 }, { move q => .CrewArea(.ImportQuery(move q)) })
+    }
+    kit.scroll(mut v, "ibody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "icol", kit.Style { w: .Fill }) { mut v =>
+            if rows.len() == 0u64 {
+                kit.text(mut v, "none", if a.found.len() == 0u64 { "No agents found." } else { "No matches." }, kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT3, pl: 8.0, pt: 8.0, pb: 8.0 })
+            }
+            for r in 0..rows.len() {
+                let row = a.found[rows[r]]
+                kit.row(mut v, "ir${r}", kit.Style { w: .Fill, h: .Px(CR_ROW_H), pl: 8.0, pr: 4.0, gap: 8.0, radius: 4.0, align: .Center, hover_bg: CR_INPUT }) { mut v =>
+                    kit.tap(mut v, "open", kit.Style { w: .Fill, h: .Fill, gap: 10.0, align: .Center }, true, .CrewArea(.Review(row.ref.clone()))) { mut v =>
+                        crew_avatar(mut v, "av", row.look_color, row.look_face, 22.0)
+                        kit.text(mut v, "nm", crew_cut(row.name.clone(), 22u64), kit.Style { size: 12.0, fg: CR_TEXT })
+                        kit.text(mut v, "ds", crew_cut(row.description.clone(), 34u64), kit.Style { w: .Fill, size: 11.0, fg: CR_ROLE })
+                    }
+                    kit.tap(mut v, "add", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, justify: .Center, hover_bg: CR_HOVER }, true, .CrewArea(.AddOne(row.ref.clone()))) { mut v =>
+                        kit.text(mut v, "t", "Import", kit.Style { size: 11.0, fg: CR_TEXT2 })
+                    }
+                }
+            }
+            if a.ignored_open && a.ignored.len() > 0u64 {
+                for i in 0..a.ignored.len() {
+                    let row = a.ignored[i]
+                    kit.row(mut v, "ig${i}", kit.Style { w: .Fill, h: .Px(CR_ROW_H), pl: 8.0, pr: 4.0, gap: 8.0, radius: 4.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "nm", crew_cut(row.name.clone(), 22u64), kit.Style { size: 12.0, fg: CR_TEXT2 })
+                        kit.text(mut v, "app", row.app.clone(), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                        kit.tap(mut v, "restore", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, justify: .Center, hover_bg: CR_HOVER }, true, .CrewArea(.Restore(row.ref.clone()))) { mut v =>
+                            kit.text(mut v, "t", "Find again", kit.Style { size: 11.0, fg: CR_TEXT2 })
+                        }
+                    }
+                }
+            }
+        }
+    })
+    kit.col(mut v, "ifoot", kit.Style { w: .Fill }) { mut v =>
+        if a.ignored.len() > 0u64 { crew_foot_row(mut v, "fig", "Ignored (${a.ignored.len()})", "", .IgnoredToggle) }
+        if a.found.len() > 1u64 { crew_foot_row(mut v, "fiignore", "Ignore all", "", .IgnoreAll) }
+        crew_foot_row(mut v, "fiscan", "Scan for existing agents", "", .Rescan)
+    }
+}
+
+priv fn crew_review_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    let ix = crew_found_ix(a.found, a.review_ref.clone())
+    if ix < 0 { return }
+    let item = a.found[ix.to_u64()]
+    crew_head(mut v, "Review", .Back)
+    kit.scroll(mut v, "rbody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "rcol", kit.Style { w: .Fill, pt: 4.0, pb: 8.0, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+            kit.row(mut v, "who", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                crew_avatar(mut v, "av", item.look_color, item.look_face, 28.0)
+                kit.col(mut v, "wt", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                    kit.text(mut v, "nm", item.name, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: CR_TEXT })
+                    kit.text(mut v, "ds", if item.description.len() > 0 { item.description.clone() } else { "No description".clone() }, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: CR_TEXT2 })
+                }
+            }
+            kit.col(mut v, "facts", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.row(mut v, "model", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "k", "Model", kit.Style { w: .Px(60.0), size: 11.0, fg: CR_TEXT3 })
+                    kit.text(mut v, "v", if item.model.len() > 0 { item.model.clone() } else { "Not set".clone() }, kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                }
+                kit.row(mut v, "tools", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "k", "Tools", kit.Style { w: .Px(60.0), size: 11.0, fg: CR_TEXT3 })
+                    kit.text(mut v, "v", if item.tools.len() > 0 { item.tools.clone() } else { "Not set".clone() }, kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                }
+            }
+            kit.text(mut v, "ilbl", "Instructions", kit.Style { size: 11.0, fg: CR_TEXT3, mt: 2.0 })
+            kit.col(mut v, "prose", kit.Style { w: .Fill, min_h: 72.0, bg: CR_INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
+                kit.text(mut v, "p", if item.prompt.len() > 0 { item.prompt.clone() } else { "No instructions.".clone() }, kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: if item.prompt.len() > 0 { CR_TEXT2 } else { CR_TEXT3 } })
+            }
+        }
+    })
+    kit.row(mut v, "rfoot", kit.Style { w: .Fill, h: .Px(36.0), pl: 4.0, pr: 4.0, gap: 6.0, align: .Center }) { mut v =>
+        kit.button(mut v, "add", "Import", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, size: 12.0, bg: CR_ACCENT, fg: kit.rgb(0xFFFFFF), hover_bg: CR_ACCENT }, .CrewArea(.AddOne(item.ref.clone())))
+        kit.button(mut v, "skip", "Ignore", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, size: 12.0, bg: kit.NONE, fg: CR_TEXT2, hover_bg: CR_INPUT }, .CrewArea(.IgnoreOne(item.ref.clone())))
+    }
+}
+
+priv fn crew_team_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    crew_head(mut v, "Team", .Back)
+    kit.scroll(mut v, "tbody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "tcol", kit.Style { w: .Fill, pt: 4.0, pb: 12.0, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+            if a.teams.len() == 0u64 {
+                kit.text(mut v, "none", "No team yet. Sign in to Feega Cloud to switch teams.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CR_TEXT2 })
+            } else {
+                crew_section_head(mut v, "Teams")
+                kit.col(mut v, "teams", kit.Style { w: .Fill }) { mut v =>
+                    for i in 0..a.teams.len() {
+                        let t = a.teams[i]
+                        kit.tap(mut v, "tm${i}", kit.Style { w: .Fill, h: .Px(36.0), pl: 8.0, pr: 8.0, gap: 8.0, radius: 4.0, align: .Center, hover_bg: CR_INPUT }, true, .CrewArea(.PickTeam(t.id.clone()))) { mut v =>
+                            kit.text(mut v, "nm", t.name.clone(), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                            kit.text(mut v, "rl", t.role.clone(), kit.Style { size: 11.0, fg: CR_TEXT3 })
+                            if t.active { kit.text(mut v, "ck", "✓", kit.Style { size: 12.0, fg: CR_ACCENT }) }
+                        }
+                    }
+                }
+            }
+            if a.manage_url.len() > 0u64 {
+                crew_quiet_btn(mut v, "manage", "Manage team", 0.0, .ManageTeam)
+            }
+            crew_section_head(mut v, "Agents on this team")
+            if a.defs.len() == 0u64 {
+                kit.text(mut v, "noagents", "No agents yet.", kit.Style { size: 12.0, fg: CR_TEXT3 })
+            } else {
+                kit.col(mut v, "agents", kit.Style { w: .Fill }) { mut v =>
+                    for i in 0..a.defs.len() {
+                        let d = a.defs[i]
+                        kit.tap(mut v, "ta${i}", kit.Style { w: .Fill, h: .Px(36.0), pl: 8.0, pr: 8.0, gap: 8.0, radius: 4.0, align: .Center, hover_bg: CR_INPUT }, true, .CrewArea(.Open(d.slug.clone()))) { mut v =>
+                            crew_avatar(mut v, "av", d.look_color, d.look_face, 22.0)
+                            kit.text(mut v, "nm", crew_cut(d.name.clone(), 18u64), kit.Style { size: 12.0, fg: CR_TEXT })
+                            kit.text(mut v, "rl", crew_cut(d.role.clone(), 30u64), kit.Style { w: .Fill, size: 11.0, fg: CR_ROLE })
+                            kit.text(mut v, "pv", crew_provider_label(a, d.provider.clone()), kit.Style { size: 11.0, fg: CR_TEXT3 })
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
+priv fn crew_activity_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    crew_head(mut v, "Activity", .Back)
+    kit.scroll(mut v, "abody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "acol", kit.Style { w: .Fill, pt: 4.0, pb: 12.0, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+            if !a.connected {
+                kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+                return
+            }
+            if a.entered_run.len() > 0u64 {
+                kit.row(mut v, "entered", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", "Following ${a.entered_label} · ${a.entered_agent}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                    crew_quiet_btn(mut v, "leave", "Back", 0.0, .RunLeave)
+                }
+            }
+            crew_section_head(mut v, "Working")
+            if a.bgs.len() == 0u64 {
+                kit.text(mut v, "idle", "No agents are working right now.", kit.Style { size: 11.0, fg: CR_TEXT3 })
+            } else {
+                kit.col(mut v, "bgs", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    for i in 0..a.bgs.len() {
+                        let bg = a.bgs[i]
+                        kit.row(mut v, "bg${i}", kit.Style { w: .Fill, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, radius: 4.0, align: .Start, hover_bg: CR_INPUT }) { mut v =>
+                            crew_icon(mut v, "ic", crew_bg_icon(bg.kind.clone()), 14.0, CR_TEXT2)
+                            kit.col(mut v, "col", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                                kit.text(mut v, "ti", crew_cut(bg.title.clone(), 40u64), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                                kit.text(mut v, "me", "${crew_bg_label(bg.kind.clone())} · ${bg.parent} · ${bg.elapsed}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                                kit.text(mut v, "st", bg.status.clone(), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                            }
+                            if bg.stop.len() > 0u64 {
+                                crew_quiet_btn(mut v, "stop", "Stop", 0.0, .StopBg(bg.kind.clone(), bg.ref.clone()))
+                            }
+                        }
+                    }
+                }
+            }
+            crew_section_head(mut v, "Subagents")
+            if a.subagents.len() == 0u64 {
+                kit.text(mut v, "nosub", "No subagents are running.", kit.Style { size: 11.0, fg: CR_TEXT3 })
+            } else {
+                kit.col(mut v, "subs", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    for i in 0..a.subagents.len() {
+                        let sub = a.subagents[i]
+                        kit.col(mut v, "sub${i}", kit.Style { w: .Fill, gap: 2.0, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                            kit.row(mut v, "top", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                                crew_avatar(mut v, "av", 0x2563EBu32, 1u64, 22.0)
+                                kit.text(mut v, "nm", sub.name.clone(), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                                kit.text(mut v, "st", sub.status.clone(), kit.Style { size: 11.0, fg: CR_ORANGE })
+                            }
+                            if sub.steps.len() == 0u64 {
+                                kit.text(mut v, "nosteps", "No steps reported yet.", kit.Style { size: 11.0, fg: CR_TEXT3, pl: 30.0 })
+                            } else {
+                                for s in 0..sub.steps.len() {
+                                    let step = sub.steps[s]
+                                    kit.row(mut v, "step${s}", kit.Style { w: .Fill, pl: 30.0, gap: 6.0, align: .Center }) { mut v =>
+                                        kit.col(mut v, "dot", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 2.5, bg: crew_status_color(step.status.clone()) }) { _v => }
+                                        kit.text(mut v, "ti", step.title.clone(), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                                        kit.text(mut v, "st", step.status.clone(), kit.Style { size: 11.0, fg: CR_TEXT3 })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            crew_section_head(mut v, "Worktree runs")
+            if a.runs.len() == 0u64 {
+                kit.text(mut v, "noruns", "No worktree runs.", kit.Style { size: 11.0, fg: CR_TEXT3 })
+            } else {
+                kit.col(mut v, "runs", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    for i in 0..a.runs.len() {
+                        let run = a.runs[i]
+                        kit.col(mut v, "run${i}", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 4.0 }) { mut v =>
+                            kit.text(mut v, "p", crew_cut(run.prompt.clone(), 90u64), kit.Style { w: .Fill, size: 12.0, weight: .Medium, fg: CR_TEXT })
+                            kit.text(mut v, "m", "${run.agent} · ${run.branch} · ${run.status}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                            if run.summary.len() > 0u64 { kit.text(mut v, "s", run.summary.clone(), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 }) }
+                            for p in 0..run.plan.len() {
+                                kit.text(mut v, "pl${p}", "• ${run.plan[p]}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                            }
+                            if run.files.len() > 0u64 {
+                                kit.text(mut v, "fc", "${run.files.len()} files changed", kit.Style { size: 11.0, fg: CR_TEXT3 })
+                            }
+                            if run.pr.len() > 0u64 { kit.text(mut v, "pr", run.pr.clone(), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 }) }
+                            kit.row(mut v, "bt", kit.Style { w: .Fill, gap: 6.0, align: .Center, pt: 2.0 }) { mut v =>
+                                if run.status == "working" {
+                                    crew_quiet_btn(mut v, "stop", "Stop", 0.0, .StopBg("run".clone(), run.id.clone()))
+                                }
+                                if run.status == "review" {
+                                    kit.button(mut v, "apply", "Apply", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, size: 11.0, bg: CR_ACCENT, fg: kit.rgb(0xFFFFFF), hover_bg: CR_ACCENT }, .CrewArea(.RunApprove(run.id.clone())))
+                                }
+                                if a.entered_run == run.id {
+                                    crew_quiet_btn(mut v, "back", "Back", 0.0, .RunLeave)
+                                } else {
+                                    crew_quiet_btn(mut v, "follow", "Follow", 0.0, .RunEnter(run.id.clone()))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
+
+priv fn crew_routines_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    crew_head(mut v, "Routines", .Back)
+    kit.scroll(mut v, "robody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "rocol", kit.Style { w: .Fill, pt: 8.0, pb: 16.0, pl: 8.0, pr: 8.0, gap: 4.0 }) { mut v =>
+            if a.rnote.len() > 0u64 { kit.text(mut v, "note", a.rnote, kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 }) }
+            for i in 0..a.rproblems.len() {
+                let bad = a.rproblems[i]
+                kit.text(mut v, "pb${i}", "${bad.id}.json is ignored. ${bad.problem}", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CR_WARN, bg: CR_INPUT, border: CR_WARN, border_w: 1.0, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 })
+            }
+            if a.routines.len() == 0u64 {
+                kit.text(mut v, "empty", "No routines yet. Add one as a JSON file in .feega/routines.", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CR_TEXT3, pt: 8.0 })
+                return
+            }
+            for i in 0..a.routines.len() {
+                let r = a.routines[i]
+                kit.col(mut v, "rt${i}", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 4.0 }) { mut v =>
+                    kit.row(mut v, "top", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        kit.col(mut v, "ti", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                            kit.text(mut v, "nm", r.name.clone(), kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CR_TEXT })
+                            kit.text(mut v, "mt", "${r.trigger} · ${r.agent} · ${r.scope}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                        }
+                        kit.tap(mut v, "run", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 6.0, gap: 4.0, align: .Center, justify: .Center, bg: CR_TINT, hover_bg: CR_TINT2 }, true, .CrewArea(.RoutineRun(r.id.clone()))) { mut v =>
+                            crew_icon(mut v, "i", .Play, 12.0, CR_TEXT2)
+                            kit.text(mut v, "t", "Run now", kit.Style { size: 11.0, weight: .Medium, fg: CR_TEXT2 })
+                        }
+                        kit.tap(mut v, "onoff", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 6.0, align: .Center, justify: .Center, bg: if r.enabled { CR_PANEL } else { CR_TINT }, border: if r.enabled { CR_FAINT } else { kit.NONE }, border_w: 1.0, hover_bg: CR_HOVER }, true, .CrewArea(.RoutineToggle(r.id.clone()))) { mut v =>
+                            kit.text(mut v, "t", if r.enabled { "On" } else { "Off" }, kit.Style { size: 11.0, weight: .Medium, fg: if r.enabled { CR_TEXT } else { CR_TEXT2 } })
+                        }
+                    }
+                    kit.row(mut v, "facts", kit.Style { w: .Fill, gap: 12.0, align: .Center, pt: 4.0 }) { mut v =>
+                        kit.text(mut v, "n", r.next_text.clone(), kit.Style { size: 11.0, fg: CR_TEXT3 })
+                        kit.text(mut v, "cap", "${r.runs_today} of ${r.runs_per_day} runs today", kit.Style { size: 11.0, fg: CR_TEXT3 })
+                    }
+                    if r.hook_url.len() > 0u64 {
+                        kit.row(mut v, "hook", kit.Style { w: .Fill, gap: 6.0, align: .Center, pt: 6.0 }) { mut v =>
+                            kit.text(mut v, "url", crew_cut(r.hook_url.clone(), 34u64), kit.Style { w: .Fill, size: 11.0, mono: true, fg: CR_TEXT2 })
+                            kit.tap(mut v, "curl", kit.Style { h: .Px(22.0), pl: 6.0, pr: 6.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_TINT, hover_bg: CR_TINT2 }, true, .CrewArea(.RoutineCopy(r.id.clone(), "url".clone()))) { mut v => kit.text(mut v, "t", "URL", kit.Style { size: 11.0, fg: CR_TEXT2 }) }
+                            kit.tap(mut v, "csec", kit.Style { h: .Px(22.0), pl: 6.0, pr: 6.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_TINT, hover_bg: CR_TINT2 }, true, .CrewArea(.RoutineCopy(r.id.clone(), "secret".clone()))) { mut v => kit.text(mut v, "t", "Secret", kit.Style { size: 11.0, fg: CR_TEXT2 }) }
+                        }
+                    } else if r.enabled && r.needs_host {
+                        kit.col(mut v, "needs", kit.Style { w: .Fill, gap: 4.0, pt: 6.0 }) { mut v =>
+                            kit.text(mut v, "t", "No host is receiving events for this routine. Run this on a computer that stays on:", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CR_TEXT3 })
+                            kit.row(mut v, "cmd", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                kit.text(mut v, "c", CR_HOST_COMMAND, kit.Style { w: .Fill, size: 11.0, mono: true, fg: CR_TEXT2 })
+                                kit.tap(mut v, "copy", kit.Style { h: .Px(22.0), pl: 6.0, pr: 6.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_TINT, hover_bg: CR_TINT2 }, true, .CrewArea(.CopyHost)) { mut v => kit.text(mut v, "t", "Command", kit.Style { size: 11.0, fg: CR_TEXT2 }) }
+                            }
+                        }
+                    }
+                    let open = a.open_hist.contains(r.id.clone())
+                    kit.tap(mut v, "hist", kit.Style { w: .Fill, h: .Px(22.0), gap: 4.0, align: .Center, justify: .Start }, true, .CrewArea(.RoutineHist(r.id.clone()))) { mut v =>
+                        crew_icon(mut v, "i", if open { .ChevronDown } else { .ChevronRight }, 12.0, CR_TEXT3)
+                        kit.text(mut v, "t", "History (${r.history.len()})", kit.Style { size: 11.0, fg: CR_TEXT3 })
+                    }
+                    if open {
+                        if r.history.len() == 0u64 {
+                            kit.text(mut v, "nohist", "No runs yet.", kit.Style { size: 11.0, fg: CR_TEXT3, pl: 16.0 })
+                        } else {
+                            let shown = std.num.min(r.history.len(), 5u64)
+                            for h in 0..shown {
+                                let run = r.history[h]
+                                kit.row(mut v, "hr${h}", kit.Style { w: .Fill, gap: 8.0, align: .Center, pl: 16.0 }) { mut v =>
+                                    kit.text(mut v, "w", run.when.clone(), kit.Style { w: .Px(28.0), size: 11.0, fg: CR_TEXT3 })
+                                    kit.text(mut v, "l", run.line.clone(), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
+priv fn crew_skills_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    crew_head(mut v, "Skills", .Back)
+    kit.scroll(mut v, "skbody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "skcol", kit.Style { w: .Fill, pt: 4.0, pb: 16.0, pl: 4.0, pr: 4.0, gap: 8.0 }) { mut v =>
+            if !a.connected {
+                kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+                return
+            }
+            if a.skills.len() == 0u64 {
+                kit.text(mut v, "noprop", "No proposed skills.", kit.Style { size: 11.0, fg: CR_TEXT3 })
+            } else {
+                for i in 0..a.skills.len() {
+                    let sk = a.skills[i]
+                    kit.row(mut v, "sk${i}", kit.Style { w: .Fill, bg: CR_INPUT, border: CR_FAINT, border_w: 1.0, radius: 10.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0, gap: 8.0, align: .Center }) { mut v =>
+                        crew_icon(mut v, "ic", .Sparkles, 14.0, CR_ACCENT)
+                        kit.col(mut v, "body", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                            kit.text(mut v, "h", "Agent proposes a skill", kit.Style { w: .Fill, size: 12.0, weight: .Medium, fg: CR_TEXT })
+                            kit.text(mut v, "nm", sk.name.clone(), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                            if sk.description.len() > 0u64 { kit.text(mut v, "ds", crew_cut(sk.description.clone(), 40u64), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 }) }
+                        }
+                        kit.button(mut v, "dis", "Dismiss", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 10.0, size: 12.0, bg: kit.NONE, fg: CR_TEXT, border: CR_DIV, border_w: 1.0, hover_bg: CR_HOVER }, .CrewArea(.Skill(sk.name.clone(), false)))
+                        kit.button(mut v, "acc", "Accept", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 10.0, size: 12.0, bg: CR_ACCENT, fg: kit.rgb(0xFFFFFF), border: CR_ACCENT, border_w: 1.0, hover_bg: CR_ACCENT }, .CrewArea(.Skill(sk.name.clone(), true)))
+                    }
+                }
+            }
+            crew_section_head(mut v, "Loaded skills")
+            if a.tskills.len() == 0u64 {
+                kit.text(mut v, "noloaded", "No skills loaded.", kit.Style { size: 11.0, fg: CR_TEXT3 })
+            } else {
+                kit.col(mut v, "loaded", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    for i in 0..a.tskills.len() {
+                        let row = a.tskills[i]
+                        let how = if row.load == "itself" { "loaded by the agent".clone() } else { "listed by Feega".clone() }
+                        kit.col(mut v, "tl${i}", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 1.0 }) { mut v =>
+                            kit.text(mut v, "nm", row.name.clone(), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                            kit.text(mut v, "wh", "${row.agent} · ${row.where} · ${how}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
+priv fn crew_filter_option(mut v: ui.View<Msg>, key: str, label: str, value: str, on: bool, persona: bool) {
+    let msg: CrewAreaMsg = if persona { .SetFilterPersona(value.clone()) } else { .SetFilterRoute(value.clone()) }
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(24.0), pl: 6.0, pr: 6.0, radius: 4.0, gap: 6.0, align: .Center, hover_bg: CR_RAISED }, true, .CrewArea(msg)) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 11.0, fg: if on { CR_TEXT } else { CR_TEXT2 } })
+        if on { kit.text(mut v, "k", "✓", kit.Style { size: 11.0, fg: CR_ACCENT }) }
+    }
+}
+
+priv fn crew_swarm_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    crew_head(mut v, "Tests & reviews", .Back)
+    kit.scroll(mut v, "swbody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+        kit.col(mut v, "swcol", kit.Style { w: .Fill, pt: 8.0, pb: 16.0, pl: 8.0, pr: 8.0, gap: 8.0 }) { mut v =>
+            if !a.connected {
+                kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+                return
+            }
+            kit.col(mut v, "empty", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                kit.text(mut v, "p", "Ask your agent to test your app with a few personas", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CR_TEXT2 })
+                kit.tap(mut v, "copy", kit.Style { h: .Px(28.0), pl: 10.0, pr: 10.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_INPUT, hover_bg: CR_HOVER }, false, .CrewArea(.CopyPrompt)) { mut v =>
+                    kit.text(mut v, "t", "Copy prompt", kit.Style { size: 12.0, fg: CR_TEXT })
+                }
+                kit.text(mut v, "nocanvas", "Open Flows to see the test on the canvas.", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                if a.note.len() > 0u64 { kit.text(mut v, "note", a.note, kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 }) }
+            }
+            let list = crew_findings(a)
+            let pname = if a.filter_persona.len() > 0u64 { crew_persona_name(a, a.filter_persona.clone()) } else { "All personas".clone() }
+            let rname = if a.filter_route.len() > 0u64 { a.filter_route.clone() } else { "All pages".clone() }
+            kit.row(mut v, "fhead", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "h", "Findings", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: CR_TEXT3 })
+                kit.tap(mut v, "fp", kit.Style { h: .Px(24.0), pl: 6.0, pr: 6.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_INPUT, hover_bg: CR_HOVER }, true, .CrewArea(.FilterOpen(1u64))) { mut v =>
+                    kit.text(mut v, "t", crew_cut(pname.clone(), 14u64), kit.Style { size: 11.0, fg: CR_TEXT })
+                }
+                kit.tap(mut v, "fr", kit.Style { h: .Px(24.0), pl: 6.0, pr: 6.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_INPUT, hover_bg: CR_HOVER }, true, .CrewArea(.FilterOpen(2u64))) { mut v =>
+                    kit.text(mut v, "t", crew_cut(rname.clone(), 14u64), kit.Style { size: 11.0, fg: CR_TEXT })
+                }
+            }
+            if a.filter_open == 1u64 {
+                kit.col(mut v, "fpop", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 2.0 }) { mut v =>
+                    crew_filter_option(mut v, "pa", "All personas", "".clone(), a.filter_persona.len() == 0u64, true)
+                    let opts = crew_unique_personas(a)
+                    for i in 0..opts.len() {
+                        let slug = opts[i].clone()
+                        crew_filter_option(mut v, "po${i}", crew_persona_name(a, slug.clone()), slug.clone(), a.filter_persona == slug, true)
+                    }
+                }
+            }
+            if a.filter_open == 2u64 {
+                kit.col(mut v, "fpopr", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 2.0 }) { mut v =>
+                    crew_filter_option(mut v, "ra", "All pages", "".clone(), a.filter_route.len() == 0u64, false)
+                    let opts = crew_unique_routes(a)
+                    for i in 0..opts.len() {
+                        let route = opts[i].clone()
+                        crew_filter_option(mut v, "ro${i}", route.clone(), route.clone(), a.filter_route == route, false)
+                    }
+                }
+            }
+            if list.len() > 0u64 {
+                kit.col(mut v, "finds", kit.Style { w: .Fill }) { mut v =>
+                    for i in 0..list.len() {
+                        let f = a.reviews[list[i]]
+                        kit.col(mut v, "fd${i}", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 4.0 }) { mut v =>
+                            kit.row(mut v, "top", kit.Style { w: .Fill, gap: 8.0, align: .Start }) { mut v =>
+                                crew_avatar(mut v, "av", f.look_color, f.look_face, 22.0)
+                                kit.col(mut v, "body", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                                    kit.text(mut v, "note", f.text.clone(), kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CR_TEXT })
+                                    let sev = if f.severity == "blocker" { " · blocker".clone() } else { "".clone() }
+                                    let st = if f.status == "maybe-fixed" { " · maybe fixed".clone() } else { "".clone() }
+                                    kit.text(mut v, "meta", "${f.route}${sev} · review${st}", kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                                    kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 4.0, align: .Center, pt: 2.0 }) { mut v =>
+                                        if f.status == "maybe-fixed" {
+                                            kit.tap(mut v, "rereview", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_INPUT, hover_bg: CR_HOVER }, true, .CrewArea(.CopyReview(f.id.clone()))) { mut v => kit.text(mut v, "t", "Re-review", kit.Style { size: 11.0, fg: CR_TEXT }) }
+                                        }
+                                        kit.tap(mut v, "fix", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, justify: .Center, bg: CR_INPUT, hover_bg: CR_HOVER }, true, .CrewArea(.CopyFix(f.id.clone()))) { mut v => kit.text(mut v, "t", "Fix with agent", kit.Style { size: 11.0, fg: CR_TEXT }) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if a.reviews.len() > 0u64 {
+                kit.text(mut v, "nf", "Nothing here.", kit.Style { size: 11.0, fg: CR_TEXT2 })
+            }
+            if a.personas.len() > 0u64 {
+                crew_section_head(mut v, "Saved personas")
+                for i in 0..a.personas.len() {
+                    let p = a.personas[i]
+                    kit.row(mut v, "per${i}", kit.Style { w: .Fill, bg: CR_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                        crew_avatar(mut v, "av", p.look_color, p.look_face, 22.0)
+                        kit.col(mut v, "col", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                            kit.text(mut v, "nm", p.name.clone(), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                            kit.text(mut v, "gl", crew_cut(p.goals.clone(), 44u64), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT3 })
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
+priv fn crew_trigger(a: CrewArea, mut v: ui.View<Msg>) {
+    let found = a.found.len()
+    let working = a.bgs.len()
+    let blue = found > 0u64
+    let count = if found > 0u64 { found } else { working }
+    crew_place(mut v, "crewtrig", CR_TRIG_X, CR_TRIG_Y, CR_TRIG_SIZE, CR_TRIG_SIZE) { mut v =>
+        kit.tap(mut v, "btn", kit.Style { w: .Px(CR_TRIG_SIZE), h: .Px(CR_TRIG_SIZE), radius: 6.0, bg: CR_PANEL, hover_bg: CR_HOVER, align: .Center, justify: .Center }, true, .CrewArea(.Toggle)) { mut v =>
+            crew_icon(mut v, "i", .Ellipsis, 16.0, if a.open { CR_TEXT } else { CR_TEXT2 })
+        }
+    }
+    if count > 0u64 {
+        let badge = 14.0
+        crew_place(mut v, "crewbadge", CR_TRIG_X + CR_TRIG_SIZE - badge, CR_TRIG_Y, badge, badge) { mut v =>
+            let label = if count > 99u64 { "99+".clone() } else { "${count}" }
+            kit.tap(mut v, "badge", kit.Style { w: .Px(badge), h: .Px(badge), radius: 7.0, bg: if blue { CR_ACCENT } else { CR_ORANGE }, align: .Center, justify: .Center }, true, .CrewArea(.Toggle)) { mut v =>
+                kit.text(mut v, "n", label, kit.Style { size: 9.0, fg: kit.rgb(0xFFFFFF) })
+            }
+        }
+    }
+}
+
+priv fn crew_panel(s: State, a: CrewArea, mut v: ui.View<Msg>) {
+    let h = if a.page == CR_AGENTS { crew_agents_height(a) } else { CR_MAX_H }
+    panel_box(mut v, "crewpanel", 94u32, CR_X, CR_Y, CR_W, h) { mut v =>
+        let st = v.style(ui.Style { bg: .Some(crew_ink(CR_PANEL)), radius: 6.0, clip_children: true, shadow_blur: 32.0, shadow_dy: 12.0, shadow_alpha: 0.28, overlay: true, blocks_input: true })
+        v.col("crewbox", ui.Box { w: .Fill, h: .Fill, style: st }) { mut v =>
+            kit.col(mut v, "crewpad", kit.Style { w: .Fill, h: .Fill, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
+                if a.page == CR_AGENTS { crew_agents_page(s, a, mut v) }
+                else if a.page == CR_SETTINGS { crew_settings_page(s, a, mut v) }
+                else if a.page == CR_IMPORT { crew_import_page(s, a, mut v) }
+                else if a.page == CR_REVIEW { crew_review_page(s, a, mut v) }
+                else if a.page == CR_TEAM { crew_team_page(s, a, mut v) }
+                else if a.page == CR_ACTIVITY { crew_activity_page(s, a, mut v) }
+                else if a.page == CR_ROUTINES { crew_routines_page(s, a, mut v) }
+                else if a.page == CR_SKILLS { crew_skills_page(s, a, mut v) }
+                else { crew_swarm_page(s, a, mut v) }
+            }
+        }
+    }
+}
+
+pub fn crew_chat_running(s: State, mut v: ui.View<Msg>) {
+    let a = s.crew
+    if a.subagents.len() == 0u64 { return }
+    kit.col(mut v, "crewchat", kit.Style { w: .Fill, gap: 6.0, pt: 4.0, pb: 4.0 }) { mut v =>
+        for i in 0..a.subagents.len() {
+            let sub = a.subagents[i]
+            if a.active_chat.len() > 0u64 && sub.chat != a.active_chat { continue }
+            kit.row(mut v, "cs${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                crew_avatar(mut v, "av", 0x2563EBu32, 1u64, 18.0)
+                kit.text(mut v, "nm", sub.name.clone(), kit.Style { w: .Fill, size: 12.0, fg: CR_TEXT })
+                kit.text(mut v, "st", sub.status.clone(), kit.Style { size: 11.0, fg: CR_ORANGE })
+            }
+            for s2 in 0..sub.steps.len() {
+                let step = sub.steps[s2]
+                kit.row(mut v, "cst${i}${s2}", kit.Style { w: .Fill, pl: 26.0, gap: 6.0, align: .Center }) { mut v =>
+                    kit.col(mut v, "d", kit.Style { w: .Px(5.0), h: .Px(5.0), radius: 2.5, bg: crew_status_color(step.status.clone()) }) { _v => }
+                    kit.text(mut v, "ti", step.title.clone(), kit.Style { w: .Fill, size: 11.0, fg: CR_TEXT2 })
+                    kit.text(mut v, "st", step.status.clone(), kit.Style { size: 11.0, fg: CR_TEXT3 })
+                }
+            }
+        }
+    }
 }
 
 pub fn crew_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.crew
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("crewlayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        if a.open {
+            kit.tap(mut v, "crewscrim", kit.Style { w: .Fill, h: .Fill }, true, .CrewArea(.Close)) { _v => }
+        }
+        crew_trigger(a, mut v)
+        if a.open { crew_panel(s, a, mut v) }
+    }
+    if a.open { v.on_key(.Escape, ui.Mods {}, .CrewArea(.Esc)) }
 }
+
+
+
