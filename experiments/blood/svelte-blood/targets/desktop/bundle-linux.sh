@@ -21,6 +21,7 @@ chmod +x "$APP/usr/bin/Blood"
 rm -rf "$APP/web"
 cp -R "$DIST" "$APP/web"
 cp "$BLOOD/feega/web/serve.mjs" "$APP/serve.mjs"
+cp "$BLOOD/feega/web/redirects.js" "$BLOOD/feega/web/webapp-nav.js" "$APP/"
 if [ -d "$ROOT/npx/dist" ]; then
   rm -rf "$APP/npx"
   mkdir -p "$APP/npx"

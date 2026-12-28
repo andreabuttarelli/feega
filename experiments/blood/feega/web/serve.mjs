@@ -174,7 +174,7 @@ export function createPreviewServer(options = {}) {
   return { server, port }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const { server, port } = createPreviewServer()
   server.listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}`))
 }
