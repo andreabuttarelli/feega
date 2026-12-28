@@ -1,12 +1,14 @@
 import { untrack } from 'svelte';
 import { PreviewState, ToHost } from '../../messages';
+import { frameUrlOf } from '../board-frame';
+import { boards } from '../boards-state.svelte';
 import { checkpoints } from '../checkpoints.svelte';
 import { toHost } from '../host';
 import { facts } from '../swipes/swipe-deck.svelte';
 import { visual, type ShotPair } from '../visual-state.svelte';
 import { previewOf, trees } from '../worktree-panel.svelte';
 import { appPages } from './before-after.svelte';
-import { live, missing, picture, waiting, type Side } from './side';
+import { live, liveFrame, missing, picture, waiting, type Side } from './side';
 import { SourceKind } from './source';
 
 export type Resolver = { name: (ref: string) => string; start?: (ref: string) => void; read: (ref: string) => Side; stop?: (ref: string) => void };
@@ -15,6 +17,7 @@ const PNG_PREFIX = 'data:image/png;base64,';
 const NOW = 'now';
 const NO_APP = 'The current page is not available. Start the app, or go back to the original if a variant is on.';
 const NO_VARIANT = 'This version is gone.';
+const NO_FRAME = 'This frame is gone, or the app is not running.';
 const NO_PREVIEW = 'This version has no preview yet. Close another variant and try again.';
 const NO_PICTURE = 'No picture was taken for this change.';
 
@@ -27,6 +30,19 @@ function variantSide(id: string): Side {
   }
 
   return row.url ? live(row.url) : missing(NO_PREVIEW);
+}
+
+function frameOf(ref: string) {
+  const [board, item] = ref.split('/');
+
+  return { board, item: boards.list.find((one) => one.id === board)?.items.find((one) => one.id === item) };
+}
+
+function frameSide(ref: string): Side {
+  const { board, item } = frameOf(ref);
+  const url = item ? frameUrlOf(appPages.url || null, board, item) : null;
+
+  return url && item ? liveFrame(url, { width: item.w, height: item.h }) : missing(NO_FRAME);
 }
 
 function previewSide(path: string): Side {
@@ -114,6 +130,7 @@ export const RESOLVERS: Record<SourceKind, Resolver> = {
   [SourceKind.Proposal]: { name: () => 'proposal', read: (ref) => variantSide(proposalOf(ref)?.variant ?? '') },
   [SourceKind.Checkpoint]: { name: (ref) => checkpoints.list.find((one) => one.ref === ref)?.title ?? 'checkpoint', start: openCheckpoint, read: checkpointSide, stop: closeCheckpoint },
   [SourceKind.Worktree]: { name: branchOf, start: (ref) => toHost({ kind: ToHost.TreeCompare, paths: [ref] }), read: previewSide },
+  [SourceKind.Frame]: { name: (ref) => frameOf(ref).item?.name ?? 'frame', read: frameSide },
   [SourceKind.ChangeBefore]: { name: () => 'this change', start: askPicture, read: changeSide('before') },
   [SourceKind.ChangeAfter]: { name: () => NOW, start: askPicture, read: changeSide('after') }
 };

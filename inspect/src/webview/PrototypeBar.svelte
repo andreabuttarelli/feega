@@ -1,7 +1,9 @@
 <script lang="ts">
-  import type { Direction, Prototype } from '../../../packages/boards/src/prototype';
+  import type { Prototype } from '../../../packages/boards/src/prototype';
   import { SourceKind } from '../../../packages/boards/src/prototype';
-  import { STANDING_LABEL, Standing, buildPrompt, mixPrompt, redrawPrompt, type Judged } from './prototype-view';
+  import { openBeforeAfter, Tone, type BeforeAfterAction } from './before-after/before-after.svelte';
+  import { SourceKind as Compared, type Source } from './before-after/source';
+  import { Asking, STANDING_LABEL, Standing, buildPrompt, mixPrompt, redrawPrompt, type Judged } from './prototype-view';
 
   type Props = {
     prototype: Prototype;
@@ -19,14 +21,17 @@
 
   let { prototype, directions, picked, stale, refused, onpick, onbring, onundo, onload, onopen, onask }: Props = $props();
 
+  const COMPARED: Record<SourceKind, Compared> = { [SourceKind.Page]: Compared.Page, [SourceKind.Variant]: Compared.Variant, [SourceKind.Frame]: Compared.Frame };
+
   const MIXABLE = new Set([Standing.Ready, Standing.InProject]);
 
-  let mixing = $state<string | null>(null);
+  let asking = $state<{ of: string; what: Asking } | null>(null);
   let other = $state('');
   let wish = $state('');
   let working = $state(false);
 
   const one = $derived(directions.find((each) => each.id === picked) ?? null);
+  const now = $derived(directions.find((each) => each.isNow) ?? null);
   const settled = $derived(directions.find((each) => each.standing === Standing.InProject) ?? null);
   const partners = $derived(directions.filter((each) => each.id !== picked && MIXABLE.has(each.standing)));
   const clash = $derived(one?.standing === Standing.Ready && one.proposal ? (stale[one.proposal.id] ?? null) : null);
@@ -57,23 +62,38 @@
     act(one.proposal.id);
   }
 
-  function startMix() {
-    mixing = picked;
+  const sourceOf = ({ source, standing }: Judged): Source => (standing === Standing.InProject ? { kind: Compared.Page, ref: '' } : { kind: COMPARED[source.kind], ref: source.ref });
+
+  const chosen = (each: Judged): BeforeAfterAction => ({ label: `choose ${each.name}`, tone: Tone.Quiet, run: () => onpick(each.id) });
+
+  function compare(first: Judged, second: Judged) {
+    const bring = second.id === one?.id && bringable ? [{ label: 'bring into the project', tone: Tone.Primary, run: () => settle(onbring) }] : [];
+    const choices = [first, second].filter((each) => each.standing !== Standing.Now);
+
+    openBeforeAfter({ from: sourceOf(first), to: sourceOf(second), route: second.proposal?.route ?? first.proposal?.route ?? now?.source.ref ?? '/', title: `${first.name} and ${second.name}`, actions: [...choices.map(chosen), ...bring] });
+  }
+
+  function start(what: Asking) {
+    asking = picked ? { of: picked, what } : null;
     other = partners[0]?.id ?? '';
     wish = '';
   }
 
-  function mix(e: SubmitEvent) {
+  function submit(e: SubmitEvent) {
     e.preventDefault();
-    const second: Direction | undefined = partners.find((each) => each.id === other);
+    const second = partners.find((each) => each.id === other);
     if (!one || !second) {
       return;
     }
-    onask(mixPrompt(prototype, one, second, wish));
-    mixing = null;
+    if (asking?.what === Asking.Compare) {
+      compare(second, one);
+    } else {
+      onask(mixPrompt(prototype, one, second, wish));
+    }
+    asking = null;
   }
 
-  const closeOnEscape = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), (mixing = null));
+  const closeOnEscape = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), (asking = null));
 
   const focused = (field: HTMLElement) => field.focus();
 </script>
@@ -86,16 +106,16 @@
       </button>
     {/each}
   </div>
-  {#if one && mixing === one.id}
-    <form class="row" data-testid="direction-mix-form" onsubmit={mix} onkeydown={closeOnEscape}>
-      <label>Mix {one.name} with
-        <select data-testid="direction-mix-with" bind:value={other} use:focused>
+  {#if one && asking?.of === one.id}
+    <form class="row" data-testid="direction-form" onsubmit={submit} onkeydown={closeOnEscape}>
+      <label>{asking.what === Asking.Mix ? 'Mix' : 'Compare'} {one.name} with
+        <select data-testid="direction-other" bind:value={other} use:focused>
           {#each partners as each (each.id)}<option value={each.id}>{each.name}</option>{/each}
         </select>
       </label>
-      <input type="text" aria-label="What to take from each" placeholder={`e.g. the header of ${one.name}`} data-testid="direction-mix-wish" bind:value={wish} />
-      <button type="submit" class="go" data-testid="direction-mix-ask">Write the request</button>
-      <button type="button" data-testid="direction-mix-cancel" onclick={() => (mixing = null)}>Cancel</button>
+      {#if asking.what === Asking.Mix}<input type="text" aria-label="What to take from each" placeholder={`e.g. the header of ${one.name}`} data-testid="direction-mix-wish" bind:value={wish} />{/if}
+      <button type="submit" class="go" data-testid="direction-form-go">{asking.what === Asking.Mix ? 'Write the request' : 'Compare'}</button>
+      <button type="button" data-testid="direction-form-cancel" onclick={() => (asking = null)}>Cancel</button>
     </form>
   {:else if one && one.standing !== Standing.Now}
     <div class="row" role="group" aria-label={one.name}>
@@ -105,7 +125,9 @@
         <button type="button" class="go" disabled={!bringable || working} data-testid="direction-bring" onclick={() => settle(onbring)}>{working ? 'Bringing in…' : 'Bring into the project'}</button>
       {/if}
       {#if undoable}<button type="button" class="go" disabled={working} data-testid="direction-undo" onclick={() => settle(onundo)}>{working ? 'Undoing…' : 'Undo'}</button>{/if}
-      {#if MIXABLE.has(one.standing)}<button type="button" disabled={partners.length === 0} title={partners.length === 0 ? 'Needs another finished direction' : undefined} data-testid="direction-mix" onclick={startMix}>Mix…</button>{/if}
+      {#if MIXABLE.has(one.standing)}<button type="button" disabled={partners.length === 0} title={partners.length === 0 ? 'Needs another finished direction' : undefined} data-testid="direction-mix" onclick={() => start(Asking.Mix)}>Mix…</button>{/if}
+      {#if one.standing === Standing.Ready && now}<button type="button" data-testid="direction-before-after" onclick={() => compare(now, one)}>Before and after</button>{/if}
+      {#if MIXABLE.has(one.standing) && partners.length > 0}<button type="button" data-testid="direction-compare" onclick={() => start(Asking.Compare)}>Compare with…</button>{/if}
       {#if one.source.kind === SourceKind.Variant && one.standing === Standing.Ready && one.live}<button type="button" data-testid="direction-open" onclick={() => onopen(one.source.ref, one.proposal?.route ?? '/')}>Open in the editor</button>{/if}
       {#if !one.live && one.standing !== Standing.Gone && one.standing !== Standing.Discarded}<button type="button" data-testid="direction-load" onclick={() => onload(one.source.ref)}>Load it</button>{/if}
       {#if one.standing === Standing.Broken || clash}<button type="button" data-testid="direction-redraw" onclick={() => onask(redrawPrompt(prototype, one))}>Ask again</button>{/if}

@@ -14,6 +14,11 @@ export enum Standing {
   Gone = 'gone'
 }
 
+export enum Asking {
+  Mix = 'mix',
+  Compare = 'compare'
+}
+
 export type Review = { variants: VariantsView | null; ready: Proposal[]; decided: Proposal[]; stale: Record<string, string[] | undefined> };
 
 export type Judged = Direction & { standing: Standing; proposal: Proposal | null; live: boolean };
@@ -80,7 +85,7 @@ const named = ({ name, id }: Direction): string => `"${name}" (${id})`;
 
 const inPrototype = ({ title, id }: Prototype): string => `the prototype "${title}" (${id})`;
 
-export const ideasPrompt = (route: string): string => `Show me a few ideas for ${route}, live and side by side next to the page as it is now, with feega_prototype. `;
+export const ideasPrompt = (route: string): string => `Show me a few ideas for the page ${route}, live and side by side next to the page as it is now, with feega_prototype. `;
 
 export const mixPrompt = (prototype: Prototype, first: Direction, second: Direction, wish: string): string => `In ${inPrototype(prototype)}, add a new direction with feega_prototype that mixes ${named(first)} and ${named(second)}: ${wish.trim() || 'take the best parts of both'}. Read the files of both first and leave them as they are.`;
 
