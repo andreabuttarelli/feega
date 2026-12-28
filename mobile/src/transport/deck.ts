@@ -6,6 +6,7 @@ type Row = Record<string, any>;
 
 const TITLE_MAX = 90;
 const CONTEXT_TITLE_MAX = 40;
+const NEVER_WHERE_PHONE = 'phone';
 const REVIEWABLE = ['review', 'conflict'];
 
 const PROPOSAL_STATE: Record<string, ProposalState> = {
@@ -101,6 +102,13 @@ const anotherText = (card: Proposal): string => (card.kind === CardKind.Run ? `M
 export function messagesFor(card: Proposal, verdict: Verdict, say?: string): Wire[] {
   if (verdict === Verdict.Accept || verdict === Verdict.Discard) {
     return [{ kind: SETTLE[card.kind][verdict], id: card.id }];
+  }
+
+  if (verdict === Verdict.Never) {
+    const text = (say ?? card.title).trim();
+    const save = text ? [{ kind: 'never-again-add', text, where: NEVER_WHERE_PHONE }] : [];
+
+    return [...save, { kind: SETTLE[card.kind][Verdict.Discard], id: card.id }];
   }
 
   if (verdict === Verdict.Another) {

@@ -6,6 +6,7 @@ import { SWARM_INSTRUCTIONS } from './swarm-tools';
 import { POINT_INSTRUCTIONS } from './point-tools';
 import { FLOW_INSTRUCTIONS } from './flow-tools';
 import { DELEGATE_INSTRUCTIONS } from './delegate-tools';
+import { NEVER_AGAIN_INSTRUCTIONS } from './never-tools';
 import { DESIGN_LOOP, DESIGN_LOOP_PROMPT } from './design-loop';
 import { Shots } from './shots';
 import { cloudTools, failureText, Picture, type CloudDeps, type Tool } from './tools';
@@ -15,11 +16,14 @@ export { SurfaceMode, surfaceModeOf } from './grouped';
 
 const LEAN_INSTRUCTIONS = 'Use feega_help to inspect arguments and rules for any action. Pass { action, args } or { steps } to feega_read, feega_ui, feega_write, feega_remember, feega_helpers, feega_delete or feega_outward. Show where you work with feega_ui action "point".';
 
+const LEAN_NEVER_INSTRUCTIONS = 'When the user tells you, in any language, never to suggest something again, call feega_remember action "never_suggest" with their own words.';
+
 const LEAN_GUIDES: Record<string, string> = {
   swarm: SWARM_INSTRUCTIONS,
   point: POINT_INSTRUCTIONS,
   flow_save: FLOW_INSTRUCTIONS,
-  delegate: DELEGATE_INSTRUCTIONS
+  delegate: DELEGATE_INSTRUCTIONS,
+  never_suggest: NEVER_AGAIN_INSTRUCTIONS
 };
 
 const image = (png: string) => ({ type: 'image' as const, data: png, mimeType: 'image/png' });
@@ -42,7 +46,7 @@ const asContent = (value: unknown) => ({ content: value instanceof Batch ? value
 const asFailure = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: failureText(error) }] });
 
 export const instructionsOf = (mode: SurfaceMode = SurfaceMode.Grouped): string =>
-  mode === SurfaceMode.Lean ? `${LEAN_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}` : `${SWARM_INSTRUCTIONS}\n${POINT_INSTRUCTIONS}\n${FLOW_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}`;
+  mode === SurfaceMode.Lean ? `${LEAN_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}\n${LEAN_NEVER_INSTRUCTIONS}` : `${SWARM_INSTRUCTIONS}\n${POINT_INSTRUCTIONS}\n${FLOW_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}\n${NEVER_AGAIN_INSTRUCTIONS}`;
 
 export function toolServer(
   version: string,

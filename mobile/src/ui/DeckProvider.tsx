@@ -32,6 +32,7 @@ type Shown = {
   changing: DeckCard | null;
   proposalOf: (id: string) => Proposal | undefined;
   decide: (decision: Decision) => void;
+  neverAgain: () => void;
   confirm: () => void;
   cancel: () => void;
   undo: () => void;
@@ -56,6 +57,7 @@ const NOTHING: Shown = {
   changing: null,
   proposalOf: () => undefined,
   decide: () => undefined,
+  neverAgain: () => undefined,
   confirm: () => undefined,
   cancel: () => undefined,
   undo: () => undefined,
@@ -211,6 +213,21 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         card && decision !== Decision.Change && decision !== Decision.Later && step === Step.Moved && (mark(card), remember(card));
         card && decision === Decision.Later && !held.current() && card.members.forEach((id) => later.current.add(id));
         after();
+      },
+      neverAgain: () => {
+        const card = held.current();
+        if (!card) {
+          return;
+        }
+
+        mark(card);
+        remember(card);
+        card.members.forEach((id, index) =>
+          transport
+            .decide(id, index === 0 ? Verdict.Never : Verdict.Discard, card.title)
+            .then(() => void refresh(), (error: Error) => setTrouble(error.message))
+        );
+        rebuild();
       },
       confirm: () => {
         const card = held.current();
