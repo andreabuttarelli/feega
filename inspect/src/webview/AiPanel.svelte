@@ -47,6 +47,10 @@
   import History from '@lucide/svelte/icons/history';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import LayoutPanelTop from '@lucide/svelte/icons/layout-panel-top';
+  import { PreviewKind, labelOf } from '../agents/preview';
+  import { addToChat, currentPageSpec, dropAttachment, previews, takeAttachments } from './preview-state.svelte';
+  import { boards as boardList } from './boards-state.svelte';
   import Mic from '@lucide/svelte/icons/mic';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
@@ -105,7 +109,8 @@
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { cutOffAsk, ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
-  import { fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
+  import { artifactBytes, fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
+  import { dataUrl } from './artifact-view';
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
@@ -617,6 +622,9 @@
     renaming = null;
   }
 
+  const STILL_ROWS = 6;
+  const lastAgentAt = $derived(store.items.findLastIndex((one) => one.kind === ItemKind.Agent));
+
   function send() {
     const question = composed(text.trim(), pasted.items);
     if (!question) {
@@ -634,7 +642,7 @@
     if (!busy) {
       aiSaid(question, chip ? context : null, store);
     }
-    const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
+    const message = { kind: ToHost.AiSend as const, text: [question, ...takeAttachments()].join('\n\n'), context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
     startsChat ? host({ ...message, run: store.agent as AcpId, slug: slug ?? undefined, request: claim(store) }) : tohost(message);
     ai.run = false;
     ai.runContext = null;
@@ -1083,7 +1091,7 @@
         {@const parts = markdownParts(item.text, fileLookup, refLookup)}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
-          <Artifacts {column} refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
+          <Artifacts {column} latest={i === lastAgentAt} refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
         </div>
         {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.Thought}
@@ -1231,6 +1239,14 @@
         {/each}
       </div>
     {/if}
+    {#if previews.attached.length}
+      <div class="shots" data-testid="ai-stills">
+        {#each previews.attached as one (one.key)}
+          {@const bytes = one.path ? artifactBytes(one.path) : null}
+          <span class="chip" data-testid="ai-still-chip" title={labelOf(one.spec)}>{#if bytes}<img class="still-thumb" src={dataUrl(bytes)} alt="" />{/if}<span class="chip-name">{one.drawing ? 'Drawing...' : labelOf(one.spec)}</span><button type="button" aria-label="Remove {labelOf(one.spec)}" onclick={() => dropAttachment(one.key)}><X size={10} /></button></span>
+        {/each}
+      </div>
+    {/if}
     {#if pictures.length}
       <div class="shots" data-testid="ai-shots">
         {#each pictures as picture, at (at)}
@@ -1292,6 +1308,7 @@
                     {#if camera}
                       <button type="button" class="row" data-testid="ai-camera" disabled={shooting} onclick={() => ((plus = false), void shoot())}><Camera size={14} /><span class="grow">Screenshot of the page</span></button>
                     {/if}
+                    <button type="button" class="row" data-testid="ai-add-still" onclick={() => (plusSheet = Sheet.Stills)}><LayoutPanelTop size={14} /><span class="grow">Page, board or frame</span><ChevronRight size={12} /></button>
                     <button type="button" class="row" data-testid="ai-connectors" onclick={() => ((plus = false), openConnectors())}><Blocks size={14} /><span class="grow">Connectors</span><ChevronRight size={12} /></button>
                     <button type="button" class="row" data-testid="ai-import" onclick={() => ((plus = false), (importOpen = true))}><Download size={14} /><span class="grow">Import conversation…</span></button>
                     {#if selectionOff}
@@ -1314,6 +1331,14 @@
                       <span class="check">{#if row.id === ai.policy}<Check size={12} />{/if}</span>
                       <span class="stack"><span>{row.name}</span><span class="hint">{row.hint}</span></span>
                     </button>
+                  {/each}
+                </div>
+              {:else if plusSheet === Sheet.Stills}
+                {@render back('Page, board or frame', () => (plusSheet = Sheet.Root))}
+                <div class="group">
+                  <button type="button" class="row" data-testid="ai-still-page" onclick={() => ((plus = false), addToChat(currentPageSpec()))}><span class="grow">{labelOf(currentPageSpec().extra ? currentPageSpec() : { ...currentPageSpec(), extra: 'all devices' })}</span></button>
+                  {#each boardList.list.slice(0, STILL_ROWS) as one (one.id)}
+                    <button type="button" class="row" data-testid="ai-still-board" onclick={() => ((plus = false), addToChat({ kind: PreviewKind.Board, target: one.id }))}><span class="grow">{one.title}</span></button>
                   {/each}
                 </div>
               {:else if plusSheet === Sheet.Mode}
@@ -1451,7 +1476,7 @@
     {/snippet}
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
-        {#if column && (chip || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
+        {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
         <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={voiceTalk}><VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
@@ -2515,6 +2540,12 @@
     border-radius: var(--ui-radius-sm);
     overflow: hidden;
     background: var(--ui-input);
+  }
+
+  .still-thumb {
+    height: 28px;
+    width: auto;
+    border-radius: var(--ui-radius-xs);
   }
 
   .shot img {

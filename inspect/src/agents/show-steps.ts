@@ -16,6 +16,7 @@ export enum ShowAction {
   Separate = 'separate',
   Bar = 'bar',
   Close = 'close',
+  Present = 'present',
   Now = 'now'
 }
 
@@ -72,7 +73,7 @@ export enum Outcome {
   NotPossible = 'not-possible'
 }
 
-export type StepResult = { action: ShowAction; outcome: Outcome; note?: string };
+export type StepResult = { action: ShowAction; outcome: Outcome; note?: string; path?: string };
 
 export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: ShowSource; askedAgoMs: number | null };
 
