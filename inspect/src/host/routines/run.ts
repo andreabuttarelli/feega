@@ -136,7 +136,7 @@ async function started(ports: RunPorts, routine: Routine, event: RoutineEvent, {
   const request = { agent: routine.agent, signal: { kind: ROUTINE_SIGNAL, route: routine.scope[0] ?? HOME, fingerprint: `${routine.id}:${digest}` } };
 
   try {
-    const proposal = await work(ports.wake, request, tokenCap, { brief, routine: routine.id, onUsage: (used) => (tokens = used) });
+    const proposal = await work(ports.wake, request, tokenCap, { brief, routine: routine.id, provider: routine.provider, model: routine.model, onUsage: (used) => (tokens = used) });
     const usage = tokens === undefined ? {} : { tokens };
     if (proposal?.state === ProposalState.Failed) {
       return finish(Outcome.Failed, { ...usage, note: proposal.line, proposals: [proposal.id] });
