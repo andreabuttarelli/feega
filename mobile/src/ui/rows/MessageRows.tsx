@@ -103,7 +103,7 @@ export function ErrorRow({ item, rowKey }: RowProps<ItemKind.Error>) {
 export function PreviewRow({ item }: RowProps<ItemKind.Preview>) {
   return (
     <View style={styles.preview}>
-      <Thumb url={item.preview.url} title={item.preview.title} />
+      <Thumb url={item.preview.url} title={item.preview.title} route={item.preview.route} />
       <Text style={styles.route}>{item.preview.title} · {item.preview.route}</Text>
     </View>
   );

@@ -90,9 +90,9 @@ export type DevSeed = { draft?: string; scroll?: number };
 
 const SEED_SCROLL_MS = 1500;
 
-type Props = { id: string; project?: string; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+type Props = { id: string; project?: string; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void; onItems?: (items: Item[]) => void };
 
-export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
+export function ThreadView({ id, project, seed, onThread, onStatus, onItems }: Props) {
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
@@ -227,6 +227,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   }, [pending]);
 
   useEffect(() => onStatus?.(status), [status]);
+
+  useEffect(() => onItems?.(items), [items, onItems]);
 
   useEffect(() => (setViewer(null), setUnfolded(new Set())), [id]);
 

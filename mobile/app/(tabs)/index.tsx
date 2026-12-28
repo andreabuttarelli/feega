@@ -5,13 +5,14 @@ import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
-import { Column, Nav } from '../../src/layout';
+import { Column, ShellLayout } from '../../src/layout';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
 import { ConnectButton } from '../../src/ui/ConnectButton';
 import { Centered, useLayout } from '../../src/ui/Centered';
+import { DesktopShell } from '../../src/ui/DesktopShell';
 import { DeckView } from '../../src/ui/DeckView';
 import { TroubleNote, UndoPill } from '../../src/ui/DeckNotices';
 import { useDeck } from '../../src/ui/DeckProvider';
@@ -24,9 +25,7 @@ import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import type { CardHandle } from '../../src/ui/SwipeCard';
 import { SwipesButton } from '../../src/ui/SwipesButton';
-import { ThreadView } from '../../src/ui/ThreadView';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
-import { useOpenChat } from '../../src/ui/use-open-chat';
 
 const ICON = 20;
 const ROUND = 40;
@@ -37,7 +36,7 @@ function Round({ children }: { children: React.ReactNode }) {
 }
 
 export default function Chats() {
-  const { nav } = useLayout();
+  const { mode } = useLayout();
   const { openChat, project, setProject } = useApp();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -45,7 +44,10 @@ export default function Chats() {
   const { over, open, putAside } = useHomeDeck(openChat);
   const { bottom } = useSafeAreaInsets();
   const card = useRef<CardHandle>(null);
-  useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
+
+  if (mode === ShellLayout.Desktop) {
+    return <DesktopShell />;
+  }
 
   const deckTitle = <Text style={type.title} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} accessibilityRole="header">{countOf(waiting)}</Text>;
   const deckActions = [
@@ -57,18 +59,6 @@ export default function Chats() {
       <Text style={type.label} maxFontSizeMultiplier={MAX_SCALE}>Show chats</Text>
     </Pressable>
   ];
-
-  if (nav === Nav.Sidebar && over) {
-    return (
-      <Screen lead={Lead.None} center={deckTitle} actions={deckActions} body={Body.Fixed} column={Column.Form}>
-        <DeckView card={card} />
-      </Screen>
-    );
-  }
-
-  if (nav === Nav.Sidebar) {
-    return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
-  }
 
   const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
   const choose = (next: string | null) => (setProject(next), stop());
@@ -134,8 +124,6 @@ const styles = StyleSheet.create({
   aside: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s2 },
   over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.scrim },
   covered: { opacity: 0 },
-  pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
-  hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
   heading: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   foot: { gap: space.s2, paddingHorizontal: space.gutter, paddingTop: space.s2 },

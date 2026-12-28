@@ -8,6 +8,8 @@ import { EditorLayer } from '../src/editor/EditorLayer';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
 import { color } from '../src/theme';
+import { DeckProvider } from '../src/ui/DeckProvider';
+import { ViewTabsProvider } from '../src/ui/ViewTabsProvider';
 
 function Routes() {
   const { phase, onboarded, session, recovering, connected, linked } = useApp();
@@ -65,9 +67,13 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.panel }}>
       <AppStateProvider>
         <BillingProvider>
-          <StatusBar style="light" />
-          <Routes />
-          <EditorLayer />
+          <DeckProvider>
+            <ViewTabsProvider>
+              <StatusBar style="light" />
+              <Routes />
+              <EditorLayer />
+            </ViewTabsProvider>
+          </DeckProvider>
         </BillingProvider>
       </AppStateProvider>
     </GestureHandlerRootView>

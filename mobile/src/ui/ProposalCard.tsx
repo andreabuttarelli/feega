@@ -3,8 +3,11 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTransport } from '../transport/context';
 import { ProposalState, Verdict, type Proposal } from '../transport/types';
+import { ShellLayout } from '../layout';
 import { color, face, font, radius, space } from '../theme';
+import { useLayout } from './Centered';
 import { Preview } from './Preview';
+import { useViewTabs } from './ViewTabsProvider';
 
 const SETTLED: Record<ProposalState, string> = {
   [ProposalState.Ready]: '',
@@ -19,6 +22,8 @@ type Props = { proposal: Proposal };
 
 export function ProposalCard({ proposal }: Props) {
   const transport = useTransport();
+  const { mode } = useLayout();
+  const { openProposalTab } = useViewTabs();
   const [state, setState] = useState(proposal.state);
   const decide = (verdict: Verdict, next: ProposalState) => {
     setState(next);
@@ -30,7 +35,7 @@ export function ProposalCard({ proposal }: Props) {
       <Text style={styles.title}>{proposal.title}</Text>
       <Text style={styles.why}>{proposal.agent} · {proposal.route} · {proposal.files} {proposal.files === 1 ? 'file' : 'files'}</Text>
       <View style={styles.artifact}>
-        <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} />
+        <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} onOpen={mode === ShellLayout.Desktop ? () => openProposalTab(proposal) : undefined} />
       </View>
       {state === ProposalState.Ready ? (
         <View style={styles.actions}>
