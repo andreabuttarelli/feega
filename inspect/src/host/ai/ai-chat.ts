@@ -156,6 +156,7 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; later: { agent: AcpId; role: RoleStart | null } | null };
 
 const THINKING = 'thinking';
+const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 1 ? 'helper' : 'helpers'}.`;
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
@@ -803,6 +804,12 @@ export function aiChat(deps: AiChatDeps) {
     cutOff.delete(chat.record.id);
     chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text, cutOff: true }];
     chat.record.id === active && snapshot(chat);
+  };
+
+  const noteIn = (chat: Chat, text: string) => {
+    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text }];
+    chat.record.id === active && snapshot(chat);
+    persist();
   };
 
   function load() {
@@ -1743,6 +1750,7 @@ export function aiChat(deps: AiChatDeps) {
     const own = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
     const helpers = chat ? [...chats.values()].filter((c) => c.record.parent === chat.record.id && (c.busy || delegating.has(c.record.id))) : [];
     const chain = [...new Set([...own, ...helpers])];
+    helpers.length && chat && noteIn(chat, stoppedHelpers(helpers.length));
     if (run) {
       run.stopped = true;
     }

@@ -14,6 +14,7 @@ import { openAcpAgent } from './acp-session';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { Isolation } from './delegate-text';
 import { imageStore } from './image-store';
+import { ItemKind } from './transcript';
 import { Policy } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 
@@ -364,6 +365,16 @@ describe('stopping a chat that has helpers', () => {
 
     await eventually(() => !alive(pid));
     await eventually(() => !m.rows().find((row) => row.id === child)?.running);
+    expect(m.recordOf(parent)?.items).toContainEqual({ kind: ItemKind.Note, text: 'Stopped 1 helper.' });
+  });
+
+  it('says nothing when there were none', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+
+    await m.chat.cancel(parent);
+
+    expect(m.recordOf(parent)?.items.some((item) => item.kind === ItemKind.Note)).toBe(false);
   });
 });
 
