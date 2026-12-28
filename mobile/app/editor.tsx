@@ -18,7 +18,7 @@ import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, 
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { backDriven, driveScript } from '../src/editor/drive';
 import { placeBack } from '../src/editor/place';
-import { Leave, dismiss, keptFor, layerRef, present, reload, sinceTap } from '../src/editor/layer';
+import { Leave, dismiss, keptFor, layerRef, present, reload } from '../src/editor/layer';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
@@ -48,6 +48,7 @@ export default function Editor() {
   const started = useRef(false);
   const appChosen = useRef<string | undefined>(undefined);
   const reached = useRef(0);
+  const mountedAt = useRef(Date.now());
   const web = layerRef;
   const place = { computer: host || 'local', project: project || where || chat || firstSid };
   const reuse = useRef(keptFor(place));
@@ -231,7 +232,7 @@ export default function Editor() {
         reopened.current = false;
         reached.current = 0;
         setPhase(Phase.Ready);
-        __DEV__ && console.log('[editor-open] ready ms since tap', sinceTap(Date.now()), 'reused', false);
+        __DEV__ && console.log('[editor-open] ready ms since open', Date.now() - mountedAt.current, 'reused', false);
       },
       back: asking.left,
       haptic: (style) => feel(HAPTIC_FEEL[style]),
@@ -340,7 +341,7 @@ export default function Editor() {
   ) : null;
 
   const reusedAtMount = useRef(reuse.current !== null);
-  useEffect(() => void (__DEV__ && reusedAtMount.current && console.log('[editor-open] ready ms since tap', sinceTap(Date.now()), 'reused', true)), []);
+  useEffect(() => void (__DEV__ && reusedAtMount.current && console.log('[editor-open] ready ms since open', Date.now() - mountedAt.current, 'reused', true)), []);
 
   useEffect(() => {
     if (phase !== Phase.Ready || !backDriven(drive, __DEV__)) {
