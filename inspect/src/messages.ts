@@ -490,6 +490,7 @@ export enum ToHost {
   AppsDisconnect = 'apps-disconnect',
   Impact = 'impact',
   Undo = 'undo',
+  TurnUndo = 'turnUndo',
   ChangeSpot = 'changeSpot',
   Open = 'open',
   Picked = 'picked',
@@ -1390,6 +1391,7 @@ export type HostMessage =
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
+  | { kind: ToHost.TurnUndo; chat: string; id: string }
   | { kind: ToHost.ChangeSpot; diff: DiffView }
   | { kind: ToHost.Active }
   | { kind: ToHost.Stay }

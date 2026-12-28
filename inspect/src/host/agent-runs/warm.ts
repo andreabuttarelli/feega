@@ -26,6 +26,7 @@ export function agentWarm<S>({ start, stop }: WarmDeps<S>) {
 
     const pending = start(dir).catch(() => null);
     held.set(dir, pending);
+    void pending.then((server) => !server && held.get(dir) === pending && held.delete(dir));
 
     return pending;
   }
