@@ -77,7 +77,7 @@
     sync.heard(event);
   }
 
-  const wipe = () => openBeforeAfter({ from: { kind: SourceKind.Worktree, ref: target.base.path! }, to: { kind: SourceKind.Worktree, ref: target.tree.path! }, route: shared, title: 'Compare worktrees', scroll: target.scrollY });
+  const wipe = () => openBeforeAfter({ from: { kind: SourceKind.Worktree, ref: target.base.path! }, to: { kind: SourceKind.Worktree, ref: target.tree.path! }, route: shared, title: 'compare worktrees', scroll: target.scrollY });
 
   onMount(() => {
     window.addEventListener('message', heard);
@@ -270,7 +270,6 @@
               {...canvasFrame}
               title={pane.row.branch}
               src={urlOf(pane.preview?.url)}
-              onload={() => sync.loaded(frameOf(pane.side))}
               data-testid="compare-frame"
             ></iframe>
           {/if}

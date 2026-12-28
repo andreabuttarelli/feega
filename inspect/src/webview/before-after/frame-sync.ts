@@ -1,4 +1,4 @@
-import { LOCATION, SCROLL_AT, SCROLL_SYNC, SCROLL_TO } from '../../messages';
+import { BRIDGE_READY, LOCATION, SCROLL_AT, SCROLL_SYNC, SCROLL_TO } from '../../messages';
 
 type Frame = HTMLIFrameElement | undefined;
 
@@ -23,26 +23,32 @@ export function frameSync({ frames, scroll, moved }: Ports) {
     return source === left?.contentWindow ? right : source === right?.contentWindow ? left : undefined;
   };
 
-  function loaded(frame: Frame) {
+  function follow(frame: Frame) {
     say(frame, { type: SCROLL_SYNC });
     const y = scroll();
     y > 0 && PLACE_AFTER_MS.forEach((wait) => setTimeout(() => say(frame, { type: SCROLL_TO, y }), wait));
   }
 
   function heard({ source, data }: MessageEvent) {
+    if (!data) {
+      return;
+    }
+    if (data.type === BRIDGE_READY) {
+      follow(frames().find((frame) => frame && frame.contentWindow === source));
+    }
     const twin = twinOf(source);
-    if (!twin || !data) {
+    if (!twin) {
       return;
     }
     if (data.type === LOCATION) {
       moved(data.path);
     }
     if (data.type === SCROLL_AT) {
-      say(twin, { type: SCROLL_TO, ratio: data.ratio });
+      say(twin, { type: SCROLL_TO, y: data.y });
     }
   }
 
   const scrollBoth = (y: number) => frames().forEach((frame) => say(frame, { type: SCROLL_TO, y }));
 
-  return { loaded, heard, scrollBoth };
+  return { heard, scrollBoth };
 }
