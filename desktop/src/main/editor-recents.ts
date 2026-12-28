@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { desktopSettingsPath } from '../../../inspect/src/host/home/recents';
 import { sqliteValue } from './sqlite-value';
@@ -37,14 +37,16 @@ const fromDatabase = (global: string): Entry[] | null => attempt(() => JSON.pars
 
 const fromJson = (global: string): Entry[] | null => attempt(() => JSON.parse(readFileSync(join(global, 'storage.json'), 'utf8')).openedPathsList.entries);
 
-const localDir = ({ folderUri, remoteAuthority }: Entry): string | null => (remoteAuthority || !folderUri?.startsWith(LOCAL_SCHEME) ? null : attempt(() => resolve(fileURLToPath(folderUri))));
+const pathsOf = (platform: NodeJS.Platform) => (platform === 'win32' ? win32 : posix);
 
-function lastUsed(user: string): Map<string, number> {
+const localDir = ({ folderUri, remoteAuthority }: Entry, platform: NodeJS.Platform): string | null => (remoteAuthority || !folderUri?.startsWith(LOCAL_SCHEME) ? null : attempt(() => pathsOf(platform).resolve(fileURLToPath(folderUri, { windows: platform === 'win32' }))));
+
+function lastUsed(user: string, platform: NodeJS.Platform): Map<string, number> {
   const stamps = new Map<string, number>();
   const storage = join(user, 'workspaceStorage');
   for (const id of attempt(() => readdirSync(storage)) ?? []) {
     const workspace = join(storage, id, 'workspace.json');
-    const dir = attempt(() => localDir({ folderUri: JSON.parse(readFileSync(workspace, 'utf8')).folder }));
+    const dir = attempt(() => localDir({ folderUri: JSON.parse(readFileSync(workspace, 'utf8')).folder }, platform));
     if (!dir) {
       continue;
     }
@@ -55,19 +57,19 @@ function lastUsed(user: string): Map<string, number> {
   return stamps;
 }
 
-function recentsIn(user: string, from: string, isFolder: Ask['isFolder']): EditorRecent[] {
+function recentsIn(user: string, from: string, { platform, isFolder }: Ask): EditorRecent[] {
   const global = join(user, 'globalStorage');
   const entries = fromDatabase(global) ?? fromJson(global);
   if (!Array.isArray(entries)) {
     return [];
   }
-  const dirs = entries.map((entry) => localDir(entry ?? {})).filter((dir): dir is string => dir !== null && isFolder(dir));
-  const stamps = lastUsed(user);
+  const dirs = entries.map((entry) => localDir(entry ?? {}, platform)).filter((dir): dir is string => dir !== null && isFolder(dir));
+  const stamps = lastUsed(user, platform);
 
-  return dirs.map((dir) => ({ dir, name: basename(dir), at: stamps.get(dir) ?? 0, from }));
+  return dirs.map((dir) => ({ dir, name: pathsOf(platform).basename(dir), at: stamps.get(dir) ?? 0, from }));
 }
 
-export const editorRecents = (ask: Ask): EditorRecent[] => EDITORS.flatMap(({ from, app }) => recentsIn(join(configHome(ask), app, 'User'), from, ask.isFolder));
+export const editorRecents = (ask: Ask): EditorRecent[] => EDITORS.flatMap(({ from, app }) => recentsIn(join(configHome(ask), app, 'User'), from, ask));
 
 export function editorSource(ask: Ask, now: () => number = Date.now): () => EditorRecent[] {
   let kept: EditorRecent[] = [];
