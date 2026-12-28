@@ -160,6 +160,7 @@
     min-width: 0;
     border: 0;
     outline: 0;
+    box-shadow: none;
     background: none;
     color: var(--ui-text);
     font: inherit;
