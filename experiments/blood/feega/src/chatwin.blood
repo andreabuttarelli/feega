@@ -41,6 +41,7 @@ const CHATWIN_ROW_Y: f32 = 8.0
     DockStart,
     DockMove(f32),
     DockEnd,
+    Pick(TextPickMsg),
 }
 
 @derive(Eq, std.Json) pub struct ChatPlaceArea {
@@ -64,6 +65,7 @@ const CHATWIN_ROW_Y: f32 = 8.0
     rw: f32 = 0.0,
     rh: f32 = 0.0,
     dock_w: f32 = 0.0,
+    pick: TextPick = TextPick {},
 }
 
 priv fn dock_fit(a: ChatPlaceArea, wanted: f32) -> f32 {
@@ -197,6 +199,7 @@ fn ChatPlaceArea.hear(mut a: ChatPlaceArea, rows: Vec<str>) {
 fn ChatPlaceArea.update(mut a: ChatPlaceArea, move m: ChatPlaceAreaMsg) -> str {
     match m {
         .Idle => {}
+        .Pick(picking) => { return a.pick.update(move picking) }
         .DockStart => { a.drag = "dock" }
         .DockMove(x) => {
             if a.drag != "dock" { return "" }

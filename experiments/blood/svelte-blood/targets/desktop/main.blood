@@ -128,6 +128,11 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
                     let sink = r.begin_on_any(slot)
                     on(mut s, move msg, mut sink)
                     pump = r.end_on_any(slot, move sink)
+                    if s.chatwin.pick.copying.len() > 0 {
+                        let text = std.bytes.of_str(s.chatwin.pick.copying)
+                        let _ = ui.WindowHost.clipboard_write(r.window_handle(ui.app.MAIN), text.view_of())
+                        s.chatwin.pick.copying = ""
+                    }
                 }
                 .ShellChange { .. } => { pump = .Done }
             }

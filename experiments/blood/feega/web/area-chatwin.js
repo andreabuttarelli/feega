@@ -7,6 +7,7 @@ const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 let project = ''
 let booted = false
 let installed = false
+let picked = ''
 
 const say = (rows) => {
   globalThis.feegaSay?.('chatwin', rows)
@@ -65,6 +66,10 @@ function sendState() {
 }
 
 function save(message) {
+  if (message.picked !== undefined) {
+    picked = String(message.picked)
+    return
+  }
   saveWidth(Math.round(Number(message.dock)))
   if (message.side === undefined) { return }
   const state = {
@@ -118,6 +123,13 @@ setTimeout(install, 1000)
 
 addEventListener('resize', () => {
   if (booted) sendView()
+})
+
+addEventListener('copy', (event) => {
+  const field = document.activeElement?.matches?.('input, textarea, [contenteditable]')
+  if (!picked || field || String(document.getSelection() ?? '')) { return }
+  event.clipboardData.setData('text/plain', picked)
+  event.preventDefault()
 })
 
 addEventListener('feega-engine', () => {
