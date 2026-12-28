@@ -20,6 +20,7 @@ const COMPOSER_H = 64
 const DOCK_H = 80
 const SCALE = 2
 const CHANNEL_TOLERANCE = 8
+const MENU_H = 100
 
 const feega = path.join(import.meta.dirname, '..')
 const { values: opts } = parseArgs({
@@ -58,13 +59,13 @@ const freePort = () =>
 
 const windowOf = (pid) => {
   const code = `import CoreGraphics
-for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]] {
+for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]] {
   if (w["kCGWindowOwnerPID"] as! Int) != ${pid} || (w["kCGWindowLayer"] as! Int) != 0 { continue }
   let b = w["kCGWindowBounds"] as! [String: Double]
   print(w["kCGWindowNumber"] as! Int, Int(b["Width"]!), Int(b["Height"]!))
 }`
   const rows = execFileSync('swift', ['-e', code], { encoding: 'utf8' }).trim().split('\n').filter(Boolean)
-  const windows = rows.map((row) => row.split(' ').map(Number)).map(([id, width, height]) => ({ id, width, height }))
+  const windows = rows.map((row) => row.split(' ').map(Number)).map(([id, width, height]) => ({ id, width, height })).filter((one) => one.height > MENU_H)
   return windows.sort((a, b) => b.width * b.height - a.width * a.height)[0]
 }
 
