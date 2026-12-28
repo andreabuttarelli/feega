@@ -7,6 +7,7 @@ import { Column, Nav } from '../../src/layout';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
 import { ChatList, ListLook } from '../../src/ui/ChatList';
+import { ConnectButton } from '../../src/ui/ConnectButton';
 import { Centered, useLayout } from '../../src/ui/Centered';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { SearchField } from '../../src/ui/kit/Inputs';
@@ -45,6 +46,7 @@ export default function Chats() {
         </HeaderAction>
       ]
     : [
+        <ConnectButton key="apps" />,
         <SwipesButton key="swipes" />,
         <HeaderAction key="search" label="Search" onPress={() => setSearching(true)}>
           <Round>
