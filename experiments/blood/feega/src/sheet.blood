@@ -186,8 +186,10 @@ priv fn text_field(s: State, mut v: ui.View<Msg>) {
     let a = s.inspector
     if !a.own_text { return }
     let shown = if a.typing == "content" { a.typed.clone() } else { a.text.clone() }
-    kit.field(mut v, "text", "Text", shown, kit.Style { w: .Fill, h: .Px(32.0), ml: 12.0, mr: 12.0, mb: 10.0, bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, size: 13.0, fg: TEXT_1 }, { move t => .Inspector(InspectorMsg.Type { name: "content".clone(), value: move t }) })
-    v.on_key(.Enter, ui.Mods {}, .Inspector(InspectorMsg.Commit("content".clone())))
+    kit.row(mut v, "text_row", kit.Style { w: .Fill, h: .Px(32.0), ml: 12.0, mr: 12.0, mb: 10.0, bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, align: .Center }) { mut v =>
+        kit.field(mut v, "text", "Text", shown, kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1 }, { move t => .Inspector(InspectorMsg.Type { name: "content".clone(), value: move t }) })
+        v.on_key(.Enter, ui.Mods {}, .Inspector(InspectorMsg.Commit("content".clone())))
+    }
 }
 
 priv fn crumb_source(a: Inspector, name: str) -> str {
