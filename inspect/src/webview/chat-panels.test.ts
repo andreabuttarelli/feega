@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, pick, rectsOf, remember, setMode, setSide, searchChats, tilesOf } from './chat-panels';
+import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, rectsOf, remember, setMode, setSide, searchChats, tilesOf } from './chat-panels';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
 const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
@@ -72,13 +72,6 @@ describe('the chat panels', () => {
     expect(front(three, a.key).panels.at(-1)!.key).toBe(a.key);
     expect(close(three, a.key).panels).toHaveLength(2);
     expect(close(three, a.key).opened).toEqual(['a', 'b', 'c']);
-  });
-
-  it('switches the chat of a panel', () => {
-    const [a] = three.panels;
-
-    expect(pick(three, a.key, 'z').panels.find((one) => one.key === a.key)!.chat).toBe('z');
-    expect(pick(three, a.key, 'b').panels.at(-1)!.chat).toBe('b');
   });
 
   it('turns a chat step of feega_show into an arrangement, by id or title', () => {

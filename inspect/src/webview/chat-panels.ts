@@ -78,15 +78,6 @@ export function open(layout: Panels, chat: string): Panels {
   return remember({ ...layout, panels: [...layout.panels, panel] }, chat);
 }
 
-export function pick(layout: Panels, key: number, chat: string): Panels {
-  const shown = layout.panels.find((one) => one.chat === chat);
-  if (shown) {
-    return front(layout, shown.key);
-  }
-
-  return remember(change(layout, key, (panel) => ({ ...panel, chat })), chat);
-}
-
 export const close = (layout: Panels, key: number): Panels => ({ ...layout, panels: layout.panels.filter((one) => one.key !== key) });
 
 export const canDock = (layout: Panels): boolean => layout.panels.filter((one) => one.mode === PanelMode.Docked).length < EXTRA_DOCKED;

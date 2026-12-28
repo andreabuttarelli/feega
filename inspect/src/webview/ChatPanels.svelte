@@ -8,7 +8,6 @@
   import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
   import ChatFace from './ChatFace.svelte';
   import { markSideChat } from './side-chat';
-  import ChatStrip from './ChatStrip.svelte';
   import ChatGrip from './ChatGrip.svelte';
   import { dropSide } from './chat-drop';
   import { ChatSide } from '../view-places';
@@ -16,7 +15,7 @@
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, pick, rectsOf, setMode, setSide, type Panel, type Viewport, dropPanel, type Point } from './chat-panels';
+  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type Viewport, dropPanel, type Point } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
@@ -192,7 +191,6 @@
         {/if}
         <button type="button" aria-label="Close panel" data-testid="panel-close" onclick={() => (chatPanels.held.delete(panel.key), chatPanels.set(close(chatPanels.layout, panel.key)))}><X size={14} /></button>
       </header>
-      <ChatStrip {chats} current={panel.chat} onpick={(chat) => chatPanels.set(pick(chatPanels.layout, panel.key, chat))} />
       <div class="body">
         {#if store?.chat}
           {#key panel.chat}
