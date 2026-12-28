@@ -513,12 +513,6 @@ priv fn ck_find_count(a: ChecksArea, sev: str) -> u64 {
     n
 }
 
-priv fn ck_trigger_color(a: ChecksArea) -> kit.Color {
-    if ck_find_count(a, "error") > 0u64 || ck_find_count(a, "warning") > 0u64 { return WARM }
-    if ck_find_count(a, "suggestion") > 0u64 { return ACCENT_BLUE }
-    TEXT_3
-}
-
 fn ChecksArea.hear(mut a: ChecksArea, rows: Vec<str>) {
     for i in 1..rows.len() {
         let f = std.text.split(rows[i], "\t")
@@ -1340,35 +1334,6 @@ priv fn ck_frame_ui(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn checkgaps_trig_w(a: ChecksArea) -> f32 {
-    let count = if a.findings_ready { a.findings.len() } else { 0u64 }
-    if count > 0u64 { 42.0 } else { 26.0 }
-}
-
-priv fn ck_trigger(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
-    let count = if a.findings_ready { a.findings.len() } else { 0u64 }
-    let label = if count > 99u64 { "99+" } else if count > 0u64 { "${count}" } else { "" }
-    let w = checkgaps_trig_w(a)
-    let c = ck_trigger_color(a)
-    ck_place(mut v, "cktrig", 12.0, 12.0, w, 22.0) { mut v =>
-        kit.tap(mut v, "t", kit.Style { w: .Px(w), h: .Px(22.0), radius: 11.0, pl: 6.0, pr: 6.0, gap: 3.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ChecksArea(.Open)) { mut v =>
-            ck_icon(mut v, "i", .ListChecks, 12.0, c)
-            if label.len() > 0 {
-                kit.text(mut v, "n", label, kit.Style { size: 11.0, weight: .Semibold, fg: c })
-            }
-        }
-    }
-}
-
-priv fn checkgaps_badge_toggle(a: ChecksArea, mut v: ui.View<Msg>) {
-    let x = 12.0 + checkgaps_trig_w(a) + 4.0
-    ck_place(mut v, "ckeye", x, 12.0, 22.0, 22.0) { mut v =>
-        kit.tap(mut v, "t", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 11.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ChecksArea(.CgBadges)) { mut v =>
-            ck_icon(mut v, "i", .Eye, 12.0, if a.badges_on { TEXT_2 } else { TEXT_3 })
-        }
-    }
-}
-
 priv fn checkgaps_pbtn(label: str, kind: u64, move msg: Msg, mut v: ui.View<Msg>) {
     let bg = if kind == 1u64 { ACCENT_BLUE } else { kit.NONE }
     let border = if kind == 2u64 { CK_DIV } else { kit.NONE }
@@ -1504,8 +1469,6 @@ pub fn checks_pane(s: State, mut v: ui.View<Msg>) {
                 ck_pin_pop(s, a, mut v)
                 ck_loose_pop(s, a, mut v)
             }
-            ck_trigger(s, a, mut v)
-            checkgaps_badge_toggle(a, mut v)
         }
         if a.note.len() > 0 { ck_toast(a, mut v) }
     }

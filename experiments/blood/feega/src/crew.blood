@@ -2116,6 +2116,7 @@ priv fn crew_trigger(a: CrewArea, mut v: ui.View<Msg>) {
     let working = a.bgs.len()
     let blue = found > 0u64
     let count = if found > 0u64 { found } else { working }
+    if count == 0u64 && !a.open { return }
     crew_place(mut v, "crewtrig", CR_TRIG_X, CR_TRIG_Y, CR_TRIG_SIZE, CR_TRIG_SIZE) { mut v =>
         kit.tap(mut v, "btn", kit.Style { w: .Px(CR_TRIG_SIZE), h: .Px(CR_TRIG_SIZE), radius: 6.0, bg: CR_PANEL, hover_bg: CR_HOVER, align: .Center, justify: .Center }, true, .CrewArea(.Toggle)) { mut v =>
             crew_icon(mut v, "i", .Ellipsis, 16.0, if a.open { CR_TEXT } else { CR_TEXT2 })
