@@ -69,8 +69,16 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn right_tall(s: State, slot: u64, fallback: f32) -> f32 {
-    s.project.tall(slot, fallback)
+priv fn right_tall(s: State, d: Device, fallback: f32) -> f32 {
+    let mode = s.views.canvas.canvas_page_height
+    if mode == "device" { return fallback }
+    if mode == "classic" {
+        let wide = d.w >= d.h
+        if d.slot == 1u64 { return (d.w * if wide { 9.0 } else { 16.0 } / if wide { 16.0 } else { 9.0 }).round() }
+        if d.slot == 2u64 { return (d.w * if wide { 3.0 } else { 4.0 } / if wide { 4.0 } else { 3.0 }).round() }
+        return (d.w * 9.0 / 16.0).round()
+    }
+    s.project.tall(d.slot, fallback)
 }
 
 priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
@@ -87,11 +95,11 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         let x = s.pan_x
         for d in s.devices {
             let w = d.w * z
-            let h = right_tall(s, d.slot, d.h) * z
+            let h = right_tall(s, d, d.h) * z
             let active_dev = d.slot == 0
             // Device label above frame: icon + 'Desktop' + '1440×900'
             right_place(mut v, "l${d.slot}", x, s.pan_y - 24.0, w + DEVICE_GAP * z, 20.0) { mut v =>
-                kit.row(mut v, "l", kit.Style { w: .Fill, h: .Px(20.0), gap: 6.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "l", kit.Style { w: .Fill, h: .Px(20.0), gap: 6.0, align: .Center }, true, .ViewsArea(.CanvasMenuAt { key: "device".clone(), slot: d.slot })) { mut v =>
                     if w > 90.0 {
                         right_icon(mut v, "i", if d.slot == 1 { .Smartphone } else if d.slot == 2 { .Tablet } else { .Monitor }, 13.0, TEXT_2)
                     }
@@ -123,17 +131,28 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
     }
     let start = s.pan_x
     let spots: Vec<(u64, f32, f32, f32)> = []
-    for d in s.devices { spots.push((d.slot, start, d.w * z, right_tall(s, d.slot, d.h) * z)); start += (d.w + DEVICE_GAP) * z }
+    for d in s.devices { spots.push((d.slot, start, d.w * z, right_tall(s, d, d.h) * z)); start += (d.w + DEVICE_GAP) * z }
     let grabbed = s.grab is .Some(_)
     v.on_input({ move e => match e.kind {
         .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.exp(-dy * 0.01), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
-        .Down { .. } => {
-            let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
-            if s.mode != HAND && hit is .Some(k) { .Send(.Probe { slot: spots[k].0, x: (e.x - spots[k].1) / z, y: (e.y - s.pan_y) / z }) } else { .Send(.Grab { x: e.x, y: e.y }) }
+        .Down { button, .. } => {
+            if button == .Right {
+                if s.pick is .Some(_) { .Send(.ViewsArea(.CanvasStructOpen { x: e.x, y: e.y })) } else { .Pass }
+            } else {
+                let edge = spots.find_index { q => std.f32.abs(e.x - (q.1 + q.2)) <= 6.0 && e.y >= s.pan_y && e.y <= s.pan_y + q.3 }
+                let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
+                let has_pick = s.pick is .Some(_)
+                let pick_id = if s.pick is .Some(p) { p.id.clone() } else { "" }
+                let pick_slot = if s.pick is .Some(p) { p.slot } else { 0u64 }
+                if edge is .Some(k) { .Send(.ViewsArea(.CanvasResizeStart { slot: spots[k].0, x: e.x })) }
+                else if s.mode == EDIT && has_pick && hit is .Some(k) { .Send(.ViewsArea(.CanvasDragStart { slot: pick_slot, from: pick_id.clone(), x: e.x, y: e.y })) }
+                else if s.mode != HAND && hit is .Some(k) { .Send(.Probe { slot: spots[k].0, x: (e.x - spots[k].1) / z, y: (e.y - s.pan_y) / z }) }
+                else { .Send(.Grab { x: e.x, y: e.y }) }
+            }
         }
-        .Move => if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
-        .Up { .. } => .Send(.Drop)
-        .Cancel => .Send(.Drop)
+        .Move => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeMove(e.x))) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragMove { x: e.x, y: e.y })) } else if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
+        .Up { .. } => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: e.x, y: e.y })) } else { .Send(.Drop) }
+        .Cancel => if s.views.canvas.canvas_resize_slot != 999u64 { .Send(.ViewsArea(.CanvasResizeEnd)) } else if s.views.canvas.canvas_drag_from.len() > 0 { .Send(.ViewsArea(.CanvasDragEnd { x: s.pan_x, y: s.pan_y })) } else { .Send(.Drop) }
         _ => .Pass
     } })
 }
@@ -188,14 +207,14 @@ priv fn right_dock(s: State, mut v: ui.View<Msg>) {
             let pick_crumbs = if s.pick is .Some(p) { p.crumbs.clone() } else { "" }
             let pick_text = if s.pick is .Some(p) { p.text.clone() } else { "" }
             for i in 0..10u64 {
-                let active = (i < 4 && s.mode == i) || (i == 4 && s.add.open)
+                let active = (i < 4 && s.mode == i) || (i == 4 && s.add.open) || (i == 9 && s.folded.contains("__canvas_more"))
                 let undo_off = i == 5 && !s.page_area.can_undo
                 let redo_off = i == 6 && !s.page_area.can_redo
                 let off = undo_off || redo_off
                 let bg = if active { ACCENT_BLUE } else { kit.NONE }
                 let hover = if active { ACCENT_BLUE } else if off { kit.NONE } else { HOVER_BG }
                 let fg = if active { kit.rgb(0xFFFFFF) } else if off { kit.rgb(0x4A4845) } else { TEXT_1 }
-                let msg: Msg = if i < 4 { .Mode(i) } else if i == 5 { if s.page_area.can_undo { .PageArea(.Undo) } else { .Nothing } } else if i == 6 { if s.page_area.can_redo { .PageArea(.Redo) } else { .Nothing } } else if i == 4 { .AddArea(.Toggle) } else if i == 7 { .PageArea(.Play) } else if i == 8 { .CommentsArea(.Dock { picked: has_pick, label: pick_label.clone(), source: pick_source.clone(), crumbs: pick_crumbs.clone(), text: pick_text.clone() }) } else { .Nothing }
+                let msg: Msg = if i < 4 { .ViewsArea(.CanvasTool(i)) } else if i == 5 { if s.page_area.can_undo { .PageArea(.Undo) } else { .Nothing } } else if i == 6 { if s.page_area.can_redo { .PageArea(.Redo) } else { .Nothing } } else if i == 4 { .AddArea(.Toggle) } else if i == 7 { .PageArea(.Play) } else if i == 8 { .CommentsArea(.Dock { picked: has_pick, label: pick_label.clone(), source: pick_source.clone(), crumbs: pick_crumbs.clone(), text: pick_text.clone() }) } else if i == 9 { .ViewsArea(.CanvasMenu("more".clone())) } else { .Nothing }
                 right_knob(mut v, "t${i}", tools[i], ICON, bg, hover, fg, move msg)
             }
         }
@@ -235,6 +254,8 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
     kit.col(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
         right_top(s, mut v)
         v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            let sw = v.width()
+            let sh = v.height()
             right_canvas(s, mut v)
             let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
             if marked && !s.page_area.moving && !s.page_area.playing {
@@ -242,11 +263,22 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                 v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
                     if s.mode == EDIT { right_hover(s, mut v) }
                     if s.pick is .Some(p) { right_select(s, p, mut v) }
+                    canvas_spacing_overlay(s, mut v)
                 }
             }
-            if s.project.connected && !s.flows.open && s.folded.contains(PAGE_MENU) && !s.page_area.playing { right_menu(s, mut v) }
+            canvas_forced_state(s, mut v)
             stage_panels(s, mut v)
             if !s.checks.open && !s.flows.open && !s.imports.open && !s.changes.open && !s.system.open && !s.boards.open { right_dock(s, mut v) }
+            canvas_missing_fonts(s, mut v)
+            canvas_variant_band(s, mut v)
+            canvas_peers_layer(s, mut v)
+            canvas_live_strip(s, mut v)
+            canvas_preview_bar(s, mut v)
+            canvas_zoom_hud(s, sw, sh, mut v)
+            if s.project.connected && !s.flows.open && s.folded.contains(PAGE_MENU) && !s.page_area.playing { canvas_page_menu(s, mut v) }
+            canvas_more_menu(s, mut v)
+            canvas_device_menu(s, mut v)
+            canvas_structure_menu(s, mut v, sw, sh)
         }
     }
 }

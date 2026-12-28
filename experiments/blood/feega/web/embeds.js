@@ -23,24 +23,49 @@ const B = () => globalThis.blood
 const engine = () => globalThis.feegaEngine ?? { linked: false, url: '', route: '/' }
 const inspections = new Map()
 let inspectSeq = 0
+let inspectBySelector = new Map()
+let captureSeq = 0
+const captures = new Map()
+const appInfo = { themes: [], breakpoints: { direction: 'mobile-first', points: [] }, url: '', project: '', styling: 'css', route: '/' }
+let themeWanted = 'device', themeNameWanted = ''
+let appAsked = false
+let snapEl = null
+let pendingPreview = null
 let hoverWant = null, hoverRaf = 0, hoverBusy = false, hoverSlot = -1, hoverShown = false
 const play = { active: false, entry: null, paths: [], index: 0, current: '', full: false, last: null, close: null }
 function pageSrc() {
   const e = engine()
   if (!e.linked || !e.url) return ''
-  try { return new URL(route || e.route || '/', e.url).href } catch { return '' }
+  const path = ('/' + String(route || e.route || '/')).replace(/^\/+/, '/')
+  try { return new URL(path, e.url).href } catch { return '' }
 }
 function shield(slot) {
   const d = document.createElement('div')
   d.className = 'shield'
   d.dataset.slot = String(slot)
-  d.style.cssText = 'position:absolute;inset:0;pointer-events:auto;touch-action:none'
+  d.style.cssText = `position:absolute;inset:0;pointer-events:${toolWanted === 'interact' ? 'none' : 'auto'};touch-action:none`
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel']) {
     d.addEventListener(type, e => { e.preventDefault(); document.getElementById('surface').dispatchEvent(new e.constructor(type, e)) }, { passive: false })
   }
   d.addEventListener('pointermove', e => aimHover(slot, e))
   d.addEventListener('pointerleave', clearHover)
+  d.addEventListener('contextmenu', e => {
+    e.preventDefault()
+    const pt = pagePointIn(slot, e)
+    const lx = e.clientX - stage.l, ly = e.clientY - stage.t
+    if (!pt) { sayViews([`structure_open\t${slot}\t${lx}\t${ly}`]); return }
+    inspectAt(slot, pt.x, pt.y, result => {
+      if (result) emitPick(slot, result)
+      sayViews([`structure_open\t${slot}\t${lx}\t${ly}`])
+    })
+  })
   return d
+}
+function showShields() {
+  for (const one of all.values()) {
+    const sh = one.w?.querySelector?.('.shield')
+    if (sh) sh.style.pointerEvents = toolWanted === 'interact' ? 'none' : 'auto'
+  }
 }
 function sync() {
   const e = engine()
@@ -141,11 +166,32 @@ function zoomHold() {
   }
 }
 const holds = zoomHold()
-function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) } }
-function say(t) { const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake() }
+function buffer(n, fn) {
+  const blood = B()
+  if (!blood) return undefined
+  const { e } = blood, p = e.blood_alloc(n, 16) >>> 0
+  try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) }
+}
+function flushSay() {
+  sayTimer = 0
+  if (!B()) { sayTimer = setTimeout(flushSay, 16); return }
+  while (sayQueue.length > 0) {
+    const t = sayQueue.shift(), b = enc.encode(t)
+    buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) })
+    B().wake()
+  }
+}
+function say(t) {
+  if (!B()) { sayQueue.push(t); if (!sayTimer) sayTimer = setTimeout(flushSay, 16); return }
+  const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake()
+}
 function sayPage(rows) { say(['page', ...rows].join('\n')) }
+function sayViews(rows) { say(['views', ...rows].join('\n')) }
 function ask() { return buffer(65536, p => { const n = B().e.host_ask(B().handle, p, 65536) >>> 0; return dec.decode(new Uint8Array(B().e.memory.buffer, p, n)) }) }
-const doc = s => all.get(s)?.f.contentDocument
+const frameSameOrigin = f => {
+  try { const src = f?.getAttribute?.('src') || ''; return !!src && new URL(src, location.href).origin === location.origin } catch { return false }
+}
+const doc = s => { const one = all.get(s); if (!one || !frameSameOrigin(one.f)) return null; try { return one.f.contentDocument } catch { return null } }
 const idOf = el => (el.dataset.bid ||= 'b' + ++ids)
 const own = el => [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ').trim()
 const name = el => { const t = own(el).slice(0, 22); const n = el.tagName.toLowerCase(); return t || ({ nav: 'Nav', main: 'Main', form: 'Form', ul: 'List', li: 'Row', input: 'Input', button: 'Button' }[n] || n) }
@@ -197,6 +243,168 @@ function emitPick(slot, result) { if (result) say(pickRow(slot, result)) }
 globalThis.feegaPick = emitPick
 function atStyle(slot, x, y) {
   inspectAt(slot, x, y, result => emitPick(slot, result))
+}
+function pagePointIn(slot, event) {
+  const one = all.get(slot)
+  if (!one) return null
+  const rect = one.w.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  const styleW = W[slot] || 1440
+  const x = (event.clientX - rect.left) * styleW / rect.width
+  const y = (event.clientY - rect.top) * styleW / rect.width
+  if (x < 0 || y < 0 || x > styleW || y > styleW * (rect.height / rect.width)) return null
+  return { x, y }
+}
+function postSlot(slot, message) {
+  const one = all.get(slot)
+  try { one?.f?.contentWindow?.postMessage(message, '*') } catch {}
+}
+function postAll(message) {
+  for (const [slot, one] of all) {
+    if (slot === PLAY_SLOT || !one.f?.getAttribute('src')) continue
+    try { one.f.contentWindow?.postMessage(message, '*') } catch {}
+  }
+}
+function slotOfSource(source) {
+  for (const [slot, one] of all) { if (one.f?.contentWindow === source) return slot }
+  return null
+}
+function editTextAt(slot, x, y, blocks) {
+  sayViews([`editing	${slot}`])
+  postSlot(slot, { type: 'feega:text:edit', x, y, blocks })
+}
+function captureSlot(slot, full) {
+  const id = ++captureSeq
+  const timer = setTimeout(() => { captures.delete(id); sayViews(['snapshot	failed']) }, 20000)
+  captures.set(id, { slot, timer })
+  postSlot(slot, { type: 'feega:capture', id, ...(full ? { full: true, scale: 1, maxHeight: 15000 } : {}) })
+}
+function showSnap(png, slot) {
+  if (snapEl) snapEl.remove()
+  if (!png) { sayViews(['snapshot	empty']); return }
+  const one = all.get(slot ?? 0)
+  if (!one) { sayViews(['snapshot	empty']); return }
+  const img = document.createElement('img')
+  img.src = png.startsWith('data:') ? png : `data:image/png;base64,${png}`
+  img.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;background:#111;pointer-events:auto;cursor:pointer;z-index:5'
+  img.addEventListener('click', () => { snapEl?.remove(); snapEl = null })
+  one.w.append(img)
+  snapEl = img
+  sayViews(['snapshot	ok'])
+}
+function themeApplies(scheme, name) {
+  const themes = appInfo.themes ?? []
+  const waysOf = t => [t.apply, ...(t.also ?? [])].filter(Boolean)
+  const all = themes.flatMap(waysOf)
+  const darkThemes = themes.filter(t => /dark/i.test(t.name))
+  if (name) {
+    const found = themes.find(t => t.name === name)
+    return { themes: all, active: found ? found.apply : null, also: found ? (found.also ?? []) : [] }
+  }
+  if (scheme === 'light') return { themes: all, active: { kind: 'media', target: 'html', value: 'light' }, also: [] }
+  if (scheme === 'dark') {
+    const ways = darkThemes.flatMap(waysOf).filter(a => a.kind !== 'media')
+    return { themes: all, active: { kind: 'media', target: 'html', value: 'dark' }, also: ways }
+  }
+  return { themes: all, active: null, also: [] }
+}
+function applyCanvasTheme() {
+  const { themes, active, also } = themeApplies(themeWanted, themeNameWanted)
+  postAll({ type: 'feega:theme', themes, active, also })
+}
+function reloadFrames() {
+  const src = pageSrc()
+  if (!src) { sayViews(['live	engine not connected']); return }
+  for (const [slot, one] of all) {
+    if (slot === PLAY_SLOT) continue
+    one.f.src = src
+  }
+  sayViews(['live	reloading'])
+}
+function canvasOp(m) {
+  const op = m.op, v = m.value ?? '', slot = Number.isFinite(+m.slot) ? +m.slot : 0
+  if (op === 'page-state') { pageStateWanted = v || 'default'; if (pageStateWanted !== 'not-found') postAll({ type: 'feega:page-state', state: pageStateWanted }); return }
+  if (op === 'theme') { themeWanted = v || 'device'; themeNameWanted = m.name ?? ''; applyCanvasTheme(); return }
+  if (op === 'force') { postSlot(slot, { type: 'feega:force', source: m.source ?? '', state: m.state ?? 'default' }); return }
+  if (op === 'reload') { reloadFrames(); return }
+  if (op === 'open-browser') { const src = pageSrc(); if (src) globalThis.open?.(src, '_blank', 'noopener'); return }
+  if (op === 'snapshot') { captureSlot(slot, m.full === true); return }
+  if (op === 'text-edit') { editTextAt(slot, +m.x || 0, +m.y || 0, m.blocks === true); return }
+  if (op === 'text-end') { postAll({ type: 'feega:text:end' }); return }
+  if (op === 'text-restore') { postAll({ type: 'feega:text:restore', source: m.source ?? '' }); return }
+  if (op === 'preview') { postSlot(slot, { type: 'feega:preview', source: m.source ?? '', style: m.style ?? {}, inner: m.inner, state: m.state }); return }
+  if (op === 'preview-clear') { postSlot(slot, { type: 'feega:preview:clear', source: m.source ?? '', state: m.state }); return }
+  if (op === 'preview-clear-all') { postAll({ type: 'feega:preview:clear-all' }); return }
+  if (op === 'hide') { postSlot(slot, { type: 'feega:hide', source: m.source ?? '', hidden: m.hidden === true }); return }
+  if (op === 'mode') {
+    toolWanted = v || 'navigate'
+    showShields()
+    postAll({ type: 'feega:mode', mode: toolWanted })
+    return
+  }
+  if (op === 'copy') {
+    const text = String(m.value ?? '')
+    const done = () => sayViews(['notice\tCopied'])
+    try { navigator.clipboard?.writeText(text).then(done, () => sayViews(['notice\tCopy failed'])) } catch { sayViews(['notice\tCopy failed']) }
+    return
+  }
+  if (op === 'record') { postSlot(slot, { type: 'feega:record', on: m.on === true }); return }
+  if (op === 'scroll') { postSlot(slot, { type: 'feega:scroll', dx: +m.dx || 0, dy: +m.dy || 0 }); return }
+  if (op === 'reveal') { postSlot(slot, { type: 'feega:reveal', source: m.source ?? '', index: +m.index || 0 }); return }
+  if (op === 'track') { postSlot(slot, { type: 'feega:track', slot: m.trackSlot ?? 'selection', source: m.source || null, index: +m.index || 0 }); return }
+  if (op === 'variant-new') { globalThis.feegaSend?.(JSON.stringify({ kind: 'page-variant-new', name: m.name ?? 'Variant A', route: route || '/' })); return }
+  if (op === 'variant-use') { globalThis.feegaSend?.(JSON.stringify({ kind: 'page-variant-use', id: m.id || null })); return }
+  if (op === 'variant-apply') { globalThis.feegaSend?.(JSON.stringify({ kind: 'page-variant-apply', id: m.id ?? '' })); return }
+  if (op === 'variant-discard') { globalThis.feegaSend?.(JSON.stringify({ kind: 'page-variant-discard', id: m.id ?? '' })); return }
+  if (op === 'variant-share') { globalThis.feegaSend?.(JSON.stringify({ kind: 'page-variant-share', id: m.id ?? '', shared: m.shared === true })); return }
+  if (op === 'variant-to-page') { globalThis.feegaSend?.(JSON.stringify({ kind: 'page-variant-to-page', id: m.id ?? '', route: m.path ?? '/' })); return }
+  if (op === 'preview-apply' || op === 'preview-element' || op === 'preview-mute') {
+    if (!pendingPreview) return
+    if (op === 'preview-mute') globalThis.feegaSend?.(JSON.stringify({ kind: 'setting', key: 'feegaInspect.previewUnknown', value: false }))
+    const held = pendingPreview
+    const apply = held.kind === 'props-preview' ? 'apply-props' : 'edit'
+    let ask = held.ask
+    if (op === 'preview-element' && apply === 'edit') ask = { ...ask, scope: 'element' }
+    globalThis.feegaSend?.(JSON.stringify(apply === 'props-preview' ? { kind: apply, ask, gate: 'apply' } : { kind: apply, ask, gate: 'apply' }))
+    pendingPreview = null
+    sayViews(['preview_clear'])
+    return
+  }
+  if (op === 'preview-cancel') {
+    postAll({ type: 'feega:preview:clear-all' })
+    pendingPreview = null
+    sayViews(['preview_clear'])
+    return
+  }
+  if (op === 'devices') {
+    for (const part of String(m.value ?? '').split(';')) {
+      const [s0, w0] = part.split(':')
+      const id = Number(s0), w = Number(w0)
+      if (Number.isFinite(id) && W[id] !== undefined && w > 0) W[id] = w
+    }
+    return
+  }
+  if (op === 'ask-review') { globalThis.feegaSend?.(JSON.stringify({ kind: 'ai-send', text: 'Review this page and point out what should be fixed: ' + (route || '/'), context: null, images: [] })); return }
+  if (op === 'move-probe') {
+    const from = m.from; const px = Number(m.x) || 0, py = Number(m.y) || 0
+    const useSlot = Number.isFinite(+m.slot) ? +m.slot : slot
+    inspectAt(useSlot, px, py, result => {
+      if (!result?.source) return
+      const to = `${result.source.file}:${result.source.line}:${result.source.col}`
+      if (to === from) return
+      const tag = String(result.html ?? '').match(/^<([a-zA-Z][\w-]*)/)?.[1]?.toLowerCase() ?? ''
+      const containers = new Set(['div', 'section', 'main', 'header', 'footer', 'nav', 'article', 'aside', 'ul', 'ol', 'form'])
+      const base = { route: m.route || route || '/', viewport: W[useSlot] || 1440, selector: '' }
+      if (containers.has(tag)) {
+        globalThis.feegaSend?.(JSON.stringify({ kind: 'structure', op: 'move-into', at: from, to, ...base }))
+        return
+      }
+      const rect = result.rect ?? { x: 0, y: 0, width: 0, height: 0 }
+      const place = py < rect.y + rect.height / 2 ? 'before' : 'after'
+      globalThis.feegaSend?.(JSON.stringify({ kind: 'move', from, to, place, ...base }))
+    })
+    return
+  }
 }
 function aimHover(slot, event) {
   if (play.active || movingNow || event.pointerType === 'touch' || event.buttons !== 0) return
@@ -289,13 +497,15 @@ function applyPlayGeometry(one, surf) {
   if (!surf.visible || r <= l || b <= t) { one.w.style.visibility = 'hidden'; return }
   if (play.full) { applyPlayFull(); return }
   const w = r - l, h = b - t
+  const device = W[0] || 1440
+  const scale = w / device
   one.w.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;overflow:hidden;background:#fff;pointer-events:auto;transform:translate(${l}px,${t}px)`
   one.f.style.position = 'absolute'
   one.f.style.left = '0'
   one.f.style.top = '0'
-  one.f.style.width = `${w}px`
-  one.f.style.height = `${h}px`
-  one.f.style.transform = 'none'
+  one.f.style.width = `${device}px`
+  one.f.style.height = `${h / scale}px`
+  one.f.style.transform = `scale(${scale})`
   one.f.style.transformOrigin = '0 0'
   one.f.style.display = 'block'
   one.f.style.border = '0'
@@ -406,10 +616,14 @@ function stopPlay() {
 }
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
-  if (verb === 'page') { route = a; sync(); return }
+  if (verb === 'page') { route = a; if (snapEl) { snapEl.remove(); snapEl = null } sync(); return }
   if (verb === 'send') {
-    if (a && a.includes('"__page"')) {
-      try { const m = JSON.parse(a); if (m && m.kind === '__page') { playOp(m.op); return } } catch {}
+    if (a && (a.includes('"__page"') || a.includes('"__canvas"'))) {
+      try {
+        const m = JSON.parse(a)
+        if (m && m.kind === '__page') { playOp(m.op); return }
+        if (m && m.kind === '__canvas') { canvasOp(m); return }
+      } catch {}
     }
     globalThis.feegaSend?.(what.slice(5)); return
   }
@@ -637,7 +851,9 @@ function pinchOn(doc, map) {
 }
 const wired = new WeakSet()
 function wireFrame(f) {
-  const doc = f.contentDocument, win = f.contentWindow
+  if (!frameSameOrigin(f)) return
+  let doc = null, win = null
+  try { doc = f.contentDocument; win = f.contentWindow } catch { return }
   if (!doc || !win || wired.has(doc)) return
   wired.add(doc)
   if (doc.documentElement) { doc.documentElement.style.touchAction = 'none' }
@@ -660,17 +876,57 @@ addEventListener('message', event => {
   if (!data || typeof data !== 'object') return
   if (data.type === 'feega:inspect:result') {
     const job = inspections.get(data.id)
+    if (job) {
+      inspections.delete(data.id)
+      clearTimeout(job.timer)
+      const result = data.result ?? null
+      job.done(result)
+      return
+    }
+    const sel = inspectBySelector.get(data.id)
+    if (sel) { inspectBySelector.delete(data.id); sel.done(data.result ?? null); return }
+    return
+  }
+  if (data.type === 'feega:captured') {
+    const job = captures.get(data.id)
     if (!job) return
-    inspections.delete(data.id)
+    captures.delete(data.id)
     clearTimeout(job.timer)
-    const result = data.result ?? null
-    job.done(result)
+    if (data.error) { sayViews(['snapshot\tfailed']); return }
+    showSnap(data.png ?? '', job.slot)
+    return
+  }
+  if (data.type === 'feega:text:done') {
+    const slot = slotOfSource(event.source)
+    sayViews(['editing\t'])
+    globalThis.feegaSend?.(JSON.stringify({ kind: 'edit', ask: { at: data.source, prop: 'text', value: data.text, was: data.was, route: route || '/', viewport: W[slot] || 1440, instance: 0, selector: `[data-feega-src="${String(data.source).replace(/"/g, '\\"')}"]` } }))
+    return
+  }
+  if (data.type === 'feega:text:cancel' || data.type === 'feega:text:end') {
+    sayViews(['editing\t'])
+    return
+  }
+  if (data.type === 'feega:text:remove') {
+    sayViews(['editing\t'])
+    globalThis.feegaSend?.(JSON.stringify({ kind: 'structure', op: 'delete', at: data.source, route: route || '/', viewport: 1440, instance: 0 }))
+    return
+  }
+  if (data.type === 'feega:painted' || data.type === 'feega:source-map:ready') {
+    if (data.type === 'feega:painted') sayViews(['live\t'])
+  }
+  if (data.type === 'feega:palette:result') {
+    const rows = ['missing_reset']
+    for (const miss of data.missing ?? []) { if (miss?.family) rows.push(`missing\t${clean(miss.family)}`) }
+    sayViews(rows)
     return
   }
   if (data.type === 'feega:source-map:ready') {
     const slot = slotOf(event.source)
     if (slot === null) return
     if (slot === PLAY_SLOT) { trackPlay(data.path ?? '/'); return }
+    applyCanvasTheme()
+    postSlot(slot, { type: 'feega:mode', mode: toolWanted })
+    if (pageStateWanted !== 'default' && pageStateWanted !== 'not-found') postSlot(slot, { type: 'feega:page-state', state: pageStateWanted })
     return
   }
   if (data.type === 'feega:location' && play.entry && event.source === play.entry.f.contentWindow) {
@@ -700,3 +956,124 @@ addEventListener('gesturechange', e => gestureChange(e, e.clientX ?? 0, e.client
 addEventListener('gestureend', gestureEnd, { capture: true, passive: false })
 addEventListener('keydown', onKey, { capture: true })
 pinchOn(document, e => ({ x: e.clientX, y: e.clientY }))
+document.getElementById('surface').addEventListener('dblclick', e => {
+  if (e.target?.closest?.('#access')) return
+  if (!zoomable(e.clientX, e.clientY)) return
+  for (const [slot, one] of all) {
+    if (slot === PLAY_SLOT || !one.f) continue
+    const r = one.w.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue
+    const pt = pagePointIn(slot, e)
+    if (pt) { editTextAt(slot, pt.x, pt.y, false); return }
+  }
+})
+
+
+addEventListener('feega-message', event => {
+  const m = event.detail
+  if (!m || typeof m !== 'object') return
+  if (m.kind === 'app') {
+    appInfo.themes = Array.isArray(m.themes) ? m.themes : []
+    appInfo.breakpoints = m.breakpoints ?? appInfo.breakpoints
+    appInfo.url = clean(m.url)
+    appInfo.project = clean(m.project)
+    appInfo.styling = clean(m.styling)
+    appInfo.route = clean(m.route || '/')
+    const rows = ['app_reset', `theme_item\tdefault`, `app_route\t${appInfo.route}`, `bp_reset`, `bp_dir\t${clean(appInfo.breakpoints?.direction ?? 'mobile-first')}`]
+    for (const theme of appInfo.themes) { if (theme?.name && theme.name !== 'default') rows.push(`theme_item\t${clean(theme.name)}`) }
+    for (const point of appInfo.breakpoints?.points ?? []) rows.push(`bp_item\t${clean(point.name)}\t${Number(point.px) || 0}`)
+    sayViews(rows)
+    setTimeout(applyCanvasTheme, 50)
+    if (!appAsked) { appAsked = true; globalThis.feegaSend?.(JSON.stringify({ kind: 'page-variants-list' })) }
+    return
+  }
+  if (m.kind === 'routes') {
+    const rows = ['routes_reset']
+    for (const r of m.routes ?? []) {
+      if (!r || typeof r.route !== 'string') continue
+      rows.push(`route_item\t${clean(r.route)}\t${r.dynamic ? '1' : '0'}`)
+      for (const ex of [...(r.sourced ?? []), ...(r.examples ?? [])]) {
+        if (typeof ex === 'string' && ex) rows.push(`route_example\t${clean(r.route)}\t${clean(ex)}`)
+      }
+    }
+    sayViews(rows)
+    return
+  }
+  if (m.kind === 'page-variants') {
+    const view = m.view ?? {}
+    const rows = ['variants_reset', `variant_supported\t${view.supported ? '1' : '0'}`, `variant_active\t${clean(view.active ?? '')}`, `variant_refused\t${clean(m.refused ?? '')}`]
+    for (const row of view.rows ?? []) rows.push(`variant_item\t${clean(row.id)}\t${clean(row.name)}\t${row.shared ? '1' : '0'}\t${clean(row.url ?? '')}`)
+    sayViews(rows)
+    return
+  }
+  if (m.kind === 'peers') {
+    const rows = ['peers_reset']
+    for (const peer of m.peers ?? []) {
+      const view = peer?.view ?? {}
+      rows.push(['peer_item', clean(peer?.userId), clean(peer?.name), peer?.cursor ? Number(peer.cursor.x) || 0 : -1, peer?.cursor ? Number(peer.cursor.y) || 0 : -1, clean(peer?.selection ?? ''), clean(view.route ?? ''), clean(view.kind ?? '')].join('\t'))
+    }
+    sayViews(rows)
+    return
+  }
+  if (m.kind === 'agent-defs') {
+    const rows = ['ask_defs_reset']
+    for (const agent of m.agents ?? []) { if (agent?.name) rows.push(`ask_def\t${clean(agent.name)}`) }
+    sayViews(rows)
+    return
+  }
+  if (m.kind === 'agent-presence') {
+    const rows = ['agents_reset']
+    for (const agent of m.agents ?? []) rows.push(['agent_item', clean(agent?.userId), clean(agent?.name)].join('\t'))
+    sayViews(rows)
+    return
+  }
+  if (m.kind === 'agent-point') {
+    const point = m.point ?? {}
+    const agent = clean(point.agent || 'agent')
+    const label = clean(point.label || '')
+    const slot = 0
+    const selector = point.selector || (point.file ? `[data-feega-src^="${String(point.file)}:${point.line ? `${point.line}:` : ''}"]` : '')
+    if (selector) {
+      const id = ++inspectSeq
+      const timer = setTimeout(() => inspectBySelector.delete(id), 2000)
+      inspectBySelector.set(id, { done: result => { clearTimeout(timer); const r = result?.rect; if (r) sayViews([['agent_point', agent, label, slot, r.x, r.y, r.width, r.height, clean(point.route ?? '')].join('\t')]) } })
+      postSlot(slot, { type: 'feega:inspect', id, selector })
+    } else {
+      sayViews([['agent_point', agent, label, slot, 0, 0, 0, 0, clean(point.route ?? '')].join('\t')])
+    }
+    return
+  }
+  if (m.kind === 'preview' || m.kind === 'props-preview') {
+    const ask = m.ask ?? null
+    const files = (m.files ?? []).map(f => `${clean(f?.path ?? '')}:${Number(f?.line) || 1}`).filter(Boolean)
+    pendingPreview = { kind: m.kind, ask }
+    const canElement = Boolean(ask && ask.prop && ask.prop !== 'text' && ask.prop !== 'class')
+    sayViews(['preview_clear', ['preview', clean(m.reason ?? ''), clean(m.by?.name ?? ''), files.join(', '), canElement ? '1' : '0'].join('\t')])
+    return
+  }
+  if (m.kind === 'edited') {
+    pendingPreview = null
+    sayViews(['preview_clear'])
+    return
+  }
+  if (m.kind === 'files-changed') {
+    sayViews([`live\t${(m.files ?? []).length} files changed`])
+    return
+  }
+  if (m.kind === 'tree-activity') {
+    const a = m.activity ?? {}
+    sayViews([['activity', clean(a.what ?? ''), clean(a.file ?? ''), a.done ? '1' : '0'].join('\t')])
+    return
+  }
+  if (m.kind === 'server') {
+    sayViews([`dev\t${clean(m.state)}\t${clean(m.info?.url ?? '')}`])
+    sayViews([`live\t`])
+    return
+  }
+  if (m.kind === 'reload') {
+    for (const [slot, one] of all) {
+      if (slot === PLAY_SLOT) continue
+      try { one.f?.contentWindow?.location?.reload?.() } catch { if (one.f) one.f.src = one.f.src }
+    }
+  }
+})

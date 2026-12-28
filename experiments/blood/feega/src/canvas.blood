@@ -1,0 +1,1555 @@
+namespace app
+
+const CANVAS_MENU_W: f32 = 264.0
+const CANVAS_MENU_ROW: f32 = 32.0
+const CANVAS_PANEL_BG: kit.Color = kit.rgb(0x141414)
+const CANVAS_PANEL_LINE: kit.Color = kit.rgb(0x2B2B2B)
+const CANVAS_ROW_HOVER: kit.Color = kit.rgb(0x242424)
+const CANVAS_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const CANVAS_DIM: kit.Color = kit.rgb(0x8B877F)
+const CANVAS_FAINT: kit.Color = kit.rgb(0xA3A099)
+const CANVAS_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const CANVAS_PAD: f32 = 8.0
+const CANVAS_ZOOMPILL_H: f32 = 36.0
+
+@derive(Eq, std.Json) pub struct CanvasBp { name: str = "", px: f32 = 0.0 }
+@derive(Eq, std.Json) pub struct CanvasRouteRow { route: str = "", dynamic: bool = false, examples: Vec<str> = [] }
+@derive(Eq, std.Json) pub struct CanvasVariantRow { id: str = "", name: str = "", shared: bool = false, url: str = "" }
+@derive(Eq, std.Json) pub struct CanvasPeerRow { id: str = "", name: str = "", x: f32 = 0.0, y: f32 = 0.0, cursor: bool = false, route: str = "" }
+@derive(Eq, std.Json) pub struct CanvasAgentMark { x: f32 = 0.0, y: f32 = 0.0, w: f32 = 0.0, h: f32 = 0.0, label: str = "", route: str = "" }
+
+@derive(Eq, std.Json) pub struct CanvasState {
+    canvas_menu: str = ""
+    canvas_route_query: str = ""
+    canvas_route_editing: bool = false
+    canvas_param: str = ""
+    canvas_param_query: str = ""
+    canvas_routes: Vec<CanvasRouteRow> = []
+    canvas_bp_dir: str = "mobile-first"
+    canvas_bps: Vec<CanvasBp> = []
+    canvas_reach: str = "auto"
+    canvas_theme: str = "device"
+    canvas_theme_name: str = ""
+    canvas_themes: Vec<str> = []
+    canvas_active_theme: str = "default"
+    canvas_page_state: str = "default"
+    canvas_page_height: str = "full"
+    canvas_variants: Vec<CanvasVariantRow> = []
+    canvas_variant_active: str = ""
+    canvas_variant_supported: bool = false
+    canvas_variant_refused: str = ""
+    canvas_motion: bool = false
+    canvas_logs: bool = false
+    canvas_badges: bool = true
+    canvas_dev_state: str = ""
+    canvas_dev_url: str = ""
+    canvas_missing: Vec<str> = []
+    canvas_peers: Vec<CanvasPeerRow> = []
+    canvas_agents: Vec<str> = []
+    canvas_agent_mark: Option<CanvasAgentMark> = .None
+    canvas_live: str = ""
+    canvas_live_file: str = ""
+    canvas_editing: bool = false
+    canvas_notice: str = ""
+    canvas_device_slot: u64 = 0
+    canvas_width_input: str = ""
+    canvas_structure_x: f32 = 0.0
+    canvas_structure_y: f32 = 0.0
+    canvas_struct_open: bool = false
+    canvas_struct_sub: str = ""
+    canvas_ask_defs: Vec<str> = []
+    canvas_devices_sent: str = ""
+    canvas_resize_slot: u64 = 999u64
+    canvas_preview: str = ""
+    canvas_preview_reason: str = ""
+    canvas_preview_by: str = ""
+    canvas_preview_files: str = ""
+    canvas_preview_element: bool = false
+    canvas_before_visit: str = ""
+    canvas_drag_from: str = ""
+    canvas_drag_slot: u64 = 0
+    canvas_drag_start_x: f32 = 0.0
+    canvas_drag_start_y: f32 = 0.0
+    canvas_drag_active: bool = false
+}
+
+priv fn canvas_jesc(s: str) -> str {
+    s.replace("\t", " ").replace("\n", " ").replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
+priv fn canvas_q(s: str) -> str { "\"${canvas_jesc(s)}\"" }
+priv fn canvas_num(t: str) -> f32 { let x = kit.parse(t); if x.is_nan() { 0.0 } else { x.to_f32() } }
+priv fn canvas_clamp(v: f32, lo: f32, hi: f32) -> f32 { std.f32.clamp(v, lo, hi) }
+
+pub fn canvas_sync_devices(mut s: State) {
+    let out = ""
+    for d in s.devices {
+        if out.len() > 0 { out.push(";") }
+        out.push("${d.slot}:${kit.num(d.w.to_f64())}:${kit.num(d.h.to_f64())}")
+    }
+    if out == s.views.canvas.canvas_devices_sent { return }
+    if s.ask.clone().contains("|page\t") { return }
+    s.views.canvas.canvas_devices_sent = out.clone()
+    s.request("send\t{\"kind\":\"__canvas\",\"op\":\"devices\",\"value\":${canvas_q(out)}}")
+}
+
+pub fn canvas_op(op: str, value: str, name: str, slot: u64) -> str {
+    "{\"kind\":\"__canvas\",\"op\":${canvas_q(op)},\"value\":${canvas_q(value)},\"name\":${canvas_q(name)},\"slot\":${slot}}"
+}
+
+pub fn canvas_views_hear(mut c: CanvasState, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let k = f[0]
+        if k == "app_reset" {
+            c.canvas_themes = []
+            c.canvas_bps = []
+            c.canvas_active_theme = "default"
+        } else if k == "theme_item" && f.len() >= 2 {
+            if !c.canvas_themes.contains(f[1]) { c.canvas_themes.push(f[1].clone()) }
+        } else if k == "app_route" && f.len() >= 2 && c.canvas_route_query.len() == 0 && !c.canvas_route_editing {
+        } else if k == "bp_reset" {
+            c.canvas_bps = []
+        } else if k == "bp_dir" && f.len() >= 2 {
+            c.canvas_bp_dir = f[1].clone()
+        } else if k == "bp_item" && f.len() >= 3 {
+            c.canvas_bps.push(CanvasBp { name: f[1].clone(), px: canvas_num(f[2]) })
+        } else if k == "routes_reset" {
+            c.canvas_routes = []
+        } else if k == "route_item" && f.len() >= 3 {
+            let has = false
+            for r in c.canvas_routes { if r.route == f[1] { has = true } }
+            if !has { c.canvas_routes.push(CanvasRouteRow { route: f[1].clone(), dynamic: f[2] == "1" }) }
+        } else if k == "route_example" && f.len() >= 3 {
+            for i in 0..c.canvas_routes.len() {
+                if c.canvas_routes[i].route == f[1] {
+                    if !c.canvas_routes[i].examples.contains(f[2]) { c.canvas_routes[i].examples.push(f[2].clone()) }
+                }
+            }
+        } else if k == "preview_clear" {
+            c.canvas_preview = ""
+            c.canvas_preview_reason = ""
+            c.canvas_preview_by = ""
+            c.canvas_preview_files = ""
+            c.canvas_preview_element = false
+        } else if k == "preview" && f.len() >= 5 {
+            c.canvas_preview = "held"
+            c.canvas_preview_reason = f[1].clone()
+            c.canvas_preview_by = f[2].clone()
+            c.canvas_preview_files = f[3].clone()
+            c.canvas_preview_element = f[4] == "1"
+        } else if k == "variants_reset" {
+            c.canvas_variants = []
+            c.canvas_variant_active = ""
+            c.canvas_variant_refused = ""
+        } else if k == "variant_supported" && f.len() >= 2 {
+            c.canvas_variant_supported = f[1] == "1"
+        } else if k == "variant_active" && f.len() >= 2 {
+            c.canvas_variant_active = if f[1] == "~" { "" } else { f[1].clone() }
+        } else if k == "variant_refused" && f.len() >= 2 {
+            c.canvas_variant_refused = if f[1] == "~" { "" } else { f[1].clone() }
+        } else if k == "variant_item" && f.len() >= 4 {
+            c.canvas_variants.push(CanvasVariantRow { id: f[1].clone(), name: f[2].clone(), shared: f[3] == "1", url: if f.len() >= 5 { f[4].clone() } else { "" } })
+        } else if k == "peers_reset" {
+            c.canvas_peers = []
+        } else if k == "peer_item" && f.len() >= 8 {
+            let x = canvas_num(f[3])
+            let y = canvas_num(f[4])
+            c.canvas_peers.push(CanvasPeerRow { id: f[1].clone(), name: f[2].clone(), x, y, cursor: x >= 0.0 && y >= 0.0, route: f[6].clone() })
+        } else if k == "agents_reset" {
+            c.canvas_agents = []
+        } else if k == "agent_item" && f.len() >= 3 {
+            c.canvas_agents.push(f[2].clone())
+        } else if k == "agent_point" && f.len() >= 9 {
+            c.canvas_agent_mark = .Some(CanvasAgentMark { label: f[1].clone(), x: canvas_num(f[3]), y: canvas_num(f[4]), w: canvas_num(f[5]), h: canvas_num(f[6]), route: f[8].clone() })
+        } else if k == "live" && f.len() >= 2 {
+            c.canvas_live = if f[1] == "~" { "" } else { f[1].clone() }
+            if f.len() < 3 { c.canvas_live_file = "" }
+        } else if k == "activity" && f.len() >= 4 {
+            let done = f[3] == "1"
+            c.canvas_live = if done { "" } else { f[1].clone() }
+            c.canvas_live_file = if done { "" } else { f[2].clone() }
+        } else if k == "dev" && f.len() >= 3 {
+            c.canvas_dev_state = f[1].clone()
+            c.canvas_dev_url = f[2].clone()
+        } else if k == "editing" && f.len() >= 2 {
+            c.canvas_editing = f[1].len() > 0
+        } else if k == "missing_reset" {
+            c.canvas_missing = []
+        } else if k == "missing" && f.len() >= 2 {
+            if !c.canvas_missing.contains(f[1]) { c.canvas_missing.push(f[1].clone()) }
+        } else if k == "structure_open" {
+            c.canvas_struct_open = true
+            c.canvas_menu = "structure"
+            c.canvas_struct_sub = ""
+            if f.len() >= 2 { c.canvas_device_slot = canvas_num(f[1]).to_u64() }
+            if f.len() >= 4 {
+                c.canvas_structure_x = canvas_num(f[2])
+                c.canvas_structure_y = canvas_num(f[3])
+            }
+        } else if k == "snapshot" && f.len() >= 2 {
+            c.canvas_notice = if f[1] == "ok" { "Snapshot captured".clone() } else if f[1] == "failed" { "The page did not answer the snapshot".clone() } else { "" }
+        } else if k == "notice" && f.len() >= 2 {
+            c.canvas_notice = f[1].clone()
+        } else if k == "ask_defs_reset" {
+            c.canvas_ask_defs = []
+        } else if k == "ask_def" && f.len() >= 2 {
+            c.canvas_ask_defs.push(f[1].clone())
+        }
+    }
+}
+
+priv fn canvas_pick_at(s: State) -> str {
+    if s.pick is .Some(p) { p.id.clone() } else { "" }
+}
+
+priv fn canvas_pick_selector(s: State) -> str {
+    if s.pick is .Some(p) { p.crumbs.clone() } else { "" }
+}
+
+priv fn canvas_route_of(s: State) -> str {
+    if s.project.route.len() > 0 { s.project.route.clone() } else { "/" }
+}
+
+fn canvas_structure_json(s: State, op: str, extra: str) -> str {
+    if s.pick is .Some(p) {
+        let inst = s.inspector.instance
+        let base = "{\"kind\":\"structure\",\"op\":${canvas_q(op)},\"at\":${canvas_q(p.id.clone())},\"instance\":${inst},\"route\":${canvas_q(canvas_route_of(s))},\"viewport\":1440,\"selector\":${canvas_q(p.crumbs.clone())}${extra}}"
+        return base
+    }
+    ""
+}
+
+fn canvas_edit_text_json(s: State, value: str) -> str {
+    if s.pick is .Some(p) {
+        let at = p.id.clone()
+        let route = canvas_route_of(s)
+        let sel = p.crumbs.clone()
+        "{\"kind\":\"edit\",\"ask\":{\"at\":${canvas_q(at)},\"prop\":\"text\",\"value\":${canvas_q(value)},\"was\":${canvas_q(p.text.clone())},\"route\":${canvas_q(route)},\"viewport\":1440,\"instance\":${s.inspector.instance},\"selector\":${canvas_q(sel)}}}"
+    } else {
+        ""
+    }
+}
+
+fn canvas_device_size(mut s: State, slot: u64, w: f32, h: f32) {
+    for i in 0..s.devices.len() {
+        if s.devices[i].slot == slot {
+            s.devices[i].w = canvas_clamp(w, 160.0, 4000.0)
+            s.devices[i].h = canvas_clamp(h, 160.0, 4000.0)
+        }
+    }
+}
+
+pub fn canvas_views_apply(mut s: State, move m: ViewsAreaMsg) {
+    match move m {
+        .CanvasMenu(key) => {
+            if key == "close" {
+                s.folded.retain { x => x != "__canvas_more" && x != "__canvas_device" && x != "__page_menu" }
+                s.views.canvas.canvas_menu = ""
+                s.views.canvas.canvas_struct_open = false
+                s.views.canvas.canvas_struct_sub = ""
+                s.views.canvas.canvas_param = ""
+                s.views.canvas.canvas_param_query = ""
+                return
+            }
+            if key == "more" {
+                s.folded.retain { x => x != "__page_menu" }
+                if s.folded.contains("__canvas_more") {
+                    s.folded.retain { x => x != "__canvas_more" }
+                    s.views.canvas.canvas_menu = ""
+                } else {
+                    s.folded.push("__canvas_more".clone())
+                    s.views.canvas.canvas_menu = "more"
+                }
+            } else {
+                s.folded.retain { x => x != "__page_menu" }
+                if !s.folded.contains("__canvas_more") { s.folded.push("__canvas_more".clone()) }
+                s.views.canvas.canvas_menu = key
+            }
+        }
+        .CanvasMenuAt { key, slot } => {
+            s.views.canvas.canvas_device_slot = slot
+            let current_w: f32 = 0.0
+            for d in s.devices { if d.slot == slot { current_w = d.w } }
+            s.views.canvas.canvas_width_input = if current_w > 0.0 { "${current_w.to_i64()}" } else { "" }
+            if s.folded.contains("__canvas_device") {
+                s.folded.retain { x => x != "__canvas_device" }
+                s.views.canvas.canvas_menu = ""
+            } else {
+                s.folded.push("__canvas_device".clone())
+                s.views.canvas.canvas_menu = key
+            }
+        }
+        .CanvasRouteType(t) => {
+            s.views.canvas.canvas_route_editing = true
+            s.views.canvas.canvas_route_query = t
+            s.views.canvas.canvas_param = ""
+        }
+        .CanvasRouteGo => {
+            let q = s.views.canvas.canvas_route_query.trim()
+            s.views.canvas.canvas_route_editing = false
+            s.views.canvas.canvas_param = ""
+            s.views.canvas.canvas_menu = ""
+            if q.len() == 0 { s.views.canvas.canvas_route_query = ""; return }
+            let path = canvas_clean_path(q.clone())
+            s.views.canvas.canvas_route_query = ""
+            s.folded.retain { x => x != "__page_menu" }
+            s.pick = .None
+            s.typing = ""
+            s.project.route = path.clone()
+            if !s.project.routes.contains(path.clone()) { s.project.routes.push(path.clone()) }
+            for i in 0..s.project.routes.len() { if s.project.routes[i] == path { s.page = i } }
+            views_route(mut s)
+            s.request("page\t${path}")
+        }
+        .CanvasOpenRoute(path) => {
+            s.views.canvas.canvas_route_editing = false
+            s.views.canvas.canvas_route_query = ""
+            s.views.canvas.canvas_param = ""
+            s.views.canvas.canvas_param_query = ""
+            s.folded.retain { x => x != "__page_menu" && x != "__canvas_more" }
+            s.views.canvas.canvas_menu = ""
+            s.pick = .None
+            s.typing = ""
+            s.project.route = path.clone()
+            if !s.project.routes.contains(path.clone()) { s.project.routes.push(path.clone()) }
+            for i in 0..s.project.routes.len() { if s.project.routes[i] == path { s.page = i } }
+            views_route(mut s)
+            s.request("page\t${path}")
+        }
+        .CanvasRouteClear => {
+            s.views.canvas.canvas_route_query = ""
+            s.views.canvas.canvas_route_editing = false
+            s.views.canvas.canvas_param = ""
+            s.views.canvas.canvas_param_query = ""
+        }
+        .CanvasParam(name) => {
+            s.views.canvas.canvas_param = if s.views.canvas.canvas_param == name { "" } else { name }
+            s.views.canvas.canvas_param_query = ""
+            s.views.canvas.canvas_route_editing = false
+        }
+        .CanvasParamType(t) => { s.views.canvas.canvas_param_query = t }
+        .CanvasParamGo => {
+            let name = s.views.canvas.canvas_param.clone()
+            let value = s.views.canvas.canvas_param_query.trim()
+            if name.len() == 0 || value.len() == 0 { return }
+            let route = canvas_route_of(s)
+            let pattern = canvas_pattern_of(s, route)
+            let path = canvas_param_fill(pattern.clone(), name.clone(), value.clone())
+            s.views.canvas.canvas_param = ""
+            s.views.canvas.canvas_param_query = ""
+            s.views.canvas.canvas_route_editing = false
+            s.views.canvas.canvas_menu = ""
+            s.folded.retain { x => x != "__page_menu" }
+            s.pick = .None
+            s.typing = ""
+            s.project.route = path.clone()
+            if !s.project.routes.contains(path.clone()) { s.project.routes.push(path.clone()) }
+            for i in 0..s.project.routes.len() { if s.project.routes[i] == path { s.page = i } }
+            views_route(mut s)
+            s.request("page\t${path}")
+        }
+        .CanvasReach(id) => { s.views.canvas.canvas_reach = id; canvas_close_main(mut s) }
+        .CanvasTheme(scheme) => {
+            s.views.canvas.canvas_theme = scheme.clone()
+            s.views.canvas.canvas_theme_name = ""
+            s.request("send\t${canvas_op("theme", scheme, "", 0u64)}")
+        }
+        .CanvasThemeName(name) => {
+            s.views.canvas.canvas_theme_name = name.clone()
+            s.views.canvas.canvas_theme = ""
+            s.views.canvas.canvas_menu = ""
+            s.request("send\t${canvas_op("theme", "", name, 0u64)}")
+        }
+        .CanvasPageState(state) => {
+            s.views.canvas.canvas_page_state = state.clone()
+            canvas_close_main(mut s)
+            s.pick = .None
+            if state == "not-found" {
+                if s.project.route != "/__feega-not-found" { s.views.canvas.canvas_before_visit = s.project.route.clone() }
+                s.project.route = "/__feega-not-found".clone()
+                s.request("page\t/__feega-not-found")
+            } else {
+                let back_route = ""
+                if s.project.route == "/__feega-not-found" {
+                    back_route = if s.views.canvas.canvas_before_visit.len() > 0 { s.views.canvas.canvas_before_visit.clone() } else { "/".clone() }
+                    s.project.route = back_route.clone()
+                }
+                s.request("send\t${canvas_op("page-state", state, "", 0u64)}")
+                if back_route.len() > 0 {
+                    views_route(mut s)
+                    s.request("page\t${back_route}")
+                }
+            }
+        }
+        .CanvasPageHeight(v) => { s.views.canvas.canvas_page_height = v; canvas_close_main(mut s) }
+        .CanvasVariantUse(id) => {
+            s.views.canvas.canvas_variant_active = id.clone()
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"variant-use\",\"id\":${canvas_q(id)}}")
+        }
+        .CanvasVariantNew => {
+            let n = s.views.canvas.canvas_variants.len()
+            let letter = if n == 0 { "A" } else if n == 1 { "B" } else if n == 2 { "C" } else if n == 3 { "D" } else { "E" }
+            let name = "Variant ${letter}"
+            s.request("send\t${canvas_op("variant-new", "", name, 0u64)}")
+            canvas_close_main(mut s)
+        }
+        .CanvasVariantApply(id) => {
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"variant-apply\",\"id\":${canvas_q(id)}}")
+            canvas_close_main(mut s)
+        }
+        .CanvasVariantDiscard(id) => {
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"variant-discard\",\"id\":${canvas_q(id)}}")
+            s.views.canvas.canvas_variant_active = ""
+            canvas_close_main(mut s)
+        }
+        .CanvasVariantShare(id) => {
+            let shared = true
+            for r in s.views.canvas.canvas_variants { if r.id == id { shared = !r.shared } }
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"variant-share\",\"id\":${canvas_q(id)},\"shared\":${shared}}")
+        }
+        .CanvasVariantSave(id) => {
+            let route = canvas_route_of(s)
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"variant-to-page\",\"id\":${canvas_q(id)},\"path\":${canvas_q(route)}}")
+            canvas_close_main(mut s)
+        }
+        .CanvasToggle(what) => {
+            if what == "motion" { s.views.canvas.canvas_motion = !s.views.canvas.canvas_motion }
+            if what == "logs" { s.views.canvas.canvas_logs = !s.views.canvas.canvas_logs }
+            if what == "badges" { s.views.canvas.canvas_badges = !s.views.canvas.canvas_badges }
+            if what == "warnings" {
+                let current = s.checks.open
+                let change: ChecksAreaMsg = if current { .Close } else { .Open }
+                let out = s.checks.update(move change)
+                s.send(out)
+            }
+        }
+        .CanvasDevicePreset { slot, w, h } => {
+            canvas_device_size(mut s, slot, w, h)
+            canvas_sync_devices(mut s)
+            s.folded.retain { x => x != "__canvas_device" }
+            s.views.canvas.canvas_menu = ""
+        }
+        .CanvasDeviceWidth { slot, w } => {
+            for i in 0..s.devices.len() {
+                if s.devices[i].slot == slot { s.devices[i].w = canvas_clamp(w, 160.0, 4000.0) }
+            }
+            canvas_sync_devices(mut s)
+            s.folded.retain { x => x != "__canvas_device" }
+            s.views.canvas.canvas_menu = ""
+        }
+        .CanvasDeviceRotate(slot) => {
+            for i in 0..s.devices.len() {
+                if s.devices[i].slot == slot {
+                    let w = s.devices[i].w
+                    s.devices[i].w = s.devices[i].h
+                    s.devices[i].h = w
+                }
+            }
+            canvas_sync_devices(mut s)
+            s.folded.retain { x => x != "__canvas_device" }
+            s.views.canvas.canvas_menu = ""
+        }
+        .CanvasWidthType(t) => { s.views.canvas.canvas_width_input = t }
+        .CanvasWidthApply => {
+            let slot = s.views.canvas.canvas_device_slot
+            let w = canvas_num(s.views.canvas.canvas_width_input)
+            if w > 0.0 {
+                for i in 0..s.devices.len() {
+                    if s.devices[i].slot == slot { s.devices[i].w = canvas_clamp(w, 160.0, 4000.0) }
+                }
+                canvas_sync_devices(mut s)
+            }
+        }
+        .CanvasOpenBrowser => {
+            s.request("send\t${canvas_op("open-browser", "", "", 0u64)}")
+            canvas_close_main(mut s)
+        }
+        .CanvasRefresh => {
+            s.request("send\t${canvas_op("reload", "", "", 0u64)}")
+            canvas_close_main(mut s)
+        }
+        .CanvasSnapshot(slot) => {
+            canvas_close_main(mut s)
+            s.pick = .None
+            s.request("send\t${canvas_op("snapshot", "", "", slot)}")
+        }
+        .CanvasForce { slot, source, state } => {
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"force\",\"slot\":${slot},\"source\":${canvas_q(source)},\"state\":${canvas_q(state)}}")
+        }
+        .CanvasEditText { slot, x, y } => {
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"text-edit\",\"slot\":${slot},\"x\":${kit.num(x.to_f64())},\"y\":${kit.num(y.to_f64())}}")
+        }
+        .CanvasStructure(op) => {
+            let json = if op == "wrap" { canvas_structure_json(s, "wrap", ",\"wrap\":\"div\"") } else { canvas_structure_json(s, op, "") }
+            s.request("send\t${json}")
+            canvas_close_main(mut s)
+            if op == "delete" { s.pick = .None }
+        }
+        .CanvasWrap(tag) => {
+            let json = canvas_structure_json(s, "wrap", ",\"wrap\":${canvas_q(tag)}")
+            s.request("send\t${json}")
+            canvas_close_main(mut s)
+        }
+        .CanvasAdd { kind, place } => {
+            let json = canvas_structure_json(s, "add", ",\"add\":{\"kind\":${canvas_q(kind)},\"place\":${canvas_q(place)}}")
+            s.request("send\t${json}")
+            canvas_close_main(mut s)
+        }
+        .CanvasRetag(to) => {
+            if s.pick is .Some(p) {
+                let json = "{\"kind\":\"retag\",\"at\":${canvas_q(p.id.clone())},\"to\":${canvas_q(to)}}"
+                s.request("send\t${json}")
+            }
+            canvas_close_main(mut s)
+        }
+        .CanvasEngine(json) => { s.request("send\t${json}") }
+        .CanvasOp { op, value, name } => { s.request("send\t${canvas_op(op, value, name, 0u64)}") }
+        .CanvasAsk(text) => {
+            let t = canvas_jesc(text)
+            s.request("send\t{\"kind\":\"ai-send\",\"text\":\"${t}\",\"context\":null,\"images\":[]}")
+            canvas_close_main(mut s)
+        }
+        .CanvasResizeStart { slot, x } => {
+            s.views.canvas.canvas_resize_slot = slot
+            s.views.canvas.canvas_width_input = "${x}"
+        }
+        .CanvasResizeMove(x) => {
+            let slot = s.views.canvas.canvas_resize_slot
+            if slot == 999u64 { return }
+            let start = canvas_num(s.views.canvas.canvas_width_input)
+            let dx = (x - start) / s.zoom
+            for i in 0..s.devices.len() {
+                if s.devices[i].slot == slot {
+                    s.devices[i].w = canvas_clamp(s.devices[i].w + dx, 160.0, 4000.0)
+                }
+            }
+            canvas_sync_devices(mut s)
+            s.views.canvas.canvas_width_input = "${x}"
+        }
+        .CanvasResizeEnd => { s.views.canvas.canvas_resize_slot = 999u64 }
+        .CanvasDrop { from, x, y } => {
+            s.request("send\t{\"kind\":\"__canvas\",\"op\":\"move-probe\",\"from\":${canvas_q(from)},\"x\":${kit.num(x.to_f64())},\"y\":${kit.num(y.to_f64())},\"route\":${canvas_q(canvas_route_of(s))}}")
+        }
+        .CanvasDragStart { slot, from, x, y } => {
+            s.views.canvas.canvas_drag_from = from
+            s.views.canvas.canvas_drag_slot = slot
+            s.views.canvas.canvas_drag_start_x = x
+            s.views.canvas.canvas_drag_start_y = y
+            s.views.canvas.canvas_drag_active = false
+            canvas_close_main(mut s)
+        }
+        .CanvasDragMove { x, y } => {
+            if s.views.canvas.canvas_drag_from.len() > 0 {
+                let dx = x - s.views.canvas.canvas_drag_start_x
+                let dy = y - s.views.canvas.canvas_drag_start_y
+                if !s.views.canvas.canvas_drag_active && dx * dx + dy * dy > 16.0 { s.views.canvas.canvas_drag_active = true }
+            }
+        }
+        .CanvasDragEnd { x, y } => {
+            let from = s.views.canvas.canvas_drag_from.clone()
+            if from.len() == 0 { return }
+            let active = s.views.canvas.canvas_drag_active
+            let slot = s.views.canvas.canvas_drag_slot
+            let dev_x = s.pan_x
+            let found = false
+            for d in s.devices {
+                if d.slot == slot { found = true } else if !found { dev_x += (d.w + 80.0) * s.zoom }
+            }
+            let px = (x - dev_x) / s.zoom
+            let py = (y - s.pan_y) / s.zoom
+            s.views.canvas.canvas_drag_from = ""
+            s.views.canvas.canvas_drag_active = false
+            if active {
+                s.request("send\t{\"kind\":\"__canvas\",\"op\":\"move-probe\",\"from\":${canvas_q(from)},\"slot\":${slot},\"x\":${kit.num(px.to_f64())},\"y\":${kit.num(py.to_f64())},\"route\":${canvas_q(canvas_route_of(s))}}")
+            } else {
+                s.request("at\t${slot}\t${kit.num(px.to_f64())}\t${kit.num(py.to_f64())}")
+            }
+        }
+        .CanvasNotify(t) => {
+            s.views.canvas.canvas_notice = t
+            canvas_close_main(mut s)
+        }
+        .CanvasStructureAt { slot, x, y } => {
+            s.request("at\t${slot}\t${x}\t${y}")
+        }
+        .CanvasStructOpen { x, y } => {
+            s.views.canvas.canvas_struct_open = true
+            s.views.canvas.canvas_menu = "structure"
+            s.views.canvas.canvas_struct_sub = ""
+            s.views.canvas.canvas_structure_x = x
+            s.views.canvas.canvas_structure_y = y
+        }
+        .CanvasStructSub(id) => { s.views.canvas.canvas_struct_sub = id }
+        .CanvasTool(i) => {
+            s.mode = i
+            if i == HAND || i == INTERACT { s.pick = .None }
+            let mode = if i == EDIT { "design" } else if i == INTERACT { "interact" } else { "navigate" }
+            s.request("send\t${canvas_op("mode", mode, "", 0u64)}")
+        }
+        .CanvasCopyAgent => {
+            if s.pick is .Some(p) {
+                let text = "At ${p.id.clone()}\nselector: ${p.crumbs.clone()}\nroute: ${canvas_route_of(s)}\nviewport: 1440"
+                s.request("send\t${canvas_op("copy", text, "", 0u64)}")
+            }
+            canvas_close_main(mut s)
+        }
+        .CanvasShowFlows => {
+            s.views.canvas.canvas_notice = "Flows are not open from the canvas".clone()
+            canvas_close_main(mut s)
+        }
+        .CanvasCms => {
+            s.views.canvas.canvas_notice = "No content collection for this page".clone()
+            canvas_close_main(mut s)
+        }
+        .CanvasNotice(text) => { s.views.canvas.canvas_notice = text; canvas_close_main(mut s) }
+        .CanvasSnapshotClose => { s.views.canvas.canvas_notice = "" }
+        _ => {}
+    }
+}
+
+priv fn canvas_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+priv fn canvas_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, canvas_ink(c))
+}
+
+priv fn canvas_px(raw: str) -> f32 {
+    let s = raw.trim()
+    let end: u64 = 0
+    for i in 0..s.len() {
+        let ch = s.byte(i)
+        if (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' { end = i + 1u64 } else if end > 0u64 { break }
+    }
+    if end == 0u64 { return 0.0 }
+    canvas_num(s[0..end].clone())
+}
+
+priv fn canvas_style(s: State, key: str) -> str {
+    for i in 0..s.inspector.styles.len() {
+        if s.inspector.styles[i].key == key { return s.inspector.styles[i].val.clone() }
+    }
+    ""
+}
+
+priv fn canvas_initial(name: str) -> str {
+    let t = name.trim()
+    if t.len() == 0 { return "?" }
+    std.text.upper(t[0..t.floor_char_boundary(1u64)].clone())
+}
+
+pub fn canvas_state_label(v: str) -> str {
+    if v == "signed-in" { "Signed in" } else if v == "signed-out" { "Signed out" } else if v == "loading" { "Loading" } else if v == "empty" { "Empty" } else if v == "error" { "Error" } else if v == "not-found" { "Not found page" } else { "Default" }
+}
+
+pub fn canvas_state_menu(v: str) -> str {
+    std.text.lower(canvas_state_label(v))
+}
+
+pub fn canvas_height_label(v: str) -> str {
+    if v == "classic" { "Classic" } else if v == "device" { "Device screen" } else { "Full page" }
+}
+
+pub fn canvas_theme_label(c: CanvasState) -> str {
+    if c.canvas_theme_name.len() > 0 { return c.canvas_theme_name.clone() }
+    if c.canvas_theme == "light" { "light" } else if c.canvas_theme == "dark" { "dark" } else { "auto" }
+}
+
+pub fn canvas_variant_label(c: CanvasState) -> str {
+    for i in 0..c.canvas_variants.len() {
+        if c.canvas_variants[i].id == c.canvas_variant_active { return c.canvas_variants[i].name.clone() }
+    }
+    "base".clone()
+}
+
+pub fn canvas_reach_label(s: State) -> str {
+    let c = s.views.canvas
+    if c.canvas_reach == "auto" || c.canvas_reach.len() == 0 { return "Follow".clone() }
+    c.canvas_reach.clone()
+}
+
+priv fn canvas_close_main(mut s: State) {
+    s.folded.retain { x => x != "__canvas_more" }
+    s.views.canvas.canvas_menu = ""
+    s.views.canvas.canvas_struct_open = false
+}
+
+priv fn canvas_row(mut v: ui.View<Msg>, key: str, label: str, trailing: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(CANVAS_MENU_ROW), radius: 7.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: CANVAS_ROW_HOVER }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if trailing.len() > 0 { kit.text(mut v, "v", trailing, kit.Style { size: 12.0, fg: CANVAS_DIM }) }
+    }
+}
+
+priv fn canvas_glyph(mut v: ui.View<Msg>, key: str, kind: str, size: f32, c: kit.Color) {
+    let ink = canvas_ink(c)
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.5, ink }
+        if kind == "check" {
+            cv.line(ui.canvas.Pt { x: size * 0.18, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.76 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.76 }, ui.canvas.Pt { x: size * 0.84, y: size * 0.24 }, st)
+        } else if kind == "warn" {
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.14 }, ui.canvas.Pt { x: size * 0.94, y: size * 0.88 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.94, y: size * 0.88 }, ui.canvas.Pt { x: size * 0.06, y: size * 0.88 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.06, y: size * 0.88 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.14 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.38 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.6 }, st)
+            cv.arc(ui.canvas.Pt { x: size * 0.5, y: size * 0.74 }, 1.0, 0.0, 6.28318, st)
+        } else if kind == "motion" {
+            cv.line(ui.canvas.Pt { x: size * 0.12, y: size * 0.22 }, ui.canvas.Pt { x: size * 0.88, y: size * 0.22 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.12, y: size * 0.22 }, ui.canvas.Pt { x: size * 0.08, y: size * 0.84 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.2, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.88, y: size * 0.52 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.2, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.16, y: size * 0.84 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.3, y: size * 0.22 }, ui.canvas.Pt { x: size * 0.44, y: size * 0.52 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.56, y: size * 0.22 }, ui.canvas.Pt { x: size * 0.7, y: size * 0.52 }, st)
+        } else if kind == "logs" {
+            cv.line(ui.canvas.Pt { x: size * 0.18, y: size * 0.28 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.18, y: size * 0.72 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.52, y: size * 0.74 }, ui.canvas.Pt { x: size * 0.84, y: size * 0.74 }, st)
+        } else if kind == "chev" {
+            cv.line(ui.canvas.Pt { x: size * 0.34, y: size * 0.2 }, ui.canvas.Pt { x: size * 0.68, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.68, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.34, y: size * 0.8 }, st)
+        } else if kind == "back" {
+            cv.line(ui.canvas.Pt { x: size * 0.66, y: size * 0.2 }, ui.canvas.Pt { x: size * 0.32, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.32, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.66, y: size * 0.8 }, st)
+        } else if kind == "globe" {
+            cv.arc(ui.canvas.Pt { x: size * 0.5, y: size * 0.5 }, size * 0.36, 0.0, 6.28318, st)
+            cv.line(ui.canvas.Pt { x: size * 0.14, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.86, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.14 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.86 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.24, y: size * 0.28 }, ui.canvas.Pt { x: size * 0.76, y: size * 0.28 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.24, y: size * 0.72 }, ui.canvas.Pt { x: size * 0.76, y: size * 0.72 }, st)
+        } else if kind == "open" {
+            cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.18 }, ui.canvas.Pt { x: size * 0.84, y: size * 0.18 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.84, y: size * 0.18 }, ui.canvas.Pt { x: size * 0.84, y: size * 0.6 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.84, y: size * 0.18 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.58 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.62, y: size * 0.18 }, ui.canvas.Pt { x: size * 0.18, y: size * 0.18 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.18, y: size * 0.18 }, ui.canvas.Pt { x: size * 0.18, y: size * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.18, y: size * 0.82 }, ui.canvas.Pt { x: size * 0.82, y: size * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.82, y: size * 0.82 }, ui.canvas.Pt { x: size * 0.82, y: size * 0.48 }, st)
+        } else if kind == "refresh" {
+            cv.arc(ui.canvas.Pt { x: size * 0.5, y: size * 0.5 }, size * 0.32, -2.4, 2.2, st)
+            cv.line(ui.canvas.Pt { x: size * 0.78, y: size * 0.18 }, ui.canvas.Pt { x: size * 0.82, y: size * 0.44 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.82, y: size * 0.44 }, ui.canvas.Pt { x: size * 0.58, y: size * 0.42 }, st)
+        } else if kind == "camera" {
+            cv.line(ui.canvas.Pt { x: size * 0.12, y: size * 0.32 }, ui.canvas.Pt { x: size * 0.88, y: size * 0.32 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.12, y: size * 0.32 }, ui.canvas.Pt { x: size * 0.12, y: size * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.88, y: size * 0.32 }, ui.canvas.Pt { x: size * 0.88, y: size * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.12, y: size * 0.82 }, ui.canvas.Pt { x: size * 0.88, y: size * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.34, y: size * 0.32 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.2 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.2 }, ui.canvas.Pt { x: size * 0.58, y: size * 0.2 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.58, y: size * 0.2 }, ui.canvas.Pt { x: size * 0.66, y: size * 0.32 }, st)
+            cv.arc(ui.canvas.Pt { x: size * 0.5, y: size * 0.58 }, size * 0.16, 0.0, 6.28318, st)
+        } else if kind == "spark" {
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.12 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.88 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.12, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.88, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.26, y: size * 0.26 }, ui.canvas.Pt { x: size * 0.74, y: size * 0.74 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.74, y: size * 0.26 }, ui.canvas.Pt { x: size * 0.26, y: size * 0.74 }, st)
+        } else if kind == "play" {
+            cv.line(ui.canvas.Pt { x: size * 0.28, y: size * 0.18 }, ui.canvas.Pt { x: size * 0.82, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.82, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.28, y: size * 0.82 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.28, y: size * 0.82 }, ui.canvas.Pt { x: size * 0.28, y: size * 0.18 }, st)
+        } else if kind == "send" {
+            cv.line(ui.canvas.Pt { x: size * 0.16, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.84, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.58, y: size * 0.24 }, ui.canvas.Pt { x: size * 0.84, y: size * 0.5 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.84, y: size * 0.5 }, ui.canvas.Pt { x: size * 0.58, y: size * 0.76 }, st)
+        }
+    }
+}
+
+priv fn canvas_icon_row(mut v: ui.View<Msg>, key: str, label: str, icon: str, trailing: str, chevron: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(CANVAS_MENU_ROW), radius: 7.0, pl: 8.0, pr: 8.0, gap: 10.0, align: .Center, hover_bg: CANVAS_ROW_HOVER }, true, move msg) { mut v =>
+        if icon.len() > 0 { canvas_glyph(mut v, "i", icon, 15.0, TEXT_2) }
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if trailing.len() > 0 { kit.text(mut v, "v", trailing, kit.Style { size: 12.0, fg: CANVAS_DIM }) }
+        if chevron { canvas_glyph(mut v, "c", "chev", 13.0, CANVAS_DIM) }
+    }
+}
+
+priv fn canvas_icon_toggle(mut v: ui.View<Msg>, key: str, label: str, icon: str, on: bool, what: str) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(CANVAS_MENU_ROW), radius: 7.0, pl: 8.0, pr: 8.0, gap: 10.0, align: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .ViewsArea(.CanvasToggle(what.clone()))) { mut v =>
+        if icon.len() > 0 { canvas_glyph(mut v, "i", icon, 15.0, TEXT_2) }
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        kit.row(mut v, "tr", kit.Style { w: .Px(30.0), h: .Px(18.0), radius: 9.0, bg: if on { ACCENT_BLUE } else { kit.rgb(0x3A3A3A) }, pl: if on { 14.0 } else { 2.0 }, pr: if on { 2.0 } else { 14.0 }, align: .Center }) { mut v =>
+            kit.col(mut v, "k", kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, bg: CANVAS_WHITE }) { _v => }
+        }
+    }
+}
+
+priv fn canvas_back(mut v: ui.View<Msg>, label: str) {
+    kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(CANVAS_MENU_ROW), radius: 7.0, pl: 8.0, pr: 8.0, gap: 6.0, align: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .ViewsArea(.CanvasMenu("more".clone()))) { mut v =>
+        kit.text(mut v, "a", "‹", kit.Style { size: 14.0, fg: CANVAS_DIM })
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.5, fg: CANVAS_DIM })
+    }
+}
+
+priv fn canvas_sep(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: CANVAS_PANEL_LINE, mt: 4.0, mb: 4.0 }) { _v => }
+}
+
+priv fn canvas_toggle_row(mut v: ui.View<Msg>, key: str, label: str, on: bool, what: str) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(CANVAS_MENU_ROW), radius: 7.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .ViewsArea(.CanvasToggle(what.clone()))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        kit.row(mut v, "tr", kit.Style { w: .Px(30.0), h: .Px(18.0), radius: 9.0, bg: if on { ACCENT_BLUE } else { kit.rgb(0x3A3A3A) }, pl: if on { 14.0 } else { 2.0 }, pr: if on { 2.0 } else { 14.0 }, align: .Center }) { mut v =>
+            kit.col(mut v, "k", kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, bg: CANVAS_WHITE }) { _v => }
+        }
+    }
+}
+
+priv fn canvas_panel(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, "panel", kit.Style { w: .Px(CANVAS_MENU_W), bg: CANVAS_PANEL_BG, radius: 14.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 6.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
+        if title.len() > 0 {
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CANVAS_DIM })
+            }
+        }
+        body(mut v)
+    }
+}
+
+priv fn canvas_theme_seg(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    kit.row(mut v, "theme", kit.Style { w: .Fill, h: .Px(CANVAS_MENU_ROW), pl: 8.0, pr: 4.0, align: .Center, gap: 6.0 }) { mut v =>
+        kit.text(mut v, "l", "theme", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        kit.row(mut v, "seg", kit.Style { w: .Hug, h: .Px(24.0), radius: 7.0, bg: CANVAS_ROW_HOVER, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+            let opts: [str; 3] = ["light", "dark", "device"]
+            let labels: [str; 3] = ["light", "dark", "auto"]
+            for i in 0..3u64 {
+                let on = c.canvas_theme == opts[i] && c.canvas_theme_name.len() == 0
+                kit.tap(mut v, "o${i}", kit.Style { h: .Px(20.0), radius: 5.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: if on { kit.rgb(0x3A3A3A) } else { kit.NONE }, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasTheme(opts[i].clone()))) { mut v =>
+                    kit.text(mut v, "t", labels[i], kit.Style { size: 11.5, fg: if on { TEXT_1 } else { CANVAS_DIM } })
+                }
+            }
+        }
+    }
+}
+
+priv fn canvas_more_body(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    if c.canvas_menu == "state" {
+        canvas_back(mut v, "Page state")
+        let ids: [str; 7] = ["default", "signed-in", "signed-out", "loading", "empty", "error", "not-found"]
+        for id in ids {
+            let on = c.canvas_page_state == id
+            canvas_row(mut v, "st_${id}", canvas_state_label(id.clone()), if on { "current" } else { "" }, .ViewsArea(.CanvasPageState(id.clone())))
+        }
+        return
+    }
+    if c.canvas_menu == "height" {
+        canvas_back(mut v, "Page height")
+        let ids: [str; 3] = ["full", "classic", "device"]
+        for id in ids {
+            let on = c.canvas_page_height == id
+            canvas_row(mut v, "ph_${id}", canvas_height_label(id.clone()), if on { "current" } else { "" }, .ViewsArea(.CanvasPageHeight(id.clone())))
+        }
+        return
+    }
+    if c.canvas_menu == "reach" {
+        canvas_back(mut v, "Breakpoint")
+        canvas_row(mut v, "r_auto", "Follow the preview", if c.canvas_reach == "auto" { "current" } else { "" }, .ViewsArea(.CanvasReach("auto".clone())))
+        for i in 0..c.canvas_bps.len() {
+            let b = c.canvas_bps[i]
+            canvas_row(mut v, "r_${i}", b.name.clone(), "${b.px.round().to_i64()}px", .ViewsArea(.CanvasReach(b.name.clone())))
+        }
+        if c.canvas_bps.len() == 0 {
+            kit.text(mut v, "none", "the engine reported no breakpoints", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 4.0, pb: 4.0 })
+        }
+        return
+    }
+    if c.canvas_menu == "variant" {
+        canvas_back(mut v, "Variants")
+        if !c.canvas_variant_supported {
+            kit.text(mut v, "none", "Page variants are not available for this app", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 6.0, pb: 6.0 })
+            return
+        }
+        canvas_row(mut v, "v_base", "Base", if c.canvas_variant_active.len() == 0 { "current" } else { "" }, .ViewsArea(.CanvasVariantUse("".clone())))
+        for i in 0..c.canvas_variants.len() {
+            let row = c.canvas_variants[i]
+            canvas_row(mut v, "v_${i}", row.name.clone(), if row.shared { "shared" } else { "" }, .ViewsArea(.CanvasVariantUse(row.id.clone())))
+        }
+        canvas_sep(mut v, "vs1")
+        canvas_row(mut v, "v_new", "New variant", "", .ViewsArea(.CanvasVariantNew))
+        if c.canvas_variant_active.len() > 0 {
+            canvas_sep(mut v, "vs2")
+            canvas_row(mut v, "v_apply", "Apply to the real files", "", .ViewsArea(.CanvasVariantApply(c.canvas_variant_active.clone())))
+            canvas_row(mut v, "v_share", "Share with the team", "", .ViewsArea(.CanvasVariantShare(c.canvas_variant_active.clone())))
+            canvas_row(mut v, "v_save", "Save as new page", "", .ViewsArea(.CanvasVariantSave(c.canvas_variant_active.clone())))
+            canvas_row(mut v, "v_discard", "Discard this variant", "", .ViewsArea(.CanvasVariantDiscard(c.canvas_variant_active.clone())))
+        }
+        if c.canvas_variant_refused.len() > 0 {
+            kit.text(mut v, "ref", c.canvas_variant_refused, kit.Style { w: .Fill, size: 11.5, line: 15.0, fg: kit.rgb(0xE5484D), pl: 8.0, pr: 8.0, pt: 4.0, pb: 4.0 })
+        }
+        return
+    }
+    if c.canvas_menu == "structure" {
+        canvas_back(mut v, "Structure")
+        if s.pick is .Some(_) {
+            canvas_row(mut v, "st_dup", "Duplicate", "", .ViewsArea(.CanvasStructure("duplicate".clone())))
+            canvas_row(mut v, "st_del", "Delete", "", .ViewsArea(.CanvasStructure("delete".clone())))
+            canvas_sep(mut v, "ss1")
+            canvas_row(mut v, "st_txt", "Add text inside", "", .ViewsArea(.CanvasAdd { kind: "text".clone(), place: "child".clone() }))
+            canvas_row(mut v, "st_h", "Add heading inside", "", .ViewsArea(.CanvasAdd { kind: "heading".clone(), place: "child".clone() }))
+            canvas_row(mut v, "st_b", "Add button inside", "", .ViewsArea(.CanvasAdd { kind: "button".clone(), place: "child".clone() }))
+            canvas_sep(mut v, "ss2")
+            canvas_row(mut v, "st_wrap", "Wrap with div", "", .ViewsArea(.CanvasWrap("div".clone())))
+            canvas_row(mut v, "st_wrap_sec", "Wrap with section", "", .ViewsArea(.CanvasWrap("section".clone())))
+            canvas_row(mut v, "st_unwrap", "Unwrap", "", .ViewsArea(.CanvasStructure("unwrap".clone())))
+            canvas_sep(mut v, "ss3")
+            canvas_row(mut v, "st_h2", "Retag as h2", "", .ViewsArea(.CanvasRetag("h2".clone())))
+            canvas_row(mut v, "st_p", "Retag as p", "", .ViewsArea(.CanvasRetag("p".clone())))
+            canvas_row(mut v, "st_div", "Retag as div", "", .ViewsArea(.CanvasRetag("div".clone())))
+            canvas_row(mut v, "st_btn", "Retag as button", "", .ViewsArea(.CanvasRetag("button".clone())))
+        } else {
+            kit.text(mut v, "none", "Select an element on the page first", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 6.0, pb: 6.0 })
+        }
+        return
+    }
+    canvas_icon_row(mut v, "open", "open in browser", "open", "", false, .ViewsArea(.CanvasOpenBrowser))
+    canvas_icon_row(mut v, "refresh", "refresh", "refresh", "", false, .ViewsArea(.CanvasRefresh))
+    canvas_icon_row(mut v, "snapshot", "snapshot", "camera", "", false, .ViewsArea(.CanvasSnapshot(0u64)))
+    canvas_icon_row(mut v, "review", "ask agents to review", "spark", "", false, .ViewsArea(.CanvasAsk("Review this page and its visible problems. Start with the most important fixes.".clone())))
+    canvas_icon_row(mut v, "checks", "page checks", "check", if s.checks.open { "open" } else { "" }, false, if s.checks.open { .ChecksArea(.Close) } else { .ChecksArea(.Open) })
+    canvas_icon_row(mut v, "tests", "agent tests", "play", "", false, .ViewsArea(.CanvasAsk("Write tests for this page and its interactions.".clone())))
+    canvas_icon_row(mut v, "fix", "fix problems", "warn", "", false, .ViewsArea(.CanvasAsk("Fix the problems found on this page.".clone())))
+    canvas_sep(mut v, "ms0")
+    canvas_icon_row(mut v, "state", "page state", "", canvas_state_menu(c.canvas_page_state.clone()), true, .ViewsArea(.CanvasMenu("state".clone())))
+    canvas_icon_row(mut v, "height", "page height", "", canvas_height_label(c.canvas_page_height.clone()), true, .ViewsArea(.CanvasMenu("height".clone())))
+    canvas_icon_row(mut v, "variant", "variant", "", canvas_variant_label(c), true, .ViewsArea(.CanvasMenu("variant".clone())))
+    canvas_icon_row(mut v, "reach", "breakpoint", "", canvas_reach_label(s), true, .ViewsArea(.CanvasMenu("reach".clone())))
+    canvas_sep(mut v, "ms1")
+    canvas_icon_toggle(mut v, "motion", "motion", "motion", c.canvas_motion, "motion")
+    canvas_icon_toggle(mut v, "logs", "logs", "logs", c.canvas_logs, "logs")
+    canvas_icon_toggle(mut v, "warnings", "warnings", "warn", s.checks.open, "warnings")
+    canvas_icon_toggle(mut v, "badges", "outline badges", "", c.canvas_badges, "badges")
+    if c.canvas_dev_state.len() > 0 { canvas_icon_row(mut v, "dev", "dev server", "", c.canvas_dev_state.clone(), true, .ViewsArea(.CanvasOpenBrowser)) }
+    canvas_sep(mut v, "ms2")
+    canvas_theme_seg(s, mut v)
+    if c.canvas_themes.len() > 0 {
+        for i in 0..c.canvas_themes.len() {
+            let name = c.canvas_themes[i]
+            if name == "default" || std.text.lower(name.clone()).contains("dark".clone()) { continue }
+            canvas_row(mut v, "th_${i}", name.clone(), if c.canvas_theme_name == name { "current" } else { "" }, .ViewsArea(.CanvasThemeName(name.clone())))
+        }
+    }
+}
+
+pub fn canvas_more_menu(s: State, mut v: ui.View<Msg>) {
+    if !s.folded.contains("__canvas_more") || s.views.canvas.canvas_menu == "device" { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("cmenuwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.tap(mut v, "cbackdrop", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
+        v.col("cpos", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 58.0, bottom: 72.0 } }) { mut v =>
+            canvas_panel(mut v, "", |mut v| canvas_more_body(s, mut v))
+        }
+    }
+}
+
+priv fn canvas_device_body(s: State, mut v: ui.View<Msg>) {
+    let slot = s.views.canvas.canvas_device_slot
+    let label = if slot == 0u64 { "Desktop" } else if slot == 1u64 { "Phone" } else if slot == 2u64 { "Tablet" } else { "Desktop XL" }
+    let dh: f32 = 0.0
+    for d in s.devices { if d.slot == slot { dh = d.h } }
+    kit.text(mut v, "title", label, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CANVAS_DIM, pl: 8.0, pt: 4.0, pb: 6.0 })
+    kit.row(mut v, "w", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+        kit.text(mut v, "wl", "Size", kit.Style { size: 12.0, fg: CANVAS_FAINT })
+        kit.field(mut v, "wi", "1440", s.views.canvas.canvas_width_input, kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 6.0, pl: 7.0, pr: 7.0 }, { move t => .ViewsArea(.CanvasWidthType(move t)) })
+        v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasWidthApply))
+        kit.text(mut v, "wh", "× ${dh.to_i64()}", kit.Style { size: 12.0, fg: CANVAS_DIM })
+        kit.tap(mut v, "wgo", kit.Style { h: .Px(24.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .ViewsArea(.CanvasWidthApply)) { mut v =>
+            kit.text(mut v, "t", "Set", kit.Style { size: 11.5, fg: CANVAS_WHITE })
+        }
+    }
+    canvas_sep(mut v, "ds1")
+    canvas_row(mut v, "p_desktop", "Desktop", "1440 × 900", .ViewsArea(.CanvasDevicePreset { slot, w: 1440.0, h: 900.0 }))
+    canvas_row(mut v, "p_laptop", "Laptop", "1280 × 800", .ViewsArea(.CanvasDevicePreset { slot, w: 1280.0, h: 800.0 }))
+    canvas_row(mut v, "p_tablet", "Tablet", "768 × 1024", .ViewsArea(.CanvasDevicePreset { slot, w: 768.0, h: 1024.0 }))
+    canvas_row(mut v, "p_tablet_l", "Tablet landscape", "1024 × 768", .ViewsArea(.CanvasDevicePreset { slot, w: 1024.0, h: 768.0 }))
+    canvas_row(mut v, "p_phone", "Phone", "390 × 844", .ViewsArea(.CanvasDevicePreset { slot, w: 390.0, h: 844.0 }))
+    canvas_row(mut v, "p_xl", "Desktop XL", "1920 × 1080", .ViewsArea(.CanvasDevicePreset { slot, w: 1920.0, h: 1080.0 }))
+    canvas_sep(mut v, "ds2")
+    canvas_row(mut v, "rotate", "Rotate", "", .ViewsArea(.CanvasDeviceRotate(slot)))
+    if !s.devices.any({ d => d.slot == 2u64 }) { canvas_row(mut v, "add_tablet", "Add Tablet frame", "768 × 1024", .AddDevice(2u64)) }
+    if !s.devices.any({ d => d.slot == 3u64 }) { canvas_row(mut v, "add_xl", "Add Desktop XL frame", "1920 × 1080", .AddDevice(3u64)) }
+    if slot == 2u64 || slot == 3u64 {
+        canvas_row(mut v, "remove", "Remove frame", "", .ViewsArea(.Remove(slot)))
+    }
+}
+
+pub fn canvas_device_menu(s: State, mut v: ui.View<Msg>) {
+    if !s.folded.contains("__canvas_device") || s.views.canvas.canvas_menu != "device" { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("cdevwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.tap(mut v, "cdevback", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
+        v.col("cdevpos", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, pad: ui.Insets { left: 0.0, top: 10.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+            canvas_panel(mut v, "", |mut v| canvas_device_body(s, mut v))
+        }
+    }
+}
+
+pub fn canvas_zoom_hud(s: State, sw: f32, sh: f32, mut v: ui.View<Msg>) {
+    if s.page_area.playing { return }
+    let zoomed = std.f32.abs(s.zoom - 0.39) > 0.005 || !s.chat
+    if !zoomed { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    let cx = if sw > 10.0 { sw / 2.0 } else { 300.0 }
+    let cy = if sh > 10.0 { sh / 2.0 } else { 320.0 }
+    v.col("zoomwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 76.0 } }) { mut v =>
+        kit.row(mut v, "zoombar", kit.Style { w: .Hug, h: .Px(CANVAS_ZOOMPILL_H), radius: 12.0, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, pl: 4.0, pr: 4.0, gap: 2.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "zout", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 7.0, align: .Center, justify: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .Zoom { by: 0.8, x: cx, y: cy }) { mut v => canvas_icon(mut v, "i", .Minus, 15.0, TEXT_2) }
+            kit.text(mut v, "pct", "${(s.zoom * 100.0).round().to_i64()}%", kit.Style { w: .Px(46.0), size: 11.5, fg: TEXT_2, text: .Center })
+            kit.tap(mut v, "zin", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 7.0, align: .Center, justify: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .Zoom { by: 1.25, x: cx, y: cy }) { mut v => canvas_icon(mut v, "i", .Plus, 15.0, TEXT_2) }
+            kit.tap(mut v, "zfit", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 7.0, align: .Center, justify: .Center, hover_bg: CANVAS_ROW_HOVER }, true, .Fit) { mut v => canvas_icon(mut v, "i", .Maximize2, 14.0, TEXT_2) }
+        }
+    }
+}
+
+pub fn canvas_forced_state(s: State, mut v: ui.View<Msg>) {
+    let st = s.views.canvas.canvas_page_state
+    if st == "default" || st.len() == 0 || s.page_area.playing { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("forcedframe", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false, border: .Some(canvas_ink(ACCENT_BLUE)), border_w: 1.0 }) }) { mut v =>
+        kit.row(mut v, "flabelwrap", kit.Style { w: .Fill, justify: .Center }) { mut v =>
+            kit.row(mut v, "flabel", kit.Style { w: .Hug, h: .Px(20.0), radius: 4.0, bg: ACCENT_BLUE, pl: 8.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Showing: ${canvas_state_label(st.clone())}", kit.Style { size: 11.5, fg: CANVAS_WHITE })
+                kit.tap(mut v, "reset", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: kit.rgba(0xFFFFFF, 0.25) }, true, .ViewsArea(.CanvasPageState("default".clone()))) { mut v =>
+                    canvas_icon(mut v, "i", .X, 11.0, CANVAS_WHITE)
+                }
+            }
+        }
+    }
+}
+
+pub fn canvas_spacing_overlay(s: State, mut v: ui.View<Msg>) {
+    if s.mode != EDIT || s.page_area.playing { return }
+    if s.pick is .Some(p) { canvas_spacing_draw(s, p, mut v) }
+}
+
+priv fn canvas_spacing_draw(s: State, p: Pick, mut v: ui.View<Msg>) {
+    let z = s.zoom
+    let dev_x = s.pan_x
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("spacing", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+    for d in s.devices {
+        if d.slot == p.slot {
+            let left = dev_x + p.x * z
+            let top = s.pan_y + p.y * z
+            let w = p.w * z
+            let h = p.h * z
+            let pt = canvas_px(canvas_style(s, "padding-top"))
+            let pr = canvas_px(canvas_style(s, "padding-right"))
+            let pb = canvas_px(canvas_style(s, "padding-bottom"))
+            let pl = canvas_px(canvas_style(s, "padding-left"))
+            if pt <= 0.0 && pr <= 0.0 && pb <= 0.0 && pl <= 0.0 {
+                let parts = std.text.split(p.pad.clone(), " ")
+                let a = canvas_px(parts[0])
+                if parts.len() == 1 { pt = a; pr = a; pb = a; pl = a }
+                else if parts.len() == 2 { pt = a; pb = a; pr = canvas_px(parts[1]); pl = pr }
+                else if parts.len() >= 4 { pt = a; pr = canvas_px(parts[1]); pb = canvas_px(parts[2]); pl = canvas_px(parts[3]) }
+            }
+            let green = kit.rgba(0x10B981, 0.24)
+            let green_bar = kit.rgb(0x10B981)
+            if pt > 2.0 {
+                let t = pt * z
+                canvas_place(mut v, "ptbox", left, top, w, std.f32.min(t, h), |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
+                canvas_place(mut v, "ptbar", left + w / 2.0 - 18.0, top + std.f32.min(t / 2.0, h / 2.0) - 4.0, 36.0, 8.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
+            }
+            if pb > 2.0 {
+                let t = std.f32.min(pb * z, h)
+                canvas_place(mut v, "pbbox", left, top + h - t, w, t, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
+                canvas_place(mut v, "pbbar", left + w / 2.0 - 18.0, top + h - t / 2.0 - 4.0, 36.0, 8.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
+            }
+            if pl > 2.0 {
+                let t = std.f32.min(pl * z, w)
+                canvas_place(mut v, "plbox", left, top, t, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
+                canvas_place(mut v, "plbar", left + t / 2.0 - 4.0, top + h / 2.0 - 18.0, 8.0, 36.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
+            }
+            if pr > 2.0 {
+                let t = std.f32.min(pr * z, w)
+                canvas_place(mut v, "prbox", left + w - t, top, t, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green }) { _v => } })
+                canvas_place(mut v, "prbar", left + w - t / 2.0 - 4.0, top + h / 2.0 - 18.0, 8.0, 36.0, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: green_bar, radius: 4.0 }) { _v => } })
+            }
+            let mt = canvas_px(canvas_style(s, "margin-top"))
+            let mb = canvas_px(canvas_style(s, "margin-bottom"))
+            let ml = canvas_px(canvas_style(s, "margin-left"))
+            let mr = canvas_px(canvas_style(s, "margin-right"))
+            let orange = kit.rgba(0xF97316, 0.18)
+            if mt > 2.0 { canvas_place(mut v, "mtbox", left, top - mt * z, w, mt * z, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
+            if mb > 2.0 { canvas_place(mut v, "mbbox", left, top + h, w, mb * z, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
+            if ml > 2.0 { canvas_place(mut v, "mlbox", left - ml * z, top, ml * z, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
+            if mr > 2.0 { canvas_place(mut v, "mrbox", left + w, top, mr * z, h, |mut v| { kit.col(mut v, "b", kit.Style { w: .Fill, h: .Fill, bg: orange }) { _v => } }) }
+            let impact = if s.sheet.instances > 1u64 { "This file only · ×${s.sheet.instances}" } else { "This element only" }
+            canvas_place(mut v, "impact", left, top + h + 6.0, 160.0, 18.0, |mut v| {
+                kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(18.0), radius: 4.0, bg: kit.rgba(0x0F172A, 0.86), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", impact, kit.Style { size: 10.5, fg: CANVAS_WHITE })
+                }
+            })
+        }
+        dev_x += (d.w + 80.0) * z
+    }
+    }
+}
+
+priv fn canvas_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if w <= 0.0 || h <= 0.0 || x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+pub fn canvas_missing_fonts(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    if c.canvas_missing.len() == 0 || s.page_area.playing { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("mfontwrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: 14.0, top: 14.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        kit.col(mut v, "mf", kit.Style { w: .Hug, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 10.0, pl: 10.0, pr: 10.0, pt: 7.0, pb: 7.0, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "t", "Missing font · ${c.canvas_missing[0]}", kit.Style { size: 12.0, fg: kit.rgb(0xFF9F0A) })
+            if c.canvas_missing.len() > 1 { kit.text(mut v, "m", "+${c.canvas_missing.len() - 1} more", kit.Style { size: 11.0, fg: CANVAS_DIM }) }
+        }
+    }
+}
+
+pub fn canvas_live_strip(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    if c.canvas_live.len() > 0 {
+        v.col("livewrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Start, style: over, pad: ui.Insets { left: 0.0, top: 10.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            kit.row(mut v, "live", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, pl: 11.0, pr: 11.0, gap: 7.0, align: .Center }) { mut v =>
+                kit.col(mut v, "dot", kit.Style { w: .Px(7.0), h: .Px(7.0), radius: 3.5, bg: ACCENT_BLUE }) { _v => }
+                if s.project.branch.len() > 0 { kit.text(mut v, "b", s.project.branch.clone(), kit.Style { size: 11.0, fg: CANVAS_DIM, mono: true }) }
+                kit.text(mut v, "t", c.canvas_live, kit.Style { size: 11.5, fg: TEXT_1 })
+                if c.canvas_live_file.len() > 0 { kit.text(mut v, "f", c.canvas_live_file.clone(), kit.Style { size: 11.0, fg: CANVAS_DIM, mono: true }) }
+            }
+        }
+    }
+    if c.canvas_editing {
+        v.col("editwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 72.0 } }) { mut v =>
+            kit.row(mut v, "edittip", kit.Style { w: .Hug, h: .Px(26.0), radius: 13.0, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, pl: 10.0, pr: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Enter or click outside to save", kit.Style { size: 11.5, fg: TEXT_1 })
+            }
+        }
+    }
+    if c.canvas_notice.len() > 0 {
+        v.col("notwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 108.0 } }) { mut v =>
+            kit.row(mut v, "notice", kit.Style { w: .Hug, h: .Px(26.0), radius: 13.0, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, pl: 10.0, pr: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", c.canvas_notice, kit.Style { size: 11.5, fg: TEXT_1 })
+            }
+        }
+    }
+}
+
+pub fn canvas_peers_layer(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    if s.page_area.playing { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    if c.canvas_peers.len() > 0 || c.canvas_agents.len() > 0 {
+        v.col("peerswrap", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, style: over, pad: ui.Insets { left: 0.0, top: 8.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+            kit.row(mut v, "peers", kit.Style { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                for i in 0..c.canvas_peers.len() {
+                    let peer = c.canvas_peers[i]
+                    let bg = if i % 4u64 == 0 { kit.rgb(0x1F5EFF) } else if i % 4u64 == 1 { kit.rgb(0x30D158) } else if i % 4u64 == 2 { kit.rgb(0xFF5100) } else { kit.rgb(0xBF5AF2) }
+                    kit.row(mut v, "peer_${i}", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, bg, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", canvas_initial(peer.name.clone()), kit.Style { size: 11.0, weight: .Semibold, fg: CANVAS_WHITE })
+                    }
+                }
+                for i in 0..c.canvas_agents.len() {
+                    kit.row(mut v, "agent_${i}", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, bg: kit.rgb(0x2A5CFF), align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", canvas_initial(c.canvas_agents[i].clone()), kit.Style { size: 11.0, weight: .Semibold, fg: CANVAS_WHITE })
+                    }
+                }
+            }
+        }
+    }
+    if c.canvas_peers.len() > 0 {
+        v.stack("pcursors", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+            for i in 0..c.canvas_peers.len() {
+                let peer = c.canvas_peers[i]
+                if !peer.cursor { continue }
+                if peer.route.len() > 0 && peer.route != canvas_route_of(s) { continue }
+                let px = s.pan_x + peer.x * s.zoom
+                let py = s.pan_y + peer.y * s.zoom
+                canvas_place(mut v, "pc_${i}", px, py, 12.0, 12.0, |mut v| {
+                    kit.col(mut v, "dot", kit.Style { w: .Px(10.0), h: .Px(10.0), radius: 5.0, bg: kit.rgb(0x30D158) }) { _v => }
+                })
+                canvas_place(mut v, "pn_${i}", px + 12.0, py, 120.0, 18.0, |mut v| {
+                    kit.row(mut v, "n", kit.Style { w: .Hug, h: .Px(18.0), radius: 4.0, bg: kit.rgb(0x30D158), pl: 5.0, pr: 5.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "t", peer.name.clone(), kit.Style { size: 10.5, weight: .Semibold, fg: CANVAS_WHITE })
+                    }
+                })
+            }
+            if c.canvas_agent_mark is .Some(mark) {
+                if mark.route.len() == 0 || mark.route == canvas_route_of(s) {
+                    let px = s.pan_x + mark.x * s.zoom
+                    let py = s.pan_y + mark.y * s.zoom
+                    if mark.w > 0.0 && mark.h > 0.0 {
+                        canvas_place(mut v, "amark", px - 1.0, py - 1.0, mark.w * s.zoom + 2.0, mark.h * s.zoom + 2.0, |mut v| {
+                            kit.col(mut v, "o", kit.Style { w: .Fill, h: .Fill, border: ACCENT_BLUE, border_w: 1.5 }) { _v => }
+                        })
+                    } else {
+                        canvas_place(mut v, "amarkdot", px - 4.0, py - 4.0, 8.0, 8.0, |mut v| {
+                            kit.col(mut v, "d", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: ACCENT_BLUE, border: CANVAS_WHITE, border_w: 1.0 }) { _v => }
+                        })
+                    }
+                    if mark.label.len() > 0 {
+                        canvas_place(mut v, "amarklabel", px + 8.0, py, 160.0, 18.0, |mut v| {
+                            kit.row(mut v, "l", kit.Style { w: .Hug, h: .Px(18.0), radius: 4.0, bg: ACCENT_BLUE, pl: 5.0, pr: 5.0, align: .Center }) { mut v =>
+                                kit.text(mut v, "t", mark.label.clone(), kit.Style { size: 10.5, weight: .Semibold, fg: CANVAS_WHITE })
+                            }
+                        })
+                    }
+                }
+            }
+        }
+    }
+    if c.canvas_agents.len() > 0 {
+        v.col("followwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 124.0 } }) { mut v =>
+            kit.row(mut v, "follow", kit.Style { w: .Hug, h: .Px(30.0), radius: 10.0, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
+                kit.col(mut v, "dot", kit.Style { w: .Px(7.0), h: .Px(7.0), radius: 3.5, bg: ACCENT_BLUE }) { _v => }
+                kit.text(mut v, "t", "Agent on canvas: ${c.canvas_agents[0]}", kit.Style { size: 11.5, fg: TEXT_1 })
+            }
+        }
+    }
+}
+
+priv fn canvas_struct_panel(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, "sp", kit.Style { w: .Px(190.0), bg: CANVAS_PANEL_BG, radius: 10.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0, clip: false }) { mut v =>
+        if title.len() > 0 {
+            kit.text(mut v, "heading", title, kit.Style { w: .Fill, size: 11.0, fg: CANVAS_DIM, pl: 8.0, pt: 4.0, pb: 4.0 })
+        }
+        body(mut v)
+    }
+}
+
+pub fn canvas_structure_menu(s: State, mut v: ui.View<Msg>, sw: f32, sh: f32) {
+    let c = s.views.canvas
+    if !c.canvas_struct_open || s.pick is .None || s.page_area.playing { return }
+    let sub = c.canvas_struct_sub.clone()
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    let main_h = if c.canvas_ask_defs.len() > 0 { 8.0 * 32.0 + 8.0 } else { 7.0 * 32.0 + 8.0 }
+    let px = canvas_clamp(c.canvas_structure_x, 4.0, std.f32.max(sw - 194.0, 4.0))
+    let py = canvas_clamp(c.canvas_structure_y, 4.0, std.f32.max(sh - main_h - 4.0, 4.0))
+    v.stack("cstructwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.tap(mut v, "csback", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
+        v.col("cspos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: px, top: py, right: 0.0, bottom: 0.0 } }) { mut v =>
+            canvas_struct_panel(mut v, "", |mut v| {
+                if c.canvas_ask_defs.len() > 0 { canvas_icon_row(mut v, "ask", "Ask agent", "", "", true, .ViewsArea(.CanvasStructSub("ask".clone()))) }
+                canvas_icon_row(mut v, "copy", "Copy for agent", "", "", false, .ViewsArea(.CanvasCopyAgent))
+                canvas_icon_row(mut v, "flows", "Show in flows", "", "", false, .ViewsArea(.CanvasShowFlows))
+                canvas_icon_row(mut v, "dup", "Duplicate", "", "⌘D", false, .ViewsArea(.CanvasStructure("duplicate".clone())))
+                canvas_icon_row(mut v, "cms", "Add to CMS", "", "", false, .ViewsArea(.CanvasCms))
+                canvas_icon_row(mut v, "add", "Add as child", "", "", true, .ViewsArea(.CanvasStructSub("add".clone())))
+                canvas_icon_row(mut v, "wrap", "Wrap with", "", "", true, .ViewsArea(.CanvasStructSub("wrap".clone())))
+                canvas_icon_row(mut v, "unwrap", "Unwrap", "", "⇧⌘G", false, .ViewsArea(.CanvasStructure("unwrap".clone())))
+                canvas_icon_row(mut v, "del", "Delete", "", "⌫", false, .ViewsArea(.CanvasStructure("delete".clone())))
+            })
+        }
+    }
+    if sub.len() == 0 { return }
+    let sub_h = if sub == "ask" { 8.0 + c.canvas_ask_defs.len().to_f32() * 32.0 } else if sub == "add" { 8.0 + 6.0 * 32.0 } else { 8.0 + 8.0 * 32.0 }
+    let to_right = px + 194.0 + 190.0 <= sw - 4.0
+    let sx = if to_right { px + 194.0 } else { std.f32.max(px - 194.0, 4.0) }
+    let sy = canvas_clamp(py, 4.0, std.f32.max(sh - sub_h - 4.0, 4.0))
+    v.col("cssubpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: sx, top: sy, right: 0.0, bottom: 0.0 } }) { mut v =>
+        canvas_struct_panel(mut v, "", |mut v| {
+            if sub == "ask" {
+                for i in 0..c.canvas_ask_defs.len() {
+                    let label = c.canvas_ask_defs[i].clone()
+                    canvas_icon_row(mut v, "ask_${i}", label, "", "", false, .ViewsArea(.CanvasAsk("Help with ${canvas_pick_selector(s)}".clone())))
+                }
+            } else if sub == "add" {
+                let kinds: [str; 6] = ["text", "heading", "button", "link", "image", "container"]
+                let labels: [str; 6] = ["Text", "Heading", "Button", "Link", "Image", "Container"]
+                for i in 0..6u64 {
+                    canvas_icon_row(mut v, "add_${i}", labels[i].clone(), "", "", false, .ViewsArea(.CanvasAdd { kind: kinds[i].clone(), place: "child".clone() }))
+                }
+            } else if sub == "wrap" {
+                let tags: [str; 8] = ["div", "section", "article", "nav", "header", "footer", "a", "button"]
+                let labels: [str; 8] = ["Div", "Section", "Article", "Nav", "Header", "Footer", "Link", "Button"]
+                for i in 0..8u64 {
+                    canvas_icon_row(mut v, "wrap_${i}", labels[i].clone(), "", if i == 0u64 { "⌘G" } else { "" }, false, .ViewsArea(.CanvasWrap(tags[i].clone())))
+                }
+            }
+        })
+    }
+}
+
+pub fn canvas_variant_band(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    if s.page_area.playing || !c.canvas_variant_supported { return }
+    if c.canvas_variants.len() == 0 && c.canvas_variant_active.len() == 0 { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    let top = std.f32.max(s.pan_y - 58.0, 8.0)
+    v.col("vbandwrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: std.f32.max(s.pan_x, 8.0), top, right: 0.0, bottom: 0.0 } }) { mut v =>
+        kit.row(mut v, "vband", kit.Style { w: .Hug, h: .Px(28.0), radius: 9.0, bg: CANVAS_PANEL_BG, border: CANVAS_PANEL_LINE, border_w: 1.0, pl: 4.0, pr: 4.0, gap: 3.0, align: .Center }) { mut v =>
+            let base_on = c.canvas_variant_active.len() == 0
+            kit.tap(mut v, "vb_base", kit.Style { h: .Px(22.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: if base_on { CANVAS_ROW_HOVER } else { kit.NONE }, hover_bg: CANVAS_ROW_HOVER }, true, .ViewsArea(.CanvasVariantUse("".clone()))) { mut v =>
+                kit.text(mut v, "t", "Base", kit.Style { size: 11.5, fg: if base_on { TEXT_1 } else { CANVAS_DIM } })
+            }
+            for i in 0..c.canvas_variants.len() {
+                let row = c.canvas_variants[i]
+                let on = c.canvas_variant_active == row.id
+                let label = if row.shared { "${row.name.clone()} · shared" } else { row.name.clone() }
+                kit.tap(mut v, "vb_${i}", kit.Style { h: .Px(22.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: if on { CANVAS_ROW_HOVER } else { kit.NONE }, hover_bg: CANVAS_ROW_HOVER }, true, .ViewsArea(.CanvasVariantUse(row.id.clone()))) { mut v =>
+                    kit.text(mut v, "t", label, kit.Style { size: 11.5, fg: if on { TEXT_1 } else { CANVAS_DIM } })
+                }
+            }
+        }
+    }
+}
+
+pub fn canvas_preview_bar(s: State, mut v: ui.View<Msg>) {
+    let c = s.views.canvas
+    if c.canvas_preview.len() == 0 || s.page_area.playing { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    let lead = if c.canvas_preview_by.len() > 0 { "${c.canvas_preview_by.clone()} wants to change this. " } else { "" }
+    let why = "${lead}Impact unknown: ${c.canvas_preview_reason.clone()}"
+    v.col("previewwrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .End, style: over, pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 76.0 } }) { mut v =>
+        kit.col(mut v, "preview", kit.Style { w: .Px(380.0), bg: kit.rgb(0x1C1C1C), radius: 12.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0, gap: 5.0 }) { mut v =>
+            kit.text(mut v, "why", why, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2 })
+            if c.canvas_preview_files.len() > 0 { kit.text(mut v, "files", c.canvas_preview_files.clone(), kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: CANVAS_DIM }) }
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                let apply_label = if c.canvas_preview_element { "Everywhere" } else { "Apply" }
+                kit.tap(mut v, "apply", kit.Style { h: .Px(22.0), align: .Center }, true, .ViewsArea(.CanvasOp { op: "preview-apply".clone(), value: "".clone(), name: "".clone() })) { mut v =>
+                    kit.text(mut v, "t", apply_label, kit.Style { size: 11.5, weight: .Semibold, fg: ACCENT_BLUE })
+                }
+                if c.canvas_preview_element {
+                    kit.tap(mut v, "one", kit.Style { h: .Px(22.0), align: .Center }, true, .ViewsArea(.CanvasOp { op: "preview-element".clone(), value: "".clone(), name: "".clone() })) { mut v =>
+                        kit.text(mut v, "t", "This element only", kit.Style { size: 11.5, fg: TEXT_1 })
+                    }
+                }
+                kit.tap(mut v, "cancel", kit.Style { h: .Px(22.0), align: .Center }, true, .ViewsArea(.CanvasOp { op: "preview-cancel".clone(), value: "".clone(), name: "".clone() })) { mut v =>
+                    kit.text(mut v, "t", "Cancel", kit.Style { size: 11.5, fg: TEXT_1 })
+                }
+                kit.tap(mut v, "mute", kit.Style { h: .Px(22.0), align: .Center }, true, .ViewsArea(.CanvasOp { op: "preview-mute".clone(), value: "".clone(), name: "".clone() })) { mut v =>
+                    kit.text(mut v, "t", "Don't ask again", kit.Style { size: 11.5, fg: ACCENT_BLUE })
+                }
+            }
+        }
+    }
+}
+
+priv fn canvas_segments(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in std.text.split(text, "/") {
+        if part.len() > 0 { out.push(part.clone()) }
+    }
+    out
+}
+
+priv fn canvas_param_name(seg: str) -> str {
+    if seg.len() < 3u64 { return "" }
+    if !std.text.starts_with(seg.clone(), "[") || !std.text.ends_with(seg.clone(), "]") { return "" }
+    let inner = seg[1..seg.len() - 1u64].clone()
+    if std.text.starts_with(inner.clone(), "...") { return inner[3..inner.len()].clone() }
+    inner
+}
+
+priv fn canvas_is_param(seg: str) -> bool {
+    seg.len() >= 3u64 && std.text.starts_with(seg.clone(), "[") && std.text.ends_with(seg.clone(), "]")
+}
+
+priv fn canvas_pattern_match(pattern: str, path: str) -> bool {
+    let ps = canvas_segments(pattern)
+    let xs = canvas_segments(path)
+    for i in 0..ps.len() {
+        let seg = ps[i].clone()
+        if std.text.starts_with(seg.clone(), "[...") { return true }
+        if i >= xs.len() { return false }
+        if !canvas_is_param(seg.clone()) && seg != xs[i] { return false }
+    }
+    ps.len() == xs.len()
+}
+
+priv fn canvas_pattern_of(s: State, route: str) -> str {
+    let owned = route.clone()
+    let target = owned.clone().replace("feega-not-found", "placeholder")
+    if target == "/" { return owned }
+    for row in s.views.canvas.canvas_routes {
+        if row.dynamic && canvas_pattern_match(row.route.clone(), target.clone()) { return row.route.clone() }
+    }
+    owned
+}
+
+priv fn canvas_param_names(pattern: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for seg in canvas_segments(pattern) {
+        let n = canvas_param_name(seg)
+        if n.len() > 0 { out.push(n) }
+    }
+    out
+}
+
+priv fn canvas_param_value(pattern: str, path: str, name: str) -> str {
+    let ps = canvas_segments(pattern)
+    let xs = canvas_segments(path)
+    for i in 0..ps.len() {
+        if canvas_param_name(ps[i].clone()) == name {
+            if std.text.starts_with(ps[i].clone(), "[...") {
+                let out = ""
+                for j in i..xs.len() {
+                    if out.len() > 0 { out.push("/") }
+                    out.push(xs[j].clone())
+                }
+                return if out.len() > 0 { out } else { "feega-not-found" }
+            }
+            if i < xs.len() { return xs[i].clone() }
+            return "feega-not-found"
+        }
+    }
+    ""
+}
+
+priv fn canvas_param_fill(pattern: str, name: str, value: str) -> str {
+    let out = ""
+    for seg in canvas_segments(pattern) {
+        if out.len() > 0 { out.push("/") }
+        if canvas_param_name(seg.clone()) == name { out.push(value.clone()) } else { out.push(seg.clone()) }
+    }
+    if out.len() == 0 { "/${value.clone()}" } else { "/${out}" }
+}
+
+priv fn canvas_param_label(value: str) -> str {
+    if value == "feega-not-found" { "Not found (404)".clone() } else if value.len() == 0 { "(empty)".clone() } else { value.clone() }
+}
+
+priv fn canvas_sample_apply(pattern: str, name: str, kind: str, seed: u64) -> str {
+    let value = if kind == "uuid" {
+        "8f14e45f-ceea-467f-a1b2-3c4d5e6f7a8b"
+    } else if kind == "short" {
+        let ids: [str; 4] = ["quiet-river", "bright-paper", "cedar-harbor", "maple-orbit"]
+        ids[seed % 4u64].clone()
+    } else if kind == "number" {
+        "${(seed % 90u64 + 10u64).to_i64()}"
+    } else {
+        let slugs: [str; 4] = ["launch-notes", "first-draft", "design-week", "new-post"]
+        slugs[seed % 4u64].clone()
+    }
+    canvas_param_fill(pattern, name, value)
+}
+
+priv fn canvas_clean_path(raw: str) -> str {
+    let q = raw.trim()
+    if q.len() == 0 { return "/" }
+    let n = 0u64
+    while n < q.len() && q.byte(n) == '/' { n += 1 }
+    if n >= q.len() { return "/" }
+    "/${q[n..q.len()].clone()}"
+}
+
+priv fn canvas_route_title(route: str) -> str {
+    let r = route.trim()
+    if r.len() == 0 || r == "/" { return "home" }
+    let last = ""
+    for part in std.text.split(r, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    if last.len() == 0 { return "home" }
+    let spaced = std.text.replace(std.text.replace(last, "-", " "), "_", " ")
+    std.text.lower(spaced)
+}
+
+priv fn canvas_route_match(route: str, q: str) -> bool {
+    if q.len() == 0 { return true }
+    std.text.lower(route.clone()).contains(std.text.lower(q))
+}
+
+pub fn canvas_page_menu(s: State, mut v: ui.View<Msg>) {
+    if !s.folded.contains("__page_menu") || s.page_area.playing { return }
+    let c = s.views.canvas
+    let q = if c.canvas_route_editing { c.canvas_route_query.trim() } else { "" }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("pagemenuwrap", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.tap(mut v, "pmbackdrop", kit.Style { w: .Fill, h: .Fill }, true, .ViewsArea(.CanvasMenu("close".clone()))) { _v => }
+        v.col("pmpos", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, pad: ui.Insets { left: 6.0, top: 6.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            kit.col(mut v, "pm", kit.Style { w: .Px(292.0), bg: CANVAS_PANEL_BG, radius: 12.0, border: CANVAS_PANEL_LINE, border_w: 1.0, pt: 7.0, pb: 6.0, pl: 5.0, pr: 5.0, gap: 0.0, clip: true }) { mut v =>
+                kit.row(mut v, "route", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+                    canvas_icon(mut v, "i", .File, 14.0, TEXT_2)
+                    kit.field(mut v, "in", "Search or enter a path", if c.canvas_route_editing { c.canvas_route_query.clone() } else { s.project.route.clone() }, kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 7.0, pl: 8.0, pr: 8.0 }, { move t => .ViewsArea(.CanvasRouteType(move t)) })
+                    v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasRouteGo))
+                    kit.tap(mut v, "go", kit.Style { h: .Px(26.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasRouteGo)) { mut v =>
+                        kit.text(mut v, "t", "Go", kit.Style { size: 11.5, fg: TEXT_1 })
+                    }
+                }
+                let pattern = canvas_pattern_of(s, s.project.route)
+                let pnames = canvas_param_names(pattern.clone())
+                let active_param = c.canvas_param.clone()
+                if pnames.len() > 0 && !c.canvas_route_editing {
+                    kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 5.0, pl: 8.0, pr: 8.0, pb: 5.0, align: .Center }) { mut v =>
+                        for j in 0..pnames.len() {
+                            let nm = pnames[j].clone()
+                            let val = canvas_param_value(pattern.clone(), s.project.route.clone(), nm.clone())
+                            let picked = active_param == nm
+                            kit.tap(mut v, "chip_${j}", kit.Style { h: .Px(23.0), radius: 6.0, pl: 7.0, pr: 5.0, gap: 4.0, align: .Center, bg: if picked { CANVAS_ROW_HOVER } else { CANVAS_ROW_HOVER }, border: if picked { ACCENT_BLUE } else { CANVAS_PANEL_LINE }, border_w: 1.0, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParam(nm.clone()))) { mut v =>
+                                kit.text(mut v, "t", "${nm}: ${canvas_param_label(val)}", kit.Style { size: 11.0, fg: TEXT_1 })
+                                canvas_glyph(mut v, "c", "chev", 11.0, CANVAS_DIM)
+                            }
+                        }
+                    }
+                }
+                canvas_sep(mut v, "pms1")
+                if active_param.len() > 0 && pnames.contains(active_param.clone()) {
+                    let row_examples: Vec<str> = []
+                    for row in c.canvas_routes {
+                        if row.route == pattern { row_examples = row.examples.clone() }
+                    }
+                    if row_examples.len() > 0 {
+                        for j in 0..row_examples.len() {
+                            let ex = row_examples[j].clone()
+                            canvas_row(mut v, "pex_${j}", canvas_param_value(pattern.clone(), ex.clone(), active_param.clone()), if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
+                        }
+                        canvas_sep(mut v, "pms_ex")
+                    }
+                    canvas_row(mut v, "p_nf", "Not found (404)", "", .ViewsArea(.CanvasOpenRoute(canvas_param_fill(pattern.clone(), active_param.clone(), "feega-not-found".clone()))))
+                    canvas_row(mut v, "p_err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
+                    kit.row(mut v, "p_in", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+                        kit.field(mut v, "pfield", "Type a ${active_param.clone()}…", c.canvas_param_query.clone(), kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: TEXT_1, bg: CANVAS_ROW_HOVER, border: CANVAS_PANEL_LINE, border_w: 1.0, radius: 6.0, pl: 7.0, pr: 7.0 }, { move t => .ViewsArea(.CanvasParamType(move t)) })
+                        v.on_key(.Enter, ui.Mods {}, .ViewsArea(.CanvasParamGo))
+                        kit.tap(mut v, "pgo", kit.Style { h: .Px(24.0), radius: 6.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasParamGo)) { mut v =>
+                            kit.text(mut v, "t", "Open", kit.Style { size: 11.5, fg: TEXT_1 })
+                        }
+                    }
+                    kit.row(mut v, "p_samples", kit.Style { w: .Fill, gap: 4.0, pl: 8.0, pr: 8.0, pb: 4.0, pt: 4.0, align: .Center }) { mut v =>
+                        let sk: [str; 4] = ["uuid", "short", "slug", "number"]
+                        let sl: [str; 4] = ["UUID", "Short id", "Slug", "Number"]
+                        for j in 0..4u64 {
+                            kit.tap(mut v, "ps_${j}", kit.Style { h: .Px(21.0), radius: 6.0, pl: 6.0, pr: 6.0, align: .Center, justify: .Center, bg: CANVAS_ROW_HOVER, hover_bg: kit.rgb(0x3A3A3A) }, true, .ViewsArea(.CanvasOpenRoute(canvas_sample_apply(pattern.clone(), active_param.clone(), sk[j].clone(), j)))) { mut v =>
+                                kit.text(mut v, "t", sl[j].clone(), kit.Style { size: 10.5, fg: CANVAS_DIM })
+                            }
+                        }
+                    }
+                } else {
+                    let shown = 0u64
+                    for i in 0..s.project.routes.len() {
+                        let route = s.project.routes[i]
+                        if !canvas_route_match(route.clone(), q.clone()) { continue }
+                        shown += 1u64
+                        let on = route == s.project.route
+                        canvas_row(mut v, "pr_${i}", canvas_route_title(route.clone()), if on { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(route.clone())))
+                    }
+                    let dyn_shown = 0u64
+                    for i in 0..c.canvas_routes.len() {
+                        let row = c.canvas_routes[i]
+                        if !row.dynamic { continue }
+                        if s.project.routes.contains(row.route.clone()) { continue }
+                        if !canvas_route_match(row.route.clone(), q.clone()) { continue }
+                        dyn_shown += 1u64
+                        let on = row.route == s.project.route
+                        let go = if row.examples.len() > 0 { row.examples[0].clone() } else { row.route.clone() }
+                        canvas_row(mut v, "dr_${i}", row.route.clone(), if on { "current" } else { "dynamic" }, .ViewsArea(.CanvasOpenRoute(go)))
+                        for j in 0..row.examples.len() {
+                            let ex = row.examples[j]
+                            canvas_row(mut v, "dx_${i}_${j}", "  ${ex.clone()}", if ex == s.project.route { "current" } else { "" }, .ViewsArea(.CanvasOpenRoute(ex.clone())))
+                        }
+                    }
+                    if s.project.routes.len() == 0 && c.canvas_routes.len() == 0 {
+                        kit.text(mut v, "none", "no pages reported by the engine", kit.Style { w: .Fill, size: 12.0, fg: CANVAS_DIM, pl: 8.0, pt: 6.0, pb: 6.0 })
+                    }
+                }
+                canvas_sep(mut v, "pms2")
+                canvas_row(mut v, "nf", "Not found (404)", "", .ViewsArea(.CanvasPageState("not-found".clone())))
+                canvas_row(mut v, "err", "Error page", "", .ViewsArea(.CanvasOpenRoute("/feega-not-found".clone())))
+                canvas_row(mut v, "more", "More page options", "", .ViewsArea(.CanvasMenu("more".clone())))
+            }
+        }
+    }
+}
