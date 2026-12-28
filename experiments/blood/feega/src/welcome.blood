@@ -92,7 +92,7 @@ const WELCOME_SKIP_FOR_NOW: str = "Skip for now"
     DesktopPick, DesktopRetry, DesktopOpen(str), DesktopClone(str), DesktopTemplate, DesktopCloud, DesktopQuit, DesktopNew
 }
 
-@derive(Eq) pub struct WelcomeArea {
+@derive(Eq, std.Json) pub struct WelcomeArea {
     conn: bool = false,
     project: str = "",
     app_url: str = "",
