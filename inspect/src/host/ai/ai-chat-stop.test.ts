@@ -13,6 +13,7 @@ import { aiChat, type ChatRecord, type ChatRuns } from './ai-chat';
 import { openAcpAgent } from './acp-session';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { Isolation } from './delegate-text';
+import { CompactChoice, type CompactSettings } from './auto-compact';
 import { HelperVerb } from './helper-control';
 import { imageStore } from './image-store';
 import { ItemKind } from './transcript';
@@ -63,6 +64,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   let stored: ChatRecord[] = records;
   let ids = 0;
   const allowedHelpers: Record<string, boolean> = {};
+  let compactSettings: CompactSettings = { all: { kind: CompactChoice.Agent }, providers: {} };
   const detached = detachedRuns({
     dir: join(dir, 'runs'),
     now: Date.now,
@@ -81,8 +83,8 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   });
   const hung: OpenAgent = (_launch, deps) => new Promise((_, reject) => deps.abort?.addEventListener('abort', () => reject(new Error('stopped'))));
   let stuck = false;
-  const opened: { chat: string; policy: () => unknown; denied?: string[] }[] = [];
-  const open: OpenAgent = (launch, deps) => (opened.push({ chat: deps.chat, policy: deps.policy, denied: deps.denied }), stuck ? hung(launch, deps) : plain(launch, deps));
+  const opened: { chat: string; policy: () => unknown; denied?: string[]; env?: Record<string, string> }[] = [];
+  const open: OpenAgent = (launch, deps) => (opened.push({ chat: deps.chat, policy: deps.policy, denied: deps.denied, env: launch.env }), stuck ? hung(launch, deps) : plain(launch, deps));
   const plain: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE, `pidfile=${join(pids, deps.chat)}`] }, deps);
   const begun: string[] = [];
   const placed = new Map<string, string>();
@@ -141,6 +143,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
     images: imageStore({ dir: join(dir, 'images'), maxBytes: 1_000_000 }),
     mcp: () => [],
     startMs: 80,
+    compact: { get: () => compactSettings, set: (next) => void (compactSettings = next) },
     helpers: { get: () => allowedHelpers, set: (provider, allowed) => void (allowedHelpers[provider] = allowed) },
     loginStatus: async () => 'Logged in using ChatGPT',
     agents: async () => [],
@@ -530,5 +533,48 @@ describe('an @ mention', () => {
     await m.chat.send('@codex hello', null, [], parent);
 
     await eventually(() => m.textIn(parent).includes('Hello'));
+  });
+});
+
+describe('automatic compaction', () => {
+  const base = { agent: AcpId.Claude, createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [], usage: { used: 10, size: 1_000_000 } };
+
+  it('passes the chosen threshold to the provider at start', async () => {
+    const m = machine({ records: [{ ...base, id: 'c', title: 'c' }] as ChatRecord[] });
+    m.chat.setCompact({ scope: 'all' }, { kind: CompactChoice.Tokens, tokens: 400_000 });
+    await m.chat.start(AcpId.Claude);
+
+    await m.chat.send('hello', null, [], 'c');
+
+    expect(m.opened.find((each) => each.chat === 'c')?.env).toMatchObject({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' });
+  });
+
+  it('sets nothing by default', async () => {
+    const m = machine({ records: [{ ...base, id: 'c', title: 'c' }] as ChatRecord[] });
+    await m.chat.start(AcpId.Claude);
+
+    await m.chat.send('hello', null, [], 'c');
+
+    expect(m.opened.find((each) => each.chat === 'c')?.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+  });
+
+  it('a chat\'s own choice wins over the provider\'s and the general one', async () => {
+    const m = machine({ records: [{ ...base, id: 'c', title: 'c', compact: { kind: CompactChoice.Tokens, tokens: 300_000 } }] as ChatRecord[] });
+    m.chat.setCompact({ scope: 'all' }, { kind: CompactChoice.Tokens, tokens: 500_000 });
+    m.chat.setCompact({ scope: 'provider', provider: 'claude' }, { kind: CompactChoice.Tokens, tokens: 400_000 });
+    await m.chat.start(AcpId.Claude);
+
+    await m.chat.send('hello', null, [], 'c');
+
+    expect(m.opened.find((each) => each.chat === 'c')?.env).toMatchObject({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' });
+  });
+
+  it('a helper starts with its parent\'s choice', async () => {
+    const m = machine({ records: [{ ...base, id: 'p', title: 'p', compact: { kind: CompactChoice.Tokens, tokens: 300_000 } }] as ChatRecord[] });
+    await m.chat.start(AcpId.Claude);
+
+    const out = await m.chat.delegate({ from: 'p', task: 'hello', isolation: Isolation.Project });
+
+    expect(out.ok && m.recordOf(out.chat)?.compact).toEqual({ kind: CompactChoice.Tokens, tokens: 300_000 });
   });
 });
