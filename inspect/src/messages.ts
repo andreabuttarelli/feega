@@ -987,7 +987,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; chatPanels?: Panels; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
-export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; createdAt?: number };
+export type ChatRow = { compact?: CompactSetting; model?: string; effort?: string; asked?: string[]; id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string; createdAt?: number; face?: FeegoLook };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1605,7 +1605,7 @@ export type HostMessage =
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
   | { kind: ToHost.FeegoFaceGet }
-  | { kind: ToHost.FeegoFaceSet; look: FeegoLook }
+  | { kind: ToHost.FeegoFaceSet; look: FeegoLook; chat?: string }
   | { kind: ToHost.RoutineRun; id: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
   | { kind: ToHost.Publish; target: DeployTarget }

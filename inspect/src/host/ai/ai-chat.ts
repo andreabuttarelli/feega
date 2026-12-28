@@ -1,3 +1,4 @@
+import { bornFace, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
 import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
@@ -145,7 +146,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -210,6 +211,7 @@ export type AiChatDeps = {
   idleMs: number;
   stall?: StallLimits;
   listed?: (agent: AcpId) => string[] | null;
+  face?: () => FeegoLook;
   gateway?: () => Promise<GatewayAccess | null>;
   credits?: () => Promise<AiCredits | null>;
   loginStatus?: RunStatus;
@@ -306,7 +308,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) }));
 
   const postChats = () => (load(), post({ kind: ToView.AiChats, chats: rows(), active }));
 
@@ -1328,6 +1330,7 @@ export function aiChat(deps: AiChatDeps) {
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
+    keepFace(record);
     record.title ||= titleFor(typed, by);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
@@ -1847,6 +1850,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     chat.record.items = [...said(chat.record.items, typed, null, [], by), { kind: ItemKind.Agent, text: reply }];
+    keepFace(chat.record);
     chat.record.title ||= titleOf(typed);
     refreshed(chat);
   }
@@ -2021,6 +2025,24 @@ export function aiChat(deps: AiChatDeps) {
     }
     const ids = switcher.click(chat.record.id);
     await Promise.all(ids.flatMap((id) => (chats.get(id) ? [switchWhenIdle(chats.get(id)!)] : [])));
+  }
+
+  function keepFace(record: ChatRecord) {
+    if (record.title || record.face || record.parent || !deps.face) {
+      return;
+    }
+    const startedBefore = [...chats.values()].filter((one) => one.record.id !== record.id && !one.record.parent && one.record.title).length;
+    record.face = bornFace(deps.face(), startedBefore);
+  }
+
+  function setFace(id: string, look: FeegoLook) {
+    const chat = chats.get(id);
+    if (!chat) {
+      return;
+    }
+    chat.record.face = look;
+    persist();
+    postChats();
   }
 
   function rename(id: string, title: string) {
@@ -2242,6 +2264,8 @@ export function aiChat(deps: AiChatDeps) {
     image,
     open,
     rename,
+    setFace,
+    started: () => [...chats.values()].some((one) => !one.record.parent && one.record.title),
     remove,
     cancel,
     halt: async (id: string) => {

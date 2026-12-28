@@ -122,7 +122,7 @@ import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
 import { faceStore } from './faces/face-store';
-import { parseFeego } from '../../../packages/faces/src';
+import { DEFAULT_FEEGO, parseFeego } from '../../../packages/faces/src';
 import { sourceStamp } from './source-stamp';
 import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
@@ -766,7 +766,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat;
   const titlesOfTurns = turnTitles();
   const recentWords: string[] = [];
+  let projectFace = DEFAULT_FEEGO;
   const ai = aiChat({
+    face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
       const token = await accountToken(platform.account);
@@ -1333,7 +1335,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await recordAnalytics(root, (await routesNow()).map((r) => r.route), run, Date.now());
   };
   const faceNow = faceStore(() => root);
-  const faceShown = async () => post({ kind: ToView.FeegoFace, look: await faceNow.load() });
+  const faceShown = async () => {
+    projectFace = await faceNow.load();
+    post({ kind: ToView.FeegoFace, look: projectFace });
+  };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   const signalsMemo = factsMemo();
   let projectVersion = () => 0;
@@ -3454,7 +3459,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RoutinesList]: () => routinesShown(),
     [ToHost.FeegoFaceGet]: () => faceShown(),
     [ToHost.FeegoFaceSet]: async (m) => {
-      await faceNow.save(parseFeego(m.look));
+      const look = parseFeego(m.look);
+      m.chat && ai.setFace(m.chat, look);
+      if (m.chat && ai.started()) {
+        return;
+      }
+      await faceNow.save(look);
       await faceShown();
     },
     [ToHost.RoutineRun]: (m) => routineRan(m.id),

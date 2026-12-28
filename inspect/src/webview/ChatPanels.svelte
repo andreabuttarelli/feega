@@ -182,7 +182,7 @@
       onfocusout={(event) => leave(panel, event)}
     >
       <header role="toolbar" tabindex="-1" onpointerdown={(event) => grab(panel, event)} onpointermove={drag} onpointerup={(event) => drop(panel, event)} onpointercancel={(event) => drop(panel, event)}>
-        <PersonaAvatar seed={faceSeed(chats, panel.chat)} size={HEAD_FACE_PX} />
+        <PersonaAvatar seed={faceSeed(panel.chat)} size={HEAD_FACE_PX} />
         <span class="title">{titleOf(panel.chat)}</span>
         <ChatGrip onside={(side) => chatPanels.set(dropPanel(chatPanels.layout, panel.key, PANEL_SIDE[side], rects.get(panel.key)!))} />
         {#if panel.mode === PanelMode.Docked}

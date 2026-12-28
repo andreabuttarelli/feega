@@ -4,16 +4,13 @@
   import { BALL, DEFAULT_FEEGO, FACE_COLORS, FEEGO_FACES, FEEGO_SEED, SHAPE_IDS, fitTransform, isDefaultFeego, shapeOf, type FeegoLook } from '../../../packages/faces/src';
   import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
   import FaceFeatures from '../../../packages/faces/src/FaceFeatures.svelte';
-  import { feegoFace } from './feego-face.svelte';
 
-  type Props = { onchoose: (look: FeegoLook) => void };
+  type Props = { look: FeegoLook; onchoose: (look: FeegoLook) => void };
 
-  let { onchoose }: Props = $props();
+  let { look, onchoose }: Props = $props();
 
   const PREVIEW_PX = 96;
   const CHOICE_PX = 22;
-
-  const look = $derived(feegoFace.look);
 </script>
 
 {#snippet body(shape: string, face: string, size: number)}

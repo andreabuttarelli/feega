@@ -16,23 +16,20 @@ describe('the face file of a project', () => {
 
   afterEach(() => rm(root, { recursive: true, force: true }));
 
-  it('answers the default when there is no file or it is broken', async () => {
-    const store = faceStore(() => root);
-    expect(await store.load()).toEqual(DEFAULT_FEEGO);
+  it('gives a new project a face of its own and keeps it', async () => {
+    const born = await faceStore(() => root).load();
 
-    await store.save({ shape: 'dome', color: '#ff5100', face: 'happy' });
-    await writeFile(join(root, FACE_FILE), '{oops');
-    expect(await store.load()).toEqual(DEFAULT_FEEGO);
+    expect(await faceStore(() => root).load()).toEqual(born);
+    expect(JSON.parse(await readFile(join(root, FACE_FILE), 'utf8'))).toEqual(born);
   });
 
-  it('saves the look and removes the file on reset', async () => {
+  it('answers the default when the file is broken, and saves what is chosen', async () => {
     const store = faceStore(() => root);
     await store.save({ shape: 'dome', color: '#ff5100', face: 'happy' });
-    expect(JSON.parse(await readFile(join(root, FACE_FILE), 'utf8'))).toEqual({ shape: 'dome', color: '#ff5100', face: 'happy' });
     expect(await store.load()).toEqual({ shape: 'dome', color: '#ff5100', face: 'happy' });
 
-    await store.save(DEFAULT_FEEGO);
-    await expect(readFile(join(root, FACE_FILE), 'utf8')).rejects.toThrow();
+    await writeFile(join(root, FACE_FILE), '{oops');
+    expect(await store.load()).toEqual(DEFAULT_FEEGO);
   });
 
   it('travels with the project', () => {

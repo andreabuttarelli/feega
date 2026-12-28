@@ -79,7 +79,7 @@
           <input class="rename" bind:value={draft} autofocus aria-label="Chat name" onblur={commit} onkeydown={(event) => event.key === 'Enter' && commit()} />
         {:else}
           <button type="button" class="row" data-testid="all-chats-row" data-chat={chat.id} onclick={() => choose(chat.id)}>
-            <PersonaAvatar seed={faceSeed(chats, chat.id)} size={FACE_PX} busy={chat.running} />
+            <PersonaAvatar seed={faceSeed(chat.id)} size={FACE_PX} busy={chat.running} />
             <span class="text">
               <span class="name">{chat.title || NEW_CHAT}</span>
               <span class="last">{chat.last ?? ''}</span>

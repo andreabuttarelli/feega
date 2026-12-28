@@ -9,9 +9,9 @@
   import type { FeegoLook } from '../../../packages/faces/src';
   import FacePicker from './FacePicker.svelte';
 
-  type Props = { onchoose: (look: FeegoLook) => void; onroutines: () => void; children: Snippet };
+  type Props = { look: FeegoLook; onchoose: (look: FeegoLook) => void; onroutines: () => void; children: Snippet };
 
-  let { onchoose, onroutines, children }: Props = $props();
+  let { look, onchoose, onroutines, children }: Props = $props();
 
   let open = $state(false);
   let picking = $state(false);
@@ -23,7 +23,7 @@
     <Popover.Content class="feego-face-menu" side="right" align="center" sideOffset={10} collisionPadding={8} data-testid="feego-face-menu">
       {#if picking}
         <button type="button" class="feego-face-row" data-testid="face-back" onclick={() => (picking = false)}><ChevronLeft size={14} />Avatar</button>
-        <FacePicker {onchoose} />
+        <FacePicker {look} {onchoose} />
       {:else}
         <button type="button" class="feego-face-row" data-testid="face-avatar" onclick={() => (picking = true)}><Smile size={14} />Avatar</button>
         <button type="button" class="feego-face-row" data-testid="face-routines" onclick={() => ((open = false), onroutines())}><CalendarClock size={14} />Routines</button>

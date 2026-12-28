@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, pick, rectsOf, remember, setMode, setSide, searchChats, tilesOf, faceSeed } from './chat-panels';
+import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, pick, rectsOf, remember, setMode, setSide, searchChats, tilesOf } from './chat-panels';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
 const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
@@ -11,13 +11,6 @@ describe('the open chats', () => {
     const chats = [chat('a'), chat('b', { running: true }), chat('c'), chat('d'), chat('sub', { parent: 'a', running: true })];
 
     expect(tilesOf(chats, ['c', 'gone'], 'a').map((one) => one.id)).toEqual(['c', 'a', 'b']);
-  });
-
-  it('keeps the project face for the first chat and gives each other chat its own', () => {
-    const chats = [chat('b', { createdAt: 2 }), chat('a', { createdAt: 1 }), chat('c', { createdAt: 3, slug: 'writer' })];
-
-    expect(['a', 'b', 'c'].map((id) => faceSeed(chats, id))).toEqual([QUICK_ASK_SLUG, 'chat:b', 'chat:c']);
-    expect(faceSeed(chats, null)).toBe(QUICK_ASK_SLUG);
   });
 
   it('remembers a chat once', () => {

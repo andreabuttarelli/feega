@@ -47,11 +47,7 @@ export function tilesOf(chats: ChatRow[], opened: string[], current: string | nu
     .slice(0, TILES_MAX);
 }
 
-export function faceSeed(chats: ChatRow[], chat: string | null): string {
-  const first = chats.filter((one) => !one.parent && (one.slug === null || one.slug === QUICK_ASK_SLUG)).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0];
-
-  return chat === null || chat === first?.id ? QUICK_ASK_SLUG : chatSeed(chat);
-}
+export const faceSeed = (chat: string | null): string => (chat === null ? QUICK_ASK_SLUG : chatSeed(chat));
 
 export function searchChats(chats: ChatRow[], query: string): ChatRow[] {
   const needle = query.trim().toLowerCase();

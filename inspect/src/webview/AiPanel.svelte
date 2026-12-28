@@ -166,7 +166,8 @@
 
   let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
-  const chatLook = $derived(column && feegoMenu ? faceSeed(ai.chats, store.chat) : null);
+  const chatLook = $derived(column && feegoMenu && store.chat ? faceSeed(store.chat) : null);
+  const shownFace = $derived(chatLook ? lookBook.lookOf(chatLook) : feegoFace.look);
   provideChatFace(() => chatLook);
   const side = inSideChat();
   let text = $state(store.typed);
@@ -548,8 +549,9 @@
   });
 
   const chooseFace = (look: FeegoLook) => {
-    feegoFace.hear(look);
-    tohost({ kind: ToHost.FeegoFaceSet, look });
+    const chat = chatLook ? store.chat : null;
+    chat === null && feegoFace.hear(look);
+    tohost({ kind: ToHost.FeegoFaceSet, look, ...(chat && { chat }) });
   };
 
   const askFor = (id: string) => {
@@ -1000,7 +1002,7 @@
 {/snippet}
 
 {#snippet emptyFace()}
-  <FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={EMPTY_FACE_PX} life={Life.Alive} /></FeegoFaceMenu>
+  <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={EMPTY_FACE_PX} life={Life.Alive} /></FeegoFaceMenu>
 {/snippet}
 
 {#snippet statusFace(text: string, working: boolean)}
@@ -1010,7 +1012,7 @@
 {#snippet runStatus(text: string, working: boolean)}
   <p class="status" data-testid={working ? 'ai-activity' : 'ai-stopped'} aria-live="polite">
     {#if seed && lookBook.isFeego(seed)}
-      <FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}>{@render statusFace(text, working)}</FeegoFaceMenu>
+      <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}>{@render statusFace(text, working)}</FeegoFaceMenu>
     {:else}
       {@render statusFace(text, working)}
     {/if}
@@ -1086,7 +1088,7 @@
       <div class="empty" data-testid="ai-empty">
         {#if phone}
           <div class="empty-core">
-            {#if !feegoAsking}<FeegoFaceMenu onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={96} life={Life.Alive} /></FeegoFaceMenu>{/if}
+            {#if !feegoAsking}<FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={96} life={Life.Alive} /></FeegoFaceMenu>{/if}
             {#if !feegoMenu}<p>{PHONE_ASK_LINE}</p>{/if}
           </div>
           {#if ready && !feegoMenu}
@@ -1578,7 +1580,7 @@
                 {/each}
                 <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
               {:else if fpage === FeegoPage.Avatar}
-                <FacePicker onchoose={chooseFace} />
+                <FacePicker look={shownFace} onchoose={chooseFace} />
               {:else if fpage === FeegoPage.Branch}
                 <FeegoBranches onclose={() => ((more = false), (fpage = FeegoPage.Root))} />
               {/if}
