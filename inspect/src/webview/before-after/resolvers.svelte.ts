@@ -65,9 +65,8 @@ function release(ref: string) {
   trees.peeked = Object.fromEntries(Object.entries(trees.peeked).filter(([each]) => each !== ref));
 }
 
-function closeCheckpoint(ref: string) {
-  if (trees.peeked[ref]) {
-    release(ref);
+function releaseWhenReady(ref: string) {
+  if (!leaving.has(ref)) {
     return;
   }
 
@@ -81,6 +80,16 @@ function closeCheckpoint(ref: string) {
     });
   });
   leaving.set(ref, stopWaiting);
+}
+
+function closeCheckpoint(ref: string) {
+  if (trees.peeked[ref]) {
+    release(ref);
+    return;
+  }
+
+  leaving.set(ref, () => undefined);
+  queueMicrotask(() => releaseWhenReady(ref));
 }
 
 const askPicture = (ref: string) => visual.shots[Number(ref)] === undefined && toHost({ kind: ToHost.VisualGet, change: Number(ref) });
