@@ -41,7 +41,10 @@ export function tilesOf(chats: ChatRow[], opened: string[], current: string | nu
   const active = top.filter((one) => one.running || one.waiting).map((one) => one.id);
   const ids = [...new Set([...opened, ...(current ? [current] : []), ...active])];
 
-  return ids.flatMap((id) => top.find((one) => one.id === id) ?? []).slice(0, TILES_MAX);
+  return ids
+    .flatMap((id) => top.find((one) => one.id === id) ?? [])
+    .filter((one) => one.title || one.running || one.waiting)
+    .slice(0, TILES_MAX);
 }
 
 export function faceSeed(chats: ChatRow[], chat: string | null): string {
@@ -139,6 +142,22 @@ export function dockedInsets(layout: Panels, view: Viewport): { left: number; ri
   const widthOn = (side: PanelSide) => layout.panels.filter((one) => one.side === side && rects.get(one.key)!.docked).reduce((sum, one) => sum + rects.get(one.key)!.w + EDGE, 0);
 
   return { left: widthOn(PanelSide.Left), right: widthOn(PanelSide.Right) };
+}
+
+export function openBeside(layout: Panels, chat: string): Panels {
+  const opened = open(layout, chat);
+  const key = opened.panels.find((one) => one.chat === chat)!.key;
+
+  return setMode(opened, key, PanelMode.Docked);
+}
+
+export function dropPanel(layout: Panels, key: number, side: PanelSide | null, at: Point): Panels {
+  const floated = setMode(layout, key, PanelMode.Overlay);
+  if (side !== null && canDock(floated)) {
+    return setMode(setSide(floated, key, side), key, PanelMode.Docked);
+  }
+
+  return move(floated, key, at);
 }
 
 function arrangeOne(layout: Panels, wanted: Arrangement, held: ReadonlySet<number>): Panels {

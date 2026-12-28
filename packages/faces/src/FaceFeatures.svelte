@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CENTRE, arcPath, decalTransform, type FaceSpec } from '../../../packages/faces/src';
+  import { CENTRE, arcPath, decalTransform, type FaceSpec } from '.';
 
   type Props = { spec: FaceSpec };
 

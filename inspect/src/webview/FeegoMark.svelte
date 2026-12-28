@@ -2,8 +2,8 @@
   import { Life, REST } from './glance';
   import { keepAlive } from './alive';
   import { BALL, FEEGO_FACES, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
-  import GrainBody from './GrainBody.svelte';
-  import FaceFeatures from './FaceFeatures.svelte';
+  import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
+  import FaceFeatures from '../../../packages/faces/src/FaceFeatures.svelte';
   import { feegoFace } from './feego-face.svelte';
   import { lookBook } from './look-book.svelte';
   import { chatFaceSeed } from './chat-face-context';

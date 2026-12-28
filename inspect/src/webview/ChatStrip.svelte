@@ -1,21 +1,20 @@
 <script lang="ts">
-  import Menu from '@lucide/svelte/icons/menu';
   import type { ChatRow } from '../messages';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import { faceSeed, tilesOf } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
-  type Props = { chats: ChatRow[]; current: string | null; onpick: (chat: string) => void; onall?: () => void };
+  type Props = { chats: ChatRow[]; current: string | null; onpick: (chat: string) => void };
 
   const FACE_PX = 52;
   const NEW_CHAT = 'New chat';
 
-  let { chats, current, onpick, onall }: Props = $props();
+  let { chats, current, onpick }: Props = $props();
 
   const tiles = $derived(tilesOf(chats, chatPanels.layout.opened, current));
 </script>
 
-{#if tiles.length > 0 || onall}
+{#if tiles.length > 0}
   <div class="strip" data-testid="chat-strip">
     <div class="tiles">
       {#each tiles as chat (chat.id)}
@@ -26,9 +25,6 @@
         </button>
       {/each}
     </div>
-    {#if onall}
-      <button type="button" class="all" aria-label="All chats" data-testid="all-chats-open" onclick={onall}><Menu size={16} /></button>
-    {/if}
   </div>
 {/if}
 
@@ -95,20 +91,7 @@
     background: #ff5100;
   }
 
-  .all {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: #fff;
-    cursor: pointer;
-  }
-
-  .all:hover {
-    background: rgba(255, 255, 255, 0.08);
+  .tile :global(.persona-avatar .face) {
+    animation: none;
   }
 </style>

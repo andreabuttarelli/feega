@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import PixelFeego from './PixelFeego.svelte';
+  import FeegoMark from './FeegoMark.svelte';
 
   const FEEGO_PX = 120;
 
@@ -8,7 +8,7 @@
 </script>
 
 <div class="empty" data-testid={testid}>
-  {#if face}{@render face()}{:else}<PixelFeego width={FEEGO_PX} />{/if}
+  {#if face}{@render face()}{:else}<FeegoMark size={FEEGO_PX} />{/if}
   <p>{line}</p>
   {#if action}<button type="button" data-testid="empty-action" onclick={onaction}>{action}</button>{/if}
   {@render children?.()}
