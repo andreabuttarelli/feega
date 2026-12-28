@@ -11,13 +11,15 @@
   import PersonaAvatar from './PersonaAvatar.svelte';
   import ImportDialog from './ImportDialog.svelte';
   import { agoOf } from './ai-view';
-  import { faceSeed, openBeside, searchChats } from './chat-panels';
+  import { PanelSide, faceSeed, openBeside, searchChats } from './chat-panels';
+  import { chatDock } from './float-bar.svelte';
+  import { nameOf } from './chat-face';
+  import { ChatSide } from '../view-places';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { chats: ChatRow[]; current: string | null; agent: string | null; onpick: (chat: string) => void; onnew: () => void; onclose: () => void; tohost: (message: HostMessage) => void };
 
   const FACE_PX = 36;
-  const NEW_CHAT = 'New chat';
 
   let { chats, current, agent, onpick, onnew, onclose, tohost }: Props = $props();
 
@@ -41,7 +43,7 @@
   }
 
   function beside(chat: string) {
-    chatPanels.set(openBeside(chatPanels.layout, chat));
+    chatPanels.set(openBeside(chatPanels.layout, chat, chatDock.side === ChatSide.Left ? PanelSide.Left : PanelSide.Right));
     onclose();
   }
 
@@ -79,8 +81,8 @@
           <button type="button" class="row" data-testid="all-chats-row" data-chat={chat.id} onclick={() => choose(chat.id)}>
             <PersonaAvatar seed={faceSeed(chat.id)} size={FACE_PX} busy={chat.running} />
             <span class="text">
-              <span class="name">{chat.title || NEW_CHAT}</span>
-              <span class="last">{chat.last ?? ''}</span>
+              <span class="name">{nameOf(chats, chat.id)}</span>
+              <span class="last">{(!chat.named && chat.title) || (chat.last ?? '')}</span>
             </span>
             <span class="ago">{agoOf(now, chat.updatedAt)}</span>
           </button>

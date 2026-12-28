@@ -331,7 +331,6 @@
 
   $effect(() => {
     floatBar.on = floating && (!float.shrunk || raised);
-    floatBar.onshrink = shrink;
     floatBar.onback = onback;
 
     return () => (floatBar.on = false);
@@ -433,7 +432,7 @@
 
   .chat-right > :global(.view-area) {
     grid-column: 1;
-    margin-left: calc(var(--rail-gap) - var(--pad));
+    margin-left: calc(var(--rail-gap) - var(--pad) + var(--dock-l, 0px));
   }
 
   .chat-right > .chat-divider {

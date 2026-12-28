@@ -152,6 +152,7 @@ describe('attachments', () => {
     await done(t, 1);
 
     expect(t.rows()[0]!.face).toEqual({ shape: 'dome', color: '#ff5100', face: 'happy' });
+    expect(t.rows()[0]!.name).toBeTruthy();
   });
 
   it('hands the agent the paths of the attached files, named like @file mentions', async () => {

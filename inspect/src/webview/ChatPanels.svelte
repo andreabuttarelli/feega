@@ -1,29 +1,25 @@
 <script lang="ts">
   import { onDestroy, untrack, type ComponentProps } from 'svelte';
   import { fade } from 'svelte/transition';
-  import X from '@lucide/svelte/icons/x';
-  import PanelLeft from '@lucide/svelte/icons/panel-left';
-  import PictureInPicture2 from '@lucide/svelte/icons/picture-in-picture-2';
   import { ToHost, type ChatRow } from '../messages';
   import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
   import ChatFace from './ChatFace.svelte';
   import { markSideChat } from './side-chat';
-  import ChatGrip from './ChatGrip.svelte';
   import { dropSide } from './chat-drop';
   import { ChatSide } from '../view-places';
-  import PersonaAvatar from './PersonaAvatar.svelte';
+  import { chatDock } from './float-bar.svelte';
+  import ChatPanelHead from './ChatPanelHead.svelte';
+  import { nameOf } from './chat-face';
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, type Point } from './chat-panels';
+  import { PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, type Point } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
 
   let { shared, defs, fallback, chats, listed, main }: Props = $props();
 
-  const HEAD_FACE_PX = 20;
-  const RAIL_PX = 52;
   const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
   markSideChat();
 
@@ -55,6 +51,7 @@
   $effect(() => {
     width;
     layout;
+    chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
     found && watcher.observe(found);
@@ -105,7 +102,7 @@
 
   const defOf = (chat: string): AgentDef => defs.find((def) => def.slug === (chats.find((one) => one.id === chat)?.slug ?? QUICK_ASK_SLUG)) ?? fallback;
 
-  const titleOf = (chat: string): string => chats.find((one) => one.id === chat)?.title || 'New chat';
+  const titleOf = (chat: string): string => nameOf(chats, chat);
 
   function touch(panel: Panel) {
     chatPanels.held.add(panel.key);
@@ -182,15 +179,16 @@
       onfocusout={(event) => leave(panel, event)}
     >
       <header role="toolbar" tabindex="-1" onpointerdown={(event) => grab(panel, event)} onpointermove={drag} onpointerup={(event) => drop(panel, event)} onpointercancel={(event) => drop(panel, event)}>
-        <PersonaAvatar seed={faceSeed(panel.chat)} size={HEAD_FACE_PX} />
-        <span class="title">{titleOf(panel.chat)}</span>
-        <ChatGrip onside={(side) => chatPanels.set(dropPanel(chatPanels.layout, panel.key, PANEL_SIDE[side], rects.get(panel.key)!))} />
-        {#if panel.mode === PanelMode.Docked}
-          <button type="button" aria-label="Float over the page" data-testid="panel-float" onclick={() => chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Overlay))}><PictureInPicture2 size={14} /></button>
-        {:else}
-          <button type="button" aria-label="Dock as a column" data-testid="panel-dock" disabled={!canDock(layout)} title={canDock(layout) ? 'Dock' : 'Two chats are docked already'} onclick={() => chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Docked))}><PanelLeft size={14} /></button>
-        {/if}
-        <button type="button" aria-label="Close panel" data-testid="panel-close" onclick={() => (chatPanels.held.delete(panel.key), chatPanels.set(close(chatPanels.layout, panel.key)))}><X size={14} /></button>
+        <ChatPanelHead
+          name={titleOf(panel.chat)}
+          side={panel.side}
+          docked={panel.mode === PanelMode.Docked}
+          dockable={canDock(layout)}
+          onclose={() => (chatPanels.held.delete(panel.key), chatPanels.set(close(chatPanels.layout, panel.key)))}
+          ondock={() => chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Docked))}
+          onfloat={() => chatPanels.set(setMode(chatPanels.layout, panel.key, PanelMode.Overlay))}
+          onside={(side) => chatPanels.set(dropPanel(chatPanels.layout, panel.key, PANEL_SIDE[side], rects.get(panel.key)!))}
+        />
       </header>
       <div class="body">
         {#if store?.chat}
@@ -234,10 +232,9 @@
     flex-direction: column;
     box-sizing: border-box;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: var(--sh-r-pane, 14px);
     background: var(--chat-surface, #141416);
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 18px 60px rgb(0 0 0 / 0.5);
     color: #fff;
     font-size: 13px;
     pointer-events: auto;
@@ -259,44 +256,15 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 2px;
-    padding: 6px 6px 2px 12px;
-    column-gap: 4px;
+    gap: 10px;
+    height: var(--sh-head);
+    box-sizing: border-box;
+    padding: 0 14px;
     cursor: grab;
     touch-action: none;
   }
 
   .docked header {
-    cursor: default;
-  }
-
-  .title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  button {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: #fff;
-    cursor: pointer;
-  }
-
-  button:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  button:disabled {
-    opacity: 0.35;
     cursor: default;
   }
 

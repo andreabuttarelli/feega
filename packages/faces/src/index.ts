@@ -2,6 +2,8 @@ export * from './body';
 export * from './colors';
 export * from './features';
 export * from './feego';
+export * from './identity';
 export * from './looks';
+export * from './names';
 export * from './shapes';
 export * from './texture';

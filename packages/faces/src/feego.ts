@@ -39,5 +39,3 @@ export const lookForChat = (chat: string): FeegoLook => ({
   color: pickBy(FACE_COLORS, `color:${chat}`).base,
   face: pickBy(Object.keys(FEEGO_FACES), `face:${chat}`)
 });
-
-export const bornFace = (project: FeegoLook, startedBefore: number): FeegoLook => (startedBefore === 0 ? project : lookForChat(`next:${startedBefore}`));
