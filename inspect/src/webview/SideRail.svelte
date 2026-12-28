@@ -365,7 +365,7 @@
   .bottom {
     display: grid;
     place-items: center;
-    gap: 6px;
+    gap: 16px;
   }
 
   .ring {
