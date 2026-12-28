@@ -8,6 +8,7 @@ const pageVisible = () => Boolean(globalThis.lastF?.surfaces?.some((s) => s.visi
 const doneKey = (project) => `feega.firstrun.done.${clean(project) || 'project'}`
 const firstDone = (project) => { try { return localStorage.getItem(doneKey(project)) !== null } catch { return false } }
 const finishFirst = (project) => { try { localStorage.setItem(doneKey(project), '1') } catch { return } }
+const newProjectOn = () => { try { return localStorage.getItem('feega.newProjectFlow') === '1' } catch { return false } }
 
 let firstProject = ''
 let screen = 'editor'
@@ -382,6 +383,7 @@ function hear(text) {
   if (message.kind === 'app') {
     firstProject = clean(message.project)
     const rows = [`app\t${firstProject}\t${clean(message.url)}`]
+    if (firstProject && !newProjectOn()) finishFirst(firstProject)
     if (!firstProject) {
       if (screen !== 'home') {
         screen = 'home'
