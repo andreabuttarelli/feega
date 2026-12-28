@@ -334,14 +334,30 @@ Real machines, USD 0.50 cap, `AGENT37_API_KEY` read from the environment only. A
 
 ### The base template
 
-`agent37-base` cannot run `bootstrapScript`: no `/vercel`, no `sudo`, `exec` runs as `node`, `corepack enable` is refused. Build `feega-base-<version>` once per feega release:
+`agent37-base` cannot run `bootstrapScript`: no `/vercel`, no `sudo`, `exec` runs as `node`, `corepack enable` is refused. Build `feega-base-<x-y-z>` once per published feega release:
 
-1. Create a VM from `agent37-base` (2 vCPU, 4 GB, 10 GB).
-2. `exec` with `"user": "root"`: `mkdir -p /vercel && chown -R node:node /vercel && corepack enable`.
-3. `exec` as `node`: the output of `npx vite-node scripts/agent37-base-script.ts feega@<version>` (host install plus the pinned Claude Code ACP adapter, the same two functions bootstrap uses). Twelve seconds, 440 MB under `/vercel`. Not installed: the Playwright browser and its apt packages, `bun` and `opencode` (apt needs root and `sudo` does not exist; run them as root in step 2 if the product needs them).
-4. `POST /instances/{id}/snapshot` with `{"name": "feega-base-<version>", "mode": "filesystem"}`; ready in about ten seconds. Same name again makes a new revision, and new machines take the latest. Private (`public: false`). Delete the build machine.
+```bash
+npx vite-node scripts/cloud-image/build.ts <x.y.z> [--reuse] [--dry-run] [--max-usd <n>]
+```
 
-Current template: `feega-base-0-9-1`, revision 2 (host `feega@0.9.1`, adapter `@agentclientprotocol/claude-agent-acp@0.119.0` over `@anthropic-ai/claude-agent-sdk@0.3.354`, corepack on). Cold start: `POST /instances` with the template answers in 1.1 to 1.3 s, the first `exec` works 0.8 s later: about 2 seconds to a usable machine.
+Environment: `AGENT37_API_KEY` (required, not for `--dry-run`), `AGENT37_REGION` (`eu` default, `us`, `ap-south`), `GITHUB_OUTPUT` (optional). The last stdout line on success is `{"template","tarball","sha256","version","minutes","estimatedUsd"}`; on failure it is `{"minutes","estimatedUsd"}`. Progress goes to stderr. Exit 0 ok, 1 failed, 2 usage, 130 interrupted.
+
+What it does:
+
+1. `npm pack feega@<x.y.z>` and compare the tarball with the registry integrity. Never builds from the checkout.
+2. Refuses if the template exists: templates are never revised. With `--reuse`, an existing template marked checked for this tarball answers the same JSON with 0 minutes and makes no machine.
+3. Creates `zz-hosttpl-build-<id>` from `agent37-base` (2 vCPU, 4 GB, 10 GB). As root: `mkdir -p /vercel && chown -R node:node /vercel && corepack enable`. Uploads `/vercel/feega-host-<x.y.z>.tgz`, checks its sha256 inside, installs the host and the Claude Code ACP adapter with the functions bootstrap uses. Not installed: the Playwright browser and its apt packages, `bun`, `opencode`.
+4. Snapshots it (`filesystem`, private) with the description `feega unchecked <id>`, waits until ready, removes the machine.
+5. Creates `zz-hosttpl-check-<id>` from the new template: tarball hash, installed package, host ready against a stub relay, editor up.
+6. Sets the description to `feega checked sha256:<hash>`. A template without that mark must not be used.
+
+A failure, Ctrl-C, SIGTERM, the 15 minute limit or the cap removes the machines of the run by name, then deletes the template the run made (`DELETE /v1/templates/{name}`). Anything left is printed as `LEFTOVER machine <name>` or `UNCHECKED template <name>`, with a non-zero exit. A hard kill skips the cleanup: look for `zz-hosttpl-*` by hand.
+
+`--max-usd` (default 0.02) caps the estimated spend: before each machine the worst case (every machine of the run, awake to the time limit, whole minutes rounded up, at the Agent37 rate in `cost.ts`) must fit, and the run stops when the cap is reached. Only one machine is awake at a time.
+
+Do not run two builds of one version at once. To deploy the image, set `AGENT37_TEMPLATE` to `template` and `SANDBOX_HOST_PACKAGE` to `tarball`.
+
+Current template: production runs on `feega-base-0-9-1-k` since 2026-12-24 (host `feega@0.9.1`, `/vercel/feega-host-0.9.1-k.tgz`), built by hand, without the checked mark. Cold start: `POST /instances` with the template answers in 1.1 to 1.3 s, the first `exec` works 0.8 s later: about 2 seconds to a usable machine.
 
 ### Billing truth
 
