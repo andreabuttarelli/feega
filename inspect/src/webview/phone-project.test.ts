@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind } from '../../../packages/boards/src/model';
-import { SEARCH_OVER, boardItems, editsOf, flowItems, pageItems, searchItems, searchShown } from './phone-project';
+import { SEARCH_OVER, boardItems, sketchOf, editsOf, flowItems, pageItems, searchItems, searchShown } from './phone-project';
 
 const NO_IMAGE = () => null;
 const NEVER = () => null;
@@ -52,16 +52,16 @@ describe('page notes', () => {
 
 describe('boardItems', () => {
   it('lists the boards by title, counting items, the open one marked', () => {
-    const items = boardItems([{ id: 'b1', title: 'Launch post', items: [] }, { id: 'b2', title: 'Ads', items: [{ kind: ItemKind.Text, content: 'hi' }] }], 'b2');
+    const items = boardItems([{ id: 'b1', title: 'Launch post', items: [] }, { id: 'b2', title: 'Ads', items: [{ kind: ItemKind.Text, content: 'hi', x: 0, y: 0, w: 10, h: 10 }] }], 'b2');
 
     expect(items).toEqual([
-      { id: 'b1', name: 'Launch post', note: 'empty', current: false, image: null },
-      { id: 'b2', name: 'Ads', note: '1 item', current: true, image: null }
+      { id: 'b1', name: 'Launch post', note: 'empty', current: false, image: null, sketch: [] },
+      { id: 'b2', name: 'Ads', note: '1 item', current: true, image: null, sketch: [expect.objectContaining({ words: 'hi' })] }
     ]);
   });
 
   it('uses the first picture on the board as its thumbnail', () => {
-    const items = boardItems([{ id: 'b1', title: 'Moodboard', items: [{ kind: ItemKind.Text, content: 'a' }, { kind: ItemKind.Image, content: 'data:image/png;base64,x' }] }], null);
+    const items = boardItems([{ id: 'b1', title: 'Moodboard', items: [{ kind: ItemKind.Text, content: 'a', x: 0, y: 0, w: 1, h: 1 }, { kind: ItemKind.Image, content: 'data:image/png;base64,x', x: 2, y: 0, w: 1, h: 1 }] }], null);
 
     expect(items[0].image).toBe('data:image/png;base64,x');
     expect(items[0].note).toBe('2 items');
@@ -104,5 +104,29 @@ describe('editsOf', () => {
     ]);
 
     expect(edits).toEqual({ '/': { time: 300, agent: true }, '/about': { time: 200, agent: false } });
+  });
+});
+
+describe('sketchOf', () => {
+  const at = (x: number, y: number, w: number, h: number, kind: ItemKind, content = '') => ({ kind, content, x, y, w, h });
+
+  it('draws nothing for an empty board', () => {
+    expect(sketchOf([])).toEqual([]);
+  });
+
+  it('keeps the arrangement inside the square and centred', () => {
+    const [a, b] = sketchOf([at(0, 0, 100, 50, ItemKind.Text, 'one'), at(300, 0, 100, 50, ItemKind.Text, 'two')]);
+
+    expect(a.left).toBe(0);
+    expect(b.left + b.width).toBeCloseTo(100);
+    expect(a.top).toBeGreaterThan(0);
+    expect(a.top + a.height).toBeLessThan(100);
+  });
+
+  it('shows the first words of a text item and no words for a picture', () => {
+    const boxes = sketchOf([at(0, 0, 10, 10, ItemKind.Text, 'Shorter headline for the hero section'), at(20, 0, 10, 10, ItemKind.Image, 'data:image/png')]);
+
+    expect(boxes[0].words).toBe('Shorter headline for the');
+    expect(boxes[1].words).toBe('');
   });
 });

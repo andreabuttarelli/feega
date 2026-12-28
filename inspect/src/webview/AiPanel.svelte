@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DiffView } from '../host/ai/agent-session';
   import type { HomeChat } from './home/home-chat';
   import { openLink } from './chat-links';
   import FeegoAsks from './FeegoAsks.svelte';
@@ -130,7 +131,7 @@
   import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const COLUMN_MAX_PX = 192;
@@ -1154,7 +1155,7 @@
             {#if changed}
               <div class="change-line">
                 <button type="button" class="change-toggle" data-testid="ai-changes-toggle" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>{changed.length} {changed.length === 1 ? 'file' : 'files'} changed<ChevronRight class="changed-caret" size={12} /></button>
-                {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed.map((one: { path: string }) => one.path))}>{PHONE_SEE_IT}</button>{/if}
+                {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
                 {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
               </div>
               {#if changesOpen[i]}
@@ -1167,7 +1168,7 @@
         {:else if phone}
           <div class="changed see">
             <span data-testid="ai-changed">{phoneChangeLine(changed.map((one: { path: string }) => one.path))}</span>
-            {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed.map((one: { path: string }) => one.path))}>{PHONE_SEE_IT}</button>{/if}
+            {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
             {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
           </div>
         {:else}

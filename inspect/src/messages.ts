@@ -1,3 +1,4 @@
+import type { DiffView } from './host/ai/agent-session';
 import type { AppPresence } from './app-presence';
 import type { RefCard, RefFact, RefSee } from './git-ref';
 import type { CloudAct, CloudWork } from './cloud-work';
@@ -490,6 +491,7 @@ export enum ToHost {
   Impact = 'impact',
   Undo = 'undo',
   TurnUndo = 'turnUndo',
+  ChangeSpot = 'changeSpot',
   Open = 'open',
   Picked = 'picked',
   Restart = 'restart',
@@ -1197,6 +1199,7 @@ export enum ToView {
   AgentTools = 'agent-tools',
   Memory = 'memory',
   Located = 'located',
+  ChangeSpot = 'changeSpot',
   Undone = 'undone',
   Patch = 'patch',
   AiPolicy = 'ai-policy',
@@ -1389,6 +1392,7 @@ export type HostMessage =
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
   | { kind: ToHost.TurnUndo; chat: string; id: string }
+  | { kind: ToHost.ChangeSpot; diff: DiffView }
   | { kind: ToHost.Active }
   | { kind: ToHost.Stay }
   | { kind: ToHost.CloudWork; act: CloudAct }
@@ -1896,6 +1900,7 @@ export type ViewMessage =
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }
   | { kind: ToView.Located; route?: string; viewport?: number; selector?: string }
+  | { kind: ToView.ChangeSpot; file: string; line: number | null }
   | { kind: ToView.Patch; at: string; css?: Record<string, string>; text?: string; state?: ElementState; route?: string }
   | { kind: ToView.Undone; redo: boolean; label: string; project?: string; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.AiImagePicked; name: string; data: string }

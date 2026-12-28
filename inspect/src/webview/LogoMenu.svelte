@@ -22,7 +22,7 @@
   import { AccountState, ToHost } from '../messages';
   import { groupedSettings, helpLinks, LINKS, type ReportFacts, type SettingKey, type SettingRow, type SettingValue, type Settings as SettingsMap } from '../settings';
   import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
-  import { LogoPage, LogoPlace, PLAN_URL, SHORTCUTS } from './logo-menu';
+  import { LogoPage, LogoPlace, PLAN_URL, HostShell, shortcutRows } from './logo-menu';
 
   import { holdOpen } from './open-panels';
   import MenuRows from './MenuRows.svelte';
@@ -227,7 +227,7 @@
           </div>
         {:else if page === LogoPage.Shortcuts}
           <div class="fm-group">
-            {#each SHORTCUTS as row (row.name)}
+            {#each shortcutRows(onsettings ? HostShell.Desktop : HostShell.Browser) as row (row.name)}
               <div class="fm-row"><span class="fm-name">{row.name}</span><span class="fm-value">{keysOf(row.keys)}</span></div>
             {/each}
           </div>

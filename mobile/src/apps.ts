@@ -15,6 +15,8 @@ export type AppsList = { team: string; canManage: boolean; toolkits: AppRow[] };
 
 export const NOT_SIGNED_IN_APPS = 'Sign in to connect apps.';
 
+export const APPS_UNREACHABLE = 'The apps are not answering. Try again in a moment.';
+
 const HTTPS = 'https:';
 
 const headers = (api: Api): Record<string, string> => ({ authorization: `Bearer ${api.token}`, 'content-type': 'application/json' });
@@ -22,7 +24,7 @@ const headers = (api: Api): Record<string, string> => ({ authorization: `Bearer 
 async function answered<T>(reply: { ok: boolean; status: number; json: () => Promise<any> }): Promise<T> {
   const body = await reply.json().catch(() => ({}));
   if (!reply.ok) {
-    throw new Error(String(body?.error ?? `apps: ${reply.status}`));
+    throw new Error(APPS_UNREACHABLE);
   }
 
   return body as T;
