@@ -23,6 +23,22 @@ const SW_BLUE: kit.Color = kit.rgb(0x1F5EFF)
 const BM_BG: kit.Color = kit.rgb(0x161616)
 const BM_LINE: kit.Color = kit.rgb(0x2B2B2B)
 
+const GITGAPS_STAGE: kit.Color = kit.rgb(0x161616)
+const GITGAPS_MENU: kit.Color = kit.rgb(0x1C1C1C)
+const GITGAPS_MENU_TEXT: kit.Color = kit.rgb(0xCCCCCC)
+const GITGAPS_MENU_DIM: kit.Color = kit.rgb(0x8A8A8A)
+const GITGAPS_RED: kit.Color = kit.rgb(0xE5484D)
+const GITGAPS_DIV: kit.Color = kit.rgb(0x2E2E2E)
+const GITGAPS_BAR_RED: kit.Color = kit.rgb(0xD92D20)
+const GITGAPS_SLOT_CHANGES: u32 = 60u32
+const GITGAPS_SLOT_COMPARE: u32 = 61u32
+const GITGAPS_SLOT_BASE: u32 = 62u32
+const GITGAPS_SLOT_TREE: u32 = 63u32
+const GITGAPS_SLOT_REF: u32 = 64u32
+const GITGAPS_SLOT_MENU: u32 = 65u32
+const GITGAPS_SLOT_CONFIRM: u32 = 66u32
+const GITGAPS_WAIT_EMPTY: str = "Starting preview…"
+
 const RAIL_W: f32 = 52.0
 const SW_X: f32 = 64.0
 const SW_Y: f32 = 50.0
@@ -89,6 +105,59 @@ const BM_LIST_MAX: f32 = 150.0
     meta: str,
 }
 
+@derive(Eq, std.Json) pub struct GitgapsPreview {
+    path: str = "",
+    state: str = "",
+    url: str = "",
+    port: str = "",
+    reason: str = "",
+}
+
+@derive(Eq, std.Json) pub struct GitgapsFile {
+    path: str = "",
+    added: str = "",
+    removed: str = "",
+}
+
+@derive(Eq, std.Json) pub struct GitgapsReview {
+    base: str = "",
+    path: str = "",
+    branch: str = "",
+    ahead: u64 = 0,
+    behind: u64 = 0,
+    clean: bool = true,
+    can_ff: bool = false,
+    files: Vec<GitgapsFile> = [],
+}
+
+@derive(Eq, std.Json) pub struct GitgapsPeeked {
+    branch: str = "",
+    path: str = "",
+    reason: str = "",
+}
+
+@derive(Eq, std.Json) pub struct GitgapsScope {
+    path: str = "",
+    files: Vec<str> = [],
+}
+
+@derive(Eq, std.Json) pub struct GitgapsOption {
+    destination: str = "",
+    label: str = "",
+    description: str = "",
+    reason: str = "",
+}
+
+@derive(Eq, std.Json) pub struct GitgapsStep {
+    id: str = "",
+    kind: str = "",
+    label: str = "",
+    clock: str = "",
+    status: str = "",
+    undo: bool = false,
+    verb: str = "",
+}
+
 @derive(Eq, std.Json) pub struct GitArea {
     chip_x: f32 = 0.0,
     chip_y: f32 = 0.0,
@@ -128,6 +197,134 @@ const BM_LIST_MAX: f32 = 150.0
     result_text: str = "",
     agent: str = "",
     agent_label: str = "",
+    app_route: str = "/",
+    changes_open: bool = false,
+    changes_count: u64 = 0,
+    git_loaded: bool = false,
+    git_state: str = "off",
+    git_has_branch: bool = false,
+    git_branch: str = "",
+    git_upstream: str = "",
+    git_remote: str = "",
+    git_ahead: u64 = 0,
+    git_behind: u64 = 0,
+    git_open_pref: bool = false,
+    git_host: str = "",
+    git_cloud: str = "",
+    git_feega: Vec<str> = [],
+    git_others: Vec<str> = [],
+    git_prefill: str = "",
+    git_message: str = "",
+    git_typed: bool = false,
+    git_scope: str = "feega",
+    commit_pending: bool = false,
+    commit_identity: bool = false,
+    commit_name: str = "",
+    commit_email: str = "",
+    gresult_active: bool = false,
+    gresult_ok: bool = false,
+    gresult_action: str = "",
+    gresult_text: str = "",
+    gresult_fix: str = "",
+    pr_state: str = "none",
+    pr_number: u64 = 0,
+    pr_url: str = "",
+    pr_base: str = "",
+    pr_files: Vec<str> = [],
+    previews: Vec<GitgapsPreview> = [],
+    review_loaded: bool = false,
+    review: GitgapsReview = GitgapsReview {},
+    peeked: Vec<GitgapsPeeked> = [],
+    scoped_file: str = "",
+    scopes: Vec<GitgapsScope> = [],
+    compare_open: bool = false,
+    cmp_base_branch: str = "",
+    cmp_base_path: str = "",
+    cmp_base_current: bool = false,
+    cmp_base_primary: bool = false,
+    cmp_tree_branch: str = "",
+    cmp_tree_path: str = "",
+    cmp_tree_current: bool = false,
+    cmp_tree_primary: bool = false,
+    cmp_route: str = "/",
+    cmp_route_init: bool = false,
+    cmp_menu: u64 = 0,
+    cmp_side_note: str = "",
+    cmp_wait_side: u64 = 0,
+    cmp_wait_branch: str = "",
+    cmp_ask: u64 = 0,
+    cmp_discard_branch: str = "",
+    cmp_discard_path: str = "",
+    cmp_pending_merge: str = "",
+    cmp_pending_discard: str = "",
+    cmp_confirm: str = "",
+    cmp_note_outcome: str = "",
+    cmp_note_text: str = "",
+    cmp_note_path: str = "",
+    cmp_diff_note: str = "",
+    edit_choice: str = "current-branch",
+    edit_where: str = "",
+    edit_warning: str = "",
+    edit_error: str = "",
+    edit_busy_kind: str = "",
+    edit_busy_label: str = "",
+    edit_tree_present: bool = false,
+    edit_tree_branch: str = "",
+    edit_tree_base: str = "",
+    edit_tree_pr: str = "",
+    edit_options: Vec<GitgapsOption> = [],
+    edit_sent_kind: str = "",
+    edit_open: bool = false,
+    edit_confirm: str = "",
+    edit_ask_id: u64 = 0,
+    edit_ask_confirm: str = "",
+    session_present: bool = false,
+    session_state: str = "off",
+    session_label: str = "",
+    session_branch: str = "",
+    session_changes: u64 = 0,
+    session_files: u64 = 0,
+    session_dirty: u64 = 0,
+    session_dirty_text: str = "",
+    session_can_apply: bool = false,
+    session_can_discard: bool = false,
+    cloud_has: bool = false,
+    cloud_pending: str = "",
+    cloud_said: bool = false,
+    cloud_said_ok: bool = false,
+    cloud_said_text: str = "",
+    cloud_said_url: str = "",
+    cloud_project: str = "",
+    cloud_bar_kind: str = "none",
+    cloud_bar_text: str = "",
+    cloud_bar_href: str = "",
+    cloud_bar_btn_label: str = "",
+    cloud_bar_btn_action: str = "",
+    cloud_bar_extra_label: str = "",
+    cloud_bar_extra_action: str = "",
+    cloud_bar_allow: str = "",
+    csteps_count: u64 = 0,
+    csteps_busy: bool = false,
+    csteps: Vec<GitgapsStep> = [],
+    csteps_open: bool = false,
+    ref_open: bool = false,
+    ref_token: str = "",
+    ref_loaded: bool = false,
+    ref_found: bool = false,
+    ref_type: str = "",
+    ref_title: str = "",
+    ref_state: str = "",
+    ref_author: str = "",
+    ref_url: str = "",
+    ref_fork: str = "",
+    ref_files: Vec<str> = [],
+    ref_asking: bool = false,
+    ref_note: str = "",
+    ref_confirming: bool = false,
+    ref_x: f32 = 0.0,
+    ref_y: f32 = 0.0,
+    ref_wait_rev: str = "",
+    ref_wait_compare: bool = false,
 }
 
 @derive(Eq) pub enum GitAreaMsg {
@@ -156,6 +353,53 @@ const BM_LIST_MAX: f32 = 150.0
     BranchOpenWorktree(str),
     BranchCommitFirst,
     BranchCancel,
+    OpenChanges,
+    CloseChanges,
+    CommitMessage(str),
+    CommitScope(str),
+    CommitToggle,
+    CommitSubmit,
+    CommitOnly,
+    CommitName(str),
+    CommitEmail(str),
+    CommitFix(str),
+    CommitScm,
+    SyncUpdate,
+    SyncPush,
+    PrResolve,
+    CloudSave,
+    CloudPull,
+    CloudBarAct(str),
+    CloudStepsToggle,
+    CloudStepUndo(str),
+    CloudOpenSaid,
+    CompareOpen { branch: str, path: str, current: bool, primary: bool },
+    CompareClose,
+    CompareRoute(str),
+    CompareSide(u64),
+    CompareSidePick { side: u64, branch: str, path: str, current: bool, primary: bool },
+    CompareSwap,
+    CompareMergeAsk,
+    CompareMergeGo(str),
+    CompareConfirmCancel,
+    CompareConfirmYes,
+    ComparePickDiscard { branch: str, path: str },
+    CompareDiffNote,
+    RefOpen { token: str, x: f32, y: f32 },
+    RefClose,
+    RefSee,
+    RefCancel,
+    EditToggle,
+    EditClose,
+    EditChoose(str),
+    EditEnd(str),
+    EditApply,
+    EditDiscard,
+    EditChanges,
+    EditAskConfirm(str),
+    EditConfirmCancel,
+    EditConfirmYes,
+    OpenUrl(str),
 }
 
 @derive(Eq, std.Json) priv struct GitAskKind { kind: str }
@@ -164,6 +408,25 @@ const BM_LIST_MAX: f32 = 150.0
 @derive(Eq, std.Json) priv struct GitAskSha { kind: str, sha: str }
 @derive(Eq, std.Json) priv struct GitAskOpen { kind: str, open: bool }
 @derive(Eq, std.Json) priv struct GitAskTask { kind: str, prompt: str, agent: str }
+@derive(Eq, std.Json) priv struct GitAskCommit { kind: str, message: str, scope: str, after: str }
+@derive(Eq, std.Json) priv struct GitAskIdentity { kind: str, name: str, email: str }
+@derive(Eq, std.Json) priv struct GitAskAgent { kind: str, agent: str }
+@derive(Eq, std.Json) priv struct GitAskText { kind: str, text: str }
+@derive(Eq, std.Json) priv struct GitAskUrl { kind: str, url: str }
+@derive(Eq, std.Json) priv struct GitAskReview { kind: str, base: str, path: str }
+@derive(Eq, std.Json) priv struct GitAskCompare { kind: str, paths: Vec<str>, route: str, base: str, path: str, base_branch: str, tree_branch: str, base_primary: bool, tree_primary: bool }
+@derive(Eq, std.Json) priv struct GitAskMerge { kind: str, base: str, path: str, mode: str }
+@derive(Eq, std.Json) priv struct GitAskDiscard { kind: str, path: str, force: bool }
+@derive(Eq, std.Json) priv struct GitAskPeek { kind: str, branch: str, side: str }
+@derive(Eq, std.Json) priv struct GitAskUnpeek { kind: str, paths: Vec<str> }
+@derive(Eq, std.Json) priv struct GitAskDest { kind: str, destination: str }
+@derive(Eq, std.Json) priv struct GitAskEnd { kind: str, ending: str }
+@derive(Eq, std.Json) priv struct GitAskAnswer { kind: str, id: u64, yes: bool }
+@derive(Eq, std.Json) priv struct GitAskRef { kind: str, token: str }
+@derive(Eq, std.Json) priv struct GitAskRefSee { kind: str, token: str, confirmed: bool }
+@derive(Eq, std.Json) priv struct GitAskUndo { kind: str, id: str }
+@derive(Eq, std.Json) priv struct GitAskCloud { kind: str, act: str }
+@derive(Eq, std.Json) priv struct GitAskBar { kind: str, action: str }
 
 priv fn git_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
 
@@ -231,6 +494,134 @@ fn GitArea.reset(mut a: GitArea) {
     a.result_text = ""
     a.agent = ""
     a.agent_label = ""
+    a.app_route = "/"
+    a.changes_open = false
+    a.changes_count = 0
+    a.git_loaded = false
+    a.git_state = "off"
+    a.git_has_branch = false
+    a.git_branch = ""
+    a.git_upstream = ""
+    a.git_remote = ""
+    a.git_ahead = 0
+    a.git_behind = 0
+    a.git_open_pref = false
+    a.git_host = ""
+    a.git_cloud = ""
+    a.git_feega = []
+    a.git_others = []
+    a.git_prefill = ""
+    a.git_message = ""
+    a.git_typed = false
+    a.git_scope = "feega"
+    a.commit_pending = false
+    a.commit_identity = false
+    a.commit_name = ""
+    a.commit_email = ""
+    a.gresult_active = false
+    a.gresult_ok = false
+    a.gresult_action = ""
+    a.gresult_text = ""
+    a.gresult_fix = ""
+    a.pr_state = "none"
+    a.pr_number = 0
+    a.pr_url = ""
+    a.pr_base = ""
+    a.pr_files = []
+    a.previews = []
+    a.review_loaded = false
+    a.review = GitgapsReview {}
+    a.peeked = []
+    a.scoped_file = ""
+    a.scopes = []
+    a.compare_open = false
+    a.cmp_base_branch = ""
+    a.cmp_base_path = ""
+    a.cmp_base_current = false
+    a.cmp_base_primary = false
+    a.cmp_tree_branch = ""
+    a.cmp_tree_path = ""
+    a.cmp_tree_current = false
+    a.cmp_tree_primary = false
+    a.cmp_route = "/"
+    a.cmp_route_init = false
+    a.cmp_menu = 0
+    a.cmp_side_note = ""
+    a.cmp_wait_side = 0
+    a.cmp_wait_branch = ""
+    a.cmp_ask = 0
+    a.cmp_discard_branch = ""
+    a.cmp_discard_path = ""
+    a.cmp_pending_merge = ""
+    a.cmp_pending_discard = ""
+    a.cmp_confirm = ""
+    a.cmp_note_outcome = ""
+    a.cmp_note_text = ""
+    a.cmp_note_path = ""
+    a.cmp_diff_note = ""
+    a.edit_choice = "current-branch"
+    a.edit_where = ""
+    a.edit_warning = ""
+    a.edit_error = ""
+    a.edit_busy_kind = ""
+    a.edit_busy_label = ""
+    a.edit_tree_present = false
+    a.edit_tree_branch = ""
+    a.edit_tree_base = ""
+    a.edit_tree_pr = ""
+    a.edit_options = []
+    a.edit_sent_kind = ""
+    a.edit_open = false
+    a.edit_confirm = ""
+    a.edit_ask_id = 0
+    a.edit_ask_confirm = ""
+    a.session_present = false
+    a.session_state = "off"
+    a.session_label = ""
+    a.session_branch = ""
+    a.session_changes = 0
+    a.session_files = 0
+    a.session_dirty = 0
+    a.session_dirty_text = ""
+    a.session_can_apply = false
+    a.session_can_discard = false
+    a.cloud_has = false
+    a.cloud_pending = ""
+    a.cloud_said = false
+    a.cloud_said_ok = false
+    a.cloud_said_text = ""
+    a.cloud_said_url = ""
+    a.cloud_project = ""
+    a.cloud_bar_kind = "none"
+    a.cloud_bar_text = ""
+    a.cloud_bar_href = ""
+    a.cloud_bar_btn_label = ""
+    a.cloud_bar_btn_action = ""
+    a.cloud_bar_extra_label = ""
+    a.cloud_bar_extra_action = ""
+    a.cloud_bar_allow = ""
+    a.csteps_count = 0
+    a.csteps_busy = false
+    a.csteps = []
+    a.csteps_open = false
+    a.ref_open = false
+    a.ref_token = ""
+    a.ref_loaded = false
+    a.ref_found = false
+    a.ref_type = ""
+    a.ref_title = ""
+    a.ref_state = ""
+    a.ref_author = ""
+    a.ref_url = ""
+    a.ref_fork = ""
+    a.ref_files = []
+    a.ref_asking = false
+    a.ref_note = ""
+    a.ref_confirming = false
+    a.ref_x = 0.0
+    a.ref_y = 0.0
+    a.ref_wait_rev = ""
+    a.ref_wait_compare = false
 }
 
 fn GitArea.hear(mut a: GitArea, rows: Vec<str>) {
@@ -263,9 +654,22 @@ fn GitArea.hear(mut a: GitArea, rows: Vec<str>) {
             a.note_outcome = f[1].clone()
             a.note_text = f[2].clone()
             a.panel_sending = false
+            let path = git_at(f, 3)
+            a.cmp_note_outcome = f[1].clone()
+            a.cmp_note_text = f[2].clone()
+            a.cmp_note_path = path.clone()
             if f[1] == "done" {
                 a.panel_composing = false
                 a.panel_prompt = ""
+                if a.cmp_pending_discard.len() > 0 && path == a.cmp_pending_discard {
+                    a.compare_open = false
+                    a.cmp_pending_discard = ""
+                }
+                if a.cmp_pending_merge.len() > 0 && path == a.cmp_pending_merge {
+                    a.cmp_pending_merge = ""
+                }
+            } else if f[1] == "failed" && a.cmp_pending_discard.len() > 0 && path == a.cmp_pending_discard && path == a.cmp_discard_path && f[2].contains("Discard anyway") {
+                a.cmp_confirm = "force"
             }
         } else if f[0] == "bview" && f.len() >= 6 {
             a.branches_loaded = true
@@ -294,12 +698,557 @@ fn GitArea.hear(mut a: GitArea, rows: Vec<str>) {
         } else if f[0] == "agent" && f.len() >= 2 {
             a.agent = f[1].clone()
             a.agent_label = git_at(f, 2)
+        } else if f[0] == "gview" {
+            a.git_loaded = true
+            a.git_state = git_at(f, 1)
+            a.git_has_branch = false
+            a.git_branch = ""
+            a.git_upstream = ""
+            a.git_remote = ""
+            a.git_ahead = 0
+            a.git_behind = 0
+            a.git_open_pref = false
+            a.git_host = ""
+            a.git_cloud = ""
+            a.git_feega = []
+            a.git_others = []
+        } else if f[0] == "gbranch" {
+            a.git_has_branch = git_at(f, 1).len() > 0
+            a.git_branch = git_at(f, 1)
+            a.git_upstream = git_at(f, 2)
+            a.git_remote = git_at(f, 3)
+            a.git_ahead = git_count(git_at(f, 4))
+            a.git_behind = git_count(git_at(f, 5))
+            a.git_open_pref = git_at(f, 6) == "1"
+            a.git_host = git_at(f, 7)
+            a.git_cloud = git_at(f, 8)
+        } else if f[0] == "gmessage" {
+            a.git_prefill = git_at(f, 1)
+            if !a.git_typed { a.git_message = a.git_prefill.clone() }
+        } else if f[0] == "gchanges" {
+            a.changes_count = git_count(git_at(f, 1))
+        } else if f[0] == "gfega" {
+            a.git_feega.push(git_at(f, 1))
+        } else if f[0] == "gother" {
+            a.git_others.push(git_at(f, 1))
+        } else if f[0] == "gitresult" {
+            a.gresult_active = true
+            a.gresult_action = git_at(f, 1)
+            a.gresult_ok = git_at(f, 2) == "1"
+            a.gresult_text = git_at(f, 3)
+            a.gresult_fix = git_at(f, 4)
+            a.commit_pending = false
+            if a.commit_identity {
+                a.commit_identity = false
+            } else if a.gresult_ok {
+                a.git_typed = false
+            }
+        } else if f[0] == "gpr" {
+            a.pr_state = git_at(f, 1)
+            a.pr_number = git_count(git_at(f, 2))
+            a.pr_url = git_at(f, 3)
+            a.pr_base = git_at(f, 4)
+            a.pr_files = []
+        } else if f[0] == "gprfile" {
+            a.pr_files.push(git_at(f, 1))
+        } else if f[0] == "tpreviews" {
+            a.previews = []
+        } else if f[0] == "tpreview" {
+            a.previews.push(GitgapsPreview { path: git_at(f, 1), state: git_at(f, 2), url: git_at(f, 3), port: git_at(f, 4), reason: git_at(f, 5) })
+        } else if f[0] == "treview" {
+            a.review_loaded = true
+            a.review = GitgapsReview { base: git_at(f, 1), path: git_at(f, 2), branch: git_at(f, 3), ahead: git_count(git_at(f, 4)), behind: git_count(git_at(f, 5)), clean: git_at(f, 6) == "1", can_ff: git_at(f, 7) == "1", files: [] }
+        } else if f[0] == "trfile" {
+            a.review.files.push(GitgapsFile { path: git_at(f, 1), added: git_at(f, 2), removed: git_at(f, 3) })
+        } else if f[0] == "tpeeked" {
+            let branch = git_at(f, 1)
+            let path = git_at(f, 2)
+            let reason = git_at(f, 3)
+            a.peeked.push(GitgapsPeeked { branch: branch.clone(), path: path.clone(), reason: reason.clone() })
+            if a.cmp_wait_side > 0 && a.cmp_wait_branch == branch {
+                let side = a.cmp_wait_side
+                a.cmp_wait_side = 0
+                a.cmp_wait_branch = ""
+                if path.len() > 0 {
+                    if side == 1u64 {
+                        a.cmp_base_branch = branch.clone()
+                        a.cmp_base_path = path.clone()
+                        a.cmp_base_current = false
+                        a.cmp_base_primary = false
+                    } else if side == 2u64 {
+                        a.cmp_tree_branch = branch.clone()
+                        a.cmp_tree_path = path.clone()
+                        a.cmp_tree_current = false
+                        a.cmp_tree_primary = false
+                    } else if side == 3u64 {
+                        a.ref_wait_compare = true
+                        a.compare_open = true
+                        a.cmp_tree_branch = branch.clone()
+                        a.cmp_tree_path = path.clone()
+                        let at = gitgaps_current(a)
+                        if at < a.trees.len() {
+                            a.cmp_base_branch = a.trees[at].branch.clone()
+                            a.cmp_base_path = a.trees[at].path.clone()
+                            a.cmp_base_current = a.trees[at].current
+                            a.cmp_base_primary = a.trees[at].primary
+                        }
+                        a.ref_open = false
+                    }
+                    a.cmp_side_note = ""
+                } else {
+                    let why = if reason.len() > 0 { reason } else { "Could not open ${branch}." }
+                    if side == 3u64 {
+                        a.ref_note = why
+                        a.ref_asking = false
+                        a.ref_wait_rev = ""
+                        a.ref_wait_compare = false
+                    } else {
+                        a.cmp_side_note = why
+                    }
+                }
+            }
+        } else if f[0] == "tscoped" {
+            a.scoped_file = git_at(f, 1)
+            a.scopes = []
+        } else if f[0] == "tscope" {
+            let raw = git_at(f, 2)
+            let files: Vec<str> = []
+            for part in std.text.split(raw, "|") {
+                if part.len() > 0 { files.push(part.clone()) }
+            }
+            a.scopes.push(GitgapsScope { path: git_at(f, 1), files: move files })
+        } else if f[0] == "tactivity" {
+        } else if f[0] == "eview" {
+            a.edit_choice = git_at(f, 1)
+            a.edit_where = git_at(f, 2)
+            a.edit_warning = git_at(f, 3)
+            a.edit_error = git_at(f, 4)
+            a.edit_busy_kind = git_at(f, 5)
+            a.edit_busy_label = git_at(f, 6)
+            a.edit_tree_present = false
+            a.edit_tree_branch = ""
+            a.edit_tree_base = ""
+            a.edit_tree_pr = ""
+            a.edit_options = []
+            a.edit_sent_kind = ""
+        } else if f[0] == "etree" {
+            a.edit_tree_present = true
+            a.edit_tree_branch = git_at(f, 1)
+            a.edit_tree_base = git_at(f, 2)
+            a.edit_tree_pr = git_at(f, 3)
+        } else if f[0] == "eoption" {
+            a.edit_options.push(GitgapsOption { destination: git_at(f, 1), label: git_at(f, 2), description: git_at(f, 3), reason: git_at(f, 4) })
+        } else if f[0] == "esession" {
+            a.session_present = true
+            a.session_state = git_at(f, 1)
+            a.session_label = git_at(f, 2)
+            a.session_branch = git_at(f, 3)
+            a.session_changes = git_count(git_at(f, 4))
+            a.session_files = git_count(git_at(f, 5))
+            a.session_dirty = git_count(git_at(f, 6))
+            a.session_dirty_text = ""
+            a.session_can_apply = git_at(f, 7) == "1"
+            a.session_can_discard = git_at(f, 8) == "1"
+        } else if f[0] == "esessiondirty" {
+            a.session_dirty_text = git_at(f, 1)
+        } else if f[0] == "eask" {
+            a.edit_ask_id = git_count(git_at(f, 1))
+            a.edit_ask_confirm = git_at(f, 2)
+            a.edit_open = true
+            a.edit_confirm = a.edit_ask_confirm.clone()
+        } else if f[0] == "cloud" {
+            a.cloud_has = false
+            a.cloud_pending = ""
+            a.cloud_said = false
+            a.cloud_said_ok = false
+            a.cloud_said_text = ""
+            a.cloud_said_url = ""
+            a.cloud_project = ""
+            a.cloud_bar_kind = "none"
+            a.cloud_bar_text = ""
+            a.cloud_bar_href = ""
+            a.cloud_bar_btn_label = ""
+            a.cloud_bar_btn_action = ""
+            a.cloud_bar_extra_label = ""
+            a.cloud_bar_extra_action = ""
+            a.cloud_bar_allow = ""
+        } else if f[0] == "cloudsave" {
+            a.cloud_has = git_at(f, 1) == "1"
+            a.cloud_pending = git_at(f, 2)
+            a.cloud_said = git_at(f, 3) == "1"
+            a.cloud_said_ok = git_at(f, 4) == "1"
+            a.cloud_said_text = git_at(f, 5)
+            a.cloud_said_url = git_at(f, 6)
+        } else if f[0] == "cloudproj" {
+            a.cloud_project = git_at(f, 1)
+        } else if f[0] == "cloudbar" {
+            a.cloud_bar_kind = git_at(f, 1)
+            a.cloud_bar_text = git_at(f, 2)
+            a.cloud_bar_href = git_at(f, 3)
+            a.cloud_bar_btn_label = git_at(f, 4)
+            a.cloud_bar_btn_action = git_at(f, 5)
+            a.cloud_bar_extra_label = git_at(f, 6)
+            a.cloud_bar_extra_action = git_at(f, 7)
+            a.cloud_bar_allow = git_at(f, 8)
+        } else if f[0] == "csteps" {
+            a.csteps_count = git_count(git_at(f, 1))
+            a.csteps_busy = git_at(f, 2) == "1"
+            a.csteps = []
+        } else if f[0] == "cstep" {
+            a.csteps.push(GitgapsStep { id: git_at(f, 1), kind: git_at(f, 2), label: git_at(f, 3), clock: git_at(f, 4), status: git_at(f, 5), undo: git_at(f, 6) == "1", verb: git_at(f, 7) })
+        } else if f[0] == "refcard" {
+            let token = git_at(f, 1)
+            a.ref_token = token
+            a.ref_loaded = true
+            a.ref_found = git_at(f, 2) == "1"
+            a.ref_type = git_at(f, 3)
+            a.ref_title = git_at(f, 4)
+            a.ref_state = git_at(f, 5)
+            a.ref_author = git_at(f, 6)
+            a.ref_url = git_at(f, 7)
+            a.ref_fork = git_at(f, 8)
+            a.ref_files = []
+            a.ref_confirming = false
+            a.ref_asking = false
+            a.ref_note = ""
+        } else if f[0] == "reffile" {
+            a.ref_files.push(git_at(f, 1))
+        } else if f[0] == "refsee" {
+            let token = git_at(f, 1)
+            if token == a.ref_token {
+                a.ref_asking = false
+                let rev = git_at(f, 2)
+                let path = git_at(f, 3)
+                let reason = git_at(f, 4)
+                if reason.len() > 0 {
+                    a.ref_note = reason
+                } else if path.len() > 0 {
+                    let found = 0xFFFF_FFFF_FFFFu64
+                    for i in 0..a.trees.len() {
+                        if a.trees[i].has_path && a.trees[i].path == path { found = i }
+                    }
+                    let at = gitgaps_current(a)
+                    if at < a.trees.len() && found < a.trees.len() {
+                        a.compare_open = true
+                        a.cmp_base_branch = a.trees[at].branch.clone()
+                        a.cmp_base_path = a.trees[at].path.clone()
+                        a.cmp_base_current = a.trees[at].current
+                        a.cmp_base_primary = a.trees[at].primary
+                        a.cmp_tree_branch = a.trees[found].branch.clone()
+                        a.cmp_tree_path = a.trees[found].path.clone()
+                        a.cmp_tree_current = a.trees[found].current
+                        a.cmp_tree_primary = a.trees[found].primary
+                        a.ref_open = false
+                        a.ref_wait_compare = true
+                    } else {
+                        a.ref_note = "Nothing to show."
+                    }
+                } else if rev.len() > 0 {
+                    a.ref_wait_rev = rev.clone()
+                    let at = gitgaps_current(a)
+                    if at < a.trees.len() {
+                        a.compare_open = true
+                        a.cmp_base_branch = a.trees[at].branch.clone()
+                        a.cmp_base_path = a.trees[at].path.clone()
+                        a.cmp_base_current = a.trees[at].current
+                        a.cmp_base_primary = a.trees[at].primary
+                        a.cmp_tree_branch = rev.clone()
+                        a.cmp_tree_path = ""
+                        a.cmp_tree_current = false
+                        a.cmp_tree_primary = false
+                        a.cmp_wait_side = 3u64
+                        a.cmp_wait_branch = rev
+                        a.ref_open = false
+                    } else {
+                        a.ref_note = "Nothing to show."
+                    }
+                } else {
+                    a.ref_note = "Nothing to show."
+                }
+            }
         }
     }
 }
 
 priv fn git_at(f: Vec<str>, at: u64) -> str {
     if f.len() > at { f[at].clone() } else { "" }
+}
+
+priv fn gitgaps_current(a: GitArea) -> u64 {
+    for i in 0..a.trees.len() {
+        if a.trees[i].current { return i }
+    }
+    for i in 0..a.trees.len() {
+        if a.trees[i].primary { return i }
+    }
+    0xFFFF_FFFF_FFFFu64
+}
+
+priv fn gitgaps_row_at(a: GitArea, branch: str) -> u64 {
+    for i in 0..a.trees.len() {
+        if a.trees[i].branch == branch { return i }
+    }
+    0xFFFF_FFFF_FFFFu64
+}
+
+priv fn gitgaps_peeked(a: GitArea, path: str) -> bool {
+    if path.len() == 0 { return false }
+    for i in 0..a.peeked.len() {
+        if a.peeked[i].path == path { return true }
+    }
+    false
+}
+
+priv fn gitgaps_kind(a: GitArea, primary: bool, has_path: bool, path: str) -> str {
+    if primary { return "main" }
+    if !has_path { return "branch" }
+    if gitgaps_peeked(a, path) { return "temporary" }
+    "worktree"
+}
+
+priv fn gitgaps_review_pair(a: GitArea) -> (str, str) {
+    if a.cmp_tree_primary && !a.cmp_base_primary {
+        return (a.cmp_tree_branch.clone(), a.cmp_base_path.clone())
+    }
+    (a.cmp_base_branch.clone(), a.cmp_tree_path.clone())
+}
+
+priv fn gitgaps_review_ok(a: GitArea) -> bool {
+    if !a.review_loaded { return false }
+    let pair = gitgaps_review_pair(a)
+    a.review.base == pair.0 && a.review.path == pair.1 && pair.1.len() > 0
+}
+
+priv fn gitgaps_mergeable(a: GitArea) -> bool {
+    if a.cmp_base_primary == a.cmp_tree_primary { return false }
+    if a.cmp_tree_primary { return a.cmp_base_path.len() > 0 && !gitgaps_peeked(a, a.cmp_base_path) }
+    a.cmp_tree_path.len() > 0 && !gitgaps_peeked(a, a.cmp_tree_path)
+}
+
+priv fn gitgaps_merge_base(a: GitArea) -> str {
+    if a.cmp_tree_primary { a.cmp_tree_branch.clone() } else { a.cmp_base_branch.clone() }
+}
+
+priv fn gitgaps_merge_source_branch(a: GitArea) -> str {
+    if a.cmp_tree_primary { a.cmp_base_branch.clone() } else { a.cmp_tree_branch.clone() }
+}
+
+priv fn gitgaps_merge_source_path(a: GitArea) -> str {
+    if a.cmp_tree_primary { a.cmp_base_path.clone() } else { a.cmp_tree_path.clone() }
+}
+
+priv fn gitgaps_can_discard(a: GitArea, primary: bool, has_path: bool, path: str, current: bool) -> bool {
+    if !has_path || current { return false }
+    gitgaps_kind(a, primary, has_path, path) == "worktree"
+}
+
+priv fn gitgaps_preview_of(a: GitArea, path: str) -> GitgapsPreview {
+    for i in 0..a.previews.len() {
+        if a.previews[i].path == path { return a.previews[i].clone() }
+    }
+    GitgapsPreview {}
+}
+
+priv fn gitgaps_files_count(a: GitArea) -> u64 {
+    if a.git_scope == "all" { a.git_feega.len() + a.git_others.len() } else { a.git_feega.len() }
+}
+
+priv fn gitgaps_has_file(a: GitArea, want: str, file: str) -> bool {
+    for i in 0..a.git_feega.len() {
+        if a.git_feega[i] == file { return true }
+    }
+    if want == "all" {
+        for i in 0..a.git_others.len() {
+            if a.git_others[i] == file { return true }
+        }
+    }
+    false
+}
+
+priv fn gitgaps_can_commit(a: GitArea) -> bool {
+    a.git_state == "ready" && gitgaps_files_count(a) > 0 && a.git_message.trim().len() > 0 && !a.commit_pending
+}
+
+priv fn gitgaps_can_push(a: GitArea) -> bool {
+    a.git_state == "ready" && a.git_has_branch && a.git_remote.len() > 0 && (a.git_ahead > 0 || a.git_upstream.len() == 0)
+}
+
+priv fn gitgaps_primary_push(a: GitArea) -> bool {
+    a.git_remote.len() > 0
+}
+
+priv fn gitgaps_branch_line(a: GitArea) -> str {
+    if !a.git_has_branch { return "No branch checked out" }
+    let parts = a.git_branch.clone()
+    if a.git_ahead > 0 { parts = "${parts} · ${a.git_ahead} ahead" }
+    if a.git_behind > 0 { parts = "${parts} · ${a.git_behind} behind" }
+    parts
+}
+
+priv fn gitgaps_header(a: GitArea) -> str {
+    if a.git_scope == "all" {
+        let n = gitgaps_files_count(a)
+        if n == 1 { return "Commit all 1 changed file" }
+        return "Commit all ${n} changed files"
+    }
+    let changes = a.changes_count
+    let files = a.git_feega.len()
+    if changes == 1 { return "Commit 1 change in ${files} ${if files == 1 { "file" } else { "files" }}" }
+    "Commit ${changes} changes in ${files} ${if files == 1 { "file" } else { "files" }}"
+}
+
+priv fn gitgaps_notice_text(a: GitArea) -> str {
+    if a.git_state == "no-git" { return "Git is not installed or not on your PATH. Install it to commit from Feega." }
+    if a.git_state == "not-repo" { return "This folder is not a git repository." }
+    if a.git_state != "ready" { return "" }
+    if a.git_upstream.len() > 0 && a.git_behind > 0 && a.git_ahead > 0 {
+        return "${a.git_branch} and ${a.git_upstream} have diverged."
+    }
+    if a.git_remote.len() == 0 { return "This repository has no remote, so there is nowhere to push." }
+    if gitgaps_files_count(a) == 0 { return "Nothing to commit." }
+    ""
+}
+
+priv fn gitgaps_notice_fix(a: GitArea) -> str {
+    if a.git_state == "no-git" { return "none" }
+    if a.git_state == "not-repo" { return "copy-init" }
+    if a.git_state != "ready" { return "none" }
+    if a.git_upstream.len() > 0 && a.git_behind > 0 && a.git_ahead > 0 { return "sync" }
+    if a.git_remote.len() == 0 { return "copy-remote" }
+    "none"
+}
+
+priv fn gitgaps_sync_text(a: GitArea) -> str {
+    if a.git_state != "ready" || !a.git_has_branch || a.git_upstream.len() == 0 { return "" }
+    if a.git_behind > 0 {
+        let n = a.git_behind
+        return "${a.git_branch} is ${n} ${if n == 1 { "commit" } else { "commits" }} behind ${a.git_upstream}"
+    }
+    if a.git_ahead > 0 && a.git_behind == 0 {
+        let n = a.git_ahead
+        return "${a.git_branch} is ${n} ${if n == 1 { "commit" } else { "commits" }} ahead of ${a.git_upstream}"
+    }
+    ""
+}
+
+priv fn gitgaps_sync_kind(a: GitArea) -> str {
+    if a.git_behind > 0 { return "update" }
+    if a.git_ahead > 0 && a.git_behind == 0 { return "push" }
+    ""
+}
+
+priv fn gitgaps_pr_text(a: GitArea) -> str {
+    if a.pr_state != "conflicts" || a.pr_url.len() == 0 { return "" }
+    "Pull request #${a.pr_number} conflicts with ${a.pr_base}"
+}
+
+priv fn gitgaps_fix_label(a: GitArea, kind: str) -> str {
+    if kind == "sign-in" { return "Copy `gh auth login`" }
+    if kind == "copy-init" { return "Copy `git init`" }
+    if kind == "copy-remote" { return "Copy `git remote add origin <url>`" }
+    if kind == "sync" { if a.agent.len() > 0 { return "Ask ${a.agent_label} to sync" } else { return "Install an agent" } }
+    if kind == "agent" { if a.agent.len() > 0 { return "Fix with ${a.agent_label}" } else { return "Install an agent" } }
+    if kind == "pull" { return "Pull" }
+    if kind == "pull-and-push" { return "Pull and push" }
+    if kind == "identity" { return "Save" }
+    if kind == "cloud-save" { return "Save to GitHub" }
+    ""
+}
+
+priv fn gitgaps_fix_copy(kind: str) -> str {
+    if kind == "sign-in" { return "gh auth login" }
+    if kind == "copy-init" { return "git init" }
+    if kind == "copy-remote" { return "git remote add origin <url>" }
+    ""
+}
+
+priv fn gitgaps_attention(a: GitArea) -> bool {
+    let fix = gitgaps_notice_fix(a)
+    fix == "sync" || fix == "copy-init"
+}
+
+priv fn gitgaps_failed(a: GitArea) -> bool {
+    a.gresult_active && !a.gresult_ok
+}
+
+priv fn gitgaps_forced(a: GitArea) -> bool {
+    gitgaps_attention(a) || gitgaps_failed(a)
+}
+
+priv fn gitgaps_expanded(a: GitArea) -> bool {
+    a.git_open_pref || gitgaps_forced(a)
+}
+
+priv fn gitgaps_idle(a: GitArea) -> bool {
+    a.git_state == "ready" && a.changes_count == 0 && a.git_feega.len() == 0 && a.git_others.len() == 0
+}
+
+priv fn gitgaps_compare_out(a: GitArea) -> str {
+    if a.cmp_base_path.len() == 0 || a.cmp_tree_path.len() == 0 { return "" }
+    let paths: Vec<str> = []
+    paths.push(a.cmp_base_path.clone())
+    paths.push(a.cmp_tree_path.clone())
+    let pair = gitgaps_review_pair(a)
+    std.json.encode(GitAskCompare { kind: "tree-compare", paths, route: a.cmp_route.clone(), base: pair.0, path: pair.1, base_branch: a.cmp_base_branch.clone(), tree_branch: a.cmp_tree_branch.clone(), base_primary: a.cmp_base_primary, tree_primary: a.cmp_tree_primary })
+}
+
+priv fn gitgaps_compare_reset(mut a: GitArea) {
+    a.compare_open = false
+    a.cmp_menu = 0
+    a.cmp_side_note = ""
+    a.cmp_wait_side = 0
+    a.cmp_wait_branch = ""
+    a.cmp_ask = 0
+    a.cmp_discard_branch = ""
+    a.cmp_discard_path = ""
+    a.cmp_pending_merge = ""
+    a.cmp_pending_discard = ""
+    a.cmp_confirm = ""
+    a.cmp_note_outcome = ""
+    a.cmp_note_text = ""
+    a.cmp_note_path = ""
+    a.cmp_diff_note = ""
+    a.cmp_route_init = false
+}
+
+priv fn gitgaps_close_compare(mut a: GitArea) -> str {
+    let paths: Vec<str> = []
+    for i in 0..a.peeked.len() {
+        let p = a.peeked[i].path.clone()
+        if p.len() > 0 && (p == a.cmp_base_path || p == a.cmp_tree_path) { paths.push(p) }
+    }
+    gitgaps_compare_reset(mut a)
+    if paths.len() > 0 { return std.json.encode(GitAskUnpeek { kind: "tree-unpeek", paths }) }
+    ""
+}
+
+priv fn gitgaps_swap_flags(mut a: GitArea) {
+    let bb = a.cmp_base_branch.clone()
+    let bp = a.cmp_base_path.clone()
+    let bc = a.cmp_base_current
+    let bm = a.cmp_base_primary
+    a.cmp_base_branch = a.cmp_tree_branch.clone()
+    a.cmp_base_path = a.cmp_tree_path.clone()
+    a.cmp_base_current = a.cmp_tree_current
+    a.cmp_base_primary = a.cmp_tree_primary
+    a.cmp_tree_branch = bb
+    a.cmp_tree_path = bp
+    a.cmp_tree_current = bc
+    a.cmp_tree_primary = bm
+}
+
+priv fn gitgaps_side_set(mut a: GitArea, side: u64, branch: str, path: str, current: bool, primary: bool) {
+    if side == 1u64 {
+        a.cmp_base_branch = branch.clone()
+        a.cmp_base_path = path.clone()
+        a.cmp_base_current = current
+        a.cmp_base_primary = primary
+    } else {
+        a.cmp_tree_branch = branch.clone()
+        a.cmp_tree_path = path.clone()
+        a.cmp_tree_current = current
+        a.cmp_tree_primary = primary
+    }
 }
 
 fn GitArea.update(mut a: GitArea, move m: GitAreaMsg) -> str {
@@ -324,13 +1273,36 @@ fn GitArea.update(mut a: GitArea, move m: GitAreaMsg) -> str {
                 a.branch_open = true
                 a.switcher = false
                 a.branch_query = ""
+                a.edit_open = false
+                a.edit_confirm = ""
                 a.result_outcome = ""
                 a.result_text = ""
                 out = std.json.encode(GitAskKind { kind: "git-branches" })
             }
         }
         .Escape => {
-            if a.branch_open {
+            if a.ref_open {
+                a.ref_open = false
+                a.ref_confirming = false
+                a.ref_asking = false
+                a.ref_note = ""
+            } else if a.edit_open {
+                if a.edit_confirm.len() > 0 {
+                    a.edit_confirm = ""
+                    if a.edit_ask_id > 0 {
+                        out = std.json.encode(GitAskAnswer { kind: "edit-answer", id: a.edit_ask_id, yes: false })
+                        a.edit_ask_id = 0
+                        a.edit_ask_confirm = ""
+                    }
+                } else {
+                    a.edit_open = false
+                    if a.edit_ask_id > 0 {
+                        out = std.json.encode(GitAskAnswer { kind: "edit-answer", id: a.edit_ask_id, yes: false })
+                        a.edit_ask_id = 0
+                        a.edit_ask_confirm = ""
+                    }
+                }
+            } else if a.branch_open {
                 a.branch_open = false
                 a.branch_query = ""
             } else if a.switcher {
@@ -338,6 +1310,18 @@ fn GitArea.update(mut a: GitArea, move m: GitAreaMsg) -> str {
             } else if a.panel {
                 a.panel = false
                 a.panel_composing = false
+            } else if a.compare_open {
+                if a.cmp_confirm.len() > 0 {
+                    a.cmp_confirm = ""
+                } else if a.cmp_menu > 0 {
+                    a.cmp_menu = 0
+                } else {
+                    out = gitgaps_close_compare(mut a)
+                }
+            } else if a.changes_open {
+                a.changes_open = false
+                a.edit_open = false
+                a.edit_confirm = ""
             }
         }
         .SwitcherClose => { a.switcher = false }
@@ -414,11 +1398,351 @@ fn GitArea.update(mut a: GitArea, move m: GitAreaMsg) -> str {
             a.result_text = ""
             a.branch_open = false
             a.branch_query = ""
+            a.changes_open = true
+            a.gresult_active = false
             out = std.json.encode(GitAskOpen { kind: "git-open", open: true })
         }
         .BranchCancel => {
             a.result_outcome = ""
             a.result_text = ""
+        }
+        .OpenChanges => {
+            a.changes_open = true
+            a.branch_open = false
+            a.branch_query = ""
+            a.switcher = false
+            a.panel = false
+            a.panel_composing = false
+            out = std.json.encode(GitAskKind { kind: "git-refresh" })
+        }
+        .CloseChanges => {
+            a.changes_open = false
+            a.edit_open = false
+            a.edit_confirm = ""
+            if a.edit_ask_id > 0 {
+                out = std.json.encode(GitAskAnswer { kind: "edit-answer", id: a.edit_ask_id, yes: false })
+                a.edit_ask_id = 0
+                a.edit_ask_confirm = ""
+            }
+        }
+        .CommitMessage(t) => {
+            a.git_message = move t
+            a.git_typed = true
+        }
+        .CommitScope(scope) => { a.git_scope = move scope }
+        .CommitToggle => {
+            if !gitgaps_forced(a) {
+                a.git_open_pref = !gitgaps_expanded(a)
+                out = std.json.encode(GitAskOpen { kind: "git-open", open: a.git_open_pref })
+            }
+        }
+        .CommitSubmit => {
+            if gitgaps_can_commit(a) {
+                a.commit_pending = true
+                a.gresult_active = false
+                a.gresult_ok = false
+                a.git_typed = false
+                let after = if gitgaps_primary_push(a) { "push" } else { "stay" }
+                out = std.json.encode(GitAskCommit { kind: "git-commit", message: a.git_message.clone(), scope: a.git_scope.clone(), after: after })
+            }
+        }
+        .CommitOnly => {
+            if gitgaps_can_commit(a) {
+                a.commit_pending = true
+                a.gresult_active = false
+                a.gresult_ok = false
+                a.git_typed = false
+                out = std.json.encode(GitAskCommit { kind: "git-commit", message: a.git_message.clone(), scope: a.git_scope.clone(), after: "stay" })
+            }
+        }
+        .CommitName(t) => { a.commit_name = move t }
+        .CommitEmail(t) => { a.commit_email = move t }
+        .CommitFix(kind) => {
+            let copy = gitgaps_fix_copy(kind.clone())
+            if copy.len() > 0 {
+                out = std.json.encode(GitAskText { kind: "copy", text: copy })
+            } else if kind == "sync" || kind == "agent" {
+                if a.agent.len() > 0 {
+                    out = std.json.encode(GitAskAgent { kind: "git-fix", agent: a.agent.clone() })
+                }
+            } else if kind == "pull" {
+                a.commit_pending = true
+                out = std.json.encode(GitAskKind { kind: "git-pull" })
+            } else if kind == "pull-and-push" {
+                a.commit_pending = true
+                out = std.json.encode(GitAskKind { kind: "git-pull-push" })
+            } else if kind == "identity" {
+                a.commit_pending = true
+                a.commit_identity = true
+                out = std.json.encode(GitAskIdentity { kind: "git-identity", name: a.commit_name.clone(), email: a.commit_email.clone() })
+            } else if kind == "cloud-save" {
+                out = std.json.encode(GitAskCloud { kind: "gitgaps-cloud", act: "save" })
+            }
+        }
+        .CommitScm => { out = std.json.encode(GitAskKind { kind: "source-control" }) }
+        .SyncUpdate => {
+            a.commit_pending = true
+            a.gresult_active = false
+            out = std.json.encode(GitAskKind { kind: "git-update" })
+        }
+        .SyncPush => {
+            a.commit_pending = true
+            a.gresult_active = false
+            out = std.json.encode(GitAskKind { kind: "git-push" })
+        }
+        .PrResolve => {
+            if a.agent.len() > 0 {
+                out = std.json.encode(GitAskAgent { kind: "git-resolve-pr", agent: a.agent.clone() })
+            }
+        }
+        .CloudSave => { out = std.json.encode(GitAskCloud { kind: "gitgaps-cloud", act: "save" }) }
+        .CloudPull => { out = std.json.encode(GitAskCloud { kind: "gitgaps-cloud", act: "pull" }) }
+        .CloudBarAct(action) => {
+            if a.cloud_pending.len() == 0 { out = std.json.encode(GitAskBar { kind: "gitgaps-cloud-bar", action: move action }) }
+        }
+        .CloudStepsToggle => { a.csteps_open = !a.csteps_open }
+        .CloudStepUndo(id) => { out = std.json.encode(GitAskUndo { kind: "agent-undo", id: move id }) }
+        .CloudOpenSaid => {
+            if a.cloud_said_url.len() > 0 { out = std.json.encode(GitAskUrl { kind: "external", url: a.cloud_said_url.clone() }) }
+        }
+        .CompareOpen { branch, path, current, primary } => {
+            let at = gitgaps_current(a)
+            if at < a.trees.len() && path.len() > 0 && (!a.trees[at].has_path || a.trees[at].path != path) {
+                a.compare_open = true
+                if primary && !a.trees[at].primary {
+                    a.cmp_base_branch = branch
+                    a.cmp_base_path = path
+                    a.cmp_base_current = current
+                    a.cmp_base_primary = primary
+                    a.cmp_tree_branch = a.trees[at].branch.clone()
+                    a.cmp_tree_path = if a.trees[at].has_path { a.trees[at].path.clone() } else { "" }
+                    a.cmp_tree_current = a.trees[at].current
+                    a.cmp_tree_primary = a.trees[at].primary
+                } else {
+                    a.cmp_base_branch = a.trees[at].branch.clone()
+                    a.cmp_base_path = if a.trees[at].has_path { a.trees[at].path.clone() } else { "" }
+                    a.cmp_base_current = a.trees[at].current
+                    a.cmp_base_primary = a.trees[at].primary
+                    a.cmp_tree_branch = branch
+                    a.cmp_tree_path = path
+                    a.cmp_tree_current = current
+                    a.cmp_tree_primary = primary
+                }
+                a.cmp_route = if a.app_route.len() > 0 { a.app_route.clone() } else { "/" }
+                a.cmp_route_init = true
+                a.cmp_menu = 0
+                a.cmp_confirm = ""
+                a.cmp_side_note = ""
+                a.cmp_diff_note = ""
+                a.cmp_wait_side = 0
+                a.cmp_wait_branch = ""
+                a.cmp_note_outcome = ""
+                a.cmp_note_text = ""
+                a.cmp_note_path = ""
+                a.switcher = false
+                a.panel = false
+                a.panel_composing = false
+                out = gitgaps_compare_out(a)
+            }
+        }
+        .CompareClose => { out = gitgaps_close_compare(mut a) }
+        .CompareRoute(route) => {
+            a.cmp_route = move route
+            out = gitgaps_compare_out(a)
+        }
+        .CompareSide(side) => { a.cmp_menu = if a.cmp_menu == side { 0 } else { side } }
+        .CompareSidePick { side, branch, path, current, primary } => {
+            a.cmp_menu = 0
+            a.cmp_side_note = ""
+            if path.len() > 0 {
+                let other_same = if side == 1u64 { a.cmp_tree_branch == branch } else { a.cmp_base_branch == branch }
+                if other_same {
+                    gitgaps_swap_flags(mut a)
+                } else {
+                    gitgaps_side_set(mut a, side, branch.clone(), path.clone(), current, primary)
+                }
+                a.cmp_confirm = ""
+                a.cmp_diff_note = ""
+                out = gitgaps_compare_out(a)
+            } else {
+                let known = ""
+                for i in 0..a.peeked.len() {
+                    if a.peeked[i].branch == branch && a.peeked[i].path.len() > 0 { known = a.peeked[i].path.clone() }
+                }
+                if known.len() > 0 {
+                    gitgaps_side_set(mut a, side, branch.clone(), known.clone(), false, false)
+                    a.cmp_confirm = ""
+                    out = gitgaps_compare_out(a)
+                } else if a.trees_peek {
+                    a.cmp_wait_side = side
+                    a.cmp_wait_branch = branch.clone()
+                    let which = if side == 1u64 { "base" } else { "tree" }
+                    out = std.json.encode(GitAskPeek { kind: "tree-peek", branch, side: which })
+                } else {
+                    a.cmp_side_note = "Temporary worktrees are not available here."
+                }
+            }
+        }
+        .CompareSwap => {
+            gitgaps_swap_flags(mut a)
+            a.cmp_menu = 0
+            a.cmp_confirm = ""
+            a.cmp_diff_note = ""
+            out = gitgaps_compare_out(a)
+        }
+        .CompareMergeAsk => {
+            if gitgaps_mergeable(a) && gitgaps_review_ok(a) && a.review.ahead > 0 {
+                a.cmp_confirm = "merge"
+            }
+        }
+        .CompareMergeGo(mode) => {
+            if a.cmp_confirm == "merge" && gitgaps_mergeable(a) {
+                let path = gitgaps_merge_source_path(a)
+                a.cmp_pending_merge = path.clone()
+                a.cmp_confirm = ""
+                a.cmp_note_outcome = ""
+                a.cmp_note_text = ""
+                a.cmp_note_path = ""
+                out = std.json.encode(GitAskMerge { kind: "tree-merge", base: gitgaps_merge_base(a), path, mode: move mode })
+            }
+        }
+        .CompareConfirmCancel => { a.cmp_confirm = "" }
+        .CompareConfirmYes => {
+            let kind = a.cmp_confirm.clone()
+            if kind == "discard" || kind == "force" {
+                let path = a.cmp_discard_path.clone()
+                let force = kind == "force"
+                a.cmp_confirm = ""
+                a.cmp_note_outcome = ""
+                a.cmp_note_text = ""
+                a.cmp_note_path = ""
+                if path.len() > 0 {
+                    a.cmp_pending_discard = path.clone()
+                    out = std.json.encode(GitAskDiscard { kind: "tree-discard", path, force: force })
+                }
+            }
+        }
+        .ComparePickDiscard { branch, path } => {
+            a.cmp_discard_branch = branch
+            a.cmp_discard_path = path
+            a.cmp_confirm = "discard"
+        }
+        .CompareDiffNote => { a.cmp_diff_note = "Pixel diff is not connected." }
+        .RefOpen { token, x, y } => {
+            if token.len() > 0 {
+                a.ref_open = true
+                a.ref_token = token.clone()
+                a.ref_loaded = false
+                a.ref_found = false
+                a.ref_type = ""
+                a.ref_title = ""
+                a.ref_state = ""
+                a.ref_author = ""
+                a.ref_url = ""
+                a.ref_fork = ""
+                a.ref_files = []
+                a.ref_asking = false
+                a.ref_note = ""
+                a.ref_confirming = false
+                a.ref_x = x
+                a.ref_y = y
+                a.ref_wait_rev = ""
+                a.ref_wait_compare = false
+                out = std.json.encode(GitAskRef { kind: "git-ref-card", token })
+            }
+        }
+        .RefClose => {
+            a.ref_open = false
+            a.ref_confirming = false
+            a.ref_asking = false
+            a.ref_note = ""
+            a.ref_wait_rev = ""
+            a.ref_wait_compare = false
+        }
+        .RefSee => {
+            if a.ref_open {
+                if a.ref_fork.len() > 0 && !a.ref_confirming {
+                    a.ref_confirming = true
+                } else {
+                    a.ref_asking = true
+                    a.ref_note = ""
+                    let confirmed = a.ref_confirming
+                    a.ref_confirming = false
+                    out = std.json.encode(GitAskRefSee { kind: "git-ref-see", token: a.ref_token.clone(), confirmed: confirmed })
+                }
+            }
+        }
+        .RefCancel => { a.ref_confirming = false }
+        .EditToggle => {
+            a.edit_open = !a.edit_open
+            if !a.edit_open {
+                a.edit_confirm = ""
+                if a.edit_ask_id > 0 {
+                    out = std.json.encode(GitAskAnswer { kind: "edit-answer", id: a.edit_ask_id, yes: false })
+                    a.edit_ask_id = 0
+                    a.edit_ask_confirm = ""
+                }
+            }
+        }
+        .EditClose => {
+            a.edit_open = false
+            a.edit_confirm = ""
+            if a.edit_ask_id > 0 {
+                out = std.json.encode(GitAskAnswer { kind: "edit-answer", id: a.edit_ask_id, yes: false })
+                a.edit_ask_id = 0
+                a.edit_ask_confirm = ""
+            }
+        }
+        .EditChoose(dest) => {
+            if dest != a.edit_choice && a.edit_busy_kind.len() == 0 && a.edit_sent_kind.len() == 0 {
+                a.edit_sent_kind = if dest == "worktree" { "to-worktree" } else { "to-branch" }
+                a.edit_confirm = ""
+                out = std.json.encode(GitAskDest { kind: "edit-destination", destination: move dest })
+            }
+        }
+        .EditEnd(ending) => {
+            a.edit_sent_kind = if ending == "merge" { "merge" } else if ending == "pull-request" { "pull-request" } else { "discard-tree" }
+            a.edit_confirm = ""
+            out = std.json.encode(GitAskEnd { kind: "edit-end", ending: move ending })
+        }
+        .EditApply => { out = std.json.encode(GitAskKind { kind: "session-apply" }) }
+        .EditDiscard => { out = std.json.encode(GitAskKind { kind: "session-discard" }) }
+        .EditChanges => {
+            a.changes_open = true
+            a.edit_open = false
+            a.edit_confirm = ""
+        }
+        .EditAskConfirm(kind) => { a.edit_confirm = move kind }
+        .EditConfirmCancel => {
+            a.edit_confirm = ""
+            if a.edit_ask_id > 0 {
+                out = std.json.encode(GitAskAnswer { kind: "edit-answer", id: a.edit_ask_id, yes: false })
+                a.edit_ask_id = 0
+                a.edit_ask_confirm = ""
+            }
+        }
+        .EditConfirmYes => {
+            let kind = a.edit_confirm.clone()
+            a.edit_confirm = ""
+            if a.edit_ask_id > 0 {
+                out = std.json.encode(GitAskAnswer { kind: "edit-answer", id: a.edit_ask_id, yes: true })
+                a.edit_ask_id = 0
+                a.edit_ask_confirm = ""
+            } else if kind == "discard-all" {
+                out = std.json.encode(GitAskKind { kind: "session-discard" })
+            } else if kind == "merge" {
+                a.edit_sent_kind = "merge"
+                out = std.json.encode(GitAskEnd { kind: "edit-end", ending: "merge" })
+            } else if kind == "pull-request" {
+                a.edit_sent_kind = "pull-request"
+                out = std.json.encode(GitAskEnd { kind: "edit-end", ending: "pull-request" })
+            } else if kind == "discard-tree" {
+                a.edit_sent_kind = "discard-tree"
+                out = std.json.encode(GitAskEnd { kind: "edit-end", ending: "discard" })
+            }
+        }
+        .OpenUrl(url) => {
+            if url.len() > 0 { out = std.json.encode(GitAskUrl { kind: "external", url: move url }) }
         }
     }
     out
@@ -584,16 +1908,23 @@ priv fn git_switcher(s: State, a: GitArea, mut v: ui.View<Msg>) {
                             let i = rows[k]
                             let r = a.trees[i]
                             let cur = if r.current { kit.rgba(0x1F5EFF, 0.16) } else { kit.NONE }
-                            kit.tap(mut v, "sw-row${k}", kit.Style { w: .Fill, h: .Px(SW_ROW_H), radius: 4.0, bg: cur, hover_bg: if r.current { cur } else { SW_HOVER }, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 10.0, align: .Center }, true, .GitArea(.SwitcherPick { path: if r.has_path { r.path.clone() } else { "" }, current: r.current })) { mut v =>
-                                kit.row(mut v, "thumb", kit.Style { w: .Px(SW_THUMB_W), h: .Px(SW_THUMB_H), radius: 4.0, bg: SW_INPUT, align: .Center, justify: .Center }) { mut v =>
-                                    git_icon(mut v, "i", .GitBranch, 14.0, SW_FAINT)
-                                }
-                                kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
-                                    kit.row(mut v, "line", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
-                                        kit.text(mut v, "n", r.branch, kit.Style { size: 11.0, mono: true, fg: if r.current { SW_TEXT } else { SW_MUTED } })
-                                        if r.running { git_dot(mut v, "d", G_GREEN) }
+                            kit.row(mut v, "sw-item${k}", kit.Style { w: .Fill, h: .Px(SW_ROW_H), gap: 0.0, align: .Center }) { mut v =>
+                                kit.tap(mut v, "sw-row${k}", kit.Style { w: .Fill, h: .Px(SW_ROW_H), radius: 4.0, bg: cur, hover_bg: if r.current { cur } else { SW_HOVER }, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 10.0, align: .Center }, true, .GitArea(.SwitcherPick { path: if r.has_path { r.path.clone() } else { "" }, current: r.current })) { mut v =>
+                                    kit.row(mut v, "thumb", kit.Style { w: .Px(SW_THUMB_W), h: .Px(SW_THUMB_H), radius: 4.0, bg: SW_INPUT, align: .Center, justify: .Center }) { mut v =>
+                                        git_icon(mut v, "i", .GitBranch, 14.0, SW_FAINT)
                                     }
-                                    kit.text(mut v, "s", git_sw_sub(a, i), kit.Style { w: .Fill, size: 11.0, fg: SW_FAINT })
+                                    kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+                                        kit.row(mut v, "line", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                                            kit.text(mut v, "n", r.branch, kit.Style { size: 11.0, mono: true, fg: if r.current { SW_TEXT } else { SW_MUTED } })
+                                            if r.running { git_dot(mut v, "d", G_GREEN) }
+                                        }
+                                        kit.text(mut v, "s", git_sw_sub(a, i), kit.Style { w: .Fill, size: 11.0, fg: SW_FAINT })
+                                    }
+                                }
+                                if r.has_path && !r.current {
+                                    kit.tap(mut v, "sw-cmp${k}", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: SW_HOVER }, true, .GitArea(.CompareOpen { branch: r.branch.clone(), path: r.path.clone(), current: r.current, primary: r.primary })) { mut v =>
+                                        gitgaps_columns(mut v, "i", 14.0, SW_MUTED)
+                                    }
                                 }
                             }
                         }
@@ -648,7 +1979,14 @@ priv fn git_panel_row(a: GitArea, i: u64, mut v: ui.View<Msg>) {
                     kit.text(mut v, "rv", "review", kit.Style { size: 10.0, fg: G_TEXT, bg: kit.rgba(0x0A84FF, 0.22), radius: 8.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
                 }
                 if r.pr > 0 {
-                    git_pr_icon(mut v, "pr", 13.0, G_PR)
+                    kit.tap(mut v, "prref", kit.Style { w: .Px(16.0), h: .Px(16.0), align: .Center, justify: .Center }, true, .GitArea(.RefOpen { token: "#${r.pr}", x: 64.0, y: 96.0 + i.to_f32() * 29.0 })) { mut v =>
+                        git_pr_icon(mut v, "pr", 13.0, G_PR)
+                    }
+                }
+            }
+            if r.has_path && !r.primary {
+                kit.tap(mut v, "cmp${i}", kit.Style { w: .Px(26.0), h: .Px(PANEL_ROW_H), radius: 4.0, align: .Center, justify: .Center, hover_bg: kit.rgba(0xFFFFFF, 0.06) }, true, .GitArea(.CompareOpen { branch: r.branch.clone(), path: r.path.clone(), current: r.current, primary: r.primary })) { mut v =>
+                    gitgaps_columns(mut v, "i", 14.0, G_ICON)
                 }
             }
         }
@@ -834,16 +2172,21 @@ priv fn git_bm_commit(a: GitArea, idx: u64, mut v: ui.View<Msg>) {
 }
 
 priv fn git_branch_menu(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    let left = if a.changes_open { 52.0 + if s.chat { s.width() } else { 0.0 } + 8.0 + 12.0 } else { BM_X }
+    let top = if a.changes_open { 126.0 } else { BM_Y }
+    let bw = if a.changes_open { 572.0 } else { BM_W }
     git_scrim(mut v, 0.0, 0.0, kit.NONE, .GitArea(.BranchClose))
-    git_layer(mut v, "bm-wrap", BM_X, BM_Y) { mut v =>
-        kit.col(mut v, "bmenu", kit.Style { w: .Px(BM_W), bg: BM_BG, radius: 10.0, border: BM_LINE, border_w: 1.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
+    git_layer(mut v, "bm-wrap", left, top) { mut v =>
+        kit.col(mut v, "bmenu", kit.Style { w: .Px(bw), bg: BM_BG, radius: 10.0, border: BM_LINE, border_w: 1.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
             if !a.branches_loaded {
                 kit.text(mut v, "bm-wait", "Loading…", kit.Style { w: .Fill, size: 12.0, fg: G_DIM })
             } else if a.branches_state != "ready" {
                 let msg = if a.branches_state == "no-git" { "Git is not installed or not on your PATH." } else if a.branches_state == "not-repo" { "This folder is not a git repository." } else { "Git is off." }
                 kit.text(mut v, "bm-off", msg, kit.Style { w: .Fill, size: 12.0, fg: G_DIM })
             } else {
-                kit.text(mut v, "state", if a.dirty == 0 { "No uncommitted changes" } else if a.dirty == 1 { "1 uncommitted change" } else { "${a.dirty} uncommitted changes" }, kit.Style { w: .Fill, size: 12.0, fg: if a.dirty > 0 { G_ORANGE } else { G_FAINT } })
+                kit.tap(mut v, "state", kit.Style { w: .Fill, h: .Px(17.0) }, true, .GitArea(.OpenChanges)) { mut v =>
+                    kit.text(mut v, "t", if a.dirty == 0 { "No uncommitted changes" } else if a.dirty == 1 { "1 uncommitted change" } else { "${a.dirty} uncommitted changes" }, kit.Style { w: .Fill, size: 12.0, fg: if a.dirty > 0 { G_ORANGE } else { G_FAINT } })
+                }
                 if a.detached {
                     kit.col(mut v, "notice", kit.Style { w: .Fill, bg: G_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 }) { mut v =>
                         kit.text(mut v, "t", "HEAD is detached at ${a.branch_text}. New commits belong to no branch until you create one.", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: G_DIM })
@@ -909,14 +2252,868 @@ priv fn git_branch_menu(s: State, a: GitArea, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn gitgaps_chevron(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color, up: bool) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 12.0
+        let st = ui.canvas.StrokeStyle { width: 1.4, ink: git_ink(c) }
+        if up {
+            cv.line(ui.canvas.Pt { x: 2.5 * k, y: 7.5 * k }, ui.canvas.Pt { x: 6.0 * k, y: 4.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 6.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 9.5 * k, y: 7.5 * k }, st)
+        } else {
+            cv.line(ui.canvas.Pt { x: 2.5 * k, y: 4.5 * k }, ui.canvas.Pt { x: 6.0 * k, y: 8.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 6.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 9.5 * k, y: 4.5 * k }, st)
+        }
+    }
+}
+
+priv fn gitgaps_columns(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 14.0
+        let st = ui.canvas.StrokeStyle { width: 1.25, ink: git_ink(c) }
+        cv.line(ui.canvas.Pt { x: 2.4 * k, y: 2.4 * k }, ui.canvas.Pt { x: 11.6 * k, y: 2.4 * k }, st)
+        cv.line(ui.canvas.Pt { x: 11.6 * k, y: 2.4 * k }, ui.canvas.Pt { x: 11.6 * k, y: 11.6 * k }, st)
+        cv.line(ui.canvas.Pt { x: 11.6 * k, y: 11.6 * k }, ui.canvas.Pt { x: 2.4 * k, y: 11.6 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.4 * k, y: 11.6 * k }, ui.canvas.Pt { x: 2.4 * k, y: 2.4 * k }, st)
+        cv.line(ui.canvas.Pt { x: 7.0 * k, y: 2.4 * k }, ui.canvas.Pt { x: 7.0 * k, y: 11.6 * k }, st)
+    }
+}
+
+priv fn gitgaps_trash(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 14.0
+        let st = ui.canvas.StrokeStyle { width: 1.2, ink: git_ink(c) }
+        cv.line(ui.canvas.Pt { x: 3.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 11.0 * k, y: 4.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 5.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 5.2 * k, y: 2.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 5.2 * k, y: 2.5 * k }, ui.canvas.Pt { x: 8.8 * k, y: 2.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 8.8 * k, y: 2.5 * k }, ui.canvas.Pt { x: 9.0 * k, y: 4.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.2 * k, y: 4.0 * k }, ui.canvas.Pt { x: 4.8 * k, y: 11.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.8 * k, y: 11.5 * k }, ui.canvas.Pt { x: 9.2 * k, y: 11.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 9.2 * k, y: 11.5 * k }, ui.canvas.Pt { x: 9.8 * k, y: 4.0 * k }, st)
+    }
+}
+
+priv fn gitgaps_merge_icon(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 14.0
+        let st = ui.canvas.StrokeStyle { width: 1.25, ink: git_ink(c) }
+        cv.line(ui.canvas.Pt { x: 4.0 * k, y: 2.5 * k }, ui.canvas.Pt { x: 4.0 * k, y: 8.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.0 * k, y: 4.5 * k }, ui.canvas.Pt { x: 7.0 * k, y: 6.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 7.0 * k, y: 6.5 * k }, ui.canvas.Pt { x: 10.0 * k, y: 6.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.0 * k, y: 2.5 * k }, ui.canvas.Pt { x: 10.0 * k, y: 9.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.8 * k, y: 10.8 * k }, ui.canvas.Pt { x: 3.4 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 3.4 * k, y: 10.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 9.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.0 * k, y: 9.8 * k }, ui.canvas.Pt { x: 4.6 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.6 * k, y: 10.0 * k }, ui.canvas.Pt { x: 5.2 * k, y: 10.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 8.8 * k, y: 10.8 * k }, ui.canvas.Pt { x: 9.4 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 9.4 * k, y: 10.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 9.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.0 * k, y: 9.8 * k }, ui.canvas.Pt { x: 10.6 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.6 * k, y: 10.0 * k }, ui.canvas.Pt { x: 11.2 * k, y: 10.8 * k }, st)
+    }
+}
+
+priv fn gitgaps_alert(a: GitArea, text: str, kind: str, bad: bool, mut v: ui.View<Msg>) {
+    let label = gitgaps_fix_label(a, kind.clone())
+    kit.col(mut v, "galert${kind}", kit.Style { w: .Fill, bg: GITGAPS_MENU, radius: 18.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 6.0 }) { mut v =>
+        kit.text(mut v, "t", text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: if bad { WHITE } else { TEXT_2 } })
+        if kind == "identity" {
+            kit.col(mut v, "ident", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.field(mut v, "nm", "Your name", a.commit_name, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: WHITE, bg: GITGAPS_MENU, radius: 16.0, pl: 10.0, pr: 10.0 }, { move t => .GitArea(.CommitName(move t)) })
+                kit.field(mut v, "em", "you@example.com", a.commit_email, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: WHITE, bg: GITGAPS_MENU, radius: 16.0, pl: 10.0, pr: 10.0 }, { move t => .GitArea(.CommitEmail(move t)) })
+            }
+        }
+        if label.len() > 0 {
+            let disabled = a.commit_pending
+            kit.tap(mut v, "fix", kit.Style { w: .Hug, h: .Px(26.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: kit.rgb(0x2A2A2A), hover_bg: kit.rgb(0x333333), opacity: if disabled { 0.5 } else { 1.0 } }, true, .GitArea(.CommitFix(kind.clone()))) { mut v =>
+                kit.text(mut v, "l", label, kit.Style { size: 12.0, fg: G_BLUE })
+            }
+        }
+    }
+}
+
+priv fn gitgaps_commit_files(a: GitArea) -> Vec<str> {
+    let files: Vec<str> = []
+    for i in 0..a.git_feega.len() { files.push(a.git_feega[i].clone()) }
+    if a.git_scope == "all" {
+        for i in 0..a.git_others.len() { files.push(a.git_others[i].clone()) }
+    }
+    files
+}
+
+priv fn gitgaps_commit(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    if a.git_state == "off" { return }
+    if !a.git_loaded {
+        kit.col(mut v, "gskeleton", kit.Style { w: .Fill, h: .Px(36.0) }) { _v => }
+        return
+    }
+    let expanded = gitgaps_expanded(a)
+    let idle = gitgaps_idle(a)
+    let failed = gitgaps_failed(a)
+    let notice_text = gitgaps_notice_text(a)
+    let notice_fix = gitgaps_notice_fix(a)
+    kit.col(mut v, "gitcommit", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        if expanded && !idle {
+            kit.col(mut v, "body", kit.Style { w: .Fill, pt: 8.0, gap: 6.0 }) { mut v =>
+                if a.git_state == "ready" {
+                    kit.text(mut v, "h3", gitgaps_header(a), kit.Style { w: .Fill, size: 12.0, weight: .Medium, fg: TEXT_2 })
+                    kit.field(mut v, "msg", "Commit message", a.git_message, kit.Style { w: .Fill, h: .Px(71.0), size: 12.0, fg: TEXT_1, bg: GITGAPS_MENU, radius: 16.0, pt: 10.0, pb: 10.0, pl: 14.0, pr: 14.0 }, { move t => .GitArea(.CommitMessage(move t)) })
+                    kit.row(mut v, "scope", kit.Style { w: .Fill, h: .Px(32.0), bg: GITGAPS_MENU, radius: 16.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0 }) { mut v =>
+                        let on0 = a.git_scope != "all"
+                        kit.tap(mut v, "s0", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: if on0 { kit.rgb(0x575757) } else { kit.NONE }, hover_bg: if on0 { kit.rgb(0x575757) } else { kit.rgb(0x252525) } }, true, .GitArea(.CommitScope("feega"))) { mut v =>
+                            kit.text(mut v, "t", "Feega edits", kit.Style { size: 12.0, fg: if on0 { TEXT_1 } else { TEXT_2 } })
+                        }
+                        let on1 = a.git_scope == "all"
+                        kit.tap(mut v, "s1", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: if on1 { kit.rgb(0x575757) } else { kit.NONE }, hover_bg: if on1 { kit.rgb(0x575757) } else { kit.rgb(0x252525) } }, true, .GitArea(.CommitScope("all"))) { mut v =>
+                            kit.text(mut v, "t", "All changes", kit.Style { size: 12.0, fg: if on1 { TEXT_1 } else { TEXT_2 } })
+                        }
+                    }
+                    if a.git_scope == "all" && a.git_others.len() > 0 {
+                        let n = a.git_others.len()
+                        kit.text(mut v, "hint", "Includes ${n} ${if n == 1 { "file" } else { "files" }} you edited outside Feega.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                    }
+                    let files = gitgaps_commit_files(a)
+                    if files.len() > 0 {
+                        let fh = std.f32.min(84.0, files.len().to_f32() * 17.0)
+                        kit.scroll(mut v, "files", kit.Style { w: .Fill, h: .Px(fh), gap: 2.0 }) { mut v =>
+                            for i in 0..files.len() {
+                                kit.text(mut v, "f${i}", files[i], kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                            }
+                        }
+                    }
+                    kit.row(mut v, "buttons", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                        if gitgaps_primary_push(a) {
+                            let can = gitgaps_can_commit(a)
+                            kit.tap(mut v, "only", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, opacity: if can { 1.0 } else { 0.5 } }, true, .GitArea(.CommitOnly)) { mut v =>
+                                kit.text(mut v, "t", "Commit only", kit.Style { size: 12.0, fg: TEXT_1 })
+                            }
+                        }
+                        kit.grow(mut v, "sgrow")
+                        kit.tap(mut v, "scm", kit.Style { w: .Hug, h: .Px(28.0), pl: 4.0, pr: 4.0, align: .Center, justify: .Center }, true, .GitArea(.CommitScm)) { mut v =>
+                            kit.text(mut v, "t", "Open in Source Control", kit.Style { size: 12.0, fg: TEXT_2 })
+                        }
+                    }
+                }
+                if failed {
+                    gitgaps_alert(a, a.gresult_text.clone(), a.gresult_fix.clone(), true, mut v)
+                }
+                if notice_text.len() > 0 {
+                    gitgaps_alert(a, notice_text.clone(), notice_fix.clone(), false, mut v)
+                }
+            }
+        }
+        if idle {
+            kit.text(mut v, "idle", "No changes to commit", kit.Style { w: .Fill, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_3 })
+            if failed {
+                kit.col(mut v, "failedbody", kit.Style { w: .Fill, pt: 8.0 }) { mut v =>
+                    gitgaps_alert(a, a.gresult_text.clone(), a.gresult_fix.clone(), true, mut v)
+                }
+            }
+            if notice_text.len() > 0 && notice_fix != "none" {
+                kit.col(mut v, "noticebody", kit.Style { w: .Fill, pt: 8.0 }) { mut v =>
+                    gitgaps_alert(a, notice_text.clone(), notice_fix.clone(), false, mut v)
+                }
+            }
+        }
+        if a.gresult_active && a.gresult_ok {
+            kit.text(mut v, "ok", a.gresult_text.clone(), kit.Style { w: .Fill, pb: 8.0, size: 12.0, fg: TEXT_2 })
+        }
+        if !idle {
+            kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(40.0), pt: 6.0, pb: 6.0, gap: 6.0, align: .Center }) { mut v =>
+                if a.git_state == "ready" {
+                    if !expanded {
+                        kit.field(mut v, "line", "Commit message", a.git_message, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: TEXT_1, bg: GITGAPS_MENU, radius: 14.0, pl: 14.0, pr: 14.0 }, { move t => .GitArea(.CommitMessage(move t)) })
+                    } else {
+                        kit.grow(mut v, "sp")
+                    }
+                    let can = gitgaps_can_commit(a)
+                    kit.button(mut v, "quick", if gitgaps_primary_push(a) { "Commit & push" } else { "Commit" }, kit.Style { h: .Px(28.0), size: 12.0, weight: .Medium, radius: 14.0, pl: 14.0, pr: 14.0, bg: WARM, fg: WHITE, hover_bg: WARM_HOVER, opacity: if can { 1.0 } else { 0.5 } }, .GitArea(.CommitSubmit))
+                } else {
+                    kit.text(mut v, "branch", notice_text.clone(), kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.grow(mut v, "sp")
+                }
+                let toggle_on = !gitgaps_forced(a)
+                kit.tap(mut v, "tog", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG, opacity: if toggle_on { 1.0 } else { 0.5 } }, true, .GitArea(.CommitToggle)) { mut v =>
+                    gitgaps_chevron(mut v, "i", 14.0, TEXT_2, expanded)
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_cloud_save(a: GitArea, mut v: ui.View<Msg>) {
+    let busy = a.cloud_pending.len() > 0
+    kit.col(mut v, "cloudsave", kit.Style { w: .Fill, pt: 10.0, pb: 10.0, gap: 8.0 }) { mut v =>
+        if a.cloud_bar_kind == "saved" && a.cloud_bar_text.len() > 0 {
+            if a.cloud_bar_href.len() > 0 {
+                kit.tap(mut v, "saved", kit.Style { w: .Hug, h: .Px(17.0) }, true, .GitArea(.OpenUrl(a.cloud_bar_href.clone()))) { mut v =>
+                    kit.text(mut v, "t", a.cloud_bar_text.clone(), kit.Style { size: 13.0, fg: TEXT_2 })
+                }
+            } else {
+                kit.text(mut v, "saved", a.cloud_bar_text.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+            }
+        } else if a.cloud_bar_text.len() > 0 {
+            kit.text(mut v, "line", a.cloud_bar_text.clone(), kit.Style { w: .Fill, size: 13.0, fg: GITGAPS_RED })
+        }
+        if a.cloud_said {
+            kit.row(mut v, "saidrow", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", a.cloud_said_text.clone(), kit.Style { w: .Fill, size: 13.0, fg: if a.cloud_said_ok { TEXT_2 } else { GITGAPS_RED } })
+                if a.cloud_said_url.len() > 0 {
+                    kit.tap(mut v, "open", kit.Style { w: .Hug, h: .Px(18.0) }, true, .GitArea(.CloudOpenSaid)) { mut v =>
+                        kit.text(mut v, "l", "Open it", kit.Style { size: 13.0, fg: G_BLUE })
+                    }
+                }
+            }
+        }
+        kit.row(mut v, "btns", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "save", kit.Style { w: .Hug, h: .Px(32.0), radius: 999.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: WARM, hover_bg: WARM_HOVER, opacity: if busy { 0.6 } else { 1.0 } }, true, .GitArea(.CloudSave)) { mut v =>
+                kit.text(mut v, "t", if a.cloud_pending == "save" { "Saving…" } else { "Save to GitHub" }, kit.Style { size: 13.0, weight: .Medium, fg: WHITE })
+            }
+            kit.tap(mut v, "pull", kit.Style { w: .Hug, h: .Px(32.0), radius: 999.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: GITGAPS_DIV, border_w: 1.0, opacity: if busy { 0.6 } else { 1.0 } }, true, .GitArea(.CloudPull)) { mut v =>
+                kit.text(mut v, "t", if a.cloud_pending == "pull" { "Opening…" } else { "Open pull request" }, kit.Style { size: 13.0, fg: TEXT_1 })
+            }
+        }
+    }
+}
+
+priv fn gitgaps_sync_notice(a: GitArea, mut v: ui.View<Msg>) {
+    let text = gitgaps_sync_text(a)
+    if text.len() == 0 { return }
+    let kind = gitgaps_sync_kind(a)
+    kit.row(mut v, "syncnotice", kit.Style { w: .Fill, ml: 12.0, mr: 12.0, mt: 8.0, mb: 8.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, radius: 18.0, bg: GITGAPS_MENU, border: ACCENT_BLUE, border_w: 1.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.text(mut v, "t", text, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+        if !a.commit_pending {
+            kit.button(mut v, "act", if kind == "update" { "Update" } else { "Push" }, kit.Style { h: .Px(28.0), size: 13.0, weight: .Medium, radius: 8.0, pl: 12.0, pr: 12.0, bg: ACCENT_BLUE, fg: WHITE, hover_bg: ACCENT_BLUE }, if kind == "update" { .GitArea(.SyncUpdate) } else { .GitArea(.SyncPush) })
+        } else {
+            kit.button(mut v, "act", if kind == "update" { "Update" } else { "Push" }, kit.Style { h: .Px(28.0), size: 13.0, weight: .Medium, radius: 8.0, pl: 12.0, pr: 12.0, bg: ACCENT_BLUE, fg: WHITE, hover_bg: ACCENT_BLUE, opacity: 0.45 }, .GitArea(.Idle))
+        }
+    }
+}
+
+priv fn gitgaps_pr_notice(a: GitArea, mut v: ui.View<Msg>) {
+    let text = gitgaps_pr_text(a)
+    if text.len() == 0 { return }
+    let label = if a.agent.len() > 0 { "Resolve with ${a.agent_label}" } else { "Install an agent" }
+    kit.col(mut v, "prnotice", kit.Style { w: .Fill, ml: 12.0, mr: 12.0, mt: 8.0, mb: 8.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, radius: 18.0, bg: GITGAPS_MENU, border: ACCENT_BLUE, border_w: 1.0, gap: 8.0 }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "txt", kit.Style { w: .Fill, h: .Px(20.0) }, true, .GitArea(.OpenUrl(a.pr_url.clone()))) { mut v =>
+                kit.text(mut v, "t", text, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+            }
+            kit.button(mut v, "resolve", label, kit.Style { h: .Px(28.0), size: 13.0, weight: .Medium, radius: 8.0, pl: 12.0, pr: 12.0, bg: ACCENT_BLUE, fg: WHITE, hover_bg: ACCENT_BLUE, opacity: if a.agent.len() > 0 { 1.0 } else { 0.45 } }, .GitArea(.PrResolve))
+        }
+        if a.pr_files.len() > 0 {
+            kit.col(mut v, "files", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                for i in 0..a.pr_files.len() {
+                    kit.text(mut v, "f${i}", a.pr_files[i], kit.Style { w: .Fill, size: 12.0, mono: true, fg: TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_cloud_steps(a: GitArea, mut v: ui.View<Msg>) {
+    if a.csteps_count == 0 { return }
+    kit.col(mut v, "csteps", kit.Style { w: .Fill, mt: 8.0, gap: 4.0 }) { mut v =>
+        kit.tap(mut v, "sum", kit.Style { w: .Fill, h: .Px(28.0), gap: 4.0, align: .Center }, true, .GitArea(.CloudStepsToggle)) { mut v =>
+            gitgaps_chevron(mut v, "ch", 12.0, TEXT_2, a.csteps_open)
+            kit.text(mut v, "t", "Claude steps (${a.csteps_count})", kit.Style { size: 12.0, fg: TEXT_2 })
+            if a.csteps_busy { kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: G_GREEN }) { _v => } }
+        }
+        if a.csteps_open {
+            kit.col(mut v, "list", kit.Style { w: .Fill, gap: 2.0, pb: 6.0 }) { mut v =>
+                for i in 0..a.csteps.len() {
+                    let step = a.csteps[i]
+                    kit.row(mut v, "s${i}", kit.Style { w: .Fill, h: .Px(22.0), gap: 6.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "c", step.clock, kit.Style { size: 11.0, fg: TEXT_3 })
+                        kit.text(mut v, "l", "${step.verb} ${step.label}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        if step.undo {
+                            kit.tap(mut v, "u", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .GitArea(.CloudStepUndo(step.id.clone()))) { mut v =>
+                                git_icon(mut v, "i", .Undo2, 12.0, TEXT_3)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_changes_panel(s: State, mut v: ui.View<Msg>) {
+    let a = s.git
+    let left = 52.0 + if s.chat { s.width() } else { 0.0 } + 8.0
+    let top = 44.0
+    let w = v.width() - left - 8.0
+    let h = v.height() - top - 8.0
+    if w < 200.0 || h < 100.0 { return }
+    panel_box(mut v, "gitgaps-changes", GITGAPS_SLOT_CHANGES, left, top, w, h) { mut v =>
+        let shadow = v.style(ui.Style { bg: .Some(git_ink(GITGAPS_STAGE)), radius: 22.0, clip_children: true })
+        v.col("gp", ui.Box { w: .Fill, h: .Fill, style: shadow }) { mut v =>
+            kit.col(mut v, "inner", kit.Style { w: .Fill, h: .Fill, pt: 12.0, pb: 16.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+                kit.text(mut v, "title", "changes", kit.Style { w: .Fill, h: .Px(30.0), size: 28.0, weight: .Semibold, fg: TEXT_1 })
+                gitgaps_sync_notice(a, mut v)
+                gitgaps_pr_notice(a, mut v)
+                kit.row(mut v, "branchrow", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    let pill = kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, gap: 4.0, align: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG }
+                    if a.edit_choice == "worktree" && a.edit_where.len() > 0 {
+                        kit.tap(mut v, "branchpill", pill, true, .GitArea(.BranchToggle)) { mut v =>
+                            git_icon(mut v, "i", .GitBranch, 12.0, TEXT_1)
+                            let name = if a.branch_text.len() > 0 { a.branch_text.clone() } else { a.git_branch.clone() }
+                            kit.text(mut v, "n", name, kit.Style { w: .Hug, size: 12.0, fg: if a.detached { G_ORANGE } else { TEXT_1 } })
+                            if a.dirty > 0 { kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: WARM }) { _v => } }
+                            kit.grow(mut v, "g")
+                            git_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3)
+                        }
+                    } else {
+                        kit.tap(mut v, "branchpill", pill, true, .GitArea(.BranchToggle)) { mut v =>
+                            git_icon(mut v, "i", .GitBranch, 12.0, TEXT_1)
+                            let name = if a.branch_text.len() > 0 { a.branch_text.clone() } else { a.git_branch.clone() }
+                            kit.text(mut v, "n", name, kit.Style { w: .Hug, size: 12.0, fg: if a.detached { G_ORANGE } else { TEXT_1 } })
+                            if a.dirty > 0 { kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: WARM }) { _v => } }
+                            kit.grow(mut v, "g")
+                            git_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3)
+                        }
+                    }
+                }
+                if a.edit_choice == "worktree" && a.edit_where.len() > 0 {
+                    gitgaps_edit_trigger(s, a, mut v)
+                }
+                if a.cloud_has {
+                    gitgaps_cloud_save(a, mut v)
+                } else {
+                    gitgaps_commit(s, a, mut v)
+                }
+                gitgaps_cloud_steps(a, mut v)
+            }
+        }
+    }
+}
+
+priv fn gitgaps_edit_title(a: GitArea) -> str {
+    if a.edit_choice == "worktree" && a.edit_tree_present { a.edit_tree_branch.clone() } else { a.edit_where.clone() }
+}
+
+priv fn gitgaps_edit_busy(a: GitArea) -> bool {
+    a.edit_busy_kind.len() > 0 || a.edit_sent_kind.len() > 0
+}
+
+priv fn gitgaps_edit_trigger(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    let title = gitgaps_edit_title(a)
+    let busy = gitgaps_edit_busy(a)
+    let pending = if a.session_present && a.session_state == "active" && a.session_files > 0 { a.session_changes } else { 0u64 }
+    kit.tap(mut v, "editdest", kit.Style { w: .Px(320.0), h: .Px(24.0), radius: 12.0, pl: 8.0, pr: 8.0, gap: 4.0, align: .Center, bg: kit.NONE, hover_bg: HOVER_BG }, true, .GitArea(.EditToggle)) { mut v =>
+        git_icon(mut v, "i", .GitBranch, 12.0, TEXT_2)
+        kit.text(mut v, "w", title, kit.Style { w: .Hug, size: 12.0, weight: .Semibold, fg: TEXT_2 })
+        if pending > 0 {
+            kit.text(mut v, "b", "${pending}", kit.Style { size: 10.0, weight: .Medium, fg: WHITE, bg: ACCENT_BLUE, radius: 7.0, pl: 4.0, pr: 4.0, pt: 1.0, pb: 1.0 })
+        }
+    }
+}
+
+priv fn gitgaps_edit_confirm_block(s: State, a: GitArea, kind: str, mut v: ui.View<Msg>) {
+    let facts_changes = if a.session_state == "active" && a.session_files > 0 { a.session_changes } else { 0u64 }
+    let into = if a.edit_tree_base.len() > 0 { a.edit_tree_base.clone() } else { "your branch".clone() }
+    let branch = a.edit_tree_branch.clone()
+    let question = if kind == "discard-all" {
+        "Discard ${facts_changes} ${if facts_changes == 1 { "change" } else { "changes" }}? This can't be undone."
+    } else if kind == "merge" {
+        "Merge into ${into}? This changes your branch."
+    } else if kind == "discard-tree" {
+        "Discard ${branch}? Its edits are deleted. Your branch is not touched."
+    } else {
+        "Push ${branch} to origin and open a pull request into ${into}?"
+    }
+    let agent_line = if kind == "discard-all" { "Agent wants to discard all changes of this session." } else if kind == "merge" { "Agent wants to merge the worktree into your branch." } else if kind == "discard-tree" { "Agent wants to discard the worktree and its edits." } else { "Agent wants to push the worktree and open a pull request." }
+    let yes_label = if kind == "discard-all" || kind == "discard-tree" { "Discard" } else if kind == "merge" { "Merge" } else { "Open pull request" }
+    let danger = kind != "pull-request"
+    kit.col(mut v, "confirm", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, radius: 4.0, bg: kit.rgba(GITGAPS_RED.argb & 0xFFFFFF, 0.10), gap: 8.0 }) { mut v =>
+        if a.edit_ask_id > 0 && a.edit_ask_confirm == kind {
+            kit.text(mut v, "by", agent_line, kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_TEXT })
+        }
+        kit.text(mut v, "q", question, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: GITGAPS_MENU_TEXT })
+        kit.row(mut v, "btns", kit.Style { w: .Fill, gap: 6.0, align: .Center, justify: .End }) { mut v =>
+            kit.tap(mut v, "cancel", kit.Style { w: .Hug, h: .Px(26.0), radius: 4.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG }, true, .GitArea(.EditConfirmCancel)) { mut v =>
+                kit.text(mut v, "t", "Cancel", kit.Style { size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_TEXT })
+            }
+            if danger {
+                kit.tap(mut v, "yes", kit.Style { w: .Hug, h: .Px(26.0), radius: 4.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: GITGAPS_RED, hover_bg: GITGAPS_RED }, true, .GitArea(.EditConfirmYes)) { mut v =>
+                    kit.text(mut v, "t", yes_label, kit.Style { size: 11.0, weight: .Semibold, fg: WHITE })
+                }
+            } else {
+                kit.tap(mut v, "yes", kit.Style { w: .Hug, h: .Px(30.0), radius: 16.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: G_ORANGE, hover_bg: G_ORANGE }, true, .GitArea(.EditConfirmYes)) { mut v =>
+                    kit.text(mut v, "t", yes_label, kit.Style { size: 11.0, weight: .Semibold, fg: WHITE })
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_edit_menu(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    let left = 52.0 + if s.chat { s.width() } else { 0.0 } + 8.0 + 12.0
+    let top = 44.0 + 12.0 + 30.0 + 8.0 + 28.0 + 8.0 + 24.0 + 10.0
+    git_layer(mut v, "gitgaps-editwrap", left, top) { mut v =>
+        kit.col(mut v, "editmenu", kit.Style { w: .Px(372.0), bg: GITGAPS_MENU, radius: 14.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 0.0 }) { mut v =>
+            let busy = gitgaps_edit_busy(a)
+            if a.session_present {
+                kit.col(mut v, "session", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "h4", "THIS SESSION", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_DIM })
+                    let tracked = a.session_state != "off"
+                    let counts = "${a.session_changes} ${if a.session_changes == 1 { "change" } else { "changes" }} · ${a.session_files} ${if a.session_files == 1 { "file" } else { "files" }}"
+                    let state_line = if tracked { "${counts} · ${a.session_label}" } else { a.session_label.clone() }
+                    kit.text(mut v, "state", state_line, kit.Style { w: .Fill, size: 12.0, fg: GITGAPS_MENU_DIM })
+                    if a.session_dirty > 0 {
+                        kit.text(mut v, "dirty", "${a.session_dirty} ${if a.session_dirty == 1 { "file" } else { "files" }} with your own changes", kit.Style { w: .Fill, size: 12.0, fg: GITGAPS_MENU_TEXT, bg: kit.rgba(G_ORANGE.argb & 0xFFFFFF, 0.14), radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 })
+                    }
+                    if a.edit_confirm == "discard-all" {
+                        gitgaps_edit_confirm_block(s, a, "discard-all", mut v)
+                    } else {
+                        kit.row(mut v, "btns", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                            if tracked {
+                                let can_apply = a.session_can_apply && !busy
+                                kit.tap(mut v, "apply", kit.Style { w: .Hug, h: .Px(30.0), radius: 16.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: G_ORANGE, hover_bg: G_ORANGE, opacity: if can_apply { 1.0 } else { 0.5 } }, true, .GitArea(.EditApply)) { mut v =>
+                                    kit.text(mut v, "t", "Apply", kit.Style { size: 11.0, weight: .Semibold, fg: WHITE })
+                                }
+                                let can_discard = a.session_can_discard && !busy
+                                kit.tap(mut v, "discard", kit.Style { w: .Hug, h: .Px(26.0), radius: 4.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: kit.NONE, hover_bg: HOVER_BG, border: kit.rgba(GITGAPS_RED.argb & 0xFFFFFF, 0.45), border_w: 1.0, opacity: if can_discard { 1.0 } else { 0.5 } }, true, .GitArea(.EditAskConfirm("discard-all"))) { mut v =>
+                                    kit.text(mut v, "t", "Discard all", kit.Style { size: 11.0, weight: .Semibold, fg: GITGAPS_RED })
+                                }
+                            }
+                            kit.grow(mut v, "gpush")
+                            kit.tap(mut v, "chg", kit.Style { w: .Hug, h: .Px(26.0), pl: 4.0, pr: 4.0, align: .Center, justify: .Center, bg: kit.NONE, hover_bg: HOVER_BG }, true, .GitArea(.EditChanges)) { mut v =>
+                                kit.text(mut v, "t", "Changes", kit.Style { size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_DIM })
+                            }
+                        }
+                    }
+                }
+            }
+            kit.col(mut v, "dest", kit.Style { w: .Fill, mt: 10.0, pt: 10.0, gap: 6.0 }) { mut v =>
+                kit.col(mut v, "dline", kit.Style { w: .Fill, h: .Px(1.0), bg: GITGAPS_DIV }) { _v => }
+                kit.text(mut v, "h4", "WHERE MY EDITS GO", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_DIM, mt: 10.0 })
+                kit.col(mut v, "opts", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                    for i in 0..a.edit_options.len() {
+                        let o = a.edit_options[i]
+                        let current = o.destination == a.edit_choice
+                        let off = o.reason.len() > 0 || busy
+                        kit.col(mut v, "o${i}", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                            kit.tap(mut v, "oi${i}", kit.Style { w: .Fill, gap: 10.0, align: .Start, radius: 4.0, pt: 7.0, pb: 7.0, pl: 8.0, pr: 8.0, bg: if current { kit.rgba(G_BLUE.argb & 0xFFFFFF, 0.08) } else { kit.NONE }, hover_bg: if current { kit.rgba(G_BLUE.argb & 0xFFFFFF, 0.08) } else { kit.rgb(0x252525) }, border: if current { G_BLUE } else { kit.NONE }, border_w: if current { 1.0 } else { 0.0 }, opacity: if off && !current { 0.55 } else { 1.0 } }, true, .GitArea(.EditChoose(o.destination.clone()))) { mut v =>
+                                kit.row(mut v, "rad", kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, mt: 2.0, border: if current { G_BLUE } else { GITGAPS_MENU_DIM }, border_w: 1.5, align: .Center, justify: .Center }) { mut v =>
+                                    if current { kit.col(mut v, "d", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: G_BLUE }) { _v => } }
+                                }
+                                kit.col(mut v, "tx", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                                    kit.text(mut v, "nm", o.label, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: GITGAPS_MENU_TEXT })
+                                    kit.text(mut v, "ds", o.description, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: GITGAPS_MENU_DIM })
+                                }
+                            }
+                            if o.reason.len() > 0 {
+                                kit.text(mut v, "why", o.reason, kit.Style { w: .Fill, pl: 28.0, pr: 6.0, pt: 2.0, size: 11.0, fg: GITGAPS_MENU_DIM })
+                            }
+                        }
+                    }
+                }
+                if a.edit_warning.len() > 0 {
+                    kit.text(mut v, "warn", a.edit_warning.clone(), kit.Style { w: .Fill, size: 12.0, fg: GITGAPS_MENU_TEXT, bg: kit.rgba(G_ORANGE.argb & 0xFFFFFF, 0.14), radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 })
+                }
+                kit.text(mut v, "hint", "Switching moves nothing: edits already made stay where they are until you merge or discard them.", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: GITGAPS_MENU_DIM })
+                if a.edit_error.len() > 0 {
+                    kit.text(mut v, "err", a.edit_error.clone(), kit.Style { w: .Fill, size: 12.0, fg: GITGAPS_MENU_TEXT, bg: kit.rgba(GITGAPS_RED.argb & 0xFFFFFF, 0.14), radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 })
+                }
+            }
+            if a.edit_tree_present {
+                kit.col(mut v, "wt", kit.Style { w: .Fill, pt: 10.0, gap: 6.0 }) { mut v =>
+                    kit.col(mut v, "wline", kit.Style { w: .Fill, h: .Px(1.0), bg: GITGAPS_DIV }) { _v => }
+                    kit.text(mut v, "h4", "WORKTREE ${std.text.ascii_upper_str(a.edit_tree_branch.clone())}", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_DIM, mt: 10.0 })
+                    if a.edit_confirm == "merge" {
+                        gitgaps_edit_confirm_block(s, a, "merge", mut v)
+                    } else if a.edit_confirm == "discard-tree" {
+                        gitgaps_edit_confirm_block(s, a, "discard-tree", mut v)
+                    } else if a.edit_confirm == "pull-request" {
+                        gitgaps_edit_confirm_block(s, a, "pull-request", mut v)
+                    } else {
+                        kit.col(mut v, "stack", kit.Style { w: .Fill, gap: 6.0, align: .Stretch }) { mut v =>
+                            if a.edit_tree_pr.len() > 0 {
+                                kit.tap(mut v, "prlink", kit.Style { w: .Fill, h: .Px(26.0), radius: 4.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center, justify: .Center, bg: kit.rgb(0x1F1F1F), hover_bg: HOVER_BG }, true, .GitArea(.OpenUrl(a.edit_tree_pr.clone()))) { mut v =>
+                                    git_pr_icon(mut v, "i", 13.0, GITGAPS_MENU_TEXT)
+                                    kit.text(mut v, "t", "Pull request opened", kit.Style { size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_TEXT })
+                                }
+                            } else {
+                                let opening = a.edit_busy_kind == "pull-request" || a.edit_sent_kind == "pull-request"
+                                let prlabel = if opening && a.edit_busy_label.len() > 0 { a.edit_busy_label.clone() } else if opening { "Opening pull request…".clone() } else { "Open pull request".clone() }
+                                kit.tap(mut v, "pr", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center, justify: .Center, bg: G_ORANGE, hover_bg: G_ORANGE, opacity: if busy { 0.5 } else { 1.0 } }, true, .GitArea(.EditAskConfirm("pull-request"))) { mut v =>
+                                    git_pr_icon(mut v, "i", 13.0, WHITE)
+                                    kit.text(mut v, "t", prlabel, kit.Style { size: 11.0, weight: .Semibold, fg: WHITE })
+                                }
+                            }
+                            let merging = a.edit_busy_kind == "merge" || a.edit_sent_kind == "merge"
+                            let mlabel = if merging && a.edit_busy_label.len() > 0 { a.edit_busy_label.clone() } else if merging { "Merging…".clone() } else { "Merge into ${if a.edit_tree_base.len() > 0 { a.edit_tree_base.clone() } else { "your branch".clone() }}" }
+                            kit.tap(mut v, "merge", kit.Style { w: .Fill, h: .Px(26.0), radius: 4.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center, justify: .Center, bg: kit.rgb(0x1F1F1F), hover_bg: HOVER_BG, opacity: if busy { 0.5 } else { 1.0 } }, true, .GitArea(.EditAskConfirm("merge"))) { mut v =>
+                                gitgaps_merge_icon(mut v, "i", 13.0, GITGAPS_MENU_TEXT)
+                                kit.text(mut v, "t", mlabel, kit.Style { size: 11.0, weight: .Semibold, fg: GITGAPS_MENU_TEXT })
+                            }
+                            let discarding = a.edit_busy_kind == "discard-tree" || a.edit_sent_kind == "discard-tree"
+                            let dlabel = if discarding && a.edit_busy_label.len() > 0 { a.edit_busy_label.clone() } else if discarding { "Discarding worktree…".clone() } else { "Discard worktree".clone() }
+                            kit.tap(mut v, "disc", kit.Style { w: .Fill, h: .Px(26.0), radius: 4.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center, justify: .Center, bg: kit.NONE, hover_bg: HOVER_BG, border: kit.rgba(GITGAPS_RED.argb & 0xFFFFFF, 0.45), border_w: 1.0, opacity: if busy { 0.5 } else { 1.0 } }, true, .GitArea(.EditAskConfirm("discard-tree"))) { mut v =>
+                                gitgaps_trash(mut v, "i", 13.0, GITGAPS_RED)
+                                kit.text(mut v, "t", dlabel, kit.Style { size: 11.0, weight: .Semibold, fg: GITGAPS_RED })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_ref_card(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    if !a.ref_open { return }
+    git_scrim(mut v, 0.0, 0.0, kit.NONE, .GitArea(.RefClose))
+    let max_x = 52.0 + s.width() + 8.0 - 8.0 - 300.0
+    let xx = std.f32.clamp(a.ref_x, 8.0, std.f32.max(8.0, max_x))
+    let yy = std.f32.max(8.0, a.ref_y)
+    git_layer(mut v, "gitgaps-refwrap", xx, yy) { mut v =>
+        kit.col(mut v, "refcard", kit.Style { w: .Px(300.0), bg: PANEL, radius: 12.0, border: kit.rgba(0xFFFFFF, 0.12), border_w: 1.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "tok", a.ref_token, kit.Style { w: .Fill, size: 13.0, mono: true, fg: ACCENT_BLUE })
+                if a.ref_loaded && a.ref_found && a.ref_state.len() > 0 {
+                    kit.text(mut v, "st", std.text.lower(a.ref_state.clone()), kit.Style { size: 11.0, fg: TEXT_2, bg: INPUT, radius: 999.0, pl: 8.0, pr: 8.0, pt: 1.0, pb: 1.0 })
+                }
+            }
+            if !a.ref_loaded {
+                kit.text(mut v, "load", "Loading", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+            } else if !a.ref_found {
+                kit.text(mut v, "gone", "Nothing found for this reference.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+            } else {
+                kit.text(mut v, "title", a.ref_title, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                if a.ref_author.len() > 0 {
+                    let line = if a.ref_fork.len() > 0 { "${a.ref_author} · from a fork by ${a.ref_fork}" } else { a.ref_author.clone() }
+                    kit.text(mut v, "author", line, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                }
+                if a.ref_files.len() > 0 {
+                    let shown = std.num.min(a.ref_files.len(), 6u64)
+                    let fh = std.f32.min(120.0, shown.to_f32() * 15.0 + if a.ref_files.len() > 6u64 { 15.0 } else { 0.0 })
+                    kit.scroll(mut v, "reffiles", kit.Style { w: .Fill, h: .Px(fh), gap: 2.0 }) { mut v =>
+                        for i in 0..shown {
+                            kit.text(mut v, "f${i}", a.ref_files[i], kit.Style { w: .Fill, size: 11.0, mono: true, fg: TEXT_2 })
+                        }
+                        if a.ref_files.len() > 6u64 {
+                            kit.text(mut v, "more", "and ${a.ref_files.len() - 6u64} more", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        }
+                    }
+                }
+                if a.ref_confirming && a.ref_fork.len() > 0 {
+                    kit.text(mut v, "confirm", "This pull request comes from a fork by ${a.ref_fork}. Showing it runs their code on your computer. Show it anyway?", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: G_ORANGE })
+                }
+                if a.ref_note.len() > 0 {
+                    kit.text(mut v, "note", a.ref_note, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: G_ORANGE })
+                }
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center, mt: 4.0 }) { mut v =>
+                    if a.ref_url.len() >= 8u64 && a.ref_url[0..8u64] == "https://" {
+                        kit.tap(mut v, "gh", kit.Style { w: .Hug, h: .Px(28.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: kit.NONE, hover_bg: HOVER_BG, border: kit.rgba(0xFFFFFF, 0.12), border_w: 1.0 }, true, .GitArea(.OpenUrl(a.ref_url.clone()))) { mut v =>
+                            kit.text(mut v, "t", "Open on GitHub", kit.Style { size: 12.0, fg: TEXT_1 })
+                        }
+                    }
+                    if a.ref_type != "issue" {
+                        let label = if a.ref_confirming { "Show it" } else if a.ref_asking { "Opening" } else { "See in Feega" }
+                        kit.tap(mut v, "see", kit.Style { w: .Hug, h: .Px(28.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: ACCENT_BLUE, hover_bg: ACCENT_BLUE, opacity: if a.ref_asking { 0.6 } else { 1.0 } }, true, .GitArea(.RefSee)) { mut v =>
+                            kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: WHITE })
+                        }
+                        if a.ref_confirming {
+                            kit.tap(mut v, "cancel", kit.Style { w: .Hug, h: .Px(28.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: kit.NONE, hover_bg: HOVER_BG, border: kit.rgba(0xFFFFFF, 0.12), border_w: 1.0 }, true, .GitArea(.RefCancel)) { mut v =>
+                                kit.text(mut v, "t", "Cancel", kit.Style { size: 12.0, fg: TEXT_1 })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_cmp_left(s: State) -> f32 {
+    52.0 + if s.chat { s.width() } else { 0.0 } + 8.0
+}
+
+priv fn gitgaps_cmp_rect(s: State, mut v: ui.View<Msg>) -> (f32, f32, f32, f32) {
+    let left = gitgaps_cmp_left(s)
+    let top = 44.0
+    let w = v.width() - left - 8.0
+    let h = v.height() - top - 8.0
+    (left, top, w, h)
+}
+
+priv fn gitgaps_compare_pane(s: State, a: GitArea, side: u64, mut v: ui.View<Msg>) {
+    let branch = if side == 1u64 { a.cmp_base_branch.clone() } else { a.cmp_tree_branch.clone() }
+    let path = if side == 1u64 { a.cmp_base_path.clone() } else { a.cmp_tree_path.clone() }
+    let primary = if side == 1u64 { a.cmp_base_primary } else { a.cmp_tree_primary }
+    let has_path = path.len() > 0
+    let kind = gitgaps_kind(a, primary, has_path, path.clone())
+    kit.col(mut v, "pane${side}", kit.Style { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+        kit.row(mut v, "label", kit.Style { w: .Fill, h: .Px(28.0), pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "pick", kit.Style { w: .Hug, h: .Px(22.0), pl: 6.0, pr: 6.0, gap: 4.0, align: .Center, bg: kit.NONE, hover_bg: INPUT }, true, .GitArea(.CompareSide(side))) { mut v =>
+                kit.text(mut v, "b", branch.clone(), kit.Style { size: 12.0, mono: true, fg: TEXT_1 })
+                git_icon(mut v, "c", .ChevronDown, 12.0, TEXT_1)
+            }
+            kit.text(mut v, "k", kind, kit.Style { w: .Fill, size: 12.0, mono: true, fg: TEXT_3 })
+        }
+        let preview = gitgaps_preview_of(a, path.clone())
+        let ready = preview.state == "ready" && preview.url.len() > 0
+        let waiting = if side == 1u64 { a.cmp_wait_side == 1u64 } else { a.cmp_wait_side == 2u64 }
+        v.stack("pb${side}", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if ready && path.len() > 0 {
+                let white = v.style(ui.Style { bg: .Some(git_ink(WHITE)), clip_children: true })
+                v.col("wbg", ui.Box { w: .Fill, h: .Fill, style: white }) { _v => }
+                v.surface("cmp${side}", 200u32 + if side == 1u64 { GITGAPS_SLOT_BASE } else { GITGAPS_SLOT_TREE }, .Fill, .Fill)
+            } else {
+                let wait_text = if waiting && a.cmp_wait_branch.len() > 0 {
+                    "Preparing ${a.cmp_wait_branch}…"
+                } else if preview.state == "failed" {
+                    "Preview failed: ${preview.reason}"
+                } else {
+                    GITGAPS_WAIT_EMPTY.clone()
+                }
+                kit.col(mut v, "wait", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", wait_text, kit.Style { size: 12.0, fg: TEXT_2 })
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_hole(mut v: ui.View<Msg>, key: str, slot: u32, x: f32, y: f32, w: f32, h: f32) {
+    if w <= 0.0 || h <= 0.0 { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.stack("h", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v =>
+            v.surface("hole", 200u32 + slot, .Fill, .Fill)
+        }
+    }
+}
+
+priv fn gitgaps_compare_confirm(s: State, a: GitArea, left: f32, top: f32, w: f32, h: f32, mut v: ui.View<Msg>) {
+    if a.cmp_confirm.len() == 0 { return }
+    git_layer(mut v, "cmpconfirmwrap", left, top) { mut v =>
+        kit.col(mut v, "cmpconfirm", kit.Style { w: .Px(w), h: .Px(h), bg: kit.rgba(0x000000, 0.45), align: .Center, justify: .Center }) { mut v =>
+            let card = kit.Style { w: .Px(360.0), bg: PANEL, border: kit.rgb(0x3A3A3A), border_w: 1.0, radius: 8.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 6.0 }
+            if a.cmp_confirm == "merge" {
+                let src = gitgaps_merge_source_branch(a)
+                let into = gitgaps_merge_base(a)
+                let n = a.review.files.len()
+                let files_word = if n == 1u64 { "file changes" } else { "files change" }
+                let tail = if a.review.can_ff { "A fast-forward keeps history linear." } else { "${into} moved on, so only a merge commit works." }
+                kit.col(mut v, "card", card) { mut v =>
+                    kit.text(mut v, "h4", "Merge ${src} into ${into}?", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.text(mut v, "p", "${n} ${files_word} in ${into}. ${tail}", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2, mb: 6.0 })
+                    kit.row(mut v, "btns", kit.Style { w: .Fill, gap: 6.0, justify: .End, align: .Center }) { mut v =>
+                        kit.tap(mut v, "cancel", kit.Style { w: .Hug, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: GITGAPS_DIV, border_w: 1.0 }, true, .GitArea(.CompareConfirmCancel)) { mut v =>
+                            kit.text(mut v, "t", "Cancel", kit.Style { size: 12.0, fg: TEXT_1 })
+                        }
+                        let ff_on = a.review.can_ff
+                        kit.tap(mut v, "ff", kit.Style { w: .Hug, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: GITGAPS_DIV, border_w: 1.0, opacity: if ff_on { 1.0 } else { 0.5 } }, true, .GitArea(.CompareMergeGo("fast-forward"))) { mut v =>
+                            kit.text(mut v, "t", "Fast-forward", kit.Style { size: 12.0, fg: TEXT_1 })
+                        }
+                        kit.tap(mut v, "commit", kit.Style { w: .Hug, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: ACCENT_BLUE, hover_bg: ACCENT_BLUE }, true, .GitArea(.CompareMergeGo("commit"))) { mut v =>
+                            kit.text(mut v, "t", "Merge commit", kit.Style { size: 12.0, fg: WHITE })
+                        }
+                    }
+                }
+            } else if a.cmp_confirm == "discard" {
+                kit.col(mut v, "card", card) { mut v =>
+                    kit.text(mut v, "h4", "Discard ${a.cmp_discard_branch}?", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.text(mut v, "p", "Removes the worktree folder and deletes the branch. A branch with unmerged commits is kept unless you confirm again.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2, mb: 6.0 })
+                    kit.row(mut v, "btns", kit.Style { w: .Fill, gap: 6.0, justify: .End, align: .Center }) { mut v =>
+                        kit.tap(mut v, "cancel", kit.Style { w: .Hug, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: GITGAPS_DIV, border_w: 1.0 }, true, .GitArea(.CompareConfirmCancel)) { mut v =>
+                            kit.text(mut v, "t", "Cancel", kit.Style { size: 12.0, fg: TEXT_1 })
+                        }
+                        kit.tap(mut v, "discard", kit.Style { w: .Hug, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: GITGAPS_DIV, border_w: 1.0 }, true, .GitArea(.CompareConfirmYes)) { mut v =>
+                            kit.text(mut v, "t", "Discard", kit.Style { size: 12.0, fg: GITGAPS_RED })
+                        }
+                    }
+                }
+            } else if a.cmp_confirm == "force" {
+                kit.col(mut v, "card", card) { mut v =>
+                    kit.text(mut v, "h4", "${a.cmp_discard_branch} has unmerged work", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.text(mut v, "p", "Discarding deletes those commits for good.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2, mb: 6.0 })
+                    kit.row(mut v, "btns", kit.Style { w: .Fill, gap: 6.0, justify: .End, align: .Center }) { mut v =>
+                        kit.tap(mut v, "cancel", kit.Style { w: .Hug, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: GITGAPS_DIV, border_w: 1.0 }, true, .GitArea(.CompareConfirmCancel)) { mut v =>
+                            kit.text(mut v, "t", "Keep it", kit.Style { size: 12.0, fg: TEXT_1 })
+                        }
+                        kit.tap(mut v, "force", kit.Style { w: .Hug, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: GITGAPS_DIV, border_w: 1.0 }, true, .GitArea(.CompareConfirmYes)) { mut v =>
+                            kit.text(mut v, "t", "Discard anyway", kit.Style { size: 12.0, fg: GITGAPS_RED })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn gitgaps_compare_view(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    if !a.compare_open { return }
+    let rect = gitgaps_cmp_rect(s, mut v)
+    let left = rect.0
+    let top = rect.1
+    let w = rect.2
+    let h = rect.3
+    if w < 200.0 || h < 150.0 { return }
+    panel_box(mut v, "gitgaps-compare", GITGAPS_SLOT_COMPARE, left, top, w, h) { mut v =>
+        let shadow = v.style(ui.Style { bg: .Some(git_ink(PANEL)), radius: 22.0, clip_children: true })
+        v.col("cmp", ui.Box { w: .Fill, h: .Fill, style: shadow }) { mut v =>
+            kit.row(mut v, "chead", kit.Style { w: .Fill, h: .Px(40.0), pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
+                kit.text(mut v, "title", "Compare", kit.Style { size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                kit.row(mut v, "route", kit.Style { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "l", "Route", kit.Style { size: 12.0, fg: TEXT_2 })
+                    kit.field(mut v, "r", "Route", a.cmp_route, kit.Style { w: .Px(160.0), h: .Px(24.0), size: 12.0, mono: true, fg: TEXT_1, bg: INPUT, border: GITGAPS_DIV, border_w: 1.0, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => .GitArea(.CompareRoute(move t)) })
+                }
+                kit.tap(mut v, "diff", kit.Style { w: .Hug, h: .Px(24.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: INPUT, hover_bg: HOVER_BG }, true, .GitArea(.CompareDiffNote)) { mut v =>
+                    kit.text(mut v, "t", "Pixel diff", kit.Style { size: 12.0, fg: TEXT_1 })
+                }
+                if a.cmp_diff_note.len() > 0 {
+                    kit.text(mut v, "dn", a.cmp_diff_note, kit.Style { size: 12.0, fg: GITGAPS_RED })
+                }
+                kit.grow(mut v, "sp")
+                kit.tap(mut v, "close", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .GitArea(.CompareClose)) { mut v =>
+                    git_icon(mut v, "i", .X, 14.0, TEXT_2)
+                }
+            }
+            kit.col(mut v, "cline", kit.Style { w: .Fill, h: .Px(1.0), bg: GITGAPS_DIV }) { _v => }
+            let body_h = h - 41.0
+            let panes_h = body_h * 0.7
+            let review_h = body_h - panes_h
+            kit.row(mut v, "panes", kit.Style { w: .Fill, h: .Px(panes_h), gap: 0.0 }) { mut v =>
+                gitgaps_compare_pane(s, a, 1u64, mut v)
+                kit.col(mut v, "pdiv", kit.Style { w: .Px(1.0), h: .Fill, bg: GITGAPS_DIV }) { _v => }
+                gitgaps_compare_pane(s, a, 2u64, mut v)
+            }
+            kit.col(mut v, "review", kit.Style { w: .Fill, h: .Px(review_h), pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
+                kit.text(mut v, "h3", "Files changed", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                if gitgaps_review_ok(a) {
+                    kit.text(mut v, "meta", "${a.review.ahead} ahead, ${a.review.behind} behind ${a.review.base}", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                    if a.review.files.len() == 0 {
+                        kit.text(mut v, "none", "No changes against ${a.review.base}", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                    } else {
+                        let fh = std.f32.min(review_h - 120.0, a.review.files.len().to_f32() * 17.0)
+                        kit.scroll(mut v, "files", kit.Style { w: .Fill, h: .Px(std.f32.max(17.0, fh)), gap: 2.0 }) { mut v =>
+                            for i in 0..a.review.files.len() {
+                                let f = a.review.files[i]
+                                let add = if f.added.len() == 0 { "bin".clone() } else { "+${f.added}".clone() }
+                                let del = if f.removed.len() == 0 { "".clone() } else { "-${f.removed}".clone() }
+                                kit.row(mut v, "f${i}", kit.Style { w: .Fill, h: .Px(15.0), gap: 6.0, align: .Center }) { mut v =>
+                                    kit.text(mut v, "p", f.path, kit.Style { w: .Fill, size: 12.0, mono: true, fg: TEXT_1 })
+                                    kit.text(mut v, "a", add, kit.Style { size: 12.0, mono: true, fg: G_PR })
+                                    kit.text(mut v, "d", del, kit.Style { size: 12.0, mono: true, fg: GITGAPS_RED })
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    kit.text(mut v, "meta", "Reading changes…", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                }
+                if a.cmp_side_note.len() > 0 {
+                    kit.text(mut v, "sidenote", a.cmp_side_note, kit.Style { w: .Fill, size: 12.0, fg: GITGAPS_RED })
+                }
+                let note_path = a.cmp_note_path.clone()
+                let show_note = a.cmp_note_text.len() > 0 && ((gitgaps_mergeable(a) && note_path == gitgaps_merge_source_path(a)) || (a.cmp_pending_discard.len() > 0 && note_path == a.cmp_pending_discard))
+                if show_note {
+                    kit.text(mut v, "note", a.cmp_note_text, kit.Style { w: .Fill, size: 12.0, fg: if a.cmp_note_outcome == "done" { TEXT_2 } else { GITGAPS_RED } })
+                }
+                kit.grow(mut v, "sp")
+                kit.col(mut v, "acts", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    if gitgaps_mergeable(a) {
+                        let ready = gitgaps_review_ok(a) && a.review.ahead > 0
+                        let label = "Merge ${gitgaps_merge_source_branch(a)} into ${gitgaps_merge_base(a)}"
+                        kit.tap(mut v, "merge", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: ACCENT_BLUE, hover_bg: ACCENT_BLUE, opacity: if ready { 1.0 } else { 0.5 } }, true, .GitArea(.CompareMergeAsk)) { mut v =>
+                            kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: WHITE })
+                        }
+                    }
+                    if gitgaps_can_discard(a, a.cmp_base_primary, a.cmp_base_path.len() > 0, a.cmp_base_path.clone(), a.cmp_base_current) {
+                        kit.tap(mut v, "discbase", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: kit.rgb(0x3A3A3A), border_w: 1.0 }, true, .GitArea(.ComparePickDiscard { branch: a.cmp_base_branch.clone(), path: a.cmp_base_path.clone() })) { mut v =>
+                            kit.text(mut v, "t", "Discard ${a.cmp_base_branch}", kit.Style { size: 12.0, fg: GITGAPS_RED })
+                        }
+                    }
+                    if gitgaps_can_discard(a, a.cmp_tree_primary, a.cmp_tree_path.len() > 0, a.cmp_tree_path.clone(), a.cmp_tree_current) {
+                        kit.tap(mut v, "disctree", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, bg: GITGAPS_MENU, hover_bg: HOVER_BG, border: kit.rgb(0x3A3A3A), border_w: 1.0 }, true, .GitArea(.ComparePickDiscard { branch: a.cmp_tree_branch.clone(), path: a.cmp_tree_path.clone() })) { mut v =>
+                            kit.text(mut v, "t", "Discard ${a.cmp_tree_branch}", kit.Style { size: 12.0, fg: GITGAPS_RED })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    gitgaps_compare_confirm(s, a, left, top, w, h, mut v)
+    if a.cmp_confirm.len() > 0 { gitgaps_hole(mut v, "gitgaps-confirm-hole", GITGAPS_SLOT_CONFIRM, left, top, w, h) }
+}
+
+priv fn gitgaps_compare_menu(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    if !a.compare_open || a.cmp_menu == 0 { return }
+    let rect = gitgaps_cmp_rect(s, mut v)
+    let left = rect.0
+    let top = rect.1
+    let w = rect.2
+    let side = a.cmp_menu
+    let base_x = left + if side == 2u64 { w * 0.5 } else { 0.0 } + 12.0
+    let menu_y = top + 40.0 + 28.0 + 4.0
+    git_layer(mut v, "gitgaps-cmpmenu-wrap", base_x, menu_y) { mut v =>
+        kit.col(mut v, "cmpmenu", kit.Style { w: .Px(230.0), bg: GITGAPS_MENU, border: kit.rgb(0x3A3A3A), border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+            for i in 0..a.trees.len() {
+                let r = a.trees[i]
+                let kind = gitgaps_kind(a, r.primary, r.has_path, r.path.clone())
+                let reason = if !r.has_path && !a.trees_peek { "Temporary worktrees are not available here." } else { "" }
+                let off = reason.len() > 0
+                kit.tap(mut v, "mi${i}", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, bg: kit.NONE, hover_bg: if off { kit.NONE } else { HOVER_BG }, opacity: if off { 0.55 } else { 1.0 } }, true, .GitArea(.CompareSidePick { side: side, branch: r.branch.clone(), path: r.path.clone(), current: r.current, primary: r.primary })) { mut v =>
+                    kit.text(mut v, "n", r.branch, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                    kit.text(mut v, "k", kind, kit.Style { size: 11.0, fg: TEXT_3 })
+                }
+            }
+            kit.col(mut v, "sep", kit.Style { w: .Fill, h: .Px(1.0), bg: GITGAPS_DIV, mt: 4.0, mb: 4.0 }) { _v => }
+            kit.tap(mut v, "swap", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 6.0, align: .Center, hover_bg: HOVER_BG }, true, .GitArea(.CompareSwap)) { mut v =>
+                kit.text(mut v, "t", "Swap sides", kit.Style { size: 12.0, fg: TEXT_1 })
+            }
+        }
+    }
+    let menu_h = 45.0 + a.trees.len().to_f32() * 28.0
+    gitgaps_hole(mut v, "gitgaps-menu-hole", GITGAPS_SLOT_MENU, base_x, menu_y, 230.0, menu_h)
+}
+
+priv fn gitgaps_cloud_bar(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    if a.cloud_bar_kind != "bar" { return }
+    git_layer(mut v, "gitgaps-cbar-wrap", 0.0, 0.0) { mut v =>
+        kit.row(mut v, "cbar", kit.Style { w: .Px(v.width()), h: .Px(36.0), bg: GITGAPS_BAR_RED, pl: 16.0, pr: 16.0, gap: 12.0, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "t", a.cloud_bar_text.clone(), kit.Style { size: 13.0, fg: WHITE })
+            if a.cloud_bar_btn_label.len() > 0 {
+                let off = a.cloud_pending.len() > 0
+                let action = a.cloud_bar_btn_action.clone()
+                kit.tap(mut v, "b1", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, border: WHITE, border_w: 1.0, bg: kit.NONE, hover_bg: kit.rgba(0xFFFFFF, 0.12), opacity: if off { 0.6 } else { 1.0 } }, true, .GitArea(.CloudBarAct(action))) { mut v =>
+                    kit.text(mut v, "l", a.cloud_bar_btn_label.clone(), kit.Style { size: 13.0, fg: WHITE })
+                }
+            }
+            if a.cloud_bar_extra_label.len() > 0 {
+                let off = a.cloud_pending.len() > 0
+                let action = a.cloud_bar_extra_action.clone()
+                kit.tap(mut v, "b2", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, border: WHITE, border_w: 1.0, bg: kit.NONE, hover_bg: kit.rgba(0xFFFFFF, 0.12), opacity: if off { 0.6 } else { 1.0 } }, true, .GitArea(.CloudBarAct(action))) { mut v =>
+                    kit.text(mut v, "l", a.cloud_bar_extra_label.clone(), kit.Style { size: 13.0, fg: WHITE })
+                }
+            }
+            if a.cloud_said_url.len() > 0 {
+                kit.tap(mut v, "open", kit.Style { w: .Hug, h: .Px(24.0), pl: 4.0, pr: 4.0, align: .Center, justify: .Center }, true, .GitArea(.CloudOpenSaid)) { mut v =>
+                    kit.text(mut v, "l", "Open it", kit.Style { size: 13.0, fg: WHITE })
+                }
+            }
+        }
+    }
+}
+
 pub fn git_pane(s: State, mut v: ui.View<Msg>) {
     let a = s.git
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack("gitpane", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         git_chip(s, mut v)
+        if a.changes_open { gitgaps_changes_panel(s, mut v) }
         if a.switcher { git_switcher(s, a, mut v) }
         if a.panel { git_panel(s, a, mut v) }
+        if a.edit_open && a.changes_open { gitgaps_edit_menu(s, a, mut v) }
         if a.branch_open { git_branch_menu(s, a, mut v) }
+        if a.compare_open {
+            gitgaps_compare_view(s, a, mut v)
+            gitgaps_compare_menu(s, a, mut v)
+        }
+        if a.ref_open { gitgaps_ref_card(s, a, mut v) }
+        if a.cloud_bar_kind == "bar" { gitgaps_cloud_bar(s, a, mut v) }
     }
     v.on_key(.Escape, ui.Mods {}, .GitArea(.Escape))
 }
