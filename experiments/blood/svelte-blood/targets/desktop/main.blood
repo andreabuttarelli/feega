@@ -17,14 +17,16 @@ extern service Pages {
     fn ui_family(mut out: [u8]) -> u32 = "feega_ui_family"
 }
 
-fn pill_hole(x: f32, y: f32, w: f32, h: f32) needs { Pages } {
-    let r = h / 2.0
+fn round_hole(x: f32, y: f32, w: f32, h: f32, radius: f32) needs { Pages } {
+    let r = std.f32.min(radius, std.f32.min(w, h) / 2.0)
+    Pages.hole(x, y + r, w, h - r * 2.0)
     let top = 0.0f32
-    while top < h {
-        let step = std.f32.min(1.0, h - top)
-        let dy = std.f32.max(std.f32.abs(top - r), std.f32.abs(top + step - r))
+    while top < r {
+        let step = std.f32.min(1.0, r - top)
+        let dy = r - top
         let inset = r - std.f32.sqrt(std.f32.max(0.0, r * r - dy * dy))
         Pages.hole(x + inset, y + top, w - inset * 2.0, step)
+        Pages.hole(x + inset, y + h - top - step, w - inset * 2.0, step)
         top += step
     }
 }
@@ -139,8 +141,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
             Pages.begin()
             for p in lw.session.scene.surfaces() {
                 if p.slot_id >= app.PANEL_SLOT && p.slot_id < 300u32 && p.visible {
-                    if p.slot_id == app.DOCK_HOLE { pill_hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h) }
-                    else { Pages.hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h) }
+                    round_hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h, app.hole_radius(p.slot_id, p.rect.h))
                 }
                 if p.slot_id < 4u32 || p.slot_id == app.PLAY_SLOT {
                     Pages.place(p.slot_id, p.rect.x, p.rect.y, p.rect.w, p.rect.h, p.clip.x, p.clip.y, p.clip.w, p.clip.h, if p.visible { 1u32 } else { 0u32 })
