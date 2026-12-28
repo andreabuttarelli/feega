@@ -810,3 +810,66 @@ pub fn sheet_draw(s: State, mut v: ui.View<Msg>) {
         }
     }
 }
+
+test "usage original writes thousands short" {
+    assert m_tokens(512u64) == "512"
+    assert m_tokens(1500u64) == "1.5K"
+    assert m_tokens(42500u64) == "42.5K"
+}
+
+test "usage original writes millions short" {
+    assert m_tokens(1000000u64) == "1M"
+    assert m_tokens(1250000u64) == "1.3M"
+}
+
+test "new chat original lists team faces before installed providers" {
+    let s = State { roster: [TeamAgent { slug: "designer", name: "DESIGNER", role: "role", provider: "claude", state: .Active }, TeamAgent { slug: "dev", name: "DEV", role: "role", provider: "claude", state: .Active }], providers: [Provider { id: "claude", label: "claude", installed: true }, Provider { id: "codex", label: "codex", installed: true }] }
+    let cs = m_choices(s, "")
+    assert cs.len() == 4u64
+    assert cs[0].id == "team:designer"
+    assert cs[1].id == "team:dev"
+    assert cs[2].id == "provider:claude"
+    assert cs[3].id == "provider:codex"
+}
+
+test "new chat original keeps hidden leaves out off and uninstalled" {
+    let s = State { roster: [TeamAgent { slug: "a", name: "A", role: "role", provider: "claude", state: .Hidden }, TeamAgent { slug: "b", name: "B", role: "role", provider: "claude", state: .Off }], providers: [Provider { id: "claude", label: "claude", installed: true }, Provider { id: "gemini", label: "gemini", installed: false }] }
+    let cs = m_choices(s, "")
+    assert cs.len() == 2u64
+    assert cs[0].id == "team:a"
+    assert cs[1].id == "provider:claude"
+}
+
+test "new chat original starts a team agent on its provider and filters by query" {
+    let s = State { roster: [TeamAgent { slug: "designer", name: "DESIGNER", role: "role", provider: "codex", state: .Active }, TeamAgent { slug: "dev", name: "DEV", role: "role", provider: "claude", state: .Active }], providers: [Provider { id: "codex", label: "codex", installed: true }] }
+    let cs = m_choices(s, "")
+    assert cs[0].provider == "codex"
+    assert cs[0].slug == "designer"
+    assert cs[2].provider == "codex"
+    assert cs[2].slug == ""
+    let filtered = m_choices(s, "des")
+    assert filtered.len() == 1u64
+    assert filtered[0].id == "team:designer"
+}
+
+test "new chat original lists providers in the desktop order" {
+    let s = State { providers: [Provider { id: "gemini", label: "gemini", installed: true }, Provider { id: "codex", label: "codex", installed: true }, Provider { id: "claude", label: "claude", installed: true }] }
+    let cs = m_choices(s, "")
+    assert cs[0].id == "provider:claude"
+    assert cs[1].id == "provider:codex"
+    assert cs[2].id == "provider:gemini"
+}
+
+test "who title original names the mode after its agent or Agent" {
+    assert m_mode_title(State { setup_provider: "Claude Code" }) == "Claude Code mode"
+    assert m_mode_title(State {}) == "Agent mode"
+}
+
+test "agent menu original search matches name and role ignoring case" {
+    let a = TeamAgent { slug: "designer", name: "designer", role: "role", provider: "claude" }
+    let b = TeamAgent { slug: "dev", name: "dev", role: "writes code", provider: "claude", state: .Off }
+    assert m_roster_matches(a, "")
+    assert m_roster_matches(a, "DESIGN")
+    assert m_roster_matches(b, "code")
+    assert !m_roster_matches(a, "code")
+}

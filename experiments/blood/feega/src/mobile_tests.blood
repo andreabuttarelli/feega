@@ -338,3 +338,179 @@ test "thread send and model, policy, rename and delete update state" {
     on(mut c, .ConfirmDelete)
     assert c.threads.len() == 0u64
 }
+
+test "gate original carousel for a new visitor" {
+    assert m_gate_of(false, false, false, 0u64, false) == .Onboarding
+}
+
+test "gate original returning visitor goes to Start" {
+    assert m_gate_of(true, false, false, 0u64, false) == .Start
+}
+
+test "gate original paired machine or signed in goes to App" {
+    assert m_gate_of(true, false, true, 0u64, false) == .App
+    assert m_gate_of(false, false, true, 0u64, false) == .App
+    assert m_gate_of(true, false, false, 1u64, false) == .App
+    assert m_gate_of(true, true, false, 2u64, false) == .App
+    assert m_gate_of(true, true, false, 0u64, false) == .App
+}
+
+test "gate original recovering asks for the new password first" {
+    assert m_gate_of(true, true, false, 1u64, true) == .NewPassword
+    assert m_gate_of(false, false, false, 0u64, true) == .NewPassword
+}
+
+test "gate original landing sends each gate to its first screen" {
+    let new_one = State { onboarded: false, signed_in: false, linked: [] }
+    assert new_one.landing() == .Onboarding
+    let returning = State { onboarded: true, signed_in: false, linked: [] }
+    assert returning.landing() == .Login
+    let app = State { signed_in: true }
+    assert app.landing() == .Tabs
+    let recovering = State { recovering: true }
+    assert recovering.landing() == .NewPassword
+}
+
+test "policy original three rows strictest first" {
+    assert m_policy_name(.Ask) == "Ask every time"
+    assert m_policy_name(.Edits) == "Allow edits, ask for commands"
+    assert m_policy_name(.Auto) == "Auto"
+    assert m_policy_hint(.Ask) == "Every tool call waits for your answer."
+    assert m_policy_hint(.Edits) == "File edits and reads go through. Commands and fetches ask."
+    assert m_policy_hint(.Auto) == "No prompts in normal work. Hard blocks and your rules still stop it."
+}
+
+test "policy original confirmations for more permissive moves" {
+    assert m_policy_confirm(.Ask, .Edits) is .Some(_)
+    assert m_policy_confirm(.Ask, .Auto) is .Some(_)
+    assert m_policy_confirm(.Edits, .Auto) is .Some(_)
+    assert m_policy_confirm(.Auto, .Edits) is .None
+    assert m_policy_confirm(.Edits, .Ask) is .None
+    assert m_policy_confirm(.Auto, .Auto) is .None
+}
+
+test "policy original confirmation copy and default" {
+    let auto = m_policy_confirm(.Ask, .Auto)
+    assert auto is .Some(_)
+    if auto is .Some(c) {
+        assert c.1.contains("without asking")
+        assert c.2 == "Allow all"
+    }
+    let edits = m_policy_confirm(.Ask, .Edits)
+    assert edits is .Some(_)
+    if edits is .Some(c) {
+        assert c.1.contains("edit")
+    }
+    assert State {}.policy == .Ask
+    assert m_policy_confirm(.Auto, .Ask) is .None
+}
+
+test "consent original names the agent and company and unknown company" {
+    assert m_consent_title("claude") == "Send your messages to Claude Code?"
+    assert m_consent_body("claude").contains("Claude Code on your computer sends your messages and pictures to Anthropic")
+    assert m_consent_body("mystery").contains("We do not know which company")
+}
+
+test "consent original granted list drops what was withdrawn" {
+    let s = State { consent_granted: ["claude", "codex"] }
+    on(mut s, .SettingsWithdraw("claude"))
+    assert s.consent_granted.len() == 1u64
+    assert s.consent_granted[0] == "codex"
+}
+
+test "chat actions original starts closed and opens menu then rename" {
+    let s = State { screen: .Tabs, tab: .Chats, threads: [m_sample_thread()] }
+    assert s.sheet == .None
+    on(mut s, .ChatMenu("t1"))
+    assert s.sheet == .ChatMenu
+    assert s.chat_menu_id == "t1"
+    on(mut s, .ChatRename)
+    assert s.sheet == .Rename
+    on(mut s, .Back)
+    assert s.sheet == .None
+}
+
+test "chat actions original deletes only from the confirmation step" {
+    let s = State { screen: .Tabs, tab: .Chats, threads: [m_sample_thread()], sheet: .ChatMenu, chat_menu_id: "t1" }
+    on(mut s, .ConfirmDelete)
+    assert s.threads.len() == 1u64
+}
+
+test "chat actions original deletes from the delete step" {
+    let s = State { screen: .Tabs, tab: .Chats, threads: [m_sample_thread()], sheet: .Delete, chat_menu_id: "t1" }
+    on(mut s, .ConfirmDelete)
+    assert s.threads.len() == 0u64
+}
+
+test "rename original trims and refuses a blank name" {
+    let s = State { screen: .Tabs, tab: .Chats, threads: [m_sample_thread()] }
+    on(mut s, .ChatMenu("t1"))
+    on(mut s, .ChatRename)
+    on(mut s, .RenameText("  Pricing  "))
+    on(mut s, .SaveRename)
+    assert s.threads[0].title == "Pricing"
+    on(mut s, .ChatMenu("t1"))
+    on(mut s, .ChatRename)
+    on(mut s, .RenameText("   "))
+    on(mut s, .SaveRename)
+    assert s.rename_failure.len() > 0u64
+    assert s.threads[0].title == "Pricing"
+}
+
+test "rename original refuses a name that did not change" {
+    let s = State { screen: .Tabs, tab: .Chats, threads: [Thread { id: "t1", title: "Pricing" }] }
+    on(mut s, .ChatMenu("t1"))
+    on(mut s, .ChatRename)
+    on(mut s, .RenameText(" Pricing "))
+    on(mut s, .SaveRename)
+    assert s.rename_failure.len() > 0u64
+}
+
+test "rename original refuses a name longer than the computer takes" {
+    let s = State { screen: .Tabs, tab: .Chats, threads: [Thread { id: "t1", title: "Old" }] }
+    on(mut s, .ChatMenu("t1"))
+    on(mut s, .ChatRename)
+    on(mut s, .RenameText(std.text.repeat("x", 201u64)))
+    on(mut s, .SaveRename)
+    assert s.rename_failure.len() > 0u64
+    on(mut s, .ChatMenu("t1"))
+    on(mut s, .ChatRename)
+    on(mut s, .RenameText(std.text.repeat("x", 200u64)))
+    on(mut s, .SaveRename)
+    assert s.threads[0].title.len() == 200u64
+}
+
+test "agent menu original eye and power toggle states" {
+    let s = State { roster: [TeamAgent { slug: "a", name: "a", role: "r", provider: "claude", state: .Active }, TeamAgent { slug: "b", name: "b", role: "r", provider: "claude", state: .Hidden }, TeamAgent { slug: "c", name: "c", role: "r", provider: "claude", state: .Off }] }
+    on(mut s, .AgentToggleEye("a"))
+    assert s.roster[0].state == .Hidden
+    on(mut s, .AgentToggleEye("b"))
+    assert s.roster[1].state == .Active
+    on(mut s, .AgentTogglePower("a"))
+    assert s.roster[0].state == .Off
+    on(mut s, .AgentTogglePower("c"))
+    assert s.roster[2].state == .Active
+}
+
+test "agent menu original asks nothing of an idle agent" {
+    let s = State { roster: [TeamAgent { slug: "designer", name: "Designer", role: "r", provider: "claude", state: .Active }], threads: [Thread { id: "t1", slug: "designer", project: "p" }] }
+    on(mut s, .AgentTogglePower("designer"))
+    assert s.agents_asking == ""
+    assert s.roster[0].state == .Off
+}
+
+test "agent menu original asks before turning off a working agent" {
+    let s = State { roster: [TeamAgent { slug: "designer", name: "Designer", role: "r", provider: "claude", state: .Active }], threads: [Thread { id: "t1", slug: "designer", project: "p", running: true }] }
+    on(mut s, .AgentTogglePower("designer"))
+    assert s.agents_asking == "designer"
+    assert s.roster[0].state == .Active
+}
+
+test "thread send original appends the user message" {
+    let s = State { screen: .Thread, thread_id: "new", thread: Thread { agent: "Claude Code" }, thread_loaded: true }
+    on(mut s, .ThreadDraft("cut the clicks"))
+    on(mut s, .ThreadSend)
+    assert s.thread_items.len() == 1u64
+    assert s.thread_items[0].kind == .User
+    assert s.thread_items[0].text == "cut the clicks"
+}

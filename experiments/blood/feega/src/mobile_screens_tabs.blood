@@ -440,3 +440,61 @@ fn preview_panel(label: str, mut v: ui.View<Msg>) {
         kit.text(mut v, "l", label, kit.Style { w: .Fill, text: .Center, size: 12.0, fg: TEXT2 })
     }
 }
+
+test "chat list original keeps the chosen project and blank search shows all" {
+    let threads: Vec<Thread> = [Thread { id: "a", project: "site", title: "A" }, Thread { id: "b", project: "other", title: "B" }]
+    let one = State { project: "site", threads: threads.clone(), chat_query: "" }
+    let kept = m_visible_threads(one)
+    assert kept.len() == 1u64
+    assert kept[0].id == "a"
+    let all_rows = State { threads: threads.clone(), chat_query: "   " }
+    assert m_visible_threads(all_rows).len() == 2u64
+}
+
+test "chat list original finds a chat by title or last line ignoring case" {
+    let s = State { threads: [Thread { id: "a", title: "Pricing page" }, Thread { id: "b", last: "fixed the PRICING bug" }, Thread { id: "c", title: "Footer" }], chat_query: "pricing" }
+    let rows = m_visible_threads(s)
+    assert rows.len() == 2u64
+    assert rows[0].id == "a"
+    assert rows[1].id == "b"
+}
+
+test "status original hides nothing and names every status" {
+    assert m_thread_status(Thread { running: false, waiting: false }) == .Idle
+    assert m_thread_status(Thread { running: true, waiting: false }) == .Working
+    assert m_thread_status(Thread { running: true, waiting: true }) == .NeedsYou
+    assert m_thread_status(Thread { running: false, waiting: true }) == .NeedsYou
+    assert m_status_label(.Idle) == "idle"
+    assert m_status_label(.Working) == "working"
+    assert m_status_label(.NeedsYou) == "needs you"
+}
+
+test "home original view for grid empty and locked" {
+    assert m_project_view(State { subscribed: true, projects: [Project { id: "1" }, Project { id: "2" }] }) == 0u8
+    assert m_project_view(State { subscribed: true, projects: [] }) == 1u8
+    assert m_project_view(State { subscribed: false, projects: [] }) == 2u8
+    assert m_project_view(State { subscribed: false, projects: [Project { id: "1" }, Project { id: "2" }, Project { id: "3" }] }) == 0u8
+}
+
+test "home original grid rows put Cloud first and hide computer rows while off" {
+    let rows: Vec<Project> = [Project { id: "a", cloud: false }, Project { id: "b", cloud: true }, Project { id: "c", cloud: false }, Project { id: "d", cloud: true }]
+    let off = m_project_rows(State { projects: rows.clone(), connected: false })
+    assert off.len() == 2u64
+    assert off[0].id == "b"
+    assert off[1].id == "d"
+    let on = m_project_rows(State { projects: rows.clone(), connected: true })
+    assert on.len() == 4u64
+    assert on[0].id == "b"
+    assert on[1].id == "d"
+    assert on[2].id == "a"
+    assert on[3].id == "c"
+}
+
+test "trouble link original skips gone computer while another works and keeps repair" {
+    let hidden = State { linked: [Link { id: "1", state: .Unreachable }, Link { id: "2", state: .Connected }] }
+    assert m_trouble_link(hidden) is .None
+    let gone = State { linked: [Link { id: "1", state: .Unreachable }] }
+    assert m_trouble_link(gone) is .Some(_)
+    let repair = State { linked: [Link { id: "1", state: .Repair }, Link { id: "2", state: .Connected }] }
+    assert m_trouble_link(repair) is .Some(_)
+}
