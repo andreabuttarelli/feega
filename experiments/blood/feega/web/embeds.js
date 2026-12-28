@@ -1,5 +1,5 @@
 const W = { 0: 1440, 1: 390, 2: 768, 3: 1920 }
-const PANEL_FIRST = 200, PANEL_LAST = 299, DOCK_HOLE = 299
+const PANEL_FIRST = 200, PANEL_LAST = 299, DOCK_HOLE = 299, TALK_FOLLOW_SLOT = 96
 const PLAY_SLOT = 300
 const MARK_FIRST = 226, MARK_LAST = 238
 const cutsPage = s => s.visible && s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST && (s.slotId < MARK_FIRST || s.slotId > MARK_LAST)
@@ -767,6 +767,7 @@ globalThis.placeSurfaces = list => {
   }
   for (const s of list) {
     if (s.slotId === 100) { const [l, t, w, h] = s.clip; stage = { l, t, w, h }; continue }
+    if (s.slotId === TALK_FOLLOW_SLOT) continue
     if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {

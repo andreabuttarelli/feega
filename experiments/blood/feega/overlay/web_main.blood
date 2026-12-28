@@ -41,6 +41,9 @@ pub fn step_surface(
     defer { std.hot.box_put<State>(handle, move s) }
     s.surface.set_dark(s.model.dark)
     let h = s.surface.step_with(mut s.model, now_ns, kind, mods, a, b, draw, on)
+    if app.talk_follow(mut s.model.talk, s.surface.win.surfaces()) is .Some(c) {
+        let _ = s.surface.win.input_with(mut s.model, .Wheel { x: c.x, y: c.y, dy: c.dy }, draw, on)
+    }
     let wrote = webhost.write_header(h, mut header)
     if wrote == 1u32 { header[CURSOR_WORD] = kit.cursor_under(s.surface.win).code() }
     wrote
