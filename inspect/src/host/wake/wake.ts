@@ -18,7 +18,7 @@ export type WorkRequest = { agent: string; signal: { kind: string; route: string
 
 export type Brief = { task: string; context: string; untrusted?: string; scope: string[] };
 
-export type Extra = { brief?: Brief; routine?: string; onUsage?: (tokens: number) => void };
+export type Extra = { brief?: Brief; routine?: string; provider?: string; model?: string; onUsage?: (tokens: number) => void };
 
 export type Job = Extra & { request: WorkRequest; variant: string; tokenCap: number };
 

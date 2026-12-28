@@ -72,7 +72,7 @@ function chatRig(root: string, store: ReturnType<typeof neverAgainStore>) {
     configured: () => undefined,
     mcp: () => [],
     agents: async () => [],
-    neverAgain: () => store.prompt(),
+    standing: () => store.prompt(),
     alerts: { raise: async () => undefined, clear: () => undefined },
     idleMs: 60_000
   });

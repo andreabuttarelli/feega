@@ -205,7 +205,8 @@ import { projectMetaOf } from './project-meta';
 import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
-import { acpAgents, AcpId } from './ai/acp-agents';
+import { acpAgents, billingOf, AcpId } from './ai/acp-agents';
+import { helperAllowed } from './ai/helper-choice';
 import { allows, Reach as AgentReach } from '../agents/agent-state';
 import { codexListed } from './ai/listed-models';
 import { aiUsage } from './ai/ai-usage';
@@ -296,6 +297,9 @@ import { chatFacts } from './memory/chat-facts';
 import { chatFilesOf } from './chats/chat-files';
 import { memoryHost } from './memory/memory-host';
 import { neverAgainStore } from './never-again/never-again-store';
+import { goalsStore } from './goals/goals-store';
+import { standingFor } from './goals/standing';
+import { askStale } from './goals/goal-proposal';
 import { notifyHost } from './notify/notify-host';
 import { newlyReady, phonePush, phonePushEnabled, viewingBoard } from './push/phone-push';
 import { PushKind } from '../../../packages/share-protocol/src/push';
@@ -769,6 +773,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const recentWords: string[] = [];
   const neverAgain = neverAgainStore(() => root);
   const neverAgainShown = async () => post({ kind: ToView.NeverAgain, entries: await neverAgain.load() });
+  const goals = goalsStore(() => root);
+  const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
@@ -814,7 +820,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
-    neverAgain: () => neverAgain.prompt(),
+    standing: standingFor(() => root),
     showing: () => seeingNow !== null,
     archive: chatsOnDisk,
     skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
@@ -1300,7 +1306,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     write: (route, changes) => edits.page(route, changes)
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
-  const proposalsNow = proposalInbox(() => root, { has: async (id) => (await listVariants(root)).some((m) => m.id === id), apply: (id) => pageVariantsNow.apply(id), discard: (id) => pageVariantsNow.discard(id) });
+  const proposalsNow = proposalInbox(() => root, { has: async (id) => (await listVariants(root)).some((m) => m.id === id), apply: (id) => pageVariantsNow.apply(id), discard: (id) => pageVariantsNow.discard(id) }, undefined, (provider) => helperAllowed(billingOf(provider as AcpId), platform.stored<Record<string, boolean>>(Stored.HelperProviders)?.[provider]));
   const proposalsKnown = new Set<string>();
   let proposalsPrimed = false;
   const proposalsShown = async (refused?: string) => {
@@ -1319,6 +1325,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     await showApp();
     await pageVariantsShown();
+    void goalsShown();
     await proposalsShown(out.ok ? undefined : out.reason);
   };
   const proposalDiscarded = async (id: string) => {
@@ -1392,6 +1399,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         const out = await proposalsNow.accept(id);
         await showApp();
         await pageVariantsShown();
+        void goalsShown();
         await proposalsShown();
 
         return out;
@@ -1408,6 +1416,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         const out = await proposalsNow.undo(id);
         await showApp();
         await pageVariantsShown();
+        void goalsShown();
         await proposalsShown();
 
         return out;
@@ -2668,6 +2677,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     flowsWatching.dispose();
     flowsWatching = flowsNow.watch();
     void neverAgainShown();
+    void goalsShown();
+    void askStale(root).catch(() => undefined);
   }
 
   async function useApp(next: string) {
@@ -3622,6 +3633,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.MemoryAsk]: (m) => void agentMemory.view(m.slug).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemorySave]: (m) => void agentMemory.edit(m).then((memory) => post({ kind: ToView.Memory, memory })),
     [ToHost.MemoryDecide]: (m) => void agentMemory.decide(m.id, m.approve).then(() => agentMemory.view(m.slug)).then((memory) => post({ kind: ToView.Memory, memory })),
+    [ToHost.GoalsList]: () => void goalsShown(),
     [ToHost.NeverAgainList]: () => void neverAgainShown(),
     [ToHost.NeverAgainAdd]: async (m) => {
       await neverAgain.add({ text: m.text, where: m.where });

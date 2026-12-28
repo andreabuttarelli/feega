@@ -33,7 +33,7 @@ export type RoutineEvent =
 
 export type Limits = { runsPerDay: number; tokensPerDay: number };
 
-export type Routine = { id: string; name: string; enabled: boolean; trigger: Trigger; agent: string; prompt: string; scope: string[]; limits: Limits };
+export type Routine = { id: string; name: string; enabled: boolean; trigger: Trigger; agent: string; prompt: string; scope: string[]; limits: Limits; provider?: string; model?: string };
 
 export const DEFAULT_LIMITS: Limits = { runsPerDay: 3, tokensPerDay: 400_000 };
 
@@ -169,6 +169,8 @@ function check(id: string, text: string): Checked {
       agent: raw.agent as string,
       prompt: raw.prompt as string,
       scope: scope as string[],
+      ...(isText(raw.provider) && { provider: raw.provider }),
+      ...(isText(raw.model) && { model: raw.model }),
       limits: { runsPerDay: count(limits.runsPerDay, DEFAULT_LIMITS.runsPerDay), tokensPerDay: count(limits.tokensPerDay, DEFAULT_LIMITS.tokensPerDay) }
     }
   };
