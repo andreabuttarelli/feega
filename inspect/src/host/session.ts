@@ -1304,6 +1304,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await pageVariantsShown();
     await proposalsShown(out.ok ? undefined : out.reason);
   };
+  const proposalUndone = async (id: string) => {
+    const out = await proposalsNow.undo(id);
+    await showApp();
+    await pageVariantsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
+  };
   const picturesOfProposal = proposalPictures({
     ready: () => proposalsNow.ready(),
     beforeUrl: () => running?.upstream ?? null,
@@ -3442,6 +3448,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
+    [ToHost.ProposalUndo]: (m) => proposalUndone(m.id),
     [ToHost.SwipesList]: () => swipesShown(),
     [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
     [ToHost.SwipesRevert]: (m) => swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
