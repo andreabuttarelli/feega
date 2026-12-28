@@ -5,7 +5,7 @@ describe('parentOf', () => {
   it.each([
     ['/', null],
     ['/swipes', null],
-    ['/projects', null],
+    ['/projects', '/'],
     ['/login', '/'],
     ['/email', '/login'],
     ['/onboarding', null],
