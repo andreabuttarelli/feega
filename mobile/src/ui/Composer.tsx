@@ -1,5 +1,5 @@
 import { ArrowUp, Plus, Square } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentRef, type Ref } from 'react';
 import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, face, font, radius, space } from '../theme';
@@ -9,20 +9,32 @@ const TAP_SLOP = 4;
 const LINE_HEIGHT = 22.5;
 const MAX_LINES = 6;
 
+export enum Delivery {
+  Cleared = 'cleared',
+  Kept = 'kept'
+}
+
+export enum Inset {
+  Safe = 'safe',
+  None = 'none'
+}
+
 type Props = {
   value: string;
   onChange: (text: string) => void;
   bar?: React.ReactNode;
   above?: React.ReactNode;
   tools?: React.ReactNode;
-  onSend: (text: string) => void;
+  onSend: (text: string) => unknown;
   onStop?: () => void;
   onPlus?: () => void;
   working?: boolean;
   placeholder?: string;
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
+  inset?: Inset;
 };
 
-export function Composer({ value, onChange, bar, above, tools, onSend, onStop, onPlus, working = false, placeholder = 'Message the agent' }: Props) {
+export function Composer({ value, onChange, bar, above, tools, onSend, onStop, onPlus, working = false, placeholder = 'Message the agent', inputRef, inset = Inset.Safe }: Props) {
   const [typing, setTyping] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
   const { bottom } = useSafeAreaInsets();
@@ -40,16 +52,20 @@ export function Composer({ value, onChange, bar, above, tools, onSend, onStop, o
       return;
     }
 
-    onSend(trimmed);
+    if (onSend(trimmed) === Delivery.Kept) {
+      return;
+    }
+
     onChange('');
   };
 
   return (
-    <View style={[styles.wrap, { paddingBottom: typing ? space.s2 : Math.max(bottom, space.s2) }]}>
+    <View style={[styles.wrap, { paddingBottom: typing || inset === Inset.None ? space.s2 : Math.max(bottom, space.s2) }]}>
       {bar}
       <View style={styles.composer}>
         {above}
         <TextInput
+          ref={inputRef}
           style={[styles.input, { height: Math.min(Math.max(height, LINE_HEIGHT), LINE_HEIGHT * MAX_LINES) }]}
           onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
           value={value}
