@@ -12,6 +12,7 @@ import { compose } from '../routines/compose';
 import { serializeRoutine, TRIGGERS, type Routine, type Trigger, type TriggerKind } from '../routines/routine';
 import { loadRoutines } from '../routines/store';
 import { GOALS_FILE, loadGoals, newGoalId, serializeGoals } from './goals-store';
+import { appName } from '../../goals/app-name';
 
 export const GOAL_SIGNAL = 'goal';
 export const GOAL_VIEW = 'goals';
@@ -55,7 +56,7 @@ export const cadenceText = ({ trigger }: GoalRoutine): string => TRIGGERS[trigge
 const briefFor = (change: GoalChange, head: string): DecisionBrief => {
   const also = [
     change.routine ? `Routine "${change.routine.name}" switches on: ${cadenceText(change.routine)}, ${modelText(change.routine)}.` : '',
-    change.apps?.length ? `You connect ${change.apps.join(', ')} yourself.` : '',
+    change.apps?.length ? `You connect ${change.apps.map(appName).join(', ')} yourself.` : '',
     change.view ? `Adds the view "${change.view.id}".` : ''
   ].filter(Boolean);
   const review = change.op === GoalOp.Review ? `No one touched it for ${GOAL_REVIEW_DAYS} days. No leaves it as it is.` : 'Nothing changes if you say no.';

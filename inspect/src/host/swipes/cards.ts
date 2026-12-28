@@ -1,6 +1,7 @@
 import { cadenceText, modelText, GOAL_SIGNAL } from '../goals/goal-proposal';
 import { CardKind, type FieldChange, type PageBox, type SwipeCard } from '../../../../packages/swipe-model/src';
 import { routeOfFile } from '../page-route';
+import { appName } from '../../goals/app-name';
 import { RunStatus, type RunView } from '../agent-runs/run-view';
 import type { Pending } from '../ask-first/book';
 import type { DesignFinding } from '../design-audit/design-audit';
@@ -74,7 +75,7 @@ function goalFields(change: GoalChange, was = ''): FieldChange[] {
   return [
     row('Goal', change.op === GoalOp.Close ? '' : (change.text ?? was), was),
     ...(change.term ? [row('Term', TERM_LABELS[change.term])] : []),
-    ...(change.apps?.length ? [row('Apps you connect', change.apps.join(', '))] : []),
+    ...(change.apps?.length ? [row('Apps you connect', change.apps.map(appName).join(', '))] : []),
     ...(change.view ? [row('View', change.view.id)] : []),
     ...(routine ? [row('Routine', `${routine.name}: ${routine.prompt}`), row('How often', cadenceText(routine)), row('Model', modelText(routine))] : [])
   ];
