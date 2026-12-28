@@ -1,4 +1,7 @@
-import { CardKind, type PageBox, type SwipeCard } from '../../../../packages/swipe-model/src';
+import { billingOf, Billing } from '../ai/acp-agents';
+import type { AcpId } from '../ai/acp-agents';
+import { GOAL_SIGNAL } from '../goals/goal-proposal';
+import { CardKind, type FieldChange, type PageBox, type SwipeCard } from '../../../../packages/swipe-model/src';
 import { routeOfFile } from '../page-route';
 import { RunStatus, type RunView } from '../agent-runs/run-view';
 import type { Pending } from '../ask-first/book';
@@ -7,6 +10,8 @@ import type { AgentFinding } from '../flow-record';
 import type { Proposal } from '../proposals/proposal';
 import type { ProposalShape } from '../proposals/overview';
 import { Outcome } from '../routines/outcome';
+import { TRIGGERS, type Trigger, type TriggerKind } from '../routines/routine';
+import { GoalOp, TERM_LABELS, type GoalChange, type GoalRoutine } from '../../goals/goals';
 import { plainTitle } from './plain-title';
 import { App, MessageState, type OutgoingMessage } from './outbox';
 import type { RoutineRow } from '../routines/rows';
@@ -48,7 +53,7 @@ const FAILED_ROUTINE: Partial<Record<Outcome, string>> = {
 
 const APP_NAMES: Record<App, string> = { [App.Gmail]: 'Gmail' };
 
-const SIGNAL_WHY: Record<string, string> = { manual: 'You asked for it', 'data-health': 'The data has no view yet' };
+const SIGNAL_WHY: Record<string, string> = { manual: 'You asked for it', 'data-health': 'The data has no view yet', [GOAL_SIGNAL]: 'About your project goals' };
 const NOTICED = 'Your agent noticed this';
 
 const FALLBACK_TITLE: Record<CardKind, string> = {
@@ -65,13 +70,30 @@ const base = (id: string, kind: CardKind, agent: string, title: string, why: str
 
 const briefOf = ({ brief }: Proposal) => (brief ? { brief } : {});
 
+const costOf = (provider: string): string => (billingOf(provider as AcpId) === Billing.ByUse ? 'metered' : 'included');
+
+const modelText = ({ provider, model }: GoalRoutine): string => (provider ? `${model ?? 'default model'} on ${provider}, ${costOf(provider)}` : (model ?? "the agent's model"));
+
+function goalFields(change: GoalChange, was = ''): FieldChange[] {
+  const row = (label: string, after: string, before = '') => ({ label, before, after });
+  const routine = change.routine;
+
+  return [
+    row('Goal', change.op === GoalOp.Close ? '' : (change.text ?? was), was),
+    ...(change.term ? [row('Term', TERM_LABELS[change.term])] : []),
+    ...(change.apps?.length ? [row('Apps you connect', change.apps.join(', '))] : []),
+    ...(change.view ? [row('View', change.view.id)] : []),
+    ...(routine ? [row('Routine', `${routine.name}: ${routine.prompt}`), row('How often', TRIGGERS[routine.trigger.kind as TriggerKind].label(routine.trigger as unknown as Trigger)), row('Model', modelText(routine))] : [])
+  ];
+}
+
 export function fromProposal(proposal: Proposal, shape?: ProposalShape): SwipeCard {
   const id = idOf(Source.Proposal, proposal.id);
   const at = Date.parse(proposal.at);
   const why = SIGNAL_WHY[proposal.signal.kind] ?? NOTICED;
 
   if (proposal.data) {
-    const fields = proposal.data.files.map((file) => ({ label: file.path, before: '', after: file.content }));
+    const fields = proposal.data.goal ? goalFields(proposal.data.goal, proposal.data.was) : proposal.data.files.map((file) => ({ label: file.path, before: '', after: file.content }));
 
     return { ...base(id, CardKind.ContentChange, proposal.agent, proposal.line, why, at, proposal.data.view), preview: { kind: CardKind.ContentChange, entry: proposal.data.view, fields, ...briefOf(proposal) } };
   }

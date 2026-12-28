@@ -50,7 +50,7 @@ export const FAMILIES: Family[] = [
       discard: { tool: 'feega_variant_discard', hint: 'delete a variant; real files untouched' },
       share: { tool: 'feega_variant_share', hint: 'share through git with the team (shared true, default) or keep local' },
       to_page: { tool: 'feega_variant_to_page', hint: 'save as a new page route and delete the variant; refuses when the route exists or a file changed since' },
-      proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs variant, agent, line (what changed and why)' },
+      proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs agent, line (what changed and why) and variant, or goal to propose a project goal' },
       proposal_list: { tool: 'feega_proposal_list', hint: 'proposals and their state' },
       signals_pending: { tool: 'feega_signals_pending', hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
     }

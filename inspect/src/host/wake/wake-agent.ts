@@ -32,11 +32,11 @@ const briefLines = ({ task, context, untrusted, scope }: Brief): string[] => [
   ...(untrusted === undefined ? [] : [UNTRUSTED_RULE, `${UNTRUSTED_OPEN}\n${defanged(untrusted)}\n${UNTRUSTED_CLOSE}`])
 ];
 
-export const promptOf = (instructions: string, { request, variant, brief }: Job, memory: string | null = null, neverAgain: string | null = null): string =>
+export const promptOf = (instructions: string, { request, variant, brief }: Job, memory: string | null = null, standing: string | null = null): string =>
   [
     instructions,
     ...(memory ? [memory] : []),
-    ...(neverAgain ? [neverAgain] : []),
+    ...(standing ? [standing] : []),
     ...(brief ? briefLines(brief) : [`Feega woke you on a signal: ${request.signal.kind} on page ${request.signal.route} (${request.signal.fingerprint}).`]),
     `Work in the page variant ${variant}: write every file you change with feega_variant_write using id ${variant}.`,
     'Do not edit project files, run commands, commit or push. Change only what the signal calls for and keep the diff small.',
@@ -44,9 +44,9 @@ export const promptOf = (instructions: string, { request, variant, brief }: Job,
     BRIEF_ASK
   ].join('\n\n');
 
-export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number; spent?: (tokens: number) => string | null; onUsage?: (tokens: number) => void; signal?: AbortSignal };
+export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number; spent?: (tokens: number) => string | null; onUsage?: (tokens: number) => void; signal?: AbortSignal; model?: string };
 
-export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, spent, onUsage, signal }: AgentRun, prompt: string): Promise<string> {
+export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, spent, onUsage, signal, model }: AgentRun, prompt: string): Promise<string> {
   let reply = '';
   let counted = 0;
   let ended: (error: Error | null) => void = () => undefined;
@@ -84,7 +84,7 @@ export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, s
     from: 0,
     cwd: root,
     resume: null,
-    preferred: {},
+    preferred: model ? { model } : {},
     mcp,
     directories: [],
     policy: () => Policy.Ask,

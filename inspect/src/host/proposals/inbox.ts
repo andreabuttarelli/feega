@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { applyPlan } from '../../../../packages/source-map/src/variants-store';
 import type { Applied } from '../page-variants';
+import { resolveGoal } from '../goals/goal-proposal';
 import { applyDataProposal } from './data-apply';
 import { ProposalState, moveTo, type Proposal } from './proposal';
 import { listProposals, saveProposal } from './proposal-store';
@@ -18,7 +19,7 @@ const NOTHING_TO_UNDO = 'There is nothing to undo here';
 
 const read = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null);
 
-export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString()) {
+export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString(), allows: (provider: string) => boolean = () => false) {
   async function ready(): Promise<Proposal[]> {
     const open = (await listProposals(root())).filter((p) => p.state === ProposalState.Ready);
     const present = await Promise.all(open.map((p) => (p.data ? true : variants.has(p.variant))));
@@ -48,10 +49,15 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
   }
 
   async function accept(id: string): Promise<Applied> {
-    const found = (await ready()).find((p) => p.id === id);
-    if (!found) {
+    const asked = (await ready()).find((p) => p.id === id);
+    if (!asked) {
       return { ok: false, reason: GONE };
     }
+    const resolved = asked.data?.goal ? await resolveGoal(root(), asked, allows) : { ok: true as const, proposal: asked };
+    if (!resolved.ok) {
+      return resolved;
+    }
+    const found = resolved.proposal;
     await keepUndo(root(), id, await writtenBy(found), found.data ? null : found.variant);
     const out = found.data ? await applyDataProposal(root(), found) : await variants.apply(found.variant);
     if (!out.ok) {
