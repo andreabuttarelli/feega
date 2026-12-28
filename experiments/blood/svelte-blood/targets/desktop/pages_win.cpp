@@ -41,6 +41,7 @@
 
 extern "C" uint64_t feega_ui_host = 0;
 extern "C" void feega_attach(uint64_t host) { feega_ui_host = host; }
+extern "C" void feega_cursor(uint32_t) {}
 extern "C" uint32_t feega_ui_family(uint8_t *out, size_t cap) {
     static const char family[] = "Segoe UI";
     if (sizeof(family) - 1 > cap) { return 0; }

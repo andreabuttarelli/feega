@@ -1,0 +1,5 @@
+namespace kit
+
+pub fn measure<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, text: str, font: ui.Font) -> f32 {
+    v.measure_text(text, font)
+}

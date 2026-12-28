@@ -1241,22 +1241,7 @@ priv fn t_figma(mut v: ui.View<Msg>) {
 }
 
 priv fn t_penpot(mut v: ui.View<Msg>) {
-    v.canvas_static("penpot", ui.Size { w: 16.0, h: 16.0 }) { mut c =>
-        let st = ui.canvas.StrokeStyle { width: 1.15, ink: t_ink(T_PENPOT) }
-        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 4.2, y: 2.8 }, st)
-        c.line(ui.canvas.Pt { x: 4.2, y: 2.8 }, ui.canvas.Pt { x: 5.6, y: 5.8 }, st)
-        c.line(ui.canvas.Pt { x: 5.6, y: 5.8 }, ui.canvas.Pt { x: 7.2, y: 1.4 }, st)
-        c.line(ui.canvas.Pt { x: 7.2, y: 1.4 }, ui.canvas.Pt { x: 8.8, y: 5.8 }, st)
-        c.line(ui.canvas.Pt { x: 8.8, y: 5.8 }, ui.canvas.Pt { x: 10.2, y: 2.8 }, st)
-        c.line(ui.canvas.Pt { x: 10.2, y: 2.8 }, ui.canvas.Pt { x: 11.8, y: 6.6 }, st)
-        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 7.8, y: 8.9 }, st)
-        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 13.0, y: 6.6 }, st)
-        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 2.6, y: 11.8 }, st)
-        c.line(ui.canvas.Pt { x: 13.0, y: 6.6 }, ui.canvas.Pt { x: 13.0, y: 11.8 }, st)
-        c.line(ui.canvas.Pt { x: 2.6, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
-        c.line(ui.canvas.Pt { x: 13.0, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
-        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
-    }
+    app.icons.draw_penpot(mut v, "penpot", 16.0, t_ink(T_PENPOT))
 }
 
 priv fn t_pill(mut v: ui.View<Msg>, key: str, kind: u64, label: str, move msg: Msg) {
@@ -1278,7 +1263,7 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
         }
         return
     }
-    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 56.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 72.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
         t_ghost(mut v)
         kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
         kit.row(mut v, "from", kit.Style { w: .Fill, gap: 8.0, justify: .Center, mt: 8.0 }) { mut v =>
@@ -1424,7 +1409,7 @@ priv fn t_user(s: State, i: u64, mut v: ui.View<Msg>) {
             if t.items[i].images > 0 {
                 elements_sent_images(s, i, t.items[i].images, mut v)
             }
-            if t.items[i].text.len() > 0 { kit.text(mut v, "p", t.items[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 }) }
+            if t.items[i].text.len() > 0 { chat_text(s.chatwin, mut v, "m${i}p", t.items[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 }) }
             for j in 0..t.items[i].pasted.len() {
                 t_pasted(t.items[i].pasted[j].first.clone(), t.items[i].pasted[j].lines, t.items[i].pasted[j].kind.clone(), mut v)
             }
@@ -1518,7 +1503,7 @@ priv fn talk_inline_lines(text: str) -> str {
     out
 }
 
-priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
+priv fn talk_md(a: ChatPlaceArea, prefix: str, text: str, mut v: ui.View<Msg>) {
     let lines = std.text.split(text, "\n")
     let at = 0u64
     let block = 0u64
@@ -1541,7 +1526,7 @@ priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
                 if lang.len() > 0 { kit.text(mut v, "lang", lang.clone(), kit.Style { size: 11.0, mono: true, fg: TEXT_3 }) }
                 for j in 0..code.len() {
                     let row = if code[j].len() > 0 { code[j].clone() } else { " ".clone() }
-                    kit.text(mut v, "c${j}", row, kit.Style { w: .Fill, size: 12.0, line: 17.0, mono: true, fg: TEXT_2 })
+                    chat_text(a, mut v, "${key}c${j}", row, kit.Style { w: .Fill, size: 12.0, line: 17.0, mono: true, fg: TEXT_2 })
                 }
             }
             continue
@@ -1552,7 +1537,7 @@ priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
             let rest = head[h + 1u64..].trim()
             let size = if h == 1u64 { 19.0 } else if h == 2u64 { 17.0 } else if h == 3u64 { 15.5 } else if h == 4u64 { 14.5 } else { 13.5 }
             let lineh = size * 1.35
-            kit.text(mut v, key, talk_inline(rest), kit.Style { w: .Fill, size: size, line: lineh, weight: .Semibold, fg: TEXT_1 })
+            chat_text(a, mut v, key, talk_inline(rest), kit.Style { w: .Fill, size: size, line: lineh, weight: .Semibold, fg: TEXT_1 })
             at += 1
             continue
         }
@@ -1569,7 +1554,7 @@ priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
                 at += 1
             }
             kit.col(mut v, key, kit.Style { w: .Fill, pl: 10.0, gap: 2.0 }) { mut v =>
-                for j in 0..quoted.len() { kit.text(mut v, "q${j}", talk_inline(quoted[j].clone()), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_3 }) }
+                for j in 0..quoted.len() { chat_text(a, mut v, "${key}q${j}", talk_inline(quoted[j].clone()), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_3 }) }
             }
             continue
         }
@@ -1587,7 +1572,7 @@ priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
                     let pad = 4.0 + rows[j].0.to_f32() * 12.0
                     kit.row(mut v, "u${j}", kit.Style { w: .Fill, gap: 6.0, pl: pad, align: .Start }) { mut v =>
                         kit.text(mut v, "d", "•", kit.Style { size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_3 })
-                        kit.text(mut v, "t", rows[j].1.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+                        chat_text(a, mut v, "${key}t${j}", rows[j].1.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
                     }
                 }
             }
@@ -1607,7 +1592,7 @@ priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
                     let pad = 4.0 + rows[j].0.to_f32() * 12.0
                     kit.row(mut v, "o${j}", kit.Style { w: .Fill, gap: 4.0, pl: pad, align: .Start }) { mut v =>
                         kit.text(mut v, "n", rows[j].1.clone(), kit.Style { w: .Px(16.0), size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_3 })
-                        kit.text(mut v, "t", rows[j].2.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+                        chat_text(a, mut v, "${key}t${j}", rows[j].2.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
                     }
                 }
             }
@@ -1620,7 +1605,7 @@ priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
         }
         if para.len() == 0 { at += 1; continue }
         let body = std.text.join(para, "\n")
-        kit.text(mut v, key, talk_inline_lines(body), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+        chat_text(a, mut v, key, talk_inline_lines(body), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
     }
 }
 
@@ -1889,7 +1874,7 @@ priv fn t_item(s: State, i: u64, mut v: ui.View<Msg>) {
     if kind == "user" { t_user(s, i, mut v); return }
     if kind == "agent" {
         kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
-            talk_md("m${i}_", t.items[i].text.clone(), mut v)
+            talk_md(s.chatwin, "m${i}_", t.items[i].text.clone(), mut v)
         }
         elements_artifacts_at(s, i.to_i64(), false, mut v)
         return
@@ -1912,7 +1897,7 @@ priv fn t_item(s: State, i: u64, mut v: ui.View<Msg>) {
         kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
             let who = if t.items[i].peer_from.len() > 0 { t.items[i].peer_from.clone() } else { "Teammate" }
             kit.text(mut v, "w", "${who} · ${t.items[i].peer_kind.clone()}", kit.Style { size: 12.0, fg: TEXT_3 })
-            kit.text(mut v, "t", t.items[i].text.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_2 })
+            chat_text(s.chatwin, mut v, "m${i}w", t.items[i].text.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_2 })
         }
     }
 }

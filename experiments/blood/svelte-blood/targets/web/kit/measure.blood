@@ -1,0 +1,9 @@
+namespace kit
+
+priv const KERNED: f32 = 0.99
+
+pub fn measure<Msg: std.Clone + std.Storable>(mut _v: ui.View<Msg>, text: str, font: ui.Font) -> f32 {
+    let bytes = std.bytes.of_str(text)
+    let n = bytes.len().to_u32()
+    webhost.BrowserText {}.line(font, bytes, 0u32, n).w * KERNED
+}

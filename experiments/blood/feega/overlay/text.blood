@@ -1,21 +1,18 @@
-/// Text metrics for the browser. Upstream `ui.web` measures every character 7pt wide
-/// (`ui.OutlineText`), so labels drawn with real fonts are clipped. These are Inter's
-/// advances per 1000 em, measured in Chrome; other system fonts are about as wide or narrower.
 namespace webhost
 
 @derive(Copy)
 pub struct BrowserText {}
 
-const ADVANCE: [u16; 95] = [246, 288, 468, 725, 654, 873, 718, 265, 308, 308, 490, 606, 202, 477, 202, 455, 659, 507, 584, 636, 641, 631, 641, 596, 627, 642, 225, 225, 606, 606, 606, 586, 998, 735, 744, 746, 781, 715, 652, 775, 816, 310, 647, 742, 606, 957, 837, 770, 717, 770, 753, 674, 656, 800, 735, 936, 674, 690, 719, 357, 455, 358, 516, 377, 332, 613, 665, 593, 663, 601, 326, 635, 646, 275, 275, 607, 274, 977, 646, 629, 665, 663, 381, 558, 314, 640, 550, 788, 518, 521, 538, 356, 449, 356, 606]
+const ADVANCE: [u16; 95] = [240, 282, 462, 719, 648, 867, 712, 259, 302, 302, 484, 600, 196, 471, 196, 449, 653, 501, 578, 630, 635, 625, 635, 590, 621, 636, 219, 219, 600, 600, 600, 580, 992, 729, 738, 740, 775, 709, 646, 769, 810, 304, 641, 736, 600, 951, 831, 764, 711, 764, 747, 668, 650, 794, 729, 930, 668, 684, 713, 351, 449, 352, 510, 371, 326, 607, 659, 587, 657, 595, 320, 629, 640, 269, 269, 601, 268, 971, 640, 623, 659, 657, 375, 552, 308, 634, 544, 782, 512, 515, 532, 350, 443, 350, 600]
 
 priv fn BrowserText.em(t: webhost.BrowserText, font: ui.Font, c: u8) -> f32 {
     if !ui.utf8_is_lead(c) { return 0.0 }
     if font.face == ui.FACE_MONO { return 0.62 }
     let base = if c >= 32u8 && c < 127u8 { ADVANCE[(c - 32u8).to_u64()].to_f32() / 1000.0 }
         else if c >= 0xE3u8 { 1.0 } else { 0.62 }
-    if font.face == ui.FACE_BOLD { base * 1.08 }
-    else if font.face == ui.FACE_SEMIBOLD { base * 1.06 }
-    else if font.face == ui.FACE_MEDIUM { base * 1.03 }
+    if font.face == ui.FACE_BOLD { base * 1.018 }
+    else if font.face == ui.FACE_SEMIBOLD { base * 1.012 }
+    else if font.face == ui.FACE_MEDIUM { base * 1.005 }
     else { base }
 }
 
@@ -24,7 +21,6 @@ priv fn metrics(font: ui.Font, w: f32, lines: u64) -> ui.engine.GlyphMetrics {
     font.set_lines(ui.engine.GlyphMetrics { w, h: 16.0 * sc * lines.to_f32(), base: 12.0 * sc, cap: 9.0 * sc }, lines)
 }
 
-/// Greedy word wrap; a word wider than the line breaks inside itself.
 priv fn BrowserText.flow(t: webhost.BrowserText, font: ui.Font, bytes: Vec<u8>, at: u32, len: u32, width: f32) -> ui.engine.GlyphMetrics {
     let size = 13.0 * font.effective_scale()
     let from = std.num.min<u64>(at.to_u64(), bytes.len())
@@ -62,7 +58,6 @@ priv fn BrowserText.flow(t: webhost.BrowserText, font: ui.Font, bytes: Vec<u8>, 
         }
         word = word + a
     }
-    // Round up so that a box never ends a fraction short of its glyphs.
     metrics(font, std.f32.ceil(std.f32.max(widest, cur + word)), lines)
 }
 

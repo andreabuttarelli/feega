@@ -1,0 +1,201 @@
+namespace app
+
+const PICK_BG: kit.Color = kit.Color { argb: 0x66325BCC }
+const PICK_SLACK: f32 = 1.0
+
+@derive(Eq, std.Json) pub struct TextPick {
+    at: str = "",
+    w: f32 = 0.0,
+    ax: f32 = 0.0,
+    ay: f32 = 0.0,
+    bx: f32 = 0.0,
+    by: f32 = 0.0,
+    dragging: bool = false,
+    copying: str = "",
+}
+
+pub enum TextPickMsg {
+    Start { at: str, w: f32, x: f32, y: f32 },
+    Move { x: f32, y: f32 },
+    End { x: f32, y: f32, picked: str },
+    Copy(str),
+}
+
+@derive(std.Json) priv struct PickedHost { kind: str, picked: str }
+
+pub fn TextPick.update(mut p: TextPick, move m: TextPickMsg) -> str {
+    match m {
+        .Start { at, w, x, y } => {
+            p = TextPick { at, w, ax: x, ay: y, bx: x, by: y, dragging: true }
+        }
+        .Move { x, y } => {
+            p.bx = x
+            p.by = y
+        }
+        .End { x, y, picked } => {
+            p.bx = x
+            p.by = y
+            p.dragging = false
+            return std.json.encode(PickedHost { kind: "chatwin", picked })
+        }
+        .Copy(picked) => { p.copying = picked }
+    }
+    ""
+}
+
+priv fn pick_cuts(bytes: Vec<u8>, from: u64, to: u64) -> Vec<u64> {
+    let cuts: Vec<u64> = [from]
+    for i in from + 1u64..to {
+        if (bytes[i] & 0xC0u8) != 0x80u8 { cuts.push(i) }
+    }
+    if to > from { cuts.push(to) }
+    cuts
+}
+
+priv fn pick_fit(text: str, bytes: Vec<u8>, from: u64, to: u64, w: f32, measure: str -> f32) -> u64 {
+    let cuts = pick_cuts(bytes, from, to)
+    let space = 0u64
+    for i in 1..cuts.len() {
+        let end = cuts[i]
+        if bytes[end - 1u64] == 0x20u8 { space = end }
+        if measure(text[from..end].trim_end().clone()) <= w { continue }
+        if space > from { return space }
+        return std.num.max(cuts[i - 1u64], cuts[1])
+    }
+    to
+}
+
+pub fn pick_lines(text: str, w: f32, measure: str -> f32) -> Vec<(u64, u64)> {
+    let bytes = std.bytes.of_str(text)
+    let lines: Vec<(u64, u64)> = []
+    let start = 0u64
+    for i in 0..bytes.len() + 1u64 {
+        if i < bytes.len() && bytes[i] != 0x0Au8 { continue }
+        let from = start
+        start = i + 1u64
+        if from == i { lines.push((from, i)) }
+        while from < i {
+            let end = pick_fit(text, bytes, from, i, w, measure)
+            lines.push((from, end))
+            from = end
+        }
+    }
+    lines
+}
+
+pub fn pick_table(text: str, w: f32, measure: str -> f32) -> Vec<Vec<(u64, f32)>> {
+    let bytes = std.bytes.of_str(text)
+    let table: Vec<Vec<(u64, f32)>> = []
+    for (from, to) in pick_lines(text, w, measure) {
+        let row: Vec<(u64, f32)> = [(from, 0.0)]
+        for cut in pick_cuts(bytes, from, to) {
+            if cut > from { row.push((cut, measure(text[from..cut].clone()))) }
+        }
+        table.push(move row)
+    }
+    table
+}
+
+priv fn pick_offset(table: Vec<Vec<(u64, f32)>>, line_h: f32, x: f32, y: f32) -> u64 {
+    if table.len() == 0 || y < 0.0 { return 0u64 }
+    let row = (y / line_h).floor().to_u64()
+    let last = table.len() - 1u64
+    if row > last { return table[last][table[last].len() - 1u64].0 }
+    let best = table[row][0].0
+    let off = std.f32.abs(x)
+    for (cut, at) in table[row] {
+        let gap = std.f32.abs(x - at)
+        if gap < off {
+            off = gap
+            best = cut
+        }
+    }
+    best
+}
+
+priv fn pick_range(p: TextPick, table: Vec<Vec<(u64, f32)>>, line_h: f32, x: f32, y: f32) -> (u64, u64) {
+    let a = pick_offset(table, line_h, p.ax, p.ay)
+    let b = pick_offset(table, line_h, x, y)
+    (std.num.min(a, b), std.num.max(a, b))
+}
+
+pub fn pick_text(p: TextPick, text: str, table: Vec<Vec<(u64, f32)>>, line_h: f32, x: f32, y: f32) -> str {
+    let (from, to) = pick_range(p, table, line_h, x, y)
+    text[from..to].clone()
+}
+
+pub fn chat_text(a: ChatPlaceArea, mut v: ui.View<Msg>, at: str, text: str, s: kit.Style) {
+    let p = a.pick
+    let mine = p.at == at
+    let line = s.line
+    let slot = if s.mono { ui.FACE_MONO } else { kit.face(s.weight) }
+    let font = ui.Font { line_height: line, ..ui.Font.sized(s.size, slot) }
+    let table: Vec<Vec<(u64, f32)>> = []
+    let marks: Vec<(f32, f32)> = []
+    let picked = ""
+    if mine {
+        table = pick_table(text, p.w + PICK_SLACK, { t => kit.measure(mut v, t, font) })
+        let (from, to) = pick_range(p, table, line, p.bx, p.by)
+        picked = text[from..to].clone()
+        for row in table {
+            let lo = 0.0
+            let hi = 0.0
+            for (cut, x) in row {
+                if cut <= from { lo = x }
+                if cut <= to { hi = x }
+            }
+            marks.push((lo, std.f32.max(hi, lo)))
+        }
+        while marks.len() > 0 && marks[marks.len() - 1u64].1 <= marks[marks.len() - 1u64].0 { let _ = marks.pop() ?? (0.0, 0.0) }
+    }
+    let w = if s.w is .Fill { ui.Sizing.Fill } else { ui.Sizing.Hug }
+    v.stack(at, ui.Box { w, h: .Hug }) { mut v =>
+        if mine {
+            kit.col(mut v, "marks", kit.Style { w: .Fill }) { mut v =>
+                for i in 0..marks.len() {
+                    let (x0, x1) = marks[i]
+                    kit.row(mut v, "l${i}", kit.Style { h: .Px(line), pl: x0 }) { mut v =>
+                        kit.col(mut v, "on", kit.Style { w: .Px(x1 - x0), h: .Px(line), bg: PICK_BG }) { _v => }
+                    }
+                }
+            }
+        }
+        kit.text(mut v, "t", text.clone(), s)
+    }
+    let start = at.clone()
+    let held = p
+    let body = text.clone()
+    v.on_input({ move e => match e.kind {
+        .Down { button, .. } => if button == .Left {
+            .Send(.ChatPlaceArea(.Pick(.Start { at: start.clone(), w: e.rect.w, x: e.x, y: e.y })))
+        } else { .Pass }
+        .Move => if mine && held.dragging { .Send(.ChatPlaceArea(.Pick(.Move { x: e.x, y: e.y }))) } else { .Pass }
+        .Up { .. } => if mine && held.dragging { .Send(.ChatPlaceArea(.Pick(.End { x: e.x, y: e.y, picked: pick_text(held, body, table, line, e.x, e.y) }))) } else { .Pass }
+        .Cancel => if mine && held.dragging { .Send(.ChatPlaceArea(.Pick(.End { x: held.bx, y: held.by, picked: pick_text(held, body, table, line, held.bx, held.by) }))) } else { .Pass }
+        _ => .Pass
+    } })
+    kit.cursor(mut v, .Text)
+    if picked.len() > 0 && !p.dragging {
+        v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, .ChatPlaceArea(.Pick(.Copy(picked.clone()))))
+    }
+}
+
+test "dragging across wrapped text selects what lies under the pointer" {
+    let text = "alpha beta gamma delta"
+    let table = pick_table(text, 110.0, { t => t.len().to_f32() * 10.0 })
+    assert table.len() == 2u64
+    let p = TextPick { at: "m", w: 110.0, ax: 0.0, ay: 2.0, bx: 52.0, by: 20.0 }
+    assert pick_text(p, text, table, 17.0, p.bx, p.by) == "alpha beta gamma"
+    let back = TextPick { at: "m", w: 110.0, ax: 52.0, ay: 20.0, bx: 0.0, by: 2.0 }
+    assert pick_text(back, text, table, 17.0, back.bx, back.by) == "alpha beta gamma"
+}
+
+test "a selection keeps the message's own line breaks and whole characters" {
+    let text = "città\nnuova"
+    let table = pick_table(text, 500.0, { t => t.len().to_f32() * 10.0 })
+    assert table.len() == 2u64
+    let p = TextPick { at: "m", w: 500.0, ax: 0.0, ay: 2.0, bx: 500.0, by: 20.0 }
+    assert pick_text(p, text, table, 17.0, p.bx, p.by) == "città\nnuova"
+    let half = TextPick { at: "m", w: 500.0, ax: 0.0, ay: 2.0, bx: 44.0, by: 2.0 }
+    assert pick_text(half, text, table, 17.0, half.bx, half.by) == "citt"
+}
