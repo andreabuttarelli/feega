@@ -1,3 +1,5 @@
+import { ActionRisk, LeanTool, leanEntries, type LeanEntry } from '../../../../npx/src/mcp/families';
+
 export enum ActionClass {
   Show = 'show',
   Read = 'read',
@@ -9,7 +11,7 @@ export enum ActionClass {
   Approve = 'approve'
 }
 
-export type ToolFacts = { kind: string; title: string; command?: string; paths?: string[] };
+export type ToolFacts = { kind: string; title: string; command?: string; paths?: string[]; input?: Record<string, unknown> };
 
 export const word = (names: string): RegExp => new RegExp(`(?<![a-z])(${names})(?![a-z])`, 'i');
 
@@ -50,7 +52,15 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_memory: { actionClass: ActionClass.Memory, says: 'wants to use its memory', doing: 'Using its memory' },
   feega_never_suggest: { actionClass: ActionClass.Memory, says: 'wants to note what never to suggest again', doing: 'Saving what not to suggest' },
   feega_template_start: { actionClass: ActionClass.Edit, says: 'wants to start an app from a template', doing: 'Starting the app' },
-  feega_telegram: { actionClass: ActionClass.Send, says: 'wants to message you on Telegram', doing: 'Writing to you on Telegram' }
+  feega_telegram: { actionClass: ActionClass.Send, says: 'wants to message you on Telegram', doing: 'Writing to you on Telegram' },
+  [LeanTool.Help]: { actionClass: ActionClass.Show, says: 'wants to look up how a Feega tool works', doing: 'Looking up a tool' },
+  [LeanTool.Read]: { actionClass: ActionClass.Read, says: 'wants to read from the project or editor', doing: 'Reading the project' },
+  [LeanTool.Ui]: { actionClass: ActionClass.Show, says: 'wants to show you something in the editor', doing: 'Showing you something' },
+  [LeanTool.Write]: { actionClass: ActionClass.Run, says: 'wants to change something in the project', doing: 'Updating the project' },
+  [LeanTool.Remember]: { actionClass: ActionClass.Memory, says: 'wants to save a memory note', doing: 'Saving a memory note' },
+  [LeanTool.Helpers]: { actionClass: ActionClass.Run, says: 'wants to run or message another agent', doing: 'Working with helpers' },
+  [LeanTool.Delete]: { actionClass: ActionClass.Run, says: 'wants to delete something in Feega', doing: 'Deleting something' },
+  [LeanTool.Outward]: { actionClass: ActionClass.Send, says: 'wants to publish, deploy or send outside the project', doing: 'Sending outside the project' }
 };
 
 const FEEGA_NAME = /(?<![a-z])feega(_[a-z]+)+/g;
@@ -86,6 +96,68 @@ const BY_KIND: Record<string, ActionClass> = {
 
 const TITLED_KINDS = new Set(['other', 'switch_mode']);
 
+const LEAN_NAMES = new Set<string>(Object.values(LeanTool));
+const SAFE_ALWAYS = new Set<string>([LeanTool.Help, LeanTool.Ui]);
+
+const LEAN_BY_ACTION = new Map<string, LeanEntry>();
+for (const entry of leanEntries()) {
+  LEAN_BY_ACTION.set(entry.key, entry);
+  LEAN_BY_ACTION.set(entry.tool, entry);
+}
+
+const RISK_CLASS: Record<ActionRisk, ActionClass> = {
+  [ActionRisk.Show]: ActionClass.Show,
+  [ActionRisk.Read]: ActionClass.Read,
+  [ActionRisk.Edit]: ActionClass.Edit,
+  [ActionRisk.Run]: ActionClass.Run,
+  [ActionRisk.Network]: ActionClass.Network,
+  [ActionRisk.Memory]: ActionClass.Memory,
+  [ActionRisk.Send]: ActionClass.Send
+};
+
+const STRICTNESS: Record<ActionClass, number> = {
+  [ActionClass.Show]: 0,
+  [ActionClass.Read]: 1,
+  [ActionClass.Edit]: 2,
+  [ActionClass.Run]: 3,
+  [ActionClass.Network]: 4,
+  [ActionClass.Memory]: 5,
+  [ActionClass.Send]: 6,
+  [ActionClass.Approve]: 7
+};
+
+const stricterClass = (a: ActionClass, b: ActionClass): ActionClass => (STRICTNESS[a] >= STRICTNESS[b] ? a : b);
+
+export const leanToolOf = (title: string): LeanTool | undefined => {
+  const name = feegaToolOf(title);
+
+  return name && LEAN_NAMES.has(name) ? (name as LeanTool) : undefined;
+};
+
+export const leanEntryOf = (action: string): LeanEntry | undefined => LEAN_BY_ACTION.get(action);
+
+export function leanActionsOf(tool: ToolFacts): string[] {
+  if (!leanToolOf(tool.title) || !tool.input) {
+    return [];
+  }
+  const { action, steps } = tool.input;
+  if (Array.isArray(steps)) {
+    return steps.map((step) => {
+      const name = (step as { action?: unknown } | null)?.action;
+
+      return typeof name === 'string' ? name : '';
+    });
+  }
+
+  return typeof action === 'string' ? [action] : [];
+}
+
+export const isMultiAction = (tool: ToolFacts): boolean => {
+  const lean = leanToolOf(tool.title);
+
+  return lean !== undefined && !SAFE_ALWAYS.has(lean);
+};
+
 const SEGMENT_BREAK = /&&|\|\||[;|]/g;
 const UNSAFE_SHELL = /[<>`&]|\$\(/;
 const ANY_ARGS = String.raw`(\s\S*)*`;
@@ -97,16 +169,42 @@ const readsOnly = (command: string): boolean => {
   return segments.every((segment) => !UNSAFE_SHELL.test(segment) && READ_ONLY_SEGMENT.test(segment.trim()));
 };
 
-export function classOf({ kind, title, command }: ToolFacts): ActionClass {
-  if (kind === 'execute' && command !== undefined && readsOnly(command)) {
-    return ActionClass.Read;
+const floorOf = (lean: LeanTool): ActionClass => (lean === LeanTool.Outward ? ActionClass.Send : lean === LeanTool.Delete ? ActionClass.Run : ActionClass.Show);
+
+function leanStepClass(lean: LeanTool, action: string): ActionClass {
+  const titled = BY_TITLE.find((row) => row.pattern.test(action));
+  if (titled?.actionClass === ActionClass.Approve) {
+    return ActionClass.Approve;
+  }
+  const entry = leanEntryOf(action);
+  if (entry) {
+    return stricterClass(RISK_CLASS[entry.risk], floorOf(lean));
   }
 
+  return stricterClass(titled?.actionClass ?? ActionClass.Run, FEEGA_TOOLS[lean].actionClass);
+}
+
+export function classesOf(tool: ToolFacts): ActionClass[] {
+  const { kind, title, command } = tool;
+  if (kind === 'execute' && command !== undefined && readsOnly(command)) {
+    return [ActionClass.Read];
+  }
+  const lean = TITLED_KINDS.has(kind) ? leanToolOf(title) : undefined;
+  if (lean === LeanTool.Help) {
+    return [ActionClass.Show];
+  }
+  if (lean) {
+    const actions = leanActionsOf(tool);
+
+    return actions.length ? actions.map((action) => leanStepClass(lean, action)) : [FEEGA_TOOLS[lean].actionClass];
+  }
   const own = TITLED_KINDS.has(kind) ? FEEGA_TOOLS[feegaToolOf(title) ?? ''] : undefined;
   if (own) {
-    return own.actionClass;
+    return [own.actionClass];
   }
   const titled = TITLED_KINDS.has(kind) ? BY_TITLE.find((row) => row.pattern.test(title)) : undefined;
 
-  return titled?.actionClass ?? BY_KIND[kind] ?? ActionClass.Run;
+  return [titled?.actionClass ?? BY_KIND[kind] ?? ActionClass.Run];
 }
+
+export const classOf = (tool: ToolFacts): ActionClass => classesOf(tool).reduce(stricterClass);

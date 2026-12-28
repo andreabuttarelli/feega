@@ -7,7 +7,7 @@ import { childEditors } from './editors';
 import { editorRegistry } from '../../../inspect/src/host/local-bridge/editors';
 import { localTools } from './local-tools';
 import { cloudUrlOf, execGit } from '../../../inspect/src/host/review-link';
-import { mcpServer } from './server';
+import { mcpServer, surfaceModeOf } from './server';
 import { mcpUsage } from './usage';
 
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
@@ -19,7 +19,7 @@ export async function serveMcp({ cli, version, cwd, env, share }: McpRun): Promi
   const api = cloudApi({ base: env[WEB_URL_VAR], token: () => bearerOf({ env, store }) });
   const local = localTools({ registry: editorRegistry(), send: fetch, cwd, git: execGit, cloud: cloudUrlOf(env) });
   const usage = mcpUsage({ cwd, env, version });
-  const server = mcpServer({ api, share, editors: childEditors(cli), cwd }, version, local, usage.called, usage.connected);
+  const server = mcpServer({ api, share, editors: childEditors(cli), cwd }, version, local, usage.called, usage.connected, surfaceModeOf(env));
   process.stdin.once('close', () => void usage.end());
 
   await server.connect(new StdioServerTransport());

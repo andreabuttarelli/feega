@@ -1,4 +1,4 @@
-import { word, type ToolFacts } from './action-class';
+import { leanActionsOf, leanEntryOf, word, type ToolFacts } from './action-class';
 
 export enum TaintSource {
   Web = 'a web page',
@@ -11,9 +11,13 @@ export enum TaintSource {
 
 type Row = { source: TaintSource; test: (tool: ToolFacts) => boolean };
 
+const PENPOT_FAMILY = 'feega_penpot';
+
 const titled = (pattern: RegExp) => (tool: ToolFacts) => tool.kind === 'other' && pattern.test(tool.title);
 
 const commanded = (pattern: RegExp) => (tool: ToolFacts) => tool.command !== undefined && pattern.test(tool.command);
+
+const leanPenpot = (tool: ToolFacts) => leanActionsOf(tool).some((action) => leanEntryOf(action)?.family === PENPOT_FAMILY);
 
 const ROWS: Row[] = [
   { source: TaintSource.GitHub, test: titled(/github.*(issue|comment|discussion|pull|review)/i) },
@@ -22,6 +26,7 @@ const ROWS: Row[] = [
   { source: TaintSource.Webhook, test: titled(word('webhook')) },
   { source: TaintSource.Scrape, test: titled(word('scrape|scraper|crawl|firecrawl|apify')) },
   { source: TaintSource.Design, test: titled(word('feega_penpot')) },
+  { source: TaintSource.Design, test: leanPenpot },
   { source: TaintSource.Web, test: (tool) => tool.kind === 'fetch' },
   { source: TaintSource.Web, test: titled(word('webfetch|websearch|web[_ ]fetch|web[_ ]search|browse|browser')) },
   { source: TaintSource.Web, test: commanded(/\b(curl|wget)\b/) }

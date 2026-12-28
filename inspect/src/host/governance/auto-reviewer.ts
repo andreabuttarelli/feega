@@ -1,4 +1,5 @@
-import { ActionClass, type ToolFacts } from './action-class';
+import { LeanTool } from '../../../../npx/src/mcp/families';
+import { ActionClass, leanActionsOf, leanEntryOf, leanToolOf, type ToolFacts } from './action-class';
 import { Mode } from './policy-table';
 
 export enum Risk {
@@ -14,6 +15,13 @@ export type ReviewInput = ToolFacts & { actionClass: ActionClass };
 export type Reviewer = (input: ReviewInput) => Promise<Review> | Review;
 
 type Row = { risk: Risk; reason: string; test: (input: ReviewInput) => boolean };
+
+const RISK_LEVEL: Record<Risk, number> = { [Risk.Low]: 0, [Risk.Medium]: 1, [Risk.High]: 2 };
+const LOW_REVIEW: Review = { risk: Risk.Low, reason: '' };
+const DEPLOY_ACTIONS = new Set(['deploy.set', 'feega_deploy_set']);
+const PUSH_ACTIONS = new Set(['edit.open_pr', 'feega_edit_open_pr']);
+
+const higherRisk = (a: Review, b: Review): Review => (RISK_LEVEL[b.risk] > RISK_LEVEL[a.risk] ? b : a);
 
 const commanded = (pattern: RegExp) => (input: ReviewInput) => input.command !== undefined && pattern.test(input.command);
 
@@ -36,10 +44,48 @@ const ROWS: Row[] = [
   { risk: Risk.Medium, reason: 'it deletes a file', test: (input) => input.kind === 'delete' }
 ];
 
+function leanActionRisk(lean: LeanTool, action?: string): Review {
+  if (action && DEPLOY_ACTIONS.has(action)) {
+    return { risk: Risk.High, reason: 'it changes the deploy script' };
+  }
+  if (action && PUSH_ACTIONS.has(action)) {
+    return { risk: Risk.Medium, reason: 'it pushes commits and opens a pull request' };
+  }
+  const lane = (action ? leanEntryOf(action)?.lean : undefined) ?? lean;
+  if (lane === LeanTool.Delete) {
+    return { risk: Risk.Medium, reason: 'it deletes data' };
+  }
+  if (lane === LeanTool.Helpers) {
+    return { risk: Risk.Medium, reason: 'it starts or messages another agent' };
+  }
+  if (lane === LeanTool.Outward) {
+    return { risk: Risk.Medium, reason: 'it sends or publishes outside the project' };
+  }
+  if (lane === LeanTool.Remember) {
+    return { risk: Risk.Medium, reason: 'it writes to memory' };
+  }
+
+  return LOW_REVIEW;
+}
+
+function leanReview(input: ReviewInput): Review {
+  const lean = leanToolOf(input.title);
+  if (!lean) {
+    return LOW_REVIEW;
+  }
+  const actions = leanActionsOf(input);
+  if (actions.length === 0) {
+    return leanActionRisk(lean);
+  }
+
+  return actions.map((action) => leanActionRisk(lean, action)).reduce(higherRisk, LOW_REVIEW);
+}
+
 export const ruleReviewer: Reviewer = (input) => {
   const row = ROWS.find((each) => each.test(input));
+  const base = row ? { risk: row.risk, reason: row.reason } : LOW_REVIEW;
 
-  return row ? { risk: row.risk, reason: row.reason } : { risk: Risk.Low, reason: '' };
+  return higherRisk(base, leanReview(input));
 };
 
 export function reviewed<T extends { mode: Mode; reason?: string }>(decision: T, review: Review): T {
