@@ -2,8 +2,8 @@ import { CardKind as Kind, type Preview, type SwipeCard } from '../../../package
 import { CardKind, ProposalState, type Proposal } from '../transport/types';
 
 const YES: Record<Kind, string> = {
-  [Kind.PageChange]: 'Put it live in the code',
-  [Kind.ContentChange]: 'Put it live in the code',
+  [Kind.PageChange]: 'Apply to the project',
+  [Kind.ContentChange]: 'Apply to the project',
   [Kind.AgentWork]: 'Bring it into your code',
   [Kind.Problem]: 'Ask the agent to fix it',
   [Kind.Offer]: 'Yes, go ahead',
@@ -45,8 +45,9 @@ const PREVIEW_OF: Record<CardKind, (proposal: Proposal) => Preview> = {
 
 export function cardOf(proposal: Proposal): SwipeCard {
   const kind = KIND_OF[proposal.kind];
+  const { brief } = proposal;
 
-  return { id: proposal.id, kind, agent: proposal.agent, title: proposal.title, why: proposal.away ? `Waiting for ${proposal.away}` : WHY[proposal.kind], at: 0, groupKey: GROUP_OF[proposal.kind](proposal), yesLabel: YES[kind], preview: PREVIEW_OF[proposal.kind](proposal) };
+  return { id: proposal.id, kind, agent: proposal.agent, title: brief?.asks ?? proposal.title, why: proposal.away ? `Waiting for ${proposal.away}` : WHY[proposal.kind], at: 0, groupKey: brief ? proposal.id : GROUP_OF[proposal.kind](proposal), yesLabel: YES[kind], preview: PREVIEW_OF[proposal.kind](proposal) };
 }
 
 const inView = (proposal: Proposal, project: string | null): boolean => proposal.kind === CardKind.Run || project === null || proposal.project === project;

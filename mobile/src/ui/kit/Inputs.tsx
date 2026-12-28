@@ -26,9 +26,9 @@ export function Field(props: TextInputProps) {
   );
 }
 
-type SearchProps = { value: string; onChange: (text: string) => void; placeholder: string };
+type SearchProps = { value: string; onChange: (text: string) => void; placeholder: string; onFocus?: () => void };
 
-export function SearchField({ value, onChange, placeholder }: SearchProps) {
+export function SearchField({ value, onChange, placeholder, onFocus }: SearchProps) {
   return (
     <View style={styles.search}>
       <Search size={16} color={color.text3} />
@@ -37,6 +37,7 @@ export function SearchField({ value, onChange, placeholder }: SearchProps) {
         maxFontSizeMultiplier={MAX_SCALE}
         value={value}
         onChangeText={onChange}
+        onFocus={onFocus}
         placeholder={placeholder}
         placeholderTextColor={color.text3}
         autoCapitalize="none"
