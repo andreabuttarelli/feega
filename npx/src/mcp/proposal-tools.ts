@@ -22,21 +22,26 @@ const BRIEF = z
 
 const statusOf = (p: Proposal): string => (p.state === ProposalState.Ready ? WAITING : `${p.state}${p.decidedAt ? ` by the user at ${p.decidedAt}` : ''}`);
 
+type Offer = { variant: string; agent: string; line: string; ask?: string; name?: string; brief?: DecisionBrief };
+
+export async function offerVariant(root: string, { variant, ...offer }: Offer): Promise<string> {
+  const found = (await listVariants(root)).find((m) => m.id === variant);
+  if (!found) {
+    throw new Error(`no variant ${variant}`);
+  }
+  const open = (await listProposals(root)).find((p) => offer.ask !== undefined && p.variant === variant && p.state === ProposalState.Ready);
+  const id = open?.id ?? randomUUID().slice(0, ID_LENGTH);
+  await saveProposal(root, { id, project: basename(root), route: found.routes[0] ?? '/', variant, signal: { kind: MANUAL, fingerprint: variant }, state: ProposalState.Ready, at: new Date().toISOString(), ...offer });
+
+  return id;
+}
+
 export function proposalTools(root: string): Record<string, Tool> {
   return {
     feega_proposal_create: {
       description: 'Offer a finished page variant to the user as a proposal in the Feega Proposals inbox: one line saying what changed, ready to accept or discard. Nothing is applied until the user accepts. Make the variant first with feega_variant_create and feega_variant_write.',
       input: { variant: z.string().describe('Variant id, from feega_variant_create or feega_variant_list'), agent: z.string().describe('Name of the agent offering it, e.g. Designer'), line: z.string().describe('One line: what changed and why'), brief: BRIEF.optional() },
-      run: async ({ variant, agent, line, brief }: { variant: string; agent: string; line: string; brief?: DecisionBrief }) => {
-        const found = (await listVariants(root)).find((m) => m.id === variant);
-        if (!found) {
-          throw new Error(`no variant ${variant}`);
-        }
-        const id = randomUUID().slice(0, ID_LENGTH);
-        await saveProposal(root, { id, agent, project: basename(root), route: found.routes[0] ?? '/', line, variant, signal: { kind: MANUAL, fingerprint: variant }, state: ProposalState.Ready, at: new Date().toISOString(), ...(brief ? { brief } : {}) });
-
-        return { id, status: WAITING };
-      }
+      run: async ({ variant, agent, line, brief }: Offer) => ({ id: await offerVariant(root, { variant, agent, line, brief }), status: WAITING })
     },
     feega_proposal_list: {
       description: 'The proposals of this project and their state: ready, accepted, discarded or failed.',

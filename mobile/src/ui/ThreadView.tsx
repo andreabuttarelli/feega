@@ -44,6 +44,7 @@ import { PhotoStrip } from './PhotoStrip';
 import { PictureViewer } from './PictureViewer';
 import { CameraScreen } from './CameraScreen';
 import { PlusSheet } from './PlusSheet';
+import { ReviewCard } from './ReviewCard';
 import { QueueList } from './QueueList';
 import { ChangesChip } from './ChangesChip';
 import { ItemRow } from './rows/registry';
@@ -53,6 +54,7 @@ import { PlaceLine } from './PlaceLine';
 import { Viewer } from './Viewer';
 import { useDetail } from './use-detail';
 import { usePhotos } from './use-photos';
+import { useReviews } from './use-reviews';
 import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
@@ -273,6 +275,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     [detail, items, transport, id, pictures, folded.steps, unfolded]
   );
 
+  const followEnd = () => following.current && list.current?.scrollToEnd({ animated: false });
+  const reviews = useReviews(id === NEW_CHAT ? null : id);
   const work = useWork(threads, id);
   const where = whereOf(id, work.runs);
   const aboveLine = aboveLineOf({ working: work.items.length > 0, inWorktree: where.place === Place.Worktree, saved: id !== NEW_CHAT });
@@ -415,7 +419,14 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
               {row.changes && <ChangesChip diffs={row.changes} />}
             </View>
           )}
-          ListFooterComponent={<Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>}
+          ListFooterComponent={
+            <View style={styles.reviews} onLayout={() => requestAnimationFrame(followEnd)}>
+              {reviews.map((set) => (
+                <ReviewCard key={set.id} set={set} />
+              ))}
+              <Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
+            </View>
+          }
           ListEmptyComponent={loaded && !working ? <EmptyChat onSuggest={setDraft} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
@@ -518,6 +529,7 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: space.gutter, paddingVertical: space.s4 },
   gutter: { paddingHorizontal: space.gutter },
   entry: { gap: space.s2 },
+  reviews: { gap: space.s3, paddingTop: space.s4 },
   jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile },
   working: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.label },
 });

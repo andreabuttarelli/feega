@@ -10,7 +10,7 @@ export type ViewStep = { kind: ViewStepKind; label: string; src: string | null; 
 
 export type InnerScroll = { selector: string; top: number; left: number };
 
-export type ViewState = { route: string; device: string | null; scroll: { top: number; inner: InnerScroll[]; to?: string }; steps: ViewStep[] };
+export type ViewState = { route: string; device: string | null; scroll: { top: number; inner: InnerScroll[]; to?: string }; steps: ViewStep[]; variant?: string };
 
 const KINDS = new Set<string>(Object.values(ViewStepKind));
 
@@ -54,7 +54,8 @@ export function parseView(content: string): ViewState | null {
     route: raw.route,
     device: text(raw.device) ?? null,
     scroll: { top: offset(raw.scroll?.top), inner: innerOf(raw.scroll?.inner), ...(typeof raw.scroll?.to === 'string' && raw.scroll.to !== '' && { to: raw.scroll.to }) },
-    steps: (Array.isArray(raw.steps) ? raw.steps : []).flatMap((one: unknown) => stepOf(one) ?? [])
+    steps: (Array.isArray(raw.steps) ? raw.steps : []).flatMap((one: unknown) => stepOf(one) ?? []),
+    ...(typeof raw.variant === 'string' && raw.variant !== '' && { variant: raw.variant })
   };
 }
 

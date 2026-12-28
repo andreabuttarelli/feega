@@ -98,7 +98,20 @@ export async function setShared(root: string, id: string, shared: boolean): Prom
   return next;
 }
 
-export async function createVariant(root: string, { name, routes, shared = false }: { name: string; routes: string[]; shared?: boolean }): Promise<Manifest> {
+const turns = new Map<string, Promise<unknown>>();
+
+function inTurn<T>(root: string, run: () => Promise<T>): Promise<T> {
+  const next = (turns.get(root) ?? Promise.resolve()).then(run, run);
+  turns.set(root, next.catch(() => undefined));
+
+  return next;
+}
+
+export const createVariant = (root: string, wanted: { name: string; routes: string[]; shared?: boolean }): Promise<Manifest> => inTurn(root, () => create(root, wanted));
+
+export const writeOverride = (root: string, id: string, file: string, content: string): Promise<void> => inTurn(root, () => write(root, id, file, content));
+
+async function create(root: string, { name, routes, shared = false }: { name: string; routes: string[]; shared?: boolean }): Promise<Manifest> {
   const taken = new Set((await listVariants(root)).map((m) => m.id));
   const slug = slugOf(name);
   let id = slug;
@@ -129,7 +142,7 @@ export async function overridesOf(root: string, id: string): Promise<string[]> {
   return entries.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(base.length + 1).split(sep).join('/')).sort();
 }
 
-export async function writeOverride(root: string, id: string, file: string, content: string): Promise<void> {
+async function write(root: string, id: string, file: string, content: string): Promise<void> {
   const clean = cleanFile(file);
   const manifest = await manifestOf(root, id);
   if (!manifest) {

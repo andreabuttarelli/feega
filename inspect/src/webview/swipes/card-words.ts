@@ -12,9 +12,9 @@ export enum Shape {
 type Presentation = { shape: Shape; yes: (card: DeckCard) => string };
 
 export const PRESENTATION: Record<CardKind, Presentation> = {
-  [CardKind.PageChange]: { shape: Shape.Change, yes: () => 'bring it into your code' },
-  [CardKind.ContentChange]: { shape: Shape.Change, yes: () => 'bring it into your code' },
-  [CardKind.AgentWork]: { shape: Shape.Change, yes: () => 'bring it into your code' },
+  [CardKind.PageChange]: { shape: Shape.Change, yes: (card) => card.yesLabel },
+  [CardKind.ContentChange]: { shape: Shape.Change, yes: (card) => card.yesLabel },
+  [CardKind.AgentWork]: { shape: Shape.Change, yes: (card) => card.yesLabel },
   [CardKind.Problem]: { shape: Shape.Problem, yes: () => 'fix it' },
   [CardKind.Offer]: { shape: Shape.Question, yes: (card) => card.yesLabel.toLowerCase() },
   [CardKind.Choice]: { shape: Shape.Message, yes: () => 'this one' },

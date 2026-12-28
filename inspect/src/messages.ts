@@ -676,6 +676,7 @@ export enum ToHost {
   ProposalsList = 'proposals-list',
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
+  ProposalUndo = 'proposal-undo',
   ProposalPictures = 'proposal-pictures',
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
@@ -1595,6 +1596,7 @@ export type HostMessage =
   | { kind: ToHost.ProposalsList }
   | { kind: ToHost.ProposalAccept; id: string }
   | { kind: ToHost.ProposalDiscard; id: string }
+  | { kind: ToHost.ProposalUndo; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }

@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { useHardwareBack } from '../nav/use-back';
 import { color } from '../theme';
 import { pageSourceOf } from './page-source';
 
-type Props = { url: string };
+type Props = { url: string; onFail: () => void };
 
-export function PageFrame({ url }: Props) {
+export function PageFrame({ url, onFail }: Props) {
   const web = useRef<WebView<object>>(null);
   const [canGoBack, setCanGoBack] = useState(false);
 
@@ -34,6 +35,8 @@ export function PageFrame({ url }: Props) {
       domStorageEnabled
       mixedContentMode="compatibility"
       setSupportMultipleWindows={false}
+      onError={onFail}
+      renderError={() => <View />}
       onNavigationStateChange={onNavChange}
     />
   );

@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import { BRIDGE_READY } from '../messages';
   import { Size } from './sizes';
-  import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf } from './board-view';
+  import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf, viewOf as viewStateOf } from './board-view';
   import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, retryTree, woke, reset, returned, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
   import { type FrameSize } from '../../../packages/boards/src/frame';
   import { sourceOf } from '../../../packages/boards/src/frame-flavor';
@@ -57,10 +57,14 @@
   import { PHONE_FIT_INSETS, PHONE_ITEM_INSETS, closeUp } from './phone-board';
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
+  import { prototypeOf } from '../../../packages/boards/src/prototype';
+  import PrototypeBar from './PrototypeBar.svelte';
+  import PrototypeNotes from './PrototypeNotes.svelte';
+  import { judged, variantUrlsOf, NO_REVIEW, type Reviewing } from './prototype-view';
 
-  type Props = { phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null };
+  type Props = { review?: Reviewing; phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null };
 
-  let { phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null }: Props = $props();
+  let { review = NO_REVIEW, phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
   const HTML_FRAME = '.html';
@@ -110,7 +114,11 @@
   const selected = $derived(new Set(boards.selected));
   const moves = (key: string): boolean => board.items.find((one) => one.id === key)?.content.includes(MOVING_PICTURE) === true;
   const restsFrame = (key: string) => !moves(key) && restsNow(key, { active: selected.has(key) || views.using === key || boards.inside === key ? key : null, hovered: boards.hover, waking: views.runs[key]?.phase === Phase.Replaying, playing: false, moving: false });
-  const tiles = $derived(tilesOf(items, board.id, base, alone ? [] : flaggedIds(board, 'hidden')));
+  const prototype = $derived(prototypeOf(board));
+  const directions = $derived(prototype ? judged(prototype, review) : []);
+  const variantUrls = $derived(variantUrlsOf(review, base));
+  const variantKey = $derived(JSON.stringify(variantUrls));
+  const tiles = $derived(tilesOf(items, board.id, base, alone ? [] : flaggedIds(board, 'hidden'), variantUrls));
   const tileOf = (key: string): Tile | undefined => tiles.find((one) => one.key === key);
   const SIZE_EPSILON = 0.5;
   const FRAME_LIVE_CAP = 6;
@@ -331,6 +339,11 @@
     if (tile.item.locked) {
       return;
     }
+    const view = viewStateOf(tile.item);
+    if (view?.variant) {
+      review.onopen(view.variant, view.route);
+      return;
+    }
     if (boards.inside === tile.key) {
       const at = worldOf(e);
       onedit({ x: at.x - tile.item.x, y: at.y - tile.item.y });
@@ -413,6 +426,8 @@
 
   $effect(() => {
     void board.id;
+    void variantKey;
+    views.variants = variantUrls;
     pagesDrawn && untrack(() => void loadViewTrees(board, base));
   });
 
@@ -831,6 +846,7 @@
     {/if}
   {/snippet}
   {#snippet overlay()}
+    <PrototypeNotes {tiles} {directions} />
     <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed />
     {#each tiles as tile (tile.key)}
       {#if selected.has(tile.key) || boards.hover === tile.key}
@@ -933,6 +949,9 @@
     </span>
   {/snippet}
   {#snippet hud()}
+    {#if prototype && !alone}
+      <PrototypeBar {prototype} {directions} picked={boards.selected.length === 1 ? boards.selected[0] : null} stale={review.stale} refused={review.refused} onpick={(id) => ((boards.selected = [id]), revealItem(id))} onbring={review.onbring} onundo={review.onundo} onload={review.onload} onopen={review.onopen} onask={review.onask} />
+    {/if}
     {#if serverDown}
       <div class="offline" role="status" data-testid="board-app-offline"><span>{appNote(app)}</span>{#if app === ServerState.Stopped}<button type="button" data-testid="board-app-start" onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.Start })}>{ACTION_LABEL[ServerAction.Start]}</button>{/if}</div>
     {/if}

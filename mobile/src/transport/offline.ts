@@ -1,7 +1,7 @@
 import type { Outbox } from './outbox';
 import { sendMessage } from './send-message';
 import type { Run } from '../state/runs';
-import { Route, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict } from './types';
+import { Route, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
 
 export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
 
@@ -246,6 +246,30 @@ export class OfflineTransport implements Transport {
 
   async decide(_id: string, _verdict: Verdict, _say?: string): Promise<void> {
     throw new Unreachable(UNREACHABLE);
+  }
+
+  reviews(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async undo(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async versions(): Promise<Versions> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async restore(): Promise<Restored> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async comments(): Promise<Comments> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async answerComment(): Promise<Comments> {
+    throw new Error(UNREACHABLE);
   }
 
   async pictures(_id: string): Promise<Pictures> {
