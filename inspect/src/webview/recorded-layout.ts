@@ -10,7 +10,7 @@ import { roundedPath } from './flow-route';
 
 export { RECORDED_CARD };
 export const PHONE_CARD_W = 420;
-const PHONE_RADIUS_SHARE = 0.07;
+export const PHONE_RADIUS_SHARE = 0.07;
 export const RECORDED_GAP = 260;
 export const RECORDED_ROW_GAP = 620;
 export const RECORDED_PANEL_PAD = 56;

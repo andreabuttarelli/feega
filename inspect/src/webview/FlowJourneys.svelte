@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import CanvasShell from './CanvasShell.svelte';
   import FlowArrows from './FlowArrows.svelte';
+  import FlowPlayer from './FlowPlayer.svelte';
   import FlowsEmpty from './FlowsEmpty.svelte';
   import RecordedFlows from './RecordedFlows.svelte';
   import type { Arrow } from './flows';
@@ -21,6 +22,7 @@
 
   let shell = $state<{ focusOn: (bounds: Bounds) => void; fitStart: () => void }>();
   let activeKey = $state<string | null>(null);
+  let played = $state<{ slug: string; from?: number } | null>(null);
 
   const shown = $derived(shownJourneys());
   const recorded = $derived(layoutRecorded(shown, ORIGIN, journeys.results, journeys.marks, CardDetail.Full));
@@ -112,7 +114,7 @@
             <RecordedFlows cards={placeholders.cards} rows={placeholders.rows} replaying={null} onopen={() => undefined} onreplay={() => undefined} onsignin={() => undefined} skeleton />
           </div>
         {/if}
-        <RecordedFlows detail={CardDetail.Full} cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} replaying={journeys.replaying} onopen={journeys.open} onreplay={flowList.replay} onretake={flowList.retake} onbranch={flowList.branch} viewOf={(slug, index) => viewOfStep(journeys.flows, slug, index)} onfix={(name, finding) => journeys.ask(findingPrompt(name, finding))} onask={journeys.ask} onsignin={journeys.signIn} signinIcon={journeys.signinIcon} hasAccount={journeys.account} />
+        <RecordedFlows detail={CardDetail.Full} cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} replaying={journeys.replaying} onopen={journeys.open} onreplay={flowList.replay} onretake={flowList.retake} onbranch={flowList.branch} onplay={(slug, from) => (played = { slug, from })} viewOf={(slug, index) => viewOfStep(journeys.flows, slug, index)} onfix={(name, finding) => journeys.ask(findingPrompt(name, finding))} onask={journeys.ask} onsignin={journeys.signIn} signinIcon={journeys.signinIcon} hasAccount={journeys.account} />
       {/snippet}
       {#snippet overlay()}
         <FlowArrows scale={1} arrows={lines} {rings} {active} {ring} onhover={watchArrow} ontoggle={() => undefined} />
@@ -123,6 +125,7 @@
   {:else if !bounds}
     <p class="none" data-testid="journeys-none">No journey matches "{journeyPick.query}"</p>
   {/if}
+  {#if played}<FlowPlayer flows={journeys.flows} results={journeys.results} slug={played.slug} from={played.from} onclose={() => (played = null)} />{/if}
 </div>
 
 <style>
