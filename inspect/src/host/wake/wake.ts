@@ -1,3 +1,4 @@
+import { splitReply } from '../proposals/decision-brief';
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
 import { Delivery } from './announce';
@@ -90,7 +91,8 @@ export async function work(ports: WakePorts, request: WorkRequest, tokenCap: num
 
     return null;
   }
-  const offered = recordOf(ports, job, variant, lineOf(reply), ProposalState.Ready);
+  const { said, brief } = splitReply(reply);
+  const offered = { ...recordOf(ports, job, variant, lineOf(said), ProposalState.Ready), ...(brief ? { brief } : {}) };
   await ports.save(offered);
 
   return offered;

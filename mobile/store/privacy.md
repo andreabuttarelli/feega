@@ -19,7 +19,7 @@ Tracking: No. No advertising SDK, no IDFA, no data shared with data brokers. No 
 | Photos or videos | Cloud only | Yes | No | App functionality | `src/device/photos.ts`, `src/ui/use-photos.ts` |
 | Crash data, performance data, other diagnostic data | No | n/a | n/a | n/a | No crash or analytics SDK in `mobile/package.json` |
 | Product interaction, advertising data, search history, browsing history | No | n/a | n/a | n/a | None collected |
-| Device ID | No | n/a | n/a | n/a | No IDFA, no push token (see doubt 4) |
+| Device ID | No | n/a | n/a | n/a | No IDFA, no push token: notices are local (see doubt 4) |
 | Precise location, contacts, health, financial info | No | n/a | n/a | n/a | Not requested. Card data stays with Apple |
 
 Answer to "Do you or third-party partners use data for tracking": No, for every type.
@@ -37,7 +37,7 @@ What each row means in practice:
 1. Coarse location. RevenueCat's page says it collects only locale and currency, no location. PR #4363 declared coarse location for the country it derives from the IP address. The manifest says yes. Over-declaring costs nothing and under-declaring can be rejected, so it stays. The owner decides. Our own servers: `src/lib/server/telemetry/usage.ts` stores country, region and city from request headers, but only for the editor telemetry endpoint, which the app never calls.
 2. Cloud and the AI provider. The provider and its retention are not visible in the mobile code. The form answer (collected, linked) holds either way. The privacy policy must name the provider. The web policy today says Feega Cloud is not offered and names no provider.
 3. Cloud retention. Not read from code: how long messages, code and pictures stay on a Cloud machine after the project is deleted or the account is deleted. The account deletion call (`DELETE /api/v1/me/account`) is in `src/account.ts`. Check it removes Cloud data.
-4. Push. `expo-notifications` and the `aps-environment` entitlement were removed: no code registers a token, so no Device ID. If push ships, add both back and add Device ID, App functionality, linked.
+4. Push. `expo-notifications` is linked for the badge and the local decisions notice only (`src/notify/phone-notices.ts`), with `enableRemoteNotifications: false`, so no `aps-environment` entitlement. No code registers a token, so no Device ID. If push ships, turn the entitlement on and add Device ID, App functionality, linked.
 5. Photos on the own-computer path. `docs/mobile/PRIVACY.md` says Not collected. It becomes Collected for Cloud only. One App Store answer covers both: the form has no "sometimes", so Collected is the honest answer.
 6. Sign-in with Google and GitHub. The email and name come from them. Covered by the Name and Email rows.
 7. The relay is Cloudflare, per the web privacy policy. It forwards ciphertext. If it ever logs payloads the own computer rows change to Collected.

@@ -167,6 +167,7 @@
           "backgroundColor": "#181818"
         }
       ],
+      ["expo-notifications", { "enableRemoteNotifications": false }],
       "./plugins/android-cleartext"
     ],
     "experiments": {
