@@ -160,7 +160,7 @@ fn map_flows_box(a: FlowsArea, bh: f32, mut v: ui.View<Msg>) {
                         kit.text(mut v, "t", fshort(f.name, 26), kit.Style { size: 13.0, fg: kit.rgb(0xF2EEE6) })
                     }
                 }
-                kit.tap(mut v, "rec", kit.Style { w: .Fill, h: .Px(27.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, hover_bg: F_HOVER_F }, true, .FlowsArea(.Answer("recording a flow is not wired in this build"))) { mut v =>
+                kit.tap(mut v, "rec", kit.Style { w: .Fill, h: .Px(27.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, hover_bg: F_HOVER_F }, true, .MotionArea(.StartRecord)) { mut v =>
                     kit.text(mut v, "t", "record a flow", kit.Style { size: 13.0, fg: F_WARM })
                 }
                 if picked_idx is .Some(pi) {
@@ -464,7 +464,7 @@ fn flows_notice(a: FlowsArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
 }
 
 pub fn flows_pane(s: State, mut v: ui.View<Msg>) {
-    if !s.flows.open || !tabs_is_active(s, "flows") { return }
+    if !s.flows.open || !tabs_is_active(s, "flows") || motion_recording(s) { return }
     let vp = v.vp()
     let chat_w = if s.chat { s.width() } else { 0.0 }
     let gap = if s.chat { 8.0 } else { 0.0 }

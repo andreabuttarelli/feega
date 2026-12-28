@@ -2644,7 +2644,6 @@ pub fn inspector_props(s: State, mut v: ui.View<Msg>) {
     if role_has(a.role.clone(), "radius".clone()) { radius_section(s, mut v) }
     if role_has(a.role.clone(), "border".clone()) { border_section(s, mut v) }
     if role_has(a.role.clone(), "effects".clone()) { effects_section(s, mut v) }
-    motion_section(s, mut v)
     extras(s, mut v)
     classes_section(s, mut v)
     attributes_section(s, mut v)

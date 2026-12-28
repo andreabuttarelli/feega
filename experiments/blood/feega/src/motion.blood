@@ -1,0 +1,651 @@
+namespace app
+
+@derive(Eq, std.Json) pub struct MoTick { ms: f32 = 0.0, label: str = "" }
+@derive(Eq, std.Json) pub struct MoStop { offset: f32 = 0.0, movable: bool = false, on: bool = false, percent: u64 = 0 }
+@derive(Eq, std.Json) pub struct MoCurve { from: f32 = 0.0, to: f32 = 1.0, own: bool = false, ys: str = "", easing: str = "" }
+@derive(Eq, std.Json) pub struct MoTrack {
+    id: str = ""
+    label: str = ""
+    title: str = ""
+    kind_label: str = ""
+    editable: bool = false
+    kind: str = ""
+    name: str = ""
+    delay: f32 = 0.0
+    duration: f32 = 0.0
+    easing: str = ""
+    iterations: f32 = 1.0
+    has_use: bool = false
+    has_rule: bool = false
+    builtin: bool = false
+    rule_name: str = ""
+    rule_file: str = ""
+    source: str = ""
+    stops: Vec<MoStop> = []
+    segs: Vec<MoCurve> = []
+}
+@derive(Eq, std.Json) pub struct MoAnimRow { id: str = "", name: str = "", kind: str = "", duration: str = "", delay: str = "", iterations: str = "", easing: str = "", ys: str = "", on: bool = false }
+@derive(Eq, std.Json) pub struct MoPreset { id: str = "", label: str = "", css: str = "" }
+@derive(Eq, std.Json) pub struct MoDecl { prop: str = "", value: str = "" }
+@derive(Eq, std.Json) pub struct MoBarStop { index: u64 = 0, offset: f32 = 0.0, head: str = "", on: bool = false, chip: bool = false, chip_from: f32 = 0.0, chip_to: f32 = 1.0, chip_easing: str = "", chip_label: str = "", decls: Vec<MoDecl> = [] }
+@derive(Eq, std.Json) pub struct MoEvent { attribute: str = "", event: str = "", handler: str = "", file: str = "", line: u64 = 0, col: u64 = 0, base: str = "" }
+@derive(Eq, std.Json) pub struct MoPiece { index: u64 = 0, kind: str = "", text: str = "", label: str = "" }
+@derive(Eq, std.Json) pub struct MoCell { locale: str = "", has_file: bool = false, missing: bool = false, here: bool = false, value: str = "", cell_id: str = "", bump: u64 = 0, pieces: Vec<MoPiece> = [] }
+@derive(Eq, std.Json) pub struct MoTxRow { id: str = "", key: str = "", on: bool = false, cells: Vec<MoCell> = [] }
+@derive(Eq, std.Json) pub struct MoTxGroup { name: str = "", label: str = "", open: bool = false, count: u64 = 0, rows: Vec<MoTxRow> = [] }
+@derive(Eq, std.Json) pub struct MoTxCol { locale: str = "", name: str = "", visible: bool = false, index: u64 = 0, can_left: bool = false, can_right: bool = false, order_len: u64 = 0 }
+@derive(Eq, std.Json) pub struct MoTxHead { locale: str = "", name: str = "", gaps: u64 = 0 }
+@derive(Eq, std.Json) pub struct MoFlowRow { slug: str = "", id: str = "", name: str = "", x: f32 = 0.0, y: f32 = 0.0, width: f32 = 0.0, panel_h: f32 = 0.0, audience: u64 = 0, findings: u64 = 0 }
+@derive(Eq, std.Json) pub struct MoFlowBranch { slug: str = "", id: str = "", name: str = "", parent: str = "", x: f32 = 0.0, y: f32 = 0.0, findings: u64 = 0 }
+@derive(Eq, std.Json) pub struct MoFinding { kind: str = "", message: str = "", suggestion: str = "" }
+@derive(Eq, std.Json) pub struct MoFlowCard {
+    key: str = ""
+    flow: str = ""
+    index: u64 = 0
+    step: u64 = 0
+    x: f32 = 0.0
+    y: f32 = 0.0
+    width: f32 = 0.0
+    height: f32 = 0.0
+    label: str = ""
+    url: str = ""
+    has_image: bool = false
+    login: bool = false
+    lost: bool = false
+    scrolls: bool = false
+    radius: f32 = -1.0
+    headless: bool = false
+    kind: str = ""
+    endpoint: str = ""
+    detail: str = ""
+    fork: str = ""
+    findings: Vec<MoFinding> = []
+}
+
+@derive(Eq) pub enum MotionAreaMsg {
+    Idle,
+    Fold(str),
+    Type { key: str, value: str },
+    Commit(str),
+    StartRecord,
+    RecStop,
+    RecDiscard,
+    RecName(str),
+    RecSave,
+    FlowOpen(str),
+    FlowReplay(str),
+    FlowRetake(str, u64),
+    FlowBranch(str, u64),
+    FlowSignin,
+    FlowBoard(str, u64),
+    MoPlay,
+    MoReplay,
+    MoTrigger,
+    MoClose,
+    MoScrub(f32),
+    MoSelectTrack(str),
+    MoStop(str, f32),
+    MoDragStart { grab: str, id: str, stop: f32, has_stop: bool },
+    MoDragMove { delta: f32, lane: f32 },
+    MoDragEnd,
+    MsTrigger(str),
+    MsEasing(str),
+    MsReplay,
+    MsMenu,
+    AnAdd,
+    AnPick(str),
+    AnEdit,
+    AnCloseTimeline,
+    MbStop(f32),
+    MbOpen(str),
+    MbChip(str),
+    MbStopChip(f32),
+    MbChipClose,
+    MbAddProp(str),
+    MbAddValue(str),
+    MbAddSubmit,
+    MbCurvePreset(str),
+    MbSegPreset { offset: f32, css: str },
+    MbResetSegment(f32),
+    WireOpens(bool),
+    WireGo(str),
+    WireTarget(str),
+    WireAddGo,
+    WireOpen(str, str, str),
+    TxOpen,
+    TxClose,
+    TxEsc,
+    TxQuery(str),
+    TxFilter(str),
+    TxMenu,
+    TxMenuClose,
+    TxColToggle(str),
+    TxColMove(str, i64),
+    TxGroup(str),
+    TxType { row: str, locale: str, index: u64, text: str },
+    TxCommit { row: str, locale: str, index: u64 },
+    Notice(str),
+}
+
+@derive(Eq, std.Json) pub struct MotionArea {
+    linked: bool = false,
+    m_on: bool = false,
+    m_open: bool = false,
+    m_time: f32 = 0.0,
+    m_playing: bool = false,
+    m_selected: str = "",
+    m_stop_on: bool = false,
+    m_stop: f32 = 0.0,
+    m_focus: str = "",
+    m_total: f32 = 1000.0,
+    m_ticks: Vec<MoTick> = [],
+    m_tracks: Vec<MoTrack> = [],
+    m_bar_on: bool = false,
+    ms_at: str = "",
+    ms_kind: str = "",
+    ms_trigger_on: bool = false,
+    ms_trigger: str = "",
+    ms_trigger_hint: str = "",
+    ms_trigger_lock: bool = false,
+    ms_dur: str = "",
+    ms_dur_hint: str = "",
+    ms_dur_lock: bool = false,
+    ms_delay: str = "",
+    ms_delay_hint: str = "",
+    ms_delay_lock: bool = false,
+    ms_easing: str = "",
+    ms_easing_hint: str = "",
+    ms_easing_lock: bool = false,
+    ms_replay: str = "force",
+    ms_scanned: bool = false,
+    ms_menu: str = "",
+    an_at: str = "",
+    an_view: str = "",
+    an_here: bool = false,
+    an_mine: bool = false,
+    an_rows: Vec<MoAnimRow> = [],
+    mb_on: bool = false,
+    mb_id: str = "",
+    mb_label: str = "",
+    mb_has_use: bool = false,
+    mb_duration: f32 = 0.0,
+    mb_delay: f32 = 0.0,
+    mb_easing: str = "",
+    mb_easing_label: str = "",
+    mb_curve: str = "",
+    mb_kind: str = "",
+    mb_name: str = "",
+    mb_iterations: f32 = 1.0,
+    mb_iterations_text: str = "",
+    mb_source: str = "",
+    mb_has_rule: bool = false,
+    mb_builtin: bool = false,
+    mb_rule_name: str = "",
+    mb_rule_file: str = "",
+    mb_stops_count: u64 = 0,
+    mb_writable: bool = false,
+    mb_has_segment: bool = false,
+    mb_seg_from: f32 = 0.0,
+    mb_seg_to: f32 = 1.0,
+    mb_seg_easing: str = "",
+    mb_seg_label: str = "",
+    mb_seg_own: bool = false,
+    mb_stop_head: str = "",
+    mb_tailwind_anim: bool = false,
+    mb_popover: str = "",
+    mb_stops: Vec<MoBarStop> = [],
+    mb_presets: Vec<MoPreset> = [],
+    mb_chip: str = "",
+    mb_chip_offset: f32 = 0.0,
+    mb_add_prop: str = "",
+    mb_add_value: str = "",
+    wire_at: str = "",
+    wire_instance: u64 = 0,
+    wire_loaded: bool = false,
+    wire_has_link: bool = false,
+    wire_has_events: bool = false,
+    wire_has_click: bool = false,
+    wire_can_add_go: bool = false,
+    wire_has_routes: bool = false,
+    wire_go: str = "page",
+    wire_target: str = "",
+    wire_attr: str = "href",
+    wire_tag: str = "",
+    wire_value: str = "",
+    wire_editable: bool = false,
+    wire_reason: str = "",
+    wire_link_has_at: bool = false,
+    wire_link_file: str = "",
+    wire_link_line: u64 = 0,
+    wire_link_col: u64 = 0,
+    wire_new_tab: bool = false,
+    wire_tab_editable: bool = false,
+    wire_routes: Vec<str> = [],
+    wire_events: Vec<MoEvent> = [],
+    tx_open: bool = false,
+    tx_loaded: bool = false,
+    tx_count: str = "",
+    tx_query: str = "",
+    tx_filter: str = "all",
+    tx_rows_shown: u64 = 0,
+    tx_rows_total: u64 = 0,
+    tx_shown_count: u64 = 0,
+    tx_locales_total: u64 = 0,
+    tx_menu: bool = false,
+    tx_is_empty: bool = false,
+    tx_missing_count: str = "",
+    tx_cols: Vec<MoTxCol> = [],
+    tx_heads: Vec<MoTxHead> = [],
+    tx_groups: Vec<MoTxGroup> = [],
+    tx_message: str = "",
+    tx_edit_row: str = "",
+    tx_edit_locale: str = "",
+    tx_edit_index: u64 = 0,
+    tx_edit_text: str = "",
+    fl_phase: str = "idle",
+    fl_steps: u64 = 0,
+    fl_has_account: bool = false,
+    fl_rec_start: str = "",
+    fl_rec_actions: u64 = 0,
+    fl_rec_screens: u64 = 0,
+    fl_rec_vw: f32 = 0.0,
+    fl_rec_vh: f32 = 0.0,
+    fl_has: bool = false,
+    fl_rows: Vec<MoFlowRow> = [],
+    fl_branches: Vec<MoFlowBranch> = [],
+    fl_cards: Vec<MoFlowCard> = [],
+    fl_name: str = "",
+    fl_notice: str = "",
+    closed: Vec<str> = [],
+    edit_key: str = "",
+    edit_text: str = "",
+}
+
+pub const MO_LABEL_W: f32 = 190.0
+pub const MO_SNAP_MS: f32 = 50.0
+pub const MO_MIN_DURATION_MS: f32 = 50.0
+pub const MO_OFFSET_STEP: f32 = 0.01
+pub const MO_CURVE_H: f32 = 16.0
+
+priv fn mo_un(t: str) -> str { if t == "~" { "" } else { t.clone() } }
+priv fn mo_f(t: str) -> f32 { let x = kit.parse(t); if x.is_nan() { 0.0 } else { x.to_f32() } }
+priv fn mo_u(t: str) -> u64 { let x = kit.parse(t); if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() } }
+priv fn mo_i(t: str) -> i64 { let x = kit.parse(t); if x.is_nan() { 0i64 } else { x.to_i64() } }
+priv fn mo_b(t: str) -> bool { t == "1" }
+
+priv fn mo_jesc(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+priv fn mo_q(s: str) -> str { "\"${mo_jesc(s)}\"" }
+priv fn mo_cmd0(cmd: str) -> str { "{\"kind\":\"motion-ui\",\"cmd\":${mo_q(cmd)}}" }
+priv fn mo_cmd_s(cmd: str, key: str, val: str) -> str { "{\"kind\":\"motion-ui\",\"cmd\":${mo_q(cmd)},\"${key}\":${mo_q(val)}}" }
+priv fn mo_cmd_n(cmd: str, key: str, val: f32) -> str { "{\"kind\":\"motion-ui\",\"cmd\":${mo_q(cmd)},\"${key}\":${kit.num(val.to_f64())}}" }
+priv fn mo_cmd_b(cmd: str, key: str, val: bool) -> str { "{\"kind\":\"motion-ui\",\"cmd\":${mo_q(cmd)},\"${key}\":${if val { "true" } else { "false" }}}" }
+
+priv fn mo_reset_motion(mut a: MotionArea) {
+    a.m_ticks = []
+    a.m_tracks = []
+    a.m_bar_on = false
+    a.ms_kind = ""
+    a.ms_at = ""
+    a.ms_menu = ""
+    a.an_view = ""
+    a.an_rows = []
+    a.mb_on = false
+    a.mb_stops = []
+    a.mb_presets = []
+    a.mb_popover = ""
+}
+
+priv fn mo_reset_wire(mut a: MotionArea) {
+    a.wire_loaded = false
+    a.wire_has_link = false
+    a.wire_has_events = false
+    a.wire_has_click = false
+    a.wire_can_add_go = false
+    a.wire_has_routes = false
+    a.wire_routes = []
+    a.wire_events = []
+    a.wire_attr = "href"
+    a.wire_tag = ""
+    a.wire_value = ""
+    a.wire_editable = false
+    a.wire_reason = ""
+    a.wire_link_has_at = false
+    a.wire_link_file = ""
+    a.wire_link_line = 0
+    a.wire_link_col = 0
+    a.wire_new_tab = false
+    a.wire_tab_editable = false
+    a.wire_at = ""
+    a.wire_instance = 0
+    a.wire_target = ""
+}
+
+priv fn mo_reset_tx(mut a: MotionArea) {
+    a.tx_loaded = false
+    a.tx_count = ""
+    a.tx_query = ""
+    a.tx_filter = "all"
+    a.tx_rows_shown = 0
+    a.tx_rows_total = 0
+    a.tx_shown_count = 0
+    a.tx_locales_total = 0
+    a.tx_menu = false
+    a.tx_is_empty = false
+    a.tx_missing_count = ""
+    a.tx_cols = []
+    a.tx_heads = []
+    a.tx_groups = []
+    a.tx_message = ""
+    a.tx_edit_row = ""
+    a.tx_edit_locale = ""
+    a.tx_edit_index = 0
+    a.tx_edit_text = ""
+}
+
+priv fn mo_reset_flows(mut a: MotionArea) {
+    a.fl_has = false
+    a.fl_rows = []
+    a.fl_branches = []
+    a.fl_cards = []
+}
+
+fn MotionArea.hear(mut a: MotionArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let tag = f[0].clone()
+        if tag == "mreset" { mo_reset_motion(mut a) }
+        else if tag == "wreset" { mo_reset_wire(mut a) }
+        else if tag == "txreset" { mo_reset_tx(mut a) }
+        else if tag == "flreset" { mo_reset_flows(mut a) }
+        else if tag == "motion-main" && f.len() >= 12 {
+            a.m_on = mo_b(f[1]); a.m_open = mo_b(f[2]); a.m_time = mo_f(f[3]); a.m_playing = mo_b(f[4])
+            a.m_selected = mo_un(f[5]); a.m_stop_on = f[6] != "" && f[6] != "-1"; a.m_stop = mo_f(f[6])
+            a.m_focus = mo_un(f[7]); a.m_total = mo_f(f[8]); a.m_bar_on = mo_b(f[10])
+        } else if tag == "mtick" && f.len() >= 3 {
+            a.m_ticks.push(MoTick { ms: mo_f(f[1]), label: mo_un(f[2]) })
+        } else if tag == "mtrack" && f.len() >= 18 {
+            a.m_tracks.push(MoTrack {
+                id: mo_un(f[1]), label: mo_un(f[2]), title: mo_un(f[3]), kind_label: mo_un(f[4]), editable: mo_b(f[5]),
+                kind: mo_un(f[6]), name: mo_un(f[7]), delay: mo_f(f[8]), duration: mo_f(f[9]), easing: mo_un(f[10]),
+                iterations: mo_f(f[11]), has_use: mo_b(f[12]), has_rule: mo_b(f[13]), builtin: mo_b(f[14]),
+                rule_name: mo_un(f[15]), rule_file: mo_un(f[16]), source: mo_un(f[17])
+            })
+        } else if tag == "mstop" && f.len() >= 7 && a.m_tracks.len() > 0 {
+            let ti = a.m_tracks.len() - 1
+            a.m_tracks[ti].delay = mo_f(f[1])
+            a.m_tracks[ti].duration = mo_f(f[2])
+            a.m_tracks[ti].stops.push(MoStop { offset: mo_f(f[3]), movable: mo_b(f[4]), on: mo_b(f[5]), percent: mo_u(f[6]) })
+        } else if tag == "mseg" && f.len() >= 6 && a.m_tracks.len() > 0 {
+            let ti = a.m_tracks.len() - 1
+            a.m_tracks[ti].segs.push(MoCurve { from: mo_f(f[1]), to: mo_f(f[2]), own: mo_b(f[3]), ys: mo_un(f[4]), easing: mo_un(f[5]) })
+        } else if tag == "msection" && f.len() >= 3 {
+            a.ms_kind = mo_un(f[2])
+            if a.ms_kind != "none" && f.len() >= 18 {
+                a.ms_at = mo_un(f[1])
+                a.ms_trigger_on = mo_b(f[3]); a.ms_trigger = mo_un(f[4]); a.ms_trigger_hint = mo_un(f[5]); a.ms_trigger_lock = mo_b(f[6])
+                a.ms_dur = mo_un(f[7]); a.ms_dur_hint = mo_un(f[8]); a.ms_dur_lock = mo_b(f[9])
+                a.ms_delay = mo_un(f[10]); a.ms_delay_hint = mo_un(f[11]); a.ms_delay_lock = mo_b(f[12])
+                a.ms_easing = mo_un(f[13]); a.ms_easing_hint = mo_un(f[14]); a.ms_easing_lock = mo_b(f[15])
+                a.ms_replay = mo_un(f[16]); a.ms_scanned = mo_b(f[17])
+            }
+        } else if tag == "anim-main" && f.len() >= 6 {
+            a.an_at = mo_un(f[1]); a.an_view = mo_un(f[2]); a.an_here = mo_b(f[3]); a.an_mine = mo_b(f[4])
+        } else if tag == "anim-row" && f.len() >= 10 {
+            a.an_rows.push(MoAnimRow {
+                id: mo_un(f[1]), name: mo_un(f[2]), kind: mo_un(f[3]), duration: mo_un(f[4]), delay: mo_un(f[5]),
+                iterations: mo_un(f[6]), easing: mo_un(f[7]), ys: mo_un(f[8]), on: mo_b(f[9])
+            })
+        } else if tag == "mbar" && f.len() >= 5 {
+            a.mb_on = mo_un(f[1]) != "none"
+            if a.mb_on && f.len() >= 30 {
+                a.mb_id = mo_un(f[1]); a.mb_label = mo_un(f[2]); a.mb_has_use = mo_b(f[3]); a.mb_duration = mo_f(f[4]); a.mb_delay = mo_f(f[5])
+                a.mb_easing = mo_un(f[6]); a.mb_easing_label = mo_un(f[7]); a.mb_curve = mo_un(f[8]); a.mb_kind = mo_un(f[9]); a.mb_name = mo_un(f[10])
+                a.mb_iterations = mo_f(f[11]); a.mb_iterations_text = mo_un(f[12]); a.mb_source = mo_un(f[13]); a.mb_has_rule = mo_b(f[14]); a.mb_builtin = mo_b(f[15])
+                a.mb_rule_name = mo_un(f[16]); a.mb_rule_file = mo_un(f[17]); a.mb_stops_count = mo_u(f[18]); a.mb_writable = mo_b(f[19])
+                a.mb_has_segment = mo_b(f[20]); a.mb_seg_from = mo_f(f[21]); a.mb_seg_to = mo_f(f[22]); a.mb_seg_easing = mo_un(f[23]); a.mb_seg_label = mo_un(f[24]); a.mb_seg_own = mo_b(f[25])
+                a.mb_stop_head = mo_un(f[26]); a.mb_tailwind_anim = mo_b(f[27]); a.mb_popover = mo_un(f[29])
+                a.mb_stops = []
+            }
+        } else if tag == "mbstop" && f.len() >= 10 {
+            a.mb_stops.push(MoBarStop {
+                index: mo_u(f[1]), offset: mo_f(f[2]), head: mo_un(f[3]), on: mo_b(f[4]), chip: mo_b(f[5]),
+                chip_from: mo_f(f[6]), chip_to: mo_f(f[7]), chip_easing: mo_un(f[8]), chip_label: mo_un(f[9])
+            })
+        } else if tag == "mbdecl" && f.len() >= 4 && a.mb_stops.len() > 0 {
+            let si = a.mb_stops.len() - 1
+            a.mb_stops[si].decls.push(MoDecl { prop: mo_un(f[2]), value: mo_un(f[3]) })
+        } else if tag == "mbpreset" && f.len() >= 5 {
+            a.mb_presets.push(MoPreset { id: mo_un(f[2]), label: mo_un(f[3]), css: mo_un(f[4]) })
+        } else if tag == "wire-main" && f.len() >= 8 {
+            a.wire_loaded = true; a.wire_at = mo_un(f[1]); a.wire_instance = mo_u(f[2])
+            a.wire_has_link = mo_b(f[3]); a.wire_has_events = mo_b(f[4]); a.wire_has_click = mo_b(f[5]); a.wire_can_add_go = mo_b(f[6]); a.wire_has_routes = mo_b(f[7])
+        } else if tag == "wire-link" && f.len() >= 12 {
+            a.wire_has_link = true; a.wire_tag = mo_un(f[1]); a.wire_attr = mo_un(f[2]); a.wire_value = mo_un(f[3]); a.wire_editable = mo_b(f[4]); a.wire_reason = mo_un(f[5])
+            a.wire_link_has_at = mo_b(f[6]); a.wire_link_file = mo_un(f[7]); a.wire_link_line = mo_u(f[8]); a.wire_link_col = mo_u(f[9]); a.wire_new_tab = mo_b(f[10]); a.wire_tab_editable = mo_b(f[11])
+        } else if tag == "wire-route" && f.len() >= 2 {
+            a.wire_routes.push(mo_un(f[1]))
+        } else if tag == "wire-event" && f.len() >= 8 {
+            a.wire_events.push(MoEvent { attribute: mo_un(f[1]), event: mo_un(f[2]), handler: mo_un(f[3]), file: mo_un(f[4]), line: mo_u(f[5]), col: mo_u(f[6]), base: mo_un(f[7]) })
+        } else if tag == "txmain" && f.len() >= 13 {
+            a.tx_loaded = true; a.tx_open = mo_b(f[1]); a.tx_count = mo_un(f[3]); a.tx_query = mo_un(f[4]); a.tx_filter = mo_un(f[5])
+            a.tx_rows_shown = mo_u(f[6]); a.tx_rows_total = mo_u(f[7]); a.tx_shown_count = mo_u(f[8]); a.tx_locales_total = mo_u(f[9])
+            a.tx_menu = mo_b(f[10]); a.tx_is_empty = mo_b(f[11]); a.tx_missing_count = mo_un(f[12])
+        } else if tag == "txcol" && f.len() >= 8 {
+            a.tx_cols.push(MoTxCol { locale: mo_un(f[1]), name: mo_un(f[2]), visible: mo_b(f[3]), index: mo_u(f[4]), can_left: mo_b(f[5]), can_right: mo_b(f[6]), order_len: mo_u(f[7]) })
+        } else if tag == "txhead" && f.len() >= 4 {
+            a.tx_heads.push(MoTxHead { locale: mo_un(f[1]), name: mo_un(f[2]), gaps: mo_u(f[3]) })
+        } else if tag == "txgroup" && f.len() >= 5 {
+            a.tx_groups.push(MoTxGroup { name: mo_un(f[1]), label: mo_un(f[2]), open: mo_b(f[3]), count: mo_u(f[4]) })
+        } else if tag == "txrow" && f.len() >= 4 && a.tx_groups.len() > 0 {
+            let gi = a.tx_groups.len() - 1
+            a.tx_groups[gi].rows.push(MoTxRow { id: mo_un(f[1]), key: mo_un(f[2]), on: mo_b(f[3]) })
+        } else if tag == "txcell" && f.len() >= 8 && a.tx_groups.len() > 0 {
+            let gi = a.tx_groups.len() - 1
+            if a.tx_groups[gi].rows.len() > 0 {
+                let ri = a.tx_groups[gi].rows.len() - 1
+                a.tx_groups[gi].rows[ri].cells.push(MoCell {
+                    locale: mo_un(f[1]), has_file: mo_b(f[2]), missing: mo_b(f[3]), here: mo_b(f[4]), value: mo_un(f[5]), cell_id: mo_un(f[6]), bump: mo_u(f[7])
+                })
+            }
+        } else if tag == "txpiece" && f.len() >= 5 && a.tx_groups.len() > 0 {
+            let gi = a.tx_groups.len() - 1
+            if a.tx_groups[gi].rows.len() > 0 {
+                let ri = a.tx_groups[gi].rows.len() - 1
+                let ci = a.tx_groups[gi].rows[ri].cells.len() - 1
+                if a.tx_groups[gi].rows[ri].cells.len() > 0 {
+                    a.tx_groups[gi].rows[ri].cells[ci].pieces.push(MoPiece { index: mo_u(f[1]), kind: mo_un(f[2]), text: mo_un(f[3]), label: mo_un(f[4]) })
+                }
+            }
+        } else if tag == "txnorows" && f.len() >= 2 {
+            a.tx_message = mo_un(f[1])
+        } else if tag == "txempty" {
+            a.tx_is_empty = true
+        } else if tag == "flmain" && f.len() >= 3 {
+            a.fl_phase = mo_un(f[1]); a.fl_steps = mo_u(f[2]);
+            if f.len() >= 4 { a.fl_has_account = mo_b(f[3]) }
+        } else if tag == "flrec" && f.len() >= 6 {
+            a.fl_rec_start = mo_un(f[1]); a.fl_rec_actions = mo_u(f[2]); a.fl_rec_screens = mo_u(f[3]); a.fl_rec_vw = mo_f(f[4]); a.fl_rec_vh = mo_f(f[5])
+        } else if tag == "flhas" {
+            a.fl_has = true
+        } else if tag == "flrow" && f.len() >= 10 {
+            a.fl_rows.push(MoFlowRow { slug: mo_un(f[1]), id: mo_un(f[2]), name: mo_un(f[3]), x: mo_f(f[4]), y: mo_f(f[5]), width: mo_f(f[6]), panel_h: mo_f(f[7]), audience: mo_u(f[8]), findings: mo_u(f[9]) })
+        } else if tag == "flbranch" && f.len() >= 8 {
+            a.fl_branches.push(MoFlowBranch { slug: mo_un(f[1]), id: mo_un(f[2]), name: mo_un(f[3]), parent: mo_un(f[4]), x: mo_f(f[5]), y: mo_f(f[6]), findings: mo_u(f[7]) })
+        } else if tag == "flcard" && f.len() >= 22 {
+            a.fl_cards.push(MoFlowCard {
+                key: mo_un(f[1]), flow: mo_un(f[2]), index: mo_u(f[3]), step: mo_u(f[4]), x: mo_f(f[5]), y: mo_f(f[6]), width: mo_f(f[7]), height: mo_f(f[8]),
+                label: mo_un(f[9]), url: mo_un(f[10]), has_image: mo_b(f[11]), login: mo_b(f[12]), lost: mo_b(f[13]), scrolls: mo_b(f[14]), radius: mo_f(f[15]),
+                headless: mo_b(f[16]), kind: mo_un(f[17]), endpoint: mo_un(f[18]), detail: mo_un(f[19]), fork: mo_un(f[20])
+            })
+        } else if tag == "flfind" && f.len() >= 5 && a.fl_cards.len() > 0 {
+            let ci = mo_u(f[1])
+            if ci < a.fl_cards.len() {
+                a.fl_cards[ci].findings.push(MoFinding { kind: mo_un(f[2]), message: mo_un(f[3]), suggestion: mo_un(f[4]) })
+            }
+        }
+    }
+}
+
+priv fn mo_selected_offset(a: MotionArea) -> f32 { if a.m_stop_on { a.m_stop } else { 0.0 } }
+
+priv fn mo_clear_edit(mut a: MotionArea) { a.edit_key = ""; a.edit_text = "" }
+
+priv fn mo_key_offset(a: MotionArea, key: str) -> Option<(f32, str)> {
+    let parts = std.text.split(key, "|")
+    if parts.len() < 3 { return .None }
+    let idx = mo_u(parts[1])
+    let prop = parts[2].clone()
+    if idx >= a.mb_stops.len() { return .None }
+    .Some((a.mb_stops[idx].offset, prop))
+}
+
+fn MotionArea.update(mut a: MotionArea, move m: MotionAreaMsg) -> str {
+    match move m {
+        .Idle => ""
+        .Fold(key) => {
+            if a.closed.contains(key) { a.closed.retain { x => x != key } } else { a.closed.push(move key) }
+            ""
+        }
+        .Type { key, value } => { a.edit_key = move key; a.edit_text = move value; "" }
+        .Commit(key) => {
+            let val = a.edit_text.clone()
+            mo_clear_edit(mut a)
+            if key == "ms-duration" || key == "ms-delay" {
+                let field = if key == "ms-duration" { "duration" } else { "delay" }
+                return "{\"kind\":\"motion-ui\",\"cmd\":\"ms-commit-number\",\"field\":${mo_q(field)},\"value\":${mo_q(val)}}"
+            }
+            if key == "mb-duration" || key == "mb-delay" {
+                let field = if key == "mb-duration" { "duration" } else { "delay" }
+                return "{\"kind\":\"motion-ui\",\"cmd\":\"mb-timing\",\"field\":${mo_q(field)},\"value\":${mo_q("${val}ms")}}"
+            }
+            if key == "wire-href" {
+                return "{\"kind\":\"motion-ui\",\"cmd\":\"wire-href\",\"value\":${mo_q(val)}}"
+            }
+            if key.starts_with("mbdecl|") {
+                if mo_key_offset(a, key.clone()) is .Some(pair) {
+                    return "{\"kind\":\"motion-ui\",\"cmd\":\"mb-keyframe\",\"offset\":${kit.num(pair.0.to_f64())},\"prop\":${mo_q(pair.1)},\"value\":${mo_q(val)}}"
+                }
+            }
+            ""
+        }
+        .StartRecord => { a.fl_phase = "recording"; mo_cmd0("start-record") }
+        .RecStop => mo_cmd0("rec-stop")
+        .RecDiscard => { a.fl_phase = "idle"; a.fl_name = ""; mo_cmd0("rec-discard") }
+        .RecName(t) => { a.fl_name = move t; "" }
+        .RecSave => {
+            let name = a.fl_name.trim()
+            if name.len() == 0 { return "" }
+            a.fl_name = ""
+            "{\"kind\":\"motion-ui\",\"cmd\":\"rec-save\",\"name\":${mo_q(name)}}"
+        }
+        .FlowOpen(url) => { a.fl_notice = ""; mo_cmd_s("flow-open", "url", url) }
+        .FlowReplay(slug) => mo_cmd_s("flow-replay", "slug", slug)
+        .FlowRetake(slug, step) => "{\"kind\":\"motion-ui\",\"cmd\":\"flow-retake\",\"slug\":${mo_q(slug)},\"step\":${step}}"
+        .FlowBranch(slug, step) => { a.fl_notice = "branch is not wired in this build"; "".clone() }
+        .FlowSignin => { a.fl_notice = "sign in from the rail menu"; "" }
+        .FlowBoard(_, _) => { a.fl_notice = "boards are not connected"; "" }
+        .Notice(t) => { a.fl_notice = move t; "" }
+        .MoPlay => mo_cmd0("mp-play")
+        .MoReplay => mo_cmd0("mp-replay")
+        .MoTrigger => mo_cmd0("mp-trigger")
+        .MoClose => { a.m_open = false; mo_cmd0("mp-close") }
+        .MoScrub(ratio) => "{\"kind\":\"motion-ui\",\"cmd\":\"mp-scrub\",\"ratio\":${kit.num(ratio.to_f64())}}"
+        .MoSelectTrack(id) => mo_cmd_s("mp-select-track", "id", id)
+        .MoStop(id, offset) => "{\"kind\":\"motion-ui\",\"cmd\":\"mp-stop\",\"id\":${mo_q(id)},\"offset\":${kit.num(offset.to_f64())}}"
+        .MoDragStart { grab, id, stop, has_stop } => "{\"kind\":\"motion-ui\",\"cmd\":\"mp-drag-start\",\"grab\":${mo_q(grab)},\"id\":${mo_q(id)},\"has_stop\":${if has_stop { "true" } else { "false" }},\"stop\":${kit.num(stop.to_f64())}}"
+        .MoDragMove { delta, lane } => "{\"kind\":\"motion-ui\",\"cmd\":\"mp-drag-move\",\"delta\":${kit.num(delta.to_f64())},\"lane\":${kit.num(lane.to_f64())}}"
+        .MoDragEnd => mo_cmd0("mp-drag-end")
+        .MsTrigger(v) => "{\"kind\":\"motion-ui\",\"cmd\":\"ms-write\",\"field\":\"trigger\",\"value\":${mo_q(v)}}"
+        .MsEasing(v) => { a.ms_menu = ""; "{\"kind\":\"motion-ui\",\"cmd\":\"ms-write\",\"field\":\"easing\",\"value\":${mo_q(v)}}" }
+        .MsReplay => mo_cmd0("ms-replay")
+        .MsMenu => { if a.ms_menu == "ease" { a.ms_menu = "" } else { a.ms_menu = "ease" }; "" }
+        .AnAdd => mo_cmd0("an-add")
+        .AnPick(id) => mo_cmd_s("an-select", "id", id)
+        .AnEdit => mo_cmd0("an-edit")
+        .AnCloseTimeline => { a.m_open = false; mo_cmd0("an-close-timeline") }
+        .MbStop(offset) => "{\"kind\":\"motion-ui\",\"cmd\":\"mb-stop\",\"offset\":${kit.num(offset.to_f64())}}"
+        .MbOpen(panel) => {
+            let want = move panel
+            let next = if a.mb_popover == want { "" } else { want.clone() }
+            a.mb_popover = next.clone()
+            a.mb_chip = ""
+            mo_cmd_s("mb-open", "panel", next)
+        }
+        .MbChip(target) => { if a.mb_chip == target { a.mb_chip = "" } else { a.mb_chip = move target }; a.mb_chip_offset = 0.0; "" }
+        .MbStopChip(offset) => { if a.mb_chip == "stopseg" && a.mb_chip_offset == offset { a.mb_chip = "" } else { a.mb_chip = "stopseg"; a.mb_chip_offset = offset }; "" }
+        .MbChipClose => { a.mb_chip = ""; a.mb_chip_offset = 0.0; "" }
+        .MbAddProp(t) => { a.mb_add_prop = move t; "" }
+        .MbAddValue(t) => { a.mb_add_value = move t; "" }
+        .MbAddSubmit => {
+            let prop = a.mb_add_prop.trim()
+            let value = a.mb_add_value.trim()
+            if prop.len() == 0 && value.len() == 0 { return "" }
+            let offset = mo_selected_offset(a)
+            a.mb_add_prop = ""
+            a.mb_add_value = ""
+            if prop.len() == 0 || value.len() == 0 { return "" }
+            "{\"kind\":\"motion-ui\",\"cmd\":\"mb-addprop\",\"offset\":${kit.num(offset.to_f64())},\"prop\":${mo_q(prop)},\"value\":${mo_q(value)}}"
+        }
+        .MbCurvePreset(css) => { a.mb_chip = ""; "{\"kind\":\"motion-ui\",\"cmd\":\"mb-timing\",\"field\":\"easing\",\"value\":${mo_q(css)}}" }
+        .MbSegPreset { offset, css } => { a.mb_chip = ""; "{\"kind\":\"motion-ui\",\"cmd\":\"mb-keyframe\",\"offset\":${kit.num(offset.to_f64())},\"prop\":\"animation-timing-function\",\"value\":${mo_q(css)}}" }
+        .MbResetSegment(offset) => "{\"kind\":\"motion-ui\",\"cmd\":\"mb-reset\",\"offset\":${kit.num(offset.to_f64())}}"
+        .WireOpens(checked) => mo_cmd_b("wire-opens", "checked", checked)
+        .WireGo(v) => { a.wire_go = move v; "" }
+        .WireTarget(v) => { a.wire_target = move v; "" }
+        .WireAddGo => {
+            let target = a.wire_target.trim()
+            let go = a.wire_go.clone()
+            a.wire_target = ""
+            "{\"kind\":\"motion-ui\",\"cmd\":\"wire-add\",\"go\":${mo_q(go)},\"target\":${mo_q(target)}}"
+        }
+        .WireOpen(file, line, col) => "{\"kind\":\"motion-ui\",\"cmd\":\"wire-open\",\"file\":${mo_q(file)},\"line\":${mo_q(line)},\"col\":${mo_q(col)}}"
+        .TxOpen => { a.tx_open = true; mo_cmd0("tx-open") }
+        .TxClose => { a.tx_open = false; a.tx_menu = false; mo_cmd0("tx-close") }
+        .TxEsc => mo_cmd0("tx-esc")
+        .TxQuery(t) => { a.tx_query = move t; mo_cmd_s("tx-query", "query", a.tx_query.clone()) }
+        .TxFilter(f) => mo_cmd_s("tx-filter", "filter", f)
+        .TxMenu => mo_cmd0("tx-menu")
+        .TxMenuClose => { a.tx_menu = false; mo_cmd0("tx-menu-close") }
+        .TxColToggle(locale) => mo_cmd_s("tx-col-toggle", "locale", locale)
+        .TxColMove(locale, step) => "{\"kind\":\"motion-ui\",\"cmd\":\"tx-col-move\",\"locale\":${mo_q(locale)},\"step\":${step}}"
+        .TxGroup(name) => mo_cmd_s("tx-group", "name", name)
+        .TxType { row, locale, index, text } => { a.tx_edit_row = move row; a.tx_edit_locale = move locale; a.tx_edit_index = index; a.tx_edit_text = move text; "" }
+        .TxCommit { row, locale, index } => {
+            let text = a.tx_edit_text.clone()
+            a.tx_edit_row = ""
+            a.tx_edit_locale = ""
+            a.tx_edit_text = ""
+            "{\"kind\":\"motion-ui\",\"cmd\":\"tx-commit\",\"row\":${mo_q(row)},\"locale\":${mo_q(locale)},\"index\":${index},\"text\":${mo_q(text)}}"
+        }
+    }
+}
+
+pub fn motion_handle(mut s: State, move m: MotionAreaMsg) -> str {
+    if m is .FlowOpen(url) {
+        let bits = std.text.split(url, "?")
+        let path = if bits.len() > 0 { bits[0].clone() } else { url.clone() }
+        let route = path.clone()
+        if path.starts_with("http") {
+            let parts = std.text.split(path, "/")
+            if parts.len() >= 4 {
+                let built = ""
+                for i in 3..parts.len() { built = "${built}/${parts[i]}" }
+                route = built
+            }
+        }
+        if s.project.routes.contains(route) {
+            s.flows.open = false
+            s.request("page\t${route}")
+        } else {
+            s.motion.fl_notice = "this step is not a page of the project"
+        }
+        return ""
+    }
+    s.motion.update(move m)
+}
+
+pub fn motion_recording(s: State) -> bool { s.motion.fl_phase != "idle" }
+pub fn motion_tx_open(s: State) -> bool { s.motion.tx_open }

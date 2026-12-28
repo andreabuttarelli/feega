@@ -376,7 +376,7 @@ pub fn flows_head(s: State, pw: f32, head_h: f32, mut v: ui.View<Msg>) {
                     device_pill(a, 1u64, "Phone", 493.0, mut v)
                 }
                 fplace(mut v, "frecord", rx, ry, 104.0, 27.0) { mut v =>
-                    kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: F_INPUT, hover_bg: F_RAISED, align: .Center, justify: .Center }, true, .FlowsArea(.Answer("recording a flow is not wired in this build"))) { mut v =>
+                    kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: F_INPUT, hover_bg: F_RAISED, align: .Center, justify: .Center }, true, .MotionArea(.StartRecord)) { mut v =>
                         kit.text(mut v, "t", "Record a flow", kit.Style { size: 12.0, fg: F_TEXT1 })
                     }
                 }
@@ -408,7 +408,7 @@ fn empty_journeys(body_h: f32, pw: f32, mut v: ui.View<Msg>) {
             kit.text(mut v, "l", "The steps a person takes in your app, such as sign up or checkout", kit.Style { w: .Px(360.0), size: 12.0, line: 18.0, fg: F_TEXT2, text: .Center })
             kit.button(mut v, "find", "Find my flows", kit.Style { mt: 6.0, h: .Px(31.0), radius: 6.0, pl: 16.0, pr: 16.0, size: 12.0, weight: .Medium, bg: F_BLUE, hover_bg: kit.rgb(0x2E6BFF), fg: F_WHITE }, .FlowsArea(.Answer("no agent is connected")))
             kit.row(mut v, "quiet", kit.Style { gap: 14.0, align: .Center }) { mut v =>
-                kit.tap(mut v, "rec", kit.Style { h: .Px(16.0), align: .Center }, true, .FlowsArea(.Answer("recording a flow is not wired in this build"))) { mut v =>
+                kit.tap(mut v, "rec", kit.Style { h: .Px(16.0), align: .Center }, true, .MotionArea(.StartRecord)) { mut v =>
                     kit.text(mut v, "t", "Record one", kit.Style { size: 11.0, fg: F_TEXT2 })
                 }
                 kit.tap(mut v, "ag", kit.Style { h: .Px(16.0), align: .Center }, true, .FlowsArea(.Answer("no agent is connected"))) { mut v =>
@@ -485,14 +485,9 @@ fn flow_section(a: FlowsArea, f: FlowRow, pw: f32, mut v: ui.View<Msg>) {
     }
 }
 
-fn journeys_list(a: FlowsArea, picks: Vec<u64>, pw: f32, body_h: f32, mut v: ui.View<Msg>) {
+fn journeys_list(s: State, a: FlowsArea, picks: Vec<u64>, pw: f32, body_h: f32, mut v: ui.View<Msg>) {
     fplace(mut v, "jscroll", 0.0, 0.0, pw, body_h) { mut v =>
-        kit.scroll(mut v, "jlist", kit.Style { w: .Fill, h: .Fill, pl: 24.0, pr: 20.0, pt: 12.0, pb: 70.0, gap: 20.0 }) { mut v =>
-            for i in 0..picks.len() {
-                let idx = picks[i]
-                if idx < a.flows.len() { flow_section(a, a.flows[idx], pw, mut v) }
-            }
-        }
+        motion_recorded_panel(s, a, picks, pw, body_h, mut v)
     }
 }
 
@@ -511,7 +506,7 @@ pub fn flows_journeys(s: State, pw: f32, ph: f32, head_h: f32, mut v: ui.View<Ms
                     }
                 }
             } else {
-                journeys_list(a, picks, pw, body_h, mut v)
+                journeys_list(s, a, picks, pw, body_h, mut v)
             }
         }
     }

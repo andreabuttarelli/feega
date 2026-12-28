@@ -1,0 +1,348 @@
+namespace app
+
+priv fn mo_flow_lookup(a: FlowsArea, slug: str) -> Option<FlowRow> {
+    for i in 0..a.flows.len() {
+        if a.flows[i].slug == slug { return .Some(a.flows[i].clone()) }
+    }
+    .None
+}
+
+priv fn mo_step_at(a: FlowsArea, slug: str, index: u64) -> Option<FlowStep> {
+    for i in 0..a.flows.len() {
+        if a.flows[i].slug == slug {
+            if index < a.flows[i].steps.len() { return .Some(a.flows[i].steps[index].clone()) }
+            return .None
+        }
+    }
+    .None
+}
+
+priv fn mo_flow_name(a: FlowsArea, slug: str) -> str {
+    if mo_flow_lookup(a, slug.clone()) is .Some(f) { f.name } else { slug.clone() }
+}
+
+priv fn mo_mark_label(mark: u64) -> str {
+    if mark == 1u64 { "Passed" } else if mark == 2u64 { "Broken" } else if mark == 3u64 { "Needs recheck" } else { "Not run" }
+}
+
+priv fn mo_mark_color(mark: u64) -> kit.Color {
+    if mark == 1u64 { MO_SUCCESS } else if mark == 2u64 { MO_DANGER } else if mark == 3u64 { MO_ORANGE } else { MO_TEXT2 }
+}
+
+priv fn mo_mark_bg(mark: u64) -> kit.Color {
+    if mark == 1u64 { kit.rgba(0x30A46C, 0.20) } else if mark == 2u64 { kit.rgba(0xE5484D, 0.20) } else if mark == 3u64 { kit.rgba(0xFF5100, 0.20) } else { MO_INPUT }
+}
+
+priv fn mo_mark_badge(mut v: ui.View<Msg>, key: str, mark: u64, fs: f32) {
+    let col = mo_mark_color(mark)
+    kit.row(mut v, "mk_${key}", kit.Style { h: .Hug, bg: mo_mark_bg(mark), radius: 999.0, pl: fs * 0.65, pr: fs * 0.65, pt: fs * 0.08, pb: fs * 0.08, gap: fs * 0.25, align: .Center }) { mut v =>
+        if mark == 1u64 { mo_glyph(mut v, "i", 4u64, fs * 0.9, col)
+        } else if mark == 2u64 { mo_glyph(mut v, "i", 3u64, fs * 0.9, col)
+        } else { mo_glyph(mut v, "i", 2u64, fs * 0.9, col) }
+        kit.text(mut v, "t", mo_mark_label(mark), kit.Style { size: fs * 0.82, weight: .Medium, fg: col })
+    }
+}
+
+priv fn mo_flow_replay_btn(a: FlowsArea, slug: str, fs: f32, mut v: ui.View<Msg>) {
+    let busy = a.replaying.len() > 0
+    let label = if a.replaying == slug { "Replaying…" } else { "Replay" }
+    let msg: Msg = if busy { .MotionArea(.Idle) } else { .MotionArea(.FlowReplay(slug.clone())) }
+    kit.tap(mut v, "rp_${slug}", kit.Style { h: .Hug, bg: MO_INPUT, hover_bg: MO_HOVER, radius: 999.0, pl: fs * 0.7, pr: fs * 0.7, pt: fs * 0.08, pb: fs * 0.08, align: .Center, justify: .Center, opacity: if busy && a.replaying != slug { 0.45 } else { 1.0 } }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: fs * 0.6, weight: .Medium, fg: MO_TEXT2 })
+    }
+}
+
+priv fn mo_picked_slugs(a: FlowsArea, picks: Vec<u64>) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..picks.len() {
+        let idx = picks[i]
+        if idx < a.flows.len() { out.push(a.flows[idx].slug.clone()) }
+    }
+    out
+}
+
+priv fn mo_is_picked(slugs: Vec<str>, slug: str) -> bool {
+    for i in 0..slugs.len() {
+        if slugs[i] == slug { return true }
+    }
+    false
+}
+
+priv fn mo_prompt_quote(s: str) -> str {
+    s.replace("\"", "'").replace("\n", " ").replace("\r", " ")
+}
+
+priv fn mo_flow_fix_prompt(name: str, card: MoFlowCard, reason: str) -> str {
+    "Fix the flow \"${mo_prompt_quote(name)}\": step ${card.step} \"${mo_prompt_quote(card.label.clone())}\" is broken: ${mo_prompt_quote(reason)}"
+}
+
+priv fn mo_flow_finding_prompt(name: str, card: MoFlowCard, finding: MoFinding) -> str {
+    let hint = if finding.suggestion.len() > 0 { " ${finding.suggestion.clone()}" } else { "" }
+    "Fix ${finding.kind} in flow \"${mo_prompt_quote(name)}\" at step ${card.index + 1u64}: ${mo_prompt_quote(finding.message.clone())}${hint}"
+}
+
+priv fn mo_flow_caption(s: State, a: FlowsArea, card: MoFlowCard, x: f32, y: f32, w: f32, z: f32, mut v: ui.View<Msg>) {
+    let step = mo_step_at(a, card.flow.clone(), card.index)
+    let status = if step is .Some(st) { st.status } else { 0u64 }
+    let reason = if step is .Some(st) { st.reason.clone() } else { "" }
+    let row = mo_flow_lookup(a, card.flow.clone())
+    let mark = if row is .Some(f) { f.mark } else { 0u64 }
+    let unsure = mark == 3u64 || (card.lost && status != 2u64)
+    let cmark = if unsure { 3u64 } else if status == 1u64 { 1u64 } else if status == 2u64 { 2u64 } else { 0u64 }
+    let word = if unsure { "Needs recheck" } else if status == 1u64 { "Passed" } else if status == 2u64 { "Broken" } else { "Not run" }
+    let col = mo_mark_color(cmark)
+    let name = mo_flow_name(a, card.flow.clone())
+    let cap_h = std.f32.max(4.0, 22.0 * z) * 1.3
+    let verdict_h = std.f32.max(4.0, 20.0 * z) * 1.4
+    let full_w = w
+    mo_place(mut v, "cap_${card.key}", x, y, full_w, cap_h + verdict_h + 58.0) { mut v =>
+        let fs = std.f32.max(4.0, 22.0 * z)
+        kit.row(mut v, "line", kit.Style { w: .Fill, h: .Px(cap_h), gap: fs * 0.35, align: .Center, clip: true }) { mut v =>
+            kit.text(mut v, "n", "${card.step}", kit.Style { size: fs, weight: .Medium, fg: MO_ORANGE, bg: kit.rgba(0xFF5100, 0.22), radius: 999.0, pl: fs * 0.45, pr: fs * 0.45 })
+            kit.text(mut v, "l", card.label.clone(), kit.Style { w: .Fill, size: fs, fg: MO_TEXT2 })
+        }
+        kit.row(mut v, "vd", kit.Style { w: .Fill, gap: fs * 0.3, align: .Center }) { mut v =>
+            if cmark == 1u64 { mo_glyph(mut v, "gi", 4u64, fs * 0.9, col)
+            } else if cmark == 2u64 { mo_glyph(mut v, "gi", 3u64, fs * 0.9, col)
+            } else { mo_glyph(mut v, "gi", 2u64, fs * 0.9, col) }
+            kit.text(mut v, "w", word, kit.Style { size: fs * 0.9, fg: col })
+            if status == 2u64 && reason.len() > 0 {
+                kit.text(mut v, "r", reason.clone(), kit.Style { w: .Fill, size: fs * 0.9, fg: MO_DANGER })
+            }
+        }
+        if status == 2u64 && reason.len() > 0 {
+            kit.tap(mut v, "fix", kit.Style { h: .Px(std.f32.max(18.0, fs * 1.5)), pl: fs * 0.6, pr: fs * 0.6, radius: 999.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .Talk(.Suggest(mo_flow_fix_prompt(name.clone(), card.clone(), reason.clone())))) { mut v =>
+                kit.text(mut v, "t", "Fix with Feego", kit.Style { size: fs * 0.8, weight: .Medium, fg: MO_TEXT1 })
+            }
+        }
+        if !card.headless {
+            let bf = std.f32.max(4.0, fs * 0.72)
+            let th = std.f32.max(12.0, fs * 1.5)
+            let busy = a.replaying.len() > 0
+            kit.row(mut v, "tail", kit.Style { w: .Fill, gap: fs * 0.3, align: .Center, pt: 2.0 }) { mut v =>
+                let rm: Msg = if busy { .MotionArea(.Idle) } else { .MotionArea(.FlowRetake(card.flow.clone(), card.index)) }
+                kit.tap(mut v, "ret", kit.Style { h: .Px(th), pl: fs * 0.5, pr: fs * 0.5, radius: th / 2.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, rm) { mut v =>
+                    kit.text(mut v, "t", "Retake", kit.Style { size: bf, fg: MO_TEXT2, opacity: if busy { 0.45 } else { 1.0 } })
+                }
+                kit.tap(mut v, "br", kit.Style { h: .Px(th), pl: fs * 0.5, pr: fs * 0.5, radius: th / 2.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.FlowBranch(card.flow.clone(), card.step))) { mut v =>
+                    kit.text(mut v, "t", "Branch from here", kit.Style { size: bf, fg: MO_TEXT2 })
+                }
+                kit.tap(mut v, "bd", kit.Style { h: .Px(th), pl: fs * 0.5, pr: fs * 0.5, radius: th / 2.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.FlowBoard(card.flow.clone(), card.index))) { mut v =>
+                    kit.text(mut v, "t", "Add to board", kit.Style { size: bf, fg: MO_TEXT2 })
+                }
+            }
+        }
+    }
+}
+
+priv fn mo_flow_card(s: State, a: FlowsArea, card: MoFlowCard, ox: f32, oy: f32, z: f32, mut v: ui.View<Msg>) {
+    let x = ox + (card.x + 56.0) * z
+    let y = oy + card.y * z
+    let w = card.width * z
+    let h = card.height * z
+    if w <= 1.0 || h <= 1.0 { return }
+    let step = mo_step_at(a, card.flow.clone(), card.index)
+    let status = if step is .Some(st) { st.status } else { 0u64 }
+    let box_bg = if card.headless { MO_PANEL } else { MO_PANEL }
+    let radius = if card.radius >= 0.0 { card.radius * z } else { 12.0 }
+    mo_place(mut v, "card_${card.key}", x, y, w, h) { mut v =>
+        kit.col(mut v, "fig", kit.Style { w: .Fill, h: .Fill, bg: box_bg, radius, border: if status == 2u64 { MO_DANGER } else { MO_LINE }, border_w: if status == 2u64 { std.f32.max(1.0, 2.0 * z) } else { std.f32.max(0.6, 1.0 * z) }, clip: true }) { mut v =>
+            if card.headless {
+                let fs = std.f32.max(4.0, 22.0 * z)
+                kit.col(mut v, "hl", kit.Style { w: .Fill, h: .Fill, gap: 8.0 * z, justify: .Center, pl: 24.0 * z, pr: 24.0 * z }) { mut v =>
+                    kit.row(mut v, "hhead", kit.Style { w: .Fill, gap: 10.0 * z, align: .Center }) { mut v =>
+                        kit.text(mut v, "num", "${card.step}", kit.Style { size: fs, weight: .Semibold, fg: MO_ACCENT, bg: kit.rgba(0x1F5EFF, 0.18), radius: 999.0, pl: fs * 0.5, pr: fs * 0.5 })
+                        let badge = if card.kind == "tool" { "MCP" } else { "API" }
+                        kit.text(mut v, "badge", badge, kit.Style { size: fs * 0.85, weight: .Semibold, fg: if card.kind == "tool" { MO_ACCENT } else { MO_ORANGE }, bg: if card.kind == "tool" { kit.rgba(0x1F5EFF, 0.18) } else { kit.rgba(0xFF5100, 0.18) }, radius: 999.0, pl: fs * 0.6, pr: fs * 0.6 })
+                        if card.endpoint.len() > 0 {
+                            kit.text(mut v, "ep", card.endpoint.clone(), kit.Style { w: .Fill, size: fs * 0.9, mono: true, fg: MO_TEXT2 })
+                        }
+                    }
+                    kit.text(mut v, "lbl", card.label.clone(), kit.Style { w: .Fill, size: max_f(fs * 1.1, 4.0), weight: .Semibold, fg: MO_TEXT1 })
+                    if card.detail.len() > 0 {
+                        kit.text(mut v, "det", card.detail.clone(), kit.Style { w: .Fill, size: fs * 0.9, fg: MO_TEXT2 })
+                    }
+                }
+            } else {
+                kit.tap(mut v, "open", kit.Style { w: .Fill, h: .Fill, bg: MO_CARD, align: .Center, justify: .Center }, true, .MotionArea(.FlowOpen(card.url.clone()))) { mut v =>
+                    if !card.has_image {
+                        kit.text(mut v, "empty", "Needs picture", kit.Style { size: std.f32.max(4.0, 22.0 * z), fg: MO_TEXT2 })
+                    } else {
+                        kit.col(mut v, "shot", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 16.0 * z, pr: 16.0 * z }) { mut v =>
+                            kit.text(mut v, "u", card.url.clone(), kit.Style { w: .Fill, size: std.f32.max(4.0, 18.0 * z), fg: MO_TEXT3, text: .Center })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    mo_flow_caption(s, a, card, x, y + h + 10.0 * z, w * 2.0 + 200.0 * z, z, mut v)
+    if card.findings.len() > 0 {
+        let fs = std.f32.max(4.0, 20.0 * z)
+        let fw = std.f32.max(w, 220.0 * z)
+        let fh = (24.0 + card.findings.len().to_f32() * 28.0) * z + 10.0 * z
+        let fy = if y - fh > 4.0 { y - fh } else { y + h + 60.0 }
+        let name = mo_flow_name(a, card.flow.clone())
+        mo_place(mut v, "find_${card.key}", x, fy, fw, fh) { mut v =>
+            kit.col(mut v, "f", kit.Style { w: .Fill, h: .Fill, gap: 6.0 * z }) { mut v =>
+                let n = card.findings.len()
+                kit.text(mut v, "badge", "${n} ${if n == 1u64 { "finding" } else { "findings" }}", kit.Style { size: fs, weight: .Semibold, fg: MO_ORANGE, bg: kit.rgba(0xFF5100, 0.22), radius: 999.0, pl: fs * 0.65, pr: fs * 0.65 })
+                kit.col(mut v, "list", kit.Style { w: .Fill, bg: MO_PANEL, border: MO_LINE, border_w: 1.0, radius: 12.0 * z, pt: 10.0 * z, pb: 10.0 * z, pl: 12.0 * z, pr: 12.0 * z, gap: 6.0 * z }) { mut v =>
+                    for i in 0..card.findings.len() {
+                        let item = card.findings[i].clone()
+                        kit.row(mut v, "fi${i}", kit.Style { w: .Fill, gap: 12.0 * z, align: .Center }) { mut v =>
+                            kit.text(mut v, "m", item.message.clone(), kit.Style { w: .Fill, size: fs, fg: MO_TEXT1 })
+                            kit.tap(mut v, "fix", kit.Style { h: .Px(std.f32.max(18.0, fs * 1.5)), pl: fs * 0.6, pr: fs * 0.6, radius: 999.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .Talk(.Suggest(mo_flow_finding_prompt(name.clone(), card.clone(), item.clone())))) { mut v =>
+                                kit.text(mut v, "t", "Fix with Feego", kit.Style { size: fs * 0.85, weight: .Medium, fg: MO_TEXT1 })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn motion_recorded_panel(s: State, a: FlowsArea, picks: Vec<u64>, pw: f32, body_h: f32, mut v: ui.View<Msg>) {
+    let m = s.motion
+    if !m.fl_has {
+        kit.text(mut v, "wait", "Reading flows…", kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3, pl: 24.0, pt: 20.0 })
+        return
+    }
+    let slugs = mo_picked_slugs(a, picks)
+    if slugs.len() == 0 { return }
+    let min_x = -56.0
+    let max_x = 1.0
+    let max_y = 1.0
+    for i in 0..m.fl_rows.len() {
+        let row = m.fl_rows[i].clone()
+        if !mo_is_picked(slugs.clone(), row.slug.clone()) { continue }
+        max_x = std.f32.max(max_x, row.x + row.width + 56.0)
+        max_y = std.f32.max(max_y, row.y + row.panel_h)
+    }
+    for i in 0..m.fl_cards.len() {
+        let card = m.fl_cards[i].clone()
+        if !mo_is_picked(slugs.clone(), card.flow.clone()) { continue }
+        max_x = std.f32.max(max_x, card.x + card.width + 56.0)
+        max_y = std.f32.max(max_y, card.y + card.height + 140.0)
+    }
+    for i in 0..m.fl_branches.len() {
+        let br = m.fl_branches[i].clone()
+        if !mo_is_picked(slugs.clone(), br.slug.clone()) { continue }
+        max_y = std.f32.max(max_y, br.y + 40.0)
+    }
+    let world_w = std.f32.max(1.0, max_x - min_x)
+    let world_h = std.f32.max(1.0, max_y)
+    let z = std.f32.clamp(std.f32.min(std.f32.min((pw - 20.0) / world_w, (body_h - 20.0) / world_h), 1.0), 0.12, 1.0)
+    let ox = 10.0 + 56.0 * z
+    let oy = 10.0
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack("recorded", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
+        for i in 0..m.fl_rows.len() {
+            let row = m.fl_rows[i].clone()
+            if !mo_is_picked(slugs.clone(), row.slug.clone()) { continue }
+            let flow = mo_flow_lookup(a, row.slug.clone())
+            let mark = if flow is .Some(f) { f.mark } else { 0u64 }
+            let px = ox + (row.x - 56.0 + 56.0) * z
+            let py = oy + row.y * z
+            let panel_x = ox + (row.x - 56.0 + 56.0) * z
+            mo_place(mut v, "panel_${row.slug}", panel_x, py, row.width * z + 112.0 * z, row.panel_h * z) { mut v =>
+                kit.col(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x141414, 0.5), border: kit.rgba(0xF1EFE9, 0.08), border_w: 1.0, radius: 24.0 * z }) { _v => () }
+            }
+            let fs = std.f32.max(7.0, std.f32.max(30.0 * z, 30.0 * z))
+            let lx = ox + (row.x - 28.0 + 56.0) * z
+            let ly = oy + (row.y + 28.0) * z
+            let wid = std.f32.min(pw - lx - 8.0, row.width * z + 200.0 * z)
+            let broken_login = false
+            for ci in 0..m.fl_cards.len() {
+                let c = m.fl_cards[ci].clone()
+                if c.flow == row.slug && c.login && mo_step_at(a, c.flow.clone(), c.index.clone()).is_some() {
+                    let st = mo_step_at(a, c.flow.clone(), c.index.clone())
+                    if st is .Some(ss) && ss.status == 2u64 { broken_login = true }
+                }
+            }
+            mo_place(mut v, "rowlbl_${row.slug}", lx, ly, wid, fs * 1.6) { mut v =>
+                kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, gap: fs * 0.6, align: .Center }) { mut v =>
+                    kit.text(mut v, "id", row.id.clone(), kit.Style { size: fs * 0.75, weight: .Semibold, mono: true, fg: MO_PANEL, bg: MO_TEXT1, radius: fs * 0.35, pl: fs * 0.5, pr: fs * 0.5, pt: fs * 0.2, pb: fs * 0.2 })
+                    kit.text(mut v, "name", row.name.clone(), kit.Style { size: fs, weight: .Semibold, fg: MO_TEXT1 })
+                    if row.audience == 1u64 {
+                        kit.text(mut v, "aud", "Agent", kit.Style { size: fs * 0.65, weight: .Medium, fg: MO_ACCENT, bg: kit.rgba(0x1F5EFF, 0.18), radius: 999.0, pl: fs * 0.6, pr: fs * 0.6 })
+                    }
+                    mo_mark_badge(mut v, "row", mark, fs)
+                    if !m.fl_has_account && mark == 2u64 && broken_login {
+                        kit.tap(mut v, "si", kit.Style { h: .Px(fs * 1.5), pl: fs * 0.7, pr: fs * 0.7, radius: 999.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.FlowSignin)) { mut v =>
+                            kit.text(mut v, "t", "Sign in with your browser", kit.Style { size: fs * 0.75, fg: MO_TEXT2 })
+                        }
+                    }
+                    mo_flow_replay_btn(a, row.slug.clone(), fs, mut v)
+                }
+            }
+        }
+        for i in 0..m.fl_branches.len() {
+            let br = m.fl_branches[i].clone()
+            if !mo_is_picked(slugs.clone(), br.slug.clone()) { continue }
+            let flow = mo_flow_lookup(a, br.slug.clone())
+            let mark = if flow is .Some(f) { f.mark } else { 0u64 }
+            let fs = std.f32.max(7.0, std.f32.max(26.0 * z, 26.0 * z))
+            let lx = ox + (br.x + 56.0) * z
+            let ly = oy + br.y * z
+            mo_place(mut v, "brlbl_${br.slug}", lx, ly, std.f32.min(pw - lx - 8.0, 420.0), fs * 1.6) { mut v =>
+                kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, gap: fs * 0.6, align: .Center }) { mut v =>
+                    kit.text(mut v, "id", br.id.clone(), kit.Style { size: fs * 0.75, weight: .Semibold, mono: true, fg: MO_PANEL, bg: MO_TEXT1, radius: fs * 0.35, pl: fs * 0.5, pr: fs * 0.5, pt: fs * 0.2, pb: fs * 0.2 })
+                    kit.text(mut v, "name", br.name.clone(), kit.Style { size: fs, weight: .Semibold, fg: MO_TEXT1 })
+                    mo_mark_badge(mut v, "br", mark, fs)
+                    mo_flow_replay_btn(a, br.slug.clone(), fs, mut v)
+                }
+            }
+        }
+        for i in 0..m.fl_cards.len() {
+            let card = m.fl_cards[i].clone()
+            if !mo_is_picked(slugs.clone(), card.flow.clone()) { continue }
+            mo_flow_card(s, a, card, ox, oy, z, mut v)
+        }
+        if m.fl_notice.len() > 0 {
+            mo_place(mut v, "flnotice", 16.0, body_h - 52.0, pw - 32.0, 36.0) { mut v =>
+                kit.row(mut v, "n", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    kit.tap(mut v, "t", kit.Style { w: .Hug, h: .Px(34.0), pl: 14.0, pr: 14.0, radius: 17.0, bg: MO_CARD, border: MO_LINE, border_w: 1.0, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.Notice("".clone()))) { mut v =>
+                        kit.text(mut v, "m", m.fl_notice.clone(), kit.Style { size: 12.0, fg: MO_TEXT1 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn max_f(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+pub fn motion_record_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    if a.fl_phase == "idle" { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("recwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Start, style: over, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        kit.row(mut v, "recbar", kit.Style { w: .Hug, h: .Px(38.0), pl: 10.0, pr: 10.0, pt: 6.0, pb: 6.0, gap: 10.0, radius: 10.0, bg: MO_PANEL, border: MO_LINE, border_w: 1.0, align: .Center }) { mut v =>
+            if a.fl_phase == "recording" {
+                mo_tx_dot(mut v, "dot", 8.0, MO_ORANGE)
+                let n = a.fl_rec_actions
+                kit.text(mut v, "txt", "Recording · ${n} ${if n == 1u64 { "step" } else { "steps" }}", kit.Style { size: 12.0, fg: MO_TEXT1 })
+                kit.tap(mut v, "stop", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.RecStop)) { mut v =>
+                    kit.text(mut v, "t", "Stop", kit.Style { size: 12.0, fg: MO_TEXT1 })
+                }
+            } else {
+                kit.field(mut v, "name", "Name this flow", a.fl_name.clone(), kit.Style { w: .Px(160.0), h: .Px(26.0), size: 12.0, fg: MO_TEXT1, bg: MO_INPUT, radius: 4.0, pl: 10.0, pr: 10.0, pt: 0.0, pb: 0.0 }, { move t => .MotionArea(.RecName(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .MotionArea(.RecSave))
+                if a.fl_name.trim().len() > 0 {
+                    kit.tap(mut v, "save", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.RecSave)) { mut v =>
+                        kit.text(mut v, "t", "Save", kit.Style { size: 12.0, fg: MO_TEXT1 })
+                    }
+                } else {
+                    kit.row(mut v, "save", kit.Style { w: .Hug, h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: MO_INPUT, opacity: 0.4, align: .Center }) { mut v =>
+                        kit.text(mut v, "t", "Save", kit.Style { size: 12.0, fg: MO_TEXT1 })
+                    }
+                }
+                kit.tap(mut v, "discard", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.RecDiscard)) { mut v =>
+                    kit.text(mut v, "t", "Discard", kit.Style { size: 12.0, fg: MO_TEXT1 })
+                }
+            }
+        }
+    }
+}

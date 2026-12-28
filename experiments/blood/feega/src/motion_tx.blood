@@ -1,0 +1,188 @@
+namespace app
+
+priv fn mo_tx_dot(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    kit.col(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: c }) { _v => () }
+}
+
+priv fn mo_tx_head(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    kit.row(mut v, "txh", kit.Style { w: .Fill, min_h: 46.0, pl: 20.0, pr: 14.0, gap: 8.0, align: .Center }) { mut v =>
+        mo_glyph(mut v, "globe", 5u64, 15.0, MO_TEXT1)
+        kit.text(mut v, "title", "translations", kit.Style { size: 15.0, weight: .Semibold, fg: MO_TEXT1 })
+        kit.text(mut v, "count", a.tx_count.clone(), kit.Style { size: 11.0, fg: MO_TEXT3 })
+        kit.grow(mut v, "g")
+        kit.tap(mut v, "close", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, align: .Center, justify: .Center, hover_bg: MO_INPUT }, true, .MotionArea(.TxClose)) { mut v =>
+            mo_icon(mut v, "i", .X, 15.0, MO_TEXT2)
+        }
+    }
+}
+
+priv fn mo_tx_toolbar(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    kit.row(mut v, "txtool", kit.Style { w: .Fill, pl: 20.0, pr: 14.0, pb: 10.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.row(mut v, "search", kit.Style { w: .Px(260.0), max_w: 280.0, h: .Px(28.0), pl: 10.0, pr: 10.0, gap: 6.0, radius: 14.0, bg: MO_INPUT, align: .Center }) { mut v =>
+            mo_glyph(mut v, "s", 7u64, 13.0, MO_TEXT3)
+            kit.field(mut v, "q", "Search keys and text", a.tx_query.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: MO_TEXT1, pl: 0.0, pr: 0.0, pt: 0.0, pb: 0.0 }, { move t => .MotionArea(.TxQuery(move t)) })
+        }
+        kit.row(mut v, "seg", kit.Style { w: .Px(160.0), h: .Px(28.0), bg: MO_INPUT, radius: 16.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+            let all_on = a.tx_filter == "all"
+            kit.tap(mut v, "all", kit.Style { w: .Fill, h: .Px(24.0), radius: 12.0, bg: if all_on { MO_WHITE } else { kit.NONE }, align: .Center, justify: .Center }, true, .MotionArea(.TxFilter("all".clone()))) { mut v =>
+                kit.text(mut v, "t", "all", kit.Style { size: 12.0, fg: if all_on { kit.rgb(0x111111) } else { MO_TEXT2 } })
+            }
+            let miss_on = a.tx_filter == "missing"
+            let miss_label = if a.tx_missing_count.len() > 0 { "missing ${a.tx_missing_count}" } else { "missing" }
+            kit.tap(mut v, "miss", kit.Style { w: .Fill, h: .Px(24.0), radius: 12.0, bg: if miss_on { MO_WHITE } else { kit.NONE }, align: .Center, justify: .Center }, true, .MotionArea(.TxFilter("missing".clone()))) { mut v =>
+                kit.text(mut v, "t", miss_label, kit.Style { size: 12.0, fg: if miss_on { kit.rgb(0x111111) } else { MO_TEXT2 } })
+            }
+        }
+        kit.grow(mut v, "g")
+        kit.tap(mut v, "cols", kit.Style { h: .Px(28.0), pl: 10.0, pr: 10.0, gap: 6.0, radius: 4.0, bg: MO_INPUT, hover_bg: MO_HOVER, align: .Center }, true, .MotionArea(.TxMenu)) { mut v =>
+            mo_glyph(mut v, "i", 6u64, 14.0, MO_TEXT2)
+            kit.text(mut v, "l", "Languages", kit.Style { size: 12.0, fg: MO_TEXT2 })
+            kit.text(mut v, "m", "${a.tx_shown_count} of ${a.tx_locales_total}", kit.Style { size: 11.0, fg: MO_TEXT3 })
+        }
+    }
+}
+
+priv fn mo_tx_menu(s: State, x: f32, y: f32, mut v: ui.View<Msg>) {
+    let a = s.motion
+    let w = 230.0
+    let h = 12.0 + a.tx_cols.len().to_f32() * 28.0
+    mo_place(mut v, "txmenu", x, y, w, h) { mut v =>
+        kit.col(mut v, "menu", kit.Style { w: .Fill, h: .Fill, bg: MO_PANEL, border: MO_LINE, border_w: 1.0, radius: 6.0, pt: 6.0, pb: 6.0, pl: 6.0, pr: 6.0, gap: 2.0 }) { mut v =>
+            for i in 0..a.tx_cols.len() {
+                let col = a.tx_cols[i].clone()
+                kit.row(mut v, "cr${i}", kit.Style { w: .Fill, h: .Px(28.0), gap: 2.0, align: .Center }) { mut v =>
+                    kit.tap(mut v, "tog", kit.Style { w: .Fill, h: .Px(28.0), pl: 6.0, pr: 6.0, gap: 8.0, radius: 4.0, align: .Center, hover_bg: MO_INPUT }, true, .MotionArea(.TxColToggle(col.locale.clone()))) { mut v =>
+                        kit.col(mut v, "box", kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 2.0, bg: if col.visible { MO_ACCENT } else { kit.NONE }, border: if col.visible { MO_ACCENT } else { MO_TEXT3 }, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+                            if col.visible { mo_glyph(mut v, "k", 4u64, 10.0, MO_WHITE) }
+                        }
+                        kit.text(mut v, "code", col.locale.clone(), kit.Style { size: 11.0, mono: true, fg: MO_TEXT1 })
+                        kit.text(mut v, "lang", col.name.clone(), kit.Style { size: 11.0, fg: MO_TEXT3 })
+                    }
+                    kit.tap(mut v, "left", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: MO_INPUT, opacity: if col.can_left { 1.0 } else { 0.3 } }, true, if col.can_left { .MotionArea(.TxColMove(col.locale.clone(), -1)) } else { .MotionArea(.Idle) }) { mut v =>
+                        mo_glyph(mut v, "i", 8u64, 12.0, MO_TEXT2)
+                    }
+                    kit.tap(mut v, "right", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: MO_INPUT, opacity: if col.can_right { 1.0 } else { 0.3 } }, true, if col.can_right { .MotionArea(.TxColMove(col.locale.clone(), 1)) } else { .MotionArea(.Idle) }) { mut v =>
+                        mo_glyph(mut v, "i", 9u64, 12.0, MO_TEXT2)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn mo_tx_piece(s: State, row_id: str, locale: str, cell: MoCell, piece: MoPiece, mut v: ui.View<Msg>) {
+    let a = s.motion
+    if piece.kind == "token" {
+        kit.text(mut v, "tok_${cell.cell_id}_${piece.index}", piece.text.clone(), kit.Style { size: 11.0, mono: true, fg: MO_TEXT1, bg: kit.rgba(0x1F5EFF, 0.22), radius: 999.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
+        return
+    }
+    let editing = a.tx_edit_row == row_id && a.tx_edit_locale == locale && a.tx_edit_index == piece.index
+    let val = if editing { a.tx_edit_text.clone() } else { piece.text.clone() }
+    let fw = std.f32.max(28.0, val.len().to_f32() * 9.0 + 14.0)
+    kit.field(mut v, "t_${cell.cell_id}_${piece.index}", "", val, kit.Style { w: .Px(fw), h: .Px(24.0), size: 12.0, fg: MO_TEXT1, bg: kit.NONE, radius: 2.0, pl: 2.0, pr: 2.0, pt: 0.0, pb: 0.0 }, { move t => .MotionArea(.TxType { row: row_id.clone(), locale: locale.clone(), index: piece.index, text: move t }) })
+    v.on_key(.Enter, ui.Mods {}, .MotionArea(.TxCommit { row: row_id.clone(), locale: locale.clone(), index: piece.index }))
+}
+
+priv fn mo_tx_cell(s: State, row: MoTxRow, cell: MoCell, cw: f32, mut v: ui.View<Msg>) {
+    let bg = if cell.missing { kit.rgba(0xFF5100, 0.07) } else if row.on { kit.rgba(0x1F5EFF, 0.10) } else { kit.NONE }
+    let border = if cell.here { MO_ACCENT } else { kit.NONE }
+    kit.col(mut v, "c_${cell.cell_id}", kit.Style { w: .Px(cw), bg, border, border_w: if cell.here { 1.0 } else { 0.0 }, pt: 6.0, pb: 6.0, pl: 12.0, pr: 12.0, gap: 2.0 }) { mut v =>
+        mo_divider(mut v, "cell")
+        if !cell.has_file {
+            kit.text(mut v, "nf", "no ${cell.locale} file", kit.Style { size: 11.0, fg: MO_TEXT3 })
+        } else {
+            kit.row(mut v, "pieces_${cell.cell_id}", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                for i in 0..cell.pieces.len() {
+                    mo_tx_piece(s, row.id.clone(), cell.locale.clone(), cell.clone(), cell.pieces[i].clone(), mut v)
+                }
+                if cell.missing {
+                    kit.grow(mut v, "g")
+                    mo_tx_dot(mut v, "md", 6.0, MO_ORANGE)
+                }
+            }
+        }
+    }
+}
+
+priv fn mo_tx_row(s: State, row: MoTxRow, key_w: f32, cw: f32, mut v: ui.View<Msg>) {
+    kit.row(mut v, "r_${row.id}", kit.Style { w: .Fill, min_h: 40.0, gap: 0.0, align: .Start, bg: if row.on { kit.rgba(0x1F5EFF, 0.10) } else { kit.NONE } }) { mut v =>
+        kit.col(mut v, "key", kit.Style { w: .Px(key_w), pl: 20.0, pr: 12.0, pt: 12.0, pb: 6.0 }) { mut v =>
+            kit.text(mut v, "k", row.key.clone(), kit.Style { w: .Fill, size: 11.0, mono: true, fg: MO_TEXT2 })
+        }
+        for i in 0..row.cells.len() {
+            mo_tx_cell(s, row.clone(), row.cells[i].clone(), cw, mut v)
+        }
+    }
+}
+
+priv fn mo_tx_table(s: State, pw: f32, mut v: ui.View<Msg>) {
+    let a = s.motion
+    let key_w: f32 = if pw <= 640.0 { 128.0 } else { 190.0 }
+    let n = std.f32.max(1.0, a.tx_heads.len().to_f32())
+    let raw = (pw - key_w) / n
+    let cw = std.f32.max(140.0, std.f32.min(250.0, raw))
+    kit.row(mut v, "thead", kit.Style { w: .Fill, h: .Px(32.0), gap: 0.0, align: .Center, bg: MO_PANEL }) { mut v =>
+        kit.col(mut v, "hk", kit.Style { w: .Px(key_w), pl: 20.0, pr: 12.0 }) { mut v =>
+            kit.text(mut v, "t", "key", kit.Style { size: 12.0, weight: .Medium, fg: MO_TEXT2 })
+        }
+        for i in 0..a.tx_heads.len() {
+            let h = a.tx_heads[i].clone()
+            kit.row(mut v, "hh${i}", kit.Style { w: .Px(cw), h: .Px(32.0), pl: 12.0, pr: 12.0, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "code", h.locale.clone(), kit.Style { size: 11.0, mono: true, fg: MO_TEXT1 })
+                kit.text(mut v, "lang", h.name.clone(), kit.Style { size: 11.0, fg: MO_TEXT3 })
+                if h.gaps > 0 {
+                    mo_tx_dot(mut v, "g", 6.0, MO_ORANGE)
+                    kit.text(mut v, "n", "${h.gaps}", kit.Style { size: 11.0, fg: MO_ORANGE })
+                }
+            }
+        }
+    }
+    mo_divider(mut v, "thead")
+    if a.tx_is_empty {
+        kit.text(mut v, "no_files", "No message files found in this project.", kit.Style { w: .Fill, size: 11.0, fg: MO_TEXT3, pt: 24.0, pb: 24.0, pl: 20.0, pr: 20.0 })
+        return
+    }
+    kit.scroll(mut v, "txscroll", kit.Style { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+        if a.tx_message.len() > 0 {
+            kit.row(mut v, "msg", kit.Style { w: .Fill, min_h: 40.0 }) { mut v =>
+                kit.text(mut v, "t", a.tx_message.clone(), kit.Style { w: .Fill, size: 12.0, fg: MO_TEXT3, pt: 24.0, pb: 24.0, pl: 20.0, pr: 20.0 })
+            }
+        }
+        for gi in 0..a.tx_groups.len() {
+            let grp = a.tx_groups[gi].clone()
+            kit.row(mut v, "grp${gi}", kit.Style { w: .Fill, h: .Px(30.0), gap: 6.0, align: .Center, bg: MO_PANEL }) { mut v =>
+                kit.tap(mut v, "gt", kit.Style { h: .Px(24.0), pl: 6.0, pr: 6.0, gap: 6.0, radius: 4.0, align: .Center, hover_bg: MO_INPUT }, true, .MotionArea(.TxGroup(grp.name.clone()))) { mut v =>
+                    mo_icon(mut v, "c", if grp.open { .ChevronDown } else { .ChevronRight }, 12.0, MO_TEXT2)
+                    kit.text(mut v, "n", grp.label.clone(), kit.Style { size: 12.0, weight: .Semibold, fg: MO_TEXT2 })
+                    kit.text(mut v, "m", "${grp.count}", kit.Style { size: 11.0, fg: MO_TEXT3 })
+                }
+            }
+            if grp.open {
+                for ri in 0..grp.rows.len() {
+                    mo_tx_row(s, grp.rows[ri].clone(), key_w, cw, mut v)
+                }
+            }
+        }
+    }
+}
+
+pub fn motion_tx_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.motion
+    if !a.tx_open || !a.tx_loaded { return }
+    let vp = v.vp()
+    let layer = v.style(ui.Style { bg: .Some(mo_ink(MO_PANEL)), overlay: true, blocks_input: true })
+    v.stack("txlayer", ui.Box { w: .Fill, h: .Fill, style: layer }) { mut v =>
+        kit.col(mut v, "txpanel", kit.Style { w: .Fill, h: .Fill, bg: MO_PANEL, gap: 0.0 }) { mut v =>
+            mo_tx_head(s, mut v)
+            mo_tx_toolbar(s, mut v)
+            mo_tx_table(s, vp.w, mut v)
+        }
+        if a.tx_menu {
+            kit.tap(mut v, "txguard", kit.Style { w: .Fill, h: .Fill }, true, .MotionArea(.TxMenuClose)) { _v => () }
+            mo_tx_menu(s, vp.w - 14.0 - 230.0, 88.0, mut v)
+        }
+    }
+    v.key(.Escape, ui.Mods {}, .MotionArea(.TxEsc))
+}
