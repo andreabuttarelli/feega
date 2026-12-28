@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { runnerOf, type Run } from '../git-runner';
 import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
+import { CHECKPOINT_REF } from '../checkpoints/snapshot';
 import { HOME_DIR, isPeekPath, peekIdOf } from './peek-path';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
@@ -148,7 +149,7 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
   }
 
   async function ownWork(home: string): Promise<boolean> {
-    const commits = Number((await text(home, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'])).trim());
+    const commits = Number((await text(home, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags', `--glob=${CHECKPOINT_REF}*`])).trim());
 
     return commits > 0 || (await changedIn(home));
   }

@@ -570,7 +570,7 @@ function followScroll(win) {
     }
 
     const range = scrollRange(win);
-    win.parent?.postMessage({ type: SCROLL_AT, ratio: range > 0 ? win.scrollY / range : 0 }, '*');
+    win.parent?.postMessage({ type: SCROLL_AT, ratio: range > 0 ? win.scrollY / range : 0, y: win.scrollY }, '*');
   }, { passive: true });
 }
 
