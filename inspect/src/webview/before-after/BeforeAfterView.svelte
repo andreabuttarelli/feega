@@ -2,7 +2,7 @@
   import X from '@lucide/svelte/icons/x';
   import { KEY } from '../../messages';
   import BeforeAfterStage from './BeforeAfterStage.svelte';
-  import { closeBeforeAfter, type BeforeAfter, type BeforeAfterAction } from './before-after.svelte';
+  import { TITLE_ID, closeBeforeAfter, type BeforeAfter, type BeforeAfterAction } from './before-after.svelte';
 
   let { shown }: { shown: BeforeAfter } = $props();
 
@@ -13,9 +13,12 @@
   }
 
   function open(dialog: HTMLDialogElement) {
+    const opener = document.activeElement as HTMLElement | null;
     dialog.showModal();
     dialog.querySelector<HTMLElement>('h2')?.focus();
     dialog.querySelector<HTMLElement>('[role=slider]')?.focus();
+
+    return { destroy: () => queueMicrotask(() => opener?.focus()) };
   }
 
   function act(action: BeforeAfterAction) {
@@ -26,9 +29,9 @@
 
 <svelte:window onmessage={heard} />
 
-<dialog use:open aria-labelledby="before-after-title" data-testid="before-after" onclose={closeBeforeAfter}>
+<dialog use:open aria-labelledby={TITLE_ID} data-testid="before-after" onclose={closeBeforeAfter}>
   <header>
-    <h2 id="before-after-title" tabindex="-1">{shown.title}</h2>
+    <h2 id={TITLE_ID} tabindex="-1">{shown.title}</h2>
     {#each shown.actions ?? [] as action (action.label)}
       <button type="button" class="act {action.tone}" data-testid="before-after-act" onclick={() => act(action)}>{action.label}</button>
     {/each}
@@ -84,8 +87,9 @@
   button {
     height: var(--sh-h36);
     border: 0;
-    border-radius: var(--sh-r-row);
+    border-radius: 999px;
     font: inherit;
+    font-weight: 600;
     cursor: pointer;
   }
 

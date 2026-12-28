@@ -105,6 +105,6 @@ export const RESOLVERS: Record<SourceKind, Resolver> = {
   [SourceKind.Proposal]: { name: () => 'proposal', read: (ref) => variantSide(proposalOf(ref)?.variant ?? '') },
   [SourceKind.Checkpoint]: { name: (ref) => checkpoints.list.find((one) => one.ref === ref)?.title ?? 'checkpoint', start: openCheckpoint, read: checkpointSide, stop: closeCheckpoint },
   [SourceKind.Worktree]: { name: branchOf, start: (ref) => toHost({ kind: ToHost.TreeCompare, paths: [ref] }), read: previewSide },
-  [SourceKind.ChangeBefore]: { name: () => 'before', start: askPicture, read: changeSide('before') },
+  [SourceKind.ChangeBefore]: { name: () => 'this change', start: askPicture, read: changeSide('before') },
   [SourceKind.ChangeAfter]: { name: () => NOW, start: askPicture, read: changeSide('after') }
 };

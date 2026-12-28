@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { canvasFrame } from '../../page-effects';
   import { BRIDGE_READY } from '../../messages';
+  import ChevronsLeftRight from '@lucide/svelte/icons/chevrons-left-right';
   import Segmented from '../Segmented.svelte';
   import { pageUrlOf } from '../app-address';
   import { diffOffThread } from '../pixel-diff-thread';
@@ -9,6 +10,7 @@
   import { frameSync } from './frame-sync';
   import { firstChangedRow, rasterOfFrame, rasterOfPicture } from './raster';
   import { RESOLVERS } from './resolvers.svelte';
+  import { TITLE_ID, keepMode, lastMode } from './before-after.svelte';
   import { Load, SideState, type Side } from './side';
   import type { Source } from './source';
   import { Mode, fitPage, fitPicture } from './stage-fit';
@@ -24,18 +26,19 @@
   const SETTLE_MS = 900;
   const LOAD_LIMIT_MS = 20_000;
   const FOLD = 0.8;
+  const TAG_MIN_PX = 140;
   const ABOVE_CHANGE_PX = 120;
   const NOT_LOADED = 'This page did not load.';
   const NOTHING_CHANGED = 'Nothing changed that you can see here.';
   const DEVICES = [Size.Desktop, Size.Tablet, Size.Phone];
   const MODES = [
-    { value: Mode.Slide, label: 'Slider' },
-    { value: Mode.Side, label: 'Side by side' }
+    { value: Mode.Slide, label: 'slider' },
+    { value: Mode.Side, label: 'side by side' }
   ];
 
   type Found = { changed: number; firstAt: number | null };
 
-  let mode = $state(Mode.Slide);
+  let mode = $state(lastMode());
   let device = $state<Size>(Size.Desktop);
   let deviceWidth = $state(untrack(() => width));
   let path = $state(untrack(() => route));
@@ -158,16 +161,14 @@
     holding = event.type === 'keydown';
   }
 
+  const pickMode = (next: Mode) => (keepMode(next), (mode = next));
+
   const pickDevice = (next: Size) => ((device = next), (deviceWidth = undefined));
 
-  let greeted = false;
-
-  function focusOnce(line: HTMLElement) {
-    if (greeted || !line.closest('dialog')) {
-      return;
+  function focusFromTitle(line: HTMLElement) {
+    if (document.activeElement?.id === TITLE_ID) {
+      line.focus({ preventScroll: true });
     }
-    greeted = true;
-    line.focus({ preventScroll: true });
   }
 </script>
 
@@ -175,14 +176,22 @@
 
 <div class="view" data-testid="before-after-stage">
   <div class="bar">
-    <Segmented label="How to compare" options={MODES} bind:value={mode} testid="before-after-mode" />
-    {#if anyLive}<Segmented label="Page width" options={DEVICES.map((value) => ({ value, label: SIZES[value].label }))} value={deviceWidth === undefined ? device : Size.Custom} onpick={pickDevice} testid="before-after-width" />{/if}
+    <Segmented label="How to compare" options={MODES} value={mode} onpick={pickMode} testid="before-after-mode" />
+    {#if anyLive}<Segmented label="Page width" options={DEVICES.map((value) => ({ value, label: SIZES[value].label.toLowerCase() }))} value={deviceWidth === undefined ? device : Size.Custom} onpick={pickDevice} testid="before-after-width" />{/if}
     {#if layout === Mode.Slide}
-      <button type="button" class="hold" class:on={holding} aria-pressed={holding} data-testid="before-after-hold" onpointerdown={() => (holding = true)} onpointerup={() => (holding = false)} onpointerleave={() => (holding = false)} onpointercancel={() => (holding = false)} onkeydown={holdKey} onkeyup={holdKey} onblur={() => (holding = false)}>Hold to see before</button>
+      <button type="button" class="hold" class:on={holding} aria-pressed={holding} data-testid="before-after-hold" onpointerdown={() => (holding = true)} onpointerup={() => (holding = false)} onpointerleave={() => (holding = false)} onpointercancel={() => (holding = false)} onkeydown={holdKey} onkeyup={holdKey} onblur={() => (holding = false)}>hold to see before</button>
     {/if}
     <span class="note" role="status" data-testid="before-after-note">{found?.changed === 0 ? NOTHING_CHANGED : ''}</span>
-    {#if changeBelow !== null}<button type="button" class="hold" data-testid="before-after-find" onclick={() => sync.scrollBoth(Math.max(0, changeBelow - ABOVE_CHANGE_PX))}>Go to the change</button>{/if}
+    {#if changeBelow !== null}<button type="button" class="hold" data-testid="before-after-find" onclick={() => sync.scrollBoth(Math.max(0, changeBelow - ABOVE_CHANGE_PX))}>go to the change</button>{/if}
   </div>
+
+  {#if !sameWord}
+    <div class="tags">
+      {#each names as name, index (index)}
+        <span class="tag" class:end={layout === Mode.Slide && index === 1} style:left={layout === Mode.Slide && index === 1 ? undefined : `${fit.lefts[index]}px`} style:right={layout === Mode.Slide && index === 1 ? `${fit.lefts[0]}px` : undefined} style:max-width="{Math.max(TAG_MIN_PX, (fit.width * fit.scale) / (layout === Mode.Slide ? 2 : 1))}px" data-testid="before-after-tag"><b>{index === 0 ? 'before' : 'after'}</b> {name}</span>
+      {/each}
+    </div>
+  {/if}
 
   <div class="stage" class:dragging bind:this={stage} bind:clientWidth={room.width} bind:clientHeight={room.height} data-layout={layout}>
     {#if sameWord}
@@ -207,7 +216,7 @@
           style:clip-path={layout === Mode.Slide && index === 0 ? `inset(0 ${END_AT - shownAt}% 0 0)` : undefined}
         >
           {#if side.state === SideState.Live}
-            {#if load !== Load.Failed}<iframe {...canvasFrame} title="{title}, {names[index]}" src={address} onload={() => sync.loaded(frameAt(index))}></iframe>{/if}
+            {#if load !== Load.Failed}<iframe {...canvasFrame} title="{title}, {names[index]}" src={address}></iframe>{/if}
           {:else if side.state === SideState.Picture}
             <img class:page={anyLive} src={side.src} alt="{title}, {names[index]}" bind:naturalWidth={sizes[index].width} bind:naturalHeight={sizes[index].height} />
           {/if}
@@ -217,7 +226,6 @@
             {side.state === SideState.Waiting || side.state === SideState.Missing ? side.line : load === Load.Failed ? NOT_LOADED : 'Loading the page…'}
           </p>
         {/if}
-        <span class="tag" class:end={layout === Mode.Slide && index === 1} style:left={layout === Mode.Slide && index === 1 ? undefined : `${fit.lefts[index] + 8}px`} style:right={layout === Mode.Slide && index === 1 ? `${fit.lefts[0] + 8}px` : undefined} data-testid="before-after-tag"><b>{index === 0 ? 'Before' : 'After'}</b> {names[index]}</span>
       {/each}
       {#if layout === Mode.Slide}
         <div
@@ -231,13 +239,13 @@
           aria-valuetext="{Math.round(shownAt)}% before"
           style:left="{fit.lefts[0] + (fit.width * fit.scale * shownAt) / END_AT}px"
           data-testid="before-after-line"
-          use:focusOnce
+          use:focusFromTitle
           onpointerdown={grab}
           onpointermove={drag}
           onpointerup={() => (dragging = false)}
           onpointercancel={() => (dragging = false)}
           onkeydown={step}
-        ><span class="knob" aria-hidden="true"></span></div>
+        ><span class="knob" aria-hidden="true"><ChevronsLeftRight size={18} /></span></div>
       {/if}
     {/if}
   </div>
@@ -262,7 +270,8 @@
     font-size: var(--sh-text);
     --seg-h: var(--sh-h32);
     --seg-text: var(--sh-text);
-    --seg-r: var(--sh-r-row);
+    --seg-r: 999px;
+    --seg-pad: 12px;
   }
 
   .bar :global(.segmented),
@@ -274,7 +283,7 @@
     height: var(--sh-h32);
     padding: 0 var(--sh-row-pad);
     border: 0;
-    border-radius: var(--sh-r-row);
+    border-radius: 999px;
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
@@ -286,6 +295,11 @@
   .hold.on {
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
+  }
+
+  .hold:focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 2px;
   }
 
   .note {
@@ -354,20 +368,25 @@
     box-sizing: border-box;
   }
 
+  .tags {
+    position: relative;
+    flex: none;
+    height: 20px;
+    margin-bottom: calc(var(--sh-gap) - var(--sh-pad));
+    color: var(--ui-text-2);
+    font-size: var(--sh-small);
+  }
+
   .tag {
     position: absolute;
-    bottom: var(--sh-gap);
-    z-index: 3;
     overflow: hidden;
-    max-width: 40%;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: rgb(0 0 0 / 0.72);
-    color: #fff;
-    font-size: var(--sh-small);
     text-overflow: ellipsis;
     white-space: nowrap;
-    pointer-events: none;
+  }
+
+  .tag b {
+    color: var(--ui-text);
+    font-weight: 600;
   }
 
   .line {
@@ -393,11 +412,14 @@
     position: absolute;
     top: 50%;
     left: 50%;
+    display: grid;
     width: 32px;
     height: 32px;
     border: 3px solid #fff;
     border-radius: 50%;
     background: var(--sh-warm);
+    color: #fff;
+    place-items: center;
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
     transform: translate(-50%, -50%);
   }

@@ -53,10 +53,10 @@
     return same ? `${TODAY}, ${time}` : `${day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`;
   };
 
-  const KEEP: BeforeAfterAction = { label: 'Keep', tone: Tone.Primary, run: () => undefined };
+  const KEEP: BeforeAfterAction = { label: 'keep', tone: Tone.Primary, run: () => undefined };
 
   const firstAt = $derived(Math.min(...checkpoints.entries.map((entry) => entry.at)));
-  const start = $derived(checkpoints.entries.length ? pointBefore(checkpoints.list, firstAt) : null);
+  const start = $derived(pointBefore(checkpoints.list, checkpoints.entries.length ? firstAt : -Infinity));
   const pointOf = $derived(current && pointBefore(checkpoints.list, current.at));
 
   const goBack = (ref: string) => toHost({ kind: ToHost.CheckpointBack, ref });
@@ -67,9 +67,9 @@
     openBeforeAfter({ from: { kind: SourceKind.Checkpoint, ref: point.ref }, to: { kind: SourceKind.Page, ref: route }, route, title, actions: [undo, KEEP] });
   }
 
-  const seePoint = (point: CheckpointRow, title: string) => seeSince(point, title, { label: 'Go back to before', tone: Tone.Quiet, run: () => goBack(point.ref) });
+  const seePoint = (point: CheckpointRow, title: string) => seeSince(point, title, { label: 'go back to before', tone: Tone.Quiet, run: () => goBack(point.ref) });
 
-  const seeEntry = (entry: ChangeEntryRow, point: CheckpointRow) => seeSince(point, entry.title, { label: 'Undo this', tone: Tone.Quiet, run: () => undoOne(entry.id) }, entry.pages[0]);
+  const seeEntry = (entry: ChangeEntryRow, point: CheckpointRow) => seeSince(point, entry.title, { label: 'undo this', tone: Tone.Quiet, run: () => undoOne(entry.id) }, entry.pages[0]);
 
   function open(entry: ChangeEntryRow) {
     picked = entry.id;
@@ -94,7 +94,7 @@
     <div class="list" data-testid="changes-list">
       <header>
         <h1>changes</h1>
-        {#if start}{@const point = start}<button type="button" class="fm-row now" data-testid="changes-compare" onclick={() => seePoint(point, 'All changes')}>before and after</button>{/if}
+        {#if start}{@const point = start}<button type="button" class="fm-row now" data-testid="changes-compare" onclick={() => seePoint(point, 'all changes')}>before and after</button>{/if}
         {#if checkpoints.possible}<button type="button" class="fm-row now" data-testid="checkpoint-now" onclick={() => toHost({ kind: ToHost.CheckpointNow })}>save a checkpoint</button>{/if}
       </header>
 
@@ -116,7 +116,7 @@
           <div class="head">
             <b data-testid="checkpoint-title">{section.checkpoint?.title ?? 'since the last checkpoint'}</b>
             <span class="when">{section.checkpoint ? whenOf(section.checkpoint.at) : 'now'}</span>
-            {#if section.checkpoint}{@const point = section.checkpoint}<button type="button" class="link" data-testid="checkpoint-compare" onclick={() => seePoint(point, `Since ${point.title}`)}>before and after</button>{/if}
+            {#if section.checkpoint}{@const point = section.checkpoint}<button type="button" class="link" data-testid="checkpoint-compare" onclick={() => seePoint(point, `since ${point.title}`)}>before and after</button>{/if}
             {#if section.checkpoint}{@const ref = section.checkpoint.ref}<button type="button" class="link" data-testid="checkpoint-back" onclick={() => goBack(ref)}>go back here</button>{/if}
           </div>
           {#if section.checkpoint?.line}<p class="line">{section.checkpoint.line}</p>{/if}
@@ -288,7 +288,7 @@
   }
 
   .head b {
-    flex: 1;
+    flex: 1 1 60%;
     min-width: 0;
     font-weight: 600;
   }

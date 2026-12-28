@@ -21,7 +21,7 @@
       route,
       title,
       actions: [
-        { label: 'Close this proposal', tone: Tone.Quiet, run: () => decide(Decision.No) },
+        { label: 'close this proposal', tone: Tone.Quiet, run: () => decide(Decision.No) },
         { label: yes, tone: Tone.Primary, run: () => decide(Decision.Yes) }
       ]
     });
