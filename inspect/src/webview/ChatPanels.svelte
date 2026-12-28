@@ -13,7 +13,7 @@
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, type Point } from './chat-panels';
+  import { PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
@@ -122,6 +122,7 @@
     if (!fromGrip && (rect.docked || target.closest('button'))) {
       return;
     }
+    event.preventDefault();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     chatPanels.held.add(panel.key);
     dragging = { key: panel.key, dx: event.clientX - rect.x, dy: event.clientY - rect.y, fromGrip };
@@ -137,7 +138,7 @@
     }
     chatPanels.set(move(setMode(chatPanels.layout, dragging.key, PanelMode.Overlay), dragging.key, atPointer(event)));
     const side = sideAt(event);
-    ghost = rectsOf(dropPanel(chatPanels.layout, dragging.key, side && PANEL_SIDE[side], atPointer(event)), view).get(dragging.key)!;
+    ghost = dockHint(chatPanels.layout, dragging.key, side && PANEL_SIDE[side], atPointer(event), view);
   }
 
   function drop(panel: Panel, event: PointerEvent) {
@@ -156,7 +157,7 @@
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
 <div class="panels" data-testid="chat-panels">
-  {#if ghost}<div class="landing" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing" data-docked={ghost.docked}></div>{/if}
+  {#if ghost}<div class="landing" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing"></div>{/if}
   {#each ordered as panel (panel.key)}
     {@const rect = rects.get(panel.key)!}
     {@const store = stores.get(panel.chat)}

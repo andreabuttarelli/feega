@@ -137,6 +137,12 @@ export function dropPanel(layout: Panels, key: number, side: PanelSide | null, a
   return move(floated, key, at);
 }
 
+export function dockHint(layout: Panels, key: number, side: PanelSide | null, at: Point, view: Viewport): PanelRect | null {
+  const landed = rectsOf(dropPanel(layout, key, side, at), view).get(key)!;
+
+  return landed.docked ? landed : null;
+}
+
 function arrangeOne(layout: Panels, wanted: Arrangement, held: ReadonlySet<number>): Panels {
   const shown = layout.panels.find((one) => one.chat === wanted.chat);
   if (shown && held.has(shown.key)) {

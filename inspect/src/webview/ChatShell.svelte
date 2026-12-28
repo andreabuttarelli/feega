@@ -12,7 +12,7 @@
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
-  import { dropSide, ghostStyle, type Spot } from './chat-drop';
+  import { dropSide, ghostStyle } from './chat-drop';
   import type { Room } from './pane-layout';
   import ViewArea from './ViewArea.svelte';
 
@@ -203,8 +203,7 @@
 
     const onmove = (event: PointerEvent) => {
       last = move(event.clientX - from.x, event.clientY - from.y);
-      const chosen = sideAt(event);
-      landing = docking && (chosen === null ? { rect: last } : { side: chosen });
+      landing = sideAt(event);
       if (raf !== 0) {
         return;
       }
@@ -234,7 +233,8 @@
     window.addEventListener('pointercancel', onup);
   }
 
-  let landing = $state<Spot | null>(null);
+  let landing = $state<ChatSide | null>(null);
+  let lifting = $state(false);
 
   const dock = (chosen: ChatSide) => {
     chosen !== side && onside(chosen);
@@ -248,12 +248,6 @@
     return moveBy(start, event.clientX - box.left - start.w / 2 - start.x, event.clientY - box.top - start.y, area);
   }
 
-  const spotAt = (event: PointerEvent, box: DOMRect): Spot => {
-    const chosen = dropSide(event.clientX, { x: box.left, w: box.width });
-
-    return chosen === null ? { rect: floatAtPointer(event, box) } : { side: chosen };
-  };
-
   function floatUnder(event: PointerEvent, box: DOMRect) {
     saveFloat(floatKey, { ...floatAtPointer(event, box), shrunk: false });
     onfloat?.();
@@ -263,6 +257,7 @@
     const target = start.target as Element;
     const box = shell!.getBoundingClientRect();
     let lifted = false;
+    start.preventDefault();
 
     const onmove = (event: PointerEvent) => {
       if (!lifted && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < LIFT_PX) {
@@ -270,7 +265,8 @@
       }
       !lifted && capturePointer(target, start.pointerId);
       lifted = true;
-      landing = spotAt(event, box);
+      lifting = true;
+      landing = dropSide(event.clientX, { x: box.left, w: box.width });
     };
 
     const finish = () => {
@@ -280,6 +276,7 @@
       window.removeEventListener('pointercancel', finish);
       window.removeEventListener('keydown', onkey, true);
       landing = null;
+      lifting = false;
     };
 
     const onup = (event: PointerEvent) => {
@@ -373,7 +370,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:lifting={landing !== null} class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:lifting class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {@render zone(Zone.Column)}
   {#if floating}
     <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
@@ -389,7 +386,8 @@
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
   <ViewArea {...views} {stage} {over} />
-  {#if landing}<div class="lift-shield"></div><div class="landing" style={ghostStyle(landing, dockPx)} data-testid="chat-landing" data-side={'side' in landing ? landing.side : 'float'}></div>{/if}
+  {#if lifting}<div class="lift-shield"></div>{/if}
+  {#if landing}<div class="landing" style={ghostStyle(landing, dockPx)} data-testid="chat-landing" data-side={landing}></div>{/if}
   {@render dialogs()}
 </main>
 

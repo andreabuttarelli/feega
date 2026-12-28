@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChatSide } from '../view-places';
 import { dropSide } from './chat-drop';
-import { EMPTY_PANELS, PanelMode, PanelSide, dropPanel, open, openBeside } from './chat-panels';
+import { EMPTY_PANELS, PanelMode, PanelSide, dockHint, dropPanel, open, openBeside } from './chat-panels';
 
 const BOX = { x: 0, y: 0, w: 1400, h: 900 };
 
@@ -24,5 +24,13 @@ describe('letting go of a chat', () => {
 
     expect(docked.panels[0]).toMatchObject({ mode: PanelMode.Docked, side: PanelSide.Right });
     expect(dropPanel(docked, 1, null, { x: 500, y: 40 }).panels[0]).toMatchObject({ mode: PanelMode.Overlay, at: { x: 500, y: 40 } });
+  });
+
+  it('hints a panel only where letting go would dock it', () => {
+    const one = open(EMPTY_PANELS, 'a');
+    const view = { w: 1400, h: 900, main: { x: 0, w: 0, side: PanelSide.Left } };
+
+    expect(dockHint(one, 1, null, { x: 500, y: 40 }, view)).toBeNull();
+    expect(dockHint(one, 1, PanelSide.Right, { x: 900, y: 40 }, view)).toMatchObject({ docked: true });
   });
 });
