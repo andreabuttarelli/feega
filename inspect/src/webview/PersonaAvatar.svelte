@@ -4,7 +4,7 @@
   import { untrack } from 'svelte';
   import type { AvatarFace } from '../agents/avatar-look';
   import { BALL, FEEGO_FACES, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
-  import GrainBody from './GrainBody.svelte';
+  import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
   import { GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
   import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphSpec } from './avatar-morph';
   import { Idle } from './avatar-motion';

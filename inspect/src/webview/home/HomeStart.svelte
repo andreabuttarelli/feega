@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PixelFeego from '../PixelFeego.svelte';
+  import FeegoMark from '../FeegoMark.svelte';
   import ProjectDropdown from '../ProjectDropdown.svelte';
   import type { DeskBridge, DeskState } from '../project-menu';
 
@@ -12,7 +12,7 @@
 </script>
 
 <section class="home-start" aria-label="feega" data-testid="home-start">
-  <PixelFeego width={FEEGO_PX} />
+  <FeegoMark size={FEEGO_PX} />
   <h1>design in any folder</h1>
   <p>an empty one, or the one with your app.</p>
   <div class="two">

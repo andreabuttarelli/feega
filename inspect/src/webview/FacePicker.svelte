@@ -2,8 +2,8 @@
 
 <script lang="ts">
   import { BALL, DEFAULT_FEEGO, FACE_COLORS, FEEGO_FACES, FEEGO_SEED, SHAPE_IDS, fitTransform, isDefaultFeego, shapeOf, type FeegoLook } from '../../../packages/faces/src';
-  import GrainBody from './GrainBody.svelte';
-  import FaceFeatures from './FaceFeatures.svelte';
+  import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
+  import FaceFeatures from '../../../packages/faces/src/FaceFeatures.svelte';
   import { feegoFace } from './feego-face.svelte';
 
   type Props = { onchoose: (look: FeegoLook) => void };

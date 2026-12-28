@@ -1,7 +1,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
-  import { PAD, VIEW, cellsFor, colorOf, outlineFor, textureOf } from '../../../packages/faces/src';
+  import { PAD, VIEW, cellsFor, colorOf, outlineFor, textureOf } from '.';
 
   type Props = { shape: string; color: string; seed: number; size: number };
 

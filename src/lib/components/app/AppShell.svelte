@@ -1,5 +1,6 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
+  import Feego from '../../../../packages/faces/src/Feego.svelte';
   import type { Component, Snippet } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import FolderIcon from '@lucide/svelte/icons/folder';
@@ -106,7 +107,7 @@
         <span class="nav-text">{$_(item.labelKey)}</span>
       </a>
     {/each}
-    <a class="feego" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.home.make')} data-testid="feego-make"><i></i><i></i></a>
+    <a class="feego" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.home.make')} data-testid="feego-make"><Feego size={60} /></a>
   </nav>
 
   <DropdownMenu.Root>
@@ -488,21 +489,6 @@
       height: 60px;
       margin: auto;
       border-radius: 50%;
-      background: #1f5eff;
-    }
-
-    .feego i {
-      position: absolute;
-      top: 21px;
-      left: 20px;
-      width: 7px;
-      height: 13px;
-      border-radius: 5px;
-      background: #fff;
-    }
-
-    .feego i + i {
-      left: 33px;
     }
 
     .shell.home {
