@@ -30,7 +30,7 @@ import { AiConsentSheet } from './AiConsentSheet';
 import { useAiConsent } from './use-ai-consent';
 import { AskCard, AskSize } from './AskCard';
 import { BackgroundLine } from './BackgroundLine';
-import { ChatBar } from './ChatBar';
+import { FeegoMenu, useFeegoDot } from './FeegoMenu';
 import { EmptyChat } from './EmptyChat';
 import { SwitchSheet } from './SwitchSheet';
 import { UpgradeLine } from './UpgradeLine';
@@ -47,7 +47,6 @@ import { ChangesChip } from './ChangesChip';
 import { ItemRow } from './rows/registry';
 import { picturesOfChat, type Artifact } from '../state/artifacts';
 import { RowContext } from './rows/env';
-import { ThreadMenu } from './ThreadMenu';
 import { PlaceLine } from './PlaceLine';
 import { Viewer } from './Viewer';
 import { useDetail } from './use-detail';
@@ -96,6 +95,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [chips, setChips] = useState<Context[]>([]);
   const [plus, setPlus] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [viewer, setViewer] = useState<{ start: number; pictures: Artifact[] } | null>(null);
@@ -104,6 +104,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [looking, setLooking] = useState<number | null>(null);
   const [shooting, setShooting] = useState(false);
   const setup = useSetup(id === NEW_CHAT ? null : id);
+  const feegoDot = useFeegoDot(setup);
   const lastSent = useRef<Sent | null>(null);
   const draftNow = useRef(draft);
   draftNow.current = draft;
@@ -393,20 +394,31 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       <Composer
         value={draft}
         onChange={setDraft}
-        bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} setup={setup} onPickAgent={() => setPicking(true)} onSwitchAgent={() => (setSwitchFailure(''), setSwitching(true))} />}
+        dot={feegoDot}
         above={
           <>
             <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
             <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
           </>
         }
-        tools={<ThreadMenu chat={id === NEW_CHAT ? null : id} />}
         onSend={send}
         onStop={() => transport.stop(id)}
-        onPlus={() => setPlus(true)}
+        onFace={() => setMenu(true)}
         working={working}
         placeholder={working ? 'Add a message for the agent' : undefined}
       />
+      {menu && (
+        <FeegoMenu
+          thread={id === NEW_CHAT ? null : id}
+          info={info}
+          target={target}
+          setup={setup}
+          onAdd={() => setTimeout(() => setPlus(true), SHEET_SETTLE_MS)}
+          onPickAgent={() => setTimeout(() => setPicking(true), SHEET_SETTLE_MS)}
+          onSwitchAgent={() => setTimeout(() => (setSwitchFailure(''), setSwitching(true)), SHEET_SETTLE_MS)}
+          onClose={() => setMenu(false)}
+        />
+      )}
       {plus && (
         <PlusSheet
           chips={chips}

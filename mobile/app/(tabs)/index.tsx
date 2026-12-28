@@ -10,7 +10,7 @@ import { Centered, useLayout } from '../../src/ui/Centered';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { HomeAsk } from '../../src/ui/HomeAsk';
-import { ProjectBar } from '../../src/ui/ProjectBar';
+import { EditorAction } from '../../src/ui/EditorAction';
 import { ProjectSwitch } from '../../src/ui/ProjectSwitch';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useOpenChat } from '../../src/ui/use-open-chat';
@@ -30,6 +30,7 @@ export default function Chats() {
     <HeaderAction key="new" label="New chat" onPress={() => router.push('/thread/new')}>
       <SquarePen size={ICON} color={color.text} />
     </HeaderAction>,
+    ...(project ? [<EditorAction key="editor" name={project} />] : []),
     <HeaderAction key="projects" label="Projects" onPress={() => router.push('/projects')}>
       <LayoutGrid size={ICON} color={color.text} />
     </HeaderAction>,
@@ -37,9 +38,8 @@ export default function Chats() {
   ];
 
   return (
-    <Screen title={project ?? 'chats'} lead={Lead.None} actions={actions} body={Body.Fixed}>
+    <Screen title="chats" lead={Lead.None} actions={actions} column={Column.List} body={Body.Fixed}>
       <Centered width={Column.List}>
-        {project ? <ProjectBar name={project} /> : null}
         <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} header={<ProjectSwitch />} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <HomeAsk />

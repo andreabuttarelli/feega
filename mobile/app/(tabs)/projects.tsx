@@ -110,7 +110,7 @@ export default function Projects() {
   const actions = shown === HomeView.Locked ? [<AccountPill key="account" />] : [<DevicePill key="device" onPress={() => setPairing(true)} />, <AccountPill key="account" />];
 
   return (
-    <Screen title="projects" lead={Lead.Back} actions={actions} body={Body.Fixed}>
+    <Screen title="projects" lead={Lead.Back} actions={actions} body={Body.Fixed} column={Column.List}>
       <Centered width={Column.List}>
         {load === Load.Loading && rows.length === 0 ? (
           <ActivityIndicator accessibilityLabel="loading projects" color={color.primary} style={styles.loading} />

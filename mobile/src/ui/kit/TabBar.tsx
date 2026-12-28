@@ -14,7 +14,7 @@ const BADGE = 18;
 const PRESSED_OPACITY = 0.6;
 const SIDE = 14;
 const FLOOR = 24;
-const FEEGO_BLUE = '#2a5cff';
+export const FEEGO_BLUE = '#2a5cff';
 const BAR_FILL = 'rgba(24,24,24,0.94)';
 const BAR_LINE = '#2e2e2e';
 
@@ -25,7 +25,7 @@ const ICONS: Record<string, ComponentType<{ size: number; color: string; strokeW
 
 const TITLES: Record<string, string> = { index: 'chats', swipes: 'swipes' };
 
-const FEEGO_LABEL = 'Ask Feega';
+const FEEGO_LABEL = 'Ask Feego';
 
 const labelOf = (name: string, waiting: number): string => (name === 'swipes' && waiting > 0 ? `swipes, ${waiting} waiting` : TITLES[name]);
 

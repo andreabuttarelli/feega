@@ -138,8 +138,10 @@ export function ChatList({ selected, onPick, header }: Props) {
         ListHeaderComponent={
           <>
             {search}
-            {header ? <View style={styles.scope}>{header}</View> : null}
-            <StatusBanner />
+            <View style={styles.scope}>
+              {header}
+              <StatusBanner />
+            </View>
           </>
         }
         ListEmptyComponent={
@@ -195,7 +197,7 @@ export function ChatList({ selected, onPick, header }: Props) {
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: space.gutter, paddingBottom: space.s8 },
-  scope: { paddingBottom: space.s1 },
+  scope: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s3, paddingBottom: space.s1 },
   fill: { flex: 1 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingBottom: space.s3 },
   import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.input },

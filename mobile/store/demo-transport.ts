@@ -27,7 +27,7 @@ const THREADS: Thread[] = [
   { id: 'mac|footer', agent: 'Codex', title: 'Tidy the footer links', last: 'Merged the two link lists into one.', updatedAt: NOW - 8 * HOUR_MS, running: false, project: 'journal' },
   { id: 'mac|grid', agent: 'Designer', title: 'Check the page grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - 20 * HOUR_MS, running: false, project: 'feega-site' },
   { id: 'mac|dark', agent: 'Claude Code', title: 'Add a dark theme', last: 'Colours are variables now.', updatedAt: NOW - 26 * HOUR_MS, running: false, project: 'studio-pages' },
-  { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 40 * HOUR_MS, running: true, project: 'feega-site' },
+  { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 12 * MINUTE_MS, running: true, project: 'feega-site' },
   { id: 'mac|forms', agent: 'Gemini', title: 'Label every form field', last: 'Seven fields had no label.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'notes-app' }
 ];
 
