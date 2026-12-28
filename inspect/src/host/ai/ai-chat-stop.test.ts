@@ -59,6 +59,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   const sent: ViewMessage[] = [];
   let stored: ChatRecord[] = [];
   let ids = 0;
+  const allowedHelpers: Record<string, boolean> = {};
   const detached = detachedRuns({
     dir: join(dir, 'runs'),
     now: Date.now,
@@ -77,7 +78,8 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   });
   const hung: OpenAgent = (_launch, deps) => new Promise((_, reject) => deps.abort?.addEventListener('abort', () => reject(new Error('stopped'))));
   let stuck = false;
-  const open: OpenAgent = (launch, deps) => (stuck ? hung(launch, deps) : plain(launch, deps));
+  const opened: { chat: string; policy: () => unknown }[] = [];
+  const open: OpenAgent = (launch, deps) => (opened.push({ chat: deps.chat, policy: deps.policy }), stuck ? hung(launch, deps) : plain(launch, deps));
   const plain: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE, `pidfile=${join(pids, deps.chat)}`] }, deps);
   const begun: string[] = [];
   const placed = new Map<string, string>();
@@ -104,7 +106,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   };
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (path) => path === '/bin/claude', appName: '', extensions: [] }),
+    env: () => ({ path: ['/bin'], home: '/h', exists: (path) => path === '/bin/claude' || path === '/bin/codex', appName: '', extensions: [] }),
     open,
     detached,
     confirm: async () => true,
@@ -126,7 +128,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
     write: async () => undefined,
     record: async () => undefined,
     runs,
-    policy: { get: () => Policy.Auto, set: () => undefined },
+    policy: { get: () => Policy.Auto, set: () => undefined, stance: (agent) => (agent === AcpId.Claude ? Policy.Ask : Policy.Auto) },
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: Date.now,
     newId: () => `chat${++ids}`,
@@ -136,6 +138,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
     images: imageStore({ dir: join(dir, 'images'), maxBytes: 1_000_000 }),
     mcp: () => [],
     startMs: 80,
+    helpers: { get: () => allowedHelpers, set: (provider, allowed) => void (allowedHelpers[provider] = allowed) },
     loginStatus: async () => 'Logged in using ChatGPT',
     agents: async () => [],
     idleMs
@@ -175,7 +178,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
     return out.chat;
   };
 
-  return { chat, rows, agents, failures, hang: () => void (stuck = true), textIn, pidOf, spawned, stopped, parentChat, delegatedWorking, delegatedIsolated, begun, placed };
+  return { chat, opened, rows, agents, failures, hang: () => void (stuck = true), textIn, pidOf, spawned, stopped, parentChat, delegatedWorking, delegatedIsolated, begun, placed };
 }
 
 describe('stopping a delegated agent', () => {
@@ -330,5 +333,22 @@ describe('a chat that never starts', () => {
     await eventually(() => m.failures().length > 0);
 
     expect(m.agents().find((agent) => agent.id === 'claude')?.failing).toBe(true);
+  });
+});
+
+describe('helper permissions', () => {
+  it('a helper never has looser rules than its parent, whatever its provider', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+    m.chat.setHelper('codex', true);
+    const out = await m.chat.delegate({ from: parent, task: 'park', provider: AcpId.Codex, isolation: Isolation.Project });
+    if (!out.ok) {
+      throw new Error(out.error);
+    }
+    await eventually(() => m.opened.some((each) => each.chat === out.chat));
+
+    const rules = (id: string) => m.opened.find((each) => each.chat === id)!.policy();
+
+    expect(rules(out.chat)).toEqual(rules(parent));
   });
 });

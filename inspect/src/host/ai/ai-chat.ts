@@ -680,7 +680,8 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   function stanceOf(chat: Chat): Stance {
-    const stance = deps.policy.stance?.(chat.record.agent) ?? deps.policy.get();
+    const parent = chat.record.parent ? chats.get(chat.record.parent) : undefined;
+    const stance = parent ? stanceOf(parent) : (deps.policy.stance?.(chat.record.agent) ?? deps.policy.get());
 
     return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(stance), confined: true } : stance;
   }
@@ -1675,6 +1676,7 @@ export function aiChat(deps: AiChatDeps) {
     Object.assign(child.record.chosen, picked.provider === parent.record.agent && picked.explicit ? parent.record.chosen : {}, picked.chosen);
     picked.explicit && (child.record.pinned = picked.chosen);
     child.record.parent = parent.record.id;
+    child.confined = parent.confined;
     child.record.title = titleOf(ask.title ?? ask.task.split('\n')[0]);
     delegating.add(child.record.id);
     persist();
