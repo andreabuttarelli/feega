@@ -10,7 +10,7 @@ import { Moment, staleIn } from './keep';
 const TICK_MS = 30 * 1000;
 
 export function EditorLayer() {
-  const { mounted, visible, key } = useLayer();
+  const { mounted, visible, attached, key } = useLayer();
   const { session, linked } = useApp();
   const owner = session?.user?.id ?? '';
   const computers = linked.map((one) => one.id).join('|');
@@ -39,7 +39,7 @@ export function EditorLayer() {
 
   return (
     <View style={[StyleSheet.absoluteFill, !visible && styles.hidden]} pointerEvents={visible ? 'auto' : 'none'}>
-      <WebView key={key} ref={layerRef} source={{ uri: mounted.uri }} style={styles.web} {...guarded(mounted.props, visible, () => dismiss(Leave.Free))} />
+      <WebView key={key} ref={layerRef} source={{ uri: mounted.uri }} style={styles.web} {...guarded(mounted.props, attached, () => dismiss(Leave.Free))} />
       {visible ? <View style={styles.strip} {...edge.panHandlers} accessibilityLabel="Swipe right to go back" /> : null}
       {visible ? mounted.overlay : null}
     </View>

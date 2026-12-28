@@ -203,7 +203,7 @@
 
   .sketch {
     position: relative;
-    width: 100%;
+    width: 84%;
     aspect-ratio: 1;
   }
 

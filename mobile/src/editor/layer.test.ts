@@ -6,12 +6,20 @@ const A = { computer: 'mac', project: 'site' };
 const mounted = (uri: string, epoch = 0) => ({ place: A, owner: 'ana', route: undefined, epoch, uri, origins: [], site: '', props: {}, overlay: null, onEdgeBack: () => undefined });
 
 describe('the editor layer', () => {
+  it('keeps listening while the editor screen is open but not ready yet', () => {
+    present(mounted('http://x/loading'), false);
+
+    expect(snapshot().attached).toBe(true);
+    expect(snapshot().visible).toBe(false);
+  });
+
   it('keeps the same web view when the editor is hidden and shown again', () => {
     present(mounted('http://x/a'), true);
     const first = snapshot().key;
     dismiss(Leave.Keep);
 
     expect(snapshot().visible).toBe(false);
+    expect(snapshot().attached).toBe(false);
     expect(keptFor(A, 'ana')).not.toBeNull();
 
     present(mounted('http://x/a'), true);
