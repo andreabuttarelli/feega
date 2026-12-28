@@ -635,6 +635,7 @@ import { canvasSurface } from './canvas-surface';
   import { LIBRARY_ID, insertMenu } from './add-menu';
   import { libraryTarget } from './library-target';
   import { modeOfKey, toolKeyOf } from './modes';
+  import { UndoOwner, draftKeeper, undoOwner } from './field-draft';
   import { browseHistory } from './history';
   import { PRESETS, SIZES, Size, Snap, fitOf, frameOf, pageBoxOf, savedSize, sizeKeyOf, SizeSink, snapped } from './sizes';
   import { breakpointOfSize } from './usage-report';
@@ -7892,6 +7893,11 @@ import { canvasSurface } from './canvas-surface';
   const ARROWS = Object.values(Arrow);
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
+  const drafts = draftKeeper();
+  const PANEL_FIELDS = '[data-field], .right, .panel, [data-testid="phone-element"]';
+
+  const filesUndo = (e: KeyboardEvent) => undoOwner({ typing: typing(e), inPanel: Boolean((e.target as HTMLElement | null)?.closest?.(PANEL_FIELDS)), drafting: drafts.holds(e.target) }) === UndoOwner.Files;
+
   function onKey(e: KeyboardEvent) {
     if (escapeHeldByLayer(e)) {
       return;
@@ -7915,8 +7921,7 @@ import { canvasSurface } from './canvas-surface';
     const cmdEarly = e.metaKey || e.ctrlKey;
     const earlyLetter = letterOf(e);
     if (cmdEarly && (earlyLetter === 'z' || (earlyLetter === 'y' && isRedo(e, isMac)))) {
-      const inRightBar = Boolean((e.target as HTMLElement | null)?.closest?.('[data-field], .right, .panel, [data-testid="phone-element"]'));
-      if (!typing(e) || inRightBar) {
+      if (filesUndo(e)) {
         e.preventDefault();
         toHost({ kind: isRedo(e, isMac) ? ToHost.Redo : ToHost.Undo });
         return;
@@ -8003,8 +8008,7 @@ import { canvasSurface } from './canvas-surface';
       k: () => (askTargetOf(chatNow.open) === AskTarget.Chat ? (chatFocus += 1) : quickRect && quickTick++)
     };
     const letter = letterOf(e);
-    const inRightBar = Boolean((e.target as HTMLElement | null)?.closest?.('[data-field], .right, .panel'));
-    if (cmd && shortcuts[letter] && !(letter === 'z' && typing(e) && !inRightBar)) {
+    if (cmd && shortcuts[letter] && !(letter === 'z' && !filesUndo(e))) {
       e.preventDefault();
       shortcuts[letter]();
       return;
@@ -8056,7 +8060,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 
-<svelte:window onpagehide={() => draftKept?.flush()} bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={(e) => (noteLoader(e), heardCanvasTree(e))} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={(e) => (railShortcut(e), onKey(e))} onpaste={pasted} onfocusout={fieldBlurred} />
+<svelte:window onpagehide={() => draftKept?.flush()} bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={(e) => (noteLoader(e), heardCanvasTree(e))} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={(e) => (railShortcut(e), onKey(e))} onpaste={pasted} oninputcapture={drafts.typed} onchangecapture={drafts.kept} onfocusout={(e) => (drafts.kept(e), fieldBlurred(e))} />
 <StillThere />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
