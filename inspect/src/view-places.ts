@@ -1,7 +1,4 @@
-export enum ChatSide {
-  Left = 'left',
-  Right = 'right'
-}
+export { ChatSide } from '../../packages/desktop-ui/src/shell';
 
 export enum Drop {
   Left = 'left',

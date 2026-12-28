@@ -5,6 +5,7 @@ import { dash } from '../../src/dashboard';
 import { Nav } from '../../src/layout';
 import { color, space } from '../../src/theme';
 import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
+import { useWideSurface } from '../../src/editor/use-wide-surface';
 import { DeckProvider } from '../../src/ui/DeckProvider';
 import { useLayout } from '../../src/ui/Centered';
 import { Sidebar } from '../../src/ui/Sidebar';
@@ -23,6 +24,7 @@ function TabsWithBadge() {
   const { nav } = useLayout();
   const sidebar = nav === Nav.Sidebar;
   useDecisionNotice();
+  useWideSurface();
 
   return (
     <View style={styles.root}>

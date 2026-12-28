@@ -1,8 +1,12 @@
 import type { ComponentType, ReactNode } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
-import { Column, layoutFor, Size } from '../layout';
+import { Column, Pointer, layoutFor, Size } from '../layout';
 
-export const useLayout = () => layoutFor(useWindowDimensions().width);
+export const useLayout = () => {
+  const { width, height } = useWindowDimensions();
+
+  return layoutFor(width, height, Platform.OS === 'web' ? Pointer.Fine : Pointer.Coarse);
+};
 
 const WIDE_WEB_ZOOM = 1.3;
 

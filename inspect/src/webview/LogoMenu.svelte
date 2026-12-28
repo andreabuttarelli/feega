@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mark } from '../../../packages/home-ui/src/mark';
   import type { Snippet } from 'svelte';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -151,7 +152,7 @@
 </script>
 
 <button type="button" class="mark" class:bare aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" bind:this={markEl} onclick={toggle}>
-  <svg width="26" height="26" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
+  {@html mark(26)}
 </button>
 
 {#if open}
