@@ -510,9 +510,7 @@ fn welcome_sign_visible(a: WelcomeArea) -> bool {
 }
 
 fn welcome_loading_on(a: WelcomeArea) -> bool {
-    if a.desktop_mode == "starting" { return true }
-    if a.desktop_mode == "failed" { return true }
-    a.server_state == "detecting" || a.server_state == "installing" || a.server_state == "starting" || a.server_state == "restarting" || a.server_state == "stopped" || a.devstop_on
+    a.desktop_mode == "starting" || a.desktop_mode == "failed"
 }
 
 fn WelcomeArea.shows(a: WelcomeArea) -> bool {
