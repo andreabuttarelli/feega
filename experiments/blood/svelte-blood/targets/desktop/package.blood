@@ -3,7 +3,7 @@ Package {
     entry: "app.desktop.main"
     ffi: Ffi {
         symbols: ["feega_*"]
-        macos: Link { c_sources: ["pages_mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore"] }
+        macos: Link { c_sources: ["pages_mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore", "CoreVideo", "Security"] }
         linux: Link { c_sources: ["pages_stub.c"] }
         windows: Link { c_sources: ["pages_stub.c"] }
     }
