@@ -101,10 +101,10 @@ const geometryOf = (wrap) => {
   if (!iframe) return null
   const wr = wrap.getBoundingClientRect()
   const ir = iframe.getBoundingClientRect()
-  const width = parseFloat(iframe.style.width) || 1440
+  const width = iframe.offsetWidth || 1440
   const scale = ir.width / width
   if (!scale) return null
-  return { ox: ir.left - wr.left, oy: ir.top - wr.top, scale, width, height: parseFloat(iframe.style.height) || 900, rect: ir }
+  return { ox: ir.left - wr.left, oy: ir.top - wr.top, scale, width, height: iframe.offsetHeight || 900, rect: ir }
 }
 const pathOf = (href) => {
   try { return new URL(href, location.href).pathname || '/' } catch { return '/' }
@@ -606,8 +606,8 @@ document.addEventListener('pointermove', (event) => {
   const iframe = wrap?.querySelector('iframe')
   if (!iframe) return
   const rect = iframe.getBoundingClientRect()
-  const width = parseFloat(iframe.style.width) || 1440
-  const height = parseFloat(iframe.style.height) || 900
+  const width = iframe.offsetWidth || 1440
+  const height = iframe.offsetHeight || 900
   const scale = rect.width / width
   if (!scale) return
   const x = (event.clientX - rect.left) / scale
