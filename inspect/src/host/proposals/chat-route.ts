@@ -38,11 +38,12 @@ const lineOf = (files: Set<string>): string => (files.size === 1 ? `Edited ${bas
 export function chatProposals(deps: Deps) {
   const turns = new Map<string, Turn>();
 
-  async function open(agent: string, path: string): Promise<Turn> {
+  async function open(chat: string, agent: string, path: string): Promise<Turn> {
     const id = deps.newId();
     const made = await createVariant(deps.root(), { name: `${agent} ${id}`, routes: [deps.route()] });
     const proposal: Proposal = {
       id,
+      chat,
       agent,
       project: basename(deps.root()),
       route: deps.route(),
@@ -61,7 +62,7 @@ export function chatProposals(deps: Deps) {
     if (!deps.supported() || routeOf(path) === WriteRoute.Direct) {
       return WriteRoute.Direct;
     }
-    const turn = turns.get(chat) ?? (await open(agent, path));
+    const turn = turns.get(chat) ?? (await open(chat, agent, path));
     turns.set(chat, turn);
     turn.files.add(path);
     const current = (await listProposals(deps.root())).find((p) => p.id === turn.proposal);

@@ -27,7 +27,7 @@ export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
   return {
     id: row.id,
     kind: CardKind.Proposal,
-    chat: null,
+    chat: row.chat ?? null,
     files: shape?.files ?? 0,
     added: shape?.added ?? null,
     removed: shape?.removed ?? null,
