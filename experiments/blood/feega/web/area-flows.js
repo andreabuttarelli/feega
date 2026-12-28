@@ -95,20 +95,8 @@ const dispatchSend = (json) => {
   }
 }
 
-try {
-  let outerSend = null
-  Object.defineProperty(globalThis, 'feegaSend', {
-    configurable: true,
-    get() {
-      return outerSend ?? dispatchSend
-    },
-    set(fn) {
-      if (typeof fn !== 'function') return
-      if (rawSend) outerSend = fn
-      else rawSend = fn
-    }
-  })
-} catch {}
+rawSend = globalThis.feegaSend
+globalThis.feegaSend = dispatchSend
 
 function pathOf(url) {
   try {

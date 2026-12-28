@@ -801,13 +801,8 @@ function intercept(next) {
   }
 }
 
-Object.defineProperty(globalThis, 'feegaSend', {
-  configurable: true,
-  get: () => (rawSend ? intercept(rawSend) : undefined),
-  set: (fn) => {
-    rawSend = typeof fn === 'function' ? fn : null
-  }
-})
+rawSend = globalThis.feegaSend
+globalThis.feegaSend = intercept(rawSend)
 
 function onEngineMessage(message) {
   if (!message || typeof message !== 'object') return

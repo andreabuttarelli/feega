@@ -829,8 +829,5 @@ const intercept = (next) => (json) => {
   forward(json, next)
 }
 
-Object.defineProperty(globalThis, 'feegaSend', {
-  configurable: true,
-  get: () => (rawSend ? intercept(rawSend) : undefined),
-  set: (fn) => { rawSend = fn },
-})
+rawSend = globalThis.feegaSend
+globalThis.feegaSend = intercept(rawSend)

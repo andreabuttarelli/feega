@@ -1053,7 +1053,6 @@ if (typeof basePlace === 'function' && !basePlace.__bloodPics) {
   globalThis.placeSurfaces = placeWithPics
 }
 
-let currentSend = null
 let baseSend = null
 let sendInstalled = false
 
@@ -1062,10 +1061,6 @@ function installSend() {
   const cur = globalThis.feegaSend
   if (typeof cur !== 'function') return
   sendInstalled = true
-  if (cur.__bloodChanges) {
-    currentSend = cur
-    return
-  }
   baseSend = cur
   rawSend = cur
   const wrapped = (json) => {
@@ -1075,14 +1070,7 @@ function installSend() {
     return baseSend(json)
   }
   wrapped.__bloodChanges = true
-  currentSend = wrapped
-  Object.defineProperty(globalThis, 'feegaSend', {
-    configurable: true,
-    get() { return currentSend },
-    set(fn) {
-      if (typeof fn === 'function' && !fn.__bloodChanges) currentSend = fn
-    }
-  })
+  globalThis.feegaSend = wrapped
 }
 
 function onMessage(message) {

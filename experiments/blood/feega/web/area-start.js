@@ -457,9 +457,11 @@ addEventListener('feega-engine', () => {
   if (up !== linked) {
     linked = up
     say([`settings-link\t${flag(up)}`])
+    if (up) {
+      try { globalThis.feegaSend?.(JSON.stringify({ kind: 'agent-defs-list' })) } catch {}
+    }
   }
   if (up) {
-    try { globalThis.feegaSend?.(JSON.stringify({ kind: 'agent-defs-list' })) } catch {}
     return
   }
   screen = 'home'
@@ -562,21 +564,8 @@ function intercept(json, next) {
   if (typeof next === 'function') next(json)
 }
 
-const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'feegaSend')
-let storedSend = descriptor && !descriptor.get && !descriptor.set ? descriptor.value : null
-const sendOf = () => (descriptor && descriptor.get ? descriptor.get.call(globalThis) : storedSend)
-
-Object.defineProperty(globalThis, 'feegaSend', {
-  configurable: true,
-  get: () => {
-    const next = sendOf()
-    return typeof next === 'function' ? (json) => intercept(json, next) : next
-  },
-  set: (fn) => {
-    if (descriptor && descriptor.set) descriptor.set.call(globalThis, fn)
-    else storedSend = fn
-  },
-})
+const sendBefore = globalThis.feegaSend
+globalThis.feegaSend = (json) => intercept(json, sendBefore)
 
 function bootLink() {
   if (!globalThis.blood || !globalThis.feegaSay || !globalThis.feegaSend) { setTimeout(bootLink, 30); return }

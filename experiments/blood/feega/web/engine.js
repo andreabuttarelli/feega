@@ -74,7 +74,7 @@ function hear(text) {
 
 let socket = null
 globalThis.feegaSay = (head, rows) => say([head, ...rows].join('\n'))
-globalThis.feegaSend = (json) => { if (socket?.readyState === WebSocket.OPEN) socket.send(json) }
+globalThis.feegaWire = (json) => { if (socket?.readyState === WebSocket.OPEN) socket.send(json) }
 let attempt = 0
 let retry = 0
 

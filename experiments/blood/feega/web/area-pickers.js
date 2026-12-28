@@ -1480,8 +1480,7 @@ function localOp(message) {
   }
 }
 
-let currentSend = null
-let ourGetter = null
+let sendInstalled = false
 function makeWrapper(previous) {
   const wrapped = (json) => {
     try {
@@ -1493,20 +1492,13 @@ function makeWrapper(previous) {
     } catch {}
     previous(json)
   }
-  wrapped.__bloodPickers = true
   return wrapped
 }
 function installSend() {
-  if (ourGetter && Object.getOwnPropertyDescriptor(globalThis, 'feegaSend')?.get === ourGetter) return
   const cur = globalThis.feegaSend
-  if (typeof cur !== 'function') return
-  currentSend = cur.__bloodPickers ? cur : makeWrapper(cur)
-  ourGetter = () => currentSend
-  Object.defineProperty(globalThis, 'feegaSend', {
-    configurable: true,
-    get: ourGetter,
-    set: (fn) => { if (typeof fn === 'function' && !fn.__bloodPickers) currentSend = fn }
-  })
+  if (sendInstalled || typeof cur !== 'function') return
+  sendInstalled = true
+  globalThis.feegaSend = makeWrapper(cur)
 }
 
 function hear(message) {

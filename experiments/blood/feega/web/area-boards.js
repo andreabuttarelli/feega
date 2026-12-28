@@ -9,25 +9,6 @@ const say = (rows) => {
 }
 const errRow = (reason) => say([`err\t${enc(String(reason ?? 'The board request failed'))}`])
 
-const nativeDefine = Object.defineProperty
-Object.defineProperty = function (target, prop, desc) {
-  if (target === globalThis && prop === 'feegaSend' && desc && typeof desc.get === 'function') {
-    const text = Function.prototype.toString.call(desc.get)
-    if (text.includes('dispatchSend')) {
-      const originalGet = desc.get
-      desc.get = function () {
-        const fn = originalGet.call(this)
-        if (typeof fn === 'function') {
-          fn.__bloodChecks = true
-        }
-        return fn
-      }
-    }
-    Object.defineProperty = nativeDefine
-  }
-  return nativeDefine(target, prop, desc)
-}
-
 const store = {
   boards: [],
   frames: null,
@@ -93,22 +74,9 @@ function installSend() {
   installed = true
   const current = globalThis.feegaSend
   base = typeof current === 'function' ? current : null
-  Object.defineProperty(globalThis, 'feegaSend', {
-    configurable: true,
-    get() {
-      if (!base) {
-        return undefined
-      }
-      const wrapped = wrapSend(base)
-      if (base.__bloodChecks) {
-        wrapped.__bloodChecks = true
-      }
-      return wrapped
-    },
-    set(fn) {
-      base = typeof fn === 'function' ? fn : null
-    }
-  })
+  if (base) {
+    globalThis.feegaSend = wrapSend(base)
+  }
 }
 
 function ask(request) {

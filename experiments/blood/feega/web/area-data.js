@@ -928,9 +928,7 @@ function installSend() {
     }
     if (typeof json === 'string') prev(json)
   }
-  try {
-    Object.defineProperty(globalThis, 'feegaSend', { configurable: true, get: () => wrapped, set: () => {} })
-  } catch {}
+  globalThis.feegaSend = wrapped
 }
 
 setTimeout(installSend, 0)

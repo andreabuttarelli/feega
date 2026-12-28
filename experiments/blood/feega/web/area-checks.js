@@ -313,9 +313,12 @@ function localOp(m) {
   }
 }
 
+let sendInstalled = false
+
 function installSend() {
   const cur = globalThis.feegaSend
-  if (typeof cur !== 'function' || cur.__bloodChecks) return
+  if (sendInstalled || typeof cur !== 'function') return
+  sendInstalled = true
   const previous = cur
   const wrapped = (json) => {
     let message
@@ -323,7 +326,6 @@ function installSend() {
     if (message && message.kind === 'blood-checks') { localOp(message); return }
     return previous(json)
   }
-  wrapped.__bloodChecks = true
   rawSend = previous
   globalThis.feegaSend = wrapped
 }
