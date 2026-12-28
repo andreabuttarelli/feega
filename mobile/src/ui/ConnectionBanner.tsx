@@ -31,7 +31,7 @@ export function ConnectionBanner({ style }: { style?: ViewStyle }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { backgroundColor: color.panel, borderBottomWidth: 1, borderBottomColor: color.statusBg, paddingHorizontal: space.s4, paddingVertical: space.s2, gap: space.s1, position: 'absolute', left: 0, right: 0, zIndex: 10 },
+  bar: { backgroundColor: color.panel, borderTopWidth: 1, borderTopColor: color.statusBg, paddingHorizontal: space.s4, paddingVertical: space.s2, gap: space.s1 },
   text: { color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
   action: { color: color.text, fontFamily: face.strong, fontSize: font.label }
 });

@@ -27,6 +27,7 @@
   import BackgroundIndicator from './BackgroundIndicator.svelte';
   import { Placement } from './background-kinds';
   import PeerMessage from './PeerMessage.svelte';
+  import { effectiveSetting, type CompactSetting } from '../host/ai/auto-compact';
   import SkillProposals from './SkillProposals.svelte';
   import RailTip from './RailTip.svelte';
   import SideCard from './SideCard.svelte';
@@ -115,7 +116,7 @@
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
-  import { activityOf, changesAt, connectsAt, stepsAt, stepsLine } from './chat-activity';
+  import { activityOf, changesAt, takeBackAt, connectsAt, stepsAt, stepsLine } from './chat-activity';
   import { swipe } from './swipe-state.svelte';
   import { runLine } from './run-card';
   import WorkingDot from './WorkingDot.svelte';
@@ -157,6 +158,13 @@
   let text = $state(store.typed);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
+  const chatRow = $derived(store.chats.find((row) => row.id === store.chat));
+  const chatAgent = $derived(ai.agents.find((each) => each.id === store.agent));
+  const chatCompact = $derived(
+    chatAgent
+      ? { setting: effectiveSetting(ai.compact, chatAgent.id, chatRow?.compact), supported: chatAgent.compacts === true, who: chatAgent.label, onchange: (setting: CompactSetting) => store.chat && host({ kind: ToHost.AiCompact, target: { scope: 'chat', chat: store.chat }, setting }) }
+      : undefined
+  );
   const mentioning = $derived(/^@([\w-]*)$/.exec(text));
   const mentionable = $derived(mentioning ? ai.agents.filter((agent) => agent.installed && agent.helpers !== false && agent.id.startsWith(mentioning[1])) : []);
   const sendable = $derived(text.trim() !== '' || pasted.items.length > 0);
@@ -1145,6 +1153,7 @@
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}{@const note = noteView(item.text)}<p class="note">{column && note.shown ? note.text : item.text}</p>{#if item === store.items.at(-1) && cutOffAsk(store.items)}<button type="button" class="retry" data-testid="ai-retry" disabled={busy} onclick={retry}>{TRY_AGAIN}</button>{/if}{/if}
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
+      {@const taking = changed ? takeBackAt(store.items, i) : undefined}
       {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}
         {#if column}
           {@const folded = steps.get(i)}
@@ -1155,7 +1164,7 @@
               <div class="change-line">
                 <button type="button" class="change-toggle" data-testid="ai-changes-toggle" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>{changed.length} {changed.length === 1 ? 'file' : 'files'} changed<ChevronRight class="changed-caret" size={12} /></button>
                 {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
-                <button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.Undo })}>{PHONE_UNDO}</button>
+                {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
               </div>
               {#if changesOpen[i]}
                 {#each changed as file (file.path)}
@@ -1168,7 +1177,7 @@
           <div class="changed see">
             <span data-testid="ai-changed">{phoneChangeLine(changed.map((one: { path: string }) => one.path))}</span>
             {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
-            <button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.Undo })}>{PHONE_UNDO}</button>
+            {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
           </div>
         {:else}
         <div class="changed">
@@ -1554,7 +1563,7 @@
     {/if}
   </div>
   </div>
-  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
+  <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} compact={chatCompact} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
   </Tooltip.Provider>
 </div>
 

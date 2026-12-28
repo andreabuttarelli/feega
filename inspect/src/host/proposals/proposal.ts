@@ -1,3 +1,5 @@
+import { briefFrom, type DecisionBrief } from './decision-brief';
+
 export enum ProposalState {
   Ready = 'ready',
   Accepted = 'accepted',
@@ -11,7 +13,7 @@ export type ProposedFile = { path: string; content: string; base?: string | null
 
 export type DataProposal = { finding: string; view: string; files: ProposedFile[] };
 
-export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; sees?: string; decidedAt?: string; data?: DataProposal };
+export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; sees?: string; brief?: DecisionBrief; decidedAt?: string; data?: DataProposal };
 
 const NEXT: Record<ProposalState, ProposalState[]> = {
   [ProposalState.Ready]: [ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed],
@@ -37,7 +39,10 @@ export function parseProposal(text: string): Proposal | null {
       return null;
     }
 
-    return raw as Proposal;
+    const { brief: given, ...rest } = raw;
+    const brief = briefFrom(given);
+
+    return { ...rest, ...(brief ? { brief } : {}) } as Proposal;
   } catch {
     return null;
   }

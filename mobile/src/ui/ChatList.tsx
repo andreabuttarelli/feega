@@ -1,4 +1,3 @@
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Download } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -69,7 +68,6 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
   const [swiped, setSwiped] = useState<string | null>(null);
   const [failure, setFailure] = useState('');
   const [importing, setImporting] = useState(false);
-  const { bottom } = useSafeAreaInsets();
   const seen = useSeen(all);
   const query = given ?? typed;
   const panel = look === ListLook.Panel;
@@ -147,7 +145,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
         data={home.rows}
         keyExtractor={(row) => row.thread.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.list, { paddingBottom: space.s4 + (panel ? 0 : bottom) }]}
+        contentContainerStyle={styles.list}
         ListHeaderComponent={panel ? tools : <TopRow top={home.top} looks={looks} onPick={onPick} />}
         ListEmptyComponent={home.top.length > 0 ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
         renderItem={({ item: row }) => {
