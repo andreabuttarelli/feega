@@ -13,6 +13,7 @@ extern service Pages {
     fn secret_store(key: [u8], val: [u8]) -> i32 = "feega_secret_store"
     fn secret_read(key: [u8], mut out: [u8]) -> i64 = "feega_secret_read"
     fn secret_delete(key: [u8]) -> i32 = "feega_secret_delete"
+    fn attach(host: u64) = "feega_attach"
 }
 
 fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
@@ -63,6 +64,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
         if !opened {
             if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
             opened = true
+            Pages.attach(r.window_handle(ui.app.MAIN))
         }
         let pump = r.begin_pre_shell()
         loop {

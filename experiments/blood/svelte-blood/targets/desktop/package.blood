@@ -3,9 +3,9 @@ Package {
     entry: "app.desktop.main"
     ffi: Ffi {
         symbols: ["feega_*"]
-        macos: Link { c_sources: ["pages_mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore", "CoreVideo", "Security"] }
+        macos: Link { c_sources: ["pages_host.c", "pages_mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore", "CoreVideo", "Security"] }
         linux: Link {
-            c_sources: ["pages_linux.c"]
+            c_sources: ["pages_host.c", "pages_linux.c"]
             c_flags: [
                 "-std=gnu11",
                 "-I/usr/include/gtk-3.0",
@@ -55,7 +55,13 @@ Package {
             ]
             ld_flags: ["-pthread"]
         }
-        windows: Link { c_sources: ["pages_stub.c"] }
+        windows: Link {
+            c_sources: ["pages_host.c", "pages_win.cpp"]
+            include_dirs: ["vendor/webview2/include"]
+            c_flags: ["-std=c++17", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE"]
+            libs: ["user32", "gdi32", "shell32", "ole32", "ws2_32", "comctl32"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
     }
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
