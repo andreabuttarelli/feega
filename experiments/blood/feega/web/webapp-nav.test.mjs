@@ -16,6 +16,7 @@ import {
   redirectOf,
   returnPathOf,
   rootTarget,
+  isLocalCanvas,
   routeRedirect,
   signOutDestination
 } from './webapp-nav.js'
@@ -163,4 +164,12 @@ test('invite acceptance lands on the team with the join result or back on login 
   assert.equal(inviteLandingTarget({ accepted: true, already: true, outcome: '' }), '/app/team?joined=already')
   assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'expired' }), '/login?invite_error=expired')
   assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'other' }), '/login?invite_error=invalid')
+})
+
+test('a local engine page keeps the canvas at the root', () => {
+  assert.equal(isLocalCanvas('localhost', '/', ''), true)
+  assert.equal(isLocalCanvas('127.0.0.1', '/', '?x=1'), true)
+  assert.equal(isLocalCanvas('oh.feega.app', '/', ''), false)
+  assert.equal(isLocalCanvas('localhost', '/login', ''), false)
+  assert.equal(isLocalCanvas('localhost', '/', '?code=abc'), false)
 })

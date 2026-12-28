@@ -9,7 +9,8 @@ import {
   inviteLandingTarget,
   inviteTokenOf,
   loginPathFor,
-  redirectOf
+  redirectOf,
+  isLocalCanvas
 } from './webapp-nav.js'
 
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
@@ -1470,6 +1471,10 @@ function desktopShell() {
   return location.pathname === '/bridge.html' || '__TAURI_INTERNALS__' in globalThis || '__TAURI__' in globalThis
 }
 
+function localCanvas() {
+  return isLocalCanvas(location.hostname, location.pathname, location.search) && !new URLSearchParams(location.search).has('route')
+}
+
 function locationTarget() {
   const params = new URLSearchParams(location.search)
   const useQuery = params.has('route')
@@ -1492,7 +1497,7 @@ function bootRoute() {
 
 function boot() {
   if (store.booted) return
-  if (desktopShell()) return
+  if (desktopShell() || localCanvas()) return
   if (!globalThis.blood || typeof globalThis.feegaSay !== 'function') { setTimeout(boot, 60); return }
   store.booted = true
   store.useQuery = new URLSearchParams(location.search).has('route')
@@ -1501,6 +1506,7 @@ function boot() {
 
 addEventListener('popstate', () => {
   if (!store.booted) return
+  if (localCanvas()) { location.reload(); return }
   const { parsed, useQuery } = locationTarget()
   if (parsed.external) return
   store.useQuery = useQuery

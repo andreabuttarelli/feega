@@ -113,6 +113,14 @@ export function dashboardGateFor(pathWithQuery) {
   return loginPathFor(`${url.pathname}${url.search}`)
 }
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+const OAUTH_RETURN = ['code', 'error_description']
+
+export function isLocalCanvas(hostname, path, search = '') {
+  const params = new URLSearchParams(search)
+  return LOCAL_HOSTS.has(hostname) && path === HOME_PATH && !OAUTH_RETURN.some((key) => params.has(key))
+}
+
 export function rootTarget(search, signedIn) {
   const params = new URLSearchParams(String(search ?? '').replace(/^\?/, ''))
   if (params.has('code') || params.has('error_description')) {
