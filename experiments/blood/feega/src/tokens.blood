@@ -4,6 +4,7 @@ namespace app
 pub const BG: kit.Color = kit.rgb(0x080808)
 pub const PANEL: kit.Color = kit.rgb(0x141414)
 pub const STAGE: kit.Color = kit.rgb(0x161616)
+pub const CANVAS_STAGE: kit.Color = kit.rgb(0x1D1D1D)
 pub const CARD: kit.Color = kit.rgb(0x1C1C1C)
 pub const INPUT: kit.Color = kit.rgb(0x1F1F1F)
 pub const SHEET_BG: kit.Color = kit.rgb(0x262626)

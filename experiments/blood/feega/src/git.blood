@@ -1835,6 +1835,7 @@ priv fn git_chip_box(mut v: ui.View<Msg>, h: f32, w: f32, move msg: GitAreaMsg) 
         .Down { button, .. } => if button == .Left { .Send(.GitArea(move msg)) } else if button == .Right { .Send(.GitArea(.BranchToggle)) } else { .Pass }
         _ => .Pass
     } })
+    kit.cursor(mut v, .Pointer)
 }
 
 priv fn git_chip(s: State, mut v: ui.View<Msg>) {

@@ -254,6 +254,7 @@ export async function openWindow(bytes, width, height, reduced) {
         const glassLayers = hv.getUint32(HEADER.glassLayers, true)
         const glyphLayers = hv.getUint32(HEADER.glyphLayers, true)
         const focusRev = hv.getBigUint64(HEADER.focusRev, true)
+        const cursor = hv.getUint32(HEADER.cursor, true)
         const hasFocusValue = !(flags & FLAG_QUIT) && !!(flags & FLAG_HAS_FOCUS_VALUE)
         const focusValueAt = hasFocusValue ? hv.getUint32(HEADER.focusValueAt, true) : 0
         const focusValueLen = hasFocusValue ? hv.getUint32(HEADER.focusValueLen, true) : 0
@@ -297,6 +298,7 @@ export async function openWindow(bytes, width, height, reduced) {
           wakeup: decodeWakeup(flags, deadlineNs),
           focus,
           focusRev,
+          cursor,
           focusValue,
           glassLayers,
           glyphLayers,

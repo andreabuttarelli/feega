@@ -403,12 +403,12 @@ pub fn elements_chat_on(mut s: State, move m: ElementsChatMsg) {
 
 pub fn elements_chat_header(s: State, width: f32, mut v: ui.View<Msg>) {
     let c = s.elements.chat
-    kit.row(mut v, "head", kit.Style { w: .Px(width), h: .Px(HEAD_H), align: .Center, pl: 22.0, pr: 14.0, gap: 8.0 }) { mut v =>
+    kit.row(mut v, "head", kit.Style { w: .Px(width), h: .Px(HEAD_H), align: .Center, pl: 22.0, pr: 14.0, gap: 10.0 }) { mut v =>
         if s.project.name.len() > 0 {
-            kit.text(mut v, "n", s.project.name, kit.Style { size: 14.0, weight: .Medium, fg: TEXT_2 })
+            kit.text(mut v, "n", s.project.name, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_2 })
         }
         if s.project.branch.len() > 0 {
-            kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0 }) { mut v =>
+            kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 10.0, pr: 10.0, gap: 6.0 }) { mut v =>
                 el_icon(mut v, "i", .GitBranch, 13.0, TEXT_2)
                 kit.text(mut v, "t", s.project.branch.clone(), kit.Style { size: 12.0, fg: TEXT_2 })
             }
@@ -442,13 +442,7 @@ pub fn elements_chat_header(s: State, width: f32, mut v: ui.View<Msg>) {
                 }
             }
         }
-        let flip_icon: app.icons.Icon = if c.side == "left" { .PanelRight } else { .PanelLeft }
-        kit.tap(mut v, "flip", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.Chat(.SideFlip))) { mut v =>
-            el_icon(mut v, "i", flip_icon, 14.0, TEXT_2)
-        }
-        kit.tap(mut v, "x", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ToggleChat) { mut v =>
-            el_icon(mut v, "i", .PanelRight, 14.0, TEXT_2)
-        }
+        kit.col(mut v, "flip_room", kit.Style { w: .Px(24.0), h: .Px(24.0) }) { _v => }
     }
 }
 

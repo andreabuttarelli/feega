@@ -334,10 +334,11 @@ priv fn chatwin_head_hit(s: State, mut v: ui.View<Msg>, key: str, w: f32, h: f32
             .Cancel => if a.drag == "head" || a.drag == "move" { .Send(.ChatPlaceArea(.HeadCancel)) } else { .Pass }
             _ => .Pass
         } })
+        kit.cursor(mut v, .Grab)
     }
 }
 
-priv fn chatwin_grip(s: State, mut v: ui.View<Msg>, key: str, edge: str, x: f32, y: f32, w: f32, h: f32) {
+priv fn chatwin_grip(s: State, mut v: ui.View<Msg>, key: str, edge: str, pointer: kit.Cursor, x: f32, y: f32, w: f32, h: f32) {
     let a = s.chatwin
     chatwin_place(mut v, key, x, y, w, h) { mut v =>
         let hit = v.style(ui.Style {})
@@ -353,20 +354,21 @@ priv fn chatwin_grip(s: State, mut v: ui.View<Msg>, key: str, edge: str, x: f32,
             .Cancel => if a.drag == "resize" { .Send(.ChatPlaceArea(.ResizeCancel)) } else { .Pass }
             _ => .Pass
         } })
+        kit.cursor(mut v, pointer)
     }
 }
 
 priv fn chatwin_grips(s: State, mut v: ui.View<Msg>, w: f32, h: f32) {
     let e = 8.0
     let c = 14.0
-    chatwin_grip(s, mut v, "gn", "n", 10.0, -4.0, w - 20.0, e)
-    chatwin_grip(s, mut v, "gs", "s", 10.0, h - 4.0, w - 20.0, e)
-    chatwin_grip(s, mut v, "ge", "e", w - 4.0, 10.0, e, h - 20.0)
-    chatwin_grip(s, mut v, "gw", "w", -4.0, 10.0, e, h - 20.0)
-    chatwin_grip(s, mut v, "gne", "ne", w - 9.0, -5.0, c, c)
-    chatwin_grip(s, mut v, "gnw", "nw", -5.0, -5.0, c, c)
-    chatwin_grip(s, mut v, "gse", "se", w - 9.0, h - 9.0, c, c)
-    chatwin_grip(s, mut v, "gsw", "sw", -5.0, h - 9.0, c, c)
+    chatwin_grip(s, mut v, "gn", "n", .ResizeNS, 10.0, -4.0, w - 20.0, e)
+    chatwin_grip(s, mut v, "gs", "s", .ResizeNS, 10.0, h - 4.0, w - 20.0, e)
+    chatwin_grip(s, mut v, "ge", "e", .ResizeEW, w - 4.0, 10.0, e, h - 20.0)
+    chatwin_grip(s, mut v, "gw", "w", .ResizeEW, -4.0, 10.0, e, h - 20.0)
+    chatwin_grip(s, mut v, "gne", "ne", .ResizeNESW, w - 9.0, -5.0, c, c)
+    chatwin_grip(s, mut v, "gnw", "nw", .ResizeNWSE, -5.0, -5.0, c, c)
+    chatwin_grip(s, mut v, "gse", "se", .ResizeNWSE, w - 9.0, h - 9.0, c, c)
+    chatwin_grip(s, mut v, "gsw", "sw", .ResizeNESW, -5.0, h - 9.0, c, c)
 }
 
 priv fn chatwin_flip_btn(s: State, mut v: ui.View<Msg>, key: str, icon: app.icons.Icon) {
@@ -385,6 +387,7 @@ priv fn chatwin_flip_btn(s: State, mut v: ui.View<Msg>, key: str, icon: app.icon
         .Cancel => if a.drag == "flip" { .Send(.ChatPlaceArea(.HeadCancel)) } else { .Pass }
         _ => .Pass
     } })
+    kit.cursor(mut v, .Pointer)
 }
 
 priv fn chatwin_dock_ui(s: State, mut v: ui.View<Msg>) {
@@ -477,6 +480,7 @@ priv fn chatwin_float_shrunk(s: State, r: ui.Rect, mut v: ui.View<Msg>) {
                 .Down { button, .. } => if button == .Left { .Send(.ChatPlaceArea(.Shrink)) } else { .Pass }
                 _ => .Pass
             } })
+            kit.cursor(mut v, .Pointer)
         }
     }
 }
