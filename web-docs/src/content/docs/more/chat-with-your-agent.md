@@ -268,14 +268,14 @@ A choice applies the next time an agent starts; chats already running keep their
 
 ## Feego's look
 
-Each chat has its own face, and keeps it. Click Feego in the chat, then **Avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. Click Feego in the chat, then **Avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.
 
 ## Several chats at once
 
-Your open chats sit on top of the chat as tiles, with an orange dot on the ones at work. The two-bubbles button in the header lists every chat, with search, and starts a new one.
+The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
 
 Drag the dots next to it to move the chat: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. With the dots focused, the arrow keys dock it.
 
-**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column, on the left or the right. Drag a floating panel by its title, or any panel by its dots. Closing a panel keeps the chat.
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its dots. Closing a panel keeps the chat.
 
 Feego can arrange the panels too. A panel you are using stays put.

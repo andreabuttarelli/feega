@@ -1,27 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { bornFace, DEFAULT_FEEGO, lookForChat } from '../../../packages/faces/src';
-import { faceOfChat } from './chat-face';
+import { DEFAULT_FEEGO } from '../../../packages/faces/src';
+import { faceOfChat, nameOf } from './chat-face';
 import type { ChatRow } from '../messages';
 
 const project = { ...DEFAULT_FEEGO, face: 'happy' };
-const chosen = { ...DEFAULT_FEEGO, color: '#ff5100' };
-const chat = (id: string, title: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: null, title, updatedAt: 1, createdAt: 1, running: false, ...over });
+const chat = (id: string, title: string, createdAt: number, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: null, title, updatedAt: 1, createdAt, running: false, ...over });
 
-describe('the face of a chat', () => {
-  it('is the project face before any chat, and stays once the first message creates it', () => {
-    expect(faceOfChat([chat('a', '')], 'a', project)).toEqual(project);
-    expect(faceOfChat([chat('a', 'Tidy', { face: bornFace(project, 0) })], 'a', project)).toEqual(project);
+describe('the chat on screen', () => {
+  it('has a face and a name no other blank chat has', () => {
+    const rows = [chat('a', '', 1), chat('b', '', 2)];
+
+    expect(faceOfChat(rows, 'a', project)).not.toEqual(faceOfChat(rows, 'b', project));
+    expect(nameOf(rows, 'a')).not.toBe(nameOf(rows, 'b'));
   });
 
-  it('is the same for a blank chat after a relaunch gave it a new id', () => {
-    const rows = (blank: string) => [chat('a', 'Tidy'), chat(blank, '')];
-
-    expect(faceOfChat(rows('x'), 'x', project)).toEqual(faceOfChat(rows('y'), 'y', project));
-  });
-
-  it('is what the chat keeps, and older chats without one keep a steady face', () => {
-    const rows = [chat('a', 'Tidy'), chat('b', 'Ship', { createdAt: 2 }), chat('c', 'Fix', { createdAt: 3, face: chosen })];
-
-    expect(['a', 'b', 'c'].map((id) => faceOfChat(rows, id, project))).toEqual([project, lookForChat('b'), chosen]);
+  it('keeps its name over a topic, unless the person renamed it', () => {
+    expect(nameOf([chat('a', 'Tidy the hero', 1, { name: 'Giulia' })], 'a')).toBe('Giulia');
+    expect(nameOf([chat('a', 'Hero work', 1, { name: 'Giulia', named: true })], 'a')).toBe('Hero work');
   });
 });

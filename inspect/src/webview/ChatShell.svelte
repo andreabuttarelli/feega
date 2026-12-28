@@ -433,7 +433,7 @@
 
   .chat-right > :global(.view-area) {
     grid-column: 1;
-    margin-left: calc(var(--rail-gap) - var(--pad));
+    margin-left: calc(var(--rail-gap) - var(--pad) + var(--dock-l, 0px));
   }
 
   .chat-right > .chat-divider {

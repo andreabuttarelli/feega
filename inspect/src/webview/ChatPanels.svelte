@@ -11,11 +11,13 @@
   import ChatGrip from './ChatGrip.svelte';
   import { dropSide } from './chat-drop';
   import { ChatSide } from '../view-places';
+  import { chatDock } from './float-bar.svelte';
+  import { nameOf } from './chat-face';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, type Point } from './chat-panels';
+  import { PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, faceSeed, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, type Point } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
@@ -23,7 +25,6 @@
   let { shared, defs, fallback, chats, listed, main }: Props = $props();
 
   const HEAD_FACE_PX = 20;
-  const RAIL_PX = 52;
   const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
   markSideChat();
 
@@ -55,6 +56,7 @@
   $effect(() => {
     width;
     layout;
+    chatDock.side;
     const watcher = new ResizeObserver(() => measure());
     const found = document.querySelector('[data-testid="chat-column"]');
     found && watcher.observe(found);
@@ -105,7 +107,7 @@
 
   const defOf = (chat: string): AgentDef => defs.find((def) => def.slug === (chats.find((one) => one.id === chat)?.slug ?? QUICK_ASK_SLUG)) ?? fallback;
 
-  const titleOf = (chat: string): string => chats.find((one) => one.id === chat)?.title || 'New chat';
+  const titleOf = (chat: string): string => nameOf(chats, chat);
 
   function touch(panel: Panel) {
     chatPanels.held.add(panel.key);
