@@ -1,22 +1,24 @@
-import { Download } from 'lucide-react-native';
+import { Download, LoaderCircle } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
-import { listed } from '../state/chat-list';
+import { Group, sectionsOf, type HomeRow } from '../state/home-chats';
 import { relativeTo } from '../state/project-path';
 import { isUnread } from '../state/seen';
-import { ChatStatus, LABEL, statusOf } from '../state/status';
+import { ChatStatus } from '../state/status';
 import { whoOf } from '../state/who';
 import { TAP, color, face, radius, space, type } from '../theme';
 import { useTransport } from '../transport/context';
-import type { Thread } from '../transport/types';
+import type { Proposal, Thread } from '../transport/types';
 import { Avatar } from './Avatar';
 import { ChatMenuSheet, DeleteSheet, RenameSheet } from './ChatSheets';
-import { ConnectPrompt } from './ConnectPrompt';
+import { HomeEmpty } from './HomeEmpty';
 import { SearchField } from './kit/Inputs';
 import { ImportSheet } from './ImportSheet';
+import { useMoving } from './pixel/use-moving';
+import { Spin } from './Spin';
 import { StatusBanner } from './StatusBanner';
 import { SwipeRow } from './SwipeRow';
 import { useRoster } from './use-crew';
@@ -26,6 +28,19 @@ import { useWork, useWorkActions } from './use-work';
 const LIST_POLL_MS = 4000;
 const SETTLE_MS = 500;
 const AVATAR = 40;
+const WORKING_ICON = 14;
+
+type Entry = { key: string; title: Group | null; row: HomeRow | null };
+
+const entriesOf = (sections: ReturnType<typeof sectionsOf>): Entry[] =>
+  sections.flatMap((section) => [...(section.group ? [{ key: `title:${section.group}`, title: section.group, row: null }] : []), ...section.rows.map((row) => ({ key: row.thread.id, title: null, row }))]);
+
+function Alive() {
+  const moving = useMoving();
+  const mark = <LoaderCircle size={WORKING_ICON} color={color.statusInk} />;
+
+  return <View style={styles.alive} accessibilityLabel="Working">{moving ? <Spin>{mark}</Spin> : mark}</View>;
+}
 const TOOLS_H = TAP + space.s1 + space.s3;
 
 const message = (error: unknown): string => String((error as Error)?.message ?? error);
@@ -36,6 +51,7 @@ export function ChatList({ selected, onPick, header }: Props) {
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
   const [query, setQuery] = useState('');
   const [flow, setFlow] = useState<Flow>(begin);
   const [swiped, setSwiped] = useState<string | null>(null);
@@ -46,11 +62,15 @@ export function ChatList({ selected, onPick, header }: Props) {
   const work = useWork(all, null);
   const act = useWorkActions();
 
-  const list = useRef<FlatList<Thread>>(null);
+  const list = useRef<FlatList<Entry>>(null);
   const [viewport, setViewport] = useState(0);
   const tucked = useRef(false);
 
-  const read = useCallback(() => transport.listThreads().then(setAll, () => undefined), [transport]);
+  const read = useCallback(() => {
+    void transport.proposals().then(setProposals, () => undefined);
+
+    return transport.listThreads().then(setAll, () => undefined);
+  }, [transport]);
 
   useEffect(() => {
     void read();
@@ -59,7 +79,7 @@ export function ChatList({ selected, onPick, header }: Props) {
     return () => clearInterval(timer);
   }, [read]);
 
-  const rows = useMemo(() => listed(all, project, query), [all, project, query]);
+  const entries = useMemo(() => entriesOf(sectionsOf(all, proposals, project, query)), [all, proposals, project, query]);
   const target = all.find((thread) => thread.id === flow.chat);
   const close = () => (setFlow(back()), setFailure(''), setSwiped(null));
 
@@ -111,8 +131,8 @@ export function ChatList({ selected, onPick, header }: Props) {
         ref={list}
         onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
         onContentSizeChange={() => !tucked.current && viewport > 0 && ((tucked.current = true), list.current?.scrollToOffset({ offset: TOOLS_H, animated: false }))}
-        data={rows}
-        keyExtractor={(thread) => thread.id}
+        data={entries}
+        keyExtractor={(entry) => entry.key}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.list, { minHeight: viewport + TOOLS_H }]}
         ListHeaderComponent={
@@ -126,12 +146,16 @@ export function ChatList({ selected, onPick, header }: Props) {
           query.trim() !== '' ? (
             <Text style={styles.none}>No chats match "{query.trim()}".</Text>
           ) : (
-            <ConnectPrompt />
+            <HomeEmpty />
           )
         }
-        renderItem={({ item }) => {
+        renderItem={({ item: entry }) => {
+          if (!entry.row) {
+            return <Text style={styles.group} accessibilityRole="header">{entry.title}</Text>;
+          }
+
+          const { thread: item, status, line } = entry.row;
           const who = whoOf(item, roster);
-          const status = statusOf({ running: item.running, waiting: item.waiting ?? false });
           const unread = isUnread(item, seen);
 
           return (
@@ -141,7 +165,7 @@ export function ChatList({ selected, onPick, header }: Props) {
                 onPress={() => (swiped ? setSwiped(null) : onPick(item.id))}
                 onLongPress={() => setFlow(chosen(item.id))}
                 accessibilityRole="button"
-                accessibilityLabel={`${item.title}${unread ? ', unread' : ''}`}
+                accessibilityLabel={`${item.title}, ${status}${unread ? ', unread' : ''}`}
               >
                 <Avatar name={who.seed} size={AVATAR} />
                 <View style={styles.body}>
@@ -150,7 +174,10 @@ export function ChatList({ selected, onPick, header }: Props) {
                     {unread && <View style={styles.dot} accessibilityLabel="Unread" />}
                     <Text style={styles.time}>{ageOf(item.updatedAt, Date.now())}</Text>
                   </View>
-                  <Text style={status === ChatStatus.Idle ? styles.last : styles.running} numberOfLines={1}>{status === ChatStatus.Idle ? '' : `${LABEL[status]}. `}{relativeTo(item.cwd, item.last)}</Text>
+                  <View style={styles.top}>
+                    {status === ChatStatus.Working ? <Alive /> : null}
+                    <Text style={[styles.last, status === ChatStatus.NeedsYou && styles.asks]} numberOfLines={1}>{relativeTo(item.cwd, line)}</Text>
+                  </View>
                   <Text style={styles.meta} numberOfLines={1}>{[who.name.toLowerCase(), item.project, item.offline ? 'offline' : ''].filter(Boolean).join(' · ')}</Text>
                 </View>
               </Pressable>
@@ -180,7 +207,9 @@ const styles = StyleSheet.create({
   dot: { marginLeft: space.s2, width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.accent },
   title: { ...type.body, fontFamily: face.strong, flex: 1 },
   time: { ...type.small, color: color.text3 },
-  last: { ...type.body, color: color.text2 },
-  running: { ...type.body, color: color.statusInk },
+  last: { ...type.body, color: color.text2, flex: 1 },
+  asks: { color: color.statusInk },
+  alive: { justifyContent: 'center' },
+  group: { ...type.small, color: color.text3, paddingTop: space.s4, paddingBottom: space.s1 },
   meta: { ...type.small, color: color.text3 }
 });

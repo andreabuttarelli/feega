@@ -37,8 +37,8 @@ function TabsWithBadge() {
       <View style={styles.main}>
         <Tabs
           screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: sidebar ? dash.app : color.panel } }}
-          tabBar={({ state, navigation }) => {
-            const open = (name: string) => navigation.navigate(name);
+          tabBar={({ state, navigateToTab }) => {
+            const open = (name: string) => navigateToTab(state.routes.find((route) => route.name === name)?.key ?? name);
             const feego = () => (open(HOME), askFocus());
 
             return sidebar ? null : <TabBar active={tabOf(state.routes[state.index].name)} onPick={open} onFeego={feego} waiting={waiting} />;

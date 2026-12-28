@@ -5,6 +5,7 @@ import { API_BASE } from '../src/config';
 import { LinkState, Recovery } from '../src/transport/reconnect';
 import type { Api } from '../src/transport/relay';
 import type { Transport } from '../src/transport/types';
+import { EmptyTransport } from '../src/transport/empty';
 import { DemoTransport } from './demo-transport';
 
 export { API_BASE };
@@ -54,7 +55,9 @@ const LINKED = [
   { id: 'cloud', label: 'Feega Cloud', online: true, state: LinkState.Connected, note: '', recovery: Recovery.Retry, paired: false }
 ];
 
-const transport = new DemoTransport();
+const bare = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('empty') === '1';
+
+const transport = bare() ? new EmptyTransport() : new DemoTransport();
 
 type State = {
   phase: Phase;
@@ -96,10 +99,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       recovered: () => undefined,
       account: ACCOUNT,
       transport,
-      connected: true,
+      connected: !bare(),
       openChat,
       setOpenChat,
-      linked: LINKED,
+      linked: bare() ? [] : LINKED,
       project,
       setProject,
       api: () => ({ base: API_BASE, token: 'demo', send }),

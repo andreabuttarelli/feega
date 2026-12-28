@@ -20,7 +20,7 @@ const SKETCH_URI = `${origin()}/pages/sketch.png`;
 
 const THREADS: Thread[] = [
   { id: 'mac|hero', agent: 'Claude Code', title: 'Say it in one line', last: 'Editing the hero', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
-  { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Two proposals are waiting for you.', updatedAt: NOW - 4 * MINUTE_MS, running: true, project: 'shop' },
+  { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Which payment methods should it show first?', updatedAt: NOW - 4 * MINUTE_MS, running: true, waiting: true, project: 'shop' },
   { id: 'mac|sketch', agent: 'Claude Code', title: 'Match the sketch', last: 'Done. Take a look at the page.', updatedAt: NOW - 24 * MINUTE_MS, running: false, project: 'feega-site' },
   { id: 'mac|contrast', agent: 'Gemini', title: 'Contrast pass', last: 'Fixed 9 low contrast labels.', updatedAt: NOW - 3 * HOUR_MS, running: false, project: 'shop' },
   { id: 'mac|seo', agent: 'Claude Code', title: 'Add titles to every page', last: 'Eleven pages have a title now.', updatedAt: NOW - 5 * HOUR_MS, running: false, project: 'atlas-docs' },
@@ -84,10 +84,10 @@ const HISTORY: Record<string, Item[]> = {
   ]
 };
 
-const proposalOf = (id: string, title: string, summary: string, route: string, pages: { before: string; after: string }, agent: string, project: string): Proposal => ({
+const proposalOf = (id: string, title: string, summary: string, route: string, pages: { before: string; after: string }, agent: string, project: string, chat: string | null = null): Proposal => ({
   id,
   kind: CardKind.Proposal,
-  chat: null,
+  chat,
   files: 3,
   added: 18,
   removed: 11,
@@ -107,8 +107,8 @@ const proposalOf = (id: string, title: string, summary: string, route: string, p
 const comparing = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('view') === 'compare';
 
 const PROPOSALS: Proposal[] = [
-  proposalOf('p1', 'Say there is a team in the first line', 'A team in every project, in one line.', '/agents', AGENTS_PHONE, 'Claude Code', 'feega-site'),
-  proposalOf('p2', 'Name what Feega does besides editing', 'The headline now says what the page covers.', '/features', FEATURES_PHONE, 'Codex', 'feega-site'),
+  proposalOf('p1', 'Say there is a team in the first line', 'A team in every project, in one line.', '/agents', AGENTS_PHONE, 'Claude Code', 'feega-site', 'mac|sketch'),
+  proposalOf('p2', 'Name what Feega does besides editing', 'The headline now says what the page covers.', '/features', FEATURES_PHONE, 'Codex', 'feega-site', 'mac|sketch'),
   proposalOf('p3', 'Shorter title on the agents page', 'Cuts the title to one line on phones.', '/docs', AGENTS_PHONE, 'Gemini', 'shop'),
   proposalOf('p4', 'Lead the features page with the team', 'Moves the team line above the list.', '/blog', FEATURES_PHONE, 'Claude Code', 'atlas-docs'),
   proposalOf('p5', 'One line on top of the agents page', 'Removes the second paragraph.', '/community', AGENTS_PHONE, 'Designer', 'journal')
