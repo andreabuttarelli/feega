@@ -172,6 +172,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.PageVariants]: Show.Editors,
   [ToView.Proposals]: Show.Editors,
   [ToView.ProposalPicture]: Show.Nobody,
+  [ToView.ProposalParts]: Show.Nobody,
   [ToView.Swipes]: Show.Nobody,
   [ToView.SwipesOutcome]: Show.Nobody,
   [ToView.SwipesChange]: Show.Nobody,

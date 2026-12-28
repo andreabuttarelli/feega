@@ -4,6 +4,7 @@ import { NeverWhere } from '../../never-again/never-again';
 import type { Proposal } from '../../host/proposals/proposal';
 import type { ProposalShape } from '../../host/proposals/overview';
 import { PictureSide } from '../../host/proposals/pictures';
+import type { PartChoice, ProposalParts } from '../../host/proposals/parts';
 import { fromHost, toHost } from '../host';
 import { swipe } from '../swipe-state.svelte';
 import { cropChange, type Framed } from './crop-change';
@@ -16,11 +17,17 @@ export enum Shot {
 
 export type Picture = { state: Shot; png?: string; reason?: string };
 
-export const facts = $state<{ proposals: Proposal[]; shapes: Record<string, ProposalShape>; open: (proposal: Proposal) => void; leave: () => void; talk: (card: DeckCard) => void }>({ proposals: [], shapes: {}, open: () => undefined, leave: () => undefined, talk: () => undefined });
+export const facts = $state<{ proposals: Proposal[]; shapes: Record<string, ProposalShape>; open: (proposal: Proposal) => void; leave: () => void; talk: (card: DeckCard, note?: string) => void }>({ proposals: [], shapes: {}, open: () => undefined, leave: () => undefined, talk: () => undefined });
 
 export const pictures = $state<Record<string, Partial<Record<PictureSide, Picture>>>>({});
 
 export const framed = $state<Record<string, Framed>>({});
+
+export const parted = $state<Record<string, { parts?: ProposalParts; reason?: string }>>({});
+
+export const wantParts = (id: string) => toHost({ kind: ToHost.ProposalParts, id });
+
+export const acceptParts = (id: string, choice: PartChoice) => toHost({ kind: ToHost.ProposalAccept, id, choice });
 
 export const ui = $state({ open: false, dot: false });
 
@@ -145,6 +152,9 @@ export const start = () => {
       const shot: Picture = message.png ? { state: Shot.Ready, png: message.png } : { state: Shot.Missing, reason: message.reason };
       pictures[message.id] = { ...pictures[message.id], [message.side]: shot };
       void framePictures(message.id);
+    }
+    if (message.kind === ToView.ProposalParts) {
+      parted[message.id] = { parts: message.parts, reason: message.reason };
     }
     if (message.kind !== ToView.SwipesOutcome) {
       return;

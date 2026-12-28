@@ -48,6 +48,7 @@ import type { Proposal as ProposalRecord } from './host/proposals/proposal';
 import type { CardKind, DeckCard, Settled } from '../../packages/swipe-model/src';
 import type { ProposalOverview } from './host/proposals/overview';
 import type { PictureSide } from './host/proposals/pictures';
+import type { PartChoice, ProposalParts } from './host/proposals/parts';
 import type { RoutineRow } from './host/routines/rows';
 import type { RoutineProblem } from './host/routines/store';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
@@ -677,6 +678,7 @@ export enum ToHost {
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
   ProposalPictures = 'proposal-pictures',
+  ProposalParts = 'proposal-parts',
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
   SwipesRevert = 'swipes-revert',
@@ -1247,6 +1249,7 @@ export enum ToView {
   PageVariants = 'page-variants',
   Proposals = 'proposals',
   ProposalPicture = 'proposal-picture',
+  ProposalParts = 'proposal-parts',
   Swipes = 'swipes',
   SwipesOutcome = 'swipes-outcome',
   SwipesChange = 'swipes-change-view',
@@ -1593,9 +1596,10 @@ export type HostMessage =
   | { kind: ToHost.PageVariantDiscard; id: string }
   | { kind: ToHost.PageVariantShare; id: string; shared: boolean }
   | { kind: ToHost.ProposalsList }
-  | { kind: ToHost.ProposalAccept; id: string }
+  | { kind: ToHost.ProposalAccept; id: string; choice?: PartChoice }
   | { kind: ToHost.ProposalDiscard; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
+  | { kind: ToHost.ProposalParts; id: string }
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
   | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }
@@ -1863,6 +1867,7 @@ export type ViewMessage =
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
   | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
+  | { kind: ToView.ProposalParts; id: string; parts?: ProposalParts; reason?: string }
   | { kind: ToView.Swipes; cards: DeckCard[] }
   | { kind: ToView.SwipesOutcome; rid: string; ok: boolean; reason?: string }
   | { kind: ToView.SwipesChange; card: DeckCard }

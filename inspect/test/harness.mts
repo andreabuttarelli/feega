@@ -602,11 +602,18 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await proposalsShown();
     }
     if (m.kind === ToHost.ProposalAccept) {
-      const out = await proposalsNow.accept(m.id as string);
+      const out = await proposalsNow.accept(m.id as string, m.choice as never);
       await history();
       await appShown();
       await variantsShown();
       await proposalsShown(out.ok ? undefined : out.reason);
+      if (m.choice) {
+        await swipesShown();
+      }
+    }
+    if (m.kind === ToHost.ProposalParts) {
+      const out = await proposalsNow.parts(m.id as string);
+      await reply({ kind: ToView.ProposalParts, id: m.id as string, ...(out.ok ? { parts: out.parts } : { reason: out.reason }) });
     }
     if (m.kind === ToHost.ProposalDiscard) {
       await proposalsNow.discard(m.id as string);

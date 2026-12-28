@@ -152,6 +152,8 @@ function numbered(ops: Op[]): DiffLine[] {
   });
 }
 
+export const linesOf = (before: string, after: string): DiffLine[] => numbered(opsOf(before, after));
+
 function hunksOf(lines: DiffLine[]): DiffHunk[] {
   const changed = lines.flatMap((line, at) => (line.kind === DiffLineKind.Context ? [] : [at]));
   const hunks: DiffHunk[] = [];
@@ -196,7 +198,7 @@ export function fileDiffOf({ path, before, after, encoding }: FileChange): FileD
   if (encoding || before === after) {
     return null;
   }
-  const lines = numbered(opsOf(before, after));
+  const lines = linesOf(before, after);
   const count = (kind: DiffLineKind) => lines.filter((l) => l.kind === kind).length;
   const { hunks, truncated } = capped(hunksOf(lines));
 
