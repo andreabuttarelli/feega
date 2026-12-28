@@ -500,7 +500,7 @@ function keyRange(lines, key) {
 
 function keyLines(key, value, asBlock) {
   if (!Array.isArray(value) || !asBlock) return [`${key}: ${yamlValue(value)}`]
-  return [`${key}:`, ...value.map((item) => `  - ${yamlValue(item)}`)]
+  return [`${key}:`, ...value.map((item) => `  - ${yamlItem(item)}`)]
 }
 
 function rewriteKey(text, key, value) {
@@ -517,14 +517,18 @@ function rewriteKey(text, key, value) {
   return match[1] + lines.join(eol) + match[3] + source.slice(match[0].length)
 }
 
+const BARE_ITEM = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/
+
 function yamlValue(value) {
   if (typeof value === 'boolean' || typeof value === 'number') return String(value)
   if (value === null || value === undefined) return 'null'
-  if (Array.isArray(value)) return `[${value.map((x) => String(x)).join(', ')}]`
-  const s = String(value)
-  if (s === '') return '""'
-  if (/^[A-Za-z0-9 .,_@/+-]+$/.test(s) && !/^(true|false|null)$/i.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) return s
-  return JSON.stringify(s)
+  if (Array.isArray(value)) return `[${value.map(yamlItem).join(', ')}]`
+  return JSON.stringify(String(value))
+}
+
+function yamlItem(item) {
+  const text = String(item)
+  return BARE_ITEM.test(text) && !/^(true|false|null)$/i.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? text : JSON.stringify(text)
 }
 
 function entryFieldsOf(parsed, collection) {

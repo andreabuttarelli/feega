@@ -46,10 +46,14 @@ test('editing a block list writes a block list', () => {
 })
 
 test('a key the file lacks is added before the closing fence', () => {
-  assert.equal(rewriteKey(POST, 'author', 'Ada'), POST.replace('\n---\n\nBody', '\nauthor: Ada\n---\n\nBody'))
+  assert.equal(rewriteKey(POST, 'author', 'Ada'), POST.replace('\n---\n\nBody', '\nauthor: "Ada"\n---\n\nBody'))
 })
 
 test('windows line endings survive an edit', () => {
   const crlf = POST.replace(/\n/g, '\r\n')
   assert.equal(rewriteKey(crlf, 'draft', true), crlf.replace('draft: false', 'draft: true'))
+})
+
+test('a text value is written quoted, as the engine editor writes it', () => {
+  assert.equal(rewriteKey(POST, 'title', 'Second post'), POST.replace('"Hello: world"', '"Second post"'))
 })
