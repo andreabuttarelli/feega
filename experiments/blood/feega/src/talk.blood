@@ -1204,7 +1204,8 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn t_header(p: Project, width: f32, mut v: ui.View<Msg>) {
+priv fn t_header(s: State, width: f32, mut v: ui.View<Msg>) {
+    let p = s.project
     kit.row(mut v, "head", kit.Style { w: .Px(width), h: .Px(HEAD_H), align: .Center, pl: 22.0, pr: 14.0, gap: 10.0 }) { mut v =>
         if p.name.len() > 0 {
             kit.text(mut v, "n", p.name, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_2 })
@@ -1215,7 +1216,9 @@ priv fn t_header(p: Project, width: f32, mut v: ui.View<Msg>) {
                 kit.text(mut v, "t", p.branch, kit.Style { size: 12.0, fg: TEXT_2 })
             }
         }
+        collab_view_header(s, mut v)
         kit.grow(mut v, "g")
+        collab_avatars_header(s, mut v)
         kit.tap(mut v, "x", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ToggleChat) { mut v =>
             t_icon(mut v, "i", .PanelRight, 14.0, TEXT_2)
         }

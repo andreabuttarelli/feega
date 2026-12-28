@@ -416,7 +416,9 @@ pub fn elements_chat_header(s: State, width: f32, mut v: ui.View<Msg>) {
         if c.view_only {
             kit.text(mut v, "vo", "view only", kit.Style { size: 14.0, fg: TEXT_3, ml: 10.0 })
         }
+        collab_view_header(s, mut v)
         kit.grow(mut v, "g")
+        collab_avatars_header(s, mut v)
         if c.peers.len() > 0 {
             kit.row(mut v, "peers", kit.Style { w: .Hug, h: .Px(25.0), gap: 4.0, align: .Center }) { mut v =>
                 let self_colour = kit.rgb(c.me_colour)
