@@ -41,6 +41,8 @@ Start a message with `@provider` (or `@provider:model`) to have the agent hand t
 
 A helper can run on a different provider, model and reasoning level than the chat. Say what you want ("one with Claude, one with Codex") and the agent picks them, or it chooses by the work. The agent first lists what is installed and signed in on your computer, with the real model names. A wrong choice is refused with the valid ones, never switched silently. If the provider hits its limit, the helper stops and says so.
 
+Feega keeps one record per chat turn on your computer: provider, model, effort, chat or helper, context used, duration, and whether it failed or you stopped, undid, retried or changed the model. No message, file name or code is in it, and Feega does not upload it. Only the newest 500 are kept. When an agent lists providers for a helper, it sees the counts per model.
+
 Providers billed by use (Feega credits, API keys, OpenCode) are off for helpers until you turn them on: open the agent's settings and use the **Helpers may use** rows. Subscriptions are on. A chat already running on one of those providers may still start helpers on itself. The chat list shows each helper's provider logo, model and reasoning.
 
 A delegated agent is another chat of the same agent, started in the background in its own worktree. The call returns at once, so the main agent answers you, or ends its turn, while the delegated one works. It shows in the background count as a delegated agent, and its chat is in the list.
