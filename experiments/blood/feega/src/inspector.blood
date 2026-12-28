@@ -1151,3 +1151,18 @@ pub fn inspector_props(s: State, mut v: ui.View<Msg>) {
 
 pub fn inspector_pane(s: State, mut v: ui.View<Msg>) {
 }
+
+test "names a colour the project has as a token" {
+    let a = Inspector {}
+    a.tokens = [KV { key: "--color-brand".clone(), val: "#ff5100".clone() }, KV { key: "--color-ink".clone(), val: "rgb(10, 10, 10)".clone() }]
+    assert token_name_of(a.clone(), "#ff5100".clone()) == "--color-brand"
+    assert token_name_of(a.clone(), "rgb(255, 81, 0)".clone()) == "--color-brand"
+    assert token_name_of(a, "#0a0a0a".clone()) == "--color-ink"
+}
+
+test "names no token for a colour the project does not name" {
+    let a = Inspector {}
+    a.tokens = [KV { key: "--color-brand".clone(), val: "#ff5100".clone() }]
+    assert token_name_of(a.clone(), "#123456".clone()) == ""
+    assert token_name_of(a, "".clone()) == ""
+}
