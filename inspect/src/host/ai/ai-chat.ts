@@ -141,7 +141,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string> };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -159,7 +159,7 @@ const THINKING = 'thinking';
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: false, later: null });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, later: null });
 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
@@ -1677,6 +1677,7 @@ export function aiChat(deps: AiChatDeps) {
     picked.explicit && (child.record.pinned = picked.chosen);
     child.record.parent = parent.record.id;
     child.confined = parent.confined;
+    parent.confined && (child.record.confined = true);
     child.record.title = titleOf(ask.title ?? ask.task.split('\n')[0]);
     delegating.add(child.record.id);
     persist();

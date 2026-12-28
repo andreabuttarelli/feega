@@ -15,6 +15,7 @@ import { AgentEventKind, type OpenAgent } from './agent-session';
 import { Isolation } from './delegate-text';
 import { imageStore } from './image-store';
 import { Policy } from './permission-policy';
+import { DENIED_TOOLS } from '../governance/confined';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 8000;
@@ -48,7 +49,7 @@ const alive = (pid: number): boolean => {
   }
 };
 
-function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapterReady = true } = {}) {
+function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapterReady = true, records = [] as ChatRecord[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'acs-'));
   const root = join(dir, 'work');
   mkdirSync(root);
@@ -57,7 +58,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   const stopped: string[] = [];
   const gone = new Set<number>();
   const sent: ViewMessage[] = [];
-  let stored: ChatRecord[] = [];
+  let stored: ChatRecord[] = records;
   let ids = 0;
   const allowedHelpers: Record<string, boolean> = {};
   const detached = detachedRuns({
@@ -78,8 +79,8 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
   });
   const hung: OpenAgent = (_launch, deps) => new Promise((_, reject) => deps.abort?.addEventListener('abort', () => reject(new Error('stopped'))));
   let stuck = false;
-  const opened: { chat: string; policy: () => unknown }[] = [];
-  const open: OpenAgent = (launch, deps) => (opened.push({ chat: deps.chat, policy: deps.policy }), stuck ? hung(launch, deps) : plain(launch, deps));
+  const opened: { chat: string; policy: () => unknown; denied?: string[] }[] = [];
+  const open: OpenAgent = (launch, deps) => (opened.push({ chat: deps.chat, policy: deps.policy, denied: deps.denied }), stuck ? hung(launch, deps) : plain(launch, deps));
   const plain: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE, `pidfile=${join(pids, deps.chat)}`] }, deps);
   const begun: string[] = [];
   const placed = new Map<string, string>();
@@ -178,7 +179,7 @@ function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false, adapte
     return out.chat;
   };
 
-  return { chat, opened, rows, agents, failures, hang: () => void (stuck = true), textIn, pidOf, spawned, stopped, parentChat, delegatedWorking, delegatedIsolated, begun, placed };
+  return { chat, opened, recordOf: (id: string) => stored.find((each) => each.id === id),  rows, agents, failures, hang: () => void (stuck = true), textIn, pidOf, spawned, stopped, parentChat, delegatedWorking, delegatedIsolated, begun, placed };
 }
 
 describe('stopping a delegated agent', () => {
@@ -363,5 +364,31 @@ describe('stopping a chat that has helpers', () => {
 
     await eventually(() => !alive(pid));
     await eventually(() => !m.rows().find((row) => row.id === child)?.running);
+  });
+});
+
+describe('a helper created under a confined parent', () => {
+  const kid = { id: 'kid', agent: AcpId.Claude, parent: 'p', title: 'kid', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [], confined: true } as ChatRecord;
+
+  it('stays confined after a restart, denied tools included', async () => {
+    const m = machine({ records: [kid] });
+    await m.chat.start(AcpId.Claude);
+
+    await m.chat.send('hello', null, [], 'kid');
+
+    const opening = m.opened.find((each) => each.chat === 'kid')!;
+    expect(opening.denied).toEqual(DENIED_TOOLS);
+    expect(opening.policy()).toMatchObject({ confined: true });
+  });
+
+  it('is marked confined when it is created while its parent is', async () => {
+    const m = machine({ records: [{ ...kid, id: 'p', parent: undefined }] });
+
+    const out = await m.chat.delegate({ from: 'p', task: 'park', isolation: Isolation.Project });
+    if (!out.ok) {
+      throw new Error(out.error);
+    }
+
+    expect(m.recordOf(out.chat)?.confined).toBe(true);
   });
 });
