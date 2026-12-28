@@ -547,7 +547,7 @@ function saveEntryField(msg) {
     path,
     setTimeout(() => {
       entryTimers.delete(path)
-      enqueueAsk({ op: 'Write', path, text: next }, { op: 'write', path })
+      enqueueAsk({ op: 'write', path, text: next }, { op: 'write', path })
     }, 350)
   )
 }
@@ -578,7 +578,7 @@ function handleEntryReply(message) {
     if (message.text !== undefined) {
       emitEntryOpen(path, meta.coll, message.text)
     } else {
-      enqueueAsk({ op: 'Read', path }, { op: 'read', path, coll: meta.coll })
+      enqueueAsk({ op: 'read', path }, { op: 'read', path, coll: meta.coll })
     }
     return
   }
@@ -687,17 +687,17 @@ function handleOp(msg) {
     if (!html && lastDash && lastDash.id === id) html = dashSnapshot(lastDash)
     toEngine({ kind: 'page-share', id, html })
   } else if (op === 'entry-open') {
-    enqueueAsk({ op: 'Read', path: String(msg.path ?? '') }, { op: 'read', path: String(msg.path ?? ''), coll: String(msg.coll ?? '') })
+    enqueueAsk({ op: 'read', path: String(msg.path ?? '') }, { op: 'read', path: String(msg.path ?? ''), coll: String(msg.coll ?? '') })
   } else if (op === 'entry-field') {
     saveEntryField(msg)
   } else if (op === 'entry-create') {
     const coll = String(msg.coll ?? '')
-    const ask = { op: 'Create', collection: coll, title: String(msg.title ?? '') }
+    const ask = { op: 'create', collection: coll, title: String(msg.title ?? '') }
     if (msg.locale) ask.locale = String(msg.locale)
     enqueueAsk(ask, { op: 'create', coll })
   } else if (op === 'entry-remove') {
     const path = String(msg.path ?? '')
-    enqueueAsk({ op: 'Remove', path }, { op: 'remove', path })
+    enqueueAsk({ op: 'remove', path }, { op: 'remove', path })
   } else if (op === 'content-set') {
     const id = String(msg.id ?? '')
     clearTimeout(writeTimers.get(id))
