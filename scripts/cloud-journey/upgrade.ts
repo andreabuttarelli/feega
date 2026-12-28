@@ -8,7 +8,7 @@ import type { Page } from 'playwright';
 import { APP_DIR } from '../../src/lib/server/cloud-sandbox/bootstrap';
 import { billedMinutes, spentUsd, COST_CAP_USD } from './agent37-world';
 import { stopApp } from './app';
-import { closeBrowsers, Device, editHeading, livePage, visit, watchOpening, type Visit } from './browser';
+import { closeBrowsers, Device, editHeading, livePage, visit, watchOpening, type Bar, type Visit } from './browser';
 import { imageOf } from './image';
 import { secretNamed, serviceKey } from './keys';
 import { exec, journeyBoxes, removeAllJourneyBoxes, type Box } from './machines';
@@ -22,14 +22,18 @@ import { API_URL } from './stack';
 
 const OLD = imageOf('k');
 const NEW = imageOf('feega-base-0-12-0', '/vercel/feega-host-0.12.0.tgz');
-const SHOTS = process.env.UPGRADE_SHOTS ?? join(homedir(), '.feega-lab/shots/cloud-012');
+const SHOTS = process.env.UPGRADE_SHOTS ?? join(homedir(), '.feega-lab/shots/cloud-012-fix');
 const ORIGINAL_HEADING = 'Vite + React';
 const SAVED_EDIT = 'Journey edit';
 const UNSAVED_EDIT = 'Unsaved journey edit';
+const UNSAVED_ID = 'journey-unsaved';
 const ENV_LINE = 'VITE_FAKE_KEY=fake-journey-value';
 const CHAT_ID = 'journeychat1';
 const CHAT_TITLE = 'Journey chat about the hero';
 const CHAT_TEXT = 'Journey chat message, never sent to a model';
+const TEAMMATE = 'designer';
+const FEEGO_FROM_BOTTOM = 56;
+const NEW_TARBALL = '/vercel/feega-host-0.12.0.tgz';
 const WAITING = /waiting for the page to load/i;
 const SECOND_MS = 1000;
 const SAVE_WAIT_MS = 180_000;
@@ -61,16 +65,24 @@ async function headingShown(page: Page): Promise<string> {
   return '(no heading in the preview)';
 }
 
+function stagesOf(bars: Bar[], endMs: number): string {
+  const spent = new Map<string, number>();
+  bars.forEach((bar, at) => spent.set(bar.label, (spent.get(bar.label) ?? 0) + (bars[at + 1]?.at ?? endMs) - bar.at));
+
+  return [...spent].sort((a, b) => b[1] - a[1]).map(([label, ms]) => `${label || '(no label)'} ${(ms / SECOND_MS).toFixed(1)} s`).join(', ') || 'no boot bar seen';
+}
+
 async function lookAt(person: Visit, stage: Stage, name: string): Promise<void> {
   const opening = await watchOpening(person.page, stage.projectId);
   await person.page.getByRole('button', { name: /not now/i }).click({ timeout: 8000 }).catch(() => undefined);
   const heading = await headingShown(person.page);
+  say(`${name} click to page visible`, `${((Date.now() - opening.startedMs) / SECOND_MS).toFixed(1)} s, editor after ${opening.seconds.toFixed(1)} s`);
+  say(`${name} stages`, stagesOf(opening.bars, opening.seconds * SECOND_MS));
   await sleep(5 * SECOND_MS);
-  say(`${name} editor opened`, `${opening.seconds.toFixed(0)} s`);
   say(`${name} heading in preview`, heading);
+  say(`${name} unsaved paragraph in preview`, (await livePage(person.page)?.locator(`#${UNSAVED_ID}`).innerText({ timeout: 5000 }).catch(() => '')) || '(none)');
   say(`${name} layout`, await person.page.evaluate(() => document.documentElement.dataset.layout ?? '(none)'));
   say(`${name} waiting line visible`, await person.page.getByText(WAITING).first().isVisible().catch(() => false));
-  say(`${name} chat title visible`, await person.page.getByText(CHAT_TITLE).first().isVisible().catch(() => false));
   await snap(person.page, name);
 }
 
@@ -89,6 +101,8 @@ const FACTS = [
   `echo "saved edit in source: $(grep -rlF '>${SAVED_EDIT}<' src | head -1)"`,
   `echo "heading line: $(grep -m1 -A1 '<h1' src/App.jsx | tr -d '\\n')"`,
   'echo "env file: $(cat .env 2>/dev/null | grep VITE_FAKE_KEY)"',
+  'echo "env sha256: $(sha256sum .env 2>/dev/null | cut -c1-16)"',
+  'echo "env copies: $(ls -a | grep -F .env | tr "\\n" " ")"',
   'echo "env newer than baseline: $(find . -maxdepth 1 -name .env -newer /vercel/.feega-baseline)"',
   'echo "chat files: $(ls .feega/chats 2>/dev/null | tr "\\n" " ")"',
   `echo "chat text in files: $(grep -lF '${CHAT_TEXT}' .feega/chats/* 2>/dev/null | head -1)"`,
@@ -102,15 +116,13 @@ async function facts(box: Box, when: string): Promise<void> {
   say(`${when} on ${box.name} (${box.id}, ${box.template ?? 'template unknown'})`, `\n${probed.stdout.trim()}`);
 }
 
-enum Drop {
-  ChatAndEnv = 'chat and env',
-  Chat = 'chat'
-}
+const chatRecord = (now: number) => {
+  const item = { kind: 'user', text: CHAT_TEXT, context: null };
 
-const injectScript = (now: number, drop: Drop = Drop.ChatAndEnv): string => {
-  const item = { kind: 'user', text: CHAT_TEXT };
-  const meta = { id: CHAT_ID, agent: 'claude', slug: null, title: CHAT_TITLE, createdAt: now, updatedAt: now };
-  const record = { ...meta, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [item] };
+  return { id: CHAT_ID, agent: 'claude', slug: TEAMMATE, title: CHAT_TITLE, named: true, createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [item] };
+};
+
+const injectScript = (now: number): string => {
   const key = createHash('sha256').update(APP_DIR).digest('hex').slice(0, 16);
 
   return [
@@ -118,16 +130,14 @@ const injectScript = (now: number, drop: Drop = Drop.ChatAndEnv): string => {
     "HOST_HOME=$(tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^HOME=//p')",
     'kill -9 $pid',
     `cd ${APP_DIR}`,
-    'mkdir -p .feega/chats',
-    `echo '*' > .feega/chats/.gitignore`,
-    `echo '${JSON.stringify(item)}' > .feega/chats/${CHAT_ID}.jsonl`,
-    `echo '${JSON.stringify({ [CHAT_ID]: { ...meta, archived: false } })}' > .feega/chats/index.json`,
-    ...(drop === Drop.ChatAndEnv ? [`printf '%s\\n' '${ENV_LINE}' > .env`] : []),
+    `printf '%s\\n' '${ENV_LINE}' > .env`,
     `dir="$HOST_HOME/.cache/feega/${key}"`,
     'mkdir -p "$dir"',
-    `node -e 'const fs=require("fs"),f=process.argv[1];let s={};try{s=JSON.parse(fs.readFileSync(f,"utf8"))}catch{};const had=Object.keys(s).length;s["feegaInspect.aiChats"]=[${JSON.stringify(record)}];fs.writeFileSync(f,JSON.stringify(s));console.log("state file "+f+", keys before "+had)' "$dir/state.json"`
+    `node -e 'const fs=require("fs"),f=process.argv[1];let s={};try{s=JSON.parse(fs.readFileSync(f,"utf8"))}catch{};const had=Object.keys(s).length;s["feegaInspect.aiChats"]=[${JSON.stringify(chatRecord(now))}];fs.writeFileSync(f,JSON.stringify(s));console.log("host home "+process.argv[2]+", state file "+f+", keys before "+had+", exec home "+require("os").homedir()+", FEEGA_HOME "+process.env.FEEGA_HOME)' "$dir/state.json" "$HOST_HOME"`
   ].join('; ');
 };
+
+const UNSAVED_SCRIPT = `cd ${APP_DIR}; sed -i '/<h1/i\\        <p id="${UNSAVED_ID}">${UNSAVED_EDIT}</p>' src/App.jsx; grep -c '${UNSAVED_EDIT}' src/App.jsx`;
 
 const copyRow = (projectId: string): string => sql(`select o.bucket_id, o.name, o.updated_at from cloud_saved_work w join storage.objects o on o.name = w.archive_path where w.project_id='${projectId}'`);
 
@@ -198,69 +208,6 @@ async function fresh(stage: Stage): Promise<void> {
   box && (await facts(box, 'fresh 0.12.0'));
 }
 
-async function carry(stage: Stage): Promise<void> {
-  await onDesktop(stage, async (person) => {
-    await lookAt(person, stage, 'b1-k-first-open');
-    await editHeading(person.page, SAVED_EDIT);
-    const edited = await headingShown(person.page);
-    say('k edit on screen', edited);
-    edited === SAVED_EDIT || raise('the edit on k did not take, stopping before spending more');
-    say('k saved copy written', await untilCopy(stage.projectId));
-    await snap(person.page, 'b2-k-saved-edit');
-  });
-  const old = (await machineOf(stage)) ?? raise('no k machine');
-  say('files dropped on k', (await exec(old.id, injectScript(Date.now()))).stdout.trim());
-  say('stop on k', await stopViaProduct(stage));
-  spent(stage);
-
-  await onDesktop(stage, async (person) => {
-    await lookAt(person, stage, 'b3-k-to-k-reopen');
-    const box = (await machineOf(stage)) ?? raise('no machine');
-    say('k to k kept the same machine', box.id === old.id);
-    await facts(box, 'k to k');
-    await editHeading(person.page, UNSAVED_EDIT);
-    say('unsaved edit on screen', await headingShown(person.page));
-    await snap(person.page, 'b4-k-unsaved-edit');
-    await facts(box, 'before the external stop');
-  });
-  const before = copyRow(stage.projectId);
-  say('external stop status', (await instance(old.id, 'stop')).status);
-  await until(old.id, 'stopped');
-  await reapOnce();
-  say('row after external stop and one reaper tick', sandboxOf(stage.projectId)?.state ?? 'none');
-  sql(`update cloud_sandboxes set state='stopped' where project_id='${stage.projectId}' and state <> 'stopped'`);
-  say('saved copy unchanged by the stop', copyRow(stage.projectId) === before);
-  say('saved copy holds', await copyHolds(stage.projectId));
-  say('saved row', sql(`select to_jsonb(w) - 'held' from cloud_saved_work w where project_id='${stage.projectId}'`));
-  spent(stage);
-
-  await stage.restart({ image: NEW });
-  await onDesktop(stage, async (person) => {
-    await lookAt(person, stage, 'b5-012-reopen');
-    await sleep(15 * SECOND_MS);
-    await snap(person.page, 'b6-012-reopen-later');
-    say('chat title visible later', await person.page.getByText(CHAT_TITLE).first().isVisible().catch(() => false));
-    const box = (await machineOf(stage)) ?? raise('no machine after the switch');
-    say('new machine', `${box.id !== old.id}, template ${box.template}`);
-    await facts(box, 'after the switch to 0.12.0');
-    const chats = person.page.getByRole('button', { name: /chats|history|all chats/i }).first();
-    (await chats.count()) > 0 && (await chats.click({ timeout: 5000 }).catch(() => undefined));
-    await sleep(3 * SECOND_MS);
-    say('chat title visible in chat list', await person.page.getByText(CHAT_TITLE).first().isVisible().catch(() => false));
-    say('buttons', (await person.page.getByRole('button').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') || one.textContent?.trim()).filter(Boolean))).join(' / '));
-    await snap(person.page, 'b7-012-chats');
-  });
-  const phone = await visit(Device.Phone, stage.api.cookies);
-  try {
-    await lookAt(phone, stage, 'c-phone-390-after-switch');
-  } finally {
-    await phone.close();
-  }
-  say('reconcile lines', tailOf('app', 4000).split('\n').filter((line) => /sandbox_(reconcile|create_failed)/.test(line)).join('\n') || 'none');
-  say('reconcile table', sql(`select action, provider_name, reason from cloud_sandbox_reconciles where project_id='${stage.projectId}'`));
-  await oldMachine(stage, old.id);
-}
-
 async function oldMachine(stage: Stage, id: string): Promise<void> {
   const left = await boxById(id);
   say('old k machine', left ? `kept, ${left.status}` : 'removed');
@@ -279,14 +226,15 @@ function raise(message: string): never {
 }
 
 async function chatList(person: Visit, name: string): Promise<void> {
+  const history = person.page.getByTestId('ai-history').first();
   const all = person.page.getByRole('button', { name: /all chats/i }).first();
-  if ((await all.count()) === 0) {
-    await person.page.getByRole('button', { name: /^ask/i }).first().click({ timeout: 8000 }).catch(() => undefined);
+  if ((await history.count()) === 0 && (await all.count()) === 0) {
+    await person.page.getByRole('button', { name: /^(ask|designer)/i }).first().click({ timeout: 8000 }).catch(() => undefined);
     await sleep(3 * SECOND_MS);
   }
-  await person.page.getByRole('button', { name: /all chats|chat history|^chats$/i }).first().click({ timeout: 8000 }).catch(() => undefined);
+  await ((await history.count()) > 0 ? history : all).click({ timeout: 8000 }).catch((error) => say(`${name} could not open the chat list`, String(error).split('\n')[0]));
   await sleep(3 * SECOND_MS);
-  say(`${name} chat title visible in chat list`, await person.page.getByText(CHAT_TITLE).first().isVisible().catch(() => false));
+  say(`${name} chat LISTED on screen`, await person.page.getByText(CHAT_TITLE).first().isVisible().catch(() => false));
   await snap(person.page, name);
 }
 
@@ -297,35 +245,134 @@ async function openAndList(stage: Stage, name: string): Promise<Box> {
   });
   const box = (await machineOf(stage)) ?? raise('no machine');
   await facts(box, name);
+  say(`${name} journey machines`, (await journeyBoxes()).map((one) => `${one.name} ${one.id} ${one.status}`).join(' | '));
+  spent(stage);
 
   return box;
 }
 
-async function again(stage: Stage): Promise<void> {
-  await onDesktop(stage, (person) => lookAt(person, stage, 'd1-k-open'));
-  const first = (await machineOf(stage)) ?? raise('no k machine');
-  say('files dropped on k', (await exec(first.id, injectScript(Date.now()))).stdout.trim());
-  say('stop', await stopViaProduct(stage));
-  await openAndList(stage, 'd2-k-reopened');
-  say('stop', await stopViaProduct(stage));
+async function onPhone(stage: Stage, name: string): Promise<void> {
+  const phone = await visit(Device.Phone, stage.api.cookies);
+  try {
+    await lookAt(phone, stage, name);
+    const size = phone.page.viewportSize() ?? raise('no phone viewport');
+    await phone.page.mouse.click(size.width / 2, size.height - FEEGO_FROM_BOTTOM);
+    await sleep(3 * SECOND_MS);
+    await snap(phone.page, `${name}-feego`);
+    const chats = phone.page.getByRole('button', { name: /all chats/i }).first();
+    (await chats.count()) > 0 && (await chats.click({ timeout: 5000 }).catch(() => undefined));
+    await sleep(3 * SECOND_MS);
+    say(`${name} chat on screen`, await phone.page.getByText(CHAT_TITLE).first().isVisible().catch(() => false));
+    await snap(phone.page, `${name}-chats`);
+  } finally {
+    await phone.close();
+  }
+}
+
+const reconciled = (stage: Stage): void => say('reconcile table', sql(`select action, provider_name, reason from cloud_sandbox_reconciles where project_id='${stage.projectId}'`) || 'empty');
+
+const worldCalls = (id: string): string => tailOf('world', 3000).split('\n').filter((line) => line.includes(id) && /\/(exec|start|stop)$|DELETE/.test(line)).slice(-14).join('\n');
+
+async function afterRebuild(stage: Stage, old: Box, name: string): Promise<Box> {
+  const box = await openAndList(stage, name);
+  say(`${name} rebuilt`, `${box.id !== old.id}, ${old.name} -> ${box.name}, template ${box.template}`);
+  say(`${name} calls on the old machine`, `\n${worldCalls(old.id)}`);
+  reconciled(stage);
+  await oldMachine(stage, old.id);
+
+  return box;
+}
+
+async function firstOnK(stage: Stage): Promise<Box> {
+  await onDesktop(stage, async (person) => {
+    await lookAt(person, stage, 'k-first-open');
+    await editHeading(person.page, SAVED_EDIT);
+    const edited = await headingShown(person.page);
+    say('k edit on screen', edited);
+    edited === SAVED_EDIT || raise('the edit on k did not take, stopping before spending more');
+    say('k saved copy written', await untilCopy(stage.projectId));
+    say('saved copy holds', await copyHolds(stage.projectId));
+  });
+
+  return (await machineOf(stage)) ?? raise('no k machine');
+}
+
+async function seed(stage: Stage, old: Box): Promise<void> {
+  say('chat and env written on k', (await exec(old.id, injectScript(Date.now()))).stdout.trim());
+  say('stop on k', await stopViaProduct(stage));
+  await openAndList(stage, 'k-reopen');
+}
+
+async function directStop(stage: Stage, id: string): Promise<void> {
+  say('external stop status', (await instance(id, 'stop')).status);
+  await until(id, 'stopped');
+  await reapOnce();
+  say('row after external stop and one reaper tick', sandboxOf(stage.projectId)?.state ?? 'none');
+  sql(`update cloud_sandboxes set state='stopped' where project_id='${stage.projectId}' and state <> 'stopped'`);
+}
+
+async function keep(stage: Stage): Promise<void> {
+  const k = await firstOnK(stage);
+  await seed(stage, k);
+
+  say('unsaved edit lines', (await exec(k.id, UNSAVED_SCRIPT)).stdout.trim());
+  await directStop(stage, k.id);
+  say('saved copy holds before k to k', await copyHolds(stage.projectId));
+  await openAndList(stage, 'k-to-k-after-direct-stop');
+  await directStop(stage, k.id);
+  say('saved copy holds before the switch', await copyHolds(stage.projectId));
   spent(stage);
 
   await stage.restart({ image: NEW });
-  const second = await openAndList(stage, 'd3-012-first-rebuild');
-  say('chat injected again on 0.12.0', (await exec(second.id, injectScript(Date.now(), Drop.Chat))).stdout.trim());
-  say('stop', await stopViaProduct(stage));
-  await openAndList(stage, 'd4-012-same-image-reopen');
-  say('stop', await stopViaProduct(stage));
-  spent(stage);
+  const second = await afterRebuild(stage, k, 'rebuild1-k-to-012');
+  say('saved copy holds after rebuild 1', await copyHolds(stage.projectId));
 
-  await stage.restart({ image: OLD });
-  await openAndList(stage, 'd5-second-rebuild');
+  say('stop', await stopViaProduct(stage));
+  await openAndList(stage, 'resume-012');
+
+  say('image tarball removed to force a rebuild', (await exec(second.id, `rm -v ${NEW_TARBALL}`)).stdout.trim());
+  say('stop', await stopViaProduct(stage));
+  const third = await afterRebuild(stage, second, 'rebuild2-012-to-012');
+  await onPhone(stage, 'phone-390-after-rebuild2');
+
+  say('image tarball removed to force a rebuild', (await exec(third.id, `rm -v ${NEW_TARBALL}`)).stdout.trim());
+  say('stop', await stopViaProduct(stage));
+  stage.ledger.unreadable.add(third.id);
+  say('SIMULATED in the fake world: disk reads fail for', third.id);
+  await afterRebuild(stage, third, 'unreadable-old-disk');
+  stage.ledger.unreadable.clear();
 }
 
-const SCENARIOS = { again: { image: OLD, run: again }, fresh: { image: NEW, run: fresh }, carry: { image: OLD, run: carry } };
+async function normal(stage: Stage): Promise<void> {
+  const k = await firstOnK(stage);
+  await seed(stage, k);
+  say('unsaved edit lines', (await exec(k.id, UNSAVED_SCRIPT)).stdout.trim());
+  say('normal stop', await stopViaProduct(stage));
+  say('saved copy holds before the switch', await copyHolds(stage.projectId));
 
-const scenario = SCENARIOS[process.argv[2] as keyof typeof SCENARIOS] ?? raise('say fresh, carry or again');
+  await stage.restart({ image: NEW });
+  await afterRebuild(stage, k, 'normal-stop-k-to-012');
+  await onPhone(stage, 'phone-390-after-switch');
+}
 
+async function untouched(stage: Stage): Promise<void> {
+  await onDesktop(stage, (person) => lookAt(person, stage, 'untouched-k-open'));
+  const k = (await machineOf(stage)) ?? raise('no k machine');
+  say('stop', await stopViaProduct(stage));
+
+  await stage.restart({ image: NEW });
+  await onDesktop(stage, (person) => lookAt(person, stage, 'untouched-012-open'));
+  say('untouched journey machines', (await journeyBoxes()).map((one) => `${one.name} ${one.id} ${one.status}`).join(' | '));
+  say('untouched calls on the old machine', `\n${worldCalls(k.id)}`);
+  reconciled(stage);
+  await oldMachine(stage, k.id);
+  say('stop', await stopViaProduct(stage));
+  say('after stop journey machines', (await journeyBoxes()).map((one) => `${one.name} ${one.id} ${one.status}`).join(' | '));
+}
+
+const SCENARIOS = { fresh: { image: NEW, run: fresh }, keep: { image: OLD, run: keep }, normal: { image: OLD, run: normal }, untouched: { image: OLD, run: untouched } };
+
+const scenario = SCENARIOS[process.argv[2] as keyof typeof SCENARIOS] ?? raise('say fresh, keep, normal or untouched');
 let rig: Rig | null = null;
 let failed = false;
 

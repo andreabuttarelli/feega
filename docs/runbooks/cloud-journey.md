@@ -29,7 +29,7 @@ Cost cap 1.50 USD per run (`JOURNEY_COST_CAP_USD` changes it), counted in whole 
 
 ## Template upgrade
 
-`upgrade.ts fresh|carry|again` tests a new image against `feega-base-0-9-1-k`: a new project on it, a k project reopened on it with what survives, and chat visibility plus a second rebuild.
+`upgrade.ts fresh|keep|normal|untouched` tests a new image against `feega-base-0-9-1-k`: `fresh` is a new project on it; `keep` is a k project with chat, `.env` and two edits through a same-image reopen, a direct stop, two rebuilds and one old disk the fake world refuses to read; `normal` is the product's stop before the switch; `untouched` is a project with no edits.
 
 ## Known differences from production
 
