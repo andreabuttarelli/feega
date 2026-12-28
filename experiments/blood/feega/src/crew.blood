@@ -25,9 +25,9 @@ const CR_W: f32 = 380.0
 const CR_X: f32 = 8.0
 const CR_Y: f32 = 78.0
 const CR_MAX_H: f32 = 432.0
-const CR_TRIG_X: f32 = 12.0
-const CR_TRIG_Y: f32 = 40.0
-const CR_TRIG_SIZE: f32 = 32.0
+priv const CR_WORKING: kit.Color = kit.rgb(0x30D158)
+priv const CR_RAIL_BG: kit.Color = kit.rgba(0xF1EFE9, 0.06)
+priv const CR_RAIL_HOVER: kit.Color = kit.rgba(0xF1EFE9, 0.1)
 const CR_PAD: f32 = 4.0
 const CR_ROW_H: f32 = 36.0
 const CR_GROUP_H: f32 = 22.0
@@ -2111,25 +2111,12 @@ priv fn crew_swarm_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
     })
 }
 
-priv fn crew_trigger(a: CrewArea, mut v: ui.View<Msg>) {
-    let found = a.found.len()
-    let working = a.bgs.len()
-    let blue = found > 0u64
-    let count = if found > 0u64 { found } else { working }
-    if count == 0u64 && !a.open { return }
-    crew_place(mut v, "crewtrig", CR_TRIG_X, CR_TRIG_Y, CR_TRIG_SIZE, CR_TRIG_SIZE) { mut v =>
-        kit.tap(mut v, "btn", kit.Style { w: .Px(CR_TRIG_SIZE), h: .Px(CR_TRIG_SIZE), radius: 6.0, bg: CR_PANEL, hover_bg: CR_HOVER, align: .Center, justify: .Center }, true, .CrewArea(.Toggle)) { mut v =>
-            crew_icon(mut v, "i", .Ellipsis, 16.0, if a.open { CR_TEXT } else { CR_TEXT2 })
-        }
-    }
-    if count > 0u64 {
-        let badge = 14.0
-        crew_place(mut v, "crewbadge", CR_TRIG_X + CR_TRIG_SIZE - badge, CR_TRIG_Y, badge, badge) { mut v =>
-            let label = if count > 99u64 { "99+".clone() } else { "${count}" }
-            kit.tap(mut v, "badge", kit.Style { w: .Px(badge), h: .Px(badge), radius: 7.0, bg: if blue { CR_ACCENT } else { CR_ORANGE }, align: .Center, justify: .Center }, true, .CrewArea(.Toggle)) { mut v =>
-                kit.text(mut v, "n", label, kit.Style { size: 9.0, fg: kit.rgb(0xFFFFFF) })
-            }
-        }
+pub fn crew_rail_mark(a: CrewArea, mut v: ui.View<Msg>) {
+    let running = a.bgs.len()
+    if running == 0u64 { return }
+    kit.tap(mut v, "bgrail", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 8.0, gap: 4.0, align: .Center, justify: .Center, bg: CR_RAIL_BG, hover_bg: CR_RAIL_HOVER }, true, .CrewArea(.Toggle)) { mut v =>
+        kit.col(mut v, "dot", kit.Style { w: .Px(7.0), h: .Px(7.0), radius: 3.5, bg: CR_WORKING }) { _v => }
+        kit.text(mut v, "n", "${running}", kit.Style { size: 12.0, fg: CR_TEXT })
     }
 }
 
@@ -2184,7 +2171,6 @@ pub fn crew_pane(s: State, mut v: ui.View<Msg>) {
         if a.open {
             kit.tap(mut v, "crewscrim", kit.Style { w: .Fill, h: .Fill }, true, .CrewArea(.Close)) { _v => }
         }
-        crew_trigger(a, mut v)
         if a.open { crew_panel(s, a, mut v) }
     }
     if a.open { v.on_key(.Escape, ui.Mods {}, .CrewArea(.Esc)) }

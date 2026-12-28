@@ -78,6 +78,7 @@ pub fn left_rail_of(s: State, mut v: ui.View<Msg>) {
             kit.tap(mut v, "add", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
                 left_icon(mut v, "i", .Plus, 16.0, RAIL_DIM)
             }
+            crew_rail_mark(s.crew, mut v)
             agents_rail(s.agents, mut v)
         }
         kit.col(mut v, "bottom", kit.Style { gap: 6.0, align: .Center }) { mut v =>
