@@ -35,6 +35,7 @@ import { edited, enqueue, merged, removed, viewOf, type Queued } from './message
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { activityOf } from '../parallel/activity';
+import { HelperVerb, NOT_YOURS, pageOf, type HelperAction, type HelperDone } from './helper-control';
 import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer } from './helper-choice';
 import { loginByUse, type RunStatus } from './login-billing';
 import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
@@ -1513,8 +1514,10 @@ export function aiChat(deps: AiChatDeps) {
     return sendIn(child, { text: task, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: DELEGATE_BRIEF });
   }
 
-  async function handBack(parent: Chat, child: Chat, ask: Delegation) {
-    const ran = await delegateRun(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
+  const followUp = (child: Chat, { task }: Delegation): Promise<Outcome> => sendIn(child, { text: task, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: DELEGATE_BRIEF });
+
+  async function handBack(parent: Chat, child: Chat, ask: Delegation, run: (child: Chat, ask: Delegation) => Promise<Outcome> = delegateRun) {
+    const ran = await run(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
     const outcome: Outcome = 'error' in ran && child.record.pinned ? { error: `${labelOf(child.record.agent)} stopped and no other provider was tried: ${ran.error}` } : ran;
     delegating.delete(child.record.id);
     delete child.record.delegated;
@@ -1526,6 +1529,50 @@ export function aiChat(deps: AiChatDeps) {
     const launched = launchedOf(child.record);
     const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id, launched: [launched.model, launched.effort].filter(Boolean).join(', ') || undefined };
     await converse(parent, { from, kind: PeerKind.Reply, turn: freshTurn(parent) }, resultText(outcome, ask.isolation));
+  }
+
+  const lastReply = (child: Chat): string => (child.record.items.findLast((item) => item.kind === ItemKind.Agent) as { text: string } | undefined)?.text ?? '';
+
+  async function helper({ from, helper: id, verb, task, page = 1 }: HelperAction): Promise<HelperDone> {
+    load();
+    const parent = chats.get(from);
+    const child = chats.get(id);
+    if (!parent || !child || child.record.parent !== parent.record.id) {
+      return { ok: false, error: NOT_YOURS };
+    }
+    if (verb === HelperVerb.Result) {
+      const found = pageOf(lastReply(child), page);
+
+      return found ? { ok: true, chat: id, ...found } : { ok: false, error: 'There is no such page of the result.' };
+    }
+    if (verb === HelperVerb.Stop) {
+      await child.live?.cancel();
+      await endAgent(child);
+
+      return { ok: true, chat: id, state: 'stopped' };
+    }
+    if (!task?.trim()) {
+      return { ok: false, error: 'Continuing a helper needs a task.' };
+    }
+    if (child.busy || delegating.has(id)) {
+      return { ok: false, error: 'That helper is still working.' };
+    }
+    if (!room()) {
+      return { ok: false, error: `${MAX_LIVE} chats are already working. Stop one or wait for it to finish.` };
+    }
+    const agent = viewAgents().find((each) => each.id === child.record.agent);
+    if (child.record.agent !== parent.record.agent && agent && !helperAllowed(agent.billing ?? Billing.Checking, deps.helpers?.get()[agent.id])) {
+      return { ok: false, error: `${agent.label} is off for helpers because it is billed by use. The user turns it on in agent settings.` };
+    }
+    child.confined = parent.confined;
+    parent.confined ? (child.record.confined = true) : delete child.record.confined;
+    delegating.add(id);
+    child.record.delegated = true;
+    persist();
+    postChats();
+    void handBack(parent, child, { from, task, isolation: child.record.isolation ?? Isolation.Project }, followUp);
+
+    return { ok: true, chat: id, state: 'continued' };
   }
 
   const configsKnown = (agent: AcpId): ConfigView[] | undefined =>
@@ -2138,6 +2185,7 @@ export function aiChat(deps: AiChatDeps) {
     },
     message,
     delegate,
+    helper,
     choices,
     nameOf,
     task,

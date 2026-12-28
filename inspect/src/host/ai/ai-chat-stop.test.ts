@@ -13,6 +13,7 @@ import { aiChat, type ChatRecord, type ChatRuns } from './ai-chat';
 import { openAcpAgent } from './acp-session';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { Isolation } from './delegate-text';
+import { HelperVerb } from './helper-control';
 import { imageStore } from './image-store';
 import { ItemKind } from './transcript';
 import { Policy } from './permission-policy';
@@ -417,5 +418,63 @@ describe('a helper created under a confined parent', () => {
     }
 
     expect(m.recordOf(out.chat)?.confined).toBe(true);
+  });
+});
+
+describe('controlling a helper', () => {
+  it('stops its own helper by id and never another chat\'s', async () => {
+    const m = machine();
+    const { parent, child } = await m.delegatedWorking('park');
+    const pid = m.pidOf(child);
+    const other = await m.chat.start(AcpId.Claude);
+
+    const refused = await m.chat.helper({ from: other!, helper: child, verb: HelperVerb.Stop });
+    const stopped = await m.chat.helper({ from: parent, helper: child, verb: HelperVerb.Stop });
+
+    expect(refused).toEqual({ ok: false, error: 'That is not one of your helpers.' });
+    expect(stopped).toMatchObject({ ok: true });
+    await eventually(() => !alive(pid));
+  });
+
+  it('gives the whole result in pages by id', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+    const out = await m.chat.delegate({ from: parent, task: 'hello', isolation: Isolation.Project });
+    if (!out.ok) {
+      throw new Error(out.error);
+    }
+    await eventually(() => !m.rows().find((row) => row.id === out.chat)?.running && m.textIn(out.chat).length > 0);
+
+    const first = await m.chat.helper({ from: parent, helper: out.chat, verb: HelperVerb.Result });
+    const past = await m.chat.helper({ from: parent, helper: out.chat, verb: HelperVerb.Result, page: 99 });
+
+    expect(first).toMatchObject({ ok: true, page: 1, pages: 1, text: expect.stringContaining('Hello') });
+    expect(past).toMatchObject({ ok: false });
+  });
+
+  it('continues the same helper in the same chat', async () => {
+    const m = machine();
+    const parent = await m.parentChat();
+    const out = await m.chat.delegate({ from: parent, task: 'hello', isolation: Isolation.Project });
+    if (!out.ok) {
+      throw new Error(out.error);
+    }
+    await eventually(() => !m.rows().find((row) => row.id === out.chat)?.running && m.textIn(out.chat).length > 0);
+
+    const again = await m.chat.helper({ from: parent, helper: out.chat, verb: HelperVerb.Continue, task: 'park' });
+
+    expect(again).toMatchObject({ ok: true, chat: out.chat });
+    await eventually(() => m.textIn(out.chat).includes('parked'));
+    expect(m.spawned()).toBe(2);
+  });
+
+  it('continues under the parent\'s permissions of that moment', async () => {
+    const base = { agent: AcpId.Claude, createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+    const m = machine({ records: [{ ...base, id: 'p', title: 'main', confined: true }, { ...base, id: 'kid', parent: 'p', title: 'kid' }] as ChatRecord[] });
+    await m.chat.start(AcpId.Claude);
+
+    await m.chat.helper({ from: 'p', helper: 'kid', verb: HelperVerb.Continue, task: 'hello' });
+
+    expect(m.recordOf('kid')?.confined).toBe(true);
   });
 });
