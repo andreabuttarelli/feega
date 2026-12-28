@@ -50,7 +50,7 @@
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
   const right = $derived(side === ChatSide.Right);
-  const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plannedWidth(plan.widths[width], shellPx))));
+  const columnPx = $derived(floating ? 0 : (dragged ?? plannedWidth(plan.widths[width], shellPx)));
 
   $effect(() => {
     chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);

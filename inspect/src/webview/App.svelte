@@ -2588,7 +2588,7 @@ import { canvasSurface } from './canvas-surface';
     });
   });
   const panelPx = savedWidth();
-  const columnWidth = $derived(mode === Mode.Design ? ColumnWidth.Editing : ColumnWidth.Wanted);
+  const columnWidth = ColumnWidth.Wanted;
 
   function pickDevice(size: string) {
     pageCommand.device = { size, n: (pageCommand.device?.n ?? 0) + 1 };
