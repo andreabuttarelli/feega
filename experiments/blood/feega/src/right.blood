@@ -3,6 +3,8 @@ namespace app
 
 const DOCK_BG: kit.Color = kit.rgb(0x0A0A0A)
 const DEVICE_GAP: f32 = 80.0
+const FRAME_CORNER: f32 = 10.0
+const FRAME_DIMS: kit.Color = kit.rgb(0x6B6862)
 const NAV_BTN: f32 = 26.0
 const ADDR_W: f32 = 96.0
 priv const PAGE_MENU: str = "__page_menu"
@@ -112,8 +114,6 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         for d in s.devices {
             let w = d.w * z
             let h = right_tall(s, d, d.h) * z
-            let active_dev = d.slot == 0
-            // Device label above frame: icon + 'Desktop' + '1440×900'
             right_place(mut v, "l${d.slot}", x, s.pan_y - 24.0, w + DEVICE_GAP * z, 20.0) { mut v =>
                 kit.tap(mut v, "l", kit.Style { w: .Fill, h: .Px(20.0), gap: 6.0, align: .Center }, true, .ViewsArea(.CanvasMenuAt { key: "device".clone(), slot: d.slot })) { mut v =>
                     if w > 90.0 {
@@ -121,24 +121,16 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
                     }
                     if w > 44.0 {
                         let name = if d.slot == 0 { "Desktop" } else if d.slot == 1 { "Phone" } else if d.slot == 2 { "Tablet" } else { "Desktop XL" }
-                        kit.text(mut v, "t", name, kit.Style { size: TEXT_BASE, fg: TEXT_1 })
+                        kit.text(mut v, "t", name, kit.Style { size: TEXT_BASE, fg: TEXT_2 })
                     }
                     if w > 170.0 {
-                        kit.text(mut v, "s", "${d.w.to_i64()}×${d.h.to_i64()}", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
+                        kit.text(mut v, "s", "${d.w.to_i64()}×${d.h.to_i64()}", kit.Style { size: TEXT_BASE, fg: FRAME_DIMS })
                     }
                 }
             }
-            // Device frame with blue border on active Desktop frame
-            let bw: f32 = if active_dev { 2.0 } else { 0.0 }
-            right_place(mut v, "d${d.slot}", x - bw, s.pan_y - bw, w + bw * 2.0, h + bw * 2.0) { mut v =>
-                let frame = v.style(ui.Style {
-                    bg: .Some(right_ink(kit.rgb(0xFFFFFF)))
-                    border: if active_dev { .Some(right_ink(ACCENT_BLUE)) } else { .None }
-                    border_w: bw
-                    radius: if active_dev { 4.0 } else { 0.0 }
-                    clip_children: true
-                })
-                v.col("f", ui.Box { w: ui.Sizing.Fixed { pt: w + bw * 2.0 }, h: ui.Sizing.Fixed { pt: h + bw * 2.0 }, align: .Center, justify: .Center, style: frame }) { mut v =>
+            right_place(mut v, "d${d.slot}", x, s.pan_y, w, h) { mut v =>
+                let frame = v.style(ui.Style { bg: .Some(right_ink(kit.rgb(0xFFFFFF))), radius: FRAME_CORNER * z, clip_children: true })
+                v.col("f", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h }, style: frame }) { mut v =>
                     v.surface("page", d.slot.to_u32(), ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: h })
                 }
             }
