@@ -598,7 +598,9 @@ static pid_t spawnProgram(NSArray<NSString *> *argv, NSDictionary<NSString *, NS
     return pid;
 }
 
-static int listenPort(int *keepFd) {
+static const int BRIDGE_PORT = 24790;
+
+static int listenPort(int preferred, int *keepFd) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) { return 0; }
     int yes = 1;
@@ -606,11 +608,11 @@ static int listenPort(int *keepFd) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_port = 0;
+    addr.sin_port = htons(preferred);
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(fd, 1) != 0) {
         close(fd);
-        return 0;
+        return preferred ? listenPort(0, keepFd) : 0;
     }
     socklen_t len = sizeof(addr);
     if (getsockname(fd, (struct sockaddr *)&addr, &len) != 0) { close(fd); return 0; }
@@ -698,8 +700,8 @@ static BOOL startRuntime(void) {
         return NO;
     }
     int fd1 = -1, fd2 = -1;
-    enginePort = listenPort(&fd1);
-    bridgePort = listenPort(&fd2);
+    enginePort = listenPort(0, &fd1);
+    bridgePort = listenPort(BRIDGE_PORT, &fd2);
     if (fd1 >= 0) { close(fd1); }
     if (fd2 >= 0) { close(fd2); }
     if (!enginePort || !bridgePort || enginePort == bridgePort) {
