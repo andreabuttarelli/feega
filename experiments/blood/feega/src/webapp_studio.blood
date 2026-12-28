@@ -1,18 +1,55 @@
 namespace app
 
+fn st_one(line: str) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone(), line.clone()]
+    rows
+}
+
+fn st_many(lines: Vec<str>) -> Vec<str> {
+    let rows: Vec<str> = ["head".clone()]
+    for line in lines {
+        rows.push(line.clone())
+    }
+    rows
+}
+
+fn st_feed(mut s: WebappStudio, lines: Vec<str>) {
+    for line in lines {
+        s.hear(std.text.split(line.clone(), "\t"))
+    }
+}
+
+fn st_row(mut s: WebappStudio, line: str) {
+    s.hear(std.text.split(line, "\t"))
+}
+
+
 @derive(Eq) pub enum WebappStudioMsg {
     Idle, Retry, OpenSite(str), SelectPage(str), Reload, Back,
     Panel(str), ClosePanel, InviteEmail(str), InviteSend,
     SiteOrigin(str), SiteRepo(str), SiteBranch(str), SiteRoot(str), SettingsSave, RemoveConfirm,
-    KeysPaste(str), KeysUpload, CreateSubmit, CopySnippet, DisconnectGithub
+    KeysPaste(str), KeysUpload, CreateSubmit, CopySnippet, DisconnectGithub,
+    Draft(str, str), Discard, Publish, UndoPublish, Review(str),
+    ChangesToggle, TogglePages, TogglePreview, PagesQuery(str),
+    ScheduleOpen, ScheduleAt(str), ScheduleSubmit, ScheduleCancel(str), Reschedule(str),
+    ViewOpen(str), ViewClose, LocaleToggle, LocalePick(str)
 }
 
 @derive(Eq, std.Json) priv struct WaStudioAsk {
-    kind: str, slug: str, route: str, origin: str, repo: str, branch: str, root: str, text: str
+    kind: str = "", slug: str = "", route: str = "", origin: str = "", repo: str = "", branch: str = "", root: str = "", text: str = "",
+    id: str = "", locale: str = "", decision: str = "", run_at: str = "", open: bool = false
 }
 
 @derive(Eq, std.Json) pub struct WebappStudioSite { origin: str = "", slug: str = "", org_id: str = "", status: str = "checking", people: u64 = 0 }
 @derive(Eq, std.Json) pub struct WebappStudioKey { name: str = "", published: bool = false }
+@derive(Eq, std.Json) pub struct WebappStudioField {
+    id: str = "", text: str = "", value: str = "", initial: str = "", verdict: str = "editable", note: str = "",
+    section: str = "Texts", label: str = "Text", kind: str = "short", locale: str = "", template: bool = false, locked: bool = false, saved_by: str = ""
+}
+@derive(Eq, std.Json) pub struct WebappStudioRemote { route: str = "", original: str = "", text: str = "", by: str = "", at: str = "", status: str = "" }
+@derive(Eq, std.Json) pub struct WebappStudioSchedule { id: str = "", status: str = "", run_at: str = "", by: str = "", error: str = "", changes: u64 = 0 }
+@derive(Eq, std.Json) pub struct WebappStudioView { id: str = "", title: str = "", description: str = "", problem: str = "" }
+@derive(Eq, std.Json) pub struct WebappStudioChange { label: str = "", was: str = "", now: str = "", by: str = "" }
 
 @derive(Eq, std.Json) pub struct WebappStudio {
     state: str = "idle",
@@ -46,13 +83,45 @@ namespace app
     pasted: str = "",
     key_message: str = "",
     busy: bool = false,
+    fields: Vec<WebappStudioField> = [],
+    fields_ready: bool = false,
+    remotes: Vec<WebappStudioRemote> = [],
+    schedules: Vec<WebappStudioSchedule> = [],
+    views: Vec<WebappStudioView> = [],
+    view_open: str = "",
+    view_title: str = "",
+    view_error: str = "",
+    view_total: u64 = 0,
+    view_cols: Vec<str> = [],
+    view_rows: Vec<Vec<str>> = [],
+    locales: Vec<str> = [],
+    locale_active: str = "",
+    locale_open: bool = false,
+    phase: str = "idle",
+    preview_state: str = "live",
+    message: str = "",
+    load_problem: str = "",
+    login_href: str = "",
+    changes_open: bool = false,
+    pages_open: bool = true,
+    preview_open: bool = true,
+    pages_query: str = "",
+    scheduling_open: bool = false,
+    moving_id: str = "",
+    schedule_at: str = "",
+    reviewer: bool = false,
+    awaiting: u64 = 0,
+    publish_id: str = "",
+    publish_by: str = "",
+    publish_at: str = "",
+    can_undo: bool = false,
 }
 
 fn WebappStudio.hear(mut a: WebappStudio, f: Vec<str>) {
     let tag = webapp_f(f, 0)
     if tag == "studio" {
         a.state = webapp_f(f, 1)
-        a.error = webapp_f(f, 2)
+        a.error = webapp_dec(webapp_f(f, 2))
         a.mode = if webapp_f(f, 3).len() > 0 { webapp_f(f, 3) } else { "picker".clone() }
         a.email = webapp_f(f, 4)
         a.admin = webapp_b(webapp_f(f, 5))
@@ -64,7 +133,7 @@ fn WebappStudio.hear(mut a: WebappStudio, f: Vec<str>) {
         a.current_repo = webapp_f(f, 11)
         a.current_branch = if webapp_f(f, 12).len() > 0 { webapp_f(f, 12) } else { "main".clone() }
         a.current_root = webapp_f(f, 13)
-        a.notice = webapp_f(f, 14)
+        a.notice = webapp_dec(webapp_f(f, 14))
         if a.edit_origin.len() == 0 { a.edit_origin = a.current_origin.clone() }
         if a.edit_repo.len() == 0 { a.edit_repo = a.current_repo.clone() }
         if a.edit_branch.len() == 0 { a.edit_branch = a.current_branch.clone() }
@@ -73,54 +142,225 @@ fn WebappStudio.hear(mut a: WebappStudio, f: Vec<str>) {
         a.requests = []
         a.pages = []
         a.keys = []
+        a.fields = []
+        a.fields_ready = false
+        a.remotes = []
+        a.schedules = []
+        a.views = []
+        a.view_open = ""
+        a.view_title = ""
+        a.view_error = ""
+        a.view_cols = []
+        a.view_rows = []
+        a.locales = []
+        a.locale_active = ""
+        a.locale_open = false
+        a.phase = "idle"
+        a.message = ""
+        a.load_problem = ""
+        a.changes_open = false
+        a.scheduling_open = false
+        a.moving_id = ""
+        a.schedule_at = ""
+        a.reviewer = false
+        a.awaiting = 0u64
+        a.publish_id = ""
+        a.publish_by = ""
+        a.publish_at = ""
+        a.can_undo = false
         a.busy = false
     } else if tag == "studiocard" {
         a.sites.push(WebappStudioSite { origin: webapp_f(f, 1), slug: webapp_f(f, 2), org_id: webapp_f(f, 3), status: webapp_f(f, 4), people: webapp_u(webapp_f(f, 5)) })
+    } else if tag == "studiopeople" {
+        let origin = webapp_f(f, 1)
+        let people = webapp_u(webapp_f(f, 2))
+        for i in 0..a.sites.len() {
+            if a.sites[i].origin == origin { a.sites[i].people = people }
+        }
     } else if tag == "studiorequest" {
         a.requests.push(webapp_f(f, 1))
     } else if tag == "studiopage" {
-        a.pages.push(webapp_f(f, 1))
+        a.pages.push(webapp_dec(webapp_f(f, 1)))
     } else if tag == "studiostatus" {
         let origin = webapp_f(f, 1)
         let status = webapp_f(f, 2)
         for i in 0..a.sites.len() {
             if a.sites[i].origin == origin { a.sites[i].status = status.clone() }
         }
-        if a.current_origin == origin { a.current_slug = a.current_slug.clone() }
     } else if tag == "studionote" {
-        a.notice = webapp_f(f, 1)
-        a.edit_note = webapp_f(f, 1)
-        a.invite_note = webapp_f(f, 1)
-        a.key_message = webapp_f(f, 1)
+        let text = webapp_dec(webapp_f(f, 1))
+        a.notice = text.clone()
+        a.edit_note = text.clone()
+        a.invite_note = text.clone()
+        a.key_message = text.clone()
         a.busy = false
     } else if tag == "studioinvite" {
-        a.invite_note = webapp_f(f, 1)
-        a.invite_link = webapp_f(f, 2)
+        a.invite_note = webapp_dec(webapp_f(f, 1))
+        a.invite_link = webapp_dec(webapp_f(f, 2))
         a.busy = false
     } else if tag == "studiokey" {
         a.keys.push(WebappStudioKey { name: webapp_f(f, 1), published: webapp_b(webapp_f(f, 2)) })
+    } else if tag == "studiofields" {
+        a.fields = []
+        a.fields_ready = webapp_b(webapp_f(f, 1))
+    } else if tag == "studiofield" {
+        let verdict = webapp_f(f, 2)
+        let template = webapp_b(webapp_f(f, 11))
+        a.fields.push(WebappStudioField {
+            id: webapp_f(f, 1), verdict: verdict.clone(), text: webapp_dec(webapp_f(f, 3)),
+            value: webapp_dec(webapp_f(f, 4)), initial: webapp_dec(webapp_f(f, 5)), note: webapp_dec(webapp_f(f, 6)),
+            section: webapp_dec(webapp_f(f, 7)), label: webapp_dec(webapp_f(f, 8)), kind: webapp_f(f, 9),
+            locale: webapp_dec(webapp_f(f, 10)), template: template, locked: verdict == "locked",
+            saved_by: webapp_dec(webapp_f(f, 12))
+        })
+    } else if tag == "studioremotes" {
+        a.remotes = []
+    } else if tag == "studioremote" {
+        a.remotes.push(WebappStudioRemote { route: webapp_f(f, 1), original: webapp_dec(webapp_f(f, 2)), text: webapp_dec(webapp_f(f, 3)), by: webapp_dec(webapp_f(f, 4)), at: webapp_f(f, 5), status: webapp_f(f, 6) })
+    } else if tag == "studioschedules" {
+        a.schedules = []
+    } else if tag == "studioschedule" {
+        a.schedules.push(WebappStudioSchedule { id: webapp_f(f, 1), status: webapp_f(f, 2), run_at: webapp_f(f, 3), by: webapp_dec(webapp_f(f, 4)), changes: webapp_u(webapp_f(f, 5)), error: webapp_dec(webapp_f(f, 6)) })
+    } else if tag == "studioviews" {
+        a.views = []
+    } else if tag == "studioview" {
+        a.views.push(WebappStudioView { id: webapp_f(f, 1), title: webapp_dec(webapp_f(f, 2)), description: webapp_dec(webapp_f(f, 3)), problem: webapp_dec(webapp_f(f, 4)) })
+    } else if tag == "studioviewrows" {
+        a.view_title = webapp_dec(webapp_f(f, 1))
+        a.view_total = webapp_u(webapp_f(f, 2))
+        a.view_error = webapp_dec(webapp_f(f, 3))
+        a.view_cols = []
+        a.view_rows = []
+    } else if tag == "studioviewcol" {
+        a.view_cols.push(webapp_dec(webapp_f(f, 1)))
+    } else if tag == "studioviewrow" {
+        let cells: Vec<str> = []
+        for k in 1..f.len() {
+            cells.push(webapp_dec(f[k].clone()))
+        }
+        a.view_rows.push(cells)
+    } else if tag == "studiolocale" {
+        a.locale_active = webapp_f(f, 1)
+        a.locales = []
+        for part in std.text.split(webapp_dec(webapp_f(f, 2)), "|") {
+            if part.len() > 0 { a.locales.push(part.clone()) }
+        }
+    } else if tag == "studiophase" {
+        a.phase = webapp_f(f, 1)
+        let msg = webapp_dec(webapp_f(f, 2))
+        a.message = msg
+        if a.phase == "sent" && a.message.len() == 0 { a.message = "Published".clone() }
+        a.busy = false
+    } else if tag == "studioload" {
+        a.load_problem = webapp_f(f, 1)
+        a.login_href = webapp_dec(webapp_f(f, 2))
+        if a.load_problem.len() > 0 {
+            a.fields = []
+            a.fields_ready = false
+            a.phase = "idle"
+            a.message = ""
+        }
+    } else if tag == "studiopublish" {
+        a.publish_id = webapp_f(f, 1)
+        a.publish_by = webapp_dec(webapp_f(f, 2))
+        a.publish_at = webapp_f(f, 3)
+        a.can_undo = a.publish_id.len() > 0
+    } else if tag == "studioreview" {
+        a.awaiting = webapp_u(webapp_f(f, 1))
+        a.reviewer = webapp_b(webapp_f(f, 2))
+    } else if tag == "studioroute" {
+        a.route = webapp_dec(webapp_f(f, 1))
+        a.view_open = ""
+        a.fields = []
+        a.fields_ready = false
+        a.load_problem = ""
+        a.message = ""
+        a.phase = "idle"
+    } else if tag == "studiofieldvalue" {
+        let id = webapp_f(f, 1)
+        let text = webapp_dec(webapp_f(f, 2))
+        for i in 0..a.fields.len() {
+            if a.fields[i].id == id { a.fields[i].value = text.clone() }
+        }
+    } else if tag == "studiopreview" {
+        a.preview_state = webapp_f(f, 1)
+    } else if tag == "studiorebase" {
+        let id = webapp_f(f, 1)
+        let text = webapp_dec(webapp_f(f, 2))
+        for i in 0..a.fields.len() {
+            if a.fields[i].id == id {
+                if a.fields[i].template { a.fields[i].initial = text.clone() } else { a.fields[i].text = text.clone() }
+                a.fields[i].value = text.clone()
+            }
+        }
     }
 }
 
 fn WebappStudio.ask(a: WebappStudio, kind: str) -> str {
-    std.json.encode(WaStudioAsk { kind: kind.clone(), slug: a.current_slug.clone(), route: a.route.clone(), origin: a.edit_origin.clone(), repo: a.edit_repo.clone(), branch: a.edit_branch.clone(), root: a.edit_root.clone(), text: "".clone() })
+    std.json.encode(WaStudioAsk { kind: kind.clone(), slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone(), repo: a.edit_repo.clone(), branch: a.edit_branch.clone(), root: a.edit_root.clone() })
 }
+
+fn WebappStudio.field_ask(a: WebappStudio, kind: str, id: str, text: str) -> str {
+    std.json.encode(WaStudioAsk { kind: kind.clone(), slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone(), id: id.clone(), text: text.clone() })
+}
+
+fn webapp_studio_original(f: WebappStudioField) -> str {
+    if f.initial.len() > 0u64 { f.initial.clone() } else { f.text.clone() }
+}
+
+pub fn webapp_studio_changes(a: WebappStudio) -> Vec<WebappStudioChange> {
+    let out: Vec<WebappStudioChange> = []
+    for i in 0..a.fields.len() {
+        let f = a.fields[i]
+        if f.locked { continue }
+        if f.value == webapp_studio_original(f.clone()) { continue }
+        let seen = false
+        for c in 0..out.len() {
+            if out[c].was == f.text { seen = true }
+        }
+        if seen { continue }
+        let by = {
+            let found = ""
+            for r in 0..a.remotes.len() {
+                let rem = a.remotes[r]
+                if rem.status != "published" && rem.original == f.text && rem.text == f.value { found = rem.by.clone() }
+            }
+            found
+        }
+        out.push(WebappStudioChange { label: f.label.clone(), was: f.text.clone(), now: f.value.clone(), by: by })
+    }
+    out
+}
+
+fn webapp_studio_status_text(status: str) -> str {
+    if status == "approved" { "Approved".clone() }
+    else if status == "changes_requested" { "Changes requested".clone() }
+    else { "Awaiting review".clone() }
+}
+
+fn webapp_studio_initial(f: WebappStudioField) -> str { webapp_studio_original(f) }
 
 fn WebappStudio.update(mut a: WebappStudio, move m: WebappStudioMsg) -> str {
     match m {
         .Idle => ""
-        .Retry => ""
+        .Retry => {
+            if a.current_origin.len() == 0u64 { return "" }
+            a.load_problem = ""
+            a.fields = []
+            a.fields_ready = false
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-retry", slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone() })
+        }
         .OpenSite(slug) => std.json.encode(WaStudioAsk { kind: "webapp-studio-open", slug: slug.clone(), route: "".clone(), origin: "".clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() })
-        .SelectPage(route) => { a.route = route.clone(); std.json.encode(WaStudioAsk { kind: "webapp-studio-page", slug: a.current_slug.clone(), route: route, origin: a.current_origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() }) }
-        .Reload => { a.state = "loading".clone(); a.error = ""; std.json.encode(WaStudioAsk { kind: "webapp-studio-reload", slug: "".clone(), route: "".clone(), origin: "".clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() }) }
-        .Back => std.json.encode(WaStudioAsk { kind: "webapp-nav", slug: "".clone(), route: "".clone(), origin: "".clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "/studio".clone() })
+        .SelectPage(route) => { a.route = route.clone(); a.fields = []; a.fields_ready = false; a.load_problem = ""; a.message = ""; a.phase = "idle"; a.view_open = ""; std.json.encode(WaStudioAsk { kind: "webapp-studio-page", slug: a.current_slug.clone(), route: route, origin: a.current_origin.clone() }) }
+        .Reload => { a.state = "loading".clone(); a.error = ""; a.fields = []; a.fields_ready = false; a.load_problem = ""; std.json.encode(WaStudioAsk { kind: "webapp-studio-reload", slug: "".clone(), route: "".clone(), origin: "".clone() }) }
+        .Back => std.json.encode(WaStudioAsk { kind: "webapp-nav", slug: "".clone(), route: "".clone(), origin: "".clone(), text: "/studio".clone() })
         .Panel(kind) => { a.panel = kind.clone(); a.edit_note = ""; a.invite_note = ""; a.key_message = ""; if kind == "settings" { a.edit_origin = a.current_origin.clone(); a.edit_repo = a.current_repo.clone(); a.edit_branch = a.current_branch.clone(); a.edit_root = a.current_root.clone(); std.json.encode(WaStudioAsk { kind: "webapp-studio-keys", slug: a.current_slug.clone(), route: "".clone(), origin: a.current_origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() }) } else { "" } }
         .ClosePanel => { a.panel = ""; a.edit_note = ""; a.invite_note = ""; a.invite_link = ""; a.key_message = ""; "" }
         .InviteEmail(t) => { a.invite_email = move t; "" }
         .InviteSend => {
             if a.busy { return "" }
             a.busy = true
-            std.json.encode(WaStudioAsk { kind: "webapp-studio-invite", slug: a.current_slug.clone(), route: "".clone(), origin: a.current_org.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: a.invite_email.trim().clone() })
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-invite", slug: a.current_slug.clone(), route: "".clone(), origin: a.current_org.clone(), text: a.invite_email.trim().clone() })
         }
         .SiteOrigin(t) => { a.edit_origin = move t; "" }
         .SiteRepo(t) => { a.edit_repo = move t; "" }
@@ -136,8 +376,118 @@ fn WebappStudio.update(mut a: WebappStudio, move m: WebappStudioMsg) -> str {
         .KeysPaste(t) => { a.pasted = move t; "" }
         .KeysUpload => { if a.busy { return "" }; a.busy = true; std.json.encode(WaStudioAsk { kind: "webapp-studio-keys-upload", slug: a.current_slug.clone(), route: "".clone(), origin: a.current_origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: a.pasted.clone() }) }
         .CreateSubmit => { a.edit_origin = "".clone(); a.edit_repo = "".clone(); a.edit_branch = "main".clone(); a.edit_root = "".clone(); a.panel = "create".clone(); a.edit_note = ""; "" }
-        .CopySnippet => std.json.encode(WaStudioAsk { kind: "webapp-studio-copy", slug: "".clone(), route: "".clone(), origin: a.current_origin.clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "__snippet".clone() })
-        .DisconnectGithub => std.json.encode(WaStudioAsk { kind: "webapp-studio-github-logout", slug: "".clone(), route: "".clone(), origin: "".clone(), repo: "".clone(), branch: "".clone(), root: "".clone(), text: "".clone() })
+        .CopySnippet => std.json.encode(WaStudioAsk { kind: "webapp-studio-copy", slug: "".clone(), route: "".clone(), origin: a.current_origin.clone(), text: "__snippet".clone() })
+        .DisconnectGithub => std.json.encode(WaStudioAsk { kind: "webapp-studio-github-logout", slug: "".clone(), route: "".clone(), origin: "".clone(), text: "".clone() })
+        .Draft(id, text) => {
+            if a.current_origin.len() == 0u64 { return "" }
+            let found = false
+            for i in 0..a.fields.len() {
+                if a.fields[i].id == id { found = true }
+            }
+            if !found { return "" }
+            let target = {
+                let t = ""
+                for i in 0..a.fields.len() {
+                    if a.fields[i].id == id { t = a.fields[i].text.clone() }
+                }
+                t
+            }
+            for i in 0..a.fields.len() {
+                if a.fields[i].id == id && a.fields[i].locked { return "" }
+            }
+            let shared = {
+                let flag = false
+                for i in 0..a.fields.len() {
+                    if a.fields[i].id == id && a.fields[i].verdict == "shared" && !a.fields[i].locked { flag = true }
+                }
+                flag
+            }
+            for i in 0..a.fields.len() {
+                let twin = a.fields[i].verdict == "shared" && a.fields[i].text == target && shared
+                if (a.fields[i].id == id || twin) && !a.fields[i].locked {
+                    a.fields[i].value = text.clone()
+                }
+            }
+            a.field_ask("webapp-studio-draft", id, text)
+        }
+        .Discard => {
+            if a.current_origin.len() == 0u64 { return "" }
+            for i in 0..a.fields.len() {
+                if !a.fields[i].locked { a.fields[i].value = webapp_studio_initial(a.fields[i]) }
+            }
+            a.message = ""
+            a.phase = "idle"
+            a.ask("webapp-studio-discard")
+        }
+        .Publish => {
+            if a.current_origin.len() == 0u64 || a.phase == "sending" { return "" }
+            if a.fields_ready && webapp_studio_changes(a).len() == 0u64 && a.awaiting == 0u64 { return "" }
+            a.phase = "sending".clone()
+            a.message = ""
+            a.ask("webapp-studio-publish")
+        }
+        .UndoPublish => {
+            if a.current_origin.len() == 0u64 || !a.can_undo || a.publish_id.len() == 0u64 || a.phase == "sending" { return "" }
+            a.phase = "sending".clone()
+            a.message = ""
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-undo", origin: a.current_origin.clone(), id: a.publish_id.clone() })
+        }
+        .Review(decision) => {
+            if a.current_origin.len() == 0u64 || !a.reviewer || a.awaiting == 0u64 || a.phase == "sending" { return "" }
+            a.phase = "sending".clone()
+            a.message = ""
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-review", origin: a.current_origin.clone(), decision: decision.clone() })
+        }
+        .ChangesToggle => { a.changes_open = !a.changes_open; "" }
+        .TogglePages => { a.pages_open = !a.pages_open; "" }
+        .TogglePreview => {
+            a.preview_open = !a.preview_open
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-preview", origin: a.current_origin.clone(), open: a.preview_open })
+        }
+        .PagesQuery(t) => { a.pages_query = move t; "" }
+        .ScheduleOpen => { a.scheduling_open = !a.scheduling_open; a.moving_id = ""; "" }
+        .ScheduleAt(t) => { a.schedule_at = move t; "" }
+        .Reschedule(id) => {
+            a.moving_id = id.clone()
+            for i in 0..a.schedules.len() {
+                if a.schedules[i].id == id { a.schedule_at = a.schedules[i].run_at.clone() }
+            }
+            ""
+        }
+        .ScheduleSubmit => {
+            if a.current_origin.len() == 0u64 { return "" }
+            let when = a.schedule_at.trim().clone()
+            if when.len() == 0u64 { return "" }
+            let moving = a.moving_id.clone()
+            a.moving_id = "".clone()
+            if moving.len() > 0u64 {
+                a.scheduling_open = false
+                std.json.encode(WaStudioAsk { kind: "webapp-studio-schedule-change", slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone(), id: moving, run_at: when })
+            } else {
+                a.scheduling_open = false
+                std.json.encode(WaStudioAsk { kind: "webapp-studio-schedule", slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone(), run_at: when })
+            }
+        }
+        .ScheduleCancel(id) => {
+            if a.current_origin.len() == 0u64 { return "" }
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-schedule-change", slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone(), id: id.clone(), run_at: "".clone() })
+        }
+        .ViewOpen(id) => {
+            a.view_open = id.clone()
+            a.view_title = "".clone()
+            a.view_error = "".clone()
+            a.view_cols = []
+            a.view_rows = []
+            a.view_total = 0u64
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-view", slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone(), id: id.clone() })
+        }
+        .ViewClose => { a.view_open = "".clone(); a.view_title = "".clone(); a.view_error = "".clone(); a.view_cols = []; a.view_rows = []; "" }
+        .LocaleToggle => { a.locale_open = !a.locale_open; "" }
+        .LocalePick(code) => {
+            a.locale_open = false
+            a.locale_active = code.clone()
+            std.json.encode(WaStudioAsk { kind: "webapp-studio-locale", slug: a.current_slug.clone(), route: a.route.clone(), origin: a.current_origin.clone(), locale: code.clone() })
+        }
     }
 }
 
@@ -152,75 +502,312 @@ fn webapp_studio_snippet(a: WebappStudio) -> str {
     "<script src=\"${origin}/feega-site.js\" defer></script>".clone()
 }
 
+fn webapp_studio_match(q: str, text: str) -> bool {
+    let needle = std.text.lower(q.trim())
+    if needle.len() == 0u64 { return true }
+    std.text.lower(text).contains(needle)
+}
+
+fn webapp_studio_idle(a: WebappStudio) -> bool {
+    if a.phase == "sending" { return true }
+    if webapp_studio_changes(a).len() > 0u64 { return false }
+    if a.awaiting > 0u64 { return false }
+    a.phase == "idle"
+}
+
+fn webapp_studio_field_changed(a: WebappStudio, f: WebappStudioField) -> bool {
+    f.value != webapp_studio_initial(f)
+}
+
+fn webapp_studio_toolbar(a: WebappStudio, with_site: bool, mut v: ui.View<Msg>) {
+    kit.row(mut v, "wa_studio_bar", kit.Style { w: .Fill, h: .Px(40.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, pl: 8.0, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
+        if with_site {
+            kit.tap(mut v, "home", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate("/studio".clone()))) { mut v => webapp_brand(mut v, 16.0, false) }
+            kit.tap(mut v, "pages", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, bg: if a.pages_open { WA_INPUT } else { kit.NONE }, hover_bg: WA_INPUT }, true, .WebappArea(.Studio(.TogglePages))) { mut v => webapp_icon(mut v, "i", .PanelLeft, 15.0, if a.pages_open { WA_TEXT } else { WA_TEXT2 }) }
+            kit.text(mut v, "site", a.current_slug, kit.Style { size: 13.0, fg: WA_TEXT2, pl: 4.0 })
+        } else {
+            kit.row(mut v, "brand", kit.Style { h: .Px(28.0), pl: 4.0, align: .Center }) { mut v => webapp_brand(mut v, 16.0, false) }
+        }
+        kit.grow(mut v, "g")
+        if a.locales.len() > 1u64 {
+            let labels: Vec<str> = []
+            for i in 0..a.locales.len() {
+                labels.push(a.locales[i].clone())
+            }
+            let label = if a.locale_active.len() > 0 { a.locale_active.clone() } else { "--".clone() }
+            kit.tap(mut v, "locale", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, gap: 4.0, radius: 6.0, bg: WA_INPUT, hover_bg: WA_HOVER, align: .Center }, true, .WebappArea(.Studio(.LocaleToggle))) { mut v =>
+                kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: WA_TEXT2 })
+            }
+            if a.locale_open {
+                for i in 0..a.locales.len() {
+                    let code = a.locales[i].clone()
+                    kit.tap(mut v, "lopt${i}", kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, align: .Center, bg: if code == a.locale_active { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.LocalePick(code.clone())))) { mut v =>
+                        kit.text(mut v, "t", code, kit.Style { size: 12.5, fg: WA_TEXT })
+                    }
+                }
+            }
+        }
+        let name = if a.email.len() > 0 { a.email.clone() } else { "?".clone() }
+        webapp_avatar(mut v, "avatar", name, 28.0)
+        if with_site {
+            kit.tap(mut v, "prev", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, bg: if a.preview_open { WA_INPUT } else { kit.NONE }, hover_bg: WA_INPUT }, true, .WebappArea(.Studio(.TogglePreview))) { mut v => webapp_icon(mut v, "i", .PanelRight, 15.0, if a.preview_open { WA_TEXT } else { WA_TEXT2 }) }
+        }
+    }
+}
+
 pub fn webapp_studio_view(a: WebappArea, mut v: ui.View<Msg>) {
     let s = a.studio
     if s.state == "loading" || s.state == "idle" {
-        kit.col(mut v, "studio_load", kit.Style { w: .Fill, h: .Fill, bg: WA_BG, align: .Center, justify: .Center }) { mut v =>
-            kit.text(mut v, "t", "Loading Studio…", kit.Style { size: 14.0, fg: WA_TEXT2 })
+        kit.col(mut v, "studio_load", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+            webapp_studio_toolbar(s, false, mut v)
+            kit.col(mut v, "main", kit.Style { w: .Fill, h: .Fill, pl: 32.0, pr: 32.0, pt: 64.0 }) { mut v =>
+                kit.text(mut v, "t", "Loading", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+            }
         }
         return
     }
     if s.mode == "picker" {
-        kit.col(mut v, "studio_pick", kit.Style { w: .Fill, h: .Fill, bg: WA_BG, pt: 64.0, pb: 64.0, pl: 20.0, pr: 20.0, gap: 18.0, align: .Center }) { mut v =>
-            webapp_brand(mut v, 22.0, true)
-            kit.col(mut v, "inner", kit.Style { w: .Px(520.0), max_w: 520.0, gap: 12.0 }) { mut v =>
-                if s.state == "error" || s.error.len() > 0 {
-                    webapp_notice(mut v, "e", if s.error.len() > 0 { s.error.clone() } else { "Cannot reach Feega".clone() }, 2)
-                    webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Studio(.Reload)))
-                } else if s.sites.len() == 0u64 {
-                    kit.text(mut v, "h", "No sites yet", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
-                    kit.text(mut v, "p", "Your agency has not added a site for you. Ask them to add one in Feega.", kit.Style { w: .Fill, size: 14.0, line: 20.0, fg: WA_TEXT2 })
-                } else {
-                    kit.text(mut v, "h", "Your sites", kit.Style { w: .Fill, size: 24.0, weight: .Semibold, fg: WA_TEXT })
-                    for i in 0..s.sites.len() {
-                        let site = s.sites[i]
-                        kit.tap(mut v, "site${i}", kit.Style { w: .Fill, h: .Px(46.0), radius: 10.0, pl: 14.0, pr: 14.0, align: .Center, bg: WA_INPUT, hover_bg: WA_HOVER }, false, .WebappArea(.Studio(.OpenSite(site.slug.clone())))) { mut v =>
-                            kit.text(mut v, "t", site.slug, kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+        kit.col(mut v, "studio_pick", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
+            webapp_studio_toolbar(s, false, mut v)
+            kit.scroll(mut v, "sc", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+                kit.col(mut v, "col", kit.Style { w: .Fill, align: .Start, pt: 64.0, pb: 64.0, pl: 20.0, pr: 20.0, gap: 12.0 }) { mut v =>
+                    kit.col(mut v, "inner", kit.Style { w: .Px(560.0), max_w: 560.0, gap: 12.0 }) { mut v =>
+                        if s.state == "error" || s.error.len() > 0 {
+                            webapp_notice(mut v, "e", if s.error.len() > 0 { s.error.clone() } else { "Cannot reach Feega".clone() }, 2)
+                            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Studio(.Reload)))
+                        } else if s.sites.len() == 0u64 {
+                            kit.text(mut v, "h", "No sites yet", kit.Style { w: .Fill, size: 18.0, weight: .Semibold, fg: WA_TEXT })
+                            kit.text(mut v, "p", "Your agency has not added a site for you. Ask them to add one in Feega.", kit.Style { w: .Fill, size: 14.0, line: 20.0, fg: WA_TEXT2 })
+                        } else {
+                            kit.text(mut v, "h", "Your sites", kit.Style { w: .Fill, size: 18.0, weight: .Semibold, fg: WA_TEXT })
+                            for i in 0..s.sites.len() {
+                                let site = s.sites[i]
+                                kit.tap(mut v, "site${i}", kit.Style { w: .Fill, h: .Px(38.0), radius: 6.0, pl: 14.0, pr: 14.0, align: .Center, bg: WA_INPUT, hover_bg: WA_HOVER }, false, .WebappArea(.Studio(.OpenSite(site.slug.clone())))) { mut v =>
+                                    kit.text(mut v, "t", site.slug, kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+                                }
+                            }
                         }
                     }
                 }
-            }
+            })
         }
         return
     }
+    let pw = v.width() * 0.46
     kit.col(mut v, "studio_site", kit.Style { w: .Fill, h: .Fill, bg: WA_BG }) { mut v =>
-        kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(44.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, pl: 10.0, pr: 10.0, gap: 8.0, align: .Center }) { mut v =>
-            kit.tap(mut v, "home", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 8.0, align: .Center, justify: .Center, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate("/studio".clone()))) { mut v => webapp_brand(mut v, 16.0, false) }
-            kit.text(mut v, "site", s.current_slug, kit.Style { size: 13.5, fg: WA_TEXT2 })
-            kit.grow(mut v, "g")
-            if s.github_connected && s.admin { webapp_btn(mut v, "gh", "Disconnect GitHub", 1, .WebappArea(.Studio(.DisconnectGithub))) }
-            webapp_btn(mut v, "rel", "Reload", 1, .WebappArea(.Studio(.Reload)))
-            kit.text(mut v, "mail", s.email, kit.Style { size: 12.5, fg: WA_TEXT3 })
-        }
+        webapp_studio_toolbar(s, true, mut v)
         if s.notice.len() > 0 {
             kit.col(mut v, "notice", kit.Style { w: .Fill, pt: 8.0, pl: 12.0, pr: 12.0 }) { mut v => webapp_notice(mut v, "n", s.notice, 0) }
         }
-        let pw = v.width() * 0.46
         kit.row(mut v, "body", kit.Style { w: .Fill, h: .Fill }) { mut v =>
-            kit.col(mut v, "left", kit.Style { w: .Fill, h: .Fill, pt: 16.0, pb: 16.0, pl: 18.0, pr: 18.0, gap: 12.0 }) { mut v =>
-                if s.pages.len() == 0u64 {
-                    kit.text(mut v, "empty", "Loading pages…", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT3 })
-                } else {
-                    kit.text(mut v, "ph", "Pages", kit.Style { w: .Fill, size: 12.5, weight: .Medium, fg: WA_TEXT3 })
-                    for i in 0..s.pages.len() {
-                        let pg = s.pages[i]
-                        let on = pg == s.route
-                        kit.tap(mut v, "pg${i}", kit.Style { w: .Fill, h: .Px(34.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.SelectPage(pg.clone())))) { mut v =>
-                            kit.text(mut v, "t", pg, kit.Style { w: .Fill, size: 13.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+            kit.col(mut v, "panel", kit.Style { w: .Fill, h: .Fill, bg: WA_PANEL, clip: true }) { mut v =>
+                if s.load_problem == "signedOut" {
+                    kit.row(mut v, "msgs", kit.Style { w: .Fill, h: .Px(44.0), pl: 16.0, pr: 16.0, align: .Center, gap: 8.0, border: WA_LINE, border_w: 1.0 }) { mut v =>
+                        kit.text(mut v, "m", "Your session ended.", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT2 })
+                        webapp_link(mut v, "signin", "Sign in again", .WebappArea(.Navigate(s.login_href.clone())))
+                    }
+                }
+                kit.row(mut v, "cms", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+                    if s.pages_open {
+                        kit.col(mut v, "aside", kit.Style { w: .Px(232.0), h: .Fill, border: WA_LINE, border_w: 1.0, pl: 10.0, pr: 10.0, pt: 10.0, pb: 10.0, gap: 8.0 }) { mut v =>
+                            webapp_field(mut v, "pq", "Search", s.pages_query, { move t => .WebappArea(.Studio(.PagesQuery(move t))) })
+                            kit.scroll(mut v, "plist", kit.Style { w: .Fill, h: .Fill, gap: 2.0 }, { mut v =>
+                                let seen = 0u64
+                                for i in 0..s.pages.len() {
+                                    let pg = s.pages[i]
+                                    if !webapp_studio_match(s.pages_query.clone(), pg.clone()) { continue }
+                                    seen += 1u64
+                                    let on = pg == s.route
+                                    kit.tap(mut v, "pg${i}", kit.Style { w: .Fill, h: .Px(30.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.SelectPage(pg.clone())))) { mut v =>
+                                        kit.text(mut v, "t", pg, kit.Style { w: .Fill, size: 13.0, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+                                    }
+                                }
+                                if s.pages.len() > 0u64 && seen == 0u64 {
+                                    kit.text(mut v, "none", "Nothing matches \"${s.pages_query.trim()}\"", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3, pt: 4.0 })
+                                }
+                                if s.views.len() > 0u64 {
+                                    kit.text(mut v, "hdata", "Data", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: WA_TEXT3, pt: 10.0, pb: 2.0 })
+                                    for i in 0..s.views.len() {
+                                        let vw = s.views[i]
+                                        let on = vw.id == s.view_open
+                                        kit.tap(mut v, "vw${i}", kit.Style { w: .Fill, h: .Px(30.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.ViewOpen(vw.id.clone())))) { mut v =>
+                                            kit.text(mut v, "t", vw.title, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT })
+                                        }
+                                    }
+                                }
+                            })
+                        }
+                    }
+                    kit.col(mut v, "main", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+                        kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(44.0), pl: 10.0, pr: 10.0, gap: 4.0, align: .Center, border: WA_LINE, border_w: 1.0 }) { mut v =>
+                            kit.grow(mut v, "g")
+                            let changes = webapp_studio_changes(s).len()
+                            kit.tap(mut v, "changes", kit.Style { w: .Hug, h: .Px(24.0), pl: 8.0, pr: 8.0, gap: 4.0, radius: 12.0, align: .Center, bg: if s.changes_open { kit.rgba(0xFF5100, 0.16) } else { WA_INPUT }, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.ChangesToggle))) { mut v =>
+                                kit.text(mut v, "t", if changes > 0u64 { "Changes ${changes}" } else { "Changes" }, kit.Style { size: 11.5, fg: if s.changes_open { WA_ORANGE } else { WA_TEXT2 } })
+                            }
+                            if s.can_undo {
+                                kit.tap(mut v, "undo", kit.Style { w: .Hug, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 12.0, align: .Center, bg: WA_INPUT, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.UndoPublish))) { mut v =>
+                                    kit.text(mut v, "t", "Undo last publish", kit.Style { size: 11.5, fg: WA_TEXT2 })
+                                }
+                            }
+                            let idle = webapp_studio_idle(s)
+                            let discard = if idle { kit.rgba(0x262626, 0.4) } else { WA_INPUT }
+                            kit.tap(mut v, "discard", kit.Style { w: .Hug, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 12.0, align: .Center, bg: discard, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.Discard))) { mut v =>
+                                kit.text(mut v, "t", "Discard", kit.Style { size: 11.5, fg: if idle { WA_TEXT3 } else { WA_TEXT2 } })
+                            }
+                            kit.tap(mut v, "sched", kit.Style { w: .Hug, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 12.0, align: .Center, bg: WA_INPUT, hover_bg: WA_HOVER }, true, .WebappArea(.Studio(.ScheduleOpen))) { mut v =>
+                                kit.text(mut v, "t", "Schedule", kit.Style { size: 11.5, fg: if idle { WA_TEXT3 } else { WA_TEXT2 } })
+                            }
+                            let pub_bg = if idle { kit.rgba(0xFF5100, 0.4) } else { WA_ORANGE }
+                            kit.tap(mut v, "publish", kit.Style { w: .Hug, h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 12.0, align: .Center, bg: pub_bg, hover_bg: WA_ORANGE_H }, true, .WebappArea(.Studio(.Publish))) { mut v =>
+                                kit.text(mut v, "t", if s.phase == "sending" { "Publishing" } else { "Publish" }, kit.Style { size: 11.5, fg: kit.rgb(0xFFFFFF) })
+                            }
+                        }
+                        kit.col(mut v, "banners", kit.Style { w: .Fill, pl: 14.0, pr: 14.0, gap: 6.0 }) { mut v =>
+                            if s.message.len() > 0 {
+                                kit.text(mut v, "msg", s.message, kit.Style { w: .Fill, size: 12.0, fg: if s.phase == "sent" { WA_TEXT2 } else { WA_TEXT2 }, pt: 8.0 })
+                            }
+                            if s.load_problem == "failed" {
+                                kit.row(mut v, "failed", kit.Style { w: .Fill, bg: WA_INPUT, radius: 8.0, pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                                    kit.text(mut v, "t", "Could not load. Check your connection.", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT })
+                                    webapp_link(mut v, "retry", "Try again", .WebappArea(.Studio(.Retry)))
+                                }
+                            }
+                            let failed_schedule = {
+                                let text = ""
+                                for i in 0..s.schedules.len() {
+                                    if s.schedules[i].status == "failed" && s.schedules[i].error.len() > 0 { text = s.schedules[i].error.clone() }
+                                }
+                                text
+                            }
+                            if failed_schedule.len() > 0 {
+                                kit.text(mut v, "sfail", "A scheduled publish failed: ${failed_schedule}", kit.Style { w: .Fill, size: 12.5, fg: WA_RED, pt: 6.0 })
+                            }
+                            if s.schedules.len() > 0u64 {
+                                for i in 0..s.schedules.len() {
+                                    let sc = s.schedules[i]
+                                    if sc.status != "scheduled" && sc.status != "running" && sc.status != "failed" { continue }
+                                    kit.row(mut v, "sch${i}", kit.Style { w: .Fill, gap: 6.0, align: .Center, pt: 4.0 }) { mut v =>
+                                        kit.text(mut v, "when", sc.run_at, kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT2 })
+                                        kit.text(mut v, "state", "${sc.status} · ${sc.changes} ${if sc.changes == 1u64 { "change" } else { "changes" }} · ${sc.by}", kit.Style { size: 11.5, fg: WA_TEXT3 })
+                                        if sc.status == "scheduled" || sc.status == "failed" {
+                                            webapp_link(mut v, "resched${i}", "Reschedule", .WebappArea(.Studio(.Reschedule(sc.id.clone()))))
+                                        }
+                                        if sc.status == "scheduled" {
+                                            webapp_link(mut v, "cancel${i}", "Cancel", .WebappArea(.Studio(.ScheduleCancel(sc.id.clone()))))
+                                        }
+                                    }
+                                }
+                            }
+                            if s.awaiting > 0u64 {
+                                kit.row(mut v, "await", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                                    kit.text(mut v, "c", "${s.awaiting} waiting for approval", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT2 })
+                                    if s.reviewer {
+                                        webapp_btn(mut v, "reject", "Reject", 1, .WebappArea(.Studio(.Review("reject".clone()))))
+                                        webapp_btn(mut v, "approve", "Approve and publish", 0, .WebappArea(.Studio(.Review("approve".clone()))))
+                                    }
+                                }
+                            }
+                            if s.scheduling_open || s.moving_id.len() > 0u64 {
+                                kit.row(mut v, "plan", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                    webapp_field(mut v, "when", "2026-12-30T10:00", s.schedule_at, { move t => .WebappArea(.Studio(.ScheduleAt(move t))) })
+                                    webapp_btn(mut v, "planok", if s.moving_id.len() > 0u64 { "Save" } else { "Schedule" }, 1, .WebappArea(.Studio(.ScheduleSubmit)))
+                                    if s.scheduling_open { webapp_btn(mut v, "planclose", "Close", 1, .WebappArea(.Studio(.ScheduleOpen))) }
+                                }
+                            }
+                        }
+                        kit.row(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+                            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+                                kit.col(mut v, "form", kit.Style { w: .Fill, max_w: 680.0, center: true, pt: 18.0, pb: 48.0, pl: 32.0, pr: 32.0, gap: 10.0 }) { mut v =>
+                                    if s.view_open.len() > 0u64 {
+                                        kit.text(mut v, "vt", if s.view_title.len() > 0 { s.view_title.clone() } else { "Loading".clone() }, kit.Style { w: .Fill, size: 16.0, weight: .Semibold, fg: WA_TEXT })
+                                        if s.view_error.len() > 0 {
+                                            kit.text(mut v, "ve", s.view_error, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+                                        } else {
+                                            let cols = s.view_cols.len()
+                                            if cols > 0u64 {
+                                                kit.row(mut v, "vh", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                                                    for c in 0..cols {
+                                                        kit.text(mut v, "c${c}", s.view_cols[c], kit.Style { w: .Fill, size: 11.5, weight: .Medium, fg: WA_TEXT3 })
+                                                    }
+                                                }
+                                                for r in 0..s.view_rows.len() {
+                                                    let row_cells = s.view_rows[r]
+                                                    kit.row(mut v, "vr${r}", kit.Style { w: .Fill, gap: 8.0, border: WA_LINE, border_w: 1.0, pt: 6.0, pb: 6.0 }) { mut v =>
+                                                        for c in 0..cols {
+                                                            let value = if c < row_cells.len() { row_cells[c].clone() } else { "".clone() }
+                                                            kit.text(mut v, "c${c}", value, kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT2, line: 17.0 })
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            kit.text(mut v, "total", "${s.view_total} ${if s.view_total == 1u64 { "row" } else { "rows" }}", kit.Style { w: .Fill, size: 12.0, fg: WA_TEXT3 })
+                                        }
+                                    } else {
+                                        if s.preview_state == "unavailable" && s.load_problem == "" {
+                                            kit.text(mut v, "nopreview", "The live page did not connect in time. Add the Feega script to the site or install the Feega extension to edit on the page, or reload if it was slow. You can still change the texts below.", kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WA_TEXT3, bg: WA_INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0 })
+                                        }
+                                        if s.load_problem == "" && s.fields_ready && s.fields.len() == 0u64 {
+                                            kit.text(mut v, "empty", "Nothing on this page can be edited here yet.", kit.Style { w: .Fill, size: 13.5, fg: WA_TEXT3, pt: 16.0 })
+                                        }
+                                        if s.fields_ready && s.load_problem == "" {
+                                            let page_name = if s.route == "/" { "Home".clone() } else { s.route.clone() }
+                                            kit.text(mut v, "ptitle", page_name, kit.Style { w: .Fill, size: 16.0, weight: .Semibold, fg: WA_TEXT })
+                                            kit.text(mut v, "lead", "Edit the text and pictures of this page. Changes save as a draft and go live only when you publish.", kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WA_TEXT3 })
+                                        }
+                                        let current_section = "".clone()
+                                        for i in 0..s.fields.len() {
+                                            let f = s.fields[i]
+                                            if f.section != current_section {
+                                                current_section = f.section.clone()
+                                                kit.text(mut v, "sec${i}", current_section, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: WA_TEXT3, pt: 8.0 })
+                                            }
+                                            let fid = f.id.clone()
+                                            kit.col(mut v, "fld${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                                                kit.row(mut v, "head", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                                    kit.text(mut v, "label", f.label, kit.Style { size: 13.5, weight: .Medium, fg: if f.locked { WA_TEXT3 } else { WA_TEXT } })
+                                                    if f.locale.len() > 0 {
+                                                        kit.text(mut v, "loc", f.locale, kit.Style { size: 11.0, fg: WA_TEXT2, bg: WA_INPUT, radius: 4.0, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+                                                    }
+                                                }
+                                                if f.saved_by.len() > 0 && !f.locked {
+                                                    kit.text(mut v, "by", "Edited by ${f.saved_by}", kit.Style { w: .Fill, size: 11.5, fg: WA_TEXT3 })
+                                                }
+                                                if f.note.len() > 0 && !f.locked {
+                                                    kit.text(mut v, "note", f.note, kit.Style { w: .Fill, size: 11.5, line: 16.0, fg: WA_TEXT3 })
+                                                }
+                                                if f.locked {
+                                                    kit.text(mut v, "val", f.value, kit.Style { w: .Fill, size: 13.5, line: 18.0, fg: WA_TEXT3, bg: WA_INPUT, radius: 8.0, pl: 10.0, pr: 10.0, pt: 8.0, pb: 8.0 })
+                                                } else {
+                                                    let h = if f.kind == "long" || f.kind == "template" { 60.0 } else { 38.0 }
+                                                    kit.field(mut v, "in", f.label, f.value, kit.Style { w: .Fill, h: .Px(h), size: 13.5, fg: WA_TEXT, bg: WA_INPUT, border: WA_LINE, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, pt: 8.0, pb: 8.0 }, { move t => .WebappArea(.Studio(.Draft(fid.clone(), move t))) })
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            })
+                        }
+                        if s.changes_open {
+                            let changes = webapp_studio_changes(s)
+                            kit.col(mut v, "drawer", kit.Style { w: .Fill, max_h: 220.0, bg: WA_PANEL, border: WA_LINE, border_w: 1.0, pt: 10.0, pb: 10.0, pl: 14.0, pr: 14.0, gap: 6.0 }) { mut v =>
+                                if changes.len() == 0u64 { kit.text(mut v, "none", "No changes yet.", kit.Style { size: 12.5, fg: WA_TEXT3 }) }
+                                for i in 0..changes.len() {
+                                    let c = changes[i]
+                                    kit.col(mut v, "ch${i}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                                        kit.text(mut v, "l", c.label, kit.Style { w: .Fill, size: 12.0, weight: .Medium, fg: WA_TEXT2 })
+                                        kit.text(mut v, "w", c.was, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: WA_TEXT3 })
+                                        kit.text(mut v, "n", c.now, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: WA_TEXT })
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                kit.grow(mut v, "g")
-                kit.text(mut v, "ed", "Fields come from the site overlay on the live page. If the site does not load feega-site.js there are no fields to edit here.", kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WA_TEXT3 })
-                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
-                    if s.admin {
-                        webapp_btn(mut v, "inv", "Invite", 1, .WebappArea(.Studio(.Panel("invite".clone()))))
-                        webapp_btn(mut v, "set", "Settings", 1, .WebappArea(.Studio(.Panel("settings".clone()))))
-                        webapp_btn(mut v, "new", "New studio", 1, .WebappArea(.Studio(.CreateSubmit)))
-                    }
-                }
             }
-            kit.col(mut v, "preview", kit.Style { w: .Px(pw), h: .Fill, bg: kit.rgb(0xFFFFFF) }) { _v => () }
+            if s.preview_open {
+                kit.col(mut v, "preview", kit.Style { w: .Px(pw), h: .Fill, bg: kit.rgb(0xFFFFFF) }) { _v => () }
+            }
         }
     }
     if s.panel.len() > 0 { webapp_studio_panel(a, mut v) }
@@ -306,4 +893,128 @@ test "studio create uses its own kind" {
 test "studio snippet embeds feega-site.js from the site origin" {
     let s = WebappStudio { current_origin: "https://client.example".clone() }
     assert webapp_studio_snippet(s).contains("https://client.example/feega-site.js")
+}
+
+test "studio field rows decode text and keep the route list" {
+    let s = WebappStudio { mode: "site".clone(), current_slug: "shop".clone(), current_origin: "https://shop.example".clone(), route: "/".clone() }
+    st_feed(mut s, ["studiofield\tf0\teditable\tBuild%20faster\tShip%20faster\tBuild%20faster\t\tTexts\tText\tshort\t\t0\t", "studiofield\tf1\tshared\tLine%20one%0ALine%20two\tLine%20one%0ALine%20two\tLine%20one%0ALine%20two\tUsed%20in%202\tTexts\tText\tlong\tf1\t0\tAda"])
+    assert s.fields.len() == 2u64
+    assert s.fields[0].text == "Build faster"
+    assert s.fields[0].value == "Ship faster"
+    assert s.fields[0].initial == "Build faster"
+    assert s.fields[1].value == "Line one\nLine two"
+    assert s.fields[1].verdict == "shared"
+    assert s.fields[1].kind == "long"
+    assert s.fields[1].saved_by == "Ada"
+    assert webapp_studio_changes(s).len() == 1u64
+    assert webapp_studio_changes(s)[0].now == "Ship faster"
+}
+
+test "editing a shared field drafts the same value for every shared twin" {
+    let s = WebappStudio { current_origin: "https://shop.example".clone(), fields: [
+        WebappStudioField { id: "f0", text: "Build faster", value: "Build faster", initial: "Build faster", verdict: "editable" },
+        WebappStudioField { id: "f1", text: "Welcome", value: "Welcome", initial: "Welcome", verdict: "shared" },
+        WebappStudioField { id: "f2", text: "Welcome", value: "Welcome", initial: "Welcome", verdict: "shared" },
+        WebappStudioField { id: "f3", text: "Locked", value: "Locked", initial: "Locked", verdict: "locked", locked: true }
+    ] }
+    let out = s.update(.Draft("f1".clone(), "Hello".clone()))
+    assert out.contains("\"kind\":\"webapp-studio-draft\"")
+    assert out.contains("\"id\":\"f1\"")
+    assert out.contains("\"text\":\"Hello\"")
+    assert s.fields[1].value == "Hello"
+    assert s.fields[2].value == "Hello"
+    assert s.update(.Draft("f3".clone(), "Changed".clone())) == ""
+    assert s.fields[3].value == "Locked"
+}
+
+test "studio save errors stay visible until the next successful state" {
+    let s = WebappStudio {}
+    st_row(mut s, "studiophase\tidle\tCannot%20reach%20Feega")
+    assert s.phase == "idle"
+    assert s.message == "Cannot reach Feega"
+    st_row(mut s, "studiophase\tsending\t")
+    assert s.phase == "sending"
+    assert s.message == ""
+}
+
+test "studio publish, discard and undo send the origin and the published id" {
+    let s = WebappStudio { current_origin: "https://shop.example".clone(), fields: [WebappStudioField { id: "f0", text: "Build faster", value: "Ship faster", initial: "Build faster", verdict: "editable" }] }
+    let pub = s.update(.Publish)
+    assert pub.contains("\"kind\":\"webapp-studio-publish\"")
+    assert pub.contains("\"origin\":\"https://shop.example\"")
+    assert s.phase == "sending"
+    assert s.update(.Publish) == ""
+    let back = WebappStudio { current_origin: "https://shop.example".clone(), fields: [WebappStudioField { id: "f0", text: "Build faster", value: "Ship faster", initial: "Build faster", verdict: "editable" }] }
+    let dis = back.update(.Discard)
+    assert dis.contains("\"kind\":\"webapp-studio-discard\"")
+    assert back.fields[0].value == "Build faster"
+    let undo = WebappStudio { current_origin: "https://shop.example".clone(), publish_id: "p1".clone(), can_undo: true }
+    let out = undo.update(.UndoPublish)
+    assert out.contains("\"kind\":\"webapp-studio-undo\"")
+    assert out.contains("\"id\":\"p1\"")
+}
+
+test "studio schedule, cancel and review ask with the right fields" {
+    let s = WebappStudio { current_origin: "https://shop.example".clone(), schedule_at: "2026-12-30T10:00".clone(), schedules: [WebappStudioSchedule { id: "s1", status: "scheduled" }] }
+    let plan = s.update(.ScheduleSubmit)
+    assert plan.contains("\"kind\":\"webapp-studio-schedule\"")
+    assert plan.contains("\"run_at\":\"2026-12-30T10:00\"")
+    let cancel = s.update(.ScheduleCancel("s1".clone()))
+    assert cancel.contains("\"kind\":\"webapp-studio-schedule-change\"")
+    assert cancel.contains("\"id\":\"s1\"")
+    assert empty_json_run(cancel.clone())
+    let empty = WebappStudio { current_origin: "https://shop.example".clone(), schedule_at: "".clone() }
+    assert empty.update(.ScheduleSubmit) == ""
+    let review = WebappStudio { current_origin: "https://shop.example".clone(), awaiting: 2u64, reviewer: true }
+    let yes = review.update(.Review("approve".clone()))
+    assert yes.contains("\"kind\":\"webapp-studio-review\"")
+    assert yes.contains("\"decision\":\"approve\"")
+    let reject = WebappStudio { current_origin: "https://shop.example".clone(), awaiting: 2u64, reviewer: true }
+    let no = reject.update(.Review("reject".clone()))
+    assert no.contains("\"decision\":\"reject\"")
+}
+
+fn empty_json_run(out: str) -> bool { out.contains("\"run_at\":\"\"") }
+
+test "studio view rows keep columns, rows and open state" {
+    let s = WebappStudio { views: [WebappStudioView { id: "orders", title: "Orders" }] }
+    let open = s.update(.ViewOpen("orders".clone()))
+    assert open.contains("\"kind\":\"webapp-studio-view\"")
+    assert open.contains("\"id\":\"orders\"")
+    assert s.view_open == "orders"
+    st_feed(mut s, ["studioviewrows\tOrders\t2\t", "studioviewcol\tid", "studioviewcol\tnote", "studioviewrow\t1\tfirst%0Aline", "studioviewrow\t2\tsecond"])
+    assert s.view_title == "Orders"
+    assert s.view_total == 2u64
+    assert s.view_cols.len() == 2u64
+    assert s.view_rows.len() == 2u64
+    assert s.view_rows[0][1] == "first\nline"
+    assert s.update(.ViewClose) == ""
+    assert s.view_open == ""
+}
+
+test "studio locale rows and picks carry the code" {
+    let s = WebappStudio { current_slug: "shop".clone() }
+    st_row(mut s, "studiolocale\ten\tItalian%7Cen%7CFrench")
+    assert s.locale_active == "en"
+    assert s.locales.len() == 3u64
+    let out = s.update(.LocalePick("Italian".clone()))
+    assert out.contains("\"kind\":\"webapp-studio-locale\"")
+    assert out.contains("\"locale\":\"Italian\"")
+}
+
+test "studio load problem keeps the sign in link and retry asks again" {
+    let s = WebappStudio { current_origin: "https://shop.example".clone(), route: "/about".clone() }
+    st_row(mut s, "studioload\tsignedOut\t/login?next=%2Fstudio%2Fshop")
+    assert s.load_problem == "signedOut"
+    assert s.login_href == "/login?next=/studio/shop"
+    let retry = s.update(.Retry)
+    assert retry.contains("\"kind\":\"webapp-studio-retry\"")
+    assert retry.contains("\"origin\":\"https://shop.example\"")
+    assert retry.contains("\"route\":\"/about\"")
+}
+
+test "studio questions do not send until the site is loaded" {
+    let s = WebappStudio {}
+    assert s.update(.Publish) == ""
+    assert s.update(.Discard) == ""
 }

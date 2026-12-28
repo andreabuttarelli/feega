@@ -4,6 +4,8 @@ namespace app
 const DOCK_BG: kit.Color = kit.rgb(0x0A0A0A)
 const DOCK_BORDER: kit.Color = kit.rgb(0x262626)
 const DEVICE_GAP: f32 = 80.0
+const NAV_BTN: f32 = 26.0
+const ADDR_W: f32 = 96.0
 priv const PAGE_MENU: str = "__page_menu"
 priv const MENU_ROW_H: f32 = 30.0
 priv const DOCK_GAP: f32 = 2.0
@@ -22,6 +24,19 @@ priv fn right_knob(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, icon_size: 
     kit.tap(mut v, key, kit.Style { w: .Px(KNOB), h: .Px(KNOB), radius: KNOB / 2.0, align: .Center, justify: .Center, bg, hover_bg: hover }, true, move msg) { mut v =>
         right_icon(mut v, "i", i, icon_size, c)
     }
+}
+
+priv fn right_nav_btn(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, label: str, enabled: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(NAV_BTN), h: .Px(NAV_BTN), radius: 8.0, align: .Center, justify: .Center, bg: kit.NONE, hover_bg: if enabled { HOVER_BG } else { kit.NONE } }, true, if enabled { msg } else { .Nothing }) { mut v =>
+        v.describe(0, label)
+        right_icon(mut v, "i", ic, ICON_S, if enabled { TEXT_2 } else { kit.rgb(0x4A4845) })
+    }
+}
+
+priv fn right_nav(s: State, mut v: ui.View<Msg>) {
+    right_nav_btn(mut v, "navback", .ArrowLeft, "Back", s.project.can_back(), .ViewsArea(.NavBack))
+    right_nav_btn(mut v, "navfwd", .ArrowRight, "Forward", s.project.can_forward(), .ViewsArea(.NavForward))
+    right_nav_btn(mut v, "navreload", .RefreshCw, "Reload", true, .ViewsArea(.NavReload))
 }
 
 priv fn right_pill(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, hover: kit.Color, fg: kit.Color, weight: kit.Weight, move msg: Msg) {
@@ -54,8 +69,13 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
             }
         } else {
+            right_nav(s, mut v)
+            pagelist_pages_button(s, mut v)
             tabs_bar(s, mut v)
-            kit.col(mut v, "tabgap", kit.Style { w: .Px(4.0), h: .Px(1.0) }) { _v => }
+            kit.col(mut v, "addrbox", kit.Style { w: .Px(ADDR_W), h: .Px(HEAD_H), justify: .Center, clip: true }) { mut v =>
+                pagelist_address(s, mut v)
+            }
+            pagelist_menu_button(s, mut v)
             right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))
         }
         kit.grow(mut v, "g")

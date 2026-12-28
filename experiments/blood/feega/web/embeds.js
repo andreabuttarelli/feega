@@ -295,7 +295,11 @@ function pickRow(slot, result) {
   return ['pick', slot, id, self, rect.x, rect.y, rect.width, rect.height, text, crumbs, pad, clean(styles['font-size'] ?? ''), clean(styles['border-radius'] ?? ''), press].map(clean).join('\t')
 }
 function emitPick(slot, result) { if (result) say(pickRow(slot, result)) }
-globalThis.feegaPick = emitPick
+globalThis.feegaPick = (slot, result) => {
+  emitPick(slot, result)
+  if (result) dispatchEvent(new CustomEvent('feega-native-pick', { detail: { slot, pick: result } }))
+}
+const nativePages = () => globalThis.feegaStandIns ?? new Map()
 function atStyle(slot, x, y) {
   inspectAt(slot, x, y, result => emitPick(slot, result))
 }
@@ -311,10 +315,11 @@ function pagePointIn(slot, event) {
   return { x, y }
 }
 function postSlot(slot, message) {
-  const one = all.get(slot)
-  try { one?.f?.contentWindow?.postMessage(message, '*') } catch {}
+  const frame = all.get(slot)?.f ?? nativePages().get(slot)
+  try { frame?.contentWindow?.postMessage(message, '*') } catch {}
 }
 function postAll(message) {
+  for (const frame of nativePages().values()) frame.contentWindow.postMessage(message)
   for (const [slot, one] of all) {
     if (slot === PLAY_SLOT || !one.f?.getAttribute('src')) continue
     try { one.f.contentWindow?.postMessage(message, '*') } catch {}
@@ -671,7 +676,18 @@ function stopPlay() {
 }
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
-  if (verb === 'page') { route = a; if (snapEl) { snapEl.remove(); snapEl = null } sync(); return }
+  if (verb === 'page') {
+    route = a
+    if (snapEl) { snapEl.remove(); snapEl = null }
+    const e = globalThis.feegaEngine
+    if (e && typeof e === 'object') {
+      e.route = a
+      dispatchEvent(new CustomEvent('feega-message', { detail: { kind: 'app', url: e.url || '', project: e.name || '', route: a } }))
+    }
+    dispatchEvent(new Event('feega-engine'))
+    sync()
+    return
+  }
   if (verb === 'send') {
     if (a && (a.includes('"__page"') || a.includes('"__canvas"'))) {
       try {

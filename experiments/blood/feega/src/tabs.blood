@@ -12,8 +12,8 @@ const TABS_PINNED_W: f32 = 40.0
 const TABS_REST_W: f32 = 28.0
 const TABS_REST_FIT: f32 = 36.0
 const TABS_REST_EXTRA: f32 = 32.0
-const TABS_ROOM_BASE: f32 = 235.0
-const TABS_STRIP_BASE: f32 = 221.0
+const TABS_ROOM_BASE: f32 = 465.0
+const TABS_STRIP_BASE: f32 = 451.0
 const TABS_MENU_W: f32 = 260.0
 const TABS_MENU_PAD: f32 = 5.0
 const TABS_MENU_GAP: f32 = 5.0
@@ -980,11 +980,11 @@ test "seven tabs overflow into small and the rest menu" {
     s.tabs.active = "system".clone()
     s.tabs.active_set = true
     let c = tabs_calc(s, 1024.0)
-    assert c.spans.len() == 5u64
-    assert c.rest.len() == 2u64
-    assert c.strip_w == 343.0
-    assert c.root_w == 375.0
-    assert c.scroll == 29.0
+    assert c.spans.len() == 1u64
+    assert c.rest.len() == 6u64
+    assert c.strip_w == 113.0
+    assert c.root_w == 145.0
+    assert c.scroll == 3.0
 }
 
 test "moving a tab onto another reorders it" {
@@ -1031,12 +1031,13 @@ test "active long tab shrinks before the strip overflows" {
     s.tabs.active = "system".clone()
     s.tabs.active_set = true
     let c = tabs_calc(s, 1024.0)
-    assert c.spans.len() == 5u64
-    assert c.rest.len() == 0u64
-    assert c.strip_w == 375.0
-    assert c.scroll == 0.0
-    assert c.spans[4].w < 120.0
-    assert c.spans[4].w > 118.0
+    assert c.spans.len() == 1u64
+    assert c.rest.len() == 4u64
+    assert c.strip_w == 113.0
+    assert c.root_w == 145.0
+    assert c.scroll == 3.0
+    assert c.spans[0].kind == "system"
+    assert c.spans[0].w == 116.0
 }
 
 test "close others keeps pinned tabs" {

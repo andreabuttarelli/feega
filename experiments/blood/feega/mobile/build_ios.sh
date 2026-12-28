@@ -14,7 +14,7 @@ Package {
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
     ]
-    ffi: Ffi { symbols: ["blood_ios_*", "blood_ui_*", "blood_mac_*", "blood_linux_*"] }
+    ffi: Ffi { symbols: ["blood_ios_*", "blood_ui_*", "blood_mac_*", "blood_linux_*", "feega_ios_*"] }
 }
 PKG
 cd "$P"

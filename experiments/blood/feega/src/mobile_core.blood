@@ -426,7 +426,50 @@ const MOBILE_TITLE_MAX: u64 = 200u64
     pub queue_edit_text: str = ""
     pub run_open_paths: Vec<str> = []
     pub link_note: str = ""
-}
+    pub api_base: str = "https://oh.feega.app"
+    pub supabase_url: str = ""
+    pub supabase_key: str = ""
+    pub access_token: str = ""
+    pub refresh_token: str = ""
+    pub expires_at: u64 = 0u64
+    pub user_id: str = ""
+    pub session_loaded: bool = false
+    pub booted: bool = false
+    pub net_out: Vec<NetCall> = []
+    pub hosts: Vec<HostRow> = []
+    pub hosts_load: u8 = 0u8
+    pub host_id: str = ""
+    pub host_kind: str = ""
+    pub host_cookie: str = ""
+    pub host_url: str = ""
+    pub host_online: bool = false
+    pub ws_open: bool = false
+    pub ws_ready: bool = false
+    pub ws_owner_grant: str = ""
+    pub ws_host_key: str = ""
+    pub ws_encrypted: bool = false
+    pub project_id: str = ""
+    pub pending_project: str = ""
+    pub pending_send: str = ""
+    pub pending_agent: str = ""
+    pub pending_request: str = ""
+    pub editor_url: str = ""
+    pub editor_origin: str = ""
+    pub editor_sid: str = ""
+    pub editor_host: str = ""
+    pub photos: Vec<PhotoRec> = []
+    pub photo_note: str = ""
+    pub photo_busy: bool = false
+    pub back_history: Vec<str> = []
+    pub page_can_back: bool = false
+    pub refresh_waiting: u8 = 0u8
+    pub refresh_then: str = ""
+    pub pkce_verifier: str = ""
+    pub last_opened_thread: str = ""
+    pub project_cloud: bool = false
+    pub shown_url: str = ""
+    pub pending_link_send: str = ""
+} 
 
 @derive(Eq, std.Json) pub struct AppEntry {
     pub app: str = ""
@@ -464,7 +507,9 @@ const MOBILE_TITLE_MAX: u64 = 200u64
     ViewerClose, ViewerPrev, ViewerNext, CameraClose, CameraAllow, CameraShoot,
     ProjectSwitchPick(str), ProjectSwitchOpen, CopyCommand, CloseConnect,
     LinkDrop(str), QueueEditStart(str), QueueEditText(str), QueueEditSave, QueueEditCancel, ChatQuery(str),
-    Incoming(str), CallbackBack
+    Incoming(str), CallbackBack,
+    PhotoPick(u8), PhotoRemove(str), PhotoClear, OpenPage(str, str), PageBack,
+    OAuthResult(str)
 }
 
 pub fn m_ink(c: kit.Color) -> ui.Color {
@@ -588,12 +633,31 @@ pub fn m_open_path(mut s: State, path: str) -> bool {
     let gate = s.gate_now()
     if clean == "/" || clean == "/projects" || clean == "/swipes" || clean == "/settings" || clean == "/delete-account" || clean == "/editor" || clean == "/page" || m_route_head(clean.clone()) == "thread" || m_route_head(clean.clone()) == "run" {
         if gate != .App { return m_land(mut s, gate) }
-        if clean == "/" || clean == "/projects" { s.screen = .Tabs; s.tab = .Projects; return true }
+        if clean == "/projects" { s.screen = .Tabs; s.tab = .Projects; return true }
+        if clean == "/" { s.screen = .Tabs; s.tab = .Chats; return true }
         if clean == "/swipes" { s.screen = .Tabs; s.tab = .Swipes; return true }
         if clean == "/settings" { s.screen = .Settings; return true }
         if clean == "/delete-account" { s.screen = .DeleteAccount; return true }
-        if clean == "/editor" { s.screen = .Editor; return true }
-        if clean == "/page" { s.screen = .Page; return true }
+        if clean == "/editor" {
+            let q = m_query_of(path.clone())
+            let pid = m_query_get(q.clone(), "project") ?? ""
+            let name = m_query_get(q, "name") ?? s.project.clone()
+            if pid.len() > 0u64 { s.project_id = pid }
+            s.editor_name = name
+            s.editor_project = s.project_id.clone()
+            s.screen = .Editor
+            if s.editor_url.len() == 0u64 { m_editor_open(mut s) }
+            return true
+        }
+        if clean == "/page" {
+            let q = m_query_of(path.clone())
+            let url = m_query_get(q.clone(), "url") ?? ""
+            let title = m_query_get(q, "title") ?? ""
+            if url.len() > 0u64 { s.page_url = url }
+            if title.len() > 0u64 { s.page_title = title }
+            s.screen = .Page
+            return true
+        }
         let segs = std.text.split(clean.clone(), "/")
         let id = if segs.len() > 2u64 { segs[2].clone() } else { "" }
         if id.len() == 0u64 { return false }
@@ -611,6 +675,12 @@ pub fn m_open_path(mut s: State, path: str) -> bool {
     if clean == "/paywall" { s.screen = .Paywall; s.bought = false; return true }
     if clean == "/auth/callback" { s.screen = .Callback; return true }
     false
+}
+
+fn m_query_of(path: str) -> str {
+    let at: Option<u64> = try { .Some(path.find("?")?) } catch { std.NotFound {} => .None }
+    if at is .Some(i) { return path[(i) + 1u64..path.len()].clone() }
+    ""
 }
 
 fn m_query_get(raw: str, key: str) -> Option<str> {
@@ -680,17 +750,55 @@ fn m_callback_link(raw: str) -> bool {
     raw.starts_with("feega-mobile://auth/callback") || raw.starts_with("feega://auth/callback")
 }
 
+
+fn m_apply_link_query(mut s: State, query: str) {
+    if query.len() == 0u64 { return }
+    let sheet = m_query_get(query.clone(), "sheet") ?? ""
+    if sheet == "account" { s.sheet = .Account }
+    else if sheet == "plus" { s.sheet = .Plus; s.plus_screen = .Root }
+    else if sheet == "camera" { s.sheet = .Camera }
+    else if sheet == "agents" { s.sheet = .Agents }
+    else if sheet == "import" { s.sheet = .Plus; s.plus_screen = .Import }
+    else if sheet == "new-chat" { s.sheet = .NewChat }
+    else if sheet == "policy" { s.sheet = .Policy }
+    else if sheet == "switch-agent" { s.sheet = .SwitchAgent }
+    else if sheet == "own" { s.sheet = .OwnComputer }
+    else if sheet == "project-switch" { s.sheet = .ProjectSwitch }
+    let pick = m_query_get(query.clone(), "pick") ?? ""
+    if pick == "library" { m_pick_photo(mut s, 0u8) }
+    else if pick == "camera" { s.camera_allowed = true; m_pick_photo(mut s, 1u8) }
+    else if pick == "paste" { m_pick_photo(mut s, 2u8) }
+    let email = m_query_get(query.clone(), "email") ?? ""
+    if email.len() > 0u64 {
+        s.email_address = email
+        s.email_mode = .SignIn
+        let password = m_query_get(query.clone(), "password") ?? ""
+        if password.len() > 0u64 { s.email_password = password }
+        s.screen = .Email
+        if (m_query_get(query.clone(), "submit") ?? "") == "1" { m_email_submit(mut s) }
+    }
+    let text = m_query_get(query.clone(), "send") ?? ""
+    if text.len() > 0u64 {
+        s.pending_link_send = text
+        if s.ws_ready && s.screen == .Thread { m_flush_link_send(mut s) }
+    }
+}
+
+fn m_flush_link_send(mut s: State) {
+    if s.pending_link_send.len() == 0u64 { return }
+    let text = s.pending_link_send.clone()
+    s.pending_link_send = ""
+    if s.thread_id == "new" || s.thread_id.len() == 0u64 { return }
+    s.draft = text
+    m_thread_send(mut s)
+}
+
 pub fn m_open_incoming(mut s: State, raw: str) -> bool {
     let link = raw.trim()
     if link.len() == 0u64 { return false }
     if link.starts_with("/") { return m_open_path(mut s, link) }
     if m_callback_link(link.clone()) {
-        s.screen = .Callback
-        match m_session_from_callback(link.clone()) {
-            .Error(msg) => { s.callback_problem = msg }
-            .Tokens(_, _) => { s.callback_problem = "Sign-in is not connected in this build." }
-            .Code(_) => { s.callback_problem = "Sign-in is not connected in this build." }
-        }
+        m_handle_exchange(mut s, link.clone())
         return true
     }
     let parsed: Option<std.url.Url> = try { .Some(std.url.parse(link.clone())?) } catch { std.Malformed {} => .None }
@@ -712,7 +820,25 @@ pub fn m_open_incoming(mut s: State, raw: str) -> bool {
         s.pair_pasted = link
         return true
     }
-    if (scheme == "https" || scheme == "http") && host == "oh.feega.app" { return m_open_path(mut s, u.path.clone()) }
+    if (scheme == "https" || scheme == "http") && host == "oh.feega.app" {
+        let q = u.query ?? ""
+        let p = if q.len() > 0u64 { "${u.path}?${q}" } else { u.path.clone() }
+        let from = s.route_now()
+        let ok = m_open_path(mut s, p)
+        if ok && from != s.route_now() { s.back_history.push(from) }
+        if ok { m_apply_link_query(mut s, q) }
+        return ok
+    }
+    if scheme == "feega-mobile" || scheme == "feega" {
+        let p = if u.path.len() == 0u64 || u.path == "/" { "/${host}" } else { "/${host}${u.path}" }
+        let q = u.query ?? ""
+        let full = if q.len() > 0u64 { "${p}?${q}" } else { p }
+        let from = s.route_now()
+        let ok = m_open_path(mut s, full)
+        if ok && from != s.route_now() { s.back_history.push(from) }
+        if ok { m_apply_link_query(mut s, q) }
+        return ok
+    }
     false
 }
 
@@ -1106,8 +1232,8 @@ pub fn on(mut s: State, move msg: Msg) {
             if s.screen == .Connect { s.screen = .Tabs; s.own_role = .None; s.own_scanning = false }
         }
         .Back => { m_back(mut s) }
-        .Start => { s.onboarded = true; s.screen = .Login }
-        .FinishOnboarding => { s.onboarded = true; s.screen = if s.signed_in { .Tabs } else { .Login } }
+        .Start => { s.onboarded = true; s.screen = .Login; m_key_set(mut s, "feega.onboarded".clone(), "1".clone()) }
+        .FinishOnboarding => { s.onboarded = true; s.screen = if s.signed_in { .Tabs } else { .Login }; m_key_set(mut s, "feega.onboarded".clone(), "1".clone()) }
         .LoginNote(t) => { s.login_note = move t }
         .LoginApple => { s.login_note = "Sign in with Apple is not connected in this build." }
         .LoginGoogle => { s.login_note = "Google sign-in is not connected in this build." }
@@ -1126,27 +1252,27 @@ pub fn on(mut s: State, move msg: Msg) {
         .PairWay(w) => { s.pair_way = w }
         .PairPaste(t) => { s.pair_pasted = move t }
         .PairScan => { s.pair_mode = .Scanning; s.pair_note = ""; s.pair_attempt = .Idle }
-        .PairAskCamera => { s.pair_note = "Camera access is not connected in this build." }
-        .PairConnect => { s.pair_attempt = .Failed; s.pair_note = "Pairing is not connected in this build." }
+        .PairAskCamera => { s.pair_note = "Camera scanning needs a camera; paste the link instead." }
+        .PairConnect => { m_pair_connect(mut s, s.pair_pasted.clone()) }
         .PairCloud => { s.screen = .Tabs; s.tab = .Projects }
         .PairBack => { m_pair_back(mut s) }
         .OwnRole(r) => { s.own_role = .Some(r); s.own_scanning = false; s.own_note = "" }
         .OwnScan => { s.own_scanning = true; s.own_note = "" }
-        .OwnAskCamera => { s.own_note = "Camera access is not connected in this build." }
+        .OwnAskCamera => { s.own_note = "Camera scanning needs a camera; paste the link instead." }
         .OwnPaste(t) => { s.own_pasted = move t }
-        .OwnConnect => { s.own_attempt = .Failed; s.own_note = "Pairing is not connected in this build." }
+        .OwnConnect => { m_pair_connect(mut s, s.own_pasted.clone()) }
         .OwnBack => { s.own_role = .None; s.own_scanning = false; s.own_pasted = ""; s.own_note = "" }
         .CopyCommand => { if s.clipboard_linked { s.copied_command = true } else { s.notice = "Clipboard is not connected in this build." } }
-        .ProjectPick(name) => { s.project = name; s.tab = .Chats }
-        .ProjectOwn => { s.sheet = .OwnComputer }
+        .ProjectPick(name) => { m_open_project(mut s, name) }
+        .ProjectOwn => { s.sheet = .OwnComputer; if s.signed_in && s.hosts_load != 1u8 { m_fetch_hosts(mut s) } }
         .ProjectSignIn => { s.screen = .Login }
-        .ProjectRetry => { s.projects_load = 0u8; s.projects_note = "" }
+        .ProjectRetry => { s.projects_load = 0u8; s.projects_note = ""; if s.signed_in { m_fetch_all(mut s) } }
         .ProjectStart => { s.tab = .Chats }
         .OpenThread(id) => { m_open_thread(mut s, id.clone()) }
         .NewChat => { m_open_thread(mut s, "new") }
         .ThreadDraft(t) => { s.draft = move t }
         .ThreadSend => { m_thread_send(mut s) }
-        .ThreadStop => { s.thread_working = false; s.thread_status = .Idle }
+        .ThreadStop => { s.thread_working = false; s.thread_status = .Idle; if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"ai-cancel\",\"chat\":${m_q(s.thread_id.clone())}}") } }
         .ThreadPlus => { s.sheet = .Plus; s.plus_screen = .Root }
         .ThreadMenu => { s.sheet = .ThreadMenu }
         .DetailSet(d) => { s.detail = d }
@@ -1164,15 +1290,31 @@ pub fn on(mut s: State, move msg: Msg) {
         .ChatRename => { s.sheet = .Rename; s.rename_text = m_thread_title(s, s.chat_menu_id.clone()); s.rename_failure = "" }
         .ChatDelete => { s.sheet = .Delete; s.delete_failure = "" }
         .RenameText(t) => { s.rename_text = move t }
-        .SaveRename => { m_save_rename(mut s) }
-        .ConfirmDelete => { m_confirm_delete(mut s) }
+        .SaveRename => { m_save_rename(mut s); if s.sheet == .None && s.ws_ready { m_send_wire(mut s, "{\"kind\":\"ai-rename\",\"chat\":${m_q(s.chat_menu_id.clone())},\"title\":${m_q(s.rename_text.trim().clone())}}") } }
+        .ConfirmDelete => { let id = s.chat_menu_id.clone(); m_confirm_delete(mut s); if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"ai-delete\",\"chat\":${m_q(id)}}") } }
         .AgentsQuery(q) => { s.agents_query = move q }
         .AgentToggleEye(slug) => { m_toggle_agent(mut s, slug.clone(), false) }
         .AgentTogglePower(slug) => { m_toggle_agent(mut s, slug.clone(), true) }
-        .AgentOff(slug) => { s.agents_asking = ""; m_set_agent(mut s, slug.clone(), .Off) }
+        .AgentOff(slug) => { s.agents_asking = ""; m_set_agent(mut s, slug.clone(), .Off); if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"agent-state-set\",\"slug\":${m_q(slug)},\"state\":\"off\"}") } }
         .AgentKeep => { s.agents_asking = "" }
         .NewChatQuery(q) => { s.new_chat_query = move q }
-        .NewChatPick(id) => { s.new_chat_selected = move id; s.sheet = .None }
+        .NewChatPick(id) => {
+            s.new_chat_selected = id.clone()
+            s.sheet = .None
+            if id.starts_with("provider:") {
+                let p = id[9u64..id.len()].clone()
+                s.pending_agent = p.clone()
+                s.thread.agent = m_agent_name(p)
+            } else if id.starts_with("team:") {
+                let slug = id[5u64..id.len()].clone()
+                for i in 0..s.roster.len() {
+                    if s.roster[i].slug == slug {
+                        s.pending_agent = s.roster[i].provider.clone()
+                        s.thread.agent = s.roster[i].name.clone()
+                    }
+                }
+            }
+        }
         .NewChatManage => { s.sheet = .Agents }
         .SwitchPick(id) => { s.switch_chosen = move id }
         .SwitchBack => { s.switch_chosen = "" }
@@ -1183,7 +1325,7 @@ pub fn on(mut s: State, move msg: Msg) {
         .EffortPick(id) => { s.setup_effort = move id; s.sheet = .None }
         .ModePick(id) => { s.setup_mode = move id; s.sheet = .None }
         .PolicyPick(p) => { if m_policy_confirm(s.policy, p) is .Some(_) { s.policy_asking = .Some(p) } else { s.policy = p; s.sheet = .None } }
-        .PolicyConfirm => { if s.policy_asking is .Some(p) { s.policy = p }; s.policy_asking = .None; s.sheet = .None }
+        .PolicyConfirm => { if s.policy_asking is .Some(p) { s.policy = p }; s.policy_asking = .None; s.sheet = .None; if s.ws_ready { let pn = if s.policy == .Ask { "ask" } else if s.policy == .Edits { "edits" } else { "auto" }; m_send_wire(mut s, "{\"kind\":\"ai-policy\",\"policy\":${m_q(pn)}}") } }
         .PolicyCancel => { s.policy_asking = .None }
         .TweakText(t) => { s.tweak_text = move t }
         .TweakSend => { s.sheet = .None; s.tweak_text = "" }
@@ -1191,10 +1333,10 @@ pub fn on(mut s: State, move msg: Msg) {
         .ImportChoose(id) => { s.import_busy = move id }
         .ImportResume => { s.import_failure = ""; s.import_busy = "" }
         .ImportBack => { s.import_chosen = "" }
-        .AskAnswer(id) => { s.asking_id = ""; s.asking_options = [] }
+        .AskAnswer(id) => { s.asking_id = ""; s.asking_options = []; if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"ai-answer\",\"id\":${m_q(id)},\"optionId\":null,\"chat\":${m_q(s.thread_id.clone())}}") } }
         .AskMore => { s.permission_compact = false }
         .PermissionCompact => { s.permission_compact = true }
-        .QueueRemove(id) => { s.queue_rows.retain { x => x.id != id } }
+        .QueueRemove(id) => { s.queue_rows.retain { x => x.id != id }; if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"ai-queue-remove\",\"id\":${m_q(id)},\"chat\":${m_q(s.thread_id.clone())}}") } }
         .BackgroundOpen => { s.sheet = .Background }
         .BackgroundStop(id) => { s.stop_confirm_id = move id; s.sheet = .StopConfirm }
         .StopConfirm => { s.work_items.retain { x => x.id != s.stop_confirm_id }; s.stop_confirm_id = ""; s.sheet = .None }
@@ -1210,9 +1352,9 @@ pub fn on(mut s: State, move msg: Msg) {
         .RunSwipes => { s.screen = .Tabs; s.tab = .Swipes }
         .RunBack => { s.screen = .Tabs }
         .PageClose => { s.screen = .Tabs }
-        .EditorTry => { s.editor_phase = .Opening; s.editor_progress = 0.2; s.editor_failure = "" }
-        .EditorLeave => { s.screen = .Tabs; s.tab = .Projects }
-        .EditorBackToProjects => { s.screen = .Tabs; s.tab = .Projects }
+        .EditorTry => { m_editor_open(mut s) }
+        .EditorLeave => { s.screen = .Tabs; s.tab = .Projects; s.editor_phase = .Opening }
+        .EditorBackToProjects => { s.screen = .Tabs; s.tab = .Projects; s.editor_phase = .Opening }
         .EditorStopProject(p) => { s.editor_limit = false; s.editor_limit_running.retain { x => x != p } }
         .PaywallOpen => { s.screen = .Paywall; s.bought = false }
         .PaywallPick(id) => { s.chosen_package = move id }
@@ -1222,14 +1364,14 @@ pub fn on(mut s: State, move msg: Msg) {
         .PaywallBack => { s.screen = if m_in_app(s) { .Settings } else { .Connect } }
         .PaywallSignIn => { s.screen = .Login }
         .SettingsAgents => { s.sheet = .Agents }
-        .SettingsConnect => { s.screen = .Connect }
+        .SettingsConnect => { s.screen = .Connect; if s.signed_in && s.hosts_load != 1u8 { m_fetch_hosts(mut s) } }
         .SettingsPlan => { s.screen = .Paywall; s.bought = false }
-        .SettingsSignOut => { m_sign_out(mut s) }
+        .SettingsSignOut => { m_net_sign_out(mut s) }
         .SettingsDelete => { s.screen = .DeleteAccount; s.delete_typed = ""; s.delete_note = "" }
         .SettingsWithdraw(p) => { s.consent_granted.retain { x => x != p } }
-        .SettingsLink(url) => { s.settings_note = "External links are not connected in this build: ${url}" }
+        .SettingsLink(url) => { m_net_push(mut s, NET_OPEN_URL, "", url, "GET", "{}", "") }
         .DeleteTyped(t) => { s.delete_typed = move t; s.delete_note = "" }
-        .DeleteConfirm => { s.delete_busy = false; s.delete_note = "Deleting an account is not connected in this build." }
+        .DeleteConfirm => { m_delete_submit(mut s) }
         .DeleteKeep => { s.screen = .Settings }
         .DeleteStoreManage => { s.notice = "Subscription management is not connected in this build." }
         .SwipeYes => { m_swipe_decide(mut s, .Yes) }
@@ -1244,16 +1386,16 @@ pub fn on(mut s: State, move msg: Msg) {
         .SwipeTweakClose => { s.sheet = .None }
         .AccountPlan => { s.sheet = .None; s.screen = .Paywall; s.bought = false }
         .AccountSettings => { s.sheet = .None; s.screen = .Settings }
-        .AccountConnect => { s.sheet = .None; s.screen = .Connect }
+        .AccountConnect => { s.sheet = .None; s.screen = .Connect; if s.signed_in && s.hosts_load != 1u8 { m_fetch_hosts(mut s) } }
         .AccountHelp => { s.sheet = .None; s.notice = "Support opens in your browser." }
-        .AccountSignOut => { s.sheet = .None; m_sign_out(mut s) }
+        .AccountSignOut => { s.sheet = .None; m_net_sign_out(mut s) }
         .AccountSignIn => { s.sheet = .None; s.screen = .Login }
         .ViewerClose => { s.sheet = .None }
         .ViewerPrev => { if s.viewer_at > 0u64 { s.viewer_at -= 1u64 } }
         .ViewerNext => { if s.viewer_at + 1u64 < s.viewer_count { s.viewer_at += 1u64 } }
         .CameraClose => { s.sheet = .None }
-        .CameraAllow => { s.camera_allowed = true; s.notice = "Camera capture is not connected in this build." }
-        .CameraShoot => { s.sheet = .None; s.notice = "Camera capture is not connected in this build." }
+        .CameraAllow => { s.camera_allowed = true; m_pick_photo(mut s, 1u8) }
+        .CameraShoot => { m_pick_photo(mut s, 1u8) }
         .ProjectSwitchOpen => { s.sheet = .ProjectSwitch }
         .ProjectSwitchPick(p) => { s.project = move p; s.sheet = .None }
         .CloseConnect => {
@@ -1265,6 +1407,16 @@ pub fn on(mut s: State, move msg: Msg) {
         .LinkDrop(id) => { s.linked.retain { x => x.id != id }; if s.linked.len() == 0u64 { s.connected = false } }
         .Incoming(t) => { let _ = m_open_incoming(mut s, t) }
         .CallbackBack => { s.callback_problem = ""; if s.signed_in || m_in_app(s) { s.screen = .Tabs; s.tab = .Projects } else { s.screen = .Login } }
+        .PhotoPick(src) => { m_pick_photo(mut s, src) }
+        .PhotoRemove(id) => { s.photos.retain { p => p.id != id } }
+        .PhotoClear => { s.photos = []; s.photo_note = "" }
+        .OpenPage(url, title) => {
+            s.page_url = move url
+            s.page_title = move title
+            s.screen = .Page
+        }
+        .PageBack => { m_net_push(mut s, NET_PAGE_BACK, "", "", "GET", "{}", "") }
+        .OAuthResult(t) => { let _ = m_open_incoming(mut s, t) }
         .QueueEditStart(id) => {
             s.queue_editing = move id
             s.queue_edit_text = ""
@@ -1346,6 +1498,13 @@ fn m_back(mut s: State) {
         s.sheet = .None
         return
     }
+    if s.back_history.len() > 0u64 {
+        let last = s.back_history[s.back_history.len() - 1u64].clone()
+        let kept: Vec<str> = []
+        for i in 0..s.back_history.len() - 1u64 { kept.push(s.back_history[i].clone()) }
+        s.back_history = kept
+        if m_open_path(mut s, last) { return }
+    }
     match s.screen {
         .Thread => { s.screen = .Tabs; s.tab = s.back_tab }
         .Run => { s.screen = .Tabs; s.tab = .Projects }
@@ -1369,13 +1528,7 @@ fn m_back(mut s: State) {
 }
 
 fn m_email_submit(mut s: State) {
-    if s.email_busy { return }
-    let email = s.email_address.trim()
-    let needs = s.email_mode == .SignIn || s.email_mode == .Create
-    if !email.contains("@") || (needs && s.email_password.len() == 0u64) { s.email_problem = "Enter a valid email${if needs { " and password" } else { "" }}."; return }
-    s.email_busy = true
-    s.email_problem = "Email sign-in is not connected in this build."
-    s.email_busy = false
+    m_auth_submit(mut s)
 }
 
 fn m_email_back(mut s: State) {
@@ -1384,13 +1537,6 @@ fn m_email_back(mut s: State) {
     s.email_mode = .SignIn
     s.email_problem = ""
     s.email_sent = false
-}
-
-fn m_save_password(mut s: State) {
-    if s.new_password.len() == 0u64 || s.new_password_busy { return }
-    s.new_password_busy = true
-    s.new_password_problem = "Saving a password is not connected in this build."
-    s.new_password_busy = false
 }
 
 fn m_pair_back(mut s: State) {
@@ -1410,32 +1556,19 @@ fn m_open_thread(mut s: State, id: str) {
     s.queue_rows = []
     s.chips = []
     s.thread = Thread {}
+    s.last_opened_thread = s.thread_id.clone()
     for i in 0..s.threads.len() {
         if s.threads[i].id == s.thread_id {
             s.thread = s.threads[i].clone()
             s.thread_loaded = true
             s.thread_working = s.threads[i].running
             s.thread_status = if s.threads[i].waiting { .NeedsYou } else if s.threads[i].running { .Working } else { .Idle }
-            return
+            break
         }
     }
-}
-
-fn m_thread_send(mut s: State) {
-    let text = s.draft.trim()
-    if text.len() == 0u64 { return }
-    s.draft = ""
-    s.thread_items.push(ChatItem { kind: .User, text: text.clone() })
-    if s.thread_id == "new" { return }
-    if s.thread_id.len() == 0u64 {
-        s.thread_items.push(ChatItem { kind: .Error, text: "No agent is connected. Connect your computer or Feega Cloud first." })
-        return
-    }
-    if s.thread_working {
-        s.queue_rows.push(QueueRow { id: "local-${s.queue_rows.len()}", text, when: "Sending…", locked: true })
-        return
-    }
-    s.thread_items.push(ChatItem { kind: .Error, text: "No agent is connected. Connect your computer or Feega Cloud first." })
+    if s.thread_id == "new" { s.thread_loaded = true; return }
+    if s.ws_ready { m_thread_history(mut s, s.thread_id.clone()) }
+    else { m_ensure_engine(mut s) }
 }
 
 fn m_save_rename(mut s: State) {
@@ -1477,32 +1610,23 @@ fn m_toggle_agent(mut s: State, slug: str, power: bool) {
     let .Some(i) = m_agent_index(s, slug) else { return }
     let now = s.roster[i].state
     if power {
-        if now == .Off { s.roster[i].state = .Active; return }
+        if now == .Off { s.roster[i].state = .Active; if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"agent-state-set\",\"slug\":${m_q(slug)},\"state\":\"active\"}") }; return }
         if s.threads.any({ t => t.slug == slug && (t.running || t.queued > 0u64 || t.waiting) }) {
             s.agents_asking = slug.clone()
             return
         }
         s.roster[i].state = .Off
+        if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"agent-state-set\",\"slug\":${m_q(slug)},\"state\":\"off\"}") }
         return
     }
     if now == .Off { return }
-    s.roster[i].state = if now == .Active { .Hidden } else { .Active }
+    let next: AgentState = if now == .Active { .Hidden } else { .Active }
+    s.roster[i].state = next
+    if s.ws_ready { m_send_wire(mut s, "{\"kind\":\"agent-state-set\",\"slug\":${m_q(slug)},\"state\":${m_q(if next == .Hidden { "hidden".clone() } else { "active".clone() })}}") }
 }
 
 fn m_sign_out(mut s: State) {
-    s.signed_in = false
-    s.account = .SignedOut
-    s.account_name = ""
-    s.account_email = ""
-    s.account_org = ""
-    s.account_role = ""
-    s.linked = []
-    s.connected = false
-    s.project = ""
-    s.threads = []
-    s.proposals = []
-    s.runs = []
-    s.screen = .Login
+    m_net_sign_out(mut s)
 }
 
 fn m_buy(mut s: State) {

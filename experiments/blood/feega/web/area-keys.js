@@ -122,11 +122,11 @@ function onCommand(e) {
     return true
   }
   if (key === '[') {
-    stepHistory(-1)
+    fire(['back'])
     return true
   }
   if (key === ']') {
-    stepHistory(1)
+    fire(['forward'])
     return true
   }
   if (key === 'r') {
