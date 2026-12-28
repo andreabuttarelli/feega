@@ -1169,22 +1169,7 @@ priv fn t_figma(mut v: ui.View<Msg>) {
 }
 
 priv fn t_penpot(mut v: ui.View<Msg>) {
-    v.canvas_static("penpot", ui.Size { w: 16.0, h: 16.0 }) { mut c =>
-        let st = ui.canvas.StrokeStyle { width: 1.15, ink: t_ink(T_PENPOT) }
-        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 4.2, y: 2.8 }, st)
-        c.line(ui.canvas.Pt { x: 4.2, y: 2.8 }, ui.canvas.Pt { x: 5.6, y: 5.8 }, st)
-        c.line(ui.canvas.Pt { x: 5.6, y: 5.8 }, ui.canvas.Pt { x: 7.2, y: 1.4 }, st)
-        c.line(ui.canvas.Pt { x: 7.2, y: 1.4 }, ui.canvas.Pt { x: 8.8, y: 5.8 }, st)
-        c.line(ui.canvas.Pt { x: 8.8, y: 5.8 }, ui.canvas.Pt { x: 10.2, y: 2.8 }, st)
-        c.line(ui.canvas.Pt { x: 10.2, y: 2.8 }, ui.canvas.Pt { x: 11.8, y: 6.6 }, st)
-        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 7.8, y: 8.9 }, st)
-        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 13.0, y: 6.6 }, st)
-        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 2.6, y: 11.8 }, st)
-        c.line(ui.canvas.Pt { x: 13.0, y: 6.6 }, ui.canvas.Pt { x: 13.0, y: 11.8 }, st)
-        c.line(ui.canvas.Pt { x: 2.6, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
-        c.line(ui.canvas.Pt { x: 13.0, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
-        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
-    }
+    app.icons.draw_penpot(mut v, "penpot", 16.0, t_ink(T_PENPOT))
 }
 
 priv fn t_pill(mut v: ui.View<Msg>, key: str, kind: u64, label: str, move msg: Msg) {
@@ -1206,7 +1191,7 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
         }
         return
     }
-    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 56.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 72.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
         t_ghost(mut v)
         kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
         kit.row(mut v, "from", kit.Style { w: .Fill, gap: 8.0, justify: .Center, mt: 8.0 }) { mut v =>
