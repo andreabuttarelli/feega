@@ -1538,9 +1538,6 @@ priv fn talk_tool_row(t: Talk, i: u64, mut v: ui.View<Msg>) {
                 if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
             }
             if open {
-                if it.command.len() > 0 && it.command != it.title {
-                    kit.text(mut v, "cmd", it.command.clone(), kit.Style { w: .Fill, size: 11.5, line: 16.5, mono: true, fg: TEXT_3, pl: 8.0, pr: 8.0, pb: 4.0 })
-                }
                 if it.diff_files.len() > 0 {
                     kit.col(mut v, "d", kit.Style { w: .Fill, pl: 8.0, pr: 8.0, pb: 8.0 }) { mut v =>
                         talk_diff_block("df", it.diff_files.clone(), "tool", mut v)
@@ -1761,12 +1758,15 @@ priv fn t_item(s: State, i: u64, mut v: ui.View<Msg>) {
         return
     }
     if kind == "tool" {
+        if t.detail != "conversation" { talk_tool_row(t, i, mut v) }
         if t.items[i].tool_images > 0 { elements_artifacts_at(s, i.to_i64(), false, mut v) }
         return
     }
     if kind == "thought" { talk_thought(t, i, mut v); return }
-    if kind == "tool" { talk_tool_row(t, i, mut v); return }
-    if kind == "plan" { talk_plan(t, i, mut v); return }
+    if kind == "plan" {
+        if t.detail != "conversation" { talk_plan(t, i, mut v) }
+        return
+    }
     if kind == "permission" { t_perm(t, i, mut v); return }
     if kind == "error" {
         kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 6.0, align: .Start }) { mut v =>
@@ -2424,4 +2424,31 @@ test "a thread scrolled up stays where it was left" {
     s.talk.hear(["talk".clone(), "item\tagent\tone more reply".clone()])
     talk_test_draw(mut w, mut s, mut shell)
     assert talk_follow(mut s.talk, w.surfaces()) is .None
+}
+
+fn talk_test_height(detail: str, rows: Vec<str>) -> f32 {
+    let w = ui.Scene.open<Msg>(8192, 1280.0, 800.0)
+    let shell = ui.Window.headless(.Dark)
+    let s = State {}
+    s.talk.hear(["talk".clone(), "snapshot\tc1\topencode\tready\t\t0\t0\t0\t0\t0\tnone\t\t".clone()])
+    s.talk.detail = detail.clone()
+    s.talk.hear(["talk".clone(), "item\tuser\tgo\t\t\t0".clone()])
+    s.talk.hear(rows)
+    talk_test_draw(mut w, mut s, mut shell)
+    talk_test_gap(w.surfaces())
+}
+
+test "tool rows are drawn in steps and full detail only" {
+    let none: Vec<str> = ["talk".clone()]
+    let tool: Vec<str> = ["talk".clone(), "item\ttool\tt1\tnpm test\texecute\tdone\t\t\t0\t\t".clone()]
+    assert talk_test_height("conversation", tool.clone()) - talk_test_height("conversation", none.clone()) < 40.0
+    assert talk_test_height("steps", tool.clone()) - talk_test_height("steps", none.clone()) > 20.0
+    assert talk_test_height("full", tool) - talk_test_height("full", none) > 20.0
+}
+
+test "a plan is not drawn in conversation detail" {
+    let none: Vec<str> = ["talk".clone()]
+    let plan: Vec<str> = ["talk".clone(), "item\tplan".clone(), "planentry\tpending\tone".clone(), "planentry\tpending\ttwo".clone()]
+    assert talk_test_height("conversation", plan.clone()) - talk_test_height("conversation", none.clone()) < 10.0
+    assert talk_test_height("steps", plan) - talk_test_height("steps", none) > 30.0
 }
