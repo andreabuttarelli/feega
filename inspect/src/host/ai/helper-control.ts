@@ -20,3 +20,5 @@ export function pageOf(text: string, page: number): { text: string; page: number
 
   return { text: text.slice((page - 1) * RESULT_PAGE_CHARS, page * RESULT_PAGE_CHARS), page, pages };
 }
+
+export const descendantsOf = <T extends { id: string; parent?: string | null }>(all: T[], id: string): T[] => all.filter((each) => each.parent === id).flatMap((each) => [each, ...descendantsOf(all, each.id)]);

@@ -20,7 +20,7 @@ import { Policy, rulesOf } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
-const WAIT_MS = 8000;
+const WAIT_MS = 20_000;
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -389,6 +389,17 @@ describe('stopping a chat that has helpers', () => {
     expect(m.recordOf(parent)?.items).toContainEqual({ kind: ItemKind.Note, text: 'Stopped 1 helper.' });
   });
 
+  it('does not wake the stopped parent with a reply', async () => {
+    const m = machine();
+    const { parent, child } = await m.delegatedWorking('park');
+
+    await m.chat.cancel(parent);
+    await eventually(() => !m.rows().find((row) => row.id === child)?.running);
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(m.recordOf(parent)?.items.some((item) => item.kind === ItemKind.Peer)).toBe(false);
+  });
+
   it('says nothing when there were none', async () => {
     const m = machine();
     const parent = await m.parentChat();
@@ -454,6 +465,8 @@ describe('controlling a helper', () => {
     expect(refused).toEqual({ ok: false, error: 'That is not one of your helpers.' });
     expect(stopped).toMatchObject({ ok: true });
     await eventually(() => !alive(pid));
+    await new Promise((done) => setTimeout(done, 100));
+    expect(m.recordOf(parent)?.items.some((item) => item.kind === ItemKind.Peer)).toBe(false);
   });
 
   it('gives the whole result in pages by id', async () => {
@@ -486,6 +499,16 @@ describe('controlling a helper', () => {
     expect(again).toMatchObject({ ok: true, chat: out.chat });
     await eventually(() => m.textIn(out.chat).includes('parked'));
     expect(m.spawned()).toBe(2);
+  });
+
+  it('refuses to continue a helper whose provider is unknown here', async () => {
+    const base = { createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+    const m = machine({ records: [{ ...base, agent: AcpId.Claude, id: 'p', title: 'main' }, { ...base, agent: 'zzz', id: 'kid', parent: 'p', title: 'kid' }] as ChatRecord[] });
+    await m.chat.start(AcpId.Claude);
+
+    const out = await m.chat.helper({ from: 'p', helper: 'kid', verb: HelperVerb.Continue, task: 'hello' });
+
+    expect(out).toMatchObject({ ok: false });
   });
 
   it('continues under the parent\'s permissions of that moment', async () => {

@@ -36,7 +36,7 @@ import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { activityOf } from '../parallel/activity';
 import { stricter } from '../governance/stricter';
-import { HelperVerb, NOT_YOURS, pageOf, type HelperAction, type HelperDone } from './helper-control';
+import { HelperVerb, NOT_YOURS, descendantsOf, pageOf, type HelperAction, type HelperDone } from './helper-control';
 import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer } from './helper-choice';
 import { loginByUse, type RunStatus } from './login-billing';
 import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
@@ -1525,6 +1525,9 @@ export function aiChat(deps: AiChatDeps) {
     delete child.record.delegated;
     persist();
     postChats();
+    if (stoppedOnPurpose.delete(child.record.id)) {
+      return;
+    }
     if (chats.get(parent.record.id) !== parent) {
       return;
     }
@@ -1548,6 +1551,7 @@ export function aiChat(deps: AiChatDeps) {
       return found ? { ok: true, chat: id, ...found } : { ok: false, error: 'There is no such page of the result.' };
     }
     if (verb === HelperVerb.Stop) {
+      delegating.has(id) && stoppedOnPurpose.add(id);
       await child.live?.cancel();
       await endAgent(child);
 
@@ -1563,7 +1567,10 @@ export function aiChat(deps: AiChatDeps) {
       return { ok: false, error: `${MAX_LIVE} chats are already working. Stop one or wait for it to finish.` };
     }
     const agent = viewAgents().find((each) => each.id === child.record.agent);
-    if (child.record.agent !== parent.record.agent && agent && !helperAllowed(agent.billing ?? Billing.Checking, deps.helpers?.get()[agent.id])) {
+    if (!agent) {
+      return { ok: false, error: `${labelOf(child.record.agent)} is not available here.` };
+    }
+    if (child.record.agent !== parent.record.agent && !helperAllowed(agent.billing ?? Billing.Checking, deps.helpers?.get()[agent.id])) {
       return { ok: false, error: `${agent.label} is off for helpers because it is billed by use. The user turns it on in agent settings.` };
     }
     child.confined = parent.confined;
@@ -1809,7 +1816,8 @@ export function aiChat(deps: AiChatDeps) {
     const chat = target(id);
     const run = chat?.turn?.run;
     const own = run ? [...chats.values()].filter((c) => c.turn?.run === run && (c.busy || c === chat)) : chat ? [chat] : [];
-    const helpers = chat ? [...chats.values()].filter((c) => c.record.parent === chat.record.id && (c.busy || delegating.has(c.record.id))) : [];
+    const helpers = chat ? workingBelow(chat.record.id) : [];
+    helpers.filter((each) => delegating.has(each.record.id)).forEach((each) => stoppedOnPurpose.add(each.record.id));
     const chain = [...new Set([...own, ...helpers])];
     helpers.length && chat && noteIn(chat, stoppedHelpers(helpers.length));
     if (run) {
@@ -1818,6 +1826,10 @@ export function aiChat(deps: AiChatDeps) {
     await Promise.all(chain.map((c) => c.live?.cancel()));
     await Promise.all(chain.filter((c) => c.record.parent).map(endAgent));
   }
+
+  const stoppedOnPurpose = new Set<string>();
+
+  const workingBelow = (id: string): Chat[] => descendantsOf([...chats.values()].map((c) => ({ id: c.record.id, parent: c.record.parent, chat: c })), id).map((each) => each.chat).filter((c) => c.busy || delegating.has(c.record.id));
 
   async function endAgent(chat: Chat) {
     await Promise.race([untilIdle(chat), new Promise((wake) => setTimeout(wake, STOP_GRACE_MS))]);
