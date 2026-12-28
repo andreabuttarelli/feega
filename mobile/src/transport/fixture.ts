@@ -498,7 +498,8 @@ export class FixtureTransport implements Transport {
       [Verdict.Accept]: ProposalState.Accepted,
       [Verdict.Discard]: ProposalState.Discarded,
       [Verdict.Tweak]: ProposalState.Redoing,
-      [Verdict.Another]: ProposalState.Redoing
+      [Verdict.Another]: ProposalState.Redoing,
+      [Verdict.Never]: ProposalState.Discarded
     };
     this.proposalStates.set(proposalId, next[verdict]);
   }
