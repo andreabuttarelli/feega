@@ -568,7 +568,7 @@ pub fn chatwin_overlay(s: State, mut v: ui.View<Msg>) {
     if s.start.open || !s.chat { return }
     let a = s.chatwin
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("chatwin_over", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+    v.stack("chatwin_over", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
         let land = chatwin_landing(a)
         if land.len() > 0 {
             let w = s.width()

@@ -2818,8 +2818,8 @@ static void feUpdateCheck(FeUpdateMode mode) {
         }
         return;
     }
-    BOOL packaged = [[NSBundle mainBundle].bundlePath hasSuffix:@".app"];
-    if (!packaged) {
+    BOOL official = [[NSBundle mainBundle].bundleIdentifier isEqualToString:FE_BUNDLE_IDENTIFIER];
+    if (!official) {
         if (mode == FeUpdateManual) {
             feUpState = FeUpdateUpToDate;
             feUpVersion = @"";
