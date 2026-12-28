@@ -319,6 +319,18 @@
     margin: 0 auto;
   }
 
+  .pair:not(.scanning) .bottom::before {
+    position: absolute;
+    z-index: -1;
+    top: -56px;
+    bottom: -100px;
+    left: 50%;
+    width: 100vw;
+    background: linear-gradient(transparent, #0b0b0b 56px);
+    content: '';
+    transform: translateX(-50%);
+  }
+
   h1 {
     margin: 0;
     font-family: inherit;
