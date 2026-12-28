@@ -1,0 +1,24 @@
+namespace app
+
+fn data_test_hear(mode: u64, rows: Vec<str>) -> DataArea {
+    let a = DataArea {}
+    a.mode = mode
+    a.hear(rows)
+    a
+}
+
+test "opening an entry in the data tab keeps the table selected" {
+    let a = data_test_hear(0u64, ["", "eopen\tcontent/posts\tcontent/posts/a.md"])
+    a.sel_kind = "table"
+    a.sel_id = "content/posts"
+    a.hear(["", "eopen\tcontent/posts\tcontent/posts/a.md"])
+    assert a.sel_kind == "table"
+    assert a.entry_open_path == "content/posts/a.md"
+}
+
+test "opening an entry in the studio keeps the collection selected" {
+    let a = data_test_hear(1u64, [""])
+    a.sel_kind = "coll"
+    a.hear(["", "eopen\tcontent/posts\tcontent/posts/a.md"])
+    assert a.sel_kind == "coll"
+}

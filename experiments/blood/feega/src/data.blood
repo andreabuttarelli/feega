@@ -1273,7 +1273,7 @@ fn DataArea.hear(mut a: DataArea, rows: Vec<str>) {
             a.locale_routing = d_f(f, 4)
             a.locale_param = d_f(f, 5)
         } else if tag == "eopen" && f.len() >= 3 {
-            a.sel_kind = if a.mode == 0u64 { "coll".clone() } else { "coll".clone() }
+            a.sel_kind = if a.mode == 0u64 { "table".clone() } else { "coll".clone() }
             a.entry_coll = d_f(f, 1)
             let path = d_f(f, 2)
             d_sync_entry_meta(mut a, path)

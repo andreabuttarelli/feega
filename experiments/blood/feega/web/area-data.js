@@ -457,8 +457,9 @@ function parseFrontmatter(text) {
   if (!match) return { data: {}, order: [], body: source, has: false }
   const data = {}
   const order = []
-  for (const line of match[1].split(/\r?\n/)) {
-    const m = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line)
+  const lines = match[1].split(/\r?\n/)
+  for (let at = 0; at < lines.length; at++) {
+    const m = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(lines[at])
     if (!m) continue
     const key = m[1]
     let raw = m[2].trim()
@@ -466,7 +467,8 @@ function parseFrontmatter(text) {
     if (/^".*"$/.test(raw) || /^'.*'$/.test(raw)) value = raw.slice(1, -1)
     else if (raw === 'true') value = true
     else if (raw === 'false') value = false
-    else if (raw === 'null' || raw === '~' || raw === '') value = raw === '' ? '' : null
+    else if (raw === 'null' || raw === '~') value = null
+    else if (raw === '') value = blockItems(lines, at + 1) ?? ''
     else if (/^-?\d+(\.\d+)?$/.test(raw)) value = Number(raw)
     else if (/^\[.*\]$/.test(raw)) value = raw.slice(1, -1).split(',').map((x) => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean)
     data[key] = value
@@ -475,20 +477,58 @@ function parseFrontmatter(text) {
   return { data, order, body: source.slice(match[0].length), has: true }
 }
 
+const BLOCK_ITEM = /^\s*-\s+(.*)$/
+const unquote = (x) => x.trim().replace(/^['"]|['"]$/g, '')
+
+function blockItems(lines, from) {
+  const items = []
+  for (let at = from; at < lines.length; at++) {
+    const item = BLOCK_ITEM.exec(lines[at])
+    if (!item) break
+    items.push(unquote(item[1]))
+  }
+  return items.length > 0 ? items : null
+}
+
+function keyRange(lines, key) {
+  const start = lines.findIndex((line) => new RegExp(`^${key}\\s*:`).test(line))
+  if (start < 0) return null
+  let end = start + 1
+  while (end < lines.length && /^(\s+\S|-\s)/.test(lines[end])) end++
+  return { start, end }
+}
+
+function keyLines(key, value, asBlock) {
+  if (!Array.isArray(value) || !asBlock) return [`${key}: ${yamlValue(value)}`]
+  return [`${key}:`, ...value.map((item) => `  - ${yamlItem(item)}`)]
+}
+
+function rewriteKey(text, key, value) {
+  const source = String(text ?? '')
+  const match = /^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n?)/.exec(source)
+  if (!match) return source
+  const eol = match[1].endsWith('\r\n') ? '\r\n' : '\n'
+  const lines = match[2].split(/\r?\n/)
+  const range = keyRange(lines, key)
+  const wasBlock = range !== null && /^\S+:\s*$/.test(lines[range.start]) && range.end > range.start + 1
+  const written = keyLines(key, value, wasBlock)
+  if (range) lines.splice(range.start, range.end - range.start, ...written)
+  else lines.push(...written)
+  return match[1] + lines.join(eol) + match[3] + source.slice(match[0].length)
+}
+
+const BARE_ITEM = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/
+
 function yamlValue(value) {
   if (typeof value === 'boolean' || typeof value === 'number') return String(value)
   if (value === null || value === undefined) return 'null'
-  if (Array.isArray(value)) return `[${value.map((x) => String(x)).join(', ')}]`
-  const s = String(value)
-  if (s === '') return '""'
-  if (/^[A-Za-z0-9 .,_@/+-]+$/.test(s) && !/^(true|false|null)$/i.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) return s
-  return JSON.stringify(s)
+  if (Array.isArray(value)) return `[${value.map(yamlItem).join(', ')}]`
+  return JSON.stringify(String(value))
 }
 
-function serializeFrontmatter(parsed) {
-  if (!parsed.has) return parsed.body
-  const lines = parsed.order.map((key) => `${key}: ${yamlValue(parsed.data[key])}`)
-  return `---\n${lines.join('\n')}\n---\n${parsed.body}`
+function yamlItem(item) {
+  const text = String(item)
+  return BARE_ITEM.test(text) && !/^(true|false|null)$/i.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? text : JSON.stringify(text)
 }
 
 function entryFieldsOf(parsed, collection) {
@@ -538,16 +578,14 @@ function saveEntryField(msg) {
   if (type === 'boolean') value = rawValue === 'true' || rawValue === '1'
   else if (type === 'number') value = rawValue.trim() === '' ? '' : Number(rawValue)
   else if (type === 'tags') value = rawValue.split(',').map((x) => x.trim()).filter(Boolean)
-  if (!parsed.order.includes(key)) parsed.order.push(key)
-  parsed.data[key] = value
-  const next = serializeFrontmatter(parsed)
+  const next = rewriteKey(text, key, value)
   entryTexts.set(path, next)
   clearTimeout(entryTimers.get(path))
   entryTimers.set(
     path,
     setTimeout(() => {
       entryTimers.delete(path)
-      enqueueAsk({ op: 'Write', path, text: next }, { op: 'write', path })
+      enqueueAsk({ op: 'write', path, text: next }, { op: 'write', path })
     }, 350)
   )
 }
@@ -578,7 +616,7 @@ function handleEntryReply(message) {
     if (message.text !== undefined) {
       emitEntryOpen(path, meta.coll, message.text)
     } else {
-      enqueueAsk({ op: 'Read', path }, { op: 'read', path, coll: meta.coll })
+      enqueueAsk({ op: 'read', path }, { op: 'read', path, coll: meta.coll })
     }
     return
   }
@@ -687,17 +725,17 @@ function handleOp(msg) {
     if (!html && lastDash && lastDash.id === id) html = dashSnapshot(lastDash)
     toEngine({ kind: 'page-share', id, html })
   } else if (op === 'entry-open') {
-    enqueueAsk({ op: 'Read', path: String(msg.path ?? '') }, { op: 'read', path: String(msg.path ?? ''), coll: String(msg.coll ?? '') })
+    enqueueAsk({ op: 'read', path: String(msg.path ?? '') }, { op: 'read', path: String(msg.path ?? ''), coll: String(msg.coll ?? '') })
   } else if (op === 'entry-field') {
     saveEntryField(msg)
   } else if (op === 'entry-create') {
     const coll = String(msg.coll ?? '')
-    const ask = { op: 'Create', collection: coll, title: String(msg.title ?? '') }
+    const ask = { op: 'create', collection: coll, title: String(msg.title ?? '') }
     if (msg.locale) ask.locale = String(msg.locale)
     enqueueAsk(ask, { op: 'create', coll })
   } else if (op === 'entry-remove') {
     const path = String(msg.path ?? '')
-    enqueueAsk({ op: 'Remove', path }, { op: 'remove', path })
+    enqueueAsk({ op: 'remove', path }, { op: 'remove', path })
   } else if (op === 'content-set') {
     const id = String(msg.id ?? '')
     clearTimeout(writeTimers.get(id))
@@ -951,4 +989,4 @@ setInterval(() => {
 
 setInterval(syncOverlay, 120)
 
-export { handleOp }
+export { handleOp, parseFrontmatter, rewriteKey }
