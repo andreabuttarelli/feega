@@ -234,7 +234,7 @@ priv fn tree_head(s: State, t: Tree, mut v: ui.View<Msg>) {
             tree_tab(1u64, "Components", t.tab == 1u64, mut v)
         }
         kit.grow(mut v, "g")
-        tree_round(mut v, "insert", .Plus, 28.0, TEXT_2, .Tree(.Menu(if t.menu == 3u64 { 0u64 } else { 3u64 })))
+        tree_round(mut v, "insert", .Plus, 28.0, TEXT_2, .Pickers(.AddToggle))
     }
 }
 
@@ -609,7 +609,7 @@ priv fn tree_add_menu(mut v: ui.View<Msg>) {
 priv fn tree_newpage_menu(mut v: ui.View<Msg>) {
     kit.col(mut v, "menu", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 1.0 }) { mut v =>
         tree_menu_row("Blank / from library", .File, true, .Tree(.NewPage), mut v)
-        tree_menu_row("Web page from URL", .ExternalLink, false, .Nothing, mut v)
+        tree_menu_row("Web page from URL", .ExternalLink, true, .Pickers(.WebOpen), mut v)
     }
 }
 
@@ -665,9 +665,11 @@ pub fn tree_pane(s: State, mut v: ui.View<Msg>) {
     panel_box(mut v, "treepanel", LAYER_SLOT, PANEL_X, PANEL_Y, PANEL_W, h) { mut v =>
         let panel = v.style(ui.Style { bg: .Some(tree_ink(PANEL)), radius: 22.0, clip_children: true, shadow_blur: 40.0, shadow_dy: 12.0, shadow_alpha: 0.45 })
         v.col("p", ui.Box { w: .Fill, h: .Fill, style: panel }) { mut v =>
-            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(PANEL_HEAD_PX), pl: 16.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(PANEL_HEAD_PX), pl: 16.0, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
                 tree_layers_glyph(mut v, "ic", 16.0, TEXT_2)
                 kit.text(mut v, "title", "layers", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                tree_round(mut v, "web", .ExternalLink, 28.0, TEXT_2, .Pickers(.WebOpen))
+                tree_round(mut v, "insert", .Plus, 28.0, TEXT_2, .Pickers(.AddToggle))
                 kit.tap(mut v, "fold", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 16.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .Tree(.Strip)) { mut v =>
                     tree_chevron_left(mut v, "i", 16.0, TEXT_2)
                 }

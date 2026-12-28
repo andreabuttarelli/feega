@@ -49,6 +49,7 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
         if !s.project.connected {
             kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3, pl: 8.0 })
         } else {
+            server_dot(s, mut v)
             let title = route_title(s.project.route)
             let open = s.folded.contains(PAGE_MENU)
             kit.tap(mut v, "tab_home", kit.Style { min_w: 92.0, h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 8.0, gap: 7.0, bg: HOVER_BG, hover_bg: HOVER_BG, align: .Center }, true, .Fold(PAGE_MENU.clone())) { mut v =>
