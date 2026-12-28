@@ -122,7 +122,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -389,7 +389,7 @@ export function aiChat(deps: AiChatDeps) {
 
   const workdirOf = (chat: Chat): string | null => deps.runs?.dirOf(chat.record.id) ?? null;
 
-  const rootOf = (chat: Chat): string => workdirOf(chat) ?? deps.root();
+  const rootOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? deps.root();
 
   const otherProjects = async (): Promise<string[]> => ((await deps.projects?.()) ?? []).filter((project) => project !== deps.root());
 
@@ -762,18 +762,18 @@ export function aiChat(deps: AiChatDeps) {
       .filter((r) => r.agent === agent && Object.keys(r.chosen).length)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.chosen ?? {};
 
-  function created(agent: AcpId, role: RoleStart | null): Chat {
+  function created(agent: AcpId, role: RoleStart | null, cwd?: string): Chat {
     load();
     const now = deps.now();
-    const chat = chatOf({ id: deps.newId(), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [] }, true);
+    const chat = chatOf({ id: deps.newId(), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [], ...(cwd && { cwd }) }, true);
     chats.set(chat.record.id, chat);
 
     return chat;
   }
 
-  async function start(agent: AcpId, role: RoleStart | null = null, placed?: (chat: string) => void, request?: string): Promise<string | null> {
+  async function start(agent: AcpId, role: RoleStart | null = null, placed?: (chat: string) => void, request?: string, cwd?: string): Promise<string | null> {
     const was = active;
-    const chat = created(agent, role);
+    const chat = created(agent, role, cwd);
     placed?.(chat.record.id);
     active = chat.record.id;
     snapshot(chat, request);
@@ -794,8 +794,8 @@ export function aiChat(deps: AiChatDeps) {
     return chat.record.id;
   }
 
-  function hold(agent: AcpId, role: RoleStart | null = null, request?: string): string {
-    const chat = created(agent, role);
+  function hold(agent: AcpId, role: RoleStart | null = null, request?: string, cwd?: string): string {
+    const chat = created(agent, role, cwd);
     chat.opening = false;
     active = chat.record.id;
     snapshot(chat, request);

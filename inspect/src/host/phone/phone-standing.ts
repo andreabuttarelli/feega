@@ -196,7 +196,7 @@ const runs: Heard = (message) => {
 const SAYS: Record<PhoneSet, Record<string, Said>> = {
   [PhoneSet.Chats]: {
     'ai-list': passing,
-    'ai-start': textFields(['agent'], ['slug', 'request']),
+    'ai-start': textFields(['agent'], ['slug', 'request', 'project']),
     'ai-open': textFields(['chat'], ['request']),
     'ai-send': send,
     'ai-switch': switchAgent,
