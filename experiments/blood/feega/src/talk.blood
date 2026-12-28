@@ -48,6 +48,7 @@ namespace app
     state: str = "idle",
     chat: str = "",
     agent: str = "",
+    attempted: bool = false,
     slug: str = "",
     items: Vec<ItemRow> = [],
     modes: Vec<ModeRow> = [],
@@ -374,6 +375,12 @@ priv fn installed_count(t: Talk) -> u64 {
         if t.agents[i].installed { n += 1 }
     }
     n
+}
+
+priv fn shown_block(t: Talk) -> str {
+    let out_of_credits = t.agent == "feega" && t.credits_known && t.credits_balance <= 0
+    if !t.attempted && !out_of_credits { return "" }
+    block_of(t)
 }
 
 priv fn block_of(t: Talk) -> str {
@@ -713,7 +720,7 @@ fn Talk.hear(mut a: Talk, rows: Vec<str>) {
 fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
     match move m {
         .Idle => ""
-        .Draft(t) => { a.draft = move t; "" }
+        .Draft(t) => { a.draft = move t; a.attempted = true; "" }
         .Search(q) => { a.query = move q; "" }
         .ToggleSteps(i) => { if a.open_steps == i { a.open_steps = -1 } else { a.open_steps = i }; "" }
         .ToggleChanges(i) => { if a.open_changes == i { a.open_changes = -1 } else { a.open_changes = i }; "" }
@@ -758,8 +765,10 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
             "{\"kind\":\"ai-upgrade-switch\"${extra}}"
         }
         .Send => {
+            a.attempted = true
             let blocked = block_of(a)
             if blocked.len() > 0 { return "" }
+            a.attempted = false
             let text = a.draft.trim()
             if text.len() == 0 && a.attachments.len() == 0 && a.pasted_pending.len() == 0 { return "" }
             let body = jesc(text.clone())
@@ -2199,7 +2208,7 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
         crew_chat_running(s, mut v)
         t_upgrade(t, mut v)
         if t.menu.len() > 0 { t_menu(s, t, s.project.branch.clone(), mut v) }
-        let b = block_of(t)
+        let b = shown_block(t)
         let out_credits = t.agent == "feega" && t.credits_known && t.credits_balance <= 0 && t.credits_buy.len() > 0
         let low_credits = t.agent == "feega" && t.credits_known && t.credits_balance > 0 && t.credits_balance <= 100 && t.credits_buy.len() > 0
         if b.len() > 0 || low_credits {
@@ -2323,4 +2332,11 @@ pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
             t_dock(s, mut v)
         }
     }
+}
+
+test "a missing agent is mentioned only after a send attempt" {
+    let t = Talk { linked: true, agents_heard: true, agents: [AgentRow { id: "claude", installed: true }] }
+    assert shown_block(t).len() == 0
+    let _ = t.update(.Send)
+    assert shown_block(t) == "Choose an agent to send this message."
 }

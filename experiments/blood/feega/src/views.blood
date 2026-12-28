@@ -92,6 +92,10 @@ const VIEWS_STAGE_RADIUS: f32 = 22.0
     CanvasCms,
     CanvasNotice(str),
     CanvasSnapshotClose,
+    SpacingHover(str),
+    SpacingStart { id: str, x: f32, y: f32 },
+    SpacingMove { x: f32, y: f32 },
+    SpacingEnd,
 }
 
 @derive(Eq, std.Json) pub struct RouteViews {
@@ -254,7 +258,7 @@ priv fn views_dash(mut c: ui.canvas.Ctx, w: f32, h: f32, r: f32) {
 }
 
 priv fn views_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
-    let text = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let text = v.style(ui.Style { font: ui.Font.sized(13.0, kit.face(.Medium)) })
     let look = v.style(ui.Style {
         bg: .Some(views_ink(VIEWS_PANEL))
         hover_bg: .Some(views_ink(VIEWS_ACCENT))
@@ -264,7 +268,7 @@ priv fn views_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
         radius: VIEWS_PILL_H / 2.0
         color: .Some(views_ink(VIEWS_TEXT))
         hover_color: .Some(views_ink(VIEWS_WHITE))
-        font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+        font: ui.Font.sized(13.0, kit.face(.Medium))
     })
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: VIEWS_PILL_H }, align: .Center, justify: .Center, pad: ui.Insets { left: VIEWS_PILL_PX, top: 0.0, right: VIEWS_PILL_PX, bottom: 0.0 }, style: look }) { mut v =>
         v.text_box("label", label, .Hug, .Hug, text)

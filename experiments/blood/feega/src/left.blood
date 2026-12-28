@@ -47,8 +47,6 @@ priv fn project_initials(name: str) -> str {
     std.text.ascii_lower_str(t[0..cut].clone())
 }
 
-fn rail_on_desktop(s: State) -> bool { s.welcome.desktop_mode != "" && s.welcome.desktop_mode != "off" }
-
 /// Global left rail (52 px): Feega logo, project tile, account.
 pub fn left_rail(mut v: ui.View<Msg>) {
     left_rail_of(State {}, mut v)
@@ -56,7 +54,6 @@ pub fn left_rail(mut v: ui.View<Msg>) {
 
 pub fn left_rail_of(s: State, mut v: ui.View<Msg>) {
     let p = s.project
-    let desktop = rail_on_desktop(s)
     kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: 16.0, pb: 12.0, align: .Center }) { mut v =>
         kit.col(mut v, "logo", kit.Style { w: .Px(36.0), h: .Px(36.0), mb: 6.0, align: .Center, justify: .Center }) { mut v =>
             app.brand.mark(mut v, "m", 20.0, app.brand.orange())
@@ -68,10 +65,8 @@ pub fn left_rail_of(s: State, mut v: ui.View<Msg>) {
             crew_rail_mark(s.crew, mut v)
         }
         kit.col(mut v, "bottom", kit.Style { gap: 6.0, align: .Center }) { mut v =>
-            if desktop {
-                kit.col(mut v, "phone", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
-                    left_icon(mut v, "i", .Smartphone, 18.0, RAIL_DIM)
-                }
+            kit.col(mut v, "phone", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                left_icon(mut v, "i", .Smartphone, 18.0, RAIL_DIM)
             }
             kit.col(mut v, "me", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, align: .Center, justify: .Center }) { mut v =>
                 left_icon(mut v, "i", .CircleUserRound, 20.0, RAIL_DIM)
