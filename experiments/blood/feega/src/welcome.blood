@@ -613,6 +613,11 @@ fn welcome_screen(s: State) -> u64 {
     0u64
 }
 
+pub fn welcome_covers(s: State) -> bool {
+    let screen = welcome_screen(s)
+    screen != 0u64 && screen != 6u64
+}
+
 fn welcome_onboarding_count(a: WelcomeArea) -> u64 {
     if a.profile_can_invite { 8u64 } else { 7u64 }
 }

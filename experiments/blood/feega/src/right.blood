@@ -248,6 +248,10 @@ priv fn right_menu(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+pub fn canvas_clear(s: State) -> bool {
+    tabs_canvas(s) && !welcome_covers(s)
+}
+
 pub fn right_pane(s: State, mut v: ui.View<Msg>) {
     kit.col(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
         right_top(s, mut v)
@@ -255,10 +259,11 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
             let sw = v.width()
             let sh = v.height()
             let canvas = tabs_canvas(s)
+            let clear = canvas_clear(s)
             if canvas {
                 right_canvas(s, mut v)
                 let marked = s.pick is .Some(_) || (s.page_area.hover && s.mode == EDIT)
-                if marked && !s.page_area.moving && !s.page_area.playing {
+                if marked && clear && !s.page_area.moving && !s.page_area.playing {
                     let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
                     v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v =>
                         if s.mode == EDIT { right_hover(s, mut v) }
@@ -266,11 +271,12 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                         canvas_spacing_overlay(s, mut v)
                     }
                 }
-                canvas_forced_state(s, mut v)
+                if clear { canvas_forced_state(s, mut v) }
             }
             stage_panels(s, mut v)
             if !canvas { return }
             if !s.checks.open && !s.imports.open { right_dock(s, mut v) }
+            if !clear { return }
             canvas_missing_fonts(s, mut v)
             canvas_variant_band(s, mut v)
             canvas_peers_layer(s, mut v)
