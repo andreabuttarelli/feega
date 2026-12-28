@@ -1,0 +1,71 @@
+.code[data-diagram] > pre,
+.code[data-diagram] > .copy,
+.code[data-diagram] > .lang,
+.code[data-diagram] > .fold {
+  display: none;
+}
+
+.diagram {
+  margin: 8px 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-divider, rgb(255 255 255 / 0.1));
+  border-radius: var(--ui-radius-md);
+  background: #1e1e1e;
+}
+
+.diagram-canvas {
+  display: grid;
+  max-height: 480px;
+  overflow: auto;
+  padding: 12px;
+  place-items: safe center;
+}
+
+.diagram-canvas svg {
+  height: auto;
+}
+
+.diagram-canvas g.node[data-linked] {
+  cursor: pointer;
+}
+
+.diagram-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-top: 1px solid var(--ui-divider, rgb(255 255 255 / 0.1));
+}
+
+.diagram-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ui-text-2);
+  font-size: 13px;
+}
+
+.diagram-key {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.diagram-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.diagram-slot {
+  margin-left: auto;
+}
+
+.diagram-error {
+  margin: 0;
+  padding: 6px 10px 0;
+  color: var(--ui-orange, #ff9f0a);
+  font-size: 13px;
+}

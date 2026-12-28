@@ -2,12 +2,18 @@
   import { onDestroy, untrack } from 'svelte';
   import { ToHost, ToView } from '../messages';
   import { markdown } from './ai-markdown';
+  import { diagramDeps } from './diagram-deps';
+  import { shownText } from './diagram-doc';
+  import { lazyDiagrams } from './diagrams-lazy';
+  import type { DiagramDeps } from './diagrams';
   import { nameOf, textOf } from './artifact-view';
   import EmptyState from './EmptyState.svelte';
   import { artifactBytes, fileLookup } from './file-refs.svelte';
   import { fromHost, toHost } from './host';
 
-  let { path }: { path: string } = $props();
+  type Props = { path: string; block?: number | null; onnode?: DiagramDeps['open'] };
+
+  let { path, block = null, onnode }: Props = $props();
 
   let alive = true;
 
@@ -34,7 +40,7 @@
   <EmptyState line="this document is not in the project" testid="document-missing" />
 {:else if bytes}
   <article class="document" data-testid="document" aria-label={nameOf(path)}>
-    <div class="sheet">{@html markdown(textOf(bytes))}</div>
+    <div class="sheet" use:lazyDiagrams={diagramDeps(onnode)}>{@html markdown(shownText(textOf(bytes), block))}</div>
   </article>
 {/if}
 
@@ -109,5 +115,11 @@
 
   .sheet :global(img) {
     max-width: 100%;
+  }
+
+  @media (max-width: 600px) {
+    .sheet {
+      padding: 24px 16px 64px;
+    }
   }
 </style>

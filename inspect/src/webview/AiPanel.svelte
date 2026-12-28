@@ -6,6 +6,8 @@
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { app as inApp, buyVia } from './app-mode';
   import { codeBlocks } from './code-blocks';
+  import { diagramDeps } from './diagram-deps';
+  import { lazyDiagrams } from './diagrams-lazy';
   import { followBottom } from './follow-bottom';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import VoiceRing from './VoiceRing.svelte';
@@ -1009,7 +1011,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth use:codeBlocks>
+  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth use:codeBlocks use:lazyDiagrams={diagramDeps()}>
     {@render home?.head()}
     {#if choosing || greeting || home?.quiet || home?.settling || (!current && !ai.agentsHeard)}
     {:else if !current}

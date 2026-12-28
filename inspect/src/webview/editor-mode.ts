@@ -76,7 +76,8 @@ export enum WhereField {
   Entry = 'entry',
   Frame = 'frame',
   Device = 'device',
-  Persona = 'persona'
+  Persona = 'persona',
+  Diagram = 'diagram'
 }
 
 export enum TopBar {

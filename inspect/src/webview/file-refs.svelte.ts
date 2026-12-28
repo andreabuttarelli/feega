@@ -38,7 +38,12 @@ export function unaskedArtifacts(paths: string[]): string[] {
 export function unaskedPaths(texts: string[]): string[] {
   const wanted = new Set<string>();
   texts.forEach((text) => markdown(text, (path) => (wanted.add(path), undefined)));
-  const fresh = [...wanted].filter((path) => !asked.has(path));
+
+  return unaskedFiles([...wanted]);
+}
+
+export function unaskedFiles(paths: string[]): string[] {
+  const fresh = [...new Set(paths)].filter((path) => !asked.has(path));
   fresh.forEach((path) => asked.add(path));
 
   return fresh;

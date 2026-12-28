@@ -110,7 +110,7 @@ function Blocks({ block, open }: { block: Block; open: Open }) {
       return (
         <View style={styles.codeWrap}>
           <View style={styles.codeHead}>
-            <Text style={styles.codeLang}>{block.language || 'code'}</Text>
+            <Text style={styles.codeLang}>{languageLabel(block.language)}</Text>
             <CopyCode text={block.text} />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.block}>
@@ -136,6 +136,11 @@ function Blocks({ block, open }: { block: Block; open: Open }) {
 }
 
 const BlockView = memo(Blocks, (a, b) => sameBlock(a.block, b.block));
+
+const DIAGRAM_LANGUAGE = 'mermaid';
+const DIAGRAM_LABEL = 'diagram source';
+
+const languageLabel = (language: string): string => (language === DIAGRAM_LANGUAGE ? DIAGRAM_LABEL : language || 'code');
 
 export function Markdown({ source }: { source: string }) {
   const blocks = useMemo(() => parseMarkdown(source), [source]);

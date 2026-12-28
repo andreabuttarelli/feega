@@ -10,7 +10,7 @@
   line-height: 18px;
 }
 
-.code .copy {
+.code > .copy {
   position: absolute;
   top: 4px;
   right: 4px;
@@ -25,14 +25,14 @@
   opacity: 0.6;
 }
 
-.code:hover .copy,
-.code:focus-within .copy,
-.code .copy:focus-visible {
+.code:hover > .copy,
+.code:focus-within > .copy,
+.code > .copy:focus-visible {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .code .copy {
+  .code > .copy {
     min-width: 44px;
     min-height: 28px;
     opacity: 1;

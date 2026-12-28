@@ -1,9 +1,13 @@
 <script lang="ts" module>
-  import { Landing, addToBoard, boardToast, viewFresh, type NewView } from './boards-state.svelte';
+  import { Landing, addToBoard, boardToast, viewFresh, type Fresh, type NewView } from './boards-state.svelte';
 
   export async function putView(capture: () => Promise<NewView | null> | NewView | null, boardId: string | null) {
     const view = await capture();
     boardToast.placed = view ? await addToBoard(boardId, viewFresh(view), Landing.Stay) : null;
+  }
+
+  export async function putFresh(make: () => Fresh, boardId: string | null) {
+    boardToast.placed = await addToBoard(boardId, make(), Landing.Stay);
   }
 </script>
 
@@ -14,9 +18,11 @@
   import { boards } from './boards-state.svelte';
   import { portal } from './portal';
 
-  type Props = { capture: () => Promise<NewView | null> | NewView | null; label?: string; testid?: string; side?: MenuSide; trigger?: Snippet<[(event: MouseEvent) => void]> };
+  type Made = { capture: () => Promise<NewView | null> | NewView | null; make?: never } | { make: () => Fresh; capture?: never };
 
-  let { capture, label = 'Add to board', testid = 'view-add-to-board', side = MenuSide.Below, trigger }: Props = $props();
+  type Props = Made & { label?: string; testid?: string; side?: MenuSide; trigger?: Snippet<[(event: MouseEvent) => void]> };
+
+  let { capture, make, label = 'Add to board', testid = 'view-add-to-board', side = MenuSide.Below, trigger }: Props = $props();
 
   const MENU_GAP_PX = 4;
 
@@ -32,7 +38,7 @@
 
   async function put(boardId: string | null) {
     at = null;
-    await putView(capture, boardId);
+    await (make ? putFresh(make, boardId) : putView(capture, boardId));
   }
 </script>
 

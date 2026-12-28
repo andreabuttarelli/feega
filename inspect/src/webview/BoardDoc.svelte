@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Item } from '../../../packages/boards/src/model';
   import { markdown } from './ai-markdown';
+  import { diagramDeps } from './diagram-deps';
+  import { lazyDiagrams } from './diagrams-lazy';
   import { focusEnd } from './board-focus';
   import { withoutPlaceholder } from './board-name';
 
@@ -19,7 +21,7 @@
   {#if editing}
     <textarea class="source" aria-label="Markdown" data-testid="board-doc-edit" spellcheck="false" use:focusEnd value={item.content} oninput={(e) => onwrite(e.currentTarget.value)} onblur={leave} onkeydown={(e) => e.key === 'Escape' && e.currentTarget.blur()}></textarea>
   {:else}
-    <div class="md">{@html markdown(item.content)}</div>
+    <div class="md" use:lazyDiagrams={diagramDeps()}>{@html markdown(item.content)}</div>
   {/if}
 </div>
 
@@ -74,7 +76,7 @@
     font-size: 0.9em;
   }
 
-  .md :global(.copy) {
+  .md :global(.code > .copy) {
     display: none;
   }
 
