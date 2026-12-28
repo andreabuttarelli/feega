@@ -54,6 +54,7 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
             }
         } else {
+            server_dot(s, mut v)
             let title = plus_route_title(s.project.route)
             let flows = s.flows.open
             let flows_tab = flows || s.plus.flows_tab

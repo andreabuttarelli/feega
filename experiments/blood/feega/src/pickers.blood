@@ -1,0 +1,971 @@
+namespace app
+
+const PK_ADD_X: f32 = 196.0
+const PK_ADD_Y: f32 = 48.0
+const PK_ADD_W: f32 = 176.0
+const PK_ROW_H: f32 = 26.0
+const PK_MENU_PAD: f32 = 4.0
+const PK_HEAD_H: f32 = 22.0
+const PK_SUB_W: f32 = 156.0
+const PK_POP_W: f32 = 280.0
+const PK_POP_PAD: f32 = 8.0
+const PK_MEDIA_W: f32 = 280.0
+const PK_MEDIA_PAD: f32 = 12.0
+const PK_DLG_W: f32 = 440.0
+const PK_STAGE_LEFT: f32 = 420.0
+const PK_STAGE_TOP: f32 = 44.0
+const PK_ERR: kit.Color = kit.rgb(0xE5484D)
+const PK_FIELD_LINE: kit.Color = kit.rgba(0xFFFFFF, 0.16)
+const PK_ACCENT_SOFT: kit.Color = kit.rgba(0x1F5EFF, 0.2)
+const PK_SCRIM: kit.Color = kit.rgba(0x000000, 0.45)
+
+@derive(Eq, std.Json) pub struct PickEntry {
+    sec: u64 = 0,
+    plugin_id: str = "",
+    item: str = "",
+    label: str = "",
+    category: str = "",
+    popover: str = "",
+    popover_title: str = "",
+}
+
+@derive(Eq, std.Json) pub struct PickOpt {
+    value: str = "",
+    label: str = "",
+}
+
+@derive(Eq, std.Json) pub struct PickItem {
+    id: str = "",
+    label: str = "",
+    swatch: str = "",
+}
+
+@derive(Eq, std.Json) pub struct PickNode {
+    id: str = "",
+    kind: str = "",
+    label: str = "",
+    value: str = "",
+    min: f32 = 0.0,
+    max: f32 = 1.0,
+    step: f32 = 1.0,
+    on: bool = false,
+    expanded: bool = false,
+    opts: Vec<PickOpt> = [],
+    items: Vec<PickItem> = [],
+}
+
+@derive(Eq, std.Json) pub struct PickOffer {
+    name: str = "",
+    url: str = "",
+}
+
+@derive(Eq, std.Json) pub struct PickAppRow {
+    name: str = "",
+    path: str = "",
+    framework: str = "",
+}
+
+@derive(Eq, std.Json) pub struct Pickers {
+    open_add: bool = false,
+    add_sub: str = "",
+    entries: Vec<PickEntry> = [],
+    notice: str = "",
+    to_library: bool = false,
+    to_kind: str = "",
+    to_loop: bool = false,
+    web_open: bool = false,
+    web_typed: str = "",
+    web_refusal: str = "",
+    added: Vec<str> = [],
+    offers: Vec<PickOffer> = [],
+    app_open: bool = false,
+    apps: Vec<PickAppRow> = [],
+    app_current: str = "",
+    media_open: bool = false,
+    media_at: str = "",
+    media_tag: str = "",
+    media_src: str = "",
+    media_alt: str = "",
+    media_draft_alt: str = "",
+    media_link: str = "",
+    media_note: str = "",
+    media_choices: Vec<str> = [],
+    plugin_open: bool = false,
+    plugin_id: str = "",
+    plugin_title: str = "",
+    nodes: Vec<PickNode> = [],
+    pick_count: u64 = 1,
+}
+
+@derive(Eq) pub enum PickersMsg {
+    Idle,
+    AddToggle,
+    AddClose,
+    Sub(str),
+    PickAdd(str),
+    PickPlugin(str, str, str, str),
+    NoticeClose,
+    WebOpen,
+    WebClose,
+    WebType(str),
+    WebSubmit,
+    WebOffer(str),
+    WebRemove(str),
+    WebOpenLink(str),
+    AppClose,
+    AppPick(str),
+    MediaLink(str),
+    MediaLinkSubmit,
+    MediaAlt(str),
+    MediaAltSubmit,
+    MediaSrc(str),
+    MediaUpload,
+    MediaClose,
+    PluginClose,
+    PluginAct(str, str),
+    PluginToggle(str),
+}
+
+@derive(Eq, std.Json) priv struct PkOp { kind: str, op: str }
+
+@derive(Eq, std.Json) priv struct PkPickPlugin {
+    kind: str,
+    op: str,
+    plugin: str,
+    item: str,
+    popover: str,
+    title: str,
+}
+
+@derive(Eq, std.Json) priv struct PkVal { kind: str, op: str, id: str, value: str }
+
+@derive(Eq, std.Json) priv struct PkText { kind: str, op: str, value: str }
+
+priv fn pk_f(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { f[i].clone() } else { "" }
+}
+
+priv fn pk_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn pk_unk(t: str) -> str { if t == "~" { "" } else { t.clone() } }
+
+priv fn pk_nib(b: u8) -> i64 {
+    if b >= '0' && b <= '9' { (b - '0').to_i64() }
+    else if b >= 'a' && b <= 'f' { (b - 'a').to_i64() + 10 }
+    else if b >= 'A' && b <= 'F' { (b - 'A').to_i64() + 10 }
+    else { -1 }
+}
+
+priv fn pk_hex(t: str) -> kit.Color {
+    let s = t.trim()
+    if s.len() == 7 && s.starts_with("#") {
+        let v: u32 = 0
+        for i in 1..7 {
+            let d = pk_nib(s.byte(i))
+            if d < 0 { return kit.rgba(0x808080, 0.35) }
+            v = (v << 4) | d.to_u32()
+        }
+        return kit.rgb(v)
+    }
+    if s.len() == 4 && s.starts_with("#") {
+        let v: u32 = 0
+        for i in 1..4 {
+            let d = pk_nib(s.byte(i))
+            if d < 0 { return kit.rgba(0x808080, 0.35) }
+            v = (v << 8) | d.to_u32() * 17u32
+        }
+        return kit.rgb(v)
+    }
+    kit.rgba(0x808080, 0.35)
+}
+
+priv fn pk_base(path: str) -> str {
+    let last = path.clone()
+    for part in std.text.split(path, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    last
+}
+
+priv fn pk_fit(t: str, max: f32, size: f32) -> str {
+    let n = (max / (size * 0.56)).to_u64()
+    if t.len() <= n { return t.clone() }
+    let cut = t.floor_char_boundary(n)
+    "${t[0..cut]}…"
+}
+
+priv fn pk_short(t: str) -> str {
+    let s = t.trim()
+    if s.len() == 0 { return "?" }
+    let cut = std.num.min(s.floor_char_boundary(2u64), s.len())
+    std.text.upper(s[0..cut].clone())
+}
+
+priv fn pk_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0))
+}
+
+priv fn pk_find_node(a: Pickers, id: str) -> Option<u64> {
+    for i in 0..a.nodes.len() {
+        if a.nodes[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+fn Pickers.hear(mut a: Pickers, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let k = f[0].clone()
+        if k == "entry" && f.len() >= 8 {
+            a.entries.push(PickEntry {
+                sec: pk_num(pk_f(f, 1)).to_u64(),
+                plugin_id: pk_unk(pk_f(f, 2)),
+                item: pk_unk(pk_f(f, 3)),
+                label: pk_unk(pk_f(f, 4)),
+                category: pk_unk(pk_f(f, 5)),
+                popover: pk_unk(pk_f(f, 6)),
+                popover_title: pk_unk(pk_f(f, 7)),
+            })
+        } else if k == "entryclear" {
+            a.entries = []
+        } else if k == "pickcount" {
+            a.pick_count = pk_num(pk_f(f, 1)).to_u64()
+        } else if k == "close" {
+            if pk_f(f, 1) == "add" { a.open_add = false; a.add_sub = ""; a.notice = "" }
+            if pk_f(f, 1) == "plugin" { a.plugin_open = false; a.nodes = [] }
+            if pk_f(f, 1) == "media" { a.media_open = false; a.media_choices = [] }
+        } else if k == "notice" {
+            a.notice = pk_unk(pk_f(f, 1))
+        } else if k == "waddedclear" {
+            a.added = []
+        } else if k == "wadded" {
+            a.added.push(pk_f(f, 1))
+        } else if k == "wofferclear" {
+            a.offers = []
+        } else if k == "woffer" && f.len() >= 3 {
+            a.offers.push(PickOffer { name: pk_f(f, 1), url: pk_f(f, 2) })
+        } else if k == "wtyped" {
+            a.web_typed = pk_unk(pk_f(f, 1))
+        } else if k == "wrefusal" {
+            a.web_refusal = pk_unk(pk_f(f, 1))
+        } else if k == "apps" && f.len() >= 3 {
+            a.app_open = pk_f(f, 1) == "1"
+            a.app_current = pk_unk(pk_f(f, 2))
+            a.apps = []
+        } else if k == "app" && f.len() >= 4 {
+            a.apps.push(PickAppRow { name: pk_unk(pk_f(f, 1)), path: pk_unk(pk_f(f, 2)), framework: pk_unk(pk_f(f, 3)) })
+        } else if k == "mediaclear" {
+            a.media_open = false
+            a.media_choices = []
+            a.media_link = ""
+            a.media_draft_alt = ""
+            a.media_note = ""
+        } else if k == "media" && f.len() >= 6 {
+            a.media_open = pk_f(f, 1) == "1"
+            a.media_at = pk_unk(pk_f(f, 2))
+            a.media_tag = pk_unk(pk_f(f, 3))
+            a.media_src = pk_unk(pk_f(f, 4))
+            a.media_alt = pk_unk(pk_f(f, 5))
+        } else if k == "mlink" {
+            a.media_link = pk_unk(pk_f(f, 1))
+        } else if k == "maltdraft" {
+            a.media_draft_alt = pk_unk(pk_f(f, 1))
+        } else if k == "mnote" {
+            a.media_note = pk_unk(pk_f(f, 1))
+        } else if k == "mchoice" {
+            a.media_choices.push(pk_f(f, 1))
+        } else if k == "plugin" && f.len() >= 4 {
+            a.plugin_open = pk_f(f, 1) == "1"
+            a.plugin_id = pk_unk(pk_f(f, 2))
+            a.plugin_title = pk_unk(pk_f(f, 3))
+        } else if k == "pnodeclear" {
+            a.nodes = []
+        } else if k == "pnode" && f.len() >= 10 {
+            a.nodes.push(PickNode {
+                id: pk_unk(pk_f(f, 1)),
+                kind: pk_unk(pk_f(f, 2)),
+                label: pk_unk(pk_f(f, 3)),
+                value: pk_unk(pk_f(f, 4)),
+                min: pk_num(pk_f(f, 5)),
+                max: pk_num(pk_f(f, 6)),
+                step: pk_num(pk_f(f, 7)),
+                on: pk_f(f, 8) == "1",
+                expanded: pk_f(f, 9) == "1",
+            })
+        } else if k == "popt" && f.len() >= 4 {
+            let nid = pk_unk(pk_f(f, 1))
+            if pk_find_node(a, nid.clone()) is .Some(ix) {
+                a.nodes[ix].opts.push(PickOpt { value: pk_unk(pk_f(f, 2)), label: pk_unk(pk_f(f, 3)) })
+            }
+        } else if k == "pitem" && f.len() >= 5 {
+            let nid = pk_unk(pk_f(f, 1))
+            if pk_find_node(a, nid.clone()) is .Some(ix) {
+                a.nodes[ix].items.push(PickItem { id: pk_unk(pk_f(f, 2)), label: pk_unk(pk_f(f, 3)), swatch: pk_unk(pk_f(f, 4)) })
+            }
+        }
+    }
+}
+
+priv fn pk_op(op: str) -> str {
+    std.json.encode(PkOp { kind: "__pickers", op: op.clone() })
+}
+
+priv fn pk_val(op: str, id: str, value: str) -> str {
+    std.json.encode(PkVal { kind: "__pickers", op: op.clone(), id: id.clone(), value: value.clone() })
+}
+
+priv fn pk_text(op: str, value: str) -> str {
+    std.json.encode(PkText { kind: "__pickers", op: op.clone(), value: value.clone() })
+}
+
+fn Pickers.update(mut a: Pickers, move m: PickersMsg) -> str {
+    match m {
+        .Idle => ""
+        .AddToggle => {
+            a.open_add = !a.open_add
+            a.add_sub = ""
+            a.notice = ""
+            ""
+        }
+        .AddClose => { a.open_add = false; a.add_sub = ""; "" }
+        .Sub(cat) => {
+            if a.add_sub == cat { a.add_sub = "" } else { a.add_sub = move cat }
+            ""
+        }
+        .PickAdd(id) => {
+            a.open_add = false
+            a.add_sub = ""
+            a.notice = ""
+            if id == "library" {
+                a.to_library = true
+                ""
+            } else if id == "add-item" {
+                a.to_loop = true
+                ""
+            } else {
+                a.to_kind = move id
+                ""
+            }
+        }
+        .PickPlugin(plugin, item, popover, title) => {
+            a.open_add = false
+            a.add_sub = ""
+            a.notice = ""
+            std.json.encode(PkPickPlugin { kind: "__pickers", op: "pick-plugin", plugin, item, popover, title })
+        }
+        .NoticeClose => { a.notice = ""; "" }
+        .WebOpen => {
+            a.web_open = true
+            a.web_refusal = ""
+            pk_op("web-open")
+        }
+        .WebClose => { a.web_open = false; a.web_refusal = ""; a.web_typed = ""; pk_op("web-close") }
+        .WebType(t) => { a.web_typed = t.clone(); pk_text("web-type", t) }
+        .WebSubmit => {
+            let url = a.web_typed.clone()
+            pk_text("web-submit", url)
+        }
+        .WebOffer(url) => {
+            a.web_typed = url.clone()
+            pk_text("web-submit", url)
+        }
+        .WebRemove(url) => pk_text("web-remove", url)
+        .WebOpenLink(url) => {
+            a.web_open = false
+            pk_text("web-open-link", url)
+        }
+        .AppClose => pk_op("app-close"),
+        .AppPick(path) => pk_text("app-pick", path),
+        .MediaLink(t) => { a.media_link = t.clone(); pk_text("media-link", t) }
+        .MediaLinkSubmit => {
+            let v = a.media_link.clone()
+            pk_text("media-link-submit", v)
+        }
+        .MediaAlt(t) => { a.media_draft_alt = t.clone(); pk_text("media-alt", t) }
+        .MediaAltSubmit => {
+            let v = a.media_draft_alt.clone()
+            pk_text("media-alt-submit", v)
+        }
+        .MediaSrc(choice) => pk_text("media-src", choice),
+        .MediaUpload => pk_op("media-upload"),
+        .MediaClose => pk_op("media-close"),
+        .PluginClose => pk_op("plugin-close"),
+        .PluginAct(id, value) => pk_val("plugin-act", id, value),
+        .PluginToggle(id) => pk_val("plugin-toggle", id, ""),
+    }
+}
+
+pub fn pickers_apply(mut s: State, move m: PickersMsg) {
+    let out = s.pickers.update(move m)
+    if out.len() > 0 { s.send(out) }
+    if s.pickers.to_library {
+        s.pickers.to_library = false
+        s.pickers.open_add = false
+        s.add.open = false
+        s.add.tab = 1u64
+        s.send(s.add.update(.Toggle))
+    }
+    if s.pickers.to_loop {
+        s.pickers.to_loop = false
+        if s.pick is .Some(p) {
+            let msg = "{\"kind\":\"structure\",\"op\":\"add-item\",\"at\":\"${p.id}\",\"instance\":0,\"route\":\"${s.project.route}\",\"viewport\":${s.devices[0].w}}"
+            s.send(msg)
+        }
+    }
+    if s.pickers.to_kind.len() > 0 {
+        let kind = s.pickers.to_kind.clone()
+        s.pickers.to_kind = ""
+        if s.pick is .Some(p) {
+            let vp = 1440.0f32
+            for d in s.devices {
+                if d.slot == p.slot { vp = d.w }
+            }
+            let msg = if kind == "image" {
+                "{\"kind\":\"add-image\",\"at\":\"${p.id}\",\"place\":\"auto\"}"
+            } else {
+                "{\"kind\":\"structure\",\"op\":\"add\",\"at\":\"${p.id}\",\"add\":{\"kind\":\"${kind}\",\"place\":\"auto\"},\"route\":\"${s.project.route}\",\"viewport\":${vp}}"
+            }
+            s.send(msg)
+        }
+    }
+}
+
+priv fn pk_sec_name(sec: u64) -> str {
+    if sec == 0u64 { "Graphics".clone() } else if sec == 1u64 { "Icons & logos".clone() } else { "Plugins".clone() }
+}
+
+priv fn pk_sec_has(a: Pickers, sec: u64) -> bool {
+    for i in 0..a.entries.len() {
+        let e = a.entries[i]
+        if e.sec == sec { return true }
+    }
+    false
+}
+
+priv fn pk_sec_rows(a: Pickers, sec: u64) -> u64 {
+    let cats: Vec<str> = []
+    let n = 0u64
+    for i in 0..a.entries.len() {
+        let e = a.entries[i]
+        if e.sec != sec { continue }
+        if e.category.len() > 0 {
+            if !cats.contains(e.category) {
+                cats.push(e.category.clone())
+                n += 1u64
+            }
+        } else {
+            n += 1u64
+        }
+    }
+    n
+}
+
+priv fn pk_menu_rows(a: Pickers, has_loop: bool) -> u64 {
+    let n = 7u64 + if has_loop { 1u64 } else { 0u64 }
+    for sec in 0..3u64 {
+        if pk_sec_has(a, sec) { n += 1u64 + pk_sec_rows(a, sec) }
+    }
+    n
+}
+
+priv fn pk_menu_h(a: Pickers, has_loop: bool) -> f32 {
+    let h = PK_MENU_PAD * 2.0 + 7.0 * PK_ROW_H
+    if has_loop { h += PK_ROW_H }
+    for sec in 0..3u64 {
+        if pk_sec_has(a, sec) { h += 1.0 + PK_HEAD_H + pk_sec_rows(a, sec).to_f32() * PK_ROW_H }
+    }
+    h + 4.0
+}
+
+priv fn pk_cat_y(s: State, a: Pickers, category: str) -> f32 {
+    let y = PK_MENU_PAD + 7.0 * PK_ROW_H + if a.pick_count > 1u64 { PK_ROW_H } else { 0.0 }
+    let found = false
+    for sec in 0..3u64 {
+        if !pk_sec_has(a, sec) { continue }
+        y += 1.0 + PK_HEAD_H
+        let cats: Vec<str> = []
+        for i in 0..a.entries.len() {
+            let e = a.entries[i]
+            if e.sec != sec || e.category.len() == 0 || cats.contains(e.category) { continue }
+            cats.push(e.category.clone())
+            if e.category == category { found = true; break }
+            y += PK_ROW_H
+        }
+        if found { break }
+        y += pk_sec_rows(a, sec).to_f32() * PK_ROW_H
+    }
+    y
+}
+
+priv fn pk_cat_entries(a: Pickers, category: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.entries.len() {
+        if a.entries[i].category == category { out.push(i) }
+    }
+    out
+}
+
+priv fn pk_menu_row(mut v: ui.View<Msg>, label: str, enabled: bool, has_sub: bool, move msg: Msg) {
+    if enabled {
+        kit.tap(mut v, "r_${label}", kit.Style { w: .Fill, h: .Px(PK_ROW_H), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: INPUT }, true, move msg) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+            if has_sub { pk_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+        }
+    } else {
+        kit.row(mut v, "r_${label}", kit.Style { w: .Fill, h: .Px(PK_ROW_H), pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, opacity: 0.45 }) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+        }
+    }
+}
+
+priv fn pk_menu_head(mut v: ui.View<Msg>, label: str) {
+    kit.row(mut v, "h_${label}", kit.Style { w: .Fill, h: .Px(PK_HEAD_H), pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_3 })
+    }
+}
+
+priv fn pk_rule(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: LINE }) { _v => }
+}
+
+priv fn pk_add_statics(s: State, a: Pickers, mut v: ui.View<Msg>) {
+    let can = s.pick is .Some(_)
+    let ids: [str; 6] = ["text", "heading", "button", "link", "image", "container"]
+    let labels: [str; 6] = ["Text", "Heading", "Button", "Link", "Image", "Container"]
+    for i in 0..6u64 {
+        pk_menu_row(mut v, labels[i].clone(), can, false, .Pickers(.PickAdd(ids[i].clone())))
+    }
+    pk_menu_row(mut v, "Library", true, false, .Pickers(.PickAdd("library".clone())))
+    if a.pick_count > 1u64 {
+        pk_menu_row(mut v, "Add item", true, false, .Pickers(.PickAdd("add-item".clone())))
+    }
+}
+
+priv fn pk_add_sections(s: State, a: Pickers, mut v: ui.View<Msg>) {
+    for sec in 0..3u64 {
+        if !pk_sec_has(a, sec) { continue }
+        pk_rule(mut v, "sec_${sec}")
+        pk_menu_head(mut v, pk_sec_name(sec))
+        let cats: Vec<str> = []
+        for i in 0..a.entries.len() {
+        let e = a.entries[i]
+            if e.sec != sec || e.category.len() == 0 || cats.contains(e.category) { continue }
+            cats.push(e.category.clone())
+            let open = a.add_sub == e.category
+            let row_style = kit.Style { w: .Fill, h: .Px(PK_ROW_H), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, bg: if open { INPUT } else { kit.NONE }, hover_bg: INPUT }
+            kit.tap(mut v, "cat_${e.category}", row_style, true, .Pickers(.Sub(e.category.clone()))) { mut v =>
+                kit.text(mut v, "t", e.category, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                pk_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3)
+            }
+        }
+        for j in 0..a.entries.len() {
+            let e2 = a.entries[j]
+            if e2.sec != sec || e2.category.len() > 0 { continue }
+            pk_menu_row(mut v, e2.label.clone(), true, false, .Pickers(.PickPlugin(e2.plugin_id.clone(), e2.item.clone(), e2.popover.clone(), e2.popover_title.clone())))
+        }
+    }
+}
+
+priv fn pk_add_pane(s: State, a: Pickers, sw: f32, sh: f32, vp_w: f32, vp_h: f32, mut v: ui.View<Msg>) {
+    if !a.open_add { return }
+    let has_loop = a.pick_count > 1u64
+    let h = pk_menu_h(a, has_loop)
+    panel_box(mut v, "paddmenu", 80u32, PK_ADD_X, PK_ADD_Y, PK_ADD_W, h) { mut v =>
+        let box_style = v.style(ui.Style { bg: .Some(pk_ink(PANEL)), radius: R_MENU, border: .Some(pk_ink(kit.rgba(0xFFFFFF, 0.1))), border_w: 1.0, overlay: true, blocks_input: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.3 })
+        v.col("m", ui.Box { w: .Fill, h: .Fill, style: box_style, pad: ui.Insets { left: PK_MENU_PAD, top: PK_MENU_PAD, right: PK_MENU_PAD, bottom: PK_MENU_PAD }, gap: 0.0 }) { mut v =>
+            pk_add_statics(s, a, mut v)
+            pk_add_sections(s, a, mut v)
+        }
+    }
+    if a.add_sub.len() > 0 {
+        let hits = pk_cat_entries(a, a.add_sub.clone())
+        if hits.len() > 0 {
+            let sub_x = PK_ADD_X + PK_ADD_W + 4.0
+            let sub_y = PK_ADD_Y + pk_cat_y(s, a, a.add_sub.clone())
+            let sub_h = PK_MENU_PAD * 2.0 + hits.len().to_f32() * PK_ROW_H + 2.0
+            panel_box(mut v, "paddsub", 82u32, sub_x, sub_y, PK_SUB_W, sub_h) { mut v =>
+                let box_style = v.style(ui.Style { bg: .Some(pk_ink(PANEL)), radius: R_MENU, border: .Some(pk_ink(kit.rgba(0xFFFFFF, 0.1))), border_w: 1.0, overlay: true, blocks_input: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.3 })
+                v.col("s", ui.Box { w: .Fill, h: .Fill, style: box_style, pad: ui.Insets { left: PK_MENU_PAD, top: PK_MENU_PAD, right: PK_MENU_PAD, bottom: PK_MENU_PAD }, gap: 0.0 }) { mut v =>
+                    for i in hits {
+                        let e = a.entries[i]
+                        pk_menu_row(mut v, e.label.clone(), true, false, .Pickers(.PickPlugin(e.plugin_id.clone(), e.item.clone(), e.popover.clone(), e.popover_title.clone())))
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn pk_node_h(n: PickNode) -> f32 {
+    if n.kind == "search" { 36.0 }
+    else if n.kind == "grid" {
+        let cols = 6u64
+        let rows = (n.items.len() + cols - 1u64) / cols
+        let tile = (256.0 - 5.0 * 4.0) / 6.0
+        let h = rows.to_f32() * tile + if rows > 0u64 { (rows - 1u64).to_f32() * 4.0 } else { 0.0 }
+        std.f32.min(h, 264.0) + 10.0
+    } else if n.kind == "note" { 30.0 }
+    else if n.kind == "slider" { 50.0 }
+    else if n.kind == "select" {
+        let base = 38.0
+        if n.expanded { base + 8.0 + n.opts.len().to_f32() * 27.0 } else { base }
+    } else if n.kind == "list" { 8.0 + n.items.len().to_f32() * 30.0 }
+    else if n.kind == "search" { 36.0 }
+    else if n.kind == "toggle" { 32.0 }
+    else { 36.0 }
+}
+
+priv fn pk_pop_h(a: Pickers) -> f32 {
+    let h = PK_POP_PAD * 2.0
+    for i in 0..a.nodes.len() {
+        let n = a.nodes[i]
+        h += pk_node_h(n)
+    }
+    std.f32.max(h, 44.0)
+}
+
+priv fn pk_swatch(mut v: ui.View<Msg>, key: str, swatch: str, size: f32) {
+    if swatch.len() > 0 {
+        kit.col(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: pk_hex(swatch), border: kit.rgba(0xFFFFFF, 0.25), border_w: 1.0 }) { _v => }
+    }
+}
+
+priv fn pk_field_row(mut v: ui.View<Msg>, n: PickNode) {
+    if n.kind == "search" {
+        kit.row(mut v, "s_${n.id}", kit.Style { w: .Fill, h: .Px(36.0), pl: 12.0, pr: 12.0, align: .Center }) { mut v =>
+            kit.field(mut v, "f", n.label.clone(), n.value.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => .Pickers(.PluginAct(n.id.clone(), move t)) })
+        }
+        return
+    }
+    if n.kind == "note" {
+        kit.text(mut v, "nt_${n.id}", n.label.clone(), kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: TEXT_2, pl: 12.0, pr: 12.0, pt: 4.0, pb: 6.0 })
+        return
+    }
+    if n.kind == "retry" || n.kind == "button" {
+        kit.row(mut v, "b_${n.id}", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 4.0, pb: 4.0 }) { mut v =>
+            kit.button(mut v, "btn", n.label.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, radius: 6.0, bg: INPUT, hover_bg: RAISED_BG, fg: TEXT_1 }, .Pickers(.PluginAct(n.id.clone(), "true".clone())))
+        }
+        return
+    }
+    if n.kind == "slider" {
+        kit.col(mut v, "sl_${n.id}", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 4.0, pb: 6.0, gap: 2.0 }) { mut v =>
+            kit.row(mut v, "lr", kit.Style { w: .Fill, align: .Center }) { mut v =>
+                kit.text(mut v, "l", n.label.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                kit.text(mut v, "v", n.value.clone(), kit.Style { size: 11.0, fg: TEXT_3 })
+            }
+            kit.slider(mut v, "sl", pk_num(n.value.clone()), n.min, n.max, ACCENT_BLUE, .Default, { x => .Pickers(.PluginAct(n.id.clone(), kit.num(x.to_f64()))) })
+        }
+        return
+    }
+    if n.kind == "number" {
+        kit.row(mut v, "nm_${n.id}", kit.Style { w: .Fill, h: .Px(32.0), pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l", n.label.clone(), kit.Style { w: .Px(72.0), size: 11.0, fg: TEXT_2 })
+            kit.field(mut v, "f", n.label.clone(), n.value.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => .Pickers(.PluginAct(n.id.clone(), move t)) })
+        }
+        return
+    }
+    if n.kind == "colour" {
+        kit.row(mut v, "co_${n.id}", kit.Style { w: .Fill, h: .Px(32.0), pl: 12.0, pr: 12.0, gap: 6.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l", n.label.clone(), kit.Style { w: .Px(72.0), size: 11.0, fg: TEXT_2 })
+            kit.col(mut v, "sw", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 3.0, bg: pk_hex(n.value.clone()), border: kit.rgba(0xFFFFFF, 0.25), border_w: 1.0 }) { _v => }
+            kit.field(mut v, "f", "${n.label}".clone(), n.value.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, mono: true, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => .Pickers(.PluginAct(n.id.clone(), move t)) })
+        }
+        return
+    }
+    if n.kind == "toggle" {
+        kit.row(mut v, "tg_${n.id}", kit.Style { w: .Fill, h: .Px(32.0), pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l", n.label.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+            kit.check(mut v, "c", "", n.label.clone(), n.on, kit.Style { bg: ACCENT_BLUE, size: 12.0 }, { b => .Pickers(.PluginAct(n.id.clone(), if b { "true".clone() } else { "false".clone() })) })
+        }
+        return
+    }
+    if n.kind == "select" {
+        let labels: Vec<str> = []
+        let cur = ""
+        for i in 0..n.opts.len() {
+            let o = n.opts[i]
+            labels.push(o.label.clone())
+            if o.value == n.value { cur = o.label.clone() }
+        }
+        if cur.len() == 0 && labels.len() > 0 { cur = labels[0].clone() }
+        let opts = n.opts.clone()
+        kit.col(mut v, "se_${n.id}", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 4.0, pb: 4.0, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "l", n.label.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+            kit.select(mut v, "sel", cur, labels, n.expanded, .Default, .Pickers(.PluginToggle(n.id.clone())), { i => {
+                let val = if i < opts.len() { opts[i].value.clone() } else { "".clone() }
+                .Pickers(.PluginAct(n.id.clone(), val))
+            } })
+        }
+        return
+    }
+    if n.kind == "list" {
+        kit.col(mut v, "ls_${n.id}", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 2.0, pb: 6.0, gap: 2.0 }) { mut v =>
+            for i in 0..n.items.len() {
+                let it = n.items[i]
+                let on = it.id == n.value
+                kit.tap(mut v, "i_${it.id}", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, bg: if on { PK_ACCENT_SOFT } else { kit.NONE }, hover_bg: INPUT }, true, .Pickers(.PluginAct(n.id.clone(), it.id.clone()))) { mut v =>
+                    if it.swatch.len() > 0 { pk_swatch(mut v, "s", it.swatch.clone(), 14.0) }
+                    kit.text(mut v, "t", it.label.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                }
+            }
+        }
+        return
+    }
+    if n.kind == "grid" {
+        let cols = 6u64
+        let tile = 39.0f32
+        let rows = (n.items.len() + cols - 1u64) / cols
+        let grid_h = std.f32.min(rows.to_f32() * tile + if rows > 0u64 { (rows - 1u64).to_f32() * 4.0 } else { 0.0 }, 264.0)
+        kit.col(mut v, "gd_${n.id}", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 2.0, pb: 6.0 }) { mut v =>
+            kit.scroll(mut v, "sc", kit.Style { w: .Fill, h: .Px(grid_h) }, { mut v =>
+                for r in 0..rows {
+                    kit.row(mut v, "r${r}", kit.Style { w: .Fill, gap: 4.0, pb: 4.0 }) { mut v =>
+                        for c in 0..cols {
+                            let idx = r * cols + c
+                            if idx >= n.items.len() { continue }
+                            let it = n.items[idx]
+                            let cell_bg = if it.swatch.len() > 0 { pk_hex(it.swatch.clone()) } else { INPUT }
+                            kit.tap(mut v, "t${idx}", kit.Style { w: .Px(tile), h: .Px(tile), radius: 6.0, bg: cell_bg, hover_bg: if it.swatch.len() > 0 { cell_bg } else { RAISED_BG }, align: .Center, justify: .Center }, true, .Pickers(.PluginAct(n.id.clone(), it.id.clone()))) { mut v =>
+                                if it.swatch.len() == 0 {
+                                    kit.text(mut v, "g", pk_short(it.label.clone()), kit.Style { size: 9.0, weight: .Medium, fg: TEXT_2 })
+                                }
+                            }
+                        }
+                    }
+                }
+            })
+        }
+        return
+    }
+}
+
+priv fn pk_pop_pane(s: State, a: Pickers, vp_h: f32, mut v: ui.View<Msg>) {
+    if !a.plugin_open || a.nodes.len() == 0 { return }
+    let full = pk_pop_h(a)
+    let cap = vp_h * 0.7
+    let ph = std.f32.min(full, cap)
+    panel_box(mut v, "ppopup", 81u32, PK_ADD_X, PK_ADD_Y, PK_POP_W, ph) { mut v =>
+        let box_style = v.style(ui.Style { bg: .Some(pk_ink(PANEL)), radius: R_MENU, border: .Some(pk_ink(kit.rgba(0xFFFFFF, 0.1))), border_w: 1.0, overlay: true, blocks_input: true, shadow_blur: 28.0, shadow_dy: 10.0, shadow_alpha: 0.35 })
+        v.col("p", ui.Box { w: .Fill, h: .Fill, style: box_style, pad: ui.Insets { left: 0.0, top: PK_POP_PAD, right: 0.0, bottom: PK_POP_PAD }, gap: 0.0 }) { mut v =>
+            if full > cap {
+                kit.scroll(mut v, "sc", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+                    for i in 0..a.nodes.len() {
+                        let n = a.nodes[i]
+                        pk_field_row(mut v, n)
+                    }
+                })
+            } else {
+                for i in 0..a.nodes.len() {
+                    let n = a.nodes[i]
+                    pk_field_row(mut v, n)
+                }
+            }
+        }
+    }
+}
+
+priv fn pk_dialog_center(vp_w: f32, vp_h: f32, w: f32, h: f32, mut v: ui.View<Msg>, close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    panel_box(mut v, "pkfull", 83u32, -PK_STAGE_LEFT, -PK_STAGE_TOP, vp_w, vp_h) { mut v =>
+        let over = v.style(ui.Style { overlay: true, blocks_input: true })
+        v.stack("pkstack", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+            v.col("scr", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(pk_ink(PK_SCRIM)) }) }) { _v => }
+            v.on_click(close.clone())
+            v.col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                let box_style = v.style(ui.Style { bg: .Some(pk_ink(PANEL)), radius: 12.0, border: .Some(pk_ink(kit.rgba(0xFFFFFF, 0.08))), border_w: 1.0, overlay: true, blocks_input: true, shadow_blur: 64.0, shadow_dy: 24.0, shadow_alpha: 0.4 })
+                v.col("box", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h }, style: box_style, pad: ui.Insets { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }, gap: 8.0 }) { mut v =>
+                    body(mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn pk_apps_height(a: Pickers) -> f32 {
+    48.0 + 24.0 + 18.0 + 10.0 + a.apps.len().to_f32() * 48.0
+}
+
+priv fn pk_apps_pane(s: State, a: Pickers, vp_w: f32, vp_h: f32, mut v: ui.View<Msg>) {
+    if !a.app_open { return }
+    let h = std.f32.min(pk_apps_height(a), vp_h - 64.0)
+    pk_dialog_center(vp_w, vp_h, PK_DLG_W, h, mut v, .Pickers(.AppClose)) { mut v =>
+        kit.text(mut v, "h2", "Which app should Feega open?", kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: TEXT_1 })
+        kit.text(mut v, "p", "This repository holds ${a.apps.len()} apps.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+        kit.scroll(mut v, "list", kit.Style { w: .Fill, h: .Fill, pt: 4.0 }, { mut v =>
+            kit.col(mut v, "apps", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                for i in 0..a.apps.len() {
+                    let app = a.apps[i]
+                    let cur = app.path == a.app_current
+                    kit.tap(mut v, "app${i}", kit.Style { w: .Fill, h: .Px(44.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, bg: INPUT, hover_bg: RAISED_BG, border: if cur { TEXT_3 } else { kit.NONE }, border_w: if cur { 1.0 } else { 0.0 } }, true, .Pickers(.AppPick(app.path.clone()))) { mut v =>
+                        let bare = app.name.clone()
+                        for part in std.text.split(app.name, "/") {
+                            if part.len() > 0 { bare = part.clone() }
+                        }
+                        kit.col(mut v, "gly", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, bg: PANEL, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "g", pk_short(bare.clone()), kit.Style { size: 12.0, weight: .Semibold, fg: TEXT_2 })
+                        }
+                        kit.col(mut v, "tx", kit.Style { w: .Fill, gap: 1.0, clip: true }) { mut v =>
+                            kit.text(mut v, "n", app.name.clone(), kit.Style { w: .Fill, size: 12.5, weight: .Semibold, fg: TEXT_1 })
+                            kit.text(mut v, "p", app.path.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                        }
+                        kit.text(mut v, "f", app.framework.clone(), kit.Style { size: 11.0, fg: TEXT_3 })
+                    }
+                }
+            }
+        })
+    }
+    v.on_key(.Escape, ui.Mods {}, .Pickers(.AppClose))
+}
+
+priv fn pk_web_pane(s: State, a: Pickers, vp_w: f32, vp_h: f32, mut v: ui.View<Msg>) {
+    if !a.web_open { return }
+    let rows = a.added.len() + a.offers.len()
+    let h = std.f32.min(48.0 + 32.0 + 30.0 + 18.0 + rows.to_f32() * 28.0 + if a.web_refusal.len() > 0 { 18.0 } else { 0.0 }, vp_h - 64.0)
+    pk_dialog_center(vp_w, vp_h, PK_DLG_W, h, mut v, .Pickers(.WebClose)) { mut v =>
+        kit.scroll(mut v, "list", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+            kit.col(mut v, "web", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                for i in 0..a.added.len() {
+                    let url = a.added[i]
+                    let label = pk_web_label(url.clone())
+                    kit.row(mut v, "ad${i}", kit.Style { w: .Fill, h: .Px(26.0), gap: 4.0, align: .Center }) { mut v =>
+                        kit.tap(mut v, "open", kit.Style { w: .Fill, h: .Px(26.0), radius: 6.0, pl: 6.0, pr: 6.0, gap: 6.0, align: .Center, hover_bg: INPUT }, true, .Pickers(.WebOpenLink(url.clone()))) { mut v =>
+                            pk_icon(mut v, "g", .ExternalLink, 12.0, TEXT_2)
+                            kit.text(mut v, "t", pk_fit(label.clone(), 320.0, 11.0), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        }
+                        kit.tap(mut v, "rm", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .Pickers(.WebRemove(url.clone()))) { mut v =>
+                            pk_icon(mut v, "x", .X, 12.0, TEXT_2)
+                        }
+                    }
+                }
+                kit.field(mut v, "inp", "localhost:4001 or https://…", a.web_typed.clone(), kit.Style { w: .Fill, h: .Px(24.0), size: 11.0, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0, border: kit.rgba(0xFFFFFF, 0.0), border_w: 0.0 }, { move t => .Pickers(.WebType(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .Pickers(.WebSubmit))
+                if a.web_refusal.len() > 0 {
+                    kit.text(mut v, "ref", a.web_refusal.clone(), kit.Style { w: .Fill, size: 11.0, fg: PK_ERR })
+                }
+                for i in 0..a.offers.len() {
+                    let off = a.offers[i]
+                    kit.tap(mut v, "of${i}", kit.Style { w: .Fill, h: .Px(24.0), radius: 6.0, pl: 6.0, pr: 6.0, gap: 6.0, align: .Center, hover_bg: INPUT }, true, .Pickers(.WebOffer(off.url.clone()))) { mut v =>
+                        kit.text(mut v, "n", off.name.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        kit.text(mut v, "u", pk_web_label(off.url.clone()), kit.Style { size: 10.0, fg: TEXT_3 })
+                    }
+                }
+            }
+        })
+    }
+    v.on_key(.Escape, ui.Mods {}, .Pickers(.WebClose))
+}
+
+priv fn pk_web_label(url: str) -> str {
+    let s = url.clone()
+    if std.text.starts_with(s, "https://") { s = s[8..].clone() }
+    else if std.text.starts_with(s, "http://") { s = s[7..].clone() }
+    if std.text.ends_with(s, "/") && s.len() > 1 { s = s[0..s.len() - 1u64].clone() }
+    s
+}
+
+priv fn pk_media_h(a: Pickers) -> f32 {
+    let img = a.media_tag == "img"
+    let h = PK_MEDIA_PAD * 2.0 + 18.0 + 10.0
+    if img && a.media_choices.len() > 0 {
+        let rows = (a.media_choices.len() + 2u64) / 3u64
+        h += rows.to_f32() * 61.0 + if rows > 1u64 { (rows - 1u64).to_f32() * 6.0 } else { 0.0 } + 10.0
+    }
+    h += 48.0 + 10.0
+    if img { h += 28.0 + 10.0 + 48.0 } else { h -= 0.0 }
+    if a.media_note.len() > 0 { h += 16.0 }
+    h
+}
+
+priv fn pk_media_pane(s: State, a: Pickers, sw: f32, sh: f32, mut v: ui.View<Msg>) {
+    if !a.media_open { return }
+    if s.mode != EDIT { return }
+    if s.pick is .Some(p) {
+        if p.id != a.media_at { return }
+        pk_media_draw(s, a, p, sw, sh, mut v)
+    }
+}
+
+priv fn pk_media_draw(s: State, a: Pickers, p: Pick, sw: f32, sh: f32, mut v: ui.View<Msg>) {
+    let img = a.media_tag == "img"
+    let ph = pk_media_h(a)
+    let x = s.pan_x + p.x * s.zoom
+    let y = s.pan_y + (p.y + p.h) * s.zoom + 6.0
+    if x + PK_MEDIA_W > sw { x = std.f32.max(4.0, sw - PK_MEDIA_W) }
+    if x < 4.0 { x = 4.0 }
+    if y + ph > sh - 70.0 { y = std.f32.max(4.0, s.pan_y + p.y * s.zoom - ph - 6.0) }
+    panel_box(mut v, "pmedia", 84u32, x, y, PK_MEDIA_W, ph) { mut v =>
+        let box_style = v.style(ui.Style { bg: .Some(pk_ink(PANEL)), radius: 12.0, border: .Some(pk_ink(PK_FIELD_LINE)), border_w: 1.0, overlay: true, blocks_input: true, shadow_blur: 32.0, shadow_dy: 12.0, shadow_alpha: 0.28 })
+        v.col("m", ui.Box { w: .Fill, h: .Fill, style: box_style, pad: ui.Insets { left: PK_MEDIA_PAD, top: PK_MEDIA_PAD, right: PK_MEDIA_PAD, bottom: PK_MEDIA_PAD }, gap: 10.0 }) { mut v =>
+            kit.text(mut v, "t", if img { "Replace image" } else { "Replace video" }, kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: TEXT_1 })
+            if img && a.media_choices.len() > 0 {
+                let cols = 3u64
+                let rows = (a.media_choices.len() + cols - 1u64) / cols
+                let cw = 81.33f32
+                let ch = 61.0f32
+                for r in 0..rows {
+                    kit.row(mut v, "cr${r}", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                        for c in 0..cols {
+                            let idx = r * cols + c
+                            if idx >= a.media_choices.len() { continue }
+                            let chc = a.media_choices[idx]
+                            let cur = chc == a.media_src
+                            let bcol = if cur { ACCENT_BLUE } else { kit.NONE }
+                            let bw = if cur { 2.0 } else { 0.0 }
+                            kit.tap(mut v, "c${idx}", kit.Style { w: .Px(cw), h: .Px(ch), radius: 6.0, bg: INPUT, hover_bg: RAISED_BG, border: bcol, border_w: bw, align: .Center, justify: .Center }, true, .Pickers(.MediaSrc(chc.clone()))) { mut v =>
+                                kit.text(mut v, "l", pk_fit(pk_base(chc.clone()), 68.0, 9.0), kit.Style { size: 9.0, fg: TEXT_2 })
+                            }
+                        }
+                    }
+                }
+            }
+            kit.col(mut v, "web", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                kit.text(mut v, "l", "Web address", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                kit.field(mut v, "url", if img { "Paste an image address" } else { "Paste a video address" }, a.media_link.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 6.0, border: PK_FIELD_LINE, border_w: 1.0, pl: 8.0, pr: 8.0 }, { move t => .Pickers(.MediaLink(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .Pickers(.MediaLinkSubmit))
+            }
+            if img {
+                kit.tap(mut v, "up", kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, border: PK_FIELD_LINE, border_w: 1.0, align: .Center, justify: .Center, gap: 6.0, hover_bg: INPUT }, true, .Pickers(.MediaUpload)) { mut v =>
+                    kit.text(mut v, "i", "↑", kit.Style { size: 13.0, fg: TEXT_2 })
+                    kit.text(mut v, "t", "Upload an image", kit.Style { size: 12.0, fg: TEXT_2 })
+                }
+                kit.col(mut v, "alt", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    kit.text(mut v, "l", "Alt text", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                    kit.field(mut v, "altf", "Describe the picture", a.media_draft_alt.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 6.0, border: PK_FIELD_LINE, border_w: 1.0, pl: 8.0, pr: 8.0 }, { move t => .Pickers(.MediaAlt(move t)) })
+                    v.on_key(.Enter, ui.Mods {}, .Pickers(.MediaAltSubmit))
+                }
+            }
+            if a.media_note.len() > 0 {
+                kit.text(mut v, "note", a.media_note.clone(), kit.Style { w: .Fill, size: 11.0, fg: PK_ERR })
+            }
+        }
+    }
+    v.on_key(.Escape, ui.Mods {}, .Pickers(.MediaClose))
+}
+
+priv fn pk_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+pub fn pickers_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.pickers
+    let vp = v.vp()
+    let sw = vp.w - 60.0 - s.width() - if s.chat { 8.0 } else { 0.0 }
+    let sh = vp.h - 52.0
+    pk_add_pane(s, a, sw, sh, vp.w, vp.h, mut v)
+    pk_pop_pane(s, a, vp.h, mut v)
+    pk_media_pane(s, a, sw, sh, mut v)
+    pk_apps_pane(s, a, vp.w, vp.h, mut v)
+    pk_web_pane(s, a, vp.w, vp.h, mut v)
+    if a.notice.len() > 0 && !a.open_add && !a.plugin_open {
+        let over = v.style(ui.Style { overlay: true, blocks_input: false })
+        v.col("pktoastwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 80.0 } }) { mut v =>
+            kit.tap(mut v, "toast", kit.Style { h: .Px(34.0), radius: 17.0, pl: 14.0, pr: 14.0, bg: CARD, border: LINE, border_w: 1.0, align: .Center, justify: .Center }, true, .Pickers(.NoticeClose)) { mut v =>
+                kit.text(mut v, "t", a.notice.clone(), kit.Style { size: 12.0, fg: TEXT_1 })
+            }
+        }
+    }
+    v.on_key(.Escape, ui.Mods {}, if a.app_open { .Pickers(.AppClose) } else if a.web_open { .Pickers(.WebClose) } else if a.media_open { .Pickers(.MediaClose) } else if a.plugin_open { .Pickers(.PluginClose) } else if a.open_add { .Pickers(.AddClose) } else { .Nothing })
+}
