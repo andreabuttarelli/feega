@@ -1649,22 +1649,12 @@ fn welcome_sign(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
 
 fn welcome_loading(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
     let a = s.welcome
-    let failed = a.desktop_mode == "failed" || (a.desktop_mode != "starting" && (a.devstop_on || a.server_state == "stopped"))
+    let failed = a.desktop_mode != "starting" && (a.devstop_on || a.server_state == "stopped")
     let cw = std.f32.min(w - 32.0, 420.0)
     welcome_panel(mut v, "welcome_loading_panel", w, h, WELCOME_STAGE) { mut v =>
         kit.col(mut v, "center", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 20.0, pr: 20.0, pt: 20.0, pb: 20.0 }) { mut v =>
             kit.col(mut v, "card", kit.Style { w: .Px(cw), bg: WELCOME_CARD, radius: 16.0, pt: 18.0, pb: 16.0, pl: 18.0, pr: 18.0, gap: 10.0 }) { mut v =>
-                if a.desktop_mode == "failed" {
-                    kit.text(mut v, "h", "Feega could not open this folder.", kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: WELCOME_TEXT })
-                    if a.desktop_name.len() > 0u64 { kit.text(mut v, "n", a.desktop_name, kit.Style { w: .Fill, size: 13.0, fg: WELCOME_TEXT2 }) }
-                    if a.desktop_message.len() > 0u64 { kit.text(mut v, "m", a.desktop_message, kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: WELCOME_TEXT2 }) }
-                    kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, justify: .End }) { mut v =>
-                        kit.button(mut v, "pick", "Choose folder", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, fg: WELCOME_TEXT, bg: WELCOME_RAISED, hover_bg: WELCOME_HOVER }, .WelcomeArea(.DesktopPick))
-                        if a.desktop_folder.len() > 0u64 {
-                            kit.button(mut v, "retry", "Try again", kit.Style { h: .Px(30.0), radius: 8.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, fg: WELCOME_WHITE, bg: WELCOME_BLUE, hover_bg: kit.rgb(0x3B74FF) }, .WelcomeArea(.DesktopRetry))
-                        }
-                    }
-                } else if failed {
+                if failed {
                     let headline = if a.devstop_on && a.devstop_headline.len() > 0u64 { a.devstop_headline.clone() } else { welcome_server_label(a.server_state) }
                     let detail = if a.devstop_on && a.devstop_detail.len() > 0u64 { a.devstop_detail.clone() } else if a.server_reason.len() > 0u64 { a.server_reason.clone() } else { "the project does not start.".clone() }
                     kit.text(mut v, "h", headline, kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: WELCOME_TEXT })
@@ -1715,9 +1705,44 @@ fn welcome_loading(s: State, w: f32, h: f32, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn welcome_choice(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(48.0), radius: 24.0, pl: 20.0, pr: 20.0, align: .Center, bg: WELCOME_CARD, hover_bg: WELCOME_HOVER }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 16.0, weight: .Medium, fg: WELCOME_TEXT })
+    }
+}
+
+pub fn welcome_failed_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.welcome
+    if a.desktop_mode != "failed" { return }
+    let w = v.width() - 52.0
+    let h = v.height()
+    let name = std.text.lower(a.desktop_name.clone())
+    panel_box(mut v, "welcome_failed", WELCOME_SLOT, 52.0, 0.0, w, h) { mut v =>
+        kit.row(mut v, "launch", kit.Style { w: .Fill, h: .Fill, bg: WELCOME_BACK, pl: 8.0, pr: 12.0, gap: 12.0 }) { mut v =>
+            kit.col(mut v, "side", kit.Style { w: .Px(552.0), h: .Fill, pt: 8.0, pb: 8.0 }) { mut v =>
+                kit.col(mut v, "chat", kit.Style { w: .Fill, h: .Fill, radius: 26.0, bg: WELCOME_PANEL, clip: true }) { mut v =>
+                    kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(52.0), align: .Center, pl: 22.0, pr: 20.0 }) { mut v =>
+                        kit.text(mut v, "name", name.clone(), kit.Style { size: 34.0, line: 34.0, weight: .Medium, fg: WELCOME_TEXT })
+                    }
+                    kit.col(mut v, "said", kit.Style { w: .Fill, pl: 22.0, pr: 22.0, pt: 18.0, gap: 12.0 }) { mut v =>
+                        kit.text(mut v, "bubble", "${a.desktop_name} did not start. ${a.desktop_message}", kit.Style { w: .Fill, size: 16.0, line: 22.0, fg: WELCOME_TEXT })
+                        kit.col(mut v, "choices", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                            if a.desktop_folder.len() > 0u64 { welcome_choice(mut v, "retry", "try again", .WelcomeArea(.DesktopRetry)) }
+                            welcome_choice(mut v, "pick", "open another folder", .WelcomeArea(.DesktopPick))
+                        }
+                    }
+                }
+            }
+            kit.col(mut v, "rest", kit.Style { w: .Fill, h: .Fill, pt: 44.0, pb: 12.0 }) { mut v =>
+                kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, radius: 22.0, bg: WELCOME_CARD }) { _v => }
+            }
+        }
+    }
+}
+
 pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
     let screen = welcome_screen(s)
-    if screen == 0u64 { return }
+    if screen == 0u64 || s.welcome.desktop_mode == "failed" { return }
     let w = v.width() - 52.0 - 8.0 - s.width()
     if s.chat { w -= 8.0 }
     let h = v.height() - 16.0 - 36.0

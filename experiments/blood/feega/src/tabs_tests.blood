@@ -13,7 +13,7 @@ test "the data panel draws no tab strip of its own" {
     let s = State {}
     s.data.open = true
     let names = tabs_test_names({ s: State, mut v: ui.View<Msg> => data_pane(s, mut v) }, s)
-    assert names.contains("engine not connected")
+    assert names.contains("starting your site")
     assert !names.contains("data")
 }
 

@@ -1202,7 +1202,7 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
             kit.tap(mut v, "go", kit.Style { h: .Px(32.0), radius: 16.0, bg: HOVER_BG, pl: 14.0, pr: 14.0, align: .Center, hover_bg: RAISED_BG }, true, .Talk(.Go("provider"))) { mut v =>
                 kit.text(mut v, "t", "Install or connect an agent", kit.Style { size: 13.0, fg: TEXT_1 })
             }
-            if !t.linked { kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 }) }
+            if !t.linked { kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 }) }
         }
         return
     }
@@ -1214,7 +1214,7 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
             t_pill(mut v, "p", 1u64, "Penpot", .ImportsArea(.Open(1u64)))
         }
         if !t.linked {
-            kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 })
+            kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 })
         }
     }
 }

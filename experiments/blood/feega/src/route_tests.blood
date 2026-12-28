@@ -248,7 +248,7 @@ test "the canvas shows its variants and the frames to add" {
 
 test "nothing of the canvas shows over the welcome screen" {
     let s = rt_with_variants()
-    s.welcome.welcome_phase = "working"
+    s.welcome.desktop_mode = "failed"
     let names = rt_names(s)
     assert !names.contains("Variant A")
     assert !names.contains("+ Tablet")

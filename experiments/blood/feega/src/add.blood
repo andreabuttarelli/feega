@@ -255,7 +255,7 @@ pub fn add_pane(s: State, mut v: ui.View<Msg>) {
     let connected = s.project.connected
     let loaded = if a.tab == 1u64 { a.lib_loaded } else { a.comps_loaded }
     let message = if !connected {
-        "engine not connected"
+        ENGINE_WAIT.clone()
     } else if !loaded {
         if a.tab == 1u64 { "Loading the library…" } else { "Loading components…" }
     } else if hits.len() == 0 {

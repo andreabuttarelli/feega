@@ -3319,7 +3319,7 @@ pub fn data_pane(s: State, mut v: ui.View<Msg>) {
             v.surface("data-hole", 260u32, ui.Sizing.Fill, ui.Sizing.Fill)
             if !s.project.connected {
                 kit.col(mut v, "offwrap", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                    kit.text(mut v, "off", "engine not connected", kit.Style { size: 13.0, fg: D_TEXT3 })
+                    kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 13.0, fg: D_TEXT3 })
                 }
             } else if a.tr_open {
                 d_translations(s, a, pw, ph, mut v)

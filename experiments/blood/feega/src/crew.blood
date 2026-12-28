@@ -1359,7 +1359,7 @@ priv fn crew_def_row(s: State, a: CrewArea, ix: u64, mut v: ui.View<Msg>) {
 priv fn crew_agents_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
     if !a.connected {
         kit.col(mut v, "offline", kit.Style { w: .Fill, h: .Px(44.0), pl: 8.0, align: .Center }) { mut v =>
-            kit.text(mut v, "t", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+            kit.text(mut v, "t", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: CR_TEXT3 })
         }
         return
     }
@@ -1796,7 +1796,7 @@ priv fn crew_activity_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
     kit.scroll(mut v, "abody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
         kit.col(mut v, "acol", kit.Style { w: .Fill, pt: 4.0, pb: 12.0, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
             if !a.connected {
-                kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: CR_TEXT3 })
                 return
             }
             if a.entered_run.len() > 0u64 {
@@ -1973,7 +1973,7 @@ priv fn crew_skills_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
     kit.scroll(mut v, "skbody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
         kit.col(mut v, "skcol", kit.Style { w: .Fill, pt: 4.0, pb: 16.0, pl: 4.0, pr: 4.0, gap: 8.0 }) { mut v =>
             if !a.connected {
-                kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: CR_TEXT3 })
                 return
             }
             if a.skills.len() == 0u64 {
@@ -2025,7 +2025,7 @@ priv fn crew_swarm_page(s: State, a: CrewArea, mut v: ui.View<Msg>) {
     kit.scroll(mut v, "swbody", kit.Style { w: .Fill, h: .Fill }, { mut v =>
         kit.col(mut v, "swcol", kit.Style { w: .Fill, pt: 8.0, pb: 16.0, pl: 8.0, pr: 8.0, gap: 8.0 }) { mut v =>
             if !a.connected {
-                kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: CR_TEXT3 })
+                kit.text(mut v, "off", ENGINE_WAIT.clone(), kit.Style { size: 12.0, fg: CR_TEXT3 })
                 return
             }
             kit.col(mut v, "empty", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>

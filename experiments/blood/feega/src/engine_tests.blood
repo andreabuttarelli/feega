@@ -1,0 +1,35 @@
+namespace app
+
+const ET_FAILED: str = "welcome\ndesktop\tfailed\tshop\t/tmp/shop\tthe server could not be found\t\t"
+
+fn et_names(s: State) -> str {
+    let w = ui.Scene.open<Msg>(4096u64, 1440.0, 872.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    std.text.from_utf8_lossy(w.a11y.curr.name_bytes())
+}
+
+test "while the engine starts the app says it is starting" {
+    let names = et_names(State {})
+    assert names.contains("starting your site")
+    assert !names.contains("engine not connected")
+}
+
+test "an engine that does not start shows the real reason and a retry" {
+    let s = State {}
+    s.hear(ET_FAILED.clone())
+    let names = et_names(s)
+    assert names.contains("shop did not start. the server could not be found")
+    assert names.contains("try again")
+    assert names.contains("open another folder")
+    assert welcome_covers(s)
+}
+
+test "an engine that comes back clears the failure" {
+    let s = State {}
+    s.hear(ET_FAILED.clone())
+    s.hear("engine\nlink\tclosed")
+    assert et_names(s).contains("shop did not start.")
+    s.hear("welcome\ndesktop\toff")
+    assert !et_names(s).contains("did not start")
+}
