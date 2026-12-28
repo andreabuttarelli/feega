@@ -53,3 +53,7 @@ Each chat turn tells the agent which cards still wait for you, with their id, ti
 Agent runs that finished work in their own worktree appear as cards too. Yes merges the run into your checkout, No removes its worktree and branch.
 
 When the project has a GitHub remote and `gh` is signed in, a finished run opens a pull request into your current branch, with the summary and the files as its description. Yes squash-merges it, pulls your branch and removes the worktree.
+
+## Don't suggest this again
+
+On a card, **Don't suggest this again** tells every Feega agent to stop proposing that idea in this project. Saying the same in chat does it too. The list is in the agent's settings, where you can remove a line. It is kept in `.feega/never-again.json`.

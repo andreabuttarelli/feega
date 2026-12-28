@@ -9,7 +9,7 @@
   import type { Proposal } from '../../host/proposals/proposal';
   import { Shape, wordsOf } from './card-words';
   import { lowerTitle } from './swipe-words';
-  import { current, decide, failure, proposalsOf, shapeOf, wantPictures } from './swipe-deck.svelte';
+  import { current, decide, failure, neverAgain, proposalsOf, shapeOf, wantPictures } from './swipe-deck.svelte';
 
   const card = $derived(current());
   const cardId = $derived(card?.id ?? null);
@@ -50,9 +50,12 @@
     {#each pages as page (page.id)}
       <ProposalCheck proposal={page} />
     {/each}
-    <div class="actions">
-      <button type="button" class="no" aria-label="Close this card" data-testid="chat-proposal-no" onclick={() => decide(Decision.No)}><X size={16} /></button>
-      <button type="button" class="yes" data-testid="chat-proposal-yes" onclick={() => decide(Decision.Yes)}>{words.yes}</button>
+    <div class="foot">
+      <div class="actions">
+        <button type="button" class="no" aria-label="Close this card" data-testid="chat-proposal-no" onclick={() => decide(Decision.No)}><X size={16} /></button>
+        <button type="button" class="yes" data-testid="chat-proposal-yes" onclick={() => decide(Decision.Yes)}>{words.yes}</button>
+      </div>
+      <button type="button" class="never" data-testid="chat-proposal-never" onclick={neverAgain}>Don't suggest this again</button>
     </div>
   </article>
 {/if}
@@ -70,9 +73,30 @@
     font-size: var(--sh-t12-5);
   }
 
+  .foot {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .actions {
     display: flex;
     gap: 8px;
+  }
+
+  .never {
+    align-self: flex-start;
+    height: auto;
+    padding: 0 4px;
+    border-radius: 0;
+    background: none;
+    color: #9a968e;
+    font-size: var(--sh-t12);
+    font-weight: 500;
+  }
+
+  .never:hover {
+    color: #f1efe9;
   }
 
   button {
