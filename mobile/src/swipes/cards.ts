@@ -2,8 +2,8 @@ import { CardKind as Kind, type Preview, type SwipeCard } from '../../../package
 import { CardKind, ProposalState, type Proposal } from '../transport/types';
 
 const YES: Record<Kind, string> = {
-  [Kind.PageChange]: 'Put it live in the code',
-  [Kind.ContentChange]: 'Put it live in the code',
+  [Kind.PageChange]: 'Apply to the project',
+  [Kind.ContentChange]: 'Apply to the project',
   [Kind.AgentWork]: 'Bring it into your code',
   [Kind.Problem]: 'Ask the agent to fix it',
   [Kind.Offer]: 'Yes, go ahead',

@@ -1,38 +1,59 @@
 import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
-import { useImperativeHandle, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { changeLine } from '../state/change-line';
+import {
+  CardKind as ModelKind,
+  DRAG_COMMIT_PX,
+  Decision,
+  KIND_RULES,
+  Risk,
+  allLabel,
+  decisionOfRelease,
+  type DeckCard
+} from '../../../packages/swipe-model/src';
 import { Feel, feel } from '../haptics';
-import { Decision, allLabel, decisionOfRelease, type DeckCard } from '../../../packages/swipe-model/src';
+import { changeLine } from '../state/change-line';
+import type { Look } from '../state/project-face';
+import { shortYes } from '../swipes/cards';
 import { CardKind, type Proposal } from '../transport/types';
-import { TAP, color, font, leading, radius, space, type } from '../theme';
-import { Avatar } from './Avatar';
 import { BriefFacts } from './BriefFacts';
 import { BriefSheet } from './BriefSheet';
-import { Pictures } from './Pictures';
-import { Fit, Preview } from './Preview';
+import { ProjectFace } from './ProjectFace';
+import { AnswerWord } from './deck/Answer';
+import { paletteFor } from './deck/palette';
+import { FallbackStage, StagePictures, StageUrlCompare, TextChangeCard } from './deck/StageCompare';
+import {
+  color,
+  face,
+  leading,
+  radius,
+  space,
+  stageColor,
+  stageFont,
+  stageLeading,
+  stageRadius,
+  stageSize,
+  stageSpace,
+  stageTrack,
+  type
+} from './tokens';
+import { useLooks } from './use-looks';
 
-const FLING_MS = 280;
+const FLING_MS = 260;
 const FLING_PX = 520;
-const TILT_DEG_PER_PX = 0.05;
-const STAMP_FULL_PX = 120;
+const TILT_DEG_PER_PX = 0.055;
+const LIFT_PER_PX = 0.04;
+const PAN_MIN_PX = 8;
 const MAX_SHOWN_FILES = 4;
 const MIN_NOTE_LINES = 1;
-const USEFUL_ARTIFACT_PX = 140;
 const TITLE_LINES = 3;
-const FACT_LINES = 4;
-const FACT_LINES_TIGHT = 2;
+const FACT_LINES = 2;
 const MAX_SCALE = 1.6;
-const AVATAR = 24;
-const PICTURE_ASPECT = 390 / 600;
-const TITLE_SIZE = 30;
-const TITLE_LEADING = 33;
-const TITLE_TIGHT = { fontSize: 22, lineHeight: 26 };
-const TITLE_TRACK = -0.035;
+const DETAILS_ICON = 14;
 const READ = 'read';
 
 const FLING_TO: Record<Exclude<Decision, Decision.Change>, { x: number; y: number }> = {
@@ -40,8 +61,6 @@ const FLING_TO: Record<Exclude<Decision, Decision.Change>, { x: number; y: numbe
   [Decision.No]: { x: -FLING_PX, y: 0 },
   [Decision.Later]: { x: 0, y: FLING_PX }
 };
-
-const pairWidth = (room: number): number => 2 * (room - leading.s - space.s1) * PICTURE_ASPECT + space.s2;
 
 const ACTIONS = [
   { name: Decision.Yes, label: 'Yes' },
@@ -52,20 +71,51 @@ const ACTIONS = [
 
 export type CardHandle = { fling: (decision: Decision) => void };
 
-type Props = { card: DeckCard; proposal: Proposal | undefined; onDecide: (decision: Decision) => void; ref?: Ref<CardHandle> };
+type Props = {
+  card: DeckCard;
+  proposal: Proposal | undefined;
+  onDecide: (decision: Decision) => void;
+  dragX?: SharedValue<number>;
+  look?: Look;
+  ref?: Ref<CardHandle>;
+};
 
-export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
+const SPRING = { damping: 16, stiffness: 180 };
+
+export function SwipeCard({ card: model, proposal, onDecide, dragX, look, ref }: Props) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
+  const armed = useSharedValue(false);
+  const projectKey = proposal?.project || model.agent;
+  const projectList = useMemo(() => [projectKey], [projectKey]);
+  const fallbackLooks = useLooks(projectList);
+  const projectLook = look ?? fallbackLooks[projectKey];
+  const colors = paletteFor(projectLook);
+
+  useEffect(() => {
+    if (!dragX) {
+      return;
+    }
+
+    dragX.value = 0;
+
+    return () => {
+      dragX.value = 0;
+    };
+  }, [dragX, model.id]);
 
   const settle = () => {
-    x.value = withSpring(0);
-    y.value = withSpring(0);
+    x.value = withSpring(0, SPRING);
+    y.value = withSpring(0, SPRING);
+    if (dragX) {
+      dragX.value = withSpring(0, SPRING);
+    }
   };
 
   const fling = (decision: Decision) => {
     feel(decision === Decision.Yes ? Feel.Success : Feel.Light);
-    if (decision === Decision.Change) {
+    const needsConfirm = decision === Decision.Yes && KIND_RULES[model.kind].risk !== Risk.Safe;
+    if (decision === Decision.Change || needsConfirm) {
       settle();
       onDecide(decision);
 
@@ -74,6 +124,9 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
 
     const to = FLING_TO[decision];
     y.value = withTiming(to.y, { duration: FLING_MS });
+    if (dragX) {
+      dragX.value = withTiming(to.x, { duration: FLING_MS });
+    }
     x.value = withTiming(to.x, { duration: FLING_MS }, (done) => {
       if (done) {
         scheduleOnRN(onDecide, decision);
@@ -95,22 +148,35 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
   useImperativeHandle(ref, () => ({ fling }));
 
   const pan = usePanGesture({
+    minDistance: PAN_MIN_PX,
     onUpdate: (event) => {
       x.value = event.translationX;
       y.value = event.translationY;
+      if (dragX) {
+        dragX.value = event.translationX;
+      }
+
+      const crossed = Math.max(Math.abs(event.translationX), Math.abs(event.translationY)) >= DRAG_COMMIT_PX;
+      if (crossed !== armed.value) {
+        armed.value = crossed;
+        if (crossed) {
+          scheduleOnRN(feel, Feel.Select);
+        }
+      }
     },
     onDeactivate: () => {
+      armed.value = false;
       scheduleOnRN(release, x.value, y.value);
     }
   });
 
   const tilt = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${x.value * TILT_DEG_PER_PX}deg` }]
+    transform: [
+      { translateX: x.value },
+      { translateY: y.value - Math.abs(x.value) * LIFT_PER_PX },
+      { rotate: `${x.value * TILT_DEG_PER_PX}deg` }
+    ]
   }));
-  const yes = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [0, STAMP_FULL_PX], [0, 1], 'clamp') }));
-  const no = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-STAMP_FULL_PX, 0], [1, 0], 'clamp') }));
-  const change = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [-STAMP_FULL_PX, 0], [1, 0], 'clamp') }));
-  const later = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, STAMP_FULL_PX], [0, 1], 'clamp') }));
 
   const paths = proposal?.paths ?? [];
   const shownFiles = paths.slice(0, MAX_SHOWN_FILES);
@@ -118,79 +184,108 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
   const lines = proposal ? changeLine(proposal) : null;
   const together = allLabel(model);
   const brief = proposal?.brief;
+  const isRun = proposal?.kind === CardKind.Run;
   const [reading, setReading] = useState(false);
-  const spoken = [model.title, model.agent, brief?.onYes, brief?.consequences].filter(Boolean).join('. ');
-  const act = (name: string) => (name === READ ? setReading(true) : fling(name as Decision));
   const [roomForBody, setRoom] = useState(0);
   const [filesHeight, setFilesHeight] = useState(0);
-  const [artifactRoom, setArtifactRoom] = useState<number | null>(null);
-  const [tight, setTight] = useState(false);
-  const measureArtifact = (event: LayoutChangeEvent) => {
-    const room = event.nativeEvent.layout.height;
-    setArtifactRoom(room);
-    room < USEFUL_ARTIFACT_PX + leading.l && setTight(true);
+
+  const openDetails = () => {
+    if (brief) {
+      setReading(true);
+
+      return;
+    }
+    if (isRun && proposal) {
+      router.push({ pathname: '/run/[id]', params: { id: proposal.id } });
+    }
   };
-  const showArtifact = artifactRoom === null || artifactRoom >= USEFUL_ARTIFACT_PX;
+
+  const canOpenDetails = Boolean(brief) || Boolean(isRun && proposal);
+  const projectLabel = [proposal?.project || proposal?.route, together, isRun ? lines?.files : null].filter(Boolean).join(' · ');
+  const askText = brief?.asks ?? model.title;
+  const fallbackLine = proposal?.summary || model.why;
+  const spoken = [askText, model.agent, projectLabel, brief?.onYes, brief?.consequences].filter(Boolean).join('. ');
+  const act = (name: string) => {
+    if (name === READ) {
+      openDetails();
+
+      return;
+    }
+
+    fling(name as Decision);
+  };
+
   const bodyLines = Math.max(MIN_NOTE_LINES, Math.floor((roomForBody - filesHeight) / leading.b));
   const measureBody = (event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.height);
 
+  const renderArtifact = () => {
+    if (model.preview.kind === ModelKind.ContentChange && model.preview.fields.length > 0) {
+      return <TextChangeCard changes={model.preview.fields} />;
+    }
+    if (proposal && proposal.note === null && proposal.afterUrl === '') {
+      return <StagePictures id={proposal.id} colors={colors} />;
+    }
+    if (proposal && proposal.note === null && proposal.afterUrl !== '') {
+      return <StageUrlCompare beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} />;
+    }
+    if (proposal && proposal.note !== null && proposal.note !== '') {
+      return (
+        <View style={styles.noteFrame}>
+          <View style={styles.noteRoom} onLayout={measureBody}>
+            <Text style={styles.noteBody} numberOfLines={bodyLines}>{proposal.note}</Text>
+            <View style={styles.files} onLayout={(event) => setFilesHeight(event.nativeEvent.layout.height)}>
+              {shownFiles.map((path) => (
+                <Text key={path} style={styles.file} numberOfLines={1}>{path}</Text>
+              ))}
+              {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    return <FallbackStage look={projectLook} colors={colors} />;
+  };
+
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View style={[styles.card, tilt]} accessible accessibilityLabel={spoken} accessibilityActions={brief ? [...ACTIONS, { name: READ, label: 'Details' }] : ACTIONS} onAccessibilityAction={(event) => act(event.nativeEvent.actionName)}>
-        <View style={styles.who}>
-          <Avatar name={model.agent} size={AVATAR} />
-          <Text style={styles.agent} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>{[model.agent, proposal?.route, together].filter(Boolean).join(' · ')}</Text>
-          {proposal?.kind === CardKind.Run ? <Text style={styles.count} maxFontSizeMultiplier={MAX_SCALE}>{lines?.files}</Text> : null}
-        </View>
-        <Text style={[styles.title, tight && TITLE_TIGHT]} numberOfLines={TITLE_LINES} maxFontSizeMultiplier={MAX_SCALE}>{model.title}</Text>
-        <View style={styles.artifact} onLayout={measureArtifact}>
-          {proposal && (showArtifact || proposal.note !== null) ? (
-            <>
-          {proposal.note === null && proposal.afterUrl === '' && artifactRoom !== null ? <View style={[styles.pictures, { maxWidth: pairWidth(artifactRoom) }]}><Pictures id={proposal.id} /></View> : null}
-          {proposal.note === null && proposal.afterUrl !== '' ? <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} fit={Fit.Phone} /> : null}
-          {proposal.note !== null ? (
-            <View style={styles.note}>
-              <View style={styles.noteRoom} onLayout={measureBody}>
-                <Text style={styles.noteBody} numberOfLines={bodyLines}>{proposal.note}</Text>
-                <View style={styles.files} onLayout={(event) => setFilesHeight(event.nativeEvent.layout.height)}>
-                  {shownFiles.map((path) => (
-                    <Text key={path} style={styles.file} numberOfLines={1}>{path}</Text>
-                  ))}
-                  {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
-                </View>
-              </View>
-            </View>
-          ) : null}
-            </>
-          ) : null}
-        </View>
-        {brief ? (
-          <>
-            <BriefFacts brief={brief} lines={tight ? FACT_LINES_TIGHT : FACT_LINES} maxScale={MAX_SCALE} />
-            <Pressable style={styles.review} onPress={() => setReading(true)} accessibilityRole="button" accessibilityLabel="Details">
-              <Text style={styles.reviewText}>Details</Text>
-              <ChevronRight size={16} color={color.text3} />
+      <Animated.View
+        style={[styles.card, tilt]}
+        accessible
+        accessibilityLabel={spoken}
+        accessibilityActions={canOpenDetails ? [...ACTIONS, { name: READ, label: 'Details' }] : ACTIONS}
+        onAccessibilityAction={(event) => act(event.nativeEvent.actionName)}
+      >
+        <View style={styles.topRow}>
+          <View style={styles.who}>
+            <ProjectFace look={projectLook} size={stageSize.avatar} />
+            <Text style={styles.agent} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>{model.agent}</Text>
+            {projectLabel !== '' ? (
+              <Text style={styles.project} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>{projectLabel}</Text>
+            ) : null}
+          </View>
+          {canOpenDetails ? (
+            <Pressable style={styles.detailsPill} onPress={openDetails} accessibilityRole="button" accessibilityLabel={brief ? 'Details' : 'See the changes'}>
+              <Text style={styles.detailsText}>Details</Text>
+              <ChevronRight size={DETAILS_ICON} color={color.bright} strokeWidth={2.4} />
             </Pressable>
-          </>
-        ) : null}
-        {proposal?.kind === CardKind.Run ? (
-          <Pressable style={styles.review} onPress={() => router.push({ pathname: '/run/[id]', params: { id: proposal.id } })} accessibilityRole="button" accessibilityLabel="See the changes">
-            <Text style={styles.reviewText}>See the changes</Text>
-            <ChevronRight size={16} color={color.text3} />
-          </Pressable>
-        ) : null}
-        <Animated.View style={[styles.stamp, yes]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.accent }]}>Yes</Text>
-        </Animated.View>
-        <Animated.View style={[styles.stamp, no]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.statusInk }]}>No</Text>
-        </Animated.View>
-        <Animated.View style={[styles.stamp, change]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.accent }]}>Change</Text>
-        </Animated.View>
-        <Animated.View style={[styles.stamp, later]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.accent }]}>Later</Text>
-        </Animated.View>
+          ) : null}
+        </View>
+
+        <View style={styles.stageBox}>
+          {renderArtifact()}
+          <AnswerWord x={x} y={y} yesWord={shortYes(model.kind)} noWord="No" />
+        </View>
+
+        <Pressable style={styles.words} onPress={openDetails} disabled={!canOpenDetails} accessibilityRole={canOpenDetails ? 'button' : undefined} accessibilityLabel={canOpenDetails ? 'Open the details' : undefined}>
+          <Text style={styles.ask} numberOfLines={TITLE_LINES} maxFontSizeMultiplier={MAX_SCALE}>{askText}</Text>
+          {brief ? (
+            <BriefFacts brief={brief} kind={model.kind} lines={FACT_LINES} maxScale={MAX_SCALE} />
+          ) : fallbackLine !== '' ? (
+            <Text style={styles.fallbackLine} numberOfLines={FACT_LINES} maxFontSizeMultiplier={MAX_SCALE}>{fallbackLine}</Text>
+          ) : null}
+        </Pressable>
+
         {brief && reading ? <BriefSheet brief={brief} onClose={() => setReading(false)} /> : null}
       </Animated.View>
     </GestureDetector>
@@ -198,24 +293,55 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, gap: space.s4, padding: space.gutter, borderRadius: radius.lg, backgroundColor: color.card },
-  who: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  agent: { ...type.label, flex: 1, color: color.text2 },
-  count: { ...type.small, color: color.text3 },
-  title: { ...type.large, fontSize: TITLE_SIZE, lineHeight: TITLE_LEADING, letterSpacing: TITLE_SIZE * TITLE_TRACK },
-  link: { color: color.accent },
-  added: { color: color.accent },
-  removed: { color: color.statusInk },
-  artifact: { flex: 1, overflow: 'hidden', borderRadius: radius.md },
-  pictures: { width: '100%', alignSelf: 'center' },
-  note: { flex: 1, gap: space.s3 },
+  card: { flex: 1, gap: stageSpace.lg },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: stageSpace.md },
+  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: stageSpace.md, minWidth: 0 },
+  agent: { fontFamily: face.strong, fontSize: stageFont.who, lineHeight: stageLeading.who, color: color.bright, flexShrink: 0 },
+  project: { fontFamily: face.body, fontSize: stageFont.who, lineHeight: stageLeading.who, color: color.text2, flexShrink: 1 },
+  detailsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: stageSpace.tight,
+    height: stageSize.pillHeight,
+    paddingLeft: stageSpace.pillH,
+    paddingRight: stageSpace.pillEnd,
+    borderRadius: stageRadius.pill,
+    backgroundColor: stageColor.pillBg
+  },
+  detailsText: { fontFamily: face.strong, fontSize: stageFont.badge, color: color.bright },
+  stageBox: { flex: 1, minHeight: 0 },
+  noteFrame: {
+    flex: 1,
+    padding: stageSpace.gutter,
+    overflow: 'hidden',
+    borderRadius: stageRadius.card,
+    backgroundColor: stageColor.stageBg,
+    shadowColor: stageColor.shadow,
+    shadowOpacity: 0.6,
+    shadowRadius: stageRadius.card,
+    shadowOffset: { width: 0, height: 18 }
+  },
   noteRoom: { flex: 1, minHeight: leading.b, overflow: 'hidden', gap: space.s3 },
-  noteBody: type.body,
+  noteBody: { ...type.body, color: stageColor.bodyInk },
   files: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
-  file: { ...type.mono, maxWidth: '100%', overflow: 'hidden', paddingHorizontal: space.s2, paddingVertical: space.s1, borderRadius: radius.sm, backgroundColor: color.tile, color: color.text2 },
-  review: { borderTopWidth: 1, borderTopColor: color.divider, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: TAP, flexShrink: 0 },
-  reviewText: type.label,
+  file: {
+    ...type.mono,
+    maxWidth: '100%',
+    overflow: 'hidden',
+    paddingHorizontal: space.s2,
+    paddingVertical: space.s1,
+    borderRadius: radius.sm,
+    backgroundColor: color.tile,
+    color: color.text2
+  },
   more: { color: color.text3, backgroundColor: 'transparent' },
-  stamp: { position: 'absolute', top: '40%', alignSelf: 'center', paddingHorizontal: space.s4, paddingVertical: space.s2, borderWidth: 2, borderRadius: radius.sm, backgroundColor: color.scrim },
-  stampText: { ...type.label, textTransform: 'uppercase' }
+  words: { gap: stageSpace.lg, paddingHorizontal: stageSpace.xs },
+  ask: {
+    fontFamily: face.strong,
+    fontSize: stageFont.ask,
+    lineHeight: stageLeading.ask,
+    letterSpacing: stageTrack.ask,
+    color: color.bright
+  },
+  fallbackLine: { fontFamily: face.body, fontSize: stageFont.yes, lineHeight: stageLeading.yes, color: stageColor.bodyInk }
 });

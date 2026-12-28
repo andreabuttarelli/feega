@@ -1,32 +1,58 @@
-import { Check, MessageSquare, X } from 'lucide-react-native';
-import { useState, type ReactNode, type RefObject } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { MessageSquare, Pencil, Undo2, X } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
+import { Decision, timeLeft } from '../../../packages/swipe-model/src';
+import { Feel, feel } from '../haptics';
 import { Column } from '../layout';
 import { shortYes } from '../swipes/cards';
-import { Decision } from '../../../packages/swipe-model/src';
-import { TAP, color, radius, space, type } from '../theme';
-import { Avatar } from './Avatar';
-import { Button, ButtonLook } from './Button';
 import { Centered } from './Centered';
 import { TroubleNote, UndoPill } from './DeckNotices';
 import { useDeck } from './DeckProvider';
 import { SwipeCard, type CardHandle } from './SwipeCard';
 import { TweakSheet } from './TweakSheet';
+import { StageGround } from './deck/StageGround';
+import type { Size } from './deck/crop';
+import {
+  TAP,
+  color,
+  face,
+  radius,
+  space,
+  stageColor,
+  stageFont,
+  stageLeading,
+  stageRadius,
+  stageSize,
+  stageSpace,
+  stageTrack,
+  type
+} from './tokens';
+import { useLooks } from './use-looks';
 
-const STACK_SHOWN = 3;
-const BEHIND_LIFT_PX = 8;
-const ICON = 22;
-const ACTION_SIZE = 56;
-const PRIMARY_SIZE = 56;
-const STACK_MAX = 760;
+const STACK_SHOWN = 2;
+const CHAT_ICON = 14;
 
 function OpenChat({ chat }: { chat: string }) {
   return (
     <Pressable style={styles.chat} onPress={() => router.push(`/thread/${chat}`)} accessibilityRole="button" accessibilityLabel="Open the chat">
-      <MessageSquare size={14} color={color.text} />
+      <MessageSquare size={CHAT_ICON} color={color.text} />
       <Text style={styles.chatText}>Open the chat</Text>
     </Pressable>
+  );
+}
+
+function Segments({ total, at }: { total: number; at: number }) {
+  return (
+    <View style={styles.segments}>
+      {Array.from({ length: total }, (_, index) => (
+        <View
+          key={index}
+          style={[styles.segment, index < at && styles.segmentDone, index === at && styles.segmentNow]}
+        />
+      ))}
+    </View>
   );
 }
 
@@ -34,88 +60,272 @@ type Props = { card: RefObject<CardHandle | null>; empty?: ReactNode };
 
 export function DeckView({ card, empty = null }: Props) {
   const deck = useDeck();
+  const screen = useWindowDimensions();
+  const [ground, setGround] = useState<Size>(screen);
   const [cramped, setCramped] = useState(false);
+  const [measuredMs, setMeasuredMs] = useState<number[]>([]);
+  const shownAt = useRef(Date.now());
+  const dragX = useSharedValue(0);
+
   const { top, behind } = deck;
   const { done, total } = deck.progress;
-  const decided = (decision: Decision) => deck.decide(decision);
+
+  const projects = useMemo(() => {
+    const cards = top ? [top, ...behind] : behind;
+
+    return cards.map((each) => deck.proposalOf(each.id)?.project || each.agent);
+  }, [top, behind, deck]);
+
+  const looks = useLooks(projects);
+  const topProposal = top ? deck.proposalOf(top.id) : undefined;
+  const topProject = top ? topProposal?.project || top.agent : '';
+  const topLook = top ? looks[topProject] : undefined;
+
+  useEffect(() => {
+    setCramped(false);
+    shownAt.current = Date.now();
+    dragX.value = 0;
+  }, [top?.id, dragX]);
+
+  const decided = (decision: Decision) => {
+    if (decision === Decision.Yes || decision === Decision.No) {
+      const elapsed = Math.max(0, Date.now() - shownAt.current);
+      setMeasuredMs((samples) => [...samples, elapsed]);
+    }
+
+    deck.decide(decision);
+  };
+
+  const measure = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setGround({ width, height });
+    }
+  };
+
+  const undo = () => {
+    feel(Feel.Select);
+    deck.undo();
+  };
+
+  const remaining = Math.max(0, total - done);
+  const left = timeLeft(measuredMs, remaining);
+  const count = `${done + 1} of ${total}${left ? ` · ${left}` : ''}`;
 
   return (
-    <Centered width={Column.Form} style={styles.screen}>
-      {top ? (
-        <>
-          <View style={styles.head}>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${((done + 1) / total) * 100}%` }]} />
+    <View style={styles.root} onLayout={measure}>
+      {top && topLook ? <StageGround look={topLook} x={dragX} size={ground} /> : null}
+      <Centered width={Column.Form} style={styles.screen}>
+        {top ? (
+          <>
+            <View style={styles.head}>
+              <View style={styles.progress}>
+                <Segments total={total} at={done} />
+                <Text style={styles.count}>{count}</Text>
+              </View>
+              <Pressable
+                style={styles.headAction}
+                onPress={() => card.current?.fling(Decision.Change)}
+                accessibilityRole="button"
+                accessibilityLabel="Ask for a change"
+              >
+                <Pencil size={stageSize.headIcon} color={color.bright} />
+              </Pressable>
             </View>
-            <Text style={styles.count}>{done + 1} of {total}</Text>
+            {deck.lastChat ? <OpenChat chat={deck.lastChat} /> : null}
+            <View style={styles.stack}>
+              {behind
+                .slice(0, STACK_SHOWN - 1)
+                .map((each, at) => ({ each, depth: at + 1 }))
+                .reverse()
+                .map(({ each, depth }) => (
+                  <View
+                    key={each.id}
+                    pointerEvents="none"
+                    style={[
+                      styles.behind,
+                      {
+                        top: depth * stageSize.peekLift,
+                        left: depth * stageSize.peekLift,
+                        right: depth * stageSize.peekLift
+                      }
+                    ]}
+                  />
+                ))}
+              <SwipeCard
+                key={top.id}
+                ref={card}
+                card={top}
+                proposal={topProposal}
+                look={topLook}
+                dragX={dragX}
+                onDecide={decided}
+              />
+            </View>
+            {deck.confirming ? (
+              <View style={styles.confirmBox}>
+                <Text style={styles.confirmText}>{top.yesLabel}? This leaves your computer.</Text>
+                <View style={styles.actions}>
+                  <Pressable
+                    style={styles.secondary}
+                    onPress={deck.cancel}
+                    accessibilityRole="button"
+                    accessibilityLabel="Not now"
+                  >
+                    <Text style={styles.secondaryText}>Not now</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.yes}
+                    onPress={deck.confirm}
+                    accessibilityRole="button"
+                    accessibilityLabel="Yes, do it"
+                  >
+                    <Text style={styles.yesText} numberOfLines={1}>{top.yesLabel}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.actions}>
+                {deck.undoBy !== null ? (
+                  <Pressable
+                    style={styles.undo}
+                    onPress={undo}
+                    accessibilityRole="button"
+                    accessibilityLabel="Undo the last decision"
+                  >
+                    <Undo2 size={stageSize.undoIcon} color={color.bright} strokeWidth={2.2} />
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  style={styles.no}
+                  onPress={() => card.current?.fling(Decision.No)}
+                  accessibilityRole="button"
+                  accessibilityLabel="No"
+                >
+                  <X size={stageSize.actionIcon} color={color.bright} strokeWidth={2.2} />
+                </Pressable>
+                <Pressable
+                  style={styles.yes}
+                  onPress={() => card.current?.fling(Decision.Yes)}
+                  accessibilityRole="button"
+                  accessibilityLabel={top.yesLabel}
+                >
+                  <Text
+                    style={styles.yesText}
+                    numberOfLines={cramped ? 1 : 2}
+                    onTextLayout={(event) => {
+                      if (event.nativeEvent.lines.length > 1) {
+                        setCramped(true);
+                      }
+                    }}
+                  >
+                    {cramped ? shortYes(top.kind) : top.yesLabel}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+          </>
+        ) : (
+          <>
+            {empty}
             <UndoPill />
-          </View>
-          {deck.lastChat ? <OpenChat chat={deck.lastChat} /> : null}
-          <View style={styles.stack}>
-            {behind
-              .slice(0, STACK_SHOWN - 1)
-              .map((each, at) => ({ each, depth: at + 1 }))
-              .reverse()
-              .map(({ each, depth }) => (
-                <View key={each.id} pointerEvents="none" style={[styles.behind, { top: -depth * BEHIND_LIFT_PX, left: depth * BEHIND_LIFT_PX, right: depth * BEHIND_LIFT_PX }]} />
-              ))}
-            <SwipeCard key={top.id} ref={card} card={top} proposal={deck.proposalOf(top.id)} onDecide={decided} />
-          </View>
-          <View style={styles.actions}>
-            <Pressable style={styles.round} onPress={() => card.current?.fling(Decision.No)} accessibilityRole="button" accessibilityLabel="No">
-              <X size={ICON} color={color.text} />
-            </Pressable>
-            <Pressable style={styles.primary} onPress={() => card.current?.fling(Decision.Yes)} accessibilityRole="button" accessibilityLabel="Yes">
-              <Check size={ICON} color={color.primaryInk} />
-              <Text style={styles.primaryText} numberOfLines={cramped ? 1 : 2} onTextLayout={(event) => event.nativeEvent.lines.length > 1 && setCramped(true)}>{cramped ? shortYes(top.kind) : top.yesLabel}</Text>
-            </Pressable>
-            <Pressable style={styles.round} onPress={() => card.current?.fling(Decision.Change)} accessibilityRole="button" accessibilityLabel="Change">
-              <Avatar name={top.agent} size={ACTION_SIZE - space.s3} />
-            </Pressable>
-          </View>
-        </>
-      ) : (
-        <>
-          {empty}
-          <UndoPill />
-        </>
-      )}
-      {!top && deck.lastChat ? <OpenChat chat={deck.lastChat} /> : null}
-      <TroubleNote onPress={deck.dismissTrouble} />
-      {deck.confirming && top ? (
-        <View style={styles.confirm}>
-          <Text style={styles.confirmText}>{top.yesLabel}? This leaves your computer.</Text>
-          <View style={styles.confirmRow}>
-            <View style={styles.half}>
-              <Button label="Not now" look={ButtonLook.Secondary} onPress={deck.cancel} />
-            </View>
-            <View style={styles.half}>
-              <Button label="Yes, do it" look={ButtonLook.Primary} onPress={deck.confirm} />
-            </View>
-          </View>
-        </View>
-      ) : null}
-      {deck.changing ? <TweakSheet about={deck.changing.title} onClose={deck.closeChange} onSend={deck.say} /> : null}
-    </Centered>
+          </>
+        )}
+        {!top && deck.lastChat ? <OpenChat chat={deck.lastChat} /> : null}
+        <TroubleNote onPress={deck.dismissTrouble} />
+        {deck.changing ? <TweakSheet about={deck.changing.title} onClose={deck.closeChange} onSend={deck.say} /> : null}
+      </Centered>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { gap: space.s4, paddingHorizontal: space.gutter, paddingBottom: space.s4 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP },
-  track: { flex: 1, height: space.s1, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
-  fill: { height: space.s1, borderRadius: radius.full, backgroundColor: color.text },
-  half: { flex: 1 },
-  confirm: { gap: space.s3, padding: space.s4, borderRadius: radius.lg, backgroundColor: color.card },
-  confirmText: type.body,
-  confirmRow: { flexDirection: 'row', gap: space.s3 },
-  count: { ...type.small, color: color.text2 },
-  stack: { flex: 1, maxHeight: STACK_MAX },
-  behind: { position: 'absolute', bottom: BEHIND_LIFT_PX, borderRadius: radius.lg, backgroundColor: color.tile },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  round: { width: PRIMARY_SIZE, height: PRIMARY_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
-  primary: { flex: 1, height: PRIMARY_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s2, borderRadius: radius.full, backgroundColor: color.primary },
-  primaryText: { ...type.label, color: color.primaryInk },
+  root: { flex: 1, overflow: 'hidden', backgroundColor: stageColor.ground },
+  screen: { gap: stageSpace.lg, paddingHorizontal: stageSpace.gutter, paddingTop: stageSpace.md, paddingBottom: space.s4 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: stageSpace.md, minHeight: TAP },
+  progress: { flex: 1, gap: stageSpace.sm },
+  segments: { flexDirection: 'row', gap: stageSpace.xs },
+  segment: { flex: 1, height: stageSize.segmentHeight, borderRadius: stageRadius.segment, backgroundColor: stageColor.trackBg },
+  segmentDone: { backgroundColor: color.bright },
+  segmentNow: { backgroundColor: stageColor.trackNow },
+  count: { fontFamily: face.strong, fontSize: stageFont.badge, lineHeight: stageLeading.badge, color: color.bright, textAlign: 'center' },
+  headAction: {
+    width: stageSize.headAction,
+    height: stageSize.headAction,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: stageColor.pillBg
+  },
+  stack: { flex: 1, maxHeight: stageSize.stackMax },
+  behind: {
+    position: 'absolute',
+    bottom: '45%',
+    borderRadius: stageRadius.card,
+    backgroundColor: stageColor.pillBg,
+    opacity: 0.45
+  },
+  confirmBox: { gap: stageSpace.lg },
+  confirmText: { ...type.body, color: color.bright, textAlign: 'center' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: stageSpace.lg },
+  undo: {
+    width: stageSize.undo,
+    height: stageSize.action,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: stageRadius.button,
+    backgroundColor: stageColor.actionBg,
+    borderWidth: 1.5,
+    borderColor: stageColor.undoBorder
+  },
+  no: {
+    width: stageSize.action,
+    height: stageSize.action,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: stageRadius.button,
+    backgroundColor: stageColor.actionBg,
+    borderWidth: 1.5,
+    borderColor: stageColor.actionBorder
+  },
+  secondary: {
+    width: stageSize.secondaryWidth,
+    height: stageSize.action,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: stageRadius.button,
+    backgroundColor: stageColor.actionBg,
+    borderWidth: 1.5,
+    borderColor: stageColor.actionBorder
+  },
+  secondaryText: { fontFamily: face.strong, fontSize: stageFont.buttonSecondary, color: color.bright },
+  yes: {
+    flex: 1,
+    height: stageSize.action,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: stageSpace.xl,
+    borderRadius: stageRadius.button,
+    backgroundColor: stageColor.yes
+  },
+  yesText: {
+    fontFamily: face.strong,
+    fontSize: stageFont.button,
+    lineHeight: stageLeading.button,
+    letterSpacing: stageTrack.button,
+    color: color.primaryInk,
+    textAlign: 'center'
+  },
   chatText: type.small,
-  chat: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card }
+  chat: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s2,
+    minHeight: TAP,
+    paddingHorizontal: space.s4,
+    borderRadius: radius.full,
+    backgroundColor: stageColor.pillBg
+  }
 });

@@ -11,7 +11,7 @@ describe('cards from the phone transport', () => {
 
     expect(card.kind).toBe(ModelKind.PageChange);
     expect(card.groupKey).toBe('/pricing');
-    expect(card.yesLabel).toBe('Put it live in the code');
+    expect(card.yesLabel).toBe('Apply to the project');
   });
 
   it('a proposal with a brief is decided alone, so nobody says yes to a card they did not read', () => {
