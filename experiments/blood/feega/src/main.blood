@@ -177,16 +177,22 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "pick" && head.len() >= 14 {
         s.pick = .Some(Pick { slot: number(head[1]).to_u64(), id: head[2].clone(), label: head[3].clone(), x: number(head[4]), y: number(head[5]), w: number(head[6]), h: number(head[7]), text: head[8].clone(), crumbs: head[9].clone(), pad: head[10].clone(), font: head[11].clone(), round: head[12].clone(), press: head[13] == "1" })
     }
-    if head[0] == "zoom" && head.len() >= 4 { let left = 52.0 + s.width() + if s.chat { 8.0 } else { 0.0 }
+    if head[0] == "zoom" && head.len() >= 4 { let left = canvas_left(s)
         if number(head[2]) > left { s.zoom_at(number(head[1]), number(head[2]) - left, number(head[3]) - 44.0) } }
 }
 
 fn State.zoom_at(mut s: State, by: f32, x: f32, y: f32) {
-    let to = std.f32.clamp(s.zoom * by, 0.08, 2.0)
+    let to = std.f32.clamp(s.zoom * by, 0.02, 4.0)
     let k = to / s.zoom
     s.pan_x = x - (x - s.pan_x) * k
     s.pan_y = y - (y - s.pan_y) * k
     s.zoom = to
+}
+
+priv fn canvas_left(s: State) -> f32 {
+    if !s.chat || s.chatwin.side == "right" { return 52.0 }
+    if s.chatwin.floating { return 60.0 }
+    60.0 + s.width()
 }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
@@ -533,7 +539,7 @@ fn canvas(s: State, mut v: ui.View<Msg>) {
     for d in s.devices { spots.push((d.slot, start, d.w * z, d.h * z)); start += (d.w + OLD_GAP) * z }
     let grabbed = s.grab is .Some(_)
     v.on_input({ move e => match e.kind {
-        .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.clamp(1.0 - dy * 0.006, 0.8, 1.25), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
+        .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.exp(-dy * 0.01), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
         .Down { .. } => {
             let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
             if s.mode != HAND && hit is .Some(k) { .Send(.Probe { slot: spots[k].0, x: (e.x - spots[k].1) / z, y: (e.y - s.pan_y) / z }) } else { .Send(.Grab { x: e.x, y: e.y }) }
