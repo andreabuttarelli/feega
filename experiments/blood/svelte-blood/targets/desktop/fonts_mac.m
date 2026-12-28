@@ -1,7 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreText/CoreText.h>
 
-uint32_t feega_register_font(void) {
+static BOOL registerUiFont(void) {
     NSString *beside = NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent;
     NSArray<NSString *> *places = @[
         [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"web/font.woff2"],
@@ -10,7 +10,15 @@ uint32_t feega_register_font(void) {
     for (NSString *place in places) {
         if (![NSFileManager.defaultManager fileExistsAtPath:place]) { continue; }
         NSURL *url = [NSURL fileURLWithPath:place];
-        return CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL) ? 1 : 0;
+        return CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL);
     }
-    return 0;
+    return NO;
+}
+
+uint32_t feega_ui_family(uint8_t *out, size_t cap) {
+    const char *family = registerUiFont() ? "BDO Grotesk" : "Helvetica Neue";
+    size_t length = strlen(family);
+    if (length > cap) { return 0; }
+    memcpy(out, family, length);
+    return (uint32_t)length;
 }
