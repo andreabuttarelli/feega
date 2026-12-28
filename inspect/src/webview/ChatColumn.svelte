@@ -8,15 +8,14 @@
   import ChatFace from './ChatFace.svelte';
   import { Face as Kind, FACES, column, type FaceProps } from './chat-registry.svelte';
   import SwipesOverlay from './swipes/SwipesOverlay.svelte';
-  import ChatStrip from './ChatStrip.svelte';
+  import { activityOf } from './chats-dot';
   import AllChats from './AllChats.svelte';
   import ChatPanels from './ChatPanels.svelte';
   import { ai } from './ai-state.svelte';
   import { freshIn, openIn } from './chat-actions';
-  import { front, remember } from './chat-panels';
+  import { front } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
   import { chatFaces } from './chat-faces.svelte';
-  import { untrack } from 'svelte';
 
   const OVERLAY_GAP_PX = 12;
 
@@ -36,11 +35,6 @@
   let allOpen = $state(false);
   const current = $derived(store?.chat ?? null);
 
-  $effect(() => {
-    const chat = current;
-    chat && untrack(() => chatPanels.set(remember(chatPanels.layout, chat)));
-  });
-
   $effect.pre(() => chatFaces.hear(ai.chats));
 
   function pickChat(chat: string) {
@@ -56,8 +50,7 @@
 </script>
 
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
-  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} {branch} {apps} {update} onchats={panels && column.face === Kind.Chat ? () => (allOpen = true) : undefined} /></div>
-  {#if panels && column.face === Kind.Chat}<ChatStrip chats={ai.chats} {current} onpick={pickChat} />{/if}
+  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} {branch} {apps} {update} activity={activityOf(ai.chats, current)} onchats={panels && column.face === Kind.Chat ? () => (allOpen = true) : undefined} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
   <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat && !raised}><ChatFace {def} {store} {shared} /></div>
   {#if raised}<div class="overlay" style:--head-h="{headH}px"><Face {def} {store} {shared} {controls} /></div>
