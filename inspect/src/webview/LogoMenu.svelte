@@ -51,9 +51,10 @@
     summon?: number;
     bare?: boolean;
     rows?: MenuGroup[];
+    pages?: Partial<Record<LogoPage, Snippet>>;
   };
 
-  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [] }: Props = $props();
+  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [], pages = {} }: Props = $props();
 
   let open = $state(false);
   let page = $state<LogoPage>(LogoPage.Root);
@@ -74,7 +75,12 @@
     page = next;
   }
 
-  function close() {
+  export function openAt(next: LogoPage) {
+    page = next;
+    open = true;
+  }
+
+  export function close() {
     open = false;
     page = LogoPage.Root;
   }
@@ -181,6 +187,7 @@
         <span>{page === LogoPage.Group ? groupName.toLowerCase() : page === LogoPage.Choice ? (choiceRow?.label ?? '').toLowerCase() : page}</span>
       </div>
       <div class="fm-scroll">
+        {@render pages[page]?.()}
         {#if page === LogoPage.Settings}
           <div class="fm-group">
             <div class="fm-row" data-testid="menu-version"><span class="fm-name">version</span><span class="fm-value">{facts?.version ?? ''}</span></div>

@@ -15,7 +15,6 @@
   import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
-  import './rail-popover.css';
   import ProjectDropdown from './ProjectDropdown.svelte';
   import { bridge, desk } from './desk-state.svelte';
   import { copyToClipboard } from './external';
@@ -361,6 +360,36 @@
     font-weight: 500;
   }
 
+  .face-panel {
+    position: fixed;
+    z-index: 90;
+    left: 56px;
+    bottom: 12px;
+    width: 280px;
+    margin: 0;
+  }
+
+  .face-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px var(--sh-row-pad) 4px;
+  }
+
+  .face-title {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--sh-t14);
+    font-weight: 500;
+  }
+
+  .face-note {
+    margin: 0;
+    color: var(--ui-text-3);
+    font-size: var(--sh-t13);
+    line-height: 1.4;
+  }
+
   .face-account {
     display: flex;
     align-items: center;
@@ -403,10 +432,56 @@
     background: var(--sh-hover);
   }
 
+  .face-sep {
+    height: 1px;
+    margin: 4px var(--sh-row-pad);
+    background: var(--ui-divider);
+  }
+
   .me.phone {
     width: 32px;
     height: 32px;
     border-radius: 10px;
+  }
+
+  .phone-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin: 2px 4px 8px;
+    padding: 2px;
+    border-radius: var(--sh-r-row);
+    background: var(--sh-hover);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+  }
+
+  .phone-tab {
+    min-height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: calc(var(--sh-r-row) - 2px);
+    background: transparent;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: var(--sh-t13);
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    transition: background var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease;
+  }
+
+  .phone-tab:hover {
+    color: var(--ui-text);
+  }
+
+  .phone-tab.active {
+    background: var(--sh-raised);
+    color: var(--ui-text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+  }
+
+  .phone-tab:focus-visible {
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
   }
 
   .phone-note {
@@ -461,6 +536,69 @@
   .qr figcaption {
     color: var(--ui-text-3);
     font-size: 14px;
+  }
+
+  .phone-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-gap);
+    padding: 6px 4px 4px;
+  }
+
+  .phone-cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--sh-h38);
+    padding: 0 var(--sh-row-pad);
+    border: 0;
+    border-radius: var(--sh-r-row);
+    font: inherit;
+    font-size: var(--sh-t14);
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    transition: background var(--ui-dur-fast) ease, transform var(--ui-dur-fast) ease;
+  }
+
+  .phone-cta:focus-visible {
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+
+  .phone-cta:active {
+    transform: scale(0.99);
+  }
+
+  .phone-cta :global(svg) {
+    flex: none;
+    width: var(--sh-icon-s);
+    height: var(--sh-icon-s);
+  }
+
+  .phone-cta.primary {
+    background: var(--sh-warm);
+    color: #fff;
+  }
+
+  .phone-cta.primary:hover {
+    background: var(--sh-warm-hover);
+  }
+
+  .phone-cta.secondary {
+    background: var(--sh-hover);
+    color: var(--ui-text);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+  }
+
+  .phone-cta.secondary:hover {
+    background: var(--sh-raised);
+  }
+
+  .phone-cta.secondary.copied :global(svg) {
+    color: #30d158;
   }
 
   .tile-menu {

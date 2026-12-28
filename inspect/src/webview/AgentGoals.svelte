@@ -5,11 +5,13 @@
   import { appName } from '../goals/app-name';
   import { APP_MARKS } from './app-marks';
   import { connectors } from './connectors.svelte';
-  import './rail-popover.css';
+  import Segmented from './Segmented.svelte';
 
   type Props = { goals: Goal[]; tohost: (message: HostMessage) => void };
 
   let { goals, tohost }: Props = $props();
+
+  const TERMS = Object.values(Term).map((value) => ({ value, label: TERM_LABELS[value] }));
 
   let term = $state<Term>(Term.Short);
 
@@ -22,81 +24,44 @@
   $effect(() => tohost({ kind: ToHost.AppsList, filter: { search: '', category: AppCategory.All } }));
 </script>
 
-<div class="goals" data-testid="agent-goals">
-  <div class="face-intro">
-    <p class="face-title">Project goals</p>
-    <p class="face-note">What your agents work toward</p>
+<div class="fm-kit" data-testid="agent-goals">
+  <div class="fm-group">
+    <div class="fm-row"><span class="fm-name">term</span><Segmented options={TERMS} value={term} label="Term" testid="goal-tab" onpick={(next) => (term = next)} /></div>
   </div>
-  <div class="phone-tabs" role="tablist" aria-label="Term">
-    {#each Object.values(Term) as each (each)}
-      <button type="button" role="tab" class="phone-tab" class:active={term === each} aria-selected={term === each} data-testid="goal-tab-{each}" onclick={() => (term = each)}>{TERM_LABELS[each]}</button>
-    {/each}
-  </div>
-  <div class="list" role="list" aria-label="{TERM_LABELS[term]} goals">
+  <div role="list" aria-label="{TERM_LABELS[term]} goals">
     {#each shown as goal (goal.id)}
-      <div class="goal" role="listitem" data-testid="goal-row">
-        <p class="text">{goal.text}</p>
+      <div class="fm-group" role="listitem" data-testid="goal-row">
+        <p class="words">{goal.text}</p>
+        {#if goal.view || goal.routine}<p class="fm-note">{[goal.view && `view: ${goal.view}`, goal.routine && `routine: ${goal.routine}`].filter(Boolean).join(' · ')}</p>{/if}
         {#each goal.apps as app (app)}
           {@const logo = toolkitOf(app)?.logo}
           {@const mark = APP_MARKS[app]}
-          <button type="button" class="phone-cta secondary" data-testid="goal-app" onclick={() => tohost({ kind: ToHost.AppsConnect, toolkit: app })}>
+          <button type="button" class="fm-row" data-testid="goal-app" onclick={() => tohost({ kind: ToHost.AppsConnect, toolkit: app })}>
             {#if logo}<img src={logo} alt="" />{:else if mark}<svg viewBox="0 0 24 24" fill={mark.fill} aria-hidden="true"><path d={mark.path} /></svg>{/if}
-            <span>Connect {nameOf(app)}</span>
+            <span class="fm-name">Connect {nameOf(app)}</span>
           </button>
         {/each}
-        {#if goal.view || goal.routine}<p class="face-note">{[goal.view && `View: ${goal.view}`, goal.routine && `Routine: ${goal.routine}`].filter(Boolean).join(' · ')}</p>{/if}
       </div>
     {:else}
-      <p class="face-note empty">No goals yet</p>
+      <p class="fm-note">No goals yet</p>
     {/each}
   </div>
-  <p class="face-note hint">Ask the agent in chat to change this list</p>
+  <p class="fm-note">Ask the agent in chat to change this list</p>
 </div>
 
 <style>
-  .goals {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 0 4px;
-  }
-
-  .goal {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sh-gap, 4px);
-    padding: 6px;
-    border-radius: var(--sh-r-row);
-    box-shadow: inset 0 0 0 1px var(--ui-divider);
-  }
-
-  .text {
+  .words {
     margin: 0;
-    padding: 4px 6px;
+    padding: 8px var(--sh-row-pad);
     overflow-wrap: anywhere;
     color: var(--ui-text);
-    font-size: var(--sh-t14);
+    font-size: var(--sh-t16);
     line-height: 1.4;
   }
 
-  .phone-cta img,
-  .phone-cta svg {
-    width: var(--sh-icon-s, 16px);
-    height: var(--sh-icon-s, 16px);
+  img {
+    width: var(--sh-icon);
+    height: var(--sh-icon);
     border-radius: 3px;
-  }
-
-  .goal .face-note {
-    padding: 0 6px;
-  }
-
-  .empty,
-  .hint {
-    padding: 8px var(--sh-row-pad) 4px;
   }
 </style>
