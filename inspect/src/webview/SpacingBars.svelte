@@ -4,23 +4,26 @@
   import type { Rect } from '../messages';
   import { frameBatch } from './frame-batch';
   import { MarkOrder, ON_ELEMENT, inPage, type DrawingPage, type MarkTarget } from './in-page';
-  import { dragValueOf, spacingHandlesOf, type SpacingHandle } from './spacing-bars';
+  import type { Step } from '@feega/live-edit/theme-scales';
+  import { Snap } from './snap';
+  import { dragValueOf, snappedDrag, spacingHandlesOf, type SpacingHandle } from './spacing-bars';
 
   type Props = {
     box: Rect;
     styles: Record<string, string>;
     elements?: number;
     scale: number;
+    steps?: Step[] | null;
     page: DrawingPage | null;
     at: MarkTarget;
     onpreview?: (cssProp: string, value: string) => void;
     oncommit: (cssProp: string, value: string) => void;
   };
 
-  let { box, styles, elements = 0, scale, page, at, onpreview, oncommit }: Props = $props();
+  let { box, styles, elements = 0, scale, steps = null, page, at, onpreview, oncommit }: Props = $props();
 
   let hoveredId = $state<string | null>(null);
-  let active = $state<{ id: string; value: number; box: Rect } | null>(null);
+  let active = $state<{ id: string; value: number; box: Rect; step: Step | null } | null>(null);
   let settled = $state<{ id: string; cssProp: string; value: number; prevRaw: string | undefined; box: Rect } | null>(null);
 
   const effective = $derived(
@@ -42,7 +45,7 @@
     const startValue = handle.value;
     const dragBox = { ...box };
     settled = null;
-    active = { id: handle.id, value: startValue, box: dragBox };
+    active = { id: handle.id, value: startValue, box: dragBox, step: null };
     const previewBatch = frameBatch<{ cssProp: string; value: number }, { cssProp: string; value: number }>({
       read: () => ({ cssProp: handle.cssProp, value: startValue }),
       step: (_current, next) => next,
@@ -53,12 +56,13 @@
 
     const move = (e: PointerEvent) => {
       const current = handle.axis === 'x' ? e.clientX : e.clientY;
-      const next = dragValueOf(startValue, current - origin, handle.direction, handle.kind, scale);
-      if (latest === next) {
+      const free = dragValueOf(startValue, current - origin, handle.direction, handle.kind, scale);
+      const { px: next, step } = snappedDrag(free, steps, e.altKey ? Snap.Off : Snap.On);
+      if (latest === next && active?.step === step) {
         return;
       }
       latest = next;
-      active = { id: handle.id, value: next, box: dragBox };
+      active = { id: handle.id, value: next, box: dragBox, step };
       previewBatch({ cssProp: handle.cssProp, value: next });
     };
 
@@ -93,7 +97,7 @@
       data-side={lit.side}
       style={`left:${lit.area.x}px;top:${lit.area.y}px;width:${lit.area.width}px;height:${lit.area.height}px`}
     >
-      <span class="readout" data-testid="spacing-readout">{lit.value}px</span>
+      <span class="readout" data-testid="spacing-readout">{lit.value}px{#if active?.step}{` · ${active.step.name}`}{/if}</span>
     </div>
   {/if}
 
