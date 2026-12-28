@@ -5306,6 +5306,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentTools]: aiHeard,
     [ToView.Memory]: aiHeard,
     [ToView.NeverAgain]: aiHeard,
+    [ToView.Goals]: aiHeard,
     [ToView.Adapters]: (m) => (adapters = m.rows),
     [ToView.AiChats]: aiHeard,
     [ToView.ImportSessions]: importHeard,
