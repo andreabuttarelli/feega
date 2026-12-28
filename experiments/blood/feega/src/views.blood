@@ -36,7 +36,7 @@ const VIEWS_STAGE_RADIUS: f32 = 22.0
 @derive(Copy, Eq) priv enum ViewsToggle { Off, On }
 
 @derive(Eq) pub enum ViewsAreaMsg {
-    Idle, Remove(u64),
+    Idle, Remove(u64), NavBack, NavForward, NavReload,
     CanvasMenu(str),
     CanvasMenuAt { key: str, slot: u64 },
     CanvasRouteType(str),
@@ -167,6 +167,13 @@ pub fn views_apply(mut s: State, move m: ViewsAreaMsg) {
             s.folded.retain { x => x != "__canvas_device" }
             s.views.canvas.canvas_menu = ""
         }
+        .NavBack => {
+            if s.project.nav_back() is .Some(route) { views_nav_to(mut s, route) }
+        }
+        .NavForward => {
+            if s.project.nav_forward() is .Some(route) { views_nav_to(mut s, route) }
+        }
+        .NavReload => { views_nav_reload(mut s) }
         other => canvas_views_apply(mut s, move other)
     }
 }
@@ -182,7 +189,28 @@ pub fn views_add(mut s: State, slot: u64) {
 
 pub fn views_route(mut s: State) {
     let route = s.project.route.clone()
+    s.project.visit(route.clone())
     views_sync(mut s, route)
+}
+
+priv fn views_nav_to(mut s: State, route: str) {
+    s.typing = ""
+    s.pick = .None
+    s.folded.retain { x => x != "__page_menu" }
+    s.project.route = route.clone()
+    for i in 0..s.project.routes.len() {
+        if s.project.routes[i] == route { s.page = i }
+    }
+    views_route(mut s)
+    s.request("page	${route}")
+}
+
+pub fn views_nav_reload(mut s: State) {
+    if s.page_area.playing {
+        s.send(s.page_area.update(.Reload))
+    } else {
+        s.request("send	${canvas_op("reload", "", "", 0u64)}")
+    }
 }
 
 priv fn views_ink(c: kit.Color) -> ui.Color {
