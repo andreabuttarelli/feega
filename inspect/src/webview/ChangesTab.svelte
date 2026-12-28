@@ -1,14 +1,16 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import ChangesStage from './ChangesStage.svelte';
+  import { appPages, openBeforeAfter, Tone, type BeforeAfterAction } from './before-after/before-after.svelte';
+  import BeforeAfterStage from './before-after/BeforeAfterStage.svelte';
+  import { SourceKind } from './before-after/source';
   import EmptyState from './EmptyState.svelte';
-  import { byLine, sectionsOf } from './changes-log';
+  import { byLine, pointBefore, sectionsOf } from './changes-log';
   import { checkpoints } from './checkpoints.svelte';
   import { git as repo } from './git-state.svelte';
   import { toHost } from './host';
   import { visual } from './visual-state.svelte';
-  import { GitState, ToHost, type ChangeEntryRow } from '../messages';
+  import { GitState, ToHost, type ChangeEntryRow, type CheckpointRow } from '../messages';
 
   const NARROW_PX = 640;
   const REFRESH_MS = 3000;
@@ -51,6 +53,24 @@
     return same ? `${TODAY}, ${time}` : `${day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`;
   };
 
+  const KEEP: BeforeAfterAction = { label: 'Keep', tone: Tone.Primary, run: () => undefined };
+
+  const firstAt = $derived(Math.min(...checkpoints.entries.map((entry) => entry.at)));
+  const start = $derived(checkpoints.entries.length ? pointBefore(checkpoints.list, firstAt) : null);
+  const pointOf = $derived(current && pointBefore(checkpoints.list, current.at));
+
+  const goBack = (ref: string) => toHost({ kind: ToHost.CheckpointBack, ref });
+
+  const undoOne = (id: string) => toHost({ kind: ToHost.ChangeUndoOne, id });
+
+  function seeSince(point: CheckpointRow, title: string, undo: BeforeAfterAction, route = appPages.route) {
+    openBeforeAfter({ from: { kind: SourceKind.Checkpoint, ref: point.ref }, to: { kind: SourceKind.Page, ref: route }, route, title, actions: [undo, KEEP] });
+  }
+
+  const seePoint = (point: CheckpointRow, title: string) => seeSince(point, title, { label: 'Go back to before', tone: Tone.Quiet, run: () => goBack(point.ref) });
+
+  const seeEntry = (entry: ChangeEntryRow, point: CheckpointRow) => seeSince(point, entry.title, { label: 'Undo this', tone: Tone.Quiet, run: () => undoOne(entry.id) }, entry.pages[0]);
+
   function open(entry: ChangeEntryRow) {
     picked = entry.id;
     ask(entry);
@@ -74,6 +94,7 @@
     <div class="list" data-testid="changes-list">
       <header>
         <h1>changes</h1>
+        {#if start}{@const point = start}<button type="button" class="fm-row now" data-testid="changes-compare" onclick={() => seePoint(point, 'All changes')}>before and after</button>{/if}
         {#if checkpoints.possible}<button type="button" class="fm-row now" data-testid="checkpoint-now" onclick={() => toHost({ kind: ToHost.CheckpointNow })}>save a checkpoint</button>{/if}
       </header>
 
@@ -82,7 +103,7 @@
       {#if checkpoints.said}
         <p class="said" data-testid="changes-said">
           {checkpoints.said.text}
-          {#if checkpoints.said.undo}{@const undo = checkpoints.said.undo}<button type="button" class="link" data-testid="changes-said-undo" onclick={() => toHost({ kind: ToHost.CheckpointBack, ref: undo })}>undo</button>{/if}
+          {#if checkpoints.said.undo}{@const undo = checkpoints.said.undo}<button type="button" class="link" data-testid="changes-said-undo" onclick={() => goBack(undo)}>undo</button>{/if}
         </p>
       {/if}
 
@@ -95,7 +116,8 @@
           <div class="head">
             <b data-testid="checkpoint-title">{section.checkpoint?.title ?? 'since the last checkpoint'}</b>
             <span class="when">{section.checkpoint ? whenOf(section.checkpoint.at) : 'now'}</span>
-            {#if section.checkpoint}{@const ref = section.checkpoint.ref}<button type="button" class="link" data-testid="checkpoint-back" onclick={() => toHost({ kind: ToHost.CheckpointBack, ref })}>go back here</button>{/if}
+            {#if section.checkpoint}{@const point = section.checkpoint}<button type="button" class="link" data-testid="checkpoint-compare" onclick={() => seePoint(point, `Since ${point.title}`)}>before and after</button>{/if}
+            {#if section.checkpoint}{@const ref = section.checkpoint.ref}<button type="button" class="link" data-testid="checkpoint-back" onclick={() => goBack(ref)}>go back here</button>{/if}
           </div>
           {#if section.checkpoint?.line}<p class="line">{section.checkpoint.line}</p>{/if}
 
@@ -110,7 +132,7 @@
                   {#if entry.line}<span>{entry.line}</span>{/if}
                 </span>
               </button>
-              {#if entry.undo}<button type="button" class="link" data-testid="change-undo" onclick={() => toHost({ kind: ToHost.ChangeUndoOne, id: entry.id })}>undo this</button>{/if}
+              {#if entry.undo}<button type="button" class="link" data-testid="change-undo" onclick={() => undoOne(entry.id)}>undo this</button>{/if}
             </div>
           {/each}
         </div>
@@ -125,7 +147,13 @@
   {#if showStage && current}
     <div class="right">
       {#if narrow}<button type="button" class="fm-row back" data-testid="changes-back" onclick={() => (picked = null)}><ArrowLeft size={16} /><span>changes</span></button>{/if}
-      <ChangesStage pair={pairOf(current)} title={current.title} />
+      {#if current.shotIds.length}
+        {@const ref = String(current.shotIds[0])}
+        <div class="seen">{#key ref}<BeforeAfterStage from={{ kind: SourceKind.ChangeBefore, ref }} to={{ kind: SourceKind.ChangeAfter, ref }} route={appPages.route} title={current.title} />{/key}</div>
+      {:else}
+        <EmptyState line="no picture was taken for this change" testid="changes-word" />
+      {/if}
+      {#if pointOf}{@const point = pointOf}{@const entry = current}<button type="button" class="fm-row code" data-testid="changes-whole" onclick={() => seeEntry(entry, point)}>see the whole page before and after</button>{/if}
       <button type="button" class="fm-row code" aria-expanded={codeOf === current.id} data-testid="changes-code" onclick={() => (codeOf = codeOf === current.id ? null : current.id)}>code</button>
       {#if codeOf === current.id}<pre class="files" data-testid="changes-files">{current.files.join('\n')}</pre>{/if}
     </div>
@@ -348,6 +376,13 @@
     min-width: 0;
     padding-bottom: var(--sh-pad);
     overflow: auto;
+  }
+
+  .seen {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    padding: var(--sh-pad-l);
   }
 
   .hint {
