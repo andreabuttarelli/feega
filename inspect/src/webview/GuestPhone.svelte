@@ -49,13 +49,14 @@
   }
 
   .pill {
-    min-height: 48px;
-    padding: 0 20px;
+    min-height: 44px;
+    padding: 0 18px;
     border: 0;
-    border-radius: 24px;
-    background: var(--ui-accent);
+    border-radius: 22px;
+    background: var(--ui-orange);
     color: #fff;
     font: inherit;
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
   }

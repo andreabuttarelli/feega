@@ -19,6 +19,7 @@
   let roundSummary = $state('');
   let resolving = $state<string | null>(null);
   let asRule = $state(false);
+  let moreFor = $state<string | null>(null);
 
   const isGuestViewer = $derived(access === CommentsAccess.Guest);
   let guestName = $state(typeof localStorage === 'undefined' ? '' : (localStorage.getItem(GUEST_NAME_KEY) ?? ''));
@@ -96,7 +97,7 @@
   {:else}
     {#if !isGuestViewer}<header>
       <span>{open} open</span>
-      {#if access === CommentsAccess.Host}<label class="meta guests"><input type="checkbox" checked={cloud.guestsOn !== false} data-testid="guests-toggle" onchange={(e) => onguests(e.currentTarget.checked)} />Guests can comment</label>{/if}
+      {#if access === CommentsAccess.Host}<label class="meta guests switch"><input type="checkbox" role="switch" checked={cloud.guestsOn !== false} data-testid="guests-toggle" onchange={(e) => onguests(e.currentTarget.checked)} /><span class="track"></span>Guests can comment</label>{/if}
       <button type="button" class="link" data-testid="comments-resolved-toggle" onclick={() => (showResolved = !showResolved)}>{showResolved ? 'Hide resolved' : 'Show resolved'}</button>
     </header>{/if}
     {#if !isGuestViewer}<section class="review" data-testid="review">
@@ -150,10 +151,15 @@
             {:else}
               <span class="meta">Resolved</span>
             {/if}
-            {#if access === CommentsAccess.Host}<button type="button" class="link" data-testid="comment-send-agent" title="Give the comment, its file and line and its element to your coding agent" onclick={() => onsend(thread.root, thread.replies)}>Send to agent</button>{/if}
-            {#if access === CommentsAccess.Host && thread.root.guest}<button type="button" class="link" data-testid="comment-delete" onclick={() => ondelete(thread.root.id)}>Delete</button>{/if}
-            {#if !isGuestViewer}<button type="button" class="link" data-testid="comment-copy" title="Copy the comment and its source for your coding agent" onclick={() => oncopy(thread.root, thread.replies)}>Copy for agent</button>{/if}
+            {#if access === CommentsAccess.Host}<button type="button" class="link" data-testid="comment-more" aria-label="More" aria-expanded={moreFor === thread.root.id} onclick={() => (moreFor = moreFor === thread.root.id ? null : thread.root.id)}>...</button>{/if}
           </div>
+          {#if moreFor === thread.root.id}
+            <div class="actions more" data-testid="comment-more-menu">
+              <button type="button" class="link" data-testid="comment-send-agent" title="Give the comment, its file and line and its element to your coding agent" onclick={() => onsend(thread.root, thread.replies)}>Send to agent</button>
+              <button type="button" class="link" data-testid="comment-copy" title="Copy the comment and its source for your coding agent" onclick={() => oncopy(thread.root, thread.replies)}>Copy for agent</button>
+              {#if thread.root.guest}<button type="button" class="link" data-testid="comment-delete" onclick={() => ((moreFor = null), ondelete(thread.root.id))}>Delete</button>{/if}
+            </div>
+          {/if}
         {/if}
       </div>
     {/each}
@@ -243,6 +249,11 @@
     resize: vertical;
   }
 
+  textarea:focus-visible,
+  .name:focus-visible {
+    outline: 1px solid var(--ui-orange);
+  }
+
   .actions {
     display: flex;
     align-items: center;
@@ -258,10 +269,14 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--ui-accent);
+    color: var(--ui-text-2);
     font: inherit;
     font-size: var(--ui-text-xs);
     cursor: pointer;
+  }
+
+  .link:hover {
+    color: var(--ui-text);
   }
 
   .send {
@@ -269,7 +284,7 @@
     padding: 0 10px;
     border: 0;
     border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent);
+    background: var(--ui-orange);
     color: #fff;
     font: inherit;
     font-size: var(--ui-text-xs);
@@ -299,10 +314,49 @@
     padding: 12px;
     color: var(--ui-text-2);
   }
+  .switch input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .track {
+    position: relative;
+    flex: none;
+    width: 30px;
+    height: 18px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-line-strong);
+  }
+
+  .track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-thumb);
+    transition: transform var(--ui-dur-fast);
+  }
+
+  .switch input:checked + .track {
+    background: var(--ui-orange);
+  }
+
+  .switch input:checked + .track::after {
+    transform: translateX(12px);
+  }
+
+  .switch input:focus-visible + .track {
+    outline: 1px solid var(--ui-orange);
+  }
+
   .guests {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
   }
 
   .name {
