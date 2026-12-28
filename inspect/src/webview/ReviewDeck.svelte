@@ -7,6 +7,7 @@
   import { type FileDiff } from '../messages';
   import DiffView from './DiffView.svelte';
   import { ToHost, ToView } from '../messages';
+  import { NeverWhere } from '../never-again/never-again';
   import { fromHost, toHost } from './host';
   import SwipeCard from './SwipeCard.svelte';
   import { Tone, Verdict, type CardView, type Chip } from './swipe-card';
@@ -292,6 +293,15 @@
     note = '';
   }
 
+  function neverAgain() {
+    if (flying || !top) {
+      return;
+    }
+
+    toHost({ kind: ToHost.NeverAgainAdd, text: top.title, where: NeverWhere.Card });
+    decide(Decision.No);
+  }
+
   function confirm() {
     deck?.confirm();
     version += 1;
@@ -417,6 +427,7 @@
           preview={drag}
           {shift}
           onskip={() => decide(Decision.No)}
+          onnever={neverAgain}
           onlater={() => decide(Decision.Later)}
           onapply={() => (asking ? confirm() : decide(Decision.Yes))}
           onchange={() => (changing = !changing)}

@@ -20,6 +20,7 @@
     media?: Snippet;
     note?: Snippet;
     onskip?: () => void;
+    onnever?: () => void;
     onlater?: () => void;
     onapply?: () => void;
     onchange?: () => void;
@@ -29,7 +30,7 @@
     empty?: { line: string; action: string; onaction: () => void };
   };
 
-  let { view, yes, slot = 0, leaving = null, preview = null, shift = null, inert = false, media, note, onskip, onlater, onapply, onchange, onface, onfile, kind, empty }: Props = $props();
+  let { view, yes, slot = 0, leaving = null, preview = null, shift = null, inert = false, media, note, onskip, onnever, onlater, onapply, onchange, onface, onfile, kind, empty }: Props = $props();
   const t = (name: string) => (inert ? undefined : name);
 </script>
 
@@ -93,20 +94,25 @@
     {/if}
   </div>
 
-  <div class="actions">
-    <button type="button" class="act circle" aria-label="Skip suggestion" title="No (←)" data-testid={t('review-discard')} onclick={onskip}>
-      <X size={15} />
-    </button>
-    <button type="button" class="act circle" aria-label="Snooze suggestion" title="Later (↓)" data-testid={t('review-later')} onclick={onlater}>
-      <Clock size={14} />
-    </button>
-    <button type="button" class="act primary" title="Yes (→)" data-testid={t('review-accept')} onclick={onapply}>
-      <Check size={14} />
-      {yes}
-    </button>
-    <button type="button" class="act circle" aria-label="Change suggestion" title="Change it (↑)" data-testid={t('review-edit')} onclick={onchange}>
-      <RefreshCw size={14} />
-    </button>
+  <div class="foot">
+    <div class="actions">
+      <button type="button" class="act circle" aria-label="Skip suggestion" title="No (←)" data-testid={t('review-discard')} onclick={onskip}>
+        <X size={15} />
+      </button>
+      <button type="button" class="act circle" aria-label="Snooze suggestion" title="Later (↓)" data-testid={t('review-later')} onclick={onlater}>
+        <Clock size={14} />
+      </button>
+      <button type="button" class="act primary" title="Yes (→)" data-testid={t('review-accept')} onclick={onapply}>
+        <Check size={14} />
+        {yes}
+      </button>
+      <button type="button" class="act circle" aria-label="Change suggestion" title="Change it (↑)" data-testid={t('review-edit')} onclick={onchange}>
+        <RefreshCw size={14} />
+      </button>
+    </div>
+    {#if onnever}
+      <button type="button" class="never" data-testid={t('review-never')} onclick={onnever}>Don't suggest this again</button>
+    {/if}
   </div>
 
   {/if}
@@ -390,10 +396,32 @@
     white-space: nowrap;
   }
 
+  .foot {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .actions {
     display: flex;
     align-items: center;
     gap: 7px;
+  }
+
+  .never {
+    align-self: flex-start;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: rgba(240, 238, 233, 0.48);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .never:hover {
+    color: var(--site-ink);
   }
 
   .act {

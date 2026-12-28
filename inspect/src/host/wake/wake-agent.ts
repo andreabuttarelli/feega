@@ -32,10 +32,11 @@ const briefLines = ({ task, context, untrusted, scope }: Brief): string[] => [
   ...(untrusted === undefined ? [] : [UNTRUSTED_RULE, `${UNTRUSTED_OPEN}\n${defanged(untrusted)}\n${UNTRUSTED_CLOSE}`])
 ];
 
-export const promptOf = (instructions: string, { request, variant, brief }: Job, memory: string | null = null): string =>
+export const promptOf = (instructions: string, { request, variant, brief }: Job, memory: string | null = null, neverAgain: string | null = null): string =>
   [
     instructions,
     ...(memory ? [memory] : []),
+    ...(neverAgain ? [neverAgain] : []),
     ...(brief ? briefLines(brief) : [`Feega woke you on a signal: ${request.signal.kind} on page ${request.signal.route} (${request.signal.fingerprint}).`]),
     `Work in the page variant ${variant}: write every file you change with feega_variant_write using id ${variant}.`,
     'Do not edit project files, run commands, commit or push. Change only what the signal calls for and keep the diff small.',
