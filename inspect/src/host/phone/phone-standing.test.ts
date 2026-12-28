@@ -328,3 +328,27 @@ describe('pictures the phone asks for and gets', () => {
     expect(JSON.parse(phoneHears(text)!)).toEqual({ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', tooBig: true });
   });
 });
+
+describe('versions and comments on the phone', () => {
+  const REF = 'refs/feega/checkpoints/1766900000000-a1b2c3';
+  const reply = (over: object = {}) => phoneSays({ kind: 'comment-add', draft: { body: 'Done', parentId: 'k1', selector: 'h1', sourceFile: 'src/a.ts', sourceLine: 1, sourceCol: 2, ...over } });
+
+  it('goes back to a checkpoint and to no other git ref', () => {
+    expect(phoneSays({ kind: 'checkpoint-back', ref: REF, extra: 1 })).toEqual({ kind: 'checkpoint-back', ref: REF });
+    expect(phoneSays({ kind: 'checkpoint-back', ref: 'refs/heads/main' })).toBeNull();
+    expect(phoneSays({ kind: 'checkpoint-back', ref: `${REF}/../../heads/main` })).toBeNull();
+  });
+
+  it('answers a comment, and does not open a new one', () => {
+    expect(reply()).toMatchObject({ draft: { body: 'Done', parentId: 'k1' } });
+    expect(reply({ parentId: undefined })).toBeNull();
+    expect(reply({ body: '  ' })).toBeNull();
+    expect(reply({ sourceLine: 'x' })).toBeNull();
+  });
+
+  it('hears the comments without the ids of the people who wrote them', () => {
+    const heard = JSON.parse(phoneHears(JSON.stringify({ kind: 'comments', enabled: true, comments: [{ id: 'k1', authorId: 'u1', authorName: 'Vera', body: 'Tighter' }], review: { status: 'open' } }))!);
+
+    expect(heard).toEqual({ kind: 'comments', enabled: true, comments: [{ id: 'k1', authorName: 'Vera', body: 'Tighter' }] });
+  });
+});
