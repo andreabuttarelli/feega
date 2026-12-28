@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { Clock, Plus, Search, X } from 'lucide-react-native';
+import { Clock, Plus, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
@@ -69,7 +69,7 @@ export default function Chats() {
     return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
   }
 
-  const stop = () => (setSearching(false), setQuery(''));
+  const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
   const choose = (next: string | null) => (setProject(next), stop());
 
   const actions = searching
@@ -81,11 +81,6 @@ export default function Chats() {
     : [
         <ConnectButton key="apps" />,
         <SwipesButton key="swipes" onPress={open} />,
-        <HeaderAction key="search" label="Search" onPress={() => setSearching(true)}>
-          <Round>
-            <Search size={ICON} color={color.text} />
-          </Round>
-        </HeaderAction>,
         <HeaderAction key="new" label="New chat" onPress={() => router.push(project ? { pathname: '/thread/[id]', params: { id: 'new', project } } : '/thread/new')}>
           <Round>
             <Plus size={ICON} color={color.text} />
@@ -93,11 +88,16 @@ export default function Chats() {
         </HeaderAction>
       ];
 
-  const center = searching ? undefined : <AccountPill />;
+  const center = (
+    <View style={styles.heading}>
+      {searching ? null : <AccountPill />}
+      <Text style={type.title} accessibilityRole="header">{searching ? 'Search' : 'Chats'}</Text>
+    </View>
+  );
 
   return (
     <Screen lead={Lead.None} center={over ? deckTitle : center} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
-      <View style={styles.chats} {...(over ? HIDDEN_FROM_READERS : {})}>
+      <KeyboardAvoidingView style={styles.chats} behavior={Platform.OS === 'ios' ? 'padding' : undefined} {...(over ? HIDDEN_FROM_READERS : {})}>
         <Centered width={Column.List}>
           {project && !searching ? (
             <Pressable style={styles.chip} onPress={() => setProject(null)} accessibilityRole="button" accessibilityLabel={`Remove the filter ${project}`}>
@@ -105,26 +105,21 @@ export default function Chats() {
               <X size={14} color={color.text2} />
             </Pressable>
           ) : null}
-          {searching ? (
-            <View style={styles.field}>
-              <SearchField value={query} onChange={setQuery} placeholder="Search chats" />
-            </View>
-          ) : null}
           <QuietLine />
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} />
+          <View style={[styles.foot, over && styles.covered, { paddingBottom: Math.max(bottom, space.s3) }]}>
+            <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
+            <UndoPill />
+            <SearchField value={query} onChange={setQuery} onFocus={() => setSearching(true)} placeholder="Search chats" />
+          </View>
         </Centered>
-      </View>
+      </KeyboardAvoidingView>
       {over ? (
         <View style={[styles.over, { paddingBottom: bottom }]} accessibilityViewIsModal>
           <DeckView card={card} />
         </View>
-      ) : (
-        <View style={[styles.notices, { bottom: bottom + space.s4 }]} pointerEvents="box-none">
-          <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
-          <UndoPill />
-        </View>
-      )}
+      ) : null}
     </Screen>
   );
 }
@@ -133,11 +128,12 @@ const styles = StyleSheet.create({
   chats: { flex: 1 },
   aside: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s2 },
   over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.scrim },
-  notices: { position: 'absolute', left: space.gutter, right: space.gutter, gap: space.s2 },
+  covered: { opacity: 0 },
   pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
   hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
-  field: { paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s3 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  foot: { gap: space.s2, paddingHorizontal: space.gutter, paddingTop: space.s2 },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
   chipText: { ...type.label, color: color.text, maxWidth: 220 }
 });
