@@ -881,7 +881,7 @@ priv fn tabs_menu_style(mut v: ui.View<Msg>) -> ui.StyleId {
         shadow_blur: 60.0
         shadow_dy: 20.0
         shadow_alpha: 0.5
-        font: ui.Font.sized(13.0, ui.FACE_REGULAR)
+        font: ui.Font.sized(13.0, kit.face(.Regular))
         overlay: true
         blocks_input: true
     })

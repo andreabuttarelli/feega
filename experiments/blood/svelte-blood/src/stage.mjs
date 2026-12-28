@@ -34,6 +34,8 @@ function stage(dir, target) {
   mkdirSync(join(src, 'kit'), { recursive: true })
   const kit = join(root, 'kit', 'ui')
   for (const f of bloodFiles(kit)) copyFileSync(join(kit, f), join(src, 'kit', f))
+  const systemKit = join(from, 'kit')
+  for (const f of existsSync(systemKit) ? bloodFiles(systemKit) : []) copyFileSync(join(systemKit, f), join(src, 'kit', f))
   for (const f of bloodFiles(app)) {
     writeFileSync(join(src, f), readFileSync(join(app, f), 'utf8').replace(/\bkit\.View</g, 'ui.View<'))
   }

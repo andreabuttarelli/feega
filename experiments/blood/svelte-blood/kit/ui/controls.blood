@@ -54,15 +54,6 @@ priv fn ink(c: Color) -> ui.Color {
     ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
 }
 
-priv fn face(w: Weight) -> u8 {
-    match w {
-        .Regular => ui.FACE_REGULAR
-        .Medium => ui.FACE_MEDIUM
-        .Semibold => ui.FACE_SEMIBOLD
-        .Bold => ui.FACE_BOLD
-    }
-}
-
 priv fn font(size: f32, w: Weight) -> ui.Font {
     ui.Font.sized(size, face(w))
 }
