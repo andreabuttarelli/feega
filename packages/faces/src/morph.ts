@@ -1,4 +1,4 @@
-import type { AvatarFaceSpec } from './avatar-faces';
+import type { FaceSpec } from './features';
 
 export type MorphBlob = { kind: 'blob'; x: number; y: number; w: number; h: number; tilt: number };
 export type MorphArc = { kind: 'arc'; x: number; y: number; w: number; h: number; weight: number; bend: number };
@@ -16,7 +16,7 @@ const NEAR_EPSILON = 1e-9;
 
 export const MORPH_MS = 620;
 
-export function toMorphSpec(spec: AvatarFaceSpec): MorphSpec {
+export function toMorphSpec(spec: FaceSpec): MorphSpec {
   return {
     yaw: spec.yaw,
     roll: spec.roll,

@@ -3,7 +3,6 @@
   import { ReviewStatus } from '../personas/reviews';
   import { Severity } from './swarm-scenario';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle } from './avatar-motion';
 
   type Props = { findings: Found[]; onfix: (found: Found) => void; onreview: (found: Found) => void; onshow?: (found: Found) => void };
 
@@ -32,7 +31,7 @@
   <ul>
     {#each shown as found (found.id)}
       <li data-testid="finding" data-kind={found.kind} data-status={found.status ?? ''}>
-        <button type="button" class="avatar" title={found.look.name} aria-label={`Show ${found.look.name}`} onclick={() => onshow(found)}><PersonaAvatar idle={Idle.Hover} seed={found.look.seed} size={22} /></button>
+        <button type="button" class="avatar" title={found.look.name} aria-label={`Show ${found.look.name}`} onclick={() => onshow(found)}><PersonaAvatar seed={found.look.seed} size={22} /></button>
         <span class="what">
           <span>{found.note}</span>
           <small>{found.route}{found.severity === Severity.Blocker ? ' · blocker' : ''}{found.kind === FindingKind.Review ? ' · review' : ' · test'}{found.status === ReviewStatus.MaybeFixed ? ' · maybe fixed' : ''}</small>

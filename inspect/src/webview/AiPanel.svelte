@@ -1007,7 +1007,7 @@
 {/snippet}
 
 {#snippet statusFace(text: string, working: boolean)}
-  <AgentAvatar seed={chatLook ?? seed ?? current?.id ?? FALLBACK_AGENT} provider={current?.id ?? FALLBACK_AGENT} label={current?.label ?? FALLBACK_AGENT} size={STATUS_AVATAR_PX} badge={Badge.Hidden} busy={working} still={!working} react={text} />
+  <AgentAvatar seed={chatLook ?? seed ?? current?.id ?? FALLBACK_AGENT} provider={current?.id ?? FALLBACK_AGENT} label={current?.label ?? FALLBACK_AGENT} size={STATUS_AVATAR_PX} badge={Badge.Hidden} busy={working} react={text} />
 {/snippet}
 
 {#snippet runStatus(text: string, working: boolean)}
@@ -1032,7 +1032,7 @@
     {@render leading?.()}
     </div>
     {#snippet chipBodyView()}
-      {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={20} badge={Badge.Hidden} alive {busy} />{/if}
+      {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={20} badge={Badge.Hidden} {busy} />{/if}
       <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>{#if role}<span class="agent-role" data-testid="overlay-role" title={role}>{shortRole(role)}</span>{/if}
     {/snippet}
     {#if agentMenu && slug}

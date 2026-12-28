@@ -6,7 +6,6 @@
   import X from '@lucide/svelte/icons/x';
   import { CardKind } from '../../../packages/swipe-model/src';
   import { Verdict, type CardView } from './swipe-card';
-  import { Idle } from './avatar-motion';
   import StageDetails from './swipes/StageDetails.svelte';
   import StageGround from './swipes/StageGround.svelte';
   import StagePicture from './swipes/StagePicture.svelte';
@@ -59,7 +58,7 @@
       <span data-testid={t('review-count')}>{view.left} left</span>
     </div>
 
-    <StageWho agent={view.agent} project={view.project} color={view.color} idle={Idle.Alive} details={Boolean(view.brief?.details)} ondetails={() => (details = true)} onmenu={onface} menuId="review-face" />
+    <StageWho agent={view.agent} project={view.project} color={view.color} details={Boolean(view.brief?.details)} ondetails={() => (details = true)} onmenu={onface} menuId="review-face" />
 
     <div class="split">
       <div class="picture">
