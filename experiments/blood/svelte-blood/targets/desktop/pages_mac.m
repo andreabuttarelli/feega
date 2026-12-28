@@ -669,17 +669,6 @@ static NSString *folderFromArgs(void) {
     return nil;
 }
 
-static NSString *chooseFolder(void) {
-    if (![NSThread isMainThread]) { return nil; }
-    NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.canChooseDirectories = YES;
-    panel.canChooseFiles = NO;
-    panel.allowsMultipleSelection = NO;
-    panel.prompt = @"Open";
-    if ([panel runModal] != NSModalResponseOK) { return nil; }
-    return panel.URL.path;
-}
-
 static BOOL startRuntime(void) {
     if (runtimeStarted) { return runtimeReady; }
     runtimeStarted = YES;
