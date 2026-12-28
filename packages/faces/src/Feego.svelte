@@ -1,8 +1,8 @@
 <script lang="ts">
   import { BALL, fitTransform, shapeOf } from './body';
-  import { DEFAULT_FEEGO, FEEGO_FACES, FEEGO_SEED } from './feego';
+  import { DEFAULT_FEEGO, FEEGO_SEED } from './feego';
   import GrainBody from './GrainBody.svelte';
-  import FaceFeatures from './FaceFeatures.svelte';
+  import LivingFace from './LivingFace.svelte';
 
   type Props = { size: number; x?: number; y?: number };
 
@@ -15,7 +15,7 @@
   <GrainBody shape={row.id} color={DEFAULT_FEEGO.color} seed={FEEGO_SEED} {size} />
   <g transform={fitTransform(row)}>
     <g style:transform="translate({(x * BALL) / size}px, {(y * BALL) / size}px)">
-      <FaceFeatures spec={FEEGO_FACES[DEFAULT_FEEGO.face]} />
+      <LivingFace start={DEFAULT_FEEGO.face} />
     </g>
   </g>
 </svg>

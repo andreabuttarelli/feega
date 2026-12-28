@@ -53,7 +53,7 @@
   {#each cursors as cursor (cursor.id)}
     <div class="cursor" class:idle={clock - cursor.at > IDLE_MS && !spots.busy(cursor.id)} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(${scale});--tone:${cursor.color}`} data-testid="agent-cursor" data-agent={cursor.id} use:watched={cursor.id} use:inPage={markOf(cursor)}>
       <svg class="arrow" width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14.2 22.4 L10.8 14.9 L17.6 14.6 Z" fill={cursor.color} stroke="#fff" stroke-width="1.6" stroke-linejoin="round" /></svg>
-      <span class="tag" data-testid="agent-cursor-tag" use:inside={cursor.point}><AgentAvatar seed={cursor.seed} provider={cursor.provider} label={cursor.provider} size={20} badge={Badge.Hidden} busy={!away[cursor.id]} still={away[cursor.id]} />{cursor.name}{#if cursor.label}<span class="doing">{cursor.label}</span>{/if}</span>
+      <span class="tag" data-testid="agent-cursor-tag" use:inside={cursor.point}><AgentAvatar seed={cursor.seed} provider={cursor.provider} label={cursor.provider} size={20} badge={Badge.Hidden} busy={!away[cursor.id]} />{cursor.name}{#if cursor.label}<span class="doing">{cursor.label}</span>{/if}</span>
     </div>
   {/each}
 </div>

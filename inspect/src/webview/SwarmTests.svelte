@@ -3,7 +3,6 @@
   import { RunPhase } from './swarm-run.svelte';
   import { METER_COLOR, moodTitle } from './swarm-look';
   import PersonaAvatar from './PersonaAvatar.svelte';
-  import { Idle } from './avatar-motion';
   import { METERS } from '../swarm/mood';
   import { MAX_PERSONAS, PilotKind } from './swarm-setup';
   import { Screen } from './swarm-scenario';
@@ -59,7 +58,7 @@
     <ul class="live">
       {#each source.cursors as cursor (cursor.persona.id)}
         <li data-testid="swarm-live-person">
-          <button type="button" class="avatar" aria-label={`Show ${cursor.persona.name} on the canvas`} onclick={() => source.focus(cursor.persona.id)}><PersonaAvatar idle={Idle.Hover} seed={cursor.persona.seed ?? cursor.persona.id} size={22} /></button>
+          <button type="button" class="avatar" aria-label={`Show ${cursor.persona.name} on the canvas`} onclick={() => source.focus(cursor.persona.id)}><PersonaAvatar seed={cursor.persona.seed ?? cursor.persona.id} size={22} /></button>
           <span class="who"><b>{cursor.persona.name}</b><small>{cursor.persona.goal}</small></span>
           {#if cursor.mood}<span class="meters" title={moodTitle(cursor.mood)}>{#each METERS as meter (meter)}<i style={`height:${Math.max(2, Math.round((cursor.mood[meter] / 100) * 14))}px;background:${METER_COLOR[meter]}`} data-meter={meter}></i>{/each}</span>{/if}
           {#if cursor.crumbs && cursor.crumbs.length > 0}<small class="crumbs">{cursor.crumbs.join(' › ')}</small>{/if}

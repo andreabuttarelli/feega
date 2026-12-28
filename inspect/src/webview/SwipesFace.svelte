@@ -170,7 +170,7 @@
               <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={14} /></button>
               <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}{words?.yes}</button>
               <button type="button" class="feego" aria-label="Talk to Feego about this" data-testid="swipes-talk" onclick={talk}>
-                <AgentAvatar seed={FEEGO_FACE_SEED} provider={FEEGO_PROVIDER} label="Feego" size={28} badge={Badge.Hidden} still />
+                <AgentAvatar seed={FEEGO_FACE_SEED} provider={FEEGO_PROVIDER} label="Feego" size={28} badge={Badge.Hidden} />
               </button>
             </div>
             <button type="button" class="never" data-testid="swipes-never" onclick={neverAgain}>Don't suggest this again</button>

@@ -1,14 +1,17 @@
+import { FACES } from './features';
+
 export type AvatarMove = 'nod' | 'tilt' | 'stretch';
 export type AvatarBeat = { face: string; move: AvatarMove | null; holdMs: number };
 
-type AlivePhase = { until: number; faces: string[]; moves: AvatarMove[]; chance: number; hold: [number, number] };
+type AlivePhase = { until: number; moves: AvatarMove[]; chance: number; hold: [number, number] };
 
 const ALIVE_PHASES: AlivePhase[] = [
-  { until: 9000, faces: ['wide', 'dot', 'curious', 'focus', 'squint'], moves: [], chance: 0, hold: [1800, 3400] },
-  { until: 40000, faces: ['wide', 'dot', 'smile', 'wink', 'curious', 'focus', 'happy', 'visor'], moves: ['nod', 'tilt', 'stretch'], chance: 0.28, hold: [1200, 2800] },
-  { until: Infinity, faces: ['sleepy', 'visor', 'squint', 'dot', 'wide', 'wink'], moves: ['stretch', 'tilt', 'nod'], chance: 0.45, hold: [2400, 4400] }
+  { until: 9000, moves: [], chance: 0, hold: [1800, 3400] },
+  { until: 40000, moves: ['nod', 'tilt', 'stretch'], chance: 0.28, hold: [1200, 2800] },
+  { until: Infinity, moves: ['stretch', 'tilt', 'nod'], chance: 0.45, hold: [2400, 4400] }
 ];
 
+const FACE_LOOP = Object.keys(FACES);
 const GOLDEN = 0x9e3779b9;
 const MIX_A = 0x21f0aaad;
 const MIX_B = 0x735a2d97;
@@ -24,15 +27,14 @@ function mix(a: number): number {
   return ((t ^ (t >>> 15)) >>> 0) / UINT32;
 }
 
-export function avatarBeatAt(step: number, seed: number, elapsedMs: number, prev: AvatarBeat | null = null, avoid: readonly string[] = []): AvatarBeat {
+const faceAfter = (face: string): string => FACE_LOOP[(FACE_LOOP.indexOf(face) + 1) % FACE_LOOP.length];
+
+export function avatarBeatAt(step: number, seed: number, elapsedMs: number, prev: Pick<AvatarBeat, 'face' | 'move'>): AvatarBeat {
   const phase = ALIVE_PHASES.find((one) => elapsedMs < one.until) ?? ALIVE_PHASES[ALIVE_PHASES.length - 1];
   const roll = (salt: number) => mix(Math.imul(seed, SEED_MULTIPLIER) + Math.imul(step, STEP_MULTIPLIER) + salt);
-  const allowed = phase.faces.filter((face) => !avoid.includes(face));
-  const pool = prev ? allowed.filter((face) => face !== prev.face) : allowed;
-  const face = pool[Math.floor(roll(1) * pool.length)] ?? allowed[0];
-  const moves = !prev?.move && phase.moves.length && roll(2) < phase.chance;
+  const moves = !prev.move && phase.moves.length && roll(2) < phase.chance;
   const move = moves ? (phase.moves[Math.floor(roll(3) * phase.moves.length)] ?? null) : null;
   const holdMs = Math.round(phase.hold[0] + roll(4) * (phase.hold[1] - phase.hold[0]));
 
-  return { face, move, holdMs };
+  return { face: faceAfter(prev.face), move, holdMs };
 }

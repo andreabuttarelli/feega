@@ -1,3 +1,4 @@
+export * from './alive';
 export * from './beat';
 export * from './body';
 export * from './colors';

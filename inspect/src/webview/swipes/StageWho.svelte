@@ -1,16 +1,15 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import PersonaAvatar from '../PersonaAvatar.svelte';
-  import { Idle } from '../avatar-motion';
 
-  type Props = { agent: string; project: string; color?: string; idle?: Idle; details?: boolean; ondetails?: () => void; onmenu?: (event: MouseEvent) => void; menuId?: string };
+  type Props = { agent: string; project: string; color?: string; details?: boolean; ondetails?: () => void; onmenu?: (event: MouseEvent) => void; menuId?: string };
 
-  let { agent, project, color, idle = Idle.Off, details = false, ondetails, onmenu, menuId }: Props = $props();
+  let { agent, project, color, details = false, ondetails, onmenu, menuId }: Props = $props();
 </script>
 
 <div class="who">
   <span class="face" role="presentation" oncontextmenu={onmenu} data-testid={menuId}>
-    {#if agent}<PersonaAvatar seed={agent} {color} label={agent} size={22} {idle} />{/if}
+    {#if agent}<PersonaAvatar seed={agent} {color} label={agent} size={22} />{/if}
     <b>{agent}</b>
   </span>
   <span class="project">{project}</span>
