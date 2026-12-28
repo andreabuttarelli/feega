@@ -155,7 +155,8 @@ static NSURL *resolvedURL(NSString *route);
 static void reloadLive(NSString *route);
 static void loadPlaySession(void);
 
-static NSString *const kInspect = @"window.__feegaAt = (slot, x, y, hover, seq) => { const id = (window.__feegaId = (window.__feegaId || 0) + 1); const hear = (e) => { if (e.data?.type !== 'feega:inspect:result' || e.data.id !== id) return; removeEventListener('message', hear); webkit.messageHandlers.feega.postMessage({ slot, hover: !!hover, seq: seq || 0, result: JSON.stringify(e.data.result ?? null) }) }; addEventListener('message', hear); postMessage({ type: 'feega:inspect', id, x, y }, '*') }";
+static NSString *const kInspect = @"window.__feegaAt = (slot, x, y, hover, seq) => { const id = `at-${window.__feegaId = (window.__feegaId || 0) + 1}`; const hear = (e) => { if (e.data?.type !== 'feega:inspect:result' || e.data.id !== id) return; removeEventListener('message', hear); webkit.messageHandlers.feega.postMessage({ slot, hover: !!hover, seq: seq || 0, result: JSON.stringify(e.data.result ?? null) }) }; addEventListener('message', hear); postMessage({ type: 'feega:inspect', id, x, y, fromHost: true }, '*') }";
+static NSString *const kRelay = @"addEventListener('message', (e) => { const d = e.data; if (typeof d?.type !== 'string' || !d.type.startsWith('feega:') || d.fromHost || String(d.id).startsWith('at-')) return; webkit.messageHandlers.feega.postMessage({ page: JSON.stringify(d) }) })";
 
 static NSView *root(void) {
     for (NSWindow *window in NSApp.windows) {
@@ -377,7 +378,19 @@ static void setPlayFull(BOOL on);
     if ([message.body isKindOfClass:NSString.class]) { say(message.body); return; }
     if (![message.body isKindOfClass:NSDictionary.class]) { return; }
     NSDictionary *body = message.body;
+    if ([body[@"page"] isKindOfClass:NSString.class]) {
+        for (int i = 0; i < FEEGA_SLOTS && bridge; i++) {
+            if (webs[i] == message.webView) { [bridge evaluateJavaScript:[NSString stringWithFormat:@"feegaPageSaid(%d, %@)", i, body[@"page"]] completionHandler:nil]; }
+        }
+        return;
+    }
     int slot = [body[@"slot"] intValue];
+    if ([body[@"post"] isKindOfClass:NSString.class]) {
+        if (message.webView == bridge && slot >= 0 && slot < FEEGA_SLOTS) {
+            [webs[slot] evaluateJavaScript:[NSString stringWithFormat:@"postMessage({ ...%@, fromHost: true }, '*')", body[@"post"]] completionHandler:nil];
+        }
+        return;
+    }
     NSString *result = body[@"result"];
     if ([body[@"hover"] boolValue]) {
         parseHoverResult(slot, [body[@"seq"] intValue], result);
@@ -1055,6 +1068,7 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
         WKWebViewConfiguration *config = [WKWebViewConfiguration new];
         unlockRate(config.preferences);
         [config.userContentController addScriptMessageHandler:loader name:@"feega"];
+        [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:kRelay injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
         [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:kInspect injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
         WKWebView *web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, kWidths[slot], 900) configuration:config];
         webs[slot] = web;

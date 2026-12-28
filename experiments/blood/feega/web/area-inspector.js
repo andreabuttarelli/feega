@@ -799,6 +799,7 @@ function onKey(e) {
 window.addEventListener('pointerdown', onPointerDown, true)
 window.addEventListener('pointerup', onPointerUp, true)
 window.addEventListener('keydown', onKey, true)
+window.addEventListener('feega-native-pick', ({ detail }) => adoptPick(detail.pick, detail.slot))
 
 function handleMessage(event) {
   const data = event.data
