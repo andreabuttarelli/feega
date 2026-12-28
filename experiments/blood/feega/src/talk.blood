@@ -1197,7 +1197,7 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
         }
         return
     }
-    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 11.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 56.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
         t_ghost(mut v)
         kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
         kit.row(mut v, "from", kit.Style { w: .Fill, gap: 8.0, justify: .Center, mt: 8.0 }) { mut v =>
@@ -2252,7 +2252,7 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
         }
         let dict_line = if t.dict_state == "preparing" { "Preparing dictation…".clone() } else if t.dict_state == "listening" { "Listening…".clone() } else if t.dict_state == "transcribing" { "Transcribing…".clone() } else { t.dict_notice.clone() }
         if dict_line.len() > 0 { kit.text(mut v, "dict", dict_line, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, text: .End }) }
-        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(row_h), radius: 20.0, bg: CARD, align: .End, pl: 6.0, pr: 6.0, pt: 6.0, pb: 6.0, gap: 8.0 }) { mut v =>
+        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(row_h), radius: 20.0, bg: CARD, align: if shown > 1u64 { .End } else { .Center }, pl: 6.0, pr: 6.0, pt: 6.0, pb: 6.0, gap: 8.0 }) { mut v =>
             kit.tap(mut v, "face", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.Face)) { mut v =>
                 t_face(mut v, "f", 24.0)
             }
@@ -2260,11 +2260,11 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
             v.on_key(.Enter, ui.Mods {}, .Talk(.Send))
             if t.state == "busy" {
                 kit.tap(mut v, "stop", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: RAISED_BG, align: .Center, justify: .Center }, true, .Talk(.Stop)) { mut v =>
-                    t_icon(mut v, "i", .Square, 11.0, TEXT_1)
+                    t_icon(mut v, "i", .Square, 10.0, TEXT_2)
                 }
             }
             if t.state != "busy" || full {
-                kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { PRESS_BG }, align: .Center, justify: .Center }, true, .Talk(.Send)) { mut v =>
+                kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { RAISED_BG }, align: .Center, justify: .Center, opacity: if full { 1.0 } else { 0.4 } }, true, .Talk(.Send)) { mut v =>
                     t_icon(mut v, "i", .ArrowUp, 14.0, if full { WHITE } else { TEXT_3 })
                 }
             }
@@ -2297,7 +2297,7 @@ priv fn talk_skills(t: Talk, mut v: ui.View<Msg>) {
 }
 
 pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
-    let w = if s.chat { PAGE_W } else { 0.0 }
+    let w = if !s.chat { 0.0 } else if s.chatwin.floating { PAGE_W } else { s.width() }
     kit.col(mut v, "chat", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: PANEL_R, clip: true }) { mut v =>
         elements_chat_header(s, w, mut v)
         kit.col(mut v, "ai", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
@@ -2314,7 +2314,6 @@ pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
                 }
             }
             t_dock(s, mut v)
-            elements_chat_footer(s, mut v)
         }
     }
 }

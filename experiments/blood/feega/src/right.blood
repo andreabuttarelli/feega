@@ -54,7 +54,7 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
             }
         } else {
-            server_dot(s, mut v)
+            if s.srvpop.state != "running" { server_dot(s, mut v) }
             tabs_bar(s, mut v)
             right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))
         }
@@ -82,7 +82,7 @@ priv fn right_tall(s: State, d: Device, fallback: f32) -> f32 {
 priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
     if s.page_area.playing { return }
     let z = s.zoom
-    let clip = v.style(ui.Style { bg: .Some(right_ink(STAGE)), clip_children: true, radius: 22.0 })
+    let clip = v.style(ui.Style { bg: .Some(right_ink(CANVAS_STAGE)), clip_children: true, radius: 22.0 })
     v.stack("canvas", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
         let step = 24.0f32
         let ox = s.pan_x - (s.pan_x / step).floor() * step
