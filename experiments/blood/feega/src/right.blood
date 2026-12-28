@@ -54,14 +54,14 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
                 kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
             }
         } else {
-            server_dot(s, mut v)
             tabs_bar(s, mut v)
+            kit.col(mut v, "tabgap", kit.Style { w: .Px(4.0), h: .Px(1.0) }) { _v => }
             right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, plus_knob_msg(s))
         }
         kit.grow(mut v, "g")
         kit.row(mut v, "acts", kit.Style { w: .Hug, h: .Px(KNOB), gap: 6.0, align: .Center }) { mut v =>
             right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .ShareArea(.ToggleShare))
-            right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Medium, .ShareArea(.TogglePublish))
+            right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Regular, .ShareArea(.TogglePublish))
             kit.col(mut v, "widebox", kit.Style { w: .Px(34.0), h: .Px(KNOB) }) { _v => }
         }
     }
