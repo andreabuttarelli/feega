@@ -1,0 +1,289 @@
+namespace app
+
+const KEYS_MODE_HAND: u64 = 0u64
+const KEYS_MODE_EDIT: u64 = 1u64
+const KEYS_MODE_LAYERS: u64 = 3u64
+const KEYS_PAGE_SETTINGS: u64 = 1u64
+const KEYS_TABLET: u64 = 2u64
+const KEYS_VIEW_H: f32 = 668.0
+const KEYS_STAGE_W: f32 = 596.0
+const KEYS_CHAT_W: f32 = 360.0
+const KEYS_FIT_X: f32 = 17.0
+const KEYS_FIT_Y: f32 = 135.0
+const KEYS_FIT_Z: f32 = 0.39
+const KEYS_BADGES_ALL: u64 = 31u64
+
+priv fn keys_has_device(s: State, slot: u64) -> bool {
+    for d in s.devices {
+        if d.slot == slot { return true }
+    }
+    false
+}
+
+priv fn keys_mode(mut s: State, m: u64) {
+    let before = s.width()
+    s.mode = m
+    s.pan_x += before - s.width()
+    if m == KEYS_MODE_HAND || m == 2u64 { s.pick = .None; s.typing = "" }
+}
+
+priv fn keys_focus(mut s: State, slot: u64) {
+    let stage_w = KEYS_STAGE_W + if s.chat { 0.0 } else { KEYS_CHAT_W }
+    let dw = 1440.0
+    let dh = 900.0
+    let before = 0.0
+    let found = false
+    for d in s.devices {
+        if d.slot == slot {
+            dw = d.w
+            dh = d.h
+            found = true
+        } else if !found {
+            before += d.w + 80.0
+        }
+    }
+    let raw = std.f32.min((stage_w - 40.0) / dw, (KEYS_VIEW_H - 80.0) / dh)
+    let z = std.f32.clamp(raw, 0.08, 2.0)
+    s.zoom = z
+    s.pan_x = (stage_w - dw * z) / 2.0 - before * z
+    s.pan_y = std.f32.max(8.0, (KEYS_VIEW_H - (24.0 + dh * z)) / 2.0)
+}
+
+priv fn keys_device(mut s: State, key: str) {
+    if key == "full" {
+        views_route(mut s)
+        s.pan_x = KEYS_FIT_X + KEYS_CHAT_W - s.width()
+        s.pan_y = KEYS_FIT_Y
+        s.zoom = KEYS_FIT_Z
+        return
+    }
+    if key == "desktop" {
+        s.devices = [Device { slot: 0u64, w: 1440.0, h: 900.0 }]
+        keys_focus(mut s, 0u64)
+        return
+    }
+    if key == "tablet" {
+        if !keys_has_device(s, KEYS_TABLET) { views_add(mut s, KEYS_TABLET) }
+        s.devices.retain { d => d.slot == KEYS_TABLET }
+        keys_focus(mut s, KEYS_TABLET)
+        return
+    }
+    if key == "phone" {
+        s.devices = [Device { slot: 1u64, w: 390.0, h: 844.0 }]
+        keys_focus(mut s, 1u64)
+    }
+}
+
+priv fn keys_route(mut s: State, path: str) {
+    let next = path.trim()
+    if next.len() == 0 { return }
+    s.typing = ""
+    s.pick = .None
+    s.folded.retain { x => x != "__page_menu" }
+    if s.project.route == next { return }
+    s.project.route = next.clone()
+    for j in 0..s.project.routes.len() {
+        if s.project.routes[j] == next { s.page = j }
+    }
+    s.request("page\t${s.project.route}")
+    views_route(mut s)
+}
+
+priv fn keys_controls(mut s: State) {
+    if s.mode == KEYS_MODE_EDIT && s.pick is .Some(_) {
+        s.inspector.loaded = !s.inspector.loaded
+    }
+}
+
+priv fn keys_layers(mut s: State) {
+    if s.mode == KEYS_MODE_LAYERS {
+        s.tree.strip_open = !s.tree.strip_open
+        return
+    }
+    keys_mode(mut s, KEYS_MODE_LAYERS)
+    s.tree.strip_open = true
+}
+
+priv fn keys_badges(mut s: State) {
+    if s.checks.sources_mask == 0u64 {
+        s.checks.sources_mask = KEYS_BADGES_ALL
+        return
+    }
+    s.checks.sources_mask = 0u64
+    s.checks.open_pin_n = 0u64
+    s.checks.open_loose = false
+}
+
+priv fn keys_rail(mut s: State) {
+    s.rail.keys_hidden = !s.rail.keys_hidden
+    if s.rail.keys_hidden {
+        s.rail.open = false
+        s.rail.face = false
+        s.rail.phone = false
+        s.rail.page = 0u64
+        s.rail.group = ""
+        s.rail.choice_key = ""
+    }
+}
+
+priv fn keys_settings(mut s: State) {
+    s.rail.keys_hidden = false
+    s.rail.open = true
+    s.rail.face = false
+    s.rail.phone = false
+    s.rail.page = KEYS_PAGE_SETTINGS
+    s.rail.group = ""
+    s.rail.choice_key = ""
+}
+
+priv fn keys_chat(mut s: State) {
+    if s.chat { return }
+    let before = s.width()
+    s.chat = true
+    s.pan_x += before - s.width()
+}
+
+priv fn keys_drop_pick(mut s: State) {
+    s.typing = ""
+    s.pick = .None
+    s.send(s.share.update(.Close))
+}
+
+priv fn keys_escape(mut s: State) {
+    if s.rail.open || s.rail.face || s.rail.phone {
+        s.send(s.rail.update(.Esc))
+        return
+    }
+    if s.start.menu {
+        s.start.menu = false
+        s.start.menu_page = 0u64
+        s.start.menu_group = 0u64
+        s.start.menu_edit = 0u64
+        s.start.menu_draft = ""
+        return
+    }
+    if s.start.projects_open {
+        s.start.projects_open = false
+        return
+    }
+    if s.git.branch_open || s.git.switcher || s.git.panel {
+        s.send(s.git.update(.Escape))
+        return
+    }
+    if s.comments.open || s.comments.ask {
+        let out = s.comments.update(.Esc)
+        if out.len() > 0 { s.send(out) }
+        return
+    }
+    if s.add.open {
+        s.send(s.add.update(.Close))
+        return
+    }
+    if s.share.open != 0u64 {
+        s.send(s.share.update(.Close))
+        return
+    }
+    if s.checks.frame_menu {
+        s.checks.frame_menu = false
+        return
+    }
+    if s.checks.open_pin_n != 0u64 {
+        s.checks.open_pin_n = 0u64
+        return
+    }
+    if s.checks.open_loose {
+        s.checks.open_loose = false
+        return
+    }
+    if s.checks.open {
+        s.send(s.checks.update(.Close))
+        return
+    }
+    if s.flows.map_flows_open {
+        s.flows.map_flows_open = false
+        return
+    }
+    if s.flows.detail_route.len() > 0 {
+        s.flows.detail_route = ""
+        return
+    }
+    if s.flows.menu_more {
+        s.flows.menu_more = false
+        return
+    }
+    if s.flows.open {
+        s.send(s.flows.update(.Close))
+        return
+    }
+    if s.doc.new_open {
+        s.send(s.doc.update(.NewCancel))
+        return
+    }
+    if s.doc.open {
+        s.send(s.doc.update(.Close))
+        return
+    }
+    if s.talk.menu.len() > 0 {
+        s.talk.menu = ""
+        s.talk.query = ""
+        s.talk.notice = ""
+        return
+    }
+    if s.tree.menu != 0u64 {
+        s.tree.menu = 0u64
+        return
+    }
+    if s.page_area.playing {
+        s.send(s.page_area.update(.Play))
+        return
+    }
+    if s.typing.len() > 0 || s.pick is .Some(_) {
+        keys_drop_pick(mut s)
+        return
+    }
+    if s.checks.note.len() > 0 {
+        s.checks.note = ""
+        return
+    }
+    if s.flows.notice.len() > 0 {
+        s.flows.notice = ""
+    }
+}
+
+pub fn keys_hear(mut s: State, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let cmd = f[0].clone()
+        if cmd == "escape" {
+            keys_escape(mut s)
+        } else if cmd == "mode" && f.len() >= 2 {
+            let m = f[1].clone()
+            if m == "preview" {
+                s.send(s.page_area.update(.Play))
+            } else if m == "design" {
+                keys_mode(mut s, KEYS_MODE_EDIT)
+            } else if m == "navigate" {
+                keys_mode(mut s, KEYS_MODE_HAND)
+            }
+        } else if cmd == "device" && f.len() >= 2 {
+            keys_device(mut s, f[1].clone())
+        } else if cmd == "controls" {
+            keys_controls(mut s)
+        } else if cmd == "layers" {
+            keys_layers(mut s)
+        } else if cmd == "badges" {
+            keys_badges(mut s)
+        } else if cmd == "rail" {
+            keys_rail(mut s)
+        } else if cmd == "settings" {
+            keys_settings(mut s)
+        } else if cmd == "chat" {
+            keys_chat(mut s)
+        } else if cmd == "route" && f.len() >= 2 {
+            keys_route(mut s, f[1].clone())
+        } else if cmd == "reload" {
+            s.send(s.page_area.update(.Reload))
+        }
+    }
+}

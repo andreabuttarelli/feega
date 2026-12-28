@@ -213,7 +213,7 @@ priv fn views_placeholder(s: State, mut v: ui.View<Msg>, slot: u64, x: f32, y: f
 }
 
 priv fn views_placeholders(s: State, mut v: ui.View<Msg>) {
-    if s.devices.len() == 0 { return }
+    if s.devices.len() < 2u64 { return }
     let z = s.zoom
     let x = s.pan_x
     for d in s.devices { x += (d.w + VIEWS_GAP) * z }
@@ -228,6 +228,7 @@ priv fn views_placeholders(s: State, mut v: ui.View<Msg>) {
 }
 
 priv fn views_extras(s: State, mut v: ui.View<Msg>) {
+    if s.devices.len() < 2u64 { return }
     let z = s.zoom
     let x = s.pan_x
     for d in s.devices {

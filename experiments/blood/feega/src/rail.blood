@@ -227,6 +227,7 @@ const PAGE_SIGNIN: u64 = 7
     hub_cookie_analytics: bool = false,
     hub_cookie_marketing: bool = false,
     hub_account_menu: bool = false,
+    keys_hidden: bool = false,
 }
 
 @derive(Eq) pub enum RailAreaMsg {
@@ -2298,6 +2299,7 @@ priv fn account_hub(a: RailArea, mut v: ui.View<Msg>) {
 }
 
 pub fn rail_pane(s: State, mut v: ui.View<Msg>) {
+    if s.rail.keys_hidden { return }
     let a = s.rail
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     let wh = v.height()
