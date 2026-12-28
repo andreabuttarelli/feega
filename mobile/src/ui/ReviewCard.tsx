@@ -24,6 +24,7 @@ const RUN: Record<Act, (transport: Transport, id: string) => Promise<void>> = {
 };
 
 const PAIR_MAX = 420;
+const AGAIN = 'Try again';
 const IDLE: Doing = { phase: Phase.Idle };
 
 function CardPictures({ id, title }: { id: string; title: string }) {
@@ -48,6 +49,7 @@ type ActionsProps = { direction: Direction; doing: Doing; onAct: (act: Act) => v
 function Actions({ direction, doing, onAct }: ActionsProps) {
   const mine = doing.phase !== Phase.Idle && doing.id === direction.id;
   const busy = doing.phase === Phase.Pending;
+  const labelOf = (act: Act, label: string) => (doing.phase === Phase.Failed && mine && doing.act === act ? AGAIN : label);
 
   if (mine && busy) {
     return (
@@ -58,26 +60,15 @@ function Actions({ direction, doing, onAct }: ActionsProps) {
     );
   }
 
-  if (mine && doing.phase === Phase.Failed) {
-    return (
-      <View style={styles.failed}>
-        <Text style={styles.failure} accessibilityRole="alert">{ACT_WORDS[doing.act].failed} {doing.reason}</Text>
-        <Pressable style={styles.secondary} onPress={() => onAct(doing.act)} accessibilityRole="button" accessibilityLabel="Try again">
-          <Text style={styles.secondaryText}>Try again</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
   if (direction.state === ProposalState.Ready) {
     return (
       <View style={styles.actions}>
         <Pressable style={[styles.circle, busy && styles.dim]} disabled={busy} onPress={() => onAct(Act.Discard)} accessibilityRole="button" accessibilityLabel={`Discard ${direction.name}`}>
           <X size={16} color={color.text2} />
         </Pressable>
-        <Pressable style={[styles.primary, busy && styles.dim]} disabled={busy} onPress={() => onAct(Act.Accept)} accessibilityRole="button" accessibilityLabel={`Apply ${direction.name}`}>
+        <Pressable style={[styles.primary, busy && styles.dim]} disabled={busy} onPress={() => onAct(Act.Accept)} accessibilityRole="button" accessibilityLabel={`${labelOf(Act.Accept, 'Apply')} ${direction.name}`}>
           <Check size={16} color={color.primaryInk} />
-          <Text style={styles.primaryText}>Apply changes</Text>
+          <Text style={styles.primaryText}>{labelOf(Act.Accept, 'Apply changes')}</Text>
         </Pressable>
       </View>
     );
@@ -87,9 +78,9 @@ function Actions({ direction, doing, onAct }: ActionsProps) {
     <View style={styles.status}>
       <Text style={styles.settled}>{SETTLED[direction.state]}</Text>
       {direction.state !== ProposalState.Redoing && (
-        <Pressable style={[styles.secondary, busy && styles.dim]} disabled={busy} onPress={() => onAct(Act.Undo)} accessibilityRole="button" accessibilityLabel={`Undo ${direction.name}`}>
+        <Pressable style={[styles.secondary, busy && styles.dim]} disabled={busy} onPress={() => onAct(Act.Undo)} accessibilityRole="button" accessibilityLabel={`${labelOf(Act.Undo, 'Undo')} ${direction.name}`}>
           <Undo2 size={16} color={color.text} />
-          <Text style={styles.secondaryText}>Undo</Text>
+          <Text style={styles.secondaryText}>{labelOf(Act.Undo, 'Undo')}</Text>
         </Pressable>
       )}
     </View>
@@ -127,6 +118,11 @@ export function ReviewCard({ set }: { set: DirectionSet }) {
         </ScrollView>
       )}
       {(direction.state === ProposalState.Ready || hasPictures(id)) && <CardPictures key={id} id={id} title={direction.name} />}
+      {doing.phase === Phase.Failed && doing.id === id && (
+        <Text style={styles.failure} accessibilityRole="alert">
+          {ACT_WORDS[doing.act].failed} {doing.reason}
+        </Text>
+      )}
       <Actions direction={direction} doing={doing} onAct={act} />
     </View>
   );
@@ -152,6 +148,5 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.5 },
   status: { minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   settled: { flex: 1, color: color.text2, fontFamily: face.body, fontSize: font.label },
-  failed: { gap: space.s2 },
   failure: { color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m }
 });

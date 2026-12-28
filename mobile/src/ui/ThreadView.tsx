@@ -260,6 +260,7 @@ export function ThreadView({ id, project, onThread, onStatus }: Props) {
     [detail, items, transport, id, pictures, folded.steps, unfolded]
   );
 
+  const followEnd = () => following.current && list.current?.scrollToEnd({ animated: false });
   const reviews = useReviews(id === NEW_CHAT ? null : id);
   const work = useWork(threads, id);
   const where = whereOf(id, work.runs);
@@ -404,7 +405,7 @@ export function ThreadView({ id, project, onThread, onStatus }: Props) {
             </View>
           )}
           ListFooterComponent={
-            <View style={styles.reviews} onLayout={() => following.current && list.current?.scrollToEnd({ animated: false })}>
+            <View style={styles.reviews} onLayout={() => requestAnimationFrame(followEnd)}>
               {reviews.map((set) => (
                 <ReviewCard key={set.id} set={set} />
               ))}
