@@ -104,3 +104,17 @@ describe('a flow file from before pictures were required', () => {
     expect(parseFlow(JSON.stringify(odd))).toBeNull();
   });
 });
+
+describe('parseFlow and gestures', () => {
+  const withGesture = (gesture: unknown) => parseFlow(JSON.stringify({ ...flow(), steps: [{ ...flow().steps[0], gesture }] }));
+
+  it('keeps a gesture, also one this version does not know', () => {
+    expect(withGesture({ type: 'pinch', scale: 2 })?.steps[0].gesture).toEqual({ type: 'pinch', scale: 2 });
+  });
+
+  it('refuses a gesture that is not one', () => {
+    expect(withGesture('hover')).toBeNull();
+    expect(withGesture({ type: 'key', keys: 'Escape' })).toBeNull();
+    expect(withGesture({ type: 'drag', dx: 'far', dy: 0 })).toBeNull();
+  });
+});

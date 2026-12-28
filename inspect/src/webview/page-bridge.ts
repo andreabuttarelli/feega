@@ -1,4 +1,4 @@
-import type { StepKind, StepRect, Viewport } from '../host/flow-record';
+import type { Gesture, StepKind, StepRect, Viewport } from '../host/flow-record';
 import type { PathStep } from './branch-path';
 import type { PropControl, Variant } from './prop-controls';
 import { stillBlank } from './canvas-shot';
@@ -43,7 +43,7 @@ export const pickOf = (r: Inspected | null): Pick | null =>
 
 export const sourceText = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
-export type StepEvent = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number };
+export type StepEvent = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number; gesture?: Gesture };
 
 export type PageEvents = {
   ready: (path: string, restored: boolean) => void;
@@ -321,7 +321,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     theme: (themes: Apply[], active: Apply[]) => sticky({ type: THEME, themes, active: active[0] ?? null, also: active.slice(1) }),
     tree: () => send({ type: TREE }),
     head: () => send({ type: HEAD }),
-    record: (on: boolean) => send({ type: RECORD, on }, Target.Page),
+    record: (on: boolean) => send({ type: RECORD, on, gestures: true }, Target.Page),
     openPath: (steps: PathStep[]) => send({ type: OPEN_PATH, steps: steps.map(({ act, ...rest }) => ({ ...rest, kind: act })) }, Target.Page),
     palette: () => send({ type: PALETTE }),
     hide: (source: Source, hidden: boolean) => send({ type: HIDE, source: sourceText(source), hidden }),
