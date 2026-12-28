@@ -5,7 +5,7 @@ export const SETUP_FOLDERS = ['.feega/flows', '.feega/boards', '.feega/views'];
 
 export const CONFINED_REASON = 'Left alone: during the setup the agent writes only flows, boards and views.';
 
-const FEEGA_WRITERS = ['variant', 'props', 'tokens', 'edit', 'session', 'deploy', 'delegate', 'worktree', 'plugin', 'app_tools', 'team', 'swarm', 'routines', 'nav', 'telegram', 'delete', 'helpers', 'outward', 'remember'];
+const FEEGA_WRITERS = ['variant', 'prototype', 'props', 'tokens', 'edit', 'session', 'deploy', 'delegate', 'worktree', 'plugin', 'app_tools', 'team', 'swarm', 'routines', 'nav', 'telegram', 'delete', 'helpers', 'outward', 'remember'];
 
 export const DENIED_TOOLS = ['Edit', 'MultiEdit', 'Write', 'Bash', 'BashOutput', 'KillShell', 'Monitor', 'Task', 'Agent', 'NotebookEdit', 'WebFetch', 'WebSearch', ...FEEGA_WRITERS.map((name) => `mcp__feega__feega_${name}`)];
 

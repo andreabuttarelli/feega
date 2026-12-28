@@ -54,21 +54,25 @@
   const sources = $derived([from, to]);
   const sides = $derived(sources.map((source): Side => RESOLVERS[source.kind].read(source.ref)));
   const names = $derived(sources.map((source) => RESOLVERS[source.kind].name(source.ref)));
-  const addresses = $derived(sides.map((side) => (side.state === SideState.Live ? pageUrlOf(path, side.url) : null)));
+  const addresses = $derived(sides.map((side) => (side.state === SideState.Live ? (side.box ? side.url : pageUrlOf(path, side.url)) : null)));
   const shown = $derived(sides.every((side, index) => side.state === SideState.Picture || (side.state === SideState.Live && loads[addresses[index]!] !== Load.Failed)));
   const anyLive = $derived(sides.some((side) => side.state === SideState.Live));
+  const anyPage = $derived(sides.some((side) => side.state === SideState.Live && !side.box));
+  const anyFrame = $derived(sides.some((side) => side.state === SideState.Live && Boolean(side.box)));
+  const samePages = $derived(!anyFrame);
   const layout = $derived(shown ? mode : Mode.Side);
   const shownAt = $derived(holding ? END_AT : at);
   const pageWidth = $derived(deviceWidth ?? SIZES[device].width!);
   const picture = $derived({ width: Math.max(1, ...sizes.map((size) => size.width)), height: Math.max(1, ...sizes.map((size) => size.height)) });
-  const fit = $derived(!anyLive && sides.some((side) => side.state === SideState.Picture) ? fitPicture(layout, room, picture) : fitPage(layout, room, pageWidth));
+  const frameBox = $derived({ width: Math.max(1, ...sides.map((side) => (side.state === SideState.Live && side.box ? side.box.width : 0))), height: Math.max(1, ...sides.map((side) => (side.state === SideState.Live && side.box ? side.box.height : 0))) });
+  const fit = $derived(!anyPage && anyFrame ? fitPicture(layout, room, frameBox) : !anyLive && sides.some((side) => side.state === SideState.Picture) ? fitPicture(layout, room, picture) : fitPage(layout, room, pageWidth));
   const sameWord = $derived(sides.every((side) => side.state === SideState.Missing && side.line === (sides[0] as { line: string }).line) ? (sides[0] as { line: string }).line : null);
   const ready = $derived(shown && sides.every((side, index) => side.state === SideState.Picture || loads[addresses[index]!] === Load.Ready));
-  const changeBelow = $derived(anyLive && found?.firstAt != null && found.firstAt > fit.height * FOLD ? found.firstAt : null);
+  const changeBelow = $derived(anyPage && found?.firstAt != null && found.firstAt > fit.height * FOLD ? found.firstAt : null);
 
   const frameAt = (index: number) => stage?.querySelector<HTMLIFrameElement>(`[data-pane="${index}"] iframe`) ?? undefined;
 
-  const sync = frameSync({ frames: () => [frameAt(0), frameAt(1)], scroll: () => scroll, moved: (next) => (path = next) });
+  const sync = frameSync({ frames: () => [frameAt(0), frameAt(1)], scroll: () => scroll, moved: (next) => samePages && (path = next) });
 
   function heard(event: MessageEvent) {
     sync.heard(event);
@@ -177,7 +181,7 @@
 <div class="view" data-testid="before-after-stage">
   <div class="bar">
     <Segmented label="How to compare" options={MODES} value={mode} onpick={pickMode} testid="before-after-mode" />
-    {#if anyLive}<Segmented label="Page width" options={DEVICES.map((value) => ({ value, label: SIZES[value].label.toLowerCase() }))} value={deviceWidth === undefined ? device : Size.Custom} onpick={pickDevice} testid="before-after-width" />{/if}
+    {#if anyPage}<Segmented label="Page width" options={DEVICES.map((value) => ({ value, label: SIZES[value].label.toLowerCase() }))} value={deviceWidth === undefined ? device : Size.Custom} onpick={pickDevice} testid="before-after-width" />{/if}
     {#if layout === Mode.Slide}
       <button type="button" class="hold" class:on={holding} aria-pressed={holding} data-testid="before-after-hold" onpointerdown={() => (holding = true)} onpointerup={() => (holding = false)} onpointerleave={() => (holding = false)} onpointercancel={() => (holding = false)} onkeydown={holdKey} onkeyup={holdKey} onblur={() => (holding = false)}>hold to see before</button>
     {/if}

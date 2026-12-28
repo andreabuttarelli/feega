@@ -16,7 +16,7 @@ export function diffItems(board: string, before: Item[], after: Item[]): Ask[] {
     asks.push({ op: 'remove', board, ids: gone });
   }
   for (const one of after.filter((it) => !had.has(it.id))) {
-    asks.push({ op: 'add', board, item: { kind: one.kind, content: one.content, id: one.id, x: one.x, y: one.y, w: one.w, h: one.h, author: one.author, ext: one.kind === ItemKind.Image ? extOf(one.source) : undefined } });
+    asks.push({ op: 'add', board, item: { kind: one.kind, content: one.content, id: one.id, x: one.x, y: one.y, w: one.w, h: one.h, author: one.author, ext: one.kind === ItemKind.Image ? extOf(one.source) : undefined, name: one.name, direction: one.direction } });
   }
   const moved = after.filter((one) => had.has(one.id) && !sameBox(had.get(one.id)!, one));
   if (moved.length) {

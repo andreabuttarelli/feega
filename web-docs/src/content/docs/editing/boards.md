@@ -143,6 +143,16 @@ An app view is the running app on the board, in a specific state: a page on a de
 - Replay works with the `feega-source-map` plugin your project already has. On Vite projects Feega runs its own bridge in place of the plugin's, so there is nothing to update.
 - Double-click a view to edit inside it: click an element and change its text or colour in the right bar. The change is written to your source. Other views of the same page update and keep their own state. An edit follows the width of the view you made it in, so a phone view writes a phone breakpoint.
 
+## Prototype directions
+
+Choose **Show me ideas** in the page menu (or ask your agent for directions on a page or a new screen) to open a prototype board. For an existing page, the board places the live page (**Now**) beside each direction while the agent draws it.
+
+- Each direction shows its state (`waiting`, `drawing…`, `ready`, `broken`, `in the project`, `discarded`, `gone`) and a one-line idea underneath.
+- Page directions run as live [page variants](/editing/page-variants/), leaving your project files untouched until you choose one. Frame directions are fixed-size graphic frames for something with no page yet.
+- Select a direction in the bar at the top of the board to see **Before and after** against **Now**, **Compare with…** another finished direction (side by side or with the slider), **Mix…** two directions, **Open in the editor**, **Bring into the project** (or **Ask to build it** for a frame), or **Undo** an accepted direction.
+
+Agents drive prototype boards with `feega_prototype` (`start`, `add`, `write`, `ready`, `broken`, `list`).
+
 ## Agents
 
 Agents work on boards through the `feega_boards` tool, with no editor needed for reading and writing:

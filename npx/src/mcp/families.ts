@@ -146,6 +146,18 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_prototype',
+    summary: 'Prototypes: several live directions of a page or a section side by side, next to the page as it is now. The user compares them, chooses one, mixes them and brings the choice into the project with undo. Use it whenever the user asks for ideas, options or a prototype.',
+    actions: {
+      start: { tool: 'feega_prototype_start', hint: 'open one; needs title, and route for an existing page, shown live as Now' },
+      add: { tool: 'feega_prototype_add', hint: 'an empty direction, seen at once; needs prototype, name, idea. Add them all before you write. Optional kind frame with w and h for something with no page yet' },
+      write: { tool: 'feega_prototype_write', hint: 'draw it; needs prototype, direction, content, and file for a page (full contents, once per file)' },
+      ready: { tool: 'feega_prototype_ready', hint: 'finished: the user can bring it in; needs prototype and direction' },
+      broken: { tool: 'feega_prototype_broken', hint: 'it could not be drawn; needs prototype, direction and reason' },
+      list: { tool: 'feega_prototype_list', hint: 'every direction with its state, files and the decision of the user; read the files of two to mix them' }
+    }
+  },
+  {
     name: 'feega_view',
     summary: 'Views: tabs of cards (numbers, charts, tables, lists, markdown reports and small interactive pages) that open beside the page in Feega, drawn from the collections and the json or csv files of the project. They are files in .feega/views, so no editor is needed, and they show live. Never put code or a secret in a view. A bad spec is rejected with the reason.',
     actions: {

@@ -7,7 +7,7 @@ type Ask = (path: string, project?: string, body?: unknown) => Promise<Record<st
 const OUTSIDE_CHAT = 'feega_delegate works only inside a Feega agent chat. Open the agent from the Feega rail.';
 const LATER = 'Started in the background. Its result arrives in this chat as a message starting with Reply from. Carry on, or end your turn.';
 
-export const DELEGATE_INSTRUCTIONS = 'For a long or independent subtask, never a small edit, call feega_delegate: its result arrives in this chat. What the user asks for wins ("one with Claude, one with Codex"); otherwise pick provider, model and effort by the work. Call it without a task to list what is available. To stop, continue or read the full result of a helper you started, pass its id as helper with an action.\nIn Claude Code, start subagents with run_in_background true when offered.';
+export const DELEGATE_INSTRUCTIONS = 'For a long or independent subtask, never a small edit, call feega_delegate: its result arrives in this chat. What the user asks for wins ("one with Claude, one with Codex"); otherwise give each helper the cheapest model that does the job well, from any provider listed (DeepSeek under a Claude lead is fine): search, reading, checks, and code with a clear task. Keep a strong model for planning and for hard problems a cheaper one failed to solve. Call it without a task to list what is available. To stop, continue or read the full result of a helper you started, pass its id as helper with an action.\nIn Claude Code, start subagents with run_in_background true when offered.';
 
 export function delegateTools(ask: Ask, chat: string | undefined): Record<string, Tool> {
   return {

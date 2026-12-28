@@ -6,6 +6,7 @@ import { SWARM_INSTRUCTIONS } from './swarm-tools';
 import { POINT_INSTRUCTIONS } from './point-tools';
 import { FLOW_INSTRUCTIONS } from './flow-tools';
 import { DELEGATE_INSTRUCTIONS } from './delegate-tools';
+import { PROTOTYPE_INSTRUCTIONS } from './prototype-tools';
 import { NEVER_AGAIN_INSTRUCTIONS } from './never-tools';
 import { DESIGN_LOOP, DESIGN_LOOP_PROMPT } from './design-loop';
 import { Shots } from './shots';
@@ -46,7 +47,7 @@ const asContent = (value: unknown) => ({ content: value instanceof Batch ? value
 const asFailure = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: failureText(error) }] });
 
 export const instructionsOf = (mode: SurfaceMode = SurfaceMode.Grouped): string =>
-  mode === SurfaceMode.Lean ? `${LEAN_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}\n${LEAN_NEVER_INSTRUCTIONS}` : `${SWARM_INSTRUCTIONS}\n${POINT_INSTRUCTIONS}\n${FLOW_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}\n${NEVER_AGAIN_INSTRUCTIONS}`;
+  mode === SurfaceMode.Lean ? `${LEAN_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}\n${LEAN_NEVER_INSTRUCTIONS}` : `${SWARM_INSTRUCTIONS}\n${POINT_INSTRUCTIONS}\n${FLOW_INSTRUCTIONS}\n${DELEGATE_INSTRUCTIONS}\n${PROTOTYPE_INSTRUCTIONS}\n${NEVER_AGAIN_INSTRUCTIONS}`;
 
 export function toolServer(
   version: string,

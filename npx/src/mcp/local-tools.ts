@@ -21,6 +21,7 @@ import { projectVars } from '../../../inspect/src/host/data/env-file';
 import { editTools } from './edit-tools';
 import { propTools } from './prop-tools';
 import { pluginTools } from './plugin-tools';
+import { prototypeTools } from './prototype-tools';
 import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
@@ -173,6 +174,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...viewTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...boardTools((path, ask) => answer(path, wantOf(ask)), cwd, send),
+    ...prototypeTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...templateTools(cwd, () => catalogAt(__dirname)),
     ...navTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
