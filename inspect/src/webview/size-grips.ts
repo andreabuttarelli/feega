@@ -1,4 +1,5 @@
 import type { Step } from '@feega/live-edit/theme-scales';
+import type { Rect } from '../messages';
 import { Snap, snap } from './snap';
 
 export enum SizeGrip {
@@ -39,3 +40,17 @@ export function sizedBy(start: { w: number; h: number }, grip: SizeGrip, travel:
     ...(HEIGHT_GRIPS.has(grip) ? { height: sized(start.h, travel.dy, scale, steps, mode) } : {})
   };
 }
+
+const pxOf = (raw: string | undefined, fallback: number): number => {
+  const value = Number.parseFloat(raw ?? '');
+
+  return Number.isFinite(value) ? Math.round(value) : Math.round(fallback);
+};
+
+export const startSizeOf = (styles: Record<string, string>, box: Rect): { w: number; h: number } => ({ w: pxOf(styles['width'], box.width), h: pxOf(styles['height'], box.height) });
+
+export const grown = (box: Rect, start: { w: number; h: number }, sizes: Sizes): Rect => ({
+  ...box,
+  width: box.width + (sizes.width ? sizes.width.px - start.w : 0),
+  height: box.height + (sizes.height ? sizes.height.px - start.h : 0)
+});

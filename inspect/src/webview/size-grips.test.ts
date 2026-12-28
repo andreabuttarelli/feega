@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Snap } from './snap';
-import { SizeGrip, sizeGripsOf, sizedBy } from './size-grips';
+import { SizeGrip, sizeGripsOf, grown, sizedBy, startSizeOf } from './size-grips';
 
 const STEPS = [0, 64, 128, 192, 256, 320].map((px) => ({ px, name: String(px / 4) }));
 const START = { w: 200, h: 100 };
@@ -48,5 +48,24 @@ describe('sizedBy', () => {
 
   it('never goes below one pixel', () => {
     expect(sizedBy(START, SizeGrip.Width, { dx: -900, dy: 0 }, 1, null, Snap.On).width?.px).toBe(1);
+  });
+});
+
+describe('startSizeOf', () => {
+  const box = { x: 0, y: 0, width: 224, height: 128 };
+
+  it('starts from the size CSS reports, not the padded outline', () => {
+    expect(startSizeOf({ width: '192px', height: '96px' }, box)).toEqual({ w: 192, h: 96 });
+  });
+
+  it('falls back to the outline when CSS says auto', () => {
+    expect(startSizeOf({ width: 'auto', height: 'auto' }, box)).toEqual({ w: 224, h: 128 });
+  });
+});
+
+describe('grown', () => {
+  it('follows the dragged size so the grips stay on the edges', () => {
+    const box = { x: 10, y: 20, width: 224, height: 128 };
+    expect(grown(box, { w: 192, h: 96 }, { width: { px: 300, step: null } })).toEqual({ x: 10, y: 20, width: 332, height: 128 });
   });
 });

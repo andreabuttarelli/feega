@@ -75,6 +75,9 @@
   import type { FormatInfo } from '../host/content/formats';
   import type { FormatEdit } from '@feega/site-text/i18n-format';
   import { askOf as askOfTarget, multiAsksOf } from './multi-props';
+  import { Arrow, NudgeKind, nudgeOf } from './arrow-nudge';
+  import { SizeGrip, type Sizes } from './size-grips';
+  import { initialOffsets, offsetsFromHost, type OffsetSide } from './position-box';
   import BreakpointBar from './BreakpointBar.svelte';
   import SchemeToggle from './SchemeToggle.svelte';
   import { DEFAULT as DEFAULT_THEME_ENTRY, DEFAULT_THEME, type Theme } from '@feega/live-edit/themes';
@@ -1523,6 +1526,110 @@ import { canvasSurface } from './canvas-surface';
     const breakpoint = scoped && rangeOf(scoped) ? scoped : undefined;
     bridge.previewActive(pick.source, { [cssProp]: value }, pick.inner);
     toHost({ kind: ToHost.Edit, ask: { ...handoff(null), at: sourceText(pick.source), prop: entry.prop, side: entry.side, value, css: { [cssProp]: value }, rem: pick.rem, scope, breakpoint } });
+  }
+
+  const SIZE_ROWS = { width: ROWS.find((r) => r.name === 'width')!, height: ROWS.find((r) => r.name === 'height')! };
+  const SIZE_SIDES = ['width', 'height'] as const;
+
+  const sizeValues = (sizes: Sizes): [Row, string][] => SIZE_SIDES.flatMap((side) => (sizes[side] ? [[SIZE_ROWS[side], `${sizes[side]!.px}px`] as [Row, string]] : []));
+
+  function previewSize(pick: Pick, sizes: Sizes) {
+    const css = Object.assign({}, ...sizeValues(sizes).map(([row, value]) => row.preview(value)));
+    bridge.previewActive(pick.source, css, pick.inner);
+  }
+
+  function writeStyles(pick: Pick, changes: [Row, string][]) {
+    const asks = changes.map(([row, value]) => askOfTarget(marked(pick), row, value, undefined, askContext));
+    staleUntilReread();
+    toHost(asks.length === 1 ? { kind: ToHost.Edit, ask: asks[0] } : { kind: ToHost.EditMany, asks, google: false });
+  }
+
+  function editSize(pick: Pick, sizes: Sizes) {
+    previewSize(pick, sizes);
+    writeStyles(pick, sizeValues(sizes));
+  }
+
+  const GRIP_SIDES: Record<SizeGrip, (typeof SIZE_SIDES)[number][]> = { [SizeGrip.Width]: ['width'], [SizeGrip.Height]: ['height'], [SizeGrip.Both]: ['width', 'height'] };
+
+  function hugSize(pick: Pick, grip: SizeGrip) {
+    const changes = GRIP_SIDES[grip].map((side): [Row, string] => [SIZE_ROWS[side], '']);
+    bridge.previewActive(pick.source, Object.assign({}, ...changes.map(([row, value]) => row.preview(value))), pick.inner);
+    writeStyles(pick, changes);
+  }
+
+  const NUDGE_PX = 1;
+  const NUDGE_BIG_PX = 8;
+  const NUDGE_SETTLE_MS = 400;
+  let nudging: { key: string; pick: Pick; side: OffsetSide; px: number; before: string | undefined; timer: ReturnType<typeof setTimeout> } | null = null;
+  let nudged: { key: string; side: OffsetSide; px: number; before: string | undefined } | null = null;
+
+  function settleNudge() {
+    if (!nudging) {
+      return;
+    }
+    const { pick, side, px, key, before, timer } = nudging;
+    clearTimeout(timer);
+    nudging = null;
+    nudged = { key, side, px, before };
+    writeStyles(pick, [[ROWS.find((r) => r.name === side)!, `${px}px`]]);
+  }
+
+  function offsetBase(pick: Pick, side: OffsetSide, key: string): number {
+    if (nudging?.key === key && nudging.side === side) {
+      return nudging.px;
+    }
+    const raw = pick.styles[side];
+    if (nudged?.key === key && nudged.side === side && nudged.before === raw) {
+      return nudged.px;
+    }
+
+    return Math.round(Number.parseFloat(raw ?? '0') || 0);
+  }
+
+  function nudgeOffset(pick: Pick, side: OffsetSide, delta: number) {
+    const key = `${sourceText(pick.source)}:${pick.instanceIndex}`;
+    if (nudging && (nudging.key !== key || nudging.side !== side)) {
+      settleNudge();
+    }
+    const px = offsetBase(pick, side, key) + delta;
+    clearTimeout(nudging?.timer);
+    nudging = { key, pick, side, px, before: nudging?.before ?? pick.styles[side], timer: setTimeout(settleNudge, NUDGE_SETTLE_MS) };
+    bridge.previewActive(pick.source, { [side]: `${px}px` }, pick.inner);
+  }
+
+  const REORDER_HOLD_MS = 2500;
+  let reordering: { from: string; until: number } | null = null;
+
+  async function reorderBy(pick: Pick, place: Place) {
+    const from = sourceText(pick.source);
+    if (reordering && reordering.from === from && Date.now() < reordering.until) {
+      return;
+    }
+    reordering = { from, until: Date.now() + REORDER_HOLD_MS };
+    const neighbour = await bridge.move(pick.source, place === Place.After ? Move.Next : Move.Previous);
+    if (!neighbour) {
+      reordering = null;
+      return;
+    }
+    toHost({ kind: ToHost.Move, from, to: sourceText(neighbour.source), place, ...handoff(null) });
+  }
+
+  async function nudgeKey(arrow: Arrow, big: boolean) {
+    const pick = picked;
+    if (!pick) {
+      return;
+    }
+    const authored = wiringState.at === sourceText(pick.source) ? wiringState.wiring?.offsets : undefined;
+    const offsets = authored ? offsetsFromHost(authored) : initialOffsets(pick.classes, pick.styles);
+    const own = { position: pick.styles['position'] ?? '', offsets };
+    const parentStyles = nudgeOf(arrow, { ...own, parent: {} }) ? {} : ((await bridge.move(pick.source, Move.Parent))?.styles ?? {});
+    const nudge = nudgeOf(arrow, { ...own, parent: parentStyles });
+    if (nudge?.kind === NudgeKind.Offset) {
+      nudgeOffset(pick, nudge.side, nudge.sign * (big ? NUDGE_BIG_PX : NUDGE_PX));
+    }
+    if (nudge?.kind === NudgeKind.Reorder) {
+      void reorderBy(pick, nudge.place);
+    }
   }
 
   function toggleFlag(flag: LayerFlag, source: Source) {
@@ -7759,6 +7866,7 @@ import { canvasSurface } from './canvas-surface';
     savePrefs();
   }
 
+  const ARROWS = Object.values(Arrow);
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
   function onKey(e: KeyboardEvent) {
@@ -7819,6 +7927,12 @@ import { canvasSurface } from './canvas-surface';
     if (chatLayout && picked && e.key === 'Escape' && !editing) {
       e.preventDefault();
       closeElementSheet();
+      return;
+    }
+    const arrow = ARROWS.find((one) => one === e.key);
+    if (arrow && picked && !several && mode === Mode.Design && !editing && !typing(e) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      void nudgeKey(arrow, e.shiftKey);
       return;
     }
     if (canvasShown && pageFocus === null) {
@@ -8201,7 +8315,7 @@ import { canvasSurface } from './canvas-surface';
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
     {#if boardUp && !boardGone}{#key `${boards.open}|${boards.tick}`}<BoardCanvas {phone} only={soloFrame} onalone={chatLayout ? (id) => openFrame(boards.open!, id) : null} pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{/if}
-    {#if (canvasUp || canvasStowed) && url && !phoneFlowsOn}<div class="canvas-hold" class:stowed={canvasStowed} inert={canvasStowed}>{#key project}<AreaBoundary><PagesCanvas {speak} stowed={canvasStowed} onwantedit={() => chooseTool(Mode.Design)} bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={canvasStowed ? heldFocus : pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} company={several ? Company.Others : Company.Alone} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => (setSingle(null), toHost(DROP_MESSAGES[done.kind](pick, done)))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} onwander={(path) => visited(routeOf(path, url))} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} /></AreaBoundary>{/key}</div>{/if}
+    {#if (canvasUp || canvasStowed) && url && !phoneFlowsOn}<div class="canvas-hold" class:stowed={canvasStowed} inert={canvasStowed}>{#key project}<AreaBoundary><PagesCanvas {speak} stowed={canvasStowed} onwantedit={() => chooseTool(Mode.Design)} bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={canvasStowed ? heldFocus : pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} {scales} onsize={editSize} onsizepreview={previewSize} onhug={hugSize} current={picked} company={several ? Company.Others : Company.Alone} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => (setSingle(null), toHost(DROP_MESSAGES[done.kind](pick, done)))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} onwander={(path) => visited(routeOf(path, url))} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} /></AreaBoundary>{/key}</div>{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}

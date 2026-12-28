@@ -13,6 +13,7 @@ export enum MarkOrder {
   Problem,
   Pick,
   Spacing,
+  Size,
   Agent
 }
 
