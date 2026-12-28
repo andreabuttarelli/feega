@@ -1,22 +1,1015 @@
 namespace app
 
-@derive(Eq) pub enum TabsAreaMsg { Idle, Open, Close }
+const TABS_H: f32 = 28.0
+const TABS_BAR_H: f32 = 36.0
+const TABS_GAP: f32 = 4.0
+const TABS_FULL_W: f32 = 116.0
+const TABS_SMALL_W: f32 = 60.0
+const TABS_MIN_CONTENT: f32 = 92.0
+const TABS_MAX_CONTENT: f32 = 200.0
+const TABS_SMALL_FIT: f32 = 40.0
+const TABS_PINNED_W: f32 = 40.0
+const TABS_REST_W: f32 = 28.0
+const TABS_REST_FIT: f32 = 36.0
+const TABS_REST_EXTRA: f32 = 32.0
+const TABS_ROOM_BASE: f32 = 235.0
+const TABS_STRIP_BASE: f32 = 221.0
+const TABS_MENU_W: f32 = 260.0
+const TABS_MENU_PAD: f32 = 5.0
+const TABS_MENU_GAP: f32 = 5.0
+const TABS_ROW_H: f32 = 30.0
+const TABS_ROW_PAD: f32 = 10.0
+const TABS_ROW_GAP: f32 = 10.0
+const TABS_MENU_ICON: f32 = 16.0
+const TABS_ICON_SIZE: f32 = 14.0
+const TABS_LEAD: f32 = 20.0
+const TABS_PAD: f32 = 12.0
+const TABS_SMALL_PAD: f32 = 10.0
+const TABS_TEXT_GAP: f32 = 7.0
+const TABS_ARROW: f32 = 20.0
+const TABS_CLOSE_ICON: f32 = 12.0
+const TABS_MENU_DROP: f32 = 12.0
+const TABS_DRAG_SLOP: f32 = 4.0
+const TABS_PAGE_NAME_W: f32 = 37.0
+const TABS_HOLE_SLOT: u32 = 91u32
+const TABS_TAU: f32 = 6.283185
+const TABS_STAGE_Y: f32 = 44.0
+const TABS_BAR_Y: f32 = 8.0
+const TABS_PAGE: str = "page"
+const TABS_DESIGNS: str = "designs"
+const TABS_FLOWS: str = "flows"
+const TABS_BOARDS: str = "boards"
+const TABS_SYSTEM: str = "system"
+const TABS_DATA: str = "data"
+const TABS_CHANGES: str = "changes"
+const TABS_KINDS: [str; 7] = ["page", "designs", "flows", "boards", "system", "data", "changes"]
+
+@derive(Eq) priv struct TabsSpan {
+    kind: str = "",
+    x: f32 = 0.0,
+    w: f32 = 0.0,
+    small: bool = false,
+    pinned: bool = false,
+}
+
+@derive(Eq, std.Json) priv struct TabsLabel {
+    kind: str = "",
+    w: f32 = 0.0,
+}
+
+@derive(Eq) priv struct TabsCalc {
+    spans: Vec<TabsSpan> = [],
+    rest: Vec<str> = [],
+    active: str = "",
+    strip_w: f32 = 0.0,
+    root_w: f32 = 0.0,
+    scroll: f32 = 0.0,
+}
+
+@derive(Eq) pub enum TabsAreaMsg {
+    Idle,
+    Open(str),
+    Select(str),
+    Close(str),
+    HidePage,
+    FreshPage,
+    Move { from: str, to: str },
+    Hover(str),
+    Down { kind: str, x: f32, y: f32, close: bool, arrow: bool },
+    Drag { x: f32, kind: str },
+    Cancel,
+    ToggleRest { x: f32, y: f32 },
+    PickRest(str),
+    Context { kind: str, x: f32, y: f32 },
+    Pin(str),
+    CloseOthers(str),
+    MenuClose,
+}
 
 @derive(Eq, std.Json) pub struct TabsArea {
-    open: bool = false
+    open: bool = false,
+    order: Vec<str> = ["page", "designs", "flows", "boards", "system", "data", "changes"],
+    active: str = "",
+    active_set: bool = false,
+    page_hidden: bool = false,
+    extra: Vec<str> = [],
+    dismissed: Vec<str> = [],
+    pinned: Vec<str> = [],
+    hover: str = "",
+    press_kind: str = "",
+    press_x: f32 = 0.0,
+    press_y: f32 = 0.0,
+    press_close: bool = false,
+    press_arrow: bool = false,
+    drag_moved: bool = false,
+    rest_open: bool = false,
+    rest_x: f32 = 0.0,
+    rest_y: f32 = 0.0,
+    ctx_kind: str = "",
+    ctx_x: f32 = 0.0,
+    ctx_y: f32 = 0.0,
+    page_title: str = "home",
+    page_w: f32 = 37.0,
+    labels: Vec<TabsLabel> = [],
 }
 
 fn TabsArea.hear(mut a: TabsArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() >= 3 && f[0] == "page" {
+            a.page_title = f[1].clone()
+            let w = kit.parse(f[2])
+            if !w.is_nan() {
+                a.page_w = w.to_f32()
+            }
+        }
+        if f.len() >= 3 && f[0] == "label" {
+            let w = kit.parse(f[2])
+            if !w.is_nan() {
+                let found = false
+                for i in 0..a.labels.len() {
+                    if a.labels[i].kind == f[1] {
+                        a.labels[i].w = w.to_f32()
+                        found = true
+                    }
+                }
+                if !found {
+                    a.labels.push(TabsLabel { kind: f[1].clone(), w: w.to_f32() })
+                }
+            }
+        }
+    }
+}
+
+priv fn tabs_is_area(kind: str) -> bool {
+    kind == "flows" || kind == "boards" || kind == "system" || kind == "data" || kind == "changes"
+}
+
+priv fn tabs_show(mut a: TabsArea, kind: str) {
+    a.dismissed.retain { x => x != kind }
+    if kind == "page" {
+        a.page_hidden = false
+    }
+    if !tabs_is_area(kind) && kind != "page" && !a.extra.contains(kind) {
+        a.extra.push(kind.clone())
+    }
+    a.active = kind.clone()
+    a.active_set = true
+    a.rest_open = false
+    a.ctx_kind = ""
+    a.press_kind = ""
+    a.drag_moved = false
+}
+
+priv fn tabs_forget(mut a: TabsArea, kind: str) {
+    if kind == "page" {
+        a.page_hidden = true
+    } else if tabs_is_area(kind) {
+        a.dismissed.push(kind.clone())
+    } else {
+        a.extra.retain { x => x != kind }
+        a.dismissed.push(kind.clone())
+    }
+    a.rest_open = false
+    a.ctx_kind = ""
+    a.press_kind = ""
+    a.drag_moved = false
+}
+
+priv fn tabs_reorder(mut a: TabsArea, from: str, to: str) {
+    let n = a.order.len()
+    let fi = n
+    let ti = n
+    for i in 0..n {
+        if a.order[i] == from && fi == n { fi = i }
+        if a.order[i] == to && ti == n { ti = i }
+    }
+    if fi >= n || ti >= n || from == to { return }
+    let onto_pinned = a.pinned.contains(to)
+    if onto_pinned && !a.pinned.contains(from) { a.pinned.push(from.clone()) }
+    if !onto_pinned && a.pinned.contains(from) { a.pinned.retain { x => x != from } }
+    let rest: Vec<str> = []
+    for i in 0..n {
+        if i != fi { rest.push(a.order[i].clone()) }
+    }
+    let at = std.num.min(ti, rest.len())
+    let next: Vec<str> = []
+    for i in 0..rest.len() {
+        if i == at { next.push(from.clone()) }
+        next.push(rest[i].clone())
+    }
+    if at == rest.len() { next.push(from.clone()) }
+    a.order = next
 }
 
 fn TabsArea.update(mut a: TabsArea, move m: TabsAreaMsg) -> str {
-    match m {
+    match move m {
         .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+        .Open(kind) => { tabs_show(mut a, kind) }
+        .Select(kind) => {
+            a.active = kind.clone()
+            a.active_set = true
+            a.rest_open = false
+            a.ctx_kind = ""
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .Close(kind) => { tabs_forget(mut a, kind) }
+        .HidePage => {
+            a.page_hidden = true
+            a.rest_open = false
+            a.ctx_kind = ""
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .FreshPage => {
+            a.page_hidden = false
+            a.dismissed.retain { x => x != "page" }
+            a.active = "page".clone()
+            a.active_set = true
+            a.rest_open = false
+            a.ctx_kind = ""
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .Move { from, to } => {
+            tabs_reorder(mut a, from, to)
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .Hover(kind) => { a.hover = kind }
+        .Down { kind, x, y, close, arrow } => {
+            a.hover = kind.clone()
+            a.press_kind = kind
+            a.press_x = x
+            a.press_y = y
+            a.press_close = close
+            a.press_arrow = arrow
+            a.drag_moved = false
+        }
+        .Drag { x, kind } => {
+            a.hover = kind
+            if a.press_kind.len() > 0 && a.press_kind != "rest" && (x - a.press_x).abs() > TABS_DRAG_SLOP {
+                a.drag_moved = true
+            }
+        }
+        .Cancel => {
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .ToggleRest { x, y } => {
+            if a.rest_open {
+                a.rest_open = false
+            } else {
+                a.rest_open = true
+                a.rest_x = x
+                a.rest_y = y
+                a.ctx_kind = ""
+            }
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .PickRest(kind) => {
+            a.active = kind.clone()
+            a.active_set = true
+            a.rest_open = false
+            a.ctx_kind = ""
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .Context { kind, x, y } => {
+            a.ctx_kind = kind.clone()
+            a.ctx_x = x
+            a.ctx_y = y
+            a.rest_open = false
+            a.hover = kind
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .Pin(kind) => {
+            if a.pinned.contains(kind) {
+                a.pinned.retain { x => x != kind }
+            } else {
+                a.pinned.push(kind.clone())
+            }
+            a.ctx_kind = ""
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .CloseOthers(kind) => {
+            let pins = a.pinned.clone()
+            let keep: Vec<str> = []
+            for k in TABS_KINDS {
+                if k != kind && !pins.contains(k) { keep.push(k.clone()) }
+            }
+            a.dismissed = keep
+            a.extra.retain { x => x == kind || pins.contains(x) }
+            a.page_hidden = kind != "page" && !pins.contains("page")
+            a.active = kind.clone()
+            a.active_set = true
+            a.rest_open = false
+            a.ctx_kind = ""
+            a.press_kind = ""
+            a.drag_moved = false
+        }
+        .MenuClose => {
+            a.rest_open = false
+            a.ctx_kind = ""
+            a.press_kind = ""
+            a.drag_moved = false
+        }
     }
     ""
 }
 
+priv fn tabs_area_open(mut s: State, kind: str) {
+    if kind == "flows" { s.flows.open = true }
+    if kind == "boards" { s.boards.open = true }
+    if kind == "system" { s.system.open = true }
+    if kind == "data" { s.data.open = true }
+    if kind == "changes" { s.changes.open = true }
+}
+
+priv fn tabs_area_close(mut s: State, kind: str) {
+    if kind == "flows" { s.flows.open = false }
+    if kind == "boards" { s.boards.open = false }
+    if kind == "system" { s.system.open = false }
+    if kind == "data" { s.data.open = false }
+    if kind == "changes" { s.changes.open = false }
+}
+
+pub fn tabs_apply(mut s: State, move m: TabsAreaMsg) {
+    match move m {
+        .Open(kind) => { tabs_area_open(mut s, kind) }
+        .Close(kind) => { tabs_area_close(mut s, kind) }
+        .CloseOthers(kind) => {
+            for k in TABS_KINDS {
+                if k != kind && !s.tabs.pinned.contains(k) { tabs_area_close(mut s, k) }
+            }
+        }
+        _ => {}
+    }
+}
+
+priv fn tabs_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+priv fn tabs_stroke(mut cv: ui.canvas.Ctx, size: f32, ink: ui.Color) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width: size * 1.75 / 24.0, ink }
+}
+
+priv fn tabs_line(mut cv: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32) {
+    cv.line(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, st)
+}
+
+priv fn tabs_bez(mut cv: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, x3: f32, y3: f32) {
+    cv.cubic_bezier(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, ui.canvas.Pt { x: x2 * k, y: y2 * k }, ui.canvas.Pt { x: x3 * k, y: y3 * k }, st)
+}
+
+priv fn tabs_glyph(mut v: ui.View<Msg>, key: str, kind: str, size: f32, c: kit.Color) {
+    let ink = tabs_ink(c)
+    if kind == "designs" {
+        v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+            let k = size / 24.0
+            let st = tabs_stroke(mut cv, size, ink)
+            tabs_line(mut cv, k, st, 22.0, 6.0, 2.0, 6.0)
+            tabs_line(mut cv, k, st, 22.0, 18.0, 2.0, 18.0)
+            tabs_line(mut cv, k, st, 6.0, 2.0, 6.0, 22.0)
+            tabs_line(mut cv, k, st, 18.0, 2.0, 18.0, 22.0)
+        }
+    } else if kind == "changes" {
+        v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+            let k = size / 24.0
+            let st = tabs_stroke(mut cv, size, ink)
+            cv.arc(ui.canvas.Pt { x: 18.0 * k, y: 18.0 * k }, 3.0 * k, 0.0, TABS_TAU, st)
+            cv.arc(ui.canvas.Pt { x: 6.0 * k, y: 6.0 * k }, 3.0 * k, 0.0, TABS_TAU, st)
+            tabs_line(mut cv, k, st, 13.0, 6.0, 16.0, 6.0)
+            tabs_bez(mut cv, k, st, 16.0, 6.0, 17.1, 6.0, 18.0, 6.9, 18.0, 8.0)
+            tabs_line(mut cv, k, st, 18.0, 8.0, 18.0, 15.0)
+            tabs_line(mut cv, k, st, 11.0, 18.0, 8.0, 18.0)
+            tabs_bez(mut cv, k, st, 8.0, 18.0, 6.9, 18.0, 6.0, 17.1, 6.0, 16.0)
+            tabs_line(mut cv, k, st, 6.0, 16.0, 6.0, 9.0)
+        }
+    } else if kind == "page" {
+        app.icons.draw(mut v, key, .File, size, ink)
+    } else if kind == "flows" {
+        app.icons.draw(mut v, key, .Workflow, size, ink)
+    } else if kind == "boards" {
+        app.icons.draw(mut v, key, .LayoutDashboard, size, ink)
+    } else if kind == "system" {
+        app.icons.draw(mut v, key, .Palette, size, ink)
+    } else if kind == "data" {
+        app.icons.draw(mut v, key, .Database, size, ink)
+    } else if kind == "close" {
+        app.icons.draw(mut v, key, .X, size, ink)
+    } else if kind == "menu" {
+        app.icons.draw(mut v, key, .Ellipsis, size, ink)
+    } else if kind == "down" {
+        app.icons.draw(mut v, key, .ChevronDown, size, ink)
+    } else {
+        app.icons.draw(mut v, key, .File, size, ink)
+    }
+}
+
+priv fn tabs_route_title(route: str) -> str {
+    let r = route.trim()
+    if r.len() == 0 || r == "/" { return "home" }
+    let last = ""
+    for part in std.text.split(r, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    if last.len() == 0 { return "home" }
+    let spaced = std.text.replace(std.text.replace(last, "-", " "), "_", " ")
+    std.text.lower(spaced)
+}
+
+priv fn tabs_label(s: State, kind: str) -> str {
+    if kind == "page" { return tabs_route_title(s.project.route) }
+    if kind == "designs" { return "designs" }
+    if kind == "flows" { return "app flows" }
+    if kind == "boards" { return "boards" }
+    if kind == "system" { return "design system" }
+    if kind == "data" { return "data" }
+    if kind == "changes" { return "changes" }
+    kind.clone()
+}
+
+priv fn tabs_kind_open(s: State, kind: str) -> bool {
+    if kind == "page" { return true }
+    if kind == "flows" { return s.flows.open }
+    if kind == "boards" { return s.boards.open }
+    if kind == "system" { return s.system.open }
+    if kind == "data" { return s.data.open }
+    if kind == "changes" { return s.changes.open }
+    s.tabs.extra.contains(kind)
+}
+
+priv fn tabs_ordered(a: TabsArea) -> Vec<str> {
+    let out: Vec<str> = []
+    for k in a.order {
+        if a.pinned.contains(k) { out.push(k.clone()) }
+    }
+    for k in a.order {
+        if !a.pinned.contains(k) { out.push(k.clone()) }
+    }
+    for k in TABS_KINDS {
+        if !out.contains(k) { out.push(k.clone()) }
+    }
+    out
+}
+
+priv fn tabs_visible(s: State) -> Vec<str> {
+    let top = tabs_ordered(s.tabs)
+    let out: Vec<str> = []
+    for i in 0..top.len() {
+        let k = top[i]
+        if s.tabs.dismissed.contains(k) { continue }
+        if k == "page" && s.tabs.page_hidden { continue }
+        if !tabs_kind_open(s, k) { continue }
+        out.push(k.clone())
+    }
+    if out.len() == 0 { out.push("page".clone()) }
+    out
+}
+
+priv fn tabs_active(s: State) -> str {
+    let vis = tabs_visible(s)
+    let active = s.tabs.active
+    if active.len() > 0 && vis.contains(active) && s.tabs.active_set {
+        return active.clone()
+    }
+    if active.len() == 0 || !s.tabs.active_set {
+        return vis[vis.len() - 1].clone()
+    }
+    let ord = tabs_ordered(s.tabs)
+    let pos = ord.len()
+    for i in 0..ord.len() {
+        if ord[i] == active { pos = i }
+    }
+    if pos < ord.len() {
+        for i in pos + 1..ord.len() {
+            if vis.contains(ord[i]) { return ord[i].clone() }
+        }
+        if pos > 0 {
+            for j in 0..pos {
+                let i = pos - 1 - j
+                if vis.contains(ord[i]) { return ord[i].clone() }
+            }
+        }
+    }
+    vis[vis.len() - 1].clone()
+}
+
+priv fn tabs_text_w(a: TabsArea, kind: str) -> f32 {
+    for l in a.labels {
+        if l.kind == kind { return l.w }
+    }
+    0.0
+}
+
+pub fn tabs_is_active(s: State, kind: str) -> bool {
+    tabs_active(s) == kind
+}
+
+priv fn tabs_full_w(s: State, kind: str, pinned: bool) -> f32 {
+    if pinned { return TABS_PINNED_W }
+    let content = if kind == "page" {
+        TABS_LEAD + TABS_TEXT_GAP + s.tabs.page_w + TABS_TEXT_GAP + TABS_ARROW
+    } else {
+        TABS_LEAD + TABS_TEXT_GAP + tabs_text_w(s.tabs, kind)
+    }
+    std.f32.clamp(content, TABS_MIN_CONTENT, TABS_MAX_CONTENT) + TABS_PAD * 2.0
+}
+
+priv fn tabs_fit(s: State, vis: Vec<str>, active: str, room: f32) -> (Vec<str>, Vec<str>) {
+    let small: Vec<str> = []
+    let rest: Vec<str> = []
+    let spare: Vec<str> = []
+    for i in 0..vis.len() {
+        let k = vis[vis.len() - 1 - i]
+        if k != active { spare.push(k.clone()) }
+    }
+    let taken = 0.0
+    for k in vis {
+        taken += tabs_full_w(s, k, s.tabs.pinned.contains(k)) + TABS_GAP
+    }
+    if vis.len() > 0 { taken -= TABS_GAP }
+    for k in spare {
+        if taken <= room { return (small, rest) }
+        let w = tabs_full_w(s, k, s.tabs.pinned.contains(k))
+        taken -= std.f32.max(0.0, w - TABS_SMALL_FIT)
+        small.push(k.clone())
+    }
+    for k in spare {
+        let wait = if rest.len() > 0 { TABS_REST_FIT } else { 0.0 }
+        if taken + wait <= room { return (small, rest) }
+        let w = tabs_full_w(s, k, s.tabs.pinned.contains(k))
+        taken -= std.f32.min(w, TABS_SMALL_FIT) + TABS_GAP
+        rest.push(k.clone())
+    }
+    (small, rest)
+}
+
+priv fn tabs_work_x(s: State, vp_w: f32) -> f32 {
+    52.0 + if s.chat { s.width() + 8.0 } else { 0.0 }
+}
+
+priv fn tabs_calc(s: State, vp_w: f32) -> TabsCalc {
+    let vis = tabs_visible(s)
+    let active = tabs_active(s)
+    let work_x = tabs_work_x(s, vp_w)
+    let work_w = vp_w - work_x - 8.0
+    let room = work_w - TABS_ROOM_BASE
+    let fit = tabs_fit(s, vis.clone(), active.clone(), room)
+    let small = fit.0
+    let rest = fit.1
+    let raw: Vec<TabsSpan> = []
+    let off = 0.0
+    for k in vis {
+        if rest.contains(k) { continue }
+        let is_small = small.contains(k)
+        let pinned = s.tabs.pinned.contains(k)
+        let w = if pinned { TABS_PINNED_W } else if is_small { TABS_SMALL_W } else { tabs_full_w(s, k, pinned) }
+        raw.push(TabsSpan { kind: k.clone(), x: off, w, small: is_small, pinned })
+        off += w + TABS_GAP
+    }
+    let raw_w = if raw.len() > 0 { off - TABS_GAP } else { 0.0 }
+    let has_rest = rest.len() > 0
+    let strip_max = std.f32.max(work_w - TABS_STRIP_BASE - if has_rest { TABS_REST_EXTRA } else { 0.0 }, 0.0)
+    let shrink = if raw_w > strip_max {
+        let excess = raw_w - strip_max
+        let min_full = TABS_MIN_CONTENT + TABS_PAD * 2.0
+        let cut = 0.0
+        for sp in raw.clone() {
+            if sp.kind == active && !sp.small && !sp.pinned {
+                cut = std.f32.min(std.f32.max(sp.w - min_full, 0.0), excess)
+            }
+        }
+        cut
+    } else {
+        0.0
+    }
+    let spans: Vec<TabsSpan> = []
+    let at = 0.0
+    for sp in raw {
+        let w = if shrink > 0.0 && sp.kind == active { sp.w - shrink } else { sp.w }
+        spans.push(TabsSpan { kind: sp.kind, x: at, w, small: sp.small, pinned: sp.pinned })
+        at += w + TABS_GAP
+    }
+    let content_w = if spans.len() > 0 { at - TABS_GAP } else { 0.0 }
+    let strip_w = std.f32.min(content_w, strip_max)
+    let scroll = 0.0
+    for sp in spans.clone() {
+        if sp.kind == active {
+            if sp.x + sp.w > strip_w { scroll = sp.x + sp.w - strip_w }
+        }
+    }
+    let scrolled = if scroll < 0.0 { 0.0 } else { scroll }
+    let root_w = strip_w + if has_rest { TABS_GAP + TABS_REST_W } else { 0.0 }
+    TabsCalc { spans, rest, active, strip_w, root_w, scroll: scrolled }
+}
+
+priv fn tabs_hit(c: TabsCalc, x: f32, y: f32) -> str {
+    if y < 0.0 || y > TABS_H { return "" }
+    if x >= 0.0 && x < c.strip_w {
+        for sp in c.spans {
+            let left = sp.x - c.scroll
+            if x >= left && x < left + sp.w { return sp.kind.clone() }
+        }
+    }
+    if c.rest.len() > 0 {
+        let rx = c.strip_w + TABS_GAP
+        if x >= rx && x <= rx + TABS_REST_W { return "rest".clone() }
+    }
+    "".clone()
+}
+
+priv fn tabs_span_at(c: TabsCalc, kind: str) -> Option<TabsSpan> {
+    for sp in c.spans {
+        if sp.kind == kind { return .Some(sp.clone()) }
+    }
+    .None
+}
+
+priv fn tabs_area_x(c: TabsCalc, kind: str) -> f32 {
+    let found = tabs_span_at(c, kind)
+    if found is .Some(sp) { return sp.x - c.scroll }
+    0.0
+}
+
+priv fn tabs_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn tabs_draw_tab(s: State, sp: TabsSpan, c: TabsCalc, mut v: ui.View<Msg>) {
+    let active = c.active == sp.kind
+    let hovered = s.tabs.hover == sp.kind
+    let ink = if active { TEXT_1 } else { TEXT_2 }
+    let bg = if active { HOVER_BG } else if hovered { CARD } else { kit.NONE }
+    let padding = if sp.small || sp.pinned { TABS_SMALL_PAD } else { TABS_PAD }
+    let label = tabs_label(s, sp.kind)
+    tabs_place(mut v, "tb${sp.kind}", sp.x - c.scroll, 0.0, sp.w, TABS_H) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Px(sp.w), h: .Px(TABS_H), radius: 16.0, bg: bg, pl: padding, pr: padding, gap: TABS_TEXT_GAP, align: .Center }, { mut v =>
+            if hovered && !sp.pinned {
+                kit.row(mut v, "x", kit.Style { w: .Px(TABS_LEAD), h: .Px(TABS_LEAD), radius: TABS_LEAD / 2.0, bg: PRESS_BG, align: .Center, justify: .Center }, { mut v =>
+                    tabs_glyph(mut v, "xi", "close", TABS_CLOSE_ICON, TEXT_1)
+                })
+            } else {
+                kit.row(mut v, "lead", kit.Style { w: .Px(TABS_LEAD), h: .Px(TABS_LEAD), align: .Center, justify: .Center }, { mut v =>
+                    tabs_glyph(mut v, "ic", sp.kind, TABS_ICON_SIZE, ink)
+                })
+            }
+            if !sp.small && !sp.pinned {
+                kit.text(mut v, "name", label, kit.Style { w: .Fill, h: .Px(17.0), size: 13.0, fg: ink })
+                if sp.kind == "page" {
+                    kit.row(mut v, "ar", kit.Style { w: .Px(TABS_ARROW), h: .Px(TABS_ARROW), align: .Center, justify: .Center }, { mut v =>
+                        tabs_glyph(mut v, "ai", "down", TABS_CLOSE_ICON, TEXT_3)
+                    })
+                }
+            }
+        })
+    }
+}
+
+priv fn tabs_draw_rest(s: State, c: TabsCalc, mut v: ui.View<Msg>) {
+    if c.rest.len() == 0 { return }
+    let rx = c.strip_w + TABS_GAP
+    let lit = s.tabs.rest_open || s.tabs.hover == "rest"
+    tabs_place(mut v, "tabs-rest", rx, 0.0, TABS_REST_W, TABS_REST_W) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Px(TABS_REST_W), h: .Px(TABS_REST_W), radius: TABS_REST_W / 2.0, bg: if lit { CARD } else { kit.NONE }, align: .Center, justify: .Center }, { mut v =>
+            tabs_glyph(mut v, "i", "menu", TABS_MENU_ICON, if lit { TEXT_1 } else { TEXT_2 })
+        })
+    }
+}
+
+priv fn tabs_close_msg(s: State, kind: str) -> Msg {
+    if kind == "flows" { return .FlowsArea(.Toggle) }
+    if kind == "boards" { return .BoardsArea(.Close) }
+    if kind == "system" { return .SystemArea(.Close) }
+    if kind == "data" { return .DataArea(.Close) }
+    if kind == "changes" { return .ChangesArea(.Close) }
+    if kind == "page" {
+        let vis = tabs_visible(s)
+        if vis.len() > 1 { return .TabsArea(.HidePage) }
+        return .TabsArea(.Idle)
+    }
+    .TabsArea(.Close(kind.clone()))
+}
+
+pub fn tabs_bar(s: State, mut v: ui.View<Msg>) {
+    if !s.project.connected { return }
+    let vp = v.vp()
+    let c = tabs_calc(s, vp.w)
+    let spans = c.spans.clone()
+    let rest_n = c.rest.len()
+    let strip_w = c.strip_w
+    let scroll = c.scroll
+    let active = c.active.clone()
+    let root_w = c.root_w
+    v.stack("tabs-root", ui.Box { w: ui.Sizing.Fixed { pt: root_w }, h: ui.Sizing.Fixed { pt: TABS_BAR_H } }) { mut v =>
+        let clip = v.style(ui.Style { clip_children: true })
+        v.stack("tabs-clip", ui.Box { w: ui.Sizing.Fixed { pt: strip_w }, h: ui.Sizing.Fixed { pt: TABS_H }, style: clip }) { mut v =>
+            for sp in spans.clone() {
+                tabs_draw_tab(s, sp, c.clone(), mut v)
+            }
+        }
+        tabs_draw_rest(s, c.clone(), mut v)
+    }
+    let calc = c.clone()
+    v.on_input({ move e => match e.kind {
+        .Move => {
+            let hit = tabs_hit(calc.clone(), e.x, e.y)
+            if s.tabs.press_kind.len() > 0 && s.tabs.press_kind != "rest" {
+                .Send(.TabsArea(.Drag { x: e.x, kind: hit }))
+            } else if hit != s.tabs.hover {
+                .Send(.TabsArea(.Hover(hit)))
+            } else {
+                .Pass
+            }
+        }
+        .Leave => if s.tabs.hover.len() > 0 { .Send(.TabsArea(.Hover(""))) } else { .Pass }
+        .Down { button, .. } => {
+            let hit = tabs_hit(calc.clone(), e.x, e.y)
+            if button == .Right {
+                if hit.len() > 0 && hit != "rest" {
+                    let mx = tabs_area_x(calc.clone(), hit.clone())
+                    let my = TABS_BAR_Y + TABS_H + TABS_MENU_DROP - TABS_STAGE_Y
+                    .Send(.TabsArea(.Context { kind: hit, x: mx, y: my }))
+                } else if hit == "rest" {
+                    .Send(.TabsArea(.Context { kind: hit, x: 0.0, y: 0.0 }))
+                } else {
+                    .Pass
+                }
+            } else if button == .Middle {
+                if hit.len() > 0 && hit != "rest" {
+                    .Send(tabs_close_msg(s, hit))
+                } else {
+                    .Pass
+                }
+            } else {
+                if hit.len() > 0 {
+                    if hit == "rest" {
+                        .Send(.TabsArea(.Down { kind: "rest".clone(), x: e.x, y: e.y, close: false, arrow: false }))
+                    } else {
+                        let close = false
+                        let arrow = false
+                        let found = tabs_span_at(calc.clone(), hit.clone())
+                        if found is .Some(sp) {
+                            let left = sp.x - scroll
+                            let lead_x = left + if sp.small || sp.pinned { TABS_SMALL_PAD } else { TABS_PAD }
+                            if !sp.pinned && e.x >= lead_x - 2.0 && e.x <= lead_x + TABS_LEAD + 2.0 && e.y >= 2.0 && e.y <= 26.0 {
+                                close = true
+                            }
+                            if sp.kind == "page" && !sp.small && !sp.pinned {
+                                let ax = left + sp.w - TABS_PAD - TABS_ARROW
+                                if e.x >= ax && e.x <= ax + TABS_ARROW && e.y >= 4.0 && e.y <= 24.0 {
+                                    arrow = true
+                                    close = false
+                                }
+                            }
+                        }
+                        .Send(.TabsArea(.Down { kind: hit.clone(), x: e.x, y: e.y, close, arrow }))
+                    }
+                } else if s.tabs.rest_open || s.tabs.ctx_kind.len() > 0 {
+                    .Send(.TabsArea(.MenuClose))
+                } else {
+                    .Pass
+                }
+            }
+        }
+        .Up { button } => {
+            if button != .Left {
+                .Pass
+            } else if s.tabs.press_kind.len() == 0 {
+                .Pass
+            } else if s.tabs.press_kind == "rest" {
+                let hit = tabs_hit(calc.clone(), e.x, e.y)
+                if hit == "rest" {
+                    let mx = strip_w + TABS_GAP
+                    let my = TABS_BAR_Y + TABS_H + TABS_MENU_DROP - TABS_STAGE_Y
+                    .Send(.TabsArea(.ToggleRest { x: mx, y: my }))
+                } else {
+                    .Send(.TabsArea(.Cancel))
+                }
+            } else if s.tabs.drag_moved {
+                let hit = tabs_hit(calc.clone(), e.x, e.y)
+                if hit.len() > 0 && hit != "rest" && hit != s.tabs.press_kind {
+                    .Send(.TabsArea(.Move { from: s.tabs.press_kind.clone(), to: hit }))
+                } else {
+                    .Send(.TabsArea(.Cancel))
+                }
+            } else if s.tabs.press_arrow && s.tabs.press_kind == "page" {
+                .Send(.Fold("__page_menu".clone()))
+            } else if s.tabs.press_close {
+                .Send(tabs_close_msg(s, s.tabs.press_kind.clone()))
+            } else {
+                .Send(.TabsArea(.Select(s.tabs.press_kind.clone())))
+            }
+        }
+        .Cancel => if s.tabs.press_kind.len() > 0 { .Send(.TabsArea(.Cancel)) } else { .Pass }
+        _ => .Pass
+    } })
+}
+
+priv fn tabs_menu_style(mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(tabs_ink(kit.FG_CARD))
+        radius: 14.0
+        pad: ui.Insets { left: TABS_MENU_PAD, top: TABS_MENU_PAD, right: TABS_MENU_PAD, bottom: TABS_MENU_PAD }
+        shadow_blur: 60.0
+        shadow_dy: 20.0
+        shadow_alpha: 0.5
+        font: ui.Font.sized(13.0, ui.FACE_REGULAR)
+        overlay: true
+        blocks_input: true
+    })
+}
+
+priv fn tabs_rest_rows(s: State, calc: TabsCalc, mut v: ui.View<Msg>) {
+    let rows: Vec<str> = []
+    let vis = tabs_visible(s)
+    for k in vis {
+        if calc.rest.contains(k) { rows.push(k.clone()) }
+    }
+    for i in 0..rows.len() {
+        let kind = rows[i]
+        kit.tap(mut v, "rr${i}", kit.Style { w: .Fill, h: .Px(TABS_ROW_H), radius: 8.0, pl: TABS_ROW_PAD, pr: TABS_ROW_PAD, gap: TABS_ROW_GAP, align: .Center, hover_bg: HOVER_BG }, true, .TabsArea(.PickRest(kind.clone()))) { mut v =>
+            tabs_glyph(mut v, "i", kind.clone(), TABS_MENU_ICON, TEXT_2)
+            kit.text(mut v, "t", tabs_label(s, kind.clone()), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        }
+    }
+}
+
+priv fn tabs_ctx_rows(s: State, a: TabsArea, mut v: ui.View<Msg>) {
+    let kind = a.ctx_kind.clone()
+    let pinned = a.pinned.contains(kind)
+    kit.tap(mut v, "pin", kit.Style { w: .Fill, h: .Px(TABS_ROW_H), radius: 8.0, pl: TABS_ROW_PAD, pr: TABS_ROW_PAD, align: .Center, hover_bg: HOVER_BG }, true, .TabsArea(.Pin(kind.clone()))) { mut v =>
+        kit.text(mut v, "t", if pinned { "unpin" } else { "pin" }, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+    kit.tap(mut v, "others", kit.Style { w: .Fill, h: .Px(TABS_ROW_H), radius: 8.0, pl: TABS_ROW_PAD, pr: TABS_ROW_PAD, align: .Center, hover_bg: HOVER_BG }, true, .TabsArea(.CloseOthers(kind.clone()))) { mut v =>
+        kit.text(mut v, "t", "close others", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+    kit.tap(mut v, "close", kit.Style { w: .Fill, h: .Px(TABS_ROW_H), radius: 8.0, pl: TABS_ROW_PAD, pr: TABS_ROW_PAD, align: .Center, hover_bg: HOVER_BG }, true, tabs_close_msg(s, kind.clone())) { mut v =>
+        kit.text(mut v, "t", "close", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+}
+
 pub fn tabs_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.tabs
+    if !s.project.connected { return }
+    let vp = v.vp()
+    let c = tabs_calc(s, vp.w)
+    let has_rest = a.rest_open && c.rest.len() > 0
+    let vis = tabs_visible(s)
+    let has_ctx = a.ctx_kind.len() > 0 && vis.contains(a.ctx_kind) && a.ctx_kind != "rest"
+    if !has_rest && !has_ctx { return }
+    let scrim = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.stack("tabs-scrim", ui.Box { w: .Fill, h: .Fill, style: scrim }) { mut v =>
+        kit.tap(mut v, "hit", kit.Style { w: .Fill, h: .Fill }, true, .TabsArea(.MenuClose)) { _v => }
+    }
+    if has_rest {
+        let n = c.rest.len()
+        let h = TABS_MENU_PAD * 2.0 + n.to_f32() * TABS_ROW_H
+        panel_box(mut v, "tabsrest", TABS_HOLE_SLOT, a.rest_x, a.rest_y, TABS_MENU_W, h) { mut v =>
+            let look = tabs_menu_style(mut v)
+            v.col("m", ui.Box { w: .Fill, h: .Fill, gap: 0.0, style: look }) { mut v =>
+                tabs_rest_rows(s, c.clone(), mut v)
+            }
+        }
+    }
+    if has_ctx {
+        let rows: u64 = 3u64
+        let h = TABS_MENU_PAD * 2.0 + rows.to_f32() * TABS_ROW_H + (rows - 1u64).to_f32() * TABS_MENU_GAP
+        panel_box(mut v, "tabsctx", TABS_HOLE_SLOT, a.ctx_x, a.ctx_y, TABS_MENU_W, h) { mut v =>
+            let look = tabs_menu_style(mut v)
+            v.col("m", ui.Box { w: .Fill, h: .Fill, gap: TABS_MENU_GAP, style: look }) { mut v =>
+                tabs_ctx_rows(s, a.clone(), mut v)
+            }
+        }
+    }
+}
+
+test "fits tabs before overflow starts" {
+    let s = State {}
+    let vis: Vec<str> = ["page".clone(), "flows".clone(), "boards".clone()]
+    let fit = tabs_fit(s, vis, "boards".clone(), 361.0)
+    assert fit.0.len() == 0u64
+    assert fit.1.len() == 0u64
+}
+
+test "small tabs come first from the right" {
+    let s = State {}
+    let vis: Vec<str> = ["page".clone(), "designs".clone(), "flows".clone(), "boards".clone(), "data".clone(), "changes".clone(), "system".clone()]
+    let fit = tabs_fit(s, vis, "system".clone(), 361.0)
+    assert fit.0.len() == 6u64
+    assert fit.1.len() == 2u64
+    assert fit.1.contains("changes".clone())
+    assert fit.1.contains("data".clone())
+}
+
+test "seven tabs overflow into small and the rest menu" {
+    let s = State {}
+    s.chat = true
+    s.flows.open = true
+    s.boards.open = true
+    s.data.open = true
+    s.changes.open = true
+    s.system.open = true
+    s.tabs.extra.push("designs".clone())
+    s.tabs.active = "system".clone()
+    s.tabs.active_set = true
+    let c = tabs_calc(s, 1024.0)
+    assert c.spans.len() == 5u64
+    assert c.rest.len() == 2u64
+    assert c.strip_w == 343.0
+    assert c.root_w == 375.0
+    assert c.scroll == 29.0
+}
+
+test "moving a tab onto another reorders it" {
+    let a = TabsArea {}
+    tabs_reorder(mut a, "page".clone(), "boards".clone())
+    assert a.order[0] == "designs"
+    assert a.order[1] == "flows"
+    assert a.order[2] == "boards"
+    assert a.order[3] == "page"
+    tabs_reorder(mut a, "page".clone(), "designs".clone())
+    assert a.order[0] == "page"
+}
+
+test "closing an area tab closes the area" {
+    let s = State {}
+    s.boards.open = true
+    tabs_apply(mut s, .Close("boards".clone()))
+    assert !s.boards.open
+    tabs_apply(mut s, .Open("data".clone()))
+    assert s.data.open
+}
+
+test "close others keeps only its tab" {
+    let s = State {}
+    s.boards.open = true
+    s.flows.open = true
+    s.tabs.update(.CloseOthers("boards".clone()))
+    tabs_apply(mut s, .CloseOthers("boards".clone()))
+    assert s.boards.open
+    assert !s.flows.open
+    let vis = tabs_visible(s)
+    assert vis.len() == 1u64
+    assert vis[0] == "boards"
+}
+
+test "active long tab shrinks before the strip overflows" {
+    let s = State {}
+    s.chat = true
+    s.flows.open = true
+    s.boards.open = true
+    s.system.open = true
+    s.tabs.extra.push("designs".clone())
+    s.tabs.labels.push(TabsLabel { kind: "system".clone(), w: 91.73 })
+    s.tabs.active = "system".clone()
+    s.tabs.active_set = true
+    let c = tabs_calc(s, 1024.0)
+    assert c.spans.len() == 5u64
+    assert c.rest.len() == 0u64
+    assert c.strip_w == 375.0
+    assert c.scroll == 0.0
+    assert c.spans[4].w < 120.0
+    assert c.spans[4].w > 118.0
+}
+
+test "close others keeps pinned tabs" {
+    let s = State {}
+    s.boards.open = true
+    s.flows.open = true
+    s.data.open = true
+    s.tabs.pinned.push("flows".clone())
+    s.tabs.update(.CloseOthers("boards".clone()))
+    tabs_apply(mut s, .CloseOthers("boards".clone()))
+    assert s.boards.open
+    assert s.flows.open
+    assert !s.data.open
+    let vis = tabs_visible(s)
+    assert vis.len() == 2u64
+    assert vis.contains("flows".clone())
+    assert vis.contains("boards".clone())
+    assert tabs_active(s) == "boards"
+}
+
+test "dragging a tab onto a pinned tab pins it" {
+    let a = TabsArea {}
+    a.pinned.push("boards".clone())
+    tabs_reorder(mut a, "page".clone(), "boards".clone())
+    assert a.pinned.contains("page".clone())
+}
+
+test "tabs hear label widths" {
+    let a = TabsArea {}
+    a.hear(["tabs", "label\tsystem\t91.73"])
+    assert a.labels.len() == 1u64
+    assert a.labels[0].w > 91.0
 }

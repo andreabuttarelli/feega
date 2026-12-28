@@ -45,19 +45,11 @@ priv fn route_title(route: str) -> str {
 }
 
 priv fn right_top(s: State, mut v: ui.View<Msg>) {
-    kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, gap: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
+    kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, gap: 4.0, pl: 0.0, pr: 0.0 }) { mut v =>
         if !s.project.connected {
             kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3, pl: 8.0 })
         } else {
-            let title = route_title(s.project.route)
-            let open = s.folded.contains(PAGE_MENU)
-            kit.tap(mut v, "tab_home", kit.Style { min_w: 92.0, h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 8.0, gap: 7.0, bg: HOVER_BG, hover_bg: HOVER_BG, align: .Center }, true, .Fold(PAGE_MENU.clone())) { mut v =>
-                right_icon(mut v, "ico", .File, ICON_S, TEXT_1)
-                kit.text(mut v, "name", title, kit.Style { size: TEXT_BASE, fg: TEXT_1 })
-                kit.row(mut v, "chev", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
-                    right_icon(mut v, "c", .ChevronDown, 12.0, if open { TEXT_1 } else { TEXT_3 })
-                }
-            }
+            tabs_bar(s, mut v)
             right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, .Nothing)
         }
         kit.grow(mut v, "g")
