@@ -11,7 +11,6 @@ export enum ItemKind {
   Agent = 'agent',
   Tool = 'tool',
   Preview = 'preview',
-  Proposal = 'proposal',
   Permission = 'permission',
   Error = 'error',
   Note = 'note',
@@ -54,7 +53,6 @@ export enum EventKind {
   Delta = 'delta',
   Tool = 'tool',
   Preview = 'preview',
-  Proposal = 'proposal',
   Permission = 'permission',
   Thinking = 'thinking',
   Retried = 'retried',
@@ -112,6 +110,20 @@ export type Proposal = {
   brief?: Brief;
 };
 
+export type Direction = Proposal & { name: string };
+
+export type DirectionSet = { id: string; chat: string | null; title: string; directions: Direction[] };
+
+export type Version = { ref: string; title: string; line: string; at: number };
+
+export type Versions = { possible: boolean; say: string | null; versions: Version[] };
+
+export type Restored = { text: string; undo: string | null };
+
+export type Comment = { id: string; author: string; body: string; selector: string; file: string; line: number; column: number; parent: string | null; at: number; resolved: boolean };
+
+export type Comments = { enabled: boolean; comments: Comment[] };
+
 export type Picture = { uri: string } | { reason: string };
 
 export type Pictures = { before: Picture; after: Picture };
@@ -137,7 +149,6 @@ export type Item =
   | { kind: ItemKind.Agent; text: string; imported?: true }
   | { kind: ItemKind.Tool; tool: ToolStep; imported?: true }
   | { kind: ItemKind.Preview; preview: Preview }
-  | { kind: ItemKind.Proposal; proposal: Proposal }
   | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
   | { kind: ItemKind.Error; text: string; unsent?: true }
   | { kind: ItemKind.Note; text: string }
@@ -151,7 +162,6 @@ export type ThreadEvent =
   | { kind: EventKind.Delta; text: string }
   | { kind: EventKind.Tool; tool: ToolStep }
   | { kind: EventKind.Preview; preview: Preview }
-  | { kind: EventKind.Proposal; proposal: Proposal }
   | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
   | { kind: EventKind.Thinking; text: string }
   | { kind: EventKind.Retried }
@@ -232,8 +242,14 @@ export interface Transport {
   send(threadId: string, text: string, attach?: Attach): Promise<void>;
   start(text: string, target?: StartTarget, attach?: Attach): Promise<string>;
   proposals(): Promise<Proposal[]>;
+  reviews(threadId: string, onChange: (sets: DirectionSet[]) => void): Unsubscribe;
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void>;
+  undo(proposalId: string): Promise<void>;
   pictures(proposalId: string): Promise<Pictures>;
+  versions(threadId: string): Promise<Versions>;
+  restore(threadId: string, ref: string): Promise<Restored>;
+  comments(threadId: string): Promise<Comments>;
+  answerComment(threadId: string, comment: Comment, text: string): Promise<Comments>;
   file(threadId: string, path: string, line?: number): Promise<FileView>;
   image(threadId: string, ref: ImageRef): Promise<{ uri: string }>;
   showOnComputer(threadId: string, path: string, line?: number): Promise<void>;

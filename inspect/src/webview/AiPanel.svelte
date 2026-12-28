@@ -158,7 +158,7 @@
   let text = $state(store.typed);
   const pasted = new PastedComposer(store);
   let reading = $state<{ at: number } | { sent: string } | null>(null);
-  const chatRow = $derived(store.chats.find((row) => row.id === store.chat));
+  const chatRow = $derived(ai.chats.find((row) => row.id === store.chat));
   const chatAgent = $derived(ai.agents.find((each) => each.id === store.agent));
   const chatCompact = $derived(
     chatAgent

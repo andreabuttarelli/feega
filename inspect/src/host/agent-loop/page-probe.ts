@@ -1,5 +1,6 @@
 import { bridgeRules, type CheckReport } from '../../webview/site-issues';
-import { chromeBinary, launchChrome, type Chrome, type ChromePage } from './chrome';
+import { launchChrome, type Chrome, type ChromePage } from './chrome';
+import { installedBrowser } from '../render-page';
 import { Device } from './frames';
 import type { RawOutline } from './outline-view';
 
@@ -46,7 +47,7 @@ const sheetHtml = (shots: Shot[]): string => `<!doctype html><body style="margin
   .map((s) => `<figure style="margin:0"><figcaption style="height:${LABEL_HEIGHT}px;color:#111">${s.label.replace(/</g, '&lt;')}</figcaption><img style="display:block;border:1px solid #ccc" src="data:image/png;base64,${s.png}"></figure>`)
   .join('')}</body>`;
 
-export function pageProbe(binary: () => Promise<string | null> = chromeBinary): Probe {
+export function pageProbe(binary: () => Promise<string | null> = installedBrowser): Probe {
   let started: Promise<Chrome> | null = null;
 
   const chrome = (): Promise<Chrome> => {
