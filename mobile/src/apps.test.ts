@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { APPS_UNREACHABLE, AppCategory, NOT_SIGNED_IN_APPS, connectedFirst, connectUrl, filterApps, listApps, startConnect, type AppRow } from './apps';
+import { APPS_UNREACHABLE, AppCategory, Mine, NOT_SIGNED_IN_APPS, connectedCount, connectedFirst, sectionsOf, connectUrl, filterApps, listApps, startConnect, type AppRow } from './apps';
 import type { Api } from './transport/relay';
 
-const row = (over: Partial<AppRow> = {}): AppRow => ({ slug: 'github', name: 'GitHub', description: 'Code', logo: null, category: AppCategory.Productivity, connected: false, ...over });
+const row = (over: Partial<AppRow> = {}): AppRow => ({ slug: 'github', name: 'GitHub', description: 'Code', logo: null, category: AppCategory.Productivity, recommended: false, connected: false, ...over });
 
 const fake = (answer: { ok?: boolean; status?: number; body: unknown }) => {
   const calls: { url: string; init: { method?: string; headers: Record<string, string>; body?: string } }[] = [];
@@ -64,5 +64,50 @@ describe('connectedFirst and filterApps', () => {
 
     expect(filterApps(rows, 'fig', AppCategory.All).map((one) => one.slug)).toEqual(['a']);
     expect(filterApps(rows, '', AppCategory.Communication).map((one) => one.slug)).toEqual(['b']);
+  });
+});
+
+describe('sectionsOf', () => {
+  const rows = [
+    row({ slug: 'gmail', name: 'Gmail', connected: true, category: AppCategory.Communication }),
+    row({ slug: 'notion', name: 'Notion', recommended: true }),
+    row({ slug: 'figma', name: 'Figma', category: AppCategory.Design }),
+    row({ slug: 'slack', name: 'Slack', category: AppCategory.Communication })
+  ];
+  const all = { search: '', category: AppCategory.All, mine: Mine.All };
+  const titles = (list: ReturnType<typeof sectionsOf>) => list.map((one) => [one.title, one.rows.map((r) => r.slug)]);
+
+  it('puts connected first, then the recommended, then the rest by category', () => {
+    expect(titles(sectionsOf(rows, all))).toEqual([
+      ['Connected', ['gmail']],
+      ['Recommended', ['notion']],
+      ['Design', ['figma']],
+      ['Communication', ['slack']]
+    ]);
+  });
+
+  it('shows only the connected ones when asked', () => {
+    expect(titles(sectionsOf(rows, { ...all, mine: Mine.Connected }))).toEqual([['Connected', ['gmail']]]);
+  });
+
+  it('keeps one title for a chosen category', () => {
+    expect(titles(sectionsOf(rows, { ...all, category: AppCategory.Communication }))).toEqual([
+      ['Connected', ['gmail']],
+      ['Communication', ['slack']]
+    ]);
+  });
+
+  it('lists a search as one section with no title', () => {
+    expect(titles(sectionsOf(rows, { ...all, search: 'l' }))).toEqual([['', ['gmail', 'slack']]]);
+  });
+
+  it('gives nothing when nothing matches', () => {
+    expect(sectionsOf(rows, { ...all, search: 'zzz' })).toEqual([]);
+  });
+});
+
+describe('connectedCount', () => {
+  it('counts the connected apps', () => {
+    expect(connectedCount([row({ connected: true }), row(), row({ connected: true })])).toBe(2);
   });
 });

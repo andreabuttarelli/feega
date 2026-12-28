@@ -9,7 +9,7 @@ export enum AppCategory {
   More = 'more'
 }
 
-export type AppRow = { slug: string; name: string; description: string; logo: string | null; category: AppCategory; connected: boolean };
+export type AppRow = { slug: string; name: string; description: string; logo: string | null; category: AppCategory; recommended: boolean; connected: boolean };
 
 export type AppsList = { team: string; canManage: boolean; toolkits: AppRow[] };
 
@@ -59,3 +59,42 @@ export const filterApps = (rows: AppRow[], search: string, category: AppCategory
 
   return rows.filter((row) => (category === AppCategory.All || row.category === category) && (!needle || row.name.toLowerCase().includes(needle)));
 };
+
+export enum Mine {
+  All = 'all',
+  Connected = 'connected'
+}
+
+export type Section = { title: string; rows: AppRow[] };
+
+type Wanted = { search: string; category: AppCategory; mine: Mine };
+
+export const connectedCount = (rows: AppRow[]): number => rows.filter((row) => row.connected).length;
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+const byCategory = (rows: AppRow[]): Section[] => {
+  const titles = [...new Set(rows.map((row) => row.category))];
+
+  return titles.map((category) => ({ title: capital(category), rows: rows.filter((row) => row.category === category) }));
+};
+
+export function sectionsOf(rows: AppRow[], { search, category, mine }: Wanted): Section[] {
+  const shown = filterApps(rows, search, category).filter((row) => mine === Mine.All || row.connected);
+  const connected = shown.filter((row) => row.connected);
+  const rest = shown.filter((row) => !row.connected);
+
+  if (search.trim() !== '') {
+    return shown.length === 0 ? [] : [{ title: '', rows: connectedFirst(shown) }];
+  }
+
+  const recommended = rest.filter((row) => row.recommended);
+  const others = rest.filter((row) => !row.recommended);
+  const sections: Section[] = [
+    { title: 'Connected', rows: connected },
+    { title: 'Recommended', rows: recommended },
+    ...byCategory(others)
+  ];
+
+  return sections.filter((section) => section.rows.length > 0);
+}

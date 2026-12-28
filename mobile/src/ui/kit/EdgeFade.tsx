@@ -22,3 +22,24 @@ export function EdgeFade() {
 const styles = StyleSheet.create({
   fade: { position: 'absolute', top: 0, left: 0, right: 0 }
 });
+
+const SIDE_ID = 'side-fade';
+const SIDE_WIDTH = 32;
+
+export function SideFade() {
+  return (
+    <Svg pointerEvents="none" style={sideStyles.fade} width={SIDE_WIDTH} height="100%">
+      <Defs>
+        <LinearGradient id={SIDE_ID} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={color.panel} stopOpacity={0} />
+          <Stop offset="1" stopColor={color.panel} stopOpacity={1} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width={SIDE_WIDTH} height="100%" fill={`url(#${SIDE_ID})`} />
+    </Svg>
+  );
+}
+
+const sideStyles = StyleSheet.create({
+  fade: { position: 'absolute', top: 0, right: 0, bottom: 0 }
+});
