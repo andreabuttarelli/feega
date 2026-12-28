@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 
 const here = import.meta.dirname
-const webOnly = new Set(['host.js', 'stage-dots.js'])
+const webOnly = new Set(['host.js', 'stage-dots.js', 'theme.js', 'persist.js'])
 
 test('the native bridge loads every script the web page loads, the sender first', () => {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-'))
