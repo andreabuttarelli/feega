@@ -176,7 +176,7 @@ function heardLinks(data) {
 
 function liveFrames() {
   return [...document.querySelectorAll('.page iframe')].filter((frame) => {
-    const width = parseFloat(frame.style.width || '')
+    const width = frame.offsetWidth
     return width > PHONE_WIDTH && frame.src
   })
 }

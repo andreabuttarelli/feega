@@ -17,7 +17,7 @@ const CLICK_SLOP_PX = 6
 const DOUBLE_CLICK_MS = 360
 const PAGE_SOURCE = '(page):0:0'
 const HTML_SOURCE = '(html):0:0'
-const WIDTH_SLOT = { 1440: 0, 393: 1, 820: 2, 1920: 3 }
+const WIDTH_SLOT = { 1440: 0, 390: 1, 768: 2, 1920: 3 }
 const EDITABLE_ATTR = /^(data-[\w-]+|src|srcset|sizes|alt|title|aria-label|placeholder|poster|--[\w-]+)/
 const COLOUR_KEYS = new Set(['color', 'background-color', 'border-top-color', 'outline-color', 'fill', 'stroke'])
 const TEXT_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'a', 'button', 'label', 'li', 'strong', 'em', 'b', 'i', 'small', 'code', 'blockquote', 'figcaption', 'dt', 'dd', 'caption', 'legend', 'summary', 'cite', 'q'])
@@ -148,7 +148,7 @@ function frames() {
 }
 
 function slotOf(iframe) {
-  const width = parseFloat(iframe?.style?.width || '')
+  const width = iframe?.offsetWidth
   return WIDTH_SLOT[width] ?? 0
 }
 
@@ -162,7 +162,7 @@ function hitFrame(x, y) {
     const right = c ? Math.min(r.right, c.right) : r.right
     const bottom = c ? Math.min(r.bottom, c.bottom) : r.bottom
     if (x < left || x > right || y < top || y > bottom) continue
-    const width = parseFloat(iframe.style.width || '') || 1440
+    const width = iframe.offsetWidth || 1440
     const scale = r.width / width
     if (!scale) continue
     return { iframe, slot: slotOf(iframe), x: (x - r.left) / scale, y: (y - r.top) / scale }
@@ -171,7 +171,7 @@ function hitFrame(x, y) {
 }
 
 function ask(iframe, query) {
-  const id = ++bridge.nextId
+  const id = `panel-${++bridge.nextId}`
   return new Promise((resolve) => {
     const timer = setTimeout(() => { bridge.pending.delete(id); resolve(null) }, INSPECT_TIMEOUT_MS)
     bridge.pending.set(id, (pick) => { clearTimeout(timer); resolve(pick) })
@@ -808,6 +808,7 @@ function onKey(e) {
 window.addEventListener('pointerdown', onPointerDown, true)
 window.addEventListener('pointerup', onPointerUp, true)
 window.addEventListener('keydown', onKey, true)
+window.addEventListener('feega-native-pick', ({ detail }) => adoptPick(detail.pick, detail.slot))
 
 function handleMessage(event) {
   const data = event.data

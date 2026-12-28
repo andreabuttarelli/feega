@@ -576,7 +576,7 @@ function renderPins(route, problems) {
   if (off) return
   if (!frame || !frame.src) { root.innerHTML = ''; pinSig = ''; return }
   const rect = frame.getBoundingClientRect()
-  const styleW = parseFloat(frame.style.width || '') || 1440
+  const styleW = frame.offsetWidth || 1440
   const scale = rect.width / styleW
   const uncovered = globalThis.feegaUncovered ?? (() => true)
   const pins = pinsOf(problems, route).map((pin) => ({ ...pin, x: rect.left + (pin.box.x + pin.box.w) * scale, y: rect.top + (pin.box.y + pin.box.h) * scale })).filter((pin) => uncovered(pin.x, pin.y))

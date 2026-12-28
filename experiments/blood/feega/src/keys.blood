@@ -287,8 +287,12 @@ pub fn keys_hear(mut s: State, rows: Vec<str>) {
             keys_chat(mut s)
         } else if cmd == "route" && f.len() >= 2 {
             keys_route(mut s, f[1].clone())
+        } else if cmd == "back" {
+            views_apply(mut s, .NavBack)
+        } else if cmd == "forward" {
+            views_apply(mut s, .NavForward)
         } else if cmd == "reload" {
-            s.send(s.page_area.update(.Reload))
+            views_nav_reload(mut s)
         }
     }
 }
