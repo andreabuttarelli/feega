@@ -3,6 +3,7 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Segmented from './Segmented.svelte';
+  import Track from './Track.svelte';
   import { PAGE_SIZE, RowKind, pageGroups, type MenuGroup, type MenuRow } from './menu-rows';
 
   type Many = Extract<MenuRow, { kind: RowKind.Many }>;
@@ -89,7 +90,7 @@
         {:else if row.kind === RowKind.Toggle}
           <button type="button" class="fm-row" role="switch" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={() => row.set(!row.on)}>
             {@render leading(row)}<span class="fm-name">{row.label}</span>
-            <span class="track" class:on={row.on} aria-hidden="true"><span class="thumb"></span></span>
+            <Track on={row.on} />
           </button>
         {:else if row.kind === RowKind.Few}
           <div class="fm-row few" data-testid="menu-row-{row.id}">
@@ -187,35 +188,6 @@
   .back,
   .fm-more {
     color: var(--ui-text-2);
-  }
-
-  .track {
-    position: relative;
-    flex: none;
-    width: calc(var(--sh-switch) * 1.64);
-    height: var(--sh-switch);
-    border-radius: 11px;
-    background: #3a3a3a;
-    transition: background 120ms;
-  }
-
-  .track.on {
-    background: var(--ui-accent);
-  }
-
-  .thumb {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: calc(var(--sh-switch) - 6px);
-    height: calc(var(--sh-switch) - 6px);
-    border-radius: 50%;
-    background: #fff;
-    transition: transform 120ms;
-  }
-
-  .track.on .thumb {
-    transform: translateX(calc(var(--sh-switch) * 0.64));
   }
 
   .fm-row:has(:focus-visible) {

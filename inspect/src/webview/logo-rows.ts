@@ -32,7 +32,7 @@ const page = (id: string, label: string, icon: RowIcon, run: () => void): MenuRo
 export const logoRows = ({ memory, connectors, routines, github, ongithub, teams, onteam, onmanage, cloud, oncloud }: LogoRows): MenuGroup[] => {
   const githubRow = githubRowOf(github);
   const team = teamMenuOf(teams);
-  const agents: MenuGroup = [...(memory ? [page('memory', 'goals and memory', Brain, memory)] : []), action('connectors', 'connect apps', Blocks, connectors), action('routines', 'routines', Repeat, routines), ...(githubRow ? [action('github', githubRow.toLowerCase(), GitBranch, ongithub)] : [])];
+  const agents: MenuGroup = [...(memory ? [page('memory', 'goals and memory', Brain, memory)] : []), action('connectors', 'connect apps', Blocks, connectors), page('routines', 'routines', Repeat, routines), ...(githubRow ? [action('github', githubRow.toLowerCase(), GitBranch, ongithub)] : [])];
   const members: MenuGroup = team
     ? [
         { kind: RowKind.Head, id: 'team', label: 'team' },
