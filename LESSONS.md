@@ -2770,3 +2770,9 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 **Signal:** rail menus open at x=0, stretched to `max-height`. **Cause:** a shared `.fmenu` rule
 positions every menu (`position`, `bottom`, `left`) and outranks each component's own `top`/`left`.
 **Move:** placement belongs to the anchor selector (`.fm-anchor > .fmenu`), never to the shared class.
+
+## Cloud journey: machines say "Could not resolve host" on a trycloudflare URL
+
+**Signal:** the tunnels printed their URLs and registered, but the names answer NXDOMAIN, even on
+1.1.1.1. **Cause:** a quick tunnel can come up without its DNS record. **Move:** `tunnels-down.ts`,
+`tunnels-up.ts`, and check the app answers through the public URL before opening any machine.

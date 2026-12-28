@@ -2,29 +2,78 @@ import { JOURNEY_ENV, fromAgent37, idempotencyOf, isJourneyBox, towardsAgent37, 
 import { forward, type Call, type Handler } from './world';
 
 export const MAX_LIVE_MACHINES = 2;
-export const COST_CAP_USD = 1.5;
+const DEFAULT_COST_CAP_USD = 1.5;
 export const VM_USD_PER_HOUR = 0.0162;
 
-const HOUR_MS = 3_600_000;
+export function costCapOf(raw: string | undefined): number {
+  if (raw === undefined) {
+    return DEFAULT_COST_CAP_USD;
+  }
+
+  const cap = Number(raw);
+  if (!(cap > 0)) {
+    throw new Error(`JOURNEY_COST_CAP_USD must be a positive number, got ${raw}`);
+  }
+
+  return cap;
+}
+
+export const COST_CAP_USD = costCapOf(process.env.JOURNEY_COST_CAP_USD);
+
+const MINUTE_MS = 60_000;
+const MINUTES_PER_HOUR = 60;
+const KILL_LEAD_MS = 20_000;
 const FORBIDDEN = 403;
 const INSTANCES = '/v1/instances';
 const LIMIT_CODE = 'instance_limit_reached';
 const ID_IN_PATH = /^\/v1\/instances\/([a-z0-9]+)(?:\/(stop|start))?/;
 
-export type Tracked = { id: string; name: string; runningSinceMs: number | null; ranMs: number };
+export type Tracked = { id: string; name: string; runningSinceMs: number | null; billedMin: number };
 
-export type Ledger = { machines: Map<string, Tracked> };
+export type Ledger = { machines: Map<string, Tracked>; tripped: boolean };
 
 export type Edges = { relayUrl: string; webUrl: string };
 
 const HOST_START = 'FEEGA_SHARE_SID=';
 const EXEC_ENV = 'exec env ';
 
-export const newLedger = (): Ledger => ({ machines: new Map() });
+export const newLedger = (): Ledger => ({ machines: new Map(), tripped: false });
 
-const ranMsOf = (one: Tracked, nowMs: number): number => one.ranMs + (one.runningSinceMs === null ? 0 : nowMs - one.runningSinceMs);
+const startedMinutes = (ms: number): number => Math.max(1, Math.ceil(ms / MINUTE_MS));
 
-export const spentUsd = (ledger: Ledger, nowMs: number): number => [...ledger.machines.values()].reduce((sum, one) => sum + (ranMsOf(one, nowMs) / HOUR_MS) * VM_USD_PER_HOUR, 0);
+const billedMinutesOf = (one: Tracked, nowMs: number): number => one.billedMin + (one.runningSinceMs === null ? 0 : startedMinutes(nowMs - one.runningSinceMs));
+
+export const billedMinutes = (ledger: Ledger, nowMs: number): number => [...ledger.machines.values()].reduce((sum, one) => sum + billedMinutesOf(one, nowMs), 0);
+
+export const spentUsd = (ledger: Ledger, nowMs: number): number => (billedMinutes(ledger, nowMs) / MINUTES_PER_HOUR) * VM_USD_PER_HOUR;
+
+function stopped(one: Tracked, nowMs: number): void {
+  if (one.runningSinceMs === null) {
+    return;
+  }
+
+  one.billedMin = billedMinutesOf(one, nowMs);
+  one.runningSinceMs = null;
+}
+
+type Guard = { ledger: Ledger; capUsd: number; nowMs: () => number; removeAll: () => Promise<unknown> };
+
+export function capGuard({ ledger, capUsd, nowMs, removeAll }: Guard): () => Promise<boolean> {
+  return async () => {
+    if (ledger.tripped) {
+      return true;
+    }
+    if (spentUsd(ledger, nowMs() + KILL_LEAD_MS) <= capUsd) {
+      return false;
+    }
+
+    ledger.tripped = true;
+    ledger.machines.forEach((one) => stopped(one, nowMs()));
+    await removeAll();
+
+    return true;
+  };
+}
 
 const refusal = (message: string): Response => Response.json({ error: { code: LIMIT_CODE, message } }, { status: FORBIDDEN });
 
@@ -91,7 +140,7 @@ function answer(reply: Response, text: string, listing: boolean): Response {
 function noted(ledger: Ledger, call: Call, text: string, nowMs: number): void {
   if (call.method === 'POST' && call.path === INSTANCES) {
     const box = JSON.parse(text) as { id?: string; name?: string };
-    box.id && ledger.machines.set(box.id, { id: box.id, name: box.name ?? box.id, runningSinceMs: nowMs, ranMs: 0 });
+    box.id && ledger.machines.set(box.id, { id: box.id, name: box.name ?? box.id, runningSinceMs: nowMs, billedMin: 0 });
 
     return;
   }
@@ -104,10 +153,7 @@ function noted(ledger: Ledger, call: Call, text: string, nowMs: number): void {
 
   const starting = call.method === 'POST' && found?.[2] === 'start';
   const stopping = (call.method === 'POST' && found?.[2] === 'stop') || call.method === 'DELETE';
-  if (stopping && one.runningSinceMs !== null) {
-    one.ranMs += nowMs - one.runningSinceMs;
-    one.runningSinceMs = null;
-  }
+  stopping && stopped(one, nowMs);
   starting && one.runningSinceMs === null && (one.runningSinceMs = nowMs);
 }
 
@@ -126,7 +172,8 @@ export function agent37World(ledger: Ledger, origin: string, edges: Edges, nowMs
     if (creating && (await runningNow(call, origin)) >= MAX_LIVE_MACHINES) {
       return refusal(`journey allows ${MAX_LIVE_MACHINES} machines at once`);
     }
-    if (creating && spentUsd(ledger, nowMs()) >= COST_CAP_USD) {
+    const starting = creating || (call.method === 'POST' && ID_IN_PATH.exec(call.path)?.[2] === 'start');
+    if (starting && (ledger.tripped || spentUsd(ledger, nowMs()) >= COST_CAP_USD)) {
       return refusal(`journey cost cap of ${COST_CAP_USD} USD reached`);
     }
 
