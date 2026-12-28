@@ -224,6 +224,7 @@ priv fn issue_card(s: State, mut v: ui.View<Msg>, index: u64, it: IssueRow) {
         kit.text(mut v, "p", it.text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_1 })
         kit.row(mut v, "f", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
             kit.text(mut v, "src", short_src(it.src), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            if it.id.contains("tap-small") { issue_action(mut v, "grow", "Grow to 44px", .Grow) }
             issue_action(mut v, "ask", "Ask agent to fix", .Talk(.Suggest(fix_prompt(s, it))))
             issue_action(mut v, "ign", "Ignore", .SheetArea(SheetAreaMsg.IgnoreProblem { id: it.id.clone(), text: it.text.clone() }))
         }
@@ -242,6 +243,13 @@ priv fn issues_block(s: State, mut v: ui.View<Msg>) {
             issue_card(s, mut v, i, s.sheet.issues[i].clone())
         }
     }
+}
+
+priv fn crumb_source(a: Inspector, name: str) -> str {
+    for i in 0..a.ancestors.len() {
+        if a.ancestors[i].key == name { return a.ancestors[i].val.clone() }
+    }
+    ""
 }
 
 priv fn breadcrumb(s: State, mut v: ui.View<Msg>) {
@@ -265,7 +273,9 @@ priv fn breadcrumb(s: State, mut v: ui.View<Msg>) {
             } else if part == "…" {
                 kit.text(mut v, "ell", part, kit.Style { size: 11.0, fg: TEXT_1 })
             } else {
-                kit.tap(mut v, "cr${i}", kit.Style { h: .Px(17.0), radius: 4.0, pl: 4.0, pr: 4.0, align: .Center, hover_bg: SHEET_HOVER }, true, .Nothing) { mut v =>
+                let src = crumb_source(s.inspector, part.clone())
+                let msg: Msg = if src.len() > 0 { .Inspector(InspectorMsg.Local { op: "select".clone(), arg: "${src}#0", value: "".clone() }) } else { .Nothing }
+                kit.tap(mut v, "cr${i}", kit.Style { h: .Px(17.0), radius: 4.0, pl: 4.0, pr: 4.0, align: .Center, hover_bg: SHEET_HOVER }, true, msg) { mut v =>
                     kit.text(mut v, "t", part, kit.Style { size: 11.0, fg: TEXT_2 })
                 }
             }
