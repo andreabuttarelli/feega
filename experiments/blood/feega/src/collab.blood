@@ -1,22 +1,1125 @@
 namespace app
 
-@derive(Eq) pub enum CollabAreaMsg { Idle, Open, Close }
+const COLLAB_HOLE: u32 = 93u32
+const COLLAB_TEXT: kit.Color = kit.rgb(0xF1EFE9)
+const COLLAB_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
+const COLLAB_TEXT3: kit.Color = kit.rgb(0x8B877F)
+const COLLAB_PANEL: kit.Color = kit.rgb(0x141414)
+const COLLAB_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+const COLLAB_RAISED: kit.Color = kit.rgb(0x2A2A2A)
+const COLLAB_ACCENT: kit.Color = kit.rgb(0x1F5EFF)
+const COLLAB_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const COLLAB_LINE: kit.Color = kit.rgba(0xFFFFFF, 0.08)
+const COLLAB_FIELD: kit.Color = kit.rgba(0xFFFFFF, 0.14)
+const COLLAB_SPIN: kit.Color = kit.rgba(0xFFFFFF, 0.25)
+const COLLAB_RED: kit.Color = kit.rgb(0xD63A3A)
+const COLLAB_SCRIM: kit.Color = kit.rgba(0x000000, 0.45)
+const COLLAB_DIALOG_W: f32 = 440.0
+const COLLAB_DIALOG_PAD: f32 = 24.0
+const COLLAB_DIALOG_GAP: f32 = 24.0
+const COLLAB_ROW_W: f32 = 392.0
+const COLLAB_FORM_GAP: f32 = 10.0
+const COLLAB_INPUT_H: f32 = 28.0
+const COLLAB_GO_H: f32 = 30.0
+const COLLAB_GO_MT: f32 = 12.0
+const COLLAB_PLAIN_MT: f32 = 8.0
+const COLLAB_PILL_BOTTOM: f32 = 72.0
+const COLLAB_KEYS_COPY: str = "These keys are uploaded encrypted. Your client will never see them."
+const COLLAB_NO_REMOTE: str = "This project has no GitHub remote. Push it to GitHub, then open Invite client again."
+const COLLAB_NO_REPLY: str = "Can't read this project. Reload the window and try again."
+
+@derive(Eq, std.Json) pub struct CollabPeer {
+    id: str = ""
+    name: str = ""
+    role: str = ""
+    guest: bool = false
+    avatar: str = ""
+    colour: u32 = 0x1F5EFF
+    selection: str = ""
+    has_cursor: bool = false
+    cx: f32 = 0.0
+    cy: f32 = 0.0
+    view_route: str = ""
+    view_kind: str = ""
+    view_size: str = ""
+    view_scheme: str = ""
+    view_width: f32 = 0.0
+    has_rect: bool = false
+    rect_slot: u64 = 0
+    rx: f32 = 0.0
+    ry: f32 = 0.0
+    rw: f32 = 0.0
+    rh: f32 = 0.0
+}
+
+@derive(Eq, std.Json) pub struct CollabAgent {
+    seed: str = ""
+    name: str = ""
+    provider: str = ""
+    colour: u32 = 0xF97316
+    ink: u32 = 0xFFFFFF
+    busy: bool = false
+    has_point: bool = false
+    label: str = ""
+    place: str = ""
+    point_id: str = ""
+    item: str = ""
+    route: str = ""
+    file: str = ""
+    line: u64 = 0
+    selector: str = ""
+}
+
+@derive(Eq, std.Json) pub struct CollabStep {
+    step: str = ""
+    result: str = ""
+    text: str = ""
+    who: str = ""
+}
+
+@derive(Eq, std.Json) priv struct CollabAskKind { kind: str }
+
+@derive(Eq, std.Json) priv struct CollabAskUrl { kind: str, url: str }
+
+@derive(Eq) pub enum CollabAreaMsg {
+    Idle,
+    Open,
+    Close,
+    InviteOpen,
+    InviteRequest(str, str, bool),
+    InviteClose,
+    InviteEmail(str),
+    InviteSite(str),
+    InviteUpload(bool),
+    InviteSubmit,
+    InviteRetry,
+    InviteRecheck,
+    InviteSignIn,
+    InviteOpenStudio,
+    PeerJump(u64),
+    Follow(str),
+    FollowStop,
+    FollowDecline,
+    FollowPause,
+}
 
 @derive(Eq, std.Json) pub struct CollabArea {
     open: bool = false
+    me_initials: str = "Y"
+    me_colour: u32 = 0x0091FF
+    me_title: str = "You"
+    viewer_role: str = ""
+    viewer_kind: str = ""
+    peers: Vec<CollabPeer> = []
+    agents: Vec<CollabAgent> = []
+    follow_mode: str = "off"
+    follow_agent: str = ""
+    follow_key: str = ""
+    jump_peer: str = ""
+    invite_open: bool = false
+    inv_loaded: bool = false
+    inv_ready: bool = false
+    inv_repo: str = ""
+    inv_has_repo: bool = false
+    inv_branch: str = ""
+    inv_site: str = ""
+    inv_keys: Vec<str> = []
+    inv_problem: str = ""
+    inv_account_known: bool = false
+    inv_account_ok: bool = false
+    inv_account_role: str = ""
+    inv_account_message: str = ""
+    inv_account_action: str = ""
+    inv_waiting: bool = false
+    inv_signing_in: bool = false
+    inv_running: bool = false
+    inv_finished: bool = false
+    inv_studio: str = ""
+    inv_direct: bool = false
+    inv_direct_upload: bool = false
+    inv_emails: Vec<str> = []
+    inv_pending: str = ""
+    inv_email: str = ""
+    inv_site_input: str = ""
+    inv_upload_keys: bool = false
+    inv_steps: Vec<CollabStep> = []
+}
+
+priv fn collab_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+priv fn collab_rgb(n: u32) -> ui.Color {
+    ui.Color.from_rgb(n & 0x00FF_FFFF, 1.0)
+}
+
+priv fn collab_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, collab_ink(c))
+}
+
+priv fn collab_tick(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: size * 0.14, ink: collab_ink(c) }
+        cv.line(ui.canvas.Pt { x: size * 0.2, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, ui.canvas.Pt { x: size * 0.8, y: size * 0.27 }, st)
+    }
+}
+
+priv fn collab_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn collab_u64(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn collab_u32(t: str) -> u32 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u32 } else { x.to_u64().to_u32() }
+}
+
+priv fn collab_font(size: f32, weight: kit.Weight, line: f32) -> ui.Font {
+    let face = match weight {
+        .Regular => ui.FACE_REGULAR
+        .Medium => ui.FACE_MEDIUM
+        .Semibold => ui.FACE_SEMIBOLD
+        .Bold => ui.FACE_BOLD
+    }
+    ui.Font { line_height: line, ..ui.Font.sized(size, face) }
+}
+
+priv fn collab_text_w(mut v: ui.View<Msg>, text: str, size: f32, weight: kit.Weight) -> f32 {
+    let measured = v.measure_text(text, collab_font(size, weight, 0.0))
+    if measured > 0.0 { return measured }
+    text.len().to_f32() * size * 0.55
+}
+
+priv fn collab_lines(mut v: ui.View<Msg>, text: str, size: f32, weight: kit.Weight, width: f32) -> u64 {
+    if text.len() == 0 { return 1u64 }
+    let w = collab_text_w(mut v, text, size, weight)
+    if width <= 0.0 || w <= width { return 1u64 }
+    (w / width).ceil().to_u64()
+}
+
+priv fn collab_line(size: f32) -> f32 { size * 1.45 }
+
+priv fn collab_initial(t: str) -> str {
+    let s = t.trim()
+    if s.len() == 0 { return "?".clone() }
+    let cut = s.floor_char_boundary(1u64)
+    if cut == 0 { return "?".clone() }
+    std.text.upper(s[0..cut].clone())
+}
+
+priv fn collab_initials(name: str) -> str {
+    let out = ""
+    let n = 0u64
+    for word in std.text.split(name.trim(), " ") {
+        let w = word.trim()
+        if w.len() == 0 { continue }
+        out.push(collab_initial(w.clone()))
+        n += 1
+        if n >= 2u64 { break }
+    }
+    if out.len() == 0 { "?".clone() } else { out }
+}
+
+priv fn collab_role_label(role: str) -> str {
+    if role == "editor" { "Editor".clone() }
+    else if role == "viewer" { "Viewer".clone() }
+    else if role == "client" { "Client".clone() }
+    else { "Guest".clone() }
+}
+
+fn CollabArea.find_peer(a: CollabArea, id: str) -> i64 {
+    for i in 0..a.peers.len() {
+        if a.peers[i].id == id { return i.to_i64() }
+    }
+    -1i64
+}
+
+fn CollabArea.find_agent(a: CollabArea, seed: str) -> i64 {
+    for i in 0..a.agents.len() {
+        if a.agents[i].seed == seed { return i.to_i64() }
+    }
+    -1i64
+}
+
+priv fn collab_follow_here(place: str) -> bool {
+    place.len() == 0 || place == "design"
+}
+
+priv fn collab_step_rank(step: str) -> u64 {
+    if step == "project" { 0u64 }
+    else if step == "site" { 1u64 }
+    else if step == "code" { 2u64 }
+    else if step == "github" { 3u64 }
+    else if step == "register" { 4u64 }
+    else if step == "keys" { 5u64 }
+    else { 6u64 }
+}
+
+priv fn collab_step_label(step: str) -> str {
+    if step == "project" { "Project".clone() }
+    else if step == "site" { "Site address".clone() }
+    else if step == "code" { "Code".clone() }
+    else if step == "github" { "GitHub".clone() }
+    else if step == "register" { "Studio site".clone() }
+    else if step == "keys" { "View keys".clone() }
+    else { "Invite".clone() }
+}
+
+priv fn collab_result_mark(result: str) -> str {
+    if result == "done" { "Done".clone() }
+    else if result == "warn" { "Check".clone() }
+    else if result == "waiting" { "Waiting".clone() }
+    else if result == "failed" { "Failed".clone() }
+    else { "Skipped".clone() }
+}
+
+fn CollabArea.add_step(mut a: CollabArea, row: CollabStep) {
+    let rank = collab_step_rank(row.step.clone())
+    let next: Vec<CollabStep> = []
+    let inserted = false
+    for i in 0..a.inv_steps.len() {
+        let cur = a.inv_steps[i].clone()
+        if cur.step == row.step && cur.who == row.who { continue }
+        if !inserted && collab_step_rank(cur.step.clone()) > rank {
+            next.push(row.clone())
+            inserted = true
+        }
+        next.push(cur)
+    }
+    if !inserted { next.push(row.clone()) }
+    a.inv_steps = next
+}
+
+fn CollabArea.reset_invite(mut a: CollabArea) {
+    a.inv_loaded = false
+    a.inv_ready = false
+    a.inv_repo = ""
+    a.inv_has_repo = false
+    a.inv_branch = ""
+    a.inv_site = ""
+    a.inv_keys = []
+    a.inv_problem = ""
+    a.inv_account_known = false
+    a.inv_account_ok = false
+    a.inv_account_role = ""
+    a.inv_account_message = ""
+    a.inv_account_action = ""
+    a.inv_waiting = false
+    a.inv_signing_in = false
+    a.inv_running = false
+    a.inv_finished = false
+    a.inv_studio = ""
+    a.inv_upload_keys = false
+    a.inv_pending = ""
+    a.inv_steps = []
+}
+
+priv fn collab_email_ok(raw: str) -> bool {
+    let e = raw.trim()
+    if e.len() == 0 { return true }
+    if e.contains(" ") || e.contains("@") == false { return false }
+    let parts = std.text.split(e, "@")
+    if parts.len() != 2 { return false }
+    if parts[0].len() == 0 || parts[1].len() == 0 { return false }
+    parts[1].contains(".") && !parts[1].starts_with(".") && !parts[1].ends_with(".")
+}
+
+priv fn collab_split_emails(raw: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let t = std.text.replace(std.text.replace(std.text.replace(raw, ",", " "), ";", " "), "\t", " ")
+    for part in std.text.split(t, " ") {
+        let e = part.trim()
+        if e.len() == 0 || !collab_email_ok(e.clone()) { continue }
+        let known = false
+        for i in 0..out.len() {
+            if out[i] == e { known = true }
+        }
+        if !known { out.push(e.clone()) }
+    }
+    out
+}
+
+priv fn collab_run_json(a: CollabArea) -> str {
+    let emails: Vec<str> = if a.inv_direct {
+        a.inv_emails.clone()
+    } else {
+        let one: Vec<str> = []
+        let e = a.inv_email.trim()
+        if e.len() > 0 { one.push(e.clone()) }
+        one
+    }
+    let list = "["
+    for i in 0..emails.len() {
+        if i > 0 { list = "${list}," }
+        list = "${list}${std.json.encode(emails[i].clone())}"
+    }
+    list = "${list}]"
+    let up = if if a.inv_direct { a.inv_direct_upload } else { a.inv_upload_keys } { "true" } else { "false" }
+    "{\"kind\":\"invite-run\",\"emails\":${list},\"site\":${std.json.encode(a.inv_site_input.trim())},\"uploadKeys\":${up}}"
+}
+
+fn CollabArea.start_invite(mut a: CollabArea) -> str {
+    if a.inv_running { return "" }
+    a.inv_waiting = false
+    a.inv_running = true
+    a.inv_finished = false
+    a.inv_studio = ""
+    collab_run_json(a)
+}
+
+fn CollabArea.take_pending(mut a: CollabArea) -> str {
+    let out = a.inv_pending.clone()
+    a.inv_pending = ""
+    out
+}
+
+priv fn collab_direct_ready(a: CollabArea) -> bool {
+    a.inv_direct && a.inv_has_repo && a.inv_site_input.trim().len() > 0
+}
+
+priv fn collab_can_submit(a: CollabArea) -> bool {
+    if a.inv_direct { return collab_direct_ready(a) }
+    a.inv_has_repo && a.inv_site_input.trim().len() > 0 && collab_email_ok(a.inv_email.clone())
+}
+
+priv fn collab_keys_text(a: CollabArea) -> str {
+    let names = std.text.join(a.inv_keys, ", ")
+    "Upload ${names} from your .env. ${COLLAB_KEYS_COPY}"
 }
 
 fn CollabArea.hear(mut a: CollabArea, rows: Vec<str>) {
+    let saw_agents = false
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "me" && f.len() >= 7 {
+            a.me_initials = f[1].clone()
+            a.me_colour = collab_u32(f[2].clone())
+            a.me_title = f[3].clone()
+            a.viewer_role = f[4].clone()
+            a.viewer_kind = f[5].clone()
+        } else if f[0] == "peers" {
+            a.peers = []
+        } else if f[0] == "peer" && f.len() >= 17 {
+            a.peers.push(CollabPeer {
+                id: f[1].clone()
+                name: f[2].clone()
+                role: f[3].clone()
+                guest: f[4] == "1"
+                avatar: f[5].clone()
+                colour: collab_u32(f[6].clone())
+                selection: f[7].clone()
+                has_cursor: f[8] == "1"
+                cx: collab_num(f[9].clone())
+                cy: collab_num(f[10].clone())
+                view_route: f[11].clone()
+                view_kind: f[12].clone()
+                view_size: f[13].clone()
+                view_scheme: f[14].clone()
+                view_width: collab_num(f[15].clone())
+            })
+        } else if f[0] == "peerrect" && f.len() >= 8 {
+            let id = f[1].clone()
+            let at = a.find_peer(id.clone())
+            if at >= 0 {
+                let i = at.to_u64()
+                if f[2] == "-1" {
+                    a.peers[i].has_rect = false
+                    if a.jump_peer == id { a.jump_peer = "" }
+                } else {
+                    a.peers[i].has_rect = true
+                    a.peers[i].rect_slot = collab_u64(f[2].clone())
+                    a.peers[i].rx = collab_num(f[3].clone())
+                    a.peers[i].ry = collab_num(f[4].clone())
+                    a.peers[i].rw = collab_num(f[5].clone())
+                    a.peers[i].rh = collab_num(f[6].clone())
+                }
+            }
+        } else if f[0] == "agents" {
+            saw_agents = true
+        } else if f[0] == "agent" && f.len() >= 9 {
+            saw_agents = true
+            let seed = f[1].clone()
+            let at = a.find_agent(seed.clone())
+            if at < 0 {
+                a.agents.push(CollabAgent {
+                    seed: seed.clone()
+                    name: f[2].clone()
+                    provider: f[3].clone()
+                    colour: collab_u32(f[4].clone())
+                    ink: collab_u32(f[5].clone())
+                    busy: f[6] == "1"
+                    has_point: f[7] == "1"
+                })
+            } else {
+                let j = at.to_u64()
+                a.agents[j].name = f[2].clone()
+                a.agents[j].provider = f[3].clone()
+                a.agents[j].colour = collab_u32(f[4].clone())
+                a.agents[j].ink = collab_u32(f[5].clone())
+                a.agents[j].busy = f[6] == "1"
+                a.agents[j].has_point = f[7] == "1"
+            }
+        } else if f[0] == "agentpoint" && f.len() >= 11 {
+            let seed = f[1].clone()
+            let at = a.find_agent(seed.clone())
+            if at < 0 {
+                a.agents.push(CollabAgent { seed: seed.clone(), name: seed.clone() })
+            }
+            let j = if at < 0 { a.agents.len() - 1 } else { at.to_u64() }
+            a.agents[j].has_point = true
+            a.agents[j].label = f[2].clone()
+            a.agents[j].place = f[3].clone()
+            a.agents[j].point_id = f[4].clone()
+            a.agents[j].item = f[5].clone()
+            a.agents[j].route = f[6].clone()
+            a.agents[j].file = f[7].clone()
+            a.agents[j].line = collab_u64(f[8].clone())
+            a.agents[j].selector = f[9].clone()
+            let place = a.agents[j].place.clone()
+            if a.follow_mode == "off" && !collab_follow_here(place) {
+                a.follow_mode = "asked"
+                a.follow_agent = seed.clone()
+            }
+        } else if f[0] == "invprep" && f.len() >= 7 {
+            a.inv_loaded = true
+            a.inv_problem = ""
+            a.inv_ready = f[1] == "1"
+            a.inv_has_repo = f[2].len() > 0
+            a.inv_repo = f[2].clone()
+            a.inv_branch = f[3].clone()
+            a.inv_site = f[4].clone()
+            if a.inv_site_input.len() == 0 { a.inv_site_input = a.inv_site.clone() }
+            a.inv_keys = []
+            if f[5].len() > 0 {
+                for part in std.text.split(f[5], "|") {
+                    if part.len() > 0 { a.inv_keys.push(part.clone()) }
+                }
+            }
+            if collab_direct_ready(a) { a.inv_pending = a.start_invite() }
+        } else if f[0] == "invproblem" && f.len() >= 4 {
+            a.inv_loaded = true
+            a.inv_problem = f[1].clone()
+        } else if f[0] == "invaccount" && f.len() >= 6 {
+            let was_waiting = a.inv_waiting
+            a.inv_account_known = true
+            a.inv_account_ok = f[1] == "1"
+            a.inv_account_role = f[2].clone()
+            a.inv_account_message = f[3].clone()
+            a.inv_account_action = f[4].clone()
+            if a.inv_account_ok { a.inv_signing_in = false }
+            a.inv_waiting = false
+            if was_waiting && a.inv_account_ok { a.inv_pending = a.start_invite() }
+        } else if f[0] == "invstep" && f.len() >= 6 {
+            a.add_step(CollabStep { step: f[1].clone(), result: f[2].clone(), text: f[3].clone(), who: f[4].clone() })
+        } else if f[0] == "invdone" && f.len() >= 3 {
+            a.inv_running = false
+            a.inv_finished = true
+            a.inv_studio = f[1].clone()
+        } else if f[0] == "invtimeout" {
+            a.inv_loaded = true
+            a.inv_problem = COLLAB_NO_REPLY.clone()
+        } else if f[0] == "followpause" {
+            if a.follow_mode == "on" { a.follow_mode = "paused" }
+        }
+    }
+    if saw_agents && a.follow_agent.len() > 0 && a.follow_mode != "off" {
+        let at = a.find_agent(a.follow_agent.clone())
+        if at < 0 || !a.agents[at.to_u64()].busy {
+            a.follow_agent = ""
+            a.follow_mode = "off"
+            a.follow_key = ""
+        }
+    }
 }
 
+priv fn collab_ask_kind(kind: str) -> str { std.json.encode(CollabAskKind { kind: kind.clone() }) }
+
 fn CollabArea.update(mut a: CollabArea, move m: CollabAreaMsg) -> str {
-    match m {
-        .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+    match move m {
+        .Idle => ""
+        .Open => { a.open = true; "" }
+        .Close => { a.open = false; "" }
+        .InviteOpen => {
+            a.reset_invite()
+            a.invite_open = true
+            a.inv_direct = false
+            a.inv_direct_upload = false
+            a.inv_emails = []
+            a.inv_email = ""
+            a.inv_site_input = ""
+            collab_ask_kind("invite-prepare")
+        }
+        .InviteRequest(site, emails, keys) => {
+            a.reset_invite()
+            a.invite_open = true
+            a.inv_direct = true
+            a.inv_direct_upload = keys
+            a.inv_site_input = site
+            a.inv_emails = collab_split_emails(emails)
+            a.inv_email = ""
+            collab_ask_kind("invite-prepare")
+        }
+        .InviteClose => { a.invite_open = false; "" }
+        .InviteEmail(t) => { a.inv_email = move t; "" }
+        .InviteSite(t) => { a.inv_site_input = move t; "" }
+        .InviteUpload(on) => { a.inv_upload_keys = on; "" }
+        .InviteSubmit => {
+            if a.inv_waiting || (a.inv_account_known && !a.inv_account_ok) || !collab_can_submit(a) { return "" }
+            if !a.inv_account_known {
+                a.inv_waiting = true
+                return collab_ask_kind("invite-account")
+            }
+            a.start_invite()
+        }
+        .InviteRetry => {
+            a.reset_invite()
+            collab_ask_kind("invite-prepare")
+        }
+        .InviteRecheck => {
+            a.inv_account_known = false
+            a.inv_account_ok = false
+            a.inv_account_message = ""
+            a.inv_account_action = ""
+            a.inv_signing_in = false
+            a.inv_waiting = false
+            collab_ask_kind("invite-account")
+        }
+        .InviteSignIn => {
+            a.inv_signing_in = true
+            collab_ask_kind("sign-in")
+        }
+        .InviteOpenStudio => {
+            if a.inv_studio.len() > 0 {
+                std.json.encode(CollabAskUrl { kind: "external", url: a.inv_studio.clone() })
+            } else { "" }
+        }
+        .PeerJump(i) => { "" }
+        .Follow(seed) => {
+            a.follow_agent = move seed
+            a.follow_mode = "on"
+            a.follow_key = ""
+            ""
+        }
+        .FollowStop => { a.follow_mode = "declined"; "" }
+        .FollowDecline => {
+            if a.follow_mode == "asked" { a.follow_mode = "declined" }
+            ""
+        }
+        .FollowPause => {
+            if a.follow_mode == "on" { a.follow_mode = "paused" }
+            ""
+        }
     }
-    ""
+}
+
+pub fn collab_avatars(a: CollabArea, mut v: ui.View<Msg>, size: f32, over: f32, font_size: f32) {
+    if a.peers.len() == 0 { return }
+    let picks: Vec<u64> = []
+    for i in 0..a.peers.len() {
+        let id = a.peers[i].id.clone()
+        let known = false
+        for j in 0..i {
+            if a.peers[j].id == id { known = true; break }
+        }
+        if !known { picks.push(i) }
+    }
+    let shown = if picks.len() > 2u64 { 2u64 } else { picks.len() }
+    let more = if picks.len() > 2u64 { picks.len() - 2u64 } else { 0u64 }
+    let count = (if over > 0.0 { 1u64 } else { 0u64 }) + shown + if more > 0u64 { 1u64 } else { 0u64 }
+    let width = over + count.to_f32() * (size - over)
+    let step = size - over
+    v.stack("avatars", ui.Box { w: ui.Sizing.Fixed { pt: width }, h: ui.Sizing.Fixed { pt: size } }) { mut v =>
+        if over > 0.0 {
+            collab_place(mut v, "self", 0.0, 0.0, size, size) { mut v =>
+                kit.row(mut v, "a", kit.Style { w: .Fill, h: .Fill, radius: size / 2.0, bg: kit.rgb(a.me_colour), border: COLLAB_PANEL, border_w: 2.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", a.me_initials.clone(), kit.Style { size: font_size, weight: .Semibold, fg: COLLAB_WHITE })
+                }
+            }
+        }
+        for k in 0..shown {
+            let at = picks[k]
+            let p = a.peers[at].clone()
+            let x = (k + 1u64).to_f32() * step
+            let clickable = p.selection.len() > 0 || p.view_route.len() > 0
+            collab_place(mut v, "p${k}", x, 0.0, size, size) { mut v =>
+                let style = kit.Style { w: .Fill, h: .Fill, radius: size / 2.0, bg: kit.rgb(p.colour), border: COLLAB_PANEL, border_w: 2.0, align: .Center, justify: .Center, hover_bg: kit.rgb(p.colour) }
+                if clickable {
+                    kit.tap(mut v, "a", style, true, .CollabArea(.PeerJump(at))) { mut v =>
+                        kit.text(mut v, "t", collab_initials(p.name.clone()), kit.Style { size: font_size, weight: .Semibold, fg: COLLAB_WHITE })
+                    }
+                } else {
+                    kit.row(mut v, "a", style) { mut v =>
+                        kit.text(mut v, "t", collab_initials(p.name.clone()), kit.Style { size: font_size, weight: .Semibold, fg: COLLAB_WHITE })
+                    }
+                }
+            }
+        }
+        if more > 0u64 {
+            let x = (shown + 1u64).to_f32() * step
+            collab_place(mut v, "more", x, 0.0, size, size) { mut v =>
+                kit.row(mut v, "a", kit.Style { w: .Fill, h: .Fill, radius: size / 2.0, bg: COLLAB_INPUT, border: COLLAB_PANEL, border_w: 2.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "+${more}", kit.Style { size: font_size, weight: .Semibold, fg: COLLAB_TEXT })
+                }
+            }
+        }
+    }
+}
+
+pub fn collab_avatars_header(s: State, mut v: ui.View<Msg>) {
+    collab_avatars(s.collab, mut v, 28.0, 4.0, 9.0)
+}
+
+pub fn collab_avatars_top(s: State, mut v: ui.View<Msg>) {
+    collab_avatars(s.collab, mut v, 28.0, 6.0, 10.0)
+}
+
+pub fn collab_view_header(s: State, mut v: ui.View<Msg>) {
+    if s.collab.viewer_role != "viewer" { return }
+    let label = "view only"
+    let w = collab_text_w(mut v, label, 14.0, .Regular)
+    kit.text(mut v, "collabview", label, kit.Style { w: .Px(w + 4.0), size: 14.0, line: 20.0, fg: COLLAB_TEXT3, ml: 10.0 })
+}
+
+pub fn collab_view_top(s: State, mut v: ui.View<Msg>) {
+    if s.collab.viewer_role != "viewer" { return }
+    kit.text(mut v, "collabview", "View only", kit.Style { size: 11.0, line: 16.0, fg: COLLAB_TEXT2, mr: 4.0 })
+}
+
+pub fn collab_follow_ask(s: State, mut v: ui.View<Msg>) {
+    let a = s.collab
+    if a.follow_mode != "asked" { return }
+    kit.col(mut v, "followask", kit.Style { w: .Fill, gap: 8.0, bg: COLLAB_INPUT, radius: 6.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        kit.text(mut v, "p", "Do you want to follow me while I work? The view moves with me.", kit.Style { w: .Fill, size: 13.5, line: 20.0, fg: COLLAB_TEXT })
+        kit.row(mut v, "choices", kit.Style { w: .Fill, gap: 6.0, align: .Center, justify: .End }) { mut v =>
+            kit.tap(mut v, "alone", kit.Style { h: .Px(24.0), pl: 12.0, pr: 12.0, radius: 4.0, border: COLLAB_FIELD, border_w: 1.0, hover_bg: COLLAB_RAISED, align: .Center, justify: .Center }, true, .CollabArea(.FollowDecline)) { mut v =>
+                kit.text(mut v, "t", "I'll carry on myself", kit.Style { size: 13.5, line: 18.0, fg: COLLAB_TEXT })
+            }
+            kit.tap(mut v, "yes", kit.Style { h: .Px(24.0), pl: 12.0, pr: 12.0, radius: 4.0, bg: COLLAB_ACCENT, hover_bg: COLLAB_ACCENT, align: .Center, justify: .Center }, true, .CollabArea(.Follow(a.follow_agent.clone()))) { mut v =>
+                kit.text(mut v, "t", "Follow", kit.Style { size: 13.5, line: 18.0, fg: COLLAB_WHITE })
+            }
+        }
+    }
+}
+
+priv fn collab_agent_face(mut v: ui.View<Msg>, key: str, size: f32, colour: u32, ink: u32) {
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: kit.rgb(colour), align: .Center, justify: .Center, gap: size * 0.2 }) { mut v =>
+        for i in 0..2u64 {
+            kit.col(mut v, "e${i}", kit.Style { w: .Px(size * 0.16), h: .Px(size * 0.24), radius: size * 0.08, bg: kit.rgb(ink) }) { _v => }
+        }
+    }
+}
+
+priv fn collab_agents_list(a: CollabArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.agents.len() {
+        let g = a.agents[i]
+        if !g.busy { continue }
+        if g.has_point || a.follow_agent == g.seed { out.push(i) }
+    }
+    out
+}
+
+priv fn collab_follow_pill(s: State, mut v: ui.View<Msg>) {
+    let a = s.collab
+    if a.follow_mode == "asked" { return }
+    let list = collab_agents_list(a)
+    if list.len() == 0 { return }
+    let engaged = a.follow_mode == "on" || a.follow_mode == "paused"
+    let current: i64 = -1i64
+    if engaged {
+        for k in 0..list.len() {
+            if a.agents[list[k]].seed == a.follow_agent { current = list[k].to_i64() }
+        }
+    }
+    let widths: Vec<f32> = []
+    for k in 0..list.len() { widths.push(26.0) }
+    let text = ""
+    let action = ""
+    if engaged && current >= 0 {
+        let g = a.agents[current.to_u64()]
+        if a.follow_mode == "on" {
+            text = "Following ${g.name}"
+            widths.push(collab_text_w(mut v, text.clone(), 12.0, .Regular))
+            action = "Stop".clone()
+            widths.push(collab_text_w(mut v, action.clone(), 12.0, .Regular) + 20.0)
+        } else {
+            action = "Follow again".clone()
+            widths.push(collab_text_w(mut v, action.clone(), 12.0, .Regular) + 20.0)
+        }
+    }
+    let total = 12.0
+    for k in 0..widths.len() {
+        total += widths[k]
+        if k > 0 { total += 8.0 }
+    }
+    let h = 34.0
+    let vp = v.vp()
+    let stage_left = 52.0 + s.width() + if s.chat { 8.0 } else { 0.0 }
+    let stage_w = vp.w - stage_left - 8.0
+    let stage_h = vp.h - 52.0
+    let x = std.f32.max(0.0, (stage_w - total) / 2.0)
+    let y = std.f32.max(0.0, stage_h - COLLAB_PILL_BOTTOM - h)
+    panel_box(mut v, "collabfollow", COLLAB_HOLE, x, y, total, h) { mut v =>
+        let shadow = v.style(ui.Style { bg: .Some(collab_ink(COLLAB_PANEL)), radius: 10.0, shadow_blur: 16.0, shadow_dy: 4.0, shadow_alpha: 0.35 })
+        v.col("pill", ui.Box { w: .Fill, h: .Fill, style: shadow }) { mut v =>
+            kit.row(mut v, "row", kit.Style { w: .Fill, h: .Fill, pt: 4.0, pb: 4.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center }) { mut v =>
+                for k in 0..list.len() {
+                    let g = a.agents[list[k]].clone()
+                    let on = a.follow_mode == "on" && a.follow_agent == g.seed
+                    kit.tap(mut v, "w${k}", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, bg: if on { COLLAB_ACCENT } else { kit.NONE }, hover_bg: if on { COLLAB_ACCENT } else { kit.NONE }, align: .Center, justify: .Center, pl: 2.0, pr: 2.0, pt: 2.0, pb: 2.0 }, true, .CollabArea(.Follow(g.seed.clone()))) { mut v =>
+                        collab_agent_face(mut v, "a", 22.0, g.colour, g.ink)
+                    }
+                }
+                if engaged && current >= 0 {
+                    if a.follow_mode == "on" {
+                        kit.text(mut v, "now", text.clone(), kit.Style { h: .Px(26.0), size: 12.0, line: 26.0, fg: COLLAB_TEXT })
+                        kit.tap(mut v, "act", kit.Style { h: .Px(26.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: COLLAB_INPUT, hover_bg: COLLAB_RAISED, align: .Center, justify: .Center }, true, .CollabArea(.FollowStop)) { mut v =>
+                            kit.text(mut v, "t", action.clone(), kit.Style { size: 12.0, line: 18.0, fg: COLLAB_TEXT })
+                        }
+                    } else {
+                        let g = a.agents[current.to_u64()].clone()
+                        kit.tap(mut v, "again", kit.Style { h: .Px(26.0), pl: 10.0, pr: 10.0, radius: 4.0, bg: COLLAB_INPUT, hover_bg: COLLAB_RAISED, align: .Center, justify: .Center }, true, .CollabArea(.Follow(g.seed.clone()))) { mut v =>
+                            kit.text(mut v, "t", action.clone(), kit.Style { size: 12.0, line: 18.0, fg: COLLAB_TEXT })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn collab_spinner(mut v: ui.View<Msg>, key: str) {
+    v.canvas_static(key, ui.Size { w: 14.0, h: 14.0 }) { mut cv =>
+        for i in 0..8u64 {
+            let a = i.to_f32() * 0.785398
+            let x1 = 7.0 + std.f32.cos(a) * 4.0
+            let y1 = 7.0 + std.f32.sin(a) * 4.0
+            let x2 = 7.0 + std.f32.cos(a) * 5.6
+            let y2 = 7.0 + std.f32.sin(a) * 5.6
+            let ink = if i <= 1u64 { COLLAB_ACCENT } else { COLLAB_SPIN }
+            cv.line(ui.canvas.Pt { x: x1, y: y1 }, ui.canvas.Pt { x: x2, y: y2 }, ui.canvas.StrokeStyle { width: 2.0, ink: collab_ink(ink) })
+        }
+    }
+}
+
+priv fn collab_dialog_body_h(s: State, mut v: ui.View<Msg>) -> f32 {
+    let a = s.collab
+    let showing = a.inv_running || a.inv_finished
+    if showing {
+        let total = 0.0
+        let count = 0u64
+        for i in 0..a.inv_steps.len() {
+            let st = a.inv_steps[i].clone()
+            let row1 = collab_line(12.0)
+            let p_lines = collab_lines(mut v, st.text.clone(), 11.0, .Regular, COLLAB_ROW_W)
+            total += row1 + 2.0 + p_lines.to_f32() * collab_line(11.0)
+            count += 1u64
+        }
+        if a.inv_running {
+            total += collab_line(12.0)
+            count += 1u64
+        }
+        if count > 1u64 { total += (count - 1u64).to_f32() * 10.0 }
+        let failed = a.inv_steps.any { one => one.result == "failed" }
+        if a.inv_finished && a.inv_studio.len() > 0 && !failed {
+            total += 24.0 + COLLAB_GO_H + COLLAB_GO_MT
+        }
+        if a.inv_finished {
+            total += 24.0 + collab_line(12.0) + COLLAB_PLAIN_MT
+        }
+        return total
+    }
+    if a.inv_ready {
+        let total = 0.0
+        let count = 0u64
+        let where = "${if a.inv_has_repo { a.inv_repo.clone() } else { "No GitHub remote".clone() }} · ${a.inv_branch.clone()}"
+        total += collab_lines(mut v, where, 11.0, .Regular, COLLAB_ROW_W).to_f32() * collab_line(11.0)
+        count += 1u64
+        if !a.inv_has_repo {
+            total += collab_lines(mut v, COLLAB_NO_REMOTE.clone(), 11.0, .Regular, COLLAB_ROW_W).to_f32() * collab_line(11.0)
+            count += 1u64
+        }
+        total += 2.0 * (collab_line(11.0) + 4.0 + COLLAB_INPUT_H)
+        count += 2u64
+        if a.inv_keys.len() > 0 {
+            let text = collab_keys_text(a)
+            let lines = collab_lines(mut v, text, 11.0, .Regular, COLLAB_ROW_W - 20.0)
+            let th = lines.to_f32() * collab_line(11.0)
+            total += if th > 16.0 { th } else { 16.0 }
+            count += 1u64
+        }
+        if a.inv_account_known && !a.inv_account_ok {
+            let block = collab_lines(mut v, a.inv_account_message.clone(), 11.0, .Regular, COLLAB_ROW_W).to_f32() * collab_line(11.0)
+            if a.inv_account_action == "retry" || a.inv_account_action == "sign-in" {
+                block += COLLAB_PLAIN_MT + collab_line(11.0)
+            }
+            total += block
+            count += 1u64
+        }
+        total += COLLAB_GO_H + COLLAB_GO_MT
+        count += 1u64
+        if count > 1u64 { total += (count - 1u64).to_f32() * COLLAB_FORM_GAP }
+        return total
+    }
+    if a.inv_problem.len() > 0 {
+        let lines = collab_lines(mut v, a.inv_problem.clone(), 12.0, .Regular, COLLAB_ROW_W)
+        return lines.to_f32() * collab_line(12.0) + 24.0 + COLLAB_GO_H + COLLAB_GO_MT
+    }
+    collab_line(12.0)
+}
+
+priv fn collab_dialog_h(s: State, mut v: ui.View<Msg>) -> f32 {
+    24.0 + collab_line(13.0) + 12.0 + 24.0 + collab_dialog_body_h(s, mut v) + 24.0
+}
+
+priv fn collab_dialog_label(mut v: ui.View<Msg>, key: str, label: str, value: str, hint: str, send: |move str| -> Msg) {
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 11.0, line: collab_line(11.0), fg: COLLAB_TEXT2 })
+        kit.field(mut v, "f", hint, value, kit.Style { w: .Fill, h: .Px(COLLAB_INPUT_H), size: 12.0, fg: COLLAB_TEXT, bg: COLLAB_INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, send)
+    }
+}
+
+priv fn collab_go_button(mut v: ui.View<Msg>, key: str, label: str, enabled: bool, waiting: bool, move msg: Msg) {
+    if enabled && !waiting {
+        kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(COLLAB_GO_H), mt: COLLAB_GO_MT, radius: 15.0, gap: 8.0, bg: COLLAB_ACCENT, hover_bg: COLLAB_ACCENT, align: .Center, justify: .Center }, true, msg) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { size: 12.0, weight: .Semibold, fg: COLLAB_WHITE })
+        }
+    } else {
+        kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(COLLAB_GO_H), mt: COLLAB_GO_MT, radius: 15.0, gap: 8.0, bg: COLLAB_ACCENT, opacity: 0.5, align: .Center, justify: .Center }) { mut v =>
+            if waiting { collab_spinner(mut v, "sp") }
+            kit.text(mut v, "t", label, kit.Style { size: 12.0, weight: .Semibold, fg: COLLAB_WHITE })
+        }
+    }
+}
+
+priv fn collab_plain_button(mut v: ui.View<Msg>, key: str, label: str, size: f32, full: bool, move msg: Msg) {
+    let w: kit.Size = if full { .Fill } else { .Hug }
+    kit.tap(mut v, key, kit.Style { w, h: .Hug, mt: COLLAB_PLAIN_MT, align: .Center, justify: .Center }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size, line: collab_line(size), fg: COLLAB_TEXT2 })
+    }
+}
+
+priv fn collab_dialog_form(s: State, mut v: ui.View<Msg>) {
+    let a = s.collab
+    let where = "${if a.inv_has_repo { a.inv_repo.clone() } else { "No GitHub remote".clone() }} · ${a.inv_branch.clone()}"
+    kit.col(mut v, "form", kit.Style { w: .Fill, gap: COLLAB_FORM_GAP }) { mut v =>
+        kit.text(mut v, "where", where, kit.Style { w: .Fill, size: 11.0, line: collab_line(11.0), fg: COLLAB_TEXT3 })
+        if !a.inv_has_repo {
+            kit.text(mut v, "blocked", COLLAB_NO_REMOTE.clone(), kit.Style { w: .Fill, size: 11.0, line: collab_line(11.0), fg: COLLAB_TEXT2 })
+        }
+        collab_dialog_label(mut v, "email", "Client email", a.inv_email.clone(), "", { move t => .CollabArea(.InviteEmail(move t)) })
+        collab_dialog_label(mut v, "site", "Site address", a.inv_site_input.clone(), "https://client.com", { move t => .CollabArea(.InviteSite(move t)) })
+        if a.inv_keys.len() > 0 {
+            kit.row(mut v, "keys", kit.Style { w: .Fill, gap: 4.0, align: .Start }) { mut v =>
+                kit.tap(mut v, "box", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, border: if a.inv_upload_keys { COLLAB_ACCENT } else { COLLAB_TEXT3 }, border_w: 1.5, bg: if a.inv_upload_keys { COLLAB_ACCENT } else { kit.NONE }, align: .Center, justify: .Center }, true, .CollabArea(.InviteUpload(!a.inv_upload_keys))) { mut v =>
+                    if a.inv_upload_keys { collab_tick(mut v, "i", 11.0, COLLAB_WHITE) }
+                }
+                kit.text(mut v, "t", collab_keys_text(a), kit.Style { w: .Fill, size: 11.0, line: collab_line(11.0), fg: COLLAB_TEXT2 })
+            }
+        }
+        if a.inv_account_known && !a.inv_account_ok {
+            kit.col(mut v, "problem", kit.Style { w: .Fill }) { mut v =>
+                kit.text(mut v, "p", a.inv_account_message.clone(), kit.Style { w: .Fill, size: 11.0, line: collab_line(11.0), fg: COLLAB_TEXT2 })
+                if a.inv_account_action == "retry" {
+                    collab_plain_button(mut v, "retry", "Try again", 11.0, false, .CollabArea(.InviteRecheck))
+                } else if a.inv_account_action == "sign-in" && !a.inv_signing_in {
+                    collab_plain_button(mut v, "signin", "Sign in", 11.0, false, .CollabArea(.InviteSignIn))
+                } else if a.inv_account_action == "sign-in" {
+                    collab_plain_button(mut v, "recheck", "I have signed in", 11.0, false, .CollabArea(.InviteRecheck))
+                }
+            }
+        }
+        let can = collab_can_submit(a) && !(a.inv_account_known && !a.inv_account_ok)
+        collab_go_button(mut v, "submit", "Invite client", can, a.inv_waiting, .CollabArea(.InviteSubmit))
+    }
+}
+
+priv fn collab_dialog_steps(s: State, mut v: ui.View<Msg>) {
+    let a = s.collab
+    kit.col(mut v, "steps", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+        for i in 0..a.inv_steps.len() {
+            let st = a.inv_steps[i].clone()
+            kit.col(mut v, "s${i}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.row(mut v, "top", kit.Style { w: .Fill, gap: 8.0, align: .Start }) { mut v =>
+                    kit.text(mut v, "n", collab_step_label(st.step.clone()), kit.Style { w: .Fill, size: 12.0, weight: .Bold, line: collab_line(12.0), fg: COLLAB_TEXT })
+                    let mark_c = if st.result == "done" { COLLAB_ACCENT } else if st.result == "failed" { COLLAB_RED } else { COLLAB_TEXT3 }
+                    kit.text(mut v, "m", collab_result_mark(st.result.clone()), kit.Style { size: 11.0, line: collab_line(11.0), fg: mark_c })
+                }
+                kit.text(mut v, "p", st.text.clone(), kit.Style { w: .Fill, size: 11.0, line: collab_line(11.0), fg: COLLAB_TEXT2 })
+            }
+        }
+        if a.inv_running {
+            kit.row(mut v, "working", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                collab_spinner(mut v, "sp")
+                kit.text(mut v, "t", "Working", kit.Style { size: 12.0, line: collab_line(12.0), fg: COLLAB_TEXT })
+            }
+        }
+    }
+}
+
+priv fn collab_dialog_content(s: State, mut v: ui.View<Msg>) {
+    let a = s.collab
+    kit.text(mut v, "title", "Invite client", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, line: collab_line(13.0), mb: 12.0, fg: COLLAB_TEXT })
+    let showing = a.inv_running || a.inv_finished
+    if showing {
+        collab_dialog_steps(s, mut v)
+        let failed = a.inv_steps.any { one => one.result == "failed" }
+        if a.inv_finished && a.inv_studio.len() > 0 && !failed {
+            collab_go_button(mut v, "go", "Open in Studio", true, false, .CollabArea(.InviteOpenStudio))
+        }
+        if a.inv_finished {
+            collab_plain_button(mut v, "close", "Close", 12.0, true, .CollabArea(.InviteClose))
+        }
+    } else if a.inv_ready {
+        collab_dialog_form(s, mut v)
+    } else if a.inv_problem.len() > 0 {
+        kit.text(mut v, "problem", a.inv_problem.clone(), kit.Style { w: .Fill, size: 12.0, line: collab_line(12.0), fg: COLLAB_TEXT })
+        collab_go_button(mut v, "retry", "Try again", true, false, .CollabArea(.InviteRetry))
+    } else {
+        kit.row(mut v, "loading", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            collab_spinner(mut v, "sp")
+            kit.text(mut v, "t", "Reading this project", kit.Style { size: 12.0, line: collab_line(12.0), fg: COLLAB_TEXT })
+        }
+    }
+}
+
+priv fn collab_invite(s: State, mut v: ui.View<Msg>) {
+    let vp = v.vp()
+    let stage_left = 52.0 + s.width() + if s.chat { 8.0 } else { 0.0 }
+    let stage_top = 44.0
+    let stage_w = vp.w - stage_left - 8.0
+    let stage_h = vp.h - stage_top - 8.0
+    let over = v.style(ui.Style { overlay: true })
+    v.col("collabover", ui.Box { w: ui.Sizing.Fixed { pt: vp.w - stage_left }, h: ui.Sizing.Fixed { pt: vp.h - stage_top }, align: .End, justify: .End, style: over }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: vp.w }, h: ui.Sizing.Fixed { pt: vp.h } }) { mut v =>
+            panel_box(mut v, "collabscrim", COLLAB_HOLE, stage_left, stage_top, stage_w, stage_h) { _v => }
+            kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: COLLAB_SCRIM }, true, .CollabArea(.InviteClose)) { _v => }
+            let dh = collab_dialog_h(s, mut v)
+            let left = (vp.w - COLLAB_DIALOG_W) / 2.0
+            let top = (vp.h - dh) / 2.0
+            collab_place(mut v, "collabdialog", left, top, COLLAB_DIALOG_W, dh) { mut v =>
+                let box = v.style(ui.Style { bg: .Some(collab_ink(COLLAB_PANEL)), radius: 10.0, border: .Some(collab_ink(COLLAB_LINE)), border_w: 1.0, shadow_blur: 64.0, shadow_dy: 24.0, shadow_alpha: 0.4, font: collab_font(12.0, .Regular, 0.0) })
+                v.col("box", ui.Box { w: .Fill, h: .Fill, style: box, pad: ui.Insets { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }, gap: COLLAB_DIALOG_GAP }) { mut v =>
+                    collab_dialog_content(s, mut v)
+                }
+                v.on_click(.CollabArea(.Idle))
+            }
+        }
+    }
 }
 
 pub fn collab_pane(s: State, mut v: ui.View<Msg>) {
+    if !s.project.connected { return }
+    if !s.collab.invite_open { collab_follow_pill(s, mut v) }
+    if s.collab.invite_open { collab_invite(s, mut v) }
+}
+
+priv fn collab_goto_route(mut s: State, route: str) {
+    if route.len() == 0 || route == s.project.route { return }
+    s.typing = ""
+    s.pick = .None
+    s.folded.retain { x => x != "__page_menu" }
+    let found = false
+    for i in 0..s.project.routes.len() {
+        if s.project.routes[i] == route {
+            s.page = i
+            found = true
+            break
+        }
+    }
+    s.project.route = route.clone()
+    s.seq += 1
+    s.ask = "${s.seq}|page\t${route}"
+    if found { views_route(mut s) }
+}
+
+priv fn collab_probe_peer(mut s: State, p: CollabPeer) {
+    let x = p.rx + p.rw / 2.0
+    let y = p.ry + p.rh / 2.0
+    s.typing = ""
+    s.seq += 1
+    s.ask = "${s.seq}|at\t${p.rect_slot}\t${x}\t${y}"
+}
+
+priv fn collab_pick_peer(mut s: State, at: u64) {
+    if at >= s.collab.peers.len() { return }
+    let p = s.collab.peers[at].clone()
+    let before = s.project.route.clone()
+    if p.view_route.len() > 0 { collab_goto_route(mut s, p.view_route.clone()) }
+    if p.has_rect && s.project.route == before {
+        collab_probe_peer(mut s, p)
+        s.collab.jump_peer = ""
+    } else if p.selection.len() > 0 {
+        s.collab.jump_peer = p.id.clone()
+    }
+}
+
+priv fn collab_pick_agent(mut s: State, at: u64) {
+    if at >= s.collab.agents.len() { return }
+    let g = s.collab.agents[at].clone()
+    if g.route.len() > 0 { collab_goto_route(mut s, g.route.clone()) }
+}
+
+priv fn collab_follow(mut s: State, seed: str) {
+    s.collab.follow_agent = seed.clone()
+    s.collab.follow_mode = "on"
+    s.collab.follow_key = ""
+    let at = s.collab.find_agent(seed)
+    if at >= 0 {
+        let g = s.collab.agents[at.to_u64()].clone()
+        if g.has_point {
+            let key = "${g.place}|${g.route}|${g.selector}|${g.file}|${g.line}"
+            s.collab.follow_key = key
+            collab_pick_agent(mut s, at.to_u64())
+        }
+    }
+}
+
+pub fn collab_apply(mut s: State, move m: CollabAreaMsg) -> str {
+    match move m {
+        .PeerJump(i) => { collab_pick_peer(mut s, i); "" }
+        .Follow(seed) => { collab_follow(mut s, seed); "" }
+        other => s.collab.update(move other)
+    }
+}
+
+pub fn collab_hear(mut s: State, rows: Vec<str>) {
+    s.collab.hear(rows)
+    let pending = s.collab.take_pending()
+    if pending.len() > 0 { s.send(pending) }
+    if s.collab.jump_peer.len() > 0 {
+        let at = s.collab.find_peer(s.collab.jump_peer.clone())
+        if at >= 0 {
+            let p = s.collab.peers[at.to_u64()].clone()
+            if p.has_rect {
+                collab_probe_peer(mut s, p)
+                s.collab.jump_peer = ""
+            }
+        } else { s.collab.jump_peer = "" }
+    }
+    if s.collab.follow_mode != "on" { return }
+    let seed = s.collab.follow_agent.clone()
+    let at = s.collab.find_agent(seed.clone())
+    if at < 0 { return }
+    let g = s.collab.agents[at.to_u64()].clone()
+    if !g.busy || !g.has_point { return }
+    let key = "${g.place}|${g.route}|${g.selector}|${g.file}|${g.line}"
+    if key != s.collab.follow_key {
+        s.collab.follow_key = key
+        collab_pick_agent(mut s, at.to_u64())
+    }
+}
+
+priv fn collab_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
 }
