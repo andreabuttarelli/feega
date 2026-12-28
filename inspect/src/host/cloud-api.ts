@@ -11,7 +11,7 @@ import type { CarryApi, NewerWire } from '../../../packages/carry-on/src/host';
 import { inviteApi } from './invite/invite-api';
 import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
-import { teamPageUrl, type Team } from './teams';
+import { teamPageUrl, type MobileDevice, type Team } from './teams';
 import type { AnswerInput, InviteResult, ProfileView } from './onboarding-profile';
 import type { AiCredits } from '../messages';
 
@@ -236,6 +236,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
         return error instanceof CloudError && error.failure === CloudFailure.NotSignedIn ? PhoneOutcome.Muted : PhoneOutcome.Unavailable;
       }
     },
+    mobileDevices: async (): Promise<MobileDevice[]> => (await call<{ devices: MobileDevice[] }>(Verb.Get, '/me/devices')).devices,
     teams: async () => (await call<{ orgs: Team[] }>(Verb.Get, '/orgs')).orgs,
     chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),

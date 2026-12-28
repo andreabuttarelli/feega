@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,8 @@ import { AcpId } from './ai/acp-agents';
 import { Policy } from './ai/permission-policy';
 import { AgentEventKind, type Launch, type OpenAgent } from './ai/agent-session';
 import { openAcpAgent } from './ai/acp-session';
+import { PHONE_TIP } from './ai/phone-tip';
+import { PHONE_BOOK_ENV, fileStorage, openBook } from './phone/device-book';
 import type { AgentEnv } from './agents';
 
 const FAKE = fileURLToPath(new URL('./ai/fake-acp-agent.mjs', import.meta.url));
@@ -32,7 +34,7 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = [], policy?: Policy, adapterDir?: string) {
+function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = [], policy?: Policy, adapterDir?: string, extra: Partial<Platform> = {}) {
   const imagesDir = join(mkdtempSync(join(tmpdir(), 'feega-chat-images-')), 'images');
   const dir = mkdtempSync(join(tmpdir(), 'feega-session-ai-'));
   mkdirSync(join(dir, 'src'));
@@ -69,7 +71,8 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags:
     onboarding: memoryOnboardingStore(),
     chatImagesDir: imagesDir,
     awakeHolder: { hold: () => () => undefined },
-    ai: { env: () => env, open, adapters, home: mkdtempSync(join(tmpdir(), 'session-ai-home-')) }
+    ai: { env: () => env, open, adapters, home: mkdtempSync(join(tmpdir(), 'session-ai-home-')) },
+    ...extra
   } as unknown as Platform;
   const session = inspectSession(platform, dir);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
@@ -363,6 +366,43 @@ describe('the AI panel in the session', () => {
 
     await eventually(() => sent.some((m) => m.kind === ToView.Adapters && m.rows[0]?.state === AdapterState.Ready));
     expect(installs).toEqual([AcpId.Claude]);
+  });
+
+  it('tells the agent when no phone is paired, and stays quiet when paired or unknown', async () => {
+    const previous = process.env[PHONE_BOOK_ENV];
+    const bookDir = mkdtempSync(join(tmpdir(), 'feega-phone-book-'));
+    const bookPath = join(bookDir, 'phone-pairing.json');
+    process.env[PHONE_BOOK_ENV] = bookPath;
+
+    const promptOf = async (extra: Partial<Platform>) => {
+      const t = setup(['/bin/opencode'], true, [], undefined, undefined, extra);
+      await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+      await t.send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [] });
+      await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Done));
+      const text = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+      await t.session.stop();
+
+      return text;
+    };
+
+    try {
+      const baseTeams = { teamUrl: 'https://oh.test/app/team', teams: async () => [], chooseTeam: async () => undefined };
+
+      expect(await promptOf({ teams: { ...baseTeams, mobileDevices: async () => [] } })).toContain(PHONE_TIP);
+      expect(await promptOf({ teams: { ...baseTeams, mobileDevices: async () => [{ id: 'd1', platform: 'ios', lastSeenAt: null }] } })).not.toContain(PHONE_TIP);
+      expect(await promptOf({ teams: { ...baseTeams, mobileDevices: async () => Promise.reject(new Error('offline')) } })).not.toContain(PHONE_TIP);
+
+      const book = await openBook(fileStorage(bookPath));
+      book.add({ name: 'iPhone', publicKey: 'k1' });
+      expect(await promptOf({ teams: { ...baseTeams, mobileDevices: async () => [] } })).not.toContain(PHONE_TIP);
+    } finally {
+      rmSync(bookDir, { recursive: true, force: true });
+      if (previous === undefined) {
+        delete process.env[PHONE_BOOK_ENV];
+      } else {
+        process.env[PHONE_BOOK_ENV] = previous;
+      }
+    }
   });
 });
 
