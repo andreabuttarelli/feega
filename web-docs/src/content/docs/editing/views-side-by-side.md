@@ -39,6 +39,12 @@ Ask Feego for a button or a menu at the right of the tab bar, for example "add a
 
 Right click a button to move it, remove it or undo the last change. When the bar is short of room, your buttons go in one menu. Share, publish and full screen always stay.
 
+## Pictures in the chat
+
+When Feego changes a page, a board or one frame, it can show it in the chat without opening it. Each card is a still picture with the name, a small icon and an Open button that goes to the page, board or frame. Click the picture to enlarge it. Several cards in one answer sit side by side, phones tall and desktops wide.
+
+The agent asks for one with `feega_show` and the `present` step. The picture is saved in `.feega/previews` and keeps the look of that moment.
+
 ## From the agent
 
-Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move and waits for your click.
+Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat and `present` draws a still of a page, board or frame in the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move and waits for your click.
