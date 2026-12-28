@@ -90,11 +90,15 @@ describe('editGate', () => {
     expect(gate.check(ada, add)).toEqual({ ok: true });
   });
 
-  it('keeps guests read-only on comments', () => {
+  it('lets a guest comment and read, and nothing else about comments', () => {
     const guest = { userId: 'guest:1', name: 'Guest', role: 'viewer' as const, guest: true as const };
+    const gate = editGate(() => 0);
 
-    expect(editGate(() => 0).check(guest, { kind: ToHost.CommentAdd, draft: { body: 'x' } })).toEqual({ ok: false, reason: 'guests cannot comment' });
-    expect(editGate(() => 0).check(guest, { kind: ToHost.Comments })).toEqual({ ok: true });
+    expect(gate.check(guest, { kind: ToHost.CommentAdd, draft: { body: 'x' } })).toEqual({ ok: true });
+    expect(gate.check(guest, { kind: ToHost.Comments })).toEqual({ ok: true });
+    for (const kind of [ToHost.CommentResolve, ToHost.CommentDelete, ToHost.GuestCommentsSet, ToHost.RevisionPublish]) {
+      expect(gate.check(guest, { kind }).ok, kind).toBe(false);
+    }
   });
 
   it('refuses a kind it does not know', () => {

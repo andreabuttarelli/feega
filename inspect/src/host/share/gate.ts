@@ -60,7 +60,7 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.View]: READ,
   [ToHost.Wiring]: READ,
   [ToHost.Comments]: READ,
-  [ToHost.CommentAdd]: MEMBER,
+  [ToHost.CommentAdd]: READ,
   [ToHost.IconSearch]: READ,
   [ToHost.IconPreviews]: READ,
   [ToHost.Routes]: READ,

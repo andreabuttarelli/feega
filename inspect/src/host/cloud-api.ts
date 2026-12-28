@@ -68,9 +68,10 @@ export type CloudComment = {
   createdAt: string;
   resolvedAt: string | null;
   resolvedBy: string | null;
+  guest?: true;
 };
 
-export type CommentDraft = { body: string; selector: string; sourceFile: string; sourceLine: number; sourceCol: number; parentId?: string };
+export type CommentDraft = { body: string; selector: string; sourceFile: string; sourceLine: number; sourceCol: number; parentId?: string; guestName?: string };
 
 export type RevisionChange = { file: string; prop: string; value: string };
 

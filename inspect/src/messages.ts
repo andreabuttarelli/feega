@@ -593,6 +593,8 @@ export enum ToHost {
   LayoutSave = 'layout-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
+  CommentDelete = 'comment-delete',
+  GuestCommentsSet = 'guest-comments-set',
   RevisionPublish = 'revision-publish',
   ShareStart = 'share-start',
   ShareStop = 'share-stop',
@@ -1504,6 +1506,8 @@ export type HostMessage =
   | { kind: ToHost.LayoutSave; layout: FlowLayout }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
+  | { kind: ToHost.CommentDelete; id: string }
+  | { kind: ToHost.GuestCommentsSet; on: boolean }
   | { kind: ToHost.RevisionPublish; summary: string }
   | { kind: ToHost.ShareStart; name: string; visibility: ShareVisibility }
   | { kind: ToHost.ShareStop }
@@ -1790,7 +1794,7 @@ export type ViewMessage =
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
-  | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
+  | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string; guestsOn?: boolean }
   | { kind: ToView.FieldHolds; held: string[] }
   | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }
   | { kind: ToView.Pair; state: PhoneState; link?: string; phones: PhoneRow[] }

@@ -4,7 +4,7 @@ import type { ChangeRow } from '../messages';
 import { threadsOf } from './comments';
 
 export function handoffLines(changes: ChangeRow[], comments: CloudComment[], page: string): HandoffChange[] {
-  const notes = threadsOf(comments, false).map((thread) => ({
+  const notes = threadsOf(comments.filter((c) => !c.guest), false).map((thread) => ({
     file: thread.root.sourceFile,
     line: thread.root.sourceLine,
     col: thread.root.sourceCol,

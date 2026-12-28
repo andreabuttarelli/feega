@@ -438,7 +438,7 @@ describe('shareClient', () => {
     expect(local.messages.map((m) => JSON.parse(m).kind)).toEqual([ToHost.Ready]);
   });
 
-  it('hands a viewer comment to the editor stamped with the viewer, and tells a guest comments are read only', async () => {
+  it('hands a viewer and a guest comment to the editor stamped with who sent it', async () => {
     const { relay, editor } = await rig();
     const guest = { userId: 'guest:9', name: 'Guest', role: 'viewer' as const, guest: true as const };
     await relay.send(jsonFrame(4, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(vera) }, protocols: [] }));
@@ -449,11 +449,9 @@ describe('shareClient', () => {
     await relay.send(textFrame(4, add));
     await relay.send(textFrame(5, add));
 
-    await waitFor(() => editor.sockets[0].messages.length === 1, 'the viewer comment');
+    await waitFor(() => editor.sockets[0].messages.length === 1 && editor.sockets[1].messages.length === 1, 'both comments');
     expect(JSON.parse(editor.sockets[0].messages[0])).toMatchObject({ kind: ToHost.CommentAdd, by: { userId: 'vera', name: 'Vera' } });
-    const refusal = await relay.next((f) => f.type === FrameType.WsText && f.streamId === 5);
-    expect(JSON.parse(textOf(refusal.payload)!)).toEqual({ kind: ToView.Edited, ok: false, reason: 'guests cannot comment' });
-    expect(editor.sockets[1].messages).toEqual([]);
+    expect(JSON.parse(editor.sockets[1].messages[0])).toMatchObject({ kind: ToHost.CommentAdd, by: { userId: 'guest:9' } });
   });
 
   it('drops host only messages without telling the visitor', async () => {

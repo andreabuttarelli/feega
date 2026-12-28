@@ -142,6 +142,7 @@ import { problemOf } from './start-problem';
 import { siteNode } from './own-node';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
+import { guestComments } from './guest-comments';
 import { appendDesignRule } from './design-rule';
 import { agentLog } from './share/agent-log';
 import { hostAnswers } from './share/host-answers';
@@ -1843,7 +1844,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await appendDesignRule(root, line);
     await post({ kind: ToView.AuditPaths, paths: auditedPaths(await filesIn(root)) });
   };
-  const comments = commentsHost(platform.cloud, post, () => edits.history(), saveRule);
+  const comments = commentsHost(platform.cloud, post, () => edits.history(), saveRule, guestComments({ now: Date.now, newId: randomUUID }));
   const contentNow = () =>
     contentHost({
       root,
@@ -3330,6 +3331,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.LayoutSave]: (m) => flowsNow.saveLayout(m.layout),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
+    [ToHost.CommentDelete]: (m) => comments.remove(m.id),
+    [ToHost.GuestCommentsSet]: (m) => (m.on ? comments.guestsOn() : comments.guestsOff()),
     [ToHost.RevisionPublish]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'revision_publish' }), comments.publish(m.summary)),
     [ToHost.PairShow]: async () => platform.phone && phoneShown(await platform.phone.show()),
     [ToHost.PairRemove]: async (m) => platform.phone && phoneShown(await platform.phone.remove(m.id)),
