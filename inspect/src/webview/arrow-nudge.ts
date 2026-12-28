@@ -69,3 +69,9 @@ export function nudgeOf(arrow: Arrow, around: Surroundings): Nudge | null {
 
   return reorderNudge(arrow, around.parent);
 }
+
+export function netStep(places: Place[]): { place: Place; count: number } | null {
+  const net = places.reduce((sum, place) => sum + (place === Place.After ? 1 : -1), 0);
+
+  return net === 0 ? null : { place: net > 0 ? Place.After : Place.Before, count: Math.abs(net) };
+}

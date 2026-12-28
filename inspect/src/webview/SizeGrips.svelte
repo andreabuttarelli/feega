@@ -6,7 +6,7 @@
   import { frameBatch } from './frame-batch';
   import { MarkOrder, ON_ELEMENT, inPage, type DrawingPage, type MarkTarget } from './in-page';
   import { Snap } from './snap';
-  import { SizeGrip, grown, sizeGripsOf, sizedBy, startSizeOf, type Sizes } from './size-grips';
+  import { SizeGrip, shownText, sizeGripsOf, sizedBy, startSizeOf, type Sizes } from './size-grips';
 
   type Props = {
     box: Rect;
@@ -24,12 +24,15 @@
 
   let active = $state<{ grip: SizeGrip; sizes: Sizes; box: Rect; start: { w: number; h: number } } | null>(null);
 
-  const shape = $derived(active ? grown(active.box, active.start, active.sizes) : box);
   const grips = $derived(sizeGripsOf(styles));
   const label = (side: 'width' | 'height') => {
     const one = active?.sizes[side];
+    if (!one || !active) {
+      return '';
+    }
+    const was = side === 'width' ? { start: active.start.w, box: active.box.width, now: box.width } : { start: active.start.h, box: active.box.height, now: box.height };
 
-    return one ? `${one.px}px${one.step ? ` · ${one.step.name}` : ''}` : '';
+    return shownText(one, was.start + was.now - was.box);
   };
   const readout = $derived([label('width'), label('height')].filter(Boolean).join(' × '));
 
@@ -81,7 +84,7 @@
 </script>
 
 {#if grips.length}
-  <div class="size-layer" data-testid="size-grips" style={`left:${shape.x}px;top:${shape.y}px;width:${shape.width}px;height:${shape.height}px`} use:inPage={{ page, id: 'size', at, place: ON_ELEMENT, order: MarkOrder.Size }}>
+  <div class="size-layer" data-testid="size-grips" style={`left:${box.x}px;top:${box.y}px;width:${box.width}px;height:${box.height}px`} use:inPage={{ page, id: 'size', at, place: ON_ELEMENT, order: MarkOrder.Size }}>
     {#each grips as grip (grip.id)}
       <button
         type="button"

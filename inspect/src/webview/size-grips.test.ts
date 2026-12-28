@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Snap } from './snap';
-import { SizeGrip, sizeGripsOf, grown, sizedBy, startSizeOf } from './size-grips';
+import { SizeGrip, sizeGripsOf, shownSizes, shownText, sizedBy, startSizeOf } from './size-grips';
 
 const STEPS = [0, 64, 128, 192, 256, 320].map((px) => ({ px, name: String(px / 4) }));
 const START = { w: 200, h: 100 };
@@ -63,9 +63,29 @@ describe('startSizeOf', () => {
   });
 });
 
-describe('grown', () => {
-  it('follows the dragged size so the grips stay on the edges', () => {
-    const box = { x: 10, y: 20, width: 224, height: 128 };
-    expect(grown(box, { w: 192, h: 96 }, { width: { px: 300, step: null } })).toEqual({ x: 10, y: 20, width: 332, height: 128 });
+describe('shownSizes', () => {
+  it('puts the written size where the panel reads it', () => {
+    const out = shownSizes({ width: '192px', 'width-mode': 'auto', height: '96px' }, { width: { px: 320, step: null } });
+    expect(out).toEqual({ width: '320px', height: '96px' });
+  });
+
+  it('marks a cleared side as auto', () => {
+    expect(shownSizes({ width: '192px' }, { width: null })).toEqual({ width: '192px', 'width-mode': 'auto' });
+  });
+});
+
+describe('shownText', () => {
+  const step = { px: 320, name: '80' };
+
+  it('names the written size and its step', () => {
+    expect(shownText({ px: 320, step }, 320)).toBe('320px · 80');
+  });
+
+  it('adds what the parent really allows', () => {
+    expect(shownText({ px: 320, step }, 285)).toBe('320px · 80, shown 285');
+  });
+
+  it('ignores a pixel of rounding', () => {
+    expect(shownText({ px: 320, step: null }, 319)).toBe('320px');
   });
 });

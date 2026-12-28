@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Place } from '@feega/live-edit/move-node';
 import { OffsetSide } from './position-box';
-import { Arrow, NudgeKind, nudgeOf } from './arrow-nudge';
+import { Arrow, NudgeKind, netStep, nudgeOf } from './arrow-nudge';
 
 const none = { top: false, right: false, bottom: false, left: false };
 
@@ -58,5 +58,19 @@ describe('nudgeOf with offsets', () => {
 describe('nudgeOf in plain flow', () => {
   it('does nothing in a block parent', () => {
     expect(nudgeOf(Arrow.Down, flow('block'))).toBeNull();
+  });
+});
+
+describe('netStep', () => {
+  it('turns a burst into one move of several steps', () => {
+    expect(netStep([Place.After, Place.After, Place.After])).toEqual({ place: Place.After, count: 3 });
+  });
+
+  it('cancels opposite presses', () => {
+    expect(netStep([Place.After, Place.Before, Place.Before])).toEqual({ place: Place.Before, count: 1 });
+  });
+
+  it('does nothing when they cancel out', () => {
+    expect(netStep([Place.After, Place.Before])).toBeNull();
   });
 });

@@ -49,8 +49,28 @@ const pxOf = (raw: string | undefined, fallback: number): number => {
 
 export const startSizeOf = (styles: Record<string, string>, box: Rect): { w: number; h: number } => ({ w: pxOf(styles['width'], box.width), h: pxOf(styles['height'], box.height) });
 
-export const grown = (box: Rect, start: { w: number; h: number }, sizes: Sizes): Rect => ({
-  ...box,
-  width: box.width + (sizes.width ? sizes.width.px - start.w : 0),
-  height: box.height + (sizes.height ? sizes.height.px - start.h : 0)
-});
+const SIDES = ['width', 'height'] as const;
+
+export function shownSizes(styles: Record<string, string>, sizes: { width?: Sized | null; height?: Sized | null }): Record<string, string> {
+  const out = { ...styles };
+  for (const side of SIDES) {
+    const one = sizes[side];
+    if (one) {
+      out[side] = `${one.px}px`;
+      delete out[`${side}-mode`];
+    }
+    if (one === null) {
+      out[`${side}-mode`] = 'auto';
+    }
+  }
+
+  return out;
+}
+
+const ROUNDING_PX = 1;
+
+export const shownText = (sized: Sized, real: number): string => {
+  const base = `${sized.px}px${sized.step ? ` · ${sized.step.name}` : ''}`;
+
+  return Math.abs(real - sized.px) > ROUNDING_PX ? `${base}, shown ${Math.round(real)}` : base;
+};

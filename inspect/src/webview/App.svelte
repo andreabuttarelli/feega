@@ -75,8 +75,8 @@
   import type { FormatInfo } from '../host/content/formats';
   import type { FormatEdit } from '@feega/site-text/i18n-format';
   import { askOf as askOfTarget, multiAsksOf } from './multi-props';
-  import { Arrow, NudgeKind, nudgeOf } from './arrow-nudge';
-  import { SizeGrip, type Sizes } from './size-grips';
+  import { Arrow, NudgeKind, netStep, nudgeOf } from './arrow-nudge';
+  import { SizeGrip, shownSizes, type Sized, type Sizes } from './size-grips';
   import { initialOffsets, offsetsFromHost, type OffsetSide } from './position-box';
   import BreakpointBar from './BreakpointBar.svelte';
   import SchemeToggle from './SchemeToggle.svelte';
@@ -1533,7 +1533,14 @@ import { canvasSurface } from './canvas-surface';
 
   const sizeValues = (sizes: Sizes): [Row, string][] => SIZE_SIDES.flatMap((side) => (sizes[side] ? [[SIZE_ROWS[side], `${sizes[side]!.px}px`] as [Row, string]] : []));
 
+  function showSizes(pick: Pick, sizes: { width?: Sized | null; height?: Sized | null }) {
+    if (picked && sourceText(picked.source) === sourceText(pick.source)) {
+      picked = { ...picked, styles: shownSizes(picked.styles, sizes) };
+    }
+  }
+
   function previewSize(pick: Pick, sizes: Sizes) {
+    showSizes(pick, sizes);
     const css = Object.assign({}, ...sizeValues(sizes).map(([row, value]) => row.preview(value)));
     bridge.previewActive(pick.source, css, pick.inner);
   }
@@ -1553,6 +1560,7 @@ import { canvasSurface } from './canvas-surface';
 
   function hugSize(pick: Pick, grip: SizeGrip) {
     const changes = GRIP_SIDES[grip].map((side): [Row, string] => [SIZE_ROWS[side], '']);
+    showSizes(pick, Object.fromEntries(GRIP_SIDES[grip].map((side) => [side, null])));
     bridge.previewActive(pick.source, Object.assign({}, ...changes.map(([row, value]) => row.preview(value))), pick.inner);
     writeStyles(pick, changes);
   }
@@ -1597,21 +1605,30 @@ import { canvasSurface } from './canvas-surface';
     bridge.previewActive(pick.source, { [side]: `${px}px` }, pick.inner);
   }
 
-  const REORDER_HOLD_MS = 2500;
-  let reordering: { from: string; until: number } | null = null;
+  const REORDER_BURST_MS = 250;
+  let reorders: { pick: Pick; places: Place[]; timer: ReturnType<typeof setTimeout> } | null = null;
 
-  async function reorderBy(pick: Pick, place: Place) {
-    const from = sourceText(pick.source);
-    if (reordering && reordering.from === from && Date.now() < reordering.until) {
+  function reorderBy(pick: Pick, place: Place) {
+    const places = reorders && sourceText(reorders.pick.source) === sourceText(pick.source) ? reorders.places : [];
+    clearTimeout(reorders?.timer);
+    reorders = { pick: places.length ? reorders!.pick : pick, places: [...places, place], timer: setTimeout(() => void flushReorder(), REORDER_BURST_MS) };
+  }
+
+  async function flushReorder() {
+    const burst = reorders;
+    reorders = null;
+    const step = burst ? netStep(burst.places) : null;
+    if (!burst || !step) {
       return;
     }
-    reordering = { from, until: Date.now() + REORDER_HOLD_MS };
-    const neighbour = await bridge.move(pick.source, place === Place.After ? Move.Next : Move.Previous);
-    if (!neighbour) {
-      reordering = null;
+    let target: Pick | null = burst.pick;
+    for (let i = 0; i < step.count && target; i++) {
+      target = await bridge.move(target.source, step.place === Place.After ? Move.Next : Move.Previous);
+    }
+    if (!target) {
       return;
     }
-    toHost({ kind: ToHost.Move, from, to: sourceText(neighbour.source), place, ...handoff(null) });
+    toHost({ kind: ToHost.Move, from: sourceText(burst.pick.source), to: sourceText(target.source), place: step.place, ...handoff(null) });
   }
 
   async function nudgeKey(arrow: Arrow, big: boolean) {
@@ -1628,7 +1645,7 @@ import { canvasSurface } from './canvas-surface';
       nudgeOffset(pick, nudge.side, nudge.sign * (big ? NUDGE_BIG_PX : NUDGE_PX));
     }
     if (nudge?.kind === NudgeKind.Reorder) {
-      void reorderBy(pick, nudge.place);
+      reorderBy(pick, nudge.place);
     }
   }
 

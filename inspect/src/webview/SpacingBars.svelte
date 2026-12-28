@@ -97,8 +97,11 @@
       data-side={lit.side}
       style={`left:${lit.area.x}px;top:${lit.area.y}px;width:${lit.area.width}px;height:${lit.area.height}px`}
     >
-      <span class="readout" data-testid="spacing-readout">{lit.value}px{#if active?.step}{` · ${active.step.name}`}{/if}</span>
     </div>
+  {/if}
+
+  {#if lit}
+    <span class="readout" data-testid="spacing-readout" style={`left:${lit.bar.x + lit.bar.width}px;top:${lit.bar.y}px`}>{lit.value}px{#if active?.step}{` · ${active.step.name}`}{/if}</span>
   {/if}
 
   {#each handles as handle (handle.id)}
@@ -151,6 +154,9 @@
   }
 
   .readout {
+    position: absolute;
+    z-index: 1;
+    margin-left: calc(8px / var(--zoom, 1));
     padding: 2px 6px;
     border-radius: 5px;
     background: rgb(15 23 42 / 92%);
@@ -159,6 +165,8 @@
     white-space: nowrap;
     box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
     transform: scale(calc(1 / var(--zoom, 1)));
+    transform-origin: top left;
+    pointer-events: none;
   }
 
   .bar {
