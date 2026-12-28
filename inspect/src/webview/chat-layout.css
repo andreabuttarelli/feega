@@ -878,3 +878,7 @@ body:has(.shell.chat-layout) {
   transform: translateX(-50%);
   pointer-events: none;
 }
+
+.shell.chat-layout:has([data-testid='home-start']) .frames {
+  inset: 0;
+}
