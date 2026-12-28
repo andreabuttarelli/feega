@@ -196,7 +196,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       behind: held.upNext(),
       progress: held.progress(),
       waiting: waitingNow,
-      undecided: waitingNow + later.current.size,
+      undecided: waitingNow + orderDeck(waiting(rows.current, project).filter((row) => later.current.has(row.id)).map(cardOf)).length,
       ready: true,
       confirming: held.confirming(),
       undoBy: held.canUndo() && undoBy > Date.now() ? undoBy : null,
@@ -252,7 +252,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       },
       dismissTrouble: () => setTrouble(null)
     };
-  }, [trouble, changing, transport, refresh, rebuild, version]);
+  }, [project, trouble, changing, transport, refresh, rebuild, version]);
 
   return <DeckContext.Provider value={shown}>{children}</DeckContext.Provider>;
 }

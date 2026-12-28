@@ -19,6 +19,7 @@ import { HIDDEN_FROM_READERS } from '../../src/ui/hidden';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { SearchField } from '../../src/ui/kit/Inputs';
 import { Body, Screen } from '../../src/ui/kit/Screen';
+import { NoticeButton } from '../../src/ui/NoticeButton';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import type { CardHandle } from '../../src/ui/SwipeCard';
@@ -47,6 +48,7 @@ export default function Chats() {
 
   const deckTitle = <Text style={type.title} accessibilityRole="header">{countOf(waiting)}</Text>;
   const deckActions = [
+    <NoticeButton key="notify" />,
     <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
       <Clock size={ICON} color={color.text} />
     </HeaderAction>,

@@ -8,6 +8,7 @@ import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
 import { DeckProvider } from '../../src/ui/DeckProvider';
 import { useLayout } from '../../src/ui/Centered';
 import { Sidebar } from '../../src/ui/Sidebar';
+import { useDecisionNotice } from '../../src/ui/use-decision-notice';
 
 export default function TabsLayout() {
   return (
@@ -21,6 +22,7 @@ function TabsWithBadge() {
   const insets = useSafeAreaInsets();
   const { nav } = useLayout();
   const sidebar = nav === Nav.Sidebar;
+  useDecisionNotice();
 
   return (
     <View style={styles.root}>
