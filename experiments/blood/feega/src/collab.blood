@@ -181,13 +181,7 @@ priv fn collab_u32(t: str) -> u32 {
 }
 
 priv fn collab_font(size: f32, weight: kit.Weight, line: f32) -> ui.Font {
-    let face = match weight {
-        .Regular => ui.FACE_REGULAR
-        .Medium => ui.FACE_MEDIUM
-        .Semibold => ui.FACE_SEMIBOLD
-        .Bold => ui.FACE_BOLD
-    }
-    ui.Font { line_height: line, ..ui.Font.sized(size, face) }
+    ui.Font { line_height: line, ..ui.Font.sized(size, kit.face(weight)) }
 }
 
 priv fn collab_text_w(mut v: ui.View<Msg>, text: str, size: f32, weight: kit.Weight) -> f32 {

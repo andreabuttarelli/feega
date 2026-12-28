@@ -14,7 +14,10 @@ extern service Pages {
     fn secret_read(key: [u8], mut out: [u8]) -> i64 = "feega_secret_read"
     fn secret_delete(key: [u8]) -> i32 = "feega_secret_delete"
     fn attach(host: u64) = "feega_attach"
+    fn register_font() -> u32 = "feega_register_font"
 }
+
+const UI_FAMILY: str = "BDO Grotesk"
 
 fn pill_hole(x: f32, y: f32, w: f32, h: f32) needs { Pages } {
     let r = h / 2.0
@@ -40,6 +43,14 @@ fn next_message(mut buffer: Vec<u8>, read: |mut [u8]| -> u32) -> str {
         n = read(mut buffer).to_u64()
     }
     std.text.from_utf8_lossy(buffer[0u64..std.num.min(n, buffer.len())])
+}
+
+fn use_ui_font(host: u64) needs { ui.WindowHost, Pages } {
+    if Pages.register_font() == 0u32 { return }
+    let family = std.bytes.of_str(UI_FAMILY)
+    for weight in 0u8..4u8 {
+        let _ = ui.WindowHost.font(host, (ui.FACE_USER + weight).to_u64(), family.view_of(), weight.to_u64())
+    }
 }
 
 /// `ui.app.run` is fixed to the dark theme, so this is its loop with the theme read from `State.dark`.
@@ -90,6 +101,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
             if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
             opened = true
             Pages.attach(r.window_handle(ui.app.MAIN))
+            use_ui_font(r.window_handle(ui.app.MAIN))
         }
         let pump = r.begin_pre_shell()
         loop {

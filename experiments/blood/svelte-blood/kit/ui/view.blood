@@ -11,15 +11,8 @@ priv fn sizing(s: Size, auto: ui.Sizing) -> ui.Sizing {
 }
 
 priv fn Style.font(s: Style) -> ui.Font {
-    let face = if s.mono { ui.FACE_MONO } else {
-        match s.weight {
-            .Regular => ui.FACE_REGULAR
-            .Medium => ui.FACE_MEDIUM
-            .Semibold => ui.FACE_SEMIBOLD
-            .Bold => ui.FACE_BOLD
-        }
-    }
-    ui.Font { line_height: s.line, ..ui.Font.sized(s.size, face) }
+    let slot = if s.mono { ui.FACE_MONO } else { face(s.weight) }
+    ui.Font { line_height: s.line, ..ui.Font.sized(s.size, slot) }
 }
 
 priv fn Style.look(s: Style) -> ui.Style {
@@ -195,7 +188,7 @@ pub fn choice<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, labe
 /// `pkg/ui` needs decoded pixels, so a URL shows its description until the app uploads the image.
 pub fn image<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, _url: str, alt: str, s: Style) {
     let shown = Style { bg: if s.bg.argb >> 24 == 0 { rgba(0x808080, 0.25) } else { s.bg }, align: .Center, justify: .Center, clip: true, ..s }
-    col(mut v, key, shown) { mut v => if alt.len() > 0 { v.text_box("alt", alt, .Hug, .Hug, v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR) })) } }
+    col(mut v, key, shown) { mut v => if alt.len() > 0 { v.text_box("alt", alt, .Hug, .Hug, v.style(ui.Style { font: ui.Font.sized(12.0, face(.Regular)) })) } }
 }
 
 pub fn grow<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str) { v.spacer(key, .Fill, ui.Sizing.Fixed { pt: 1.0 }) }
