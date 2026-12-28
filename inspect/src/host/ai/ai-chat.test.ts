@@ -11,6 +11,7 @@ import { AcpId } from './acp-agents';
 import { chatFiles, type ChatFiles } from '../chats/chat-files';
 import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
+import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
@@ -56,6 +57,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
   const created: [number, number][] = [];
   const configured: [string, string][] = [];
   let stored: ChatRecord[] = saved;
+  let logged: TurnEntry[] = [];
   let clock = 1000;
   let ids = 0;
   const raised: Alert[] = [];
@@ -104,6 +106,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
     runs,
     policy: { get: () => Policy.Ask, set: () => undefined, runnerAuto: () => void (runnerAutos += 1) },
     spend,
+    turns: { load: () => logged, save: (turns) => void (logged = turns) },
     approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: () => ++clock,
@@ -131,7 +134,7 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, turns: () => logged, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -1831,6 +1834,28 @@ describe('the turn record a message points to', () => {
     await t.chat.remove(chat);
 
     expect(await readUndo(t.root, id)).toBeNull();
+    t.chat.close();
+  });
+});
+
+describe('the record of a turn', () => {
+  it('keeps how it ran and what the user did after, never what was said', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('usage', null);
+    await done(t, 1);
+    await t.chat.setConfig('model', 'haiku');
+
+    expect(t.turns()).toEqual([{ chat: 'chat-1', provider: AcpId.OpenCode, model: 'sonnet', effort: 'medium', helper: false, context: 53000, ms: expect.any(Number), end: TurnEnd.Done, verdict: TurnVerdict.Switched }]);
+
+    const sending = t.chat.send('wait', null);
+    await eventually(() => t.rows()[0]?.running === true);
+    await new Promise((resolve) => setTimeout(resolve, SLOW_DISK_MS));
+    await t.chat.cancel();
+    await sending;
+
+    expect(t.turns()[1]).toMatchObject({ model: 'haiku', end: TurnEnd.Stopped });
+    expect(JSON.stringify(t.turns())).not.toMatch(/wait|a\.txt/);
     t.chat.close();
   });
 });

@@ -3,7 +3,7 @@ import type { ConfigView, ModeView } from './agent-session';
 
 export type Choice = Pick<ModeView, 'id' | 'name'>;
 
-export type Offer = { provider: string; label: string; billing: Billing; allowed: boolean; unavailable?: string; unknown?: string; checked?: string; modelConfig: string | null; effortConfig: string | null; models: Choice[]; efforts: Choice[] };
+export type Offer = { provider: string; label: string; billing: Billing; allowed: boolean; unavailable?: string; unknown?: string; checked?: string; modelConfig: string | null; effortConfig: string | null; models: Choice[]; efforts: Choice[]; history?: string[] };
 
 export type HelperAsk = { provider?: string; model?: string; effort?: string };
 
