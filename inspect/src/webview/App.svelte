@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DiffView } from '../host/ai/agent-session';
   import { accountLogin } from './account-login';
   import { loginRouteOf } from './flow-gates';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
@@ -189,6 +190,7 @@
   import { Face, TABS, column, showFace } from './chat-registry.svelte';
   import { newProjectFlowOn } from '../../../packages/home-ui/src/new-project/flag';
   import { Opens as FirstOpens, failingLine, firstRun, firstRunDone } from './first-run.svelte';
+  import { beforeAfter, closeBeforeAfter, pagesAre } from './before-after/before-after.svelte';
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
   import { pickedRequest, startChoices } from './swipes/choices.svelte';
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
@@ -293,7 +295,7 @@
   import { previewLockedOf } from './client-preview-view';
   import type { GithubMenu } from '../host/github-account';
   import { FigmaStep, type FigmaView, type OpenTarget } from '../host/figma-view';
-  import { BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
+  import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
   import { heardDesigns, wire } from './designs-read.svelte';
@@ -637,9 +639,10 @@ import { canvasSurface } from './canvas-surface';
   import { ADD_LOOP_ITEM, Command, askItem, menuFor, pickedOf } from './structure-menu';
   import { LIBRARY_ID, insertMenu } from './add-menu';
   import { libraryTarget } from './library-target';
-  import { modeOfKey } from './modes';
+  import { modeOfKey, toolKeyOf } from './modes';
+  import { UndoOwner, draftKeeper, undoOwner } from './field-draft';
   import { browseHistory } from './history';
-  import { PRESETS, SIZES, Size, Snap, fitOf, frameOf, pageBoxOf, savedSize, sizeForKey, snapped } from './sizes';
+  import { PRESETS, SIZES, Size, Snap, fitOf, frameOf, pageBoxOf, savedSize, sizeKeyOf, SizeSink, snapped } from './sizes';
   import { breakpointOfSize } from './usage-report';
   import { Where } from '@feega/plugin-api/manifest';
   import type { Place as PluginPlace } from '@feega/plugin-api/protocol';
@@ -2844,6 +2847,22 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => (due.board ? showBoardItem(due.board, undefined) : go(due.route, Arrival.Typed)));
   });
 
+  onMount(() => {
+    const moveTo = () => {
+      const due = readBack(location.hash);
+      if (!due) {
+        return;
+      }
+
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      due.board ? showBoardItem(due.board, undefined) : go(due.route, Arrival.Typed);
+    };
+
+    window.addEventListener('hashchange', moveTo);
+
+    return () => window.removeEventListener('hashchange', moveTo);
+  });
+
   function pickRailAgent(def: AgentDef) {
     agentFocus.slug = def.slug;
     settingsSlug = null;
@@ -3641,9 +3660,15 @@ import { canvasSurface } from './canvas-surface';
 
   const SEE_TOP_PX = 120;
 
-  async function seeChange(files: string[]) {
-    const selector = targetSelector({ agent: '', file: files[0] });
-    const found = selector && liveFrame ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
+  const seeChange = (diffs: DiffView[]) => toHost({ kind: ToHost.ChangeSpot, diff: diffs[0] });
+
+  async function showSpot(file: string, line: number | null) {
+    const selector = targetSelector({ agent: '', file, line: line ?? undefined });
+    if (!selector || (shown === ViewKind.PagesCanvas && (await flashOnCanvas(selector)))) {
+      return;
+    }
+
+    const found = liveFrame ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
     found && bridge.scroll(0, found.y - SEE_TOP_PX);
   }
 
@@ -5206,6 +5231,7 @@ import { canvasSurface } from './canvas-surface';
         go(m.route);
       }
     },
+    [ToView.ChangeSpot]: (m) => void showSpot(m.file, m.line),
     [ToView.Patch]: (m) => patchFrame(m),
     [ToView.Undone]: (m) => void showUndone(m),
     [ToView.Plugin]: (m) => plugins.answer(m.id, m.result),
@@ -6129,6 +6155,10 @@ import { canvasSurface } from './canvas-surface';
     swipeFacts.leave = () => toHost({ kind: ToHost.PageVariantUse, id: null });
     swipeFacts.talk = (card) => swipeChat(card, '');
   });
+  $effect(() => {
+    const now = { url: url ?? '', route: shownRoute, variants: pageVariantView?.rows ?? [] };
+    untrack(() => pagesAre(now.url, now.route, now.variants));
+  });
   let routeBeforeVisit = '/';
 
   function pickPageState(next: PageStateChoice) {
@@ -6369,13 +6399,19 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
-  const focusDevice = (next: Size) => (pageCommand.device = { size: next, n: (pageCommand.device?.n ?? 0) + 1 });
+  const focusDevice = (next: Size | typeof ALL_DEVICES) => (pageCommand.device = { size: next, n: (pageCommand.device?.n ?? 0) + 1 });
 
   function pickSize(next: Size) {
     toHost({ kind: ToHost.Usage, event: WebviewUsage.BreakpointSwitch, dims: { breakpoint: breakpointOfSize(next) } });
     size = next;
     savePrefs();
   }
+
+  const SIZE_SINKS: Record<SizeSink, (next: Size) => void> = {
+    [SizeSink.Editor]: pickSize,
+    [SizeSink.Canvas]: (next) => focusDevice(next === Size.Full ? ALL_DEVICES : next),
+    [SizeSink.Single]: (next) => (pageView.device = next)
+  };
 
   function startDrag(e: PointerEvent, side: number) {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -7891,8 +7927,17 @@ import { canvasSurface } from './canvas-surface';
   const ARROWS = Object.values(Arrow);
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
+  const drafts = draftKeeper();
+  const PANEL_FIELDS = '[data-field], .right, .panel, [data-testid="phone-element"]';
+
+  const filesUndo = (e: KeyboardEvent) => undoOwner({ typing: typing(e), inPanel: Boolean((e.target as HTMLElement | null)?.closest?.(PANEL_FIELDS)), drafting: drafts.holds(e.target) }) === UndoOwner.Files;
+
   function onKey(e: KeyboardEvent) {
     if (escapeHeldByLayer(e)) {
+      return;
+    }
+    if (beforeAfter.shown) {
+      e.key === 'Escape' && closeBeforeAfter();
       return;
     }
     if (isCompareKey(e) && !typing(e)) {
@@ -7914,8 +7959,7 @@ import { canvasSurface } from './canvas-surface';
     const cmdEarly = e.metaKey || e.ctrlKey;
     const earlyLetter = letterOf(e);
     if (cmdEarly && (earlyLetter === 'z' || (earlyLetter === 'y' && isRedo(e, isMac)))) {
-      const inRightBar = Boolean((e.target as HTMLElement | null)?.closest?.('[data-field], .right, .panel, [data-testid="phone-element"]'));
-      if (!typing(e) || inRightBar) {
+      if (filesUndo(e)) {
         e.preventDefault();
         toHost({ kind: isRedo(e, isMac) ? ToHost.Redo : ToHost.Undo });
         return;
@@ -7931,10 +7975,8 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     if (chatLayout && !typing(e) && !editing && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const key = e.key.toLowerCase();
-      key === 'e' && (e.preventDefault(), chooseTool(Mode.Design));
-      key === 'h' && (e.preventDefault(), chooseTool(Mode.Navigate));
-      key === 'i' && (e.preventDefault(), chooseTool(Mode.Interact));
+      const tool = toolKeyOf(e);
+      tool && (e.preventDefault(), chooseTool(tool));
     }
     if (chatLayout && e.key === 'Escape' && column.face === Face.Comments) {
       e.preventDefault();
@@ -7955,6 +7997,12 @@ import { canvasSurface } from './canvas-surface';
     if (arrow && picked && !several && mode === Mode.Design && !editing && !typing(e) && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       void nudgeKey(arrow, e.shiftKey);
+      return;
+    }
+    const sized = e.metaKey || e.ctrlKey || e.altKey || typing(e) || editing ? null : sizeKeyOf(e.key, { canvas: canvasShown !== null, single: pageViewShown && pageView.mode === PageMode.Single });
+    if (sized) {
+      e.preventDefault();
+      SIZE_SINKS[sized.sink](sized.size);
       return;
     }
     if (canvasShown && pageFocus === null) {
@@ -7994,12 +8042,11 @@ import { canvasSurface } from './canvas-surface';
       l: () => e.shiftKey && picked && toggleFlag('locked', picked.source),
       '[': () => go(history.back()),
       ']': () => go(history.forward()),
-      r: () => go(route),
+      r: reloadPage,
       k: () => (askTargetOf(chatNow.open) === AskTarget.Chat ? (chatFocus += 1) : quickRect && quickTick++)
     };
     const letter = letterOf(e);
-    const inRightBar = Boolean((e.target as HTMLElement | null)?.closest?.('[data-field], .right, .panel'));
-    if (cmd && shortcuts[letter] && !(letter === 'z' && typing(e) && !inRightBar)) {
+    if (cmd && shortcuts[letter] && !(letter === 'z' && !filesUndo(e))) {
       e.preventDefault();
       shortcuts[letter]();
       return;
@@ -8015,11 +8062,6 @@ import { canvasSurface } from './canvas-surface';
     const next = modeOfKey(letter);
     if (next) {
       setMode(next);
-      return;
-    }
-    const preset = mode === Mode.Design ? sizeForKey(e.key) : null;
-    if (preset) {
-      pickSize(preset);
     }
   }
 
@@ -8056,7 +8098,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 
-<svelte:window onpagehide={() => draftKept?.flush()} bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={(e) => (noteLoader(e), heardCanvasTree(e))} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={(e) => (railShortcut(e), onKey(e))} onpaste={pasted} onfocusout={fieldBlurred} />
+<svelte:window onpagehide={() => draftKept?.flush()} bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={(e) => (noteLoader(e), heardCanvasTree(e))} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={(e) => (railShortcut(e), onKey(e))} onpaste={pasted} oninputcapture={drafts.typed} onchangecapture={drafts.kept} onfocusout={(e) => (drafts.kept(e), fieldBlurred(e))} />
 <StillThere />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
@@ -8337,7 +8379,7 @@ import { canvasSurface } from './canvas-surface';
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
     {#if boardUp && !boardGone}{#key `${boards.open}|${boards.tick}`}<BoardCanvas {phone} only={soloFrame} onalone={chatLayout ? (id) => openFrame(boards.open!, id) : null} pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{/if}
-    {#if (canvasUp || canvasStowed) && url && !phoneFlowsOn}<div class="canvas-hold" class:stowed={canvasStowed} inert={canvasStowed}>{#key project}<AreaBoundary><PagesCanvas {speak} stowed={canvasStowed} onwantedit={() => chooseTool(Mode.Design)} bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={canvasStowed ? heldFocus : pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} {scales} onsize={editSize} onsizepreview={previewSize} onhug={hugSize} current={picked} company={several ? Company.Others : Company.Alone} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => (setSingle(null), toHost(DROP_MESSAGES[done.kind](pick, done)))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} onwander={(path) => visited(routeOf(path, url))} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} /></AreaBoundary>{/key}</div>{/if}
+    {#if (canvasUp || canvasStowed) && url && !phoneFlowsOn}<div class="canvas-hold" class:stowed={canvasStowed} inert={canvasStowed}>{#key project}<AreaBoundary><PagesCanvas {speak} stowed={canvasStowed} onwantedit={() => chooseTool(Mode.Design)} bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={canvasStowed ? heldFocus : pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn && badgeVisibility === BadgeVisibility.Shown} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} {scales} onsize={editSize} onsizepreview={previewSize} onhug={hugSize} current={picked} company={several ? Company.Others : Company.Alone} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => (setSingle(null), toHost(DROP_MESSAGES[done.kind](pick, done)))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} onwander={(path) => visited(routeOf(path, url))} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} /></AreaBoundary>{/key}</div>{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
@@ -8619,7 +8661,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null || panelUp}
-  <ChatColumn update={deskNow.state?.updateReady && !(wide && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn onsee={seeChange} update={deskNow.state?.updateReady && !(wide && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
 
@@ -8651,7 +8693,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet sideRail()}
   {#if paneId !== null}<div style:width="{paneNow.state?.left ?? 0}px"></div>{:else}
-  {#if railOn}<AreaBoundary><SideRail projects={railProjects} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail projects={railProjects} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} onconnect={account.visitor === undefined ? openConnectors : null} logo={logoBlock} /></AreaBoundary>{/if}
   {/if}
 {/snippet}
 
@@ -8905,6 +8947,9 @@ import { canvasSurface } from './canvas-surface';
 <AreaBoundary><ChatWindows windows={wins} {phone} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
 {/if}
 <WorktreeFrame oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
+{#if beforeAfter.shown}
+  <BeforeAfterView shown={beforeAfter.shown} />
+{/if}
 </div>
 
 {#if worktrees.open}
@@ -8971,7 +9016,7 @@ import { canvasSurface } from './canvas-surface';
     <PhoneBoardItem item={phoneItem} onwrite={(content) => writeContent(boardId, phoneItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [phoneItem.id])} onremove={() => removeItems(boardId, [phoneItem.id])} onclose={() => (boards.selected = [])} />
   {/if}
   {#if sheetOn === SheetKind.More}
-    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN.filter(modeShown))} publish={account.visitor || panelLayout ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} panel={panelLayout ? sharePanelRow : null} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
+    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN.filter(modeShown))} publish={account.visitor || panelLayout ? null : publishBlock} account={feegaBlock} onconnect={account.visitor === undefined ? () => (sheetsClose(), openConnectors()) : null} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} panel={panelLayout ? sharePanelRow : null} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
   {/if}
 {/if}
 

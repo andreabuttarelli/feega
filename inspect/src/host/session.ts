@@ -1,3 +1,5 @@
+import { spoilTurns } from './ai/turn-changes';
+import { spotOf } from './change-spot';
 import { readRolesCache, rolesCacheFile, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
 import { publish, publishInfo } from './deploy/publish';
@@ -1127,6 +1129,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const sentFromPanel = panelSend({ asks, ai, roleOf, authored });
 
+  async function turnUndone(chat: string, id: string) {
+    const out = await ai.takeBack(chat, id, edits.turnUndo);
+    out?.ok && (await edited(out, null, Replay.History));
+  }
+
   async function agentUndid(change: number) {
     reverted();
     const out = await edits.undoThrough(change);
@@ -1164,6 +1171,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   async function edited(out: Written, ask: EditAsk | null, replay = Replay.Fresh) {
     if (out.ok) {
+      spoilTurns(root);
       projects.edited();
       void personasNow.edited(out.path);
       if (usage) {
@@ -3188,6 +3196,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Impact]: (m) => impactShown(m.id, m.ask),
     [ToHost.Undo]: undo,
     [ToHost.AgentUndo]: (m) => agentUndoStep(m.id),
+    [ToHost.TurnUndo]: (m) => turnUndone(m.chat, m.id),
+    [ToHost.ChangeSpot]: async (m) => {
+      const spot = await spotOf(appRootNow(), m.diff);
+      spot && (await post({ kind: ToView.ChangeSpot, ...spot }));
+    },
     [ToHost.AgentPause]: (m) => agentSteps.pause(m.on),
     [ToHost.EmailAnswer]: (m) => emailAnswered(m.email),
     [ToHost.Open]: (m) => platform.openSource(root, m.at),

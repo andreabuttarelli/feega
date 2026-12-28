@@ -5,7 +5,7 @@ import type { Applied } from '../page-variants';
 import { applyDataProposal } from './data-apply';
 import { ProposalState, moveTo, type Proposal } from './proposal';
 import { listProposals, saveProposal } from './proposal-store';
-import { dropUndo, keepUndo, readUndo, restoreVariant, type UndoFile } from './undo-store';
+import { changedSince, dropUndo, keepUndo, readUndo, restoreVariant, type UndoFile } from './undo-store';
 
 export type InboxVariants = {
   has: (id: string) => Promise<boolean>;
@@ -15,7 +15,6 @@ export type InboxVariants = {
 
 const GONE = 'The proposal is gone';
 const NOTHING_TO_UNDO = 'There is nothing to undo here';
-const CHANGED_SINCE = (path: string) => `${path} changed since. Nothing was put back.`;
 
 const read = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null);
 
@@ -109,7 +108,7 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
     for (const file of files) {
       const moved = (await read(join(root(), file.path))) !== file.after;
       if (found.state === ProposalState.Accepted && moved) {
-        return { ok: false, reason: CHANGED_SINCE(file.path) };
+        return { ok: false, reason: changedSince(file.path) };
       }
     }
     for (const file of files) {

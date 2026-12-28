@@ -3,6 +3,7 @@ import { PanelTop } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
+import { lastRouteOf } from '../editor/place';
 import { Reach, changedSince, editorFor } from '../state/editor-link';
 import { markSeen, type Seen } from '../state/seen';
 import { persisted } from '../persisted';
@@ -18,10 +19,11 @@ const LOOKED_KEY = 'feega.editor.looked';
 
 const readLooked = (): Promise<Seen> => persisted.get(LOOKED_KEY).then((text) => (text ? (JSON.parse(text) as Seen) : {}), () => ({}));
 
-export function ChatEditorButton({ chat }: { chat: string }) {
+export function ChatEditorButton({ chat, project = '' }: { chat: string; project?: string }) {
   const { linked, transport, reconnect } = useApp();
   const link = editorFor(chat, linked);
   const [changed, setChanged] = useState(false);
+  const [route, setRoute] = useState<string | undefined>(undefined);
   const [off, setOff] = useState(false);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export function ChatEditorButton({ chat }: { chat: string }) {
 
     const read = () =>
       void Promise.all([transport.proposals(), transport.listThreads(), readLooked()]).then(
-        ([rows, threads, looked]) => setChanged(changedSince(rows, chat, threads.find((thread) => thread.id === chat)?.updatedAt ?? 0, looked[chat])),
+        ([rows, threads, looked]) => (setRoute(lastRouteOf(rows, chat)), setChanged(changedSince(rows, chat, threads.find((thread) => thread.id === chat)?.updatedAt ?? 0, looked[chat]))),
         () => undefined
       );
     read();
@@ -53,7 +55,7 @@ export function ChatEditorButton({ chat }: { chat: string }) {
 
     void readLooked().then((looked) => persisted.set(LOOKED_KEY, JSON.stringify(markSeen(looked, chat, Date.now()))).catch(() => undefined));
     setChanged(false);
-    router.push({ pathname: '/editor', params: { host: link.host, chat } });
+    router.push({ pathname: '/editor', params: { host: link.host, chat, where: project, ...(route && { route }) } });
   };
 
   return (
