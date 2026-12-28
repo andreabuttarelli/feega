@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Grade } from '../../../../packages/site-grade/src/types';
-import { chromeBinary, launchChrome, type Chrome } from '../agent-loop/chrome';
+import { launchChrome, type Chrome } from '../agent-loop/chrome';
+import { installedBrowser } from '../render-page';
 import { Device } from '../agent-loop/frames';
 import { NoBrowser, type Grader } from './score-audit';
 
@@ -24,7 +25,7 @@ const gradeAt = async (chrome: Chrome, device: Device, url: string, script: stri
 export const pageGrader =
   (distDir: string): Grader =>
   async (url) => {
-    const binary = await chromeBinary();
+    const binary = await installedBrowser();
     if (!binary) {
       throw new NoBrowser();
     }

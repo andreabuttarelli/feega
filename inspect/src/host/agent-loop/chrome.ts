@@ -1,8 +1,4 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { installedBrowser } from '../render-page';
 import { FRAMES, type Device } from './frames';
 
 export type ChromePage = {
@@ -18,7 +14,6 @@ type Pending = { resolve: (value: any) => void; reject: (error: Error) => void }
 
 type Message = { id?: number; method?: string; params?: any; result?: any; error?: { message: string }; sessionId?: string };
 
-const MAC_CACHE = join(homedir(), 'Library', 'Caches', 'ms-playwright');
 const SEPARATOR = '\0';
 const PIPE_FDS = 5;
 const LOAD_TIMEOUT_MS = 20_000;
@@ -27,8 +22,6 @@ const CALL_TIMEOUT_MS = 30_000;
 const MAX_SHOT_HEIGHT = 3000;
 const IDLE_EVENT = 'networkIdle';
 const LAUNCH_FLAGS = ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--hide-scrollbars', '--remote-debugging-pipe', 'about:blank'];
-
-export const chromeBinary = async (): Promise<string | null> => (await installedBrowser()) ?? (existsSync(MAC_CACHE) ? installedBrowser({ PLAYWRIGHT_BROWSERS_PATH: MAC_CACHE }) : null);
 
 export async function launchChrome(binary: string): Promise<Chrome> {
   const child: ChildProcess = spawn(binary, LAUNCH_FLAGS, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
