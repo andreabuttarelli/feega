@@ -382,3 +382,12 @@ test "an open menu is drawn after the canvas chrome, so above it" {
     assert parts.len() > 1u64
     assert parts[0].contains("+ Tablet".clone())
 }
+
+test "a short page keeps the height of its device" {
+    let s = State {}
+    s.project.hear(["engine", "height\t0\t70", "height\t1\t70", "height\t2\t70", "height\t3\t2400"])
+    assert s.project.tall(0u64, 900.0) == 900.0
+    assert s.project.tall(1u64, 844.0) == 844.0
+    assert s.project.tall(2u64, 1024.0) == 1024.0
+    assert s.project.tall(3u64, 1080.0) == 2400.0
+}
