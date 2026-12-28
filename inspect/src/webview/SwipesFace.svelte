@@ -2,12 +2,13 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import Undo2 from '@lucide/svelte/icons/undo-2';
-  import { Decision, pullOf } from '../../../packages/swipe-model/src';
+  import { Decision, KeyAct, StageAct, pullOf, stageAct } from '../../../packages/swipe-model/src';
     import { ToHost } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
   import { toHost } from './host';
   import CardBody from './swipes/CardBody.svelte';
+  import StageGround from './swipes/StageGround.svelte';
   import { Shape, wordsOf } from './swipes/card-words';
   import { canUndo, close, confirm, current, decide, facts, failure, neverAgain, progress, proposalOf, shapeOf, start, undo, unsure, upNext, wantPictures } from './swipes/swipe-deck.svelte';
   import type { FaceProps } from './chat-registry.svelte';
@@ -16,12 +17,13 @@
 
   const FEEGO_PROVIDER = 'feega';
   const TILT = 0.04;
-  const KEY_DECISION: Record<string, Decision> = { ArrowRight: Decision.Yes, ArrowLeft: Decision.No };
 
   let dx = $state(0);
   let dy = $state(0);
   let dragging = $state(false);
   let showingBefore = $state(false);
+  let held = $state(false);
+  let details = $state(false);
   let origin = { x: 0, y: 0 };
 
   const top = $derived(current());
@@ -45,6 +47,7 @@
       top && wantPictures(top);
       proposal && facts.open(proposal);
       showingBefore = false;
+      details = false;
     });
   });
 
@@ -66,22 +69,42 @@
 
   function key(event: KeyboardEvent) {
     const target = event.target as HTMLElement | null;
-    if (target?.matches('input, textarea, [contenteditable="true"]')) {
+    const editing = target?.matches('input, textarea, [contenteditable="true"]') ?? false;
+    const onButton = target?.matches('button') && (event.key === 'Enter' || event.key === ' ');
+    const act = stageAct({ key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, editing }, { asking: unsure() });
+    if (act === null || onButton) {
       return;
     }
-    const decision = KEY_DECISION[event.key];
-    if (decision) {
-      event.preventDefault();
-      choose(decision);
-    }
-    if (event.key === 'z' && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
+    event.preventDefault();
+    if (act === Decision.Yes || act === Decision.No) {
+      choose(act);
+    } else if (act === KeyAct.Undo) {
       void undo();
+    } else if (act === StageAct.HoldNow) {
+      held = true;
+    } else if (act === StageAct.Details) {
+      details = !details;
+    } else if (act === StageAct.Confirm) {
+      confirm();
+    } else if (act === StageAct.Close) {
+      close();
+    }
+  }
+
+  function keepKeys(event: MouseEvent) {
+    if ((event.target as HTMLElement).closest('button')) {
+      event.preventDefault();
+    }
+  }
+
+  function keyup(event: KeyboardEvent) {
+    if (event.key === ' ') {
+      held = false;
     }
   }
 
   function down(event: PointerEvent) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button, .details')) {
       return;
     }
     dragging = true;
@@ -119,9 +142,10 @@
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onkeyup={keyup} />
 
-<div class="face" data-testid="face-swipes" aria-label="Swipes with {def.name}">
+<div class="face" data-testid="face-swipes" onmousedown={keepKeys} aria-label="Swipes with {def.name}">
+  <StageGround project={facts.project} x={dx} />
   <header>
     <button type="button" class="back" data-testid="swipes-back" onclick={close}>close</button>
     {#if top}<span class="count" data-testid="swipes-progress">{total.done + 1} of {total.total}</span>{/if}
@@ -131,21 +155,21 @@
   {#if top}
     <div class="stage" role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
       {#each [...behind].reverse() as card, index (card.id)}
-        <div class="card peek" style:--depth={behind.length - index} aria-hidden="true"><h3>{wordsOf(card).title}</h3></div>
+        <div class="peek" style:--depth={behind.length - index} data-card={card.id} aria-hidden="true"></div>
       {/each}
       {#key top.id}
         <article class="card" class:dragged={dragging} style:transform="translate3d({pull.x}px, {pull.y}px, 0) rotate({pull.x * TILT}deg)" data-testid="swipe-card">
-          <CardBody card={top} big />
+          <CardBody card={top} big {held} bind:details />
           {#if failure()}<p class="warn" role="alert" data-testid="swipe-failure">{failure()}</p>{/if}
           {#if proposal && words?.shape === Shape.Change}
             <button type="button" class="hold" class:on={showingBefore} data-testid="swipes-hold" onpointerdown={() => hold(true)} onpointerup={() => hold(false)} onpointerleave={() => showingBefore && hold(false)}>hold to see before on the page</button>
           {/if}
           <div class="foot">
             <div class="actions">
-              <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={16} /></button>
+              <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={14} /></button>
               <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}{words?.yes}</button>
               <button type="button" class="feego" aria-label="Talk to Feego about this" data-testid="swipes-talk" onclick={talk}>
-                <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={44} badge={Badge.Hidden} still />
+                <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={28} badge={Badge.Hidden} still />
               </button>
             </div>
             <button type="button" class="never" data-testid="swipes-never" onclick={neverAgain}>Don't suggest this again</button>
@@ -163,26 +187,34 @@
 
 <style>
   .face {
+    position: relative;
     display: flex;
-    flex: 1;
+    flex: 1 1 var(--room, 0px);
     flex-direction: column;
+    box-sizing: border-box;
     min-height: 0;
-    padding: 0 18px 18px;
-    color: #f1efe9;
+    padding: 0 16px 16px;
+    border-radius: inherit;
+    color: #fff;
+    isolation: isolate;
     user-select: none;
+  }
+
+  .face > :global(.ground) {
+    z-index: -1;
   }
 
   header {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 6px 0 14px;
-    font-size: var(--sh-t14);
+    padding: 12px 0;
+    font-size: 13px;
   }
 
   .count {
     margin-right: auto;
-    color: #b9b4aa;
+    color: #cccccc;
   }
 
   .back,
@@ -190,11 +222,12 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 6px 12px;
+    height: 28px;
+    padding: 0 12px;
     border: 0;
     border-radius: 999px;
-    background: #1f1f1f;
-    color: #f1efe9;
+    background: rgb(8 8 8 / 0.72);
+    color: #fff;
     font: inherit;
     cursor: pointer;
   }
@@ -209,15 +242,14 @@
 
   .card {
     position: absolute;
-    inset: 0 0 28px;
+    inset: 0;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 20px;
+    width: min(100%, 1040px);
+    margin: 0 auto;
+    padding: 4px 0;
     overflow: hidden;
-    border-radius: 26px;
-    background: var(--sh-card);
-    box-shadow: 0 18px 50px rgb(0 0 0 / 0.5);
     transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
@@ -226,55 +258,32 @@
   }
 
   .peek {
-    inset: 0 0 28px;
-    background: #181818;
-    opacity: 0.7;
-    transform: translateY(calc(var(--depth) * 12px)) scale(calc(1 - var(--depth) * 0.04));
+    position: absolute;
+    top: calc(var(--depth) * -6px);
+    right: calc(max((100% - 1040px) / 2, 0px) + var(--depth) * 16px);
+    left: calc(max((100% - 1040px) / 2, 0px) + var(--depth) * 16px);
+    height: calc(var(--depth) * 6px);
+    border-radius: 24px 24px 0 0;
+    background: rgb(8 8 8 / 0.45);
     pointer-events: none;
-  }
-
-  h3 {
-    margin: 0;
-    font-size: var(--sh-t34);
-    font-weight: 500;
-    letter-spacing: -0.05em;
-    line-height: 1.04;
-  }
-
-  .why {
-    margin: 0;
-    color: #b9b4aa;
-    font-size: var(--sh-t15);
-  }
-
-  .shots {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-  }
-
-  .shots :global(.shot) {
-    height: auto;
-    min-height: 0;
   }
 
   .warn {
     margin: 0;
     color: #ff8a57;
-    font-size: var(--sh-t13);
+    font-size: 13px;
   }
 
   .hold {
     align-self: flex-start;
-    padding: 6px 12px;
+    height: 28px;
+    padding: 0 12px;
     border: 0;
     border-radius: 999px;
-    background: var(--sh-raised);
-    color: #b9b4aa;
+    background: rgb(8 8 8 / 0.72);
+    color: #cccccc;
     font: inherit;
-    font-size: var(--sh-t12);
+    font-size: 13px;
     cursor: pointer;
   }
 
@@ -302,7 +311,7 @@
     background: none;
     color: #9a968e;
     font: inherit;
-    font-size: var(--sh-t12);
+    font-size: 13px;
     font-weight: 500;
     cursor: pointer;
   }
@@ -314,31 +323,36 @@
   .no,
   .yes,
   .feego {
-    height: var(--sh-h48);
+    height: 28px;
     border: 0;
     border-radius: 999px;
     font: inherit;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
   }
 
   .no {
-    width: var(--sh-h48);
-    background: var(--sh-raised);
-    color: #f1efe9;
+    display: grid;
+    width: 28px;
+    place-items: center;
+    padding: 0;
+    background: rgb(8 8 8 / 0.72);
+    color: #fff;
   }
 
   .yes {
     flex: 1;
     padding: 0 18px;
-    background: var(--sh-warm);
+    background: #ff5100;
     color: #fff;
   }
 
   .feego {
     display: grid;
-    width: var(--sh-h48);
+    width: 28px;
     place-items: center;
+    padding: 0;
     background: transparent;
   }
 

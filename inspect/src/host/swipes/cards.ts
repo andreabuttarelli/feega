@@ -63,6 +63,8 @@ const FALLBACK_TITLE: Record<CardKind, string> = {
 
 const base = (id: string, kind: CardKind, agent: string, title: string, why: string, at: number, groupKey: string) => ({ id, kind, agent, title: plainTitle(title, FALLBACK_TITLE[kind]), why, at, groupKey, yesLabel: YES[kind] });
 
+const briefOf = ({ brief }: Proposal) => (brief ? { brief } : {});
+
 export function fromProposal(proposal: Proposal, shape?: ProposalShape): SwipeCard {
   const id = idOf(Source.Proposal, proposal.id);
   const at = Date.parse(proposal.at);
@@ -71,10 +73,10 @@ export function fromProposal(proposal: Proposal, shape?: ProposalShape): SwipeCa
   if (proposal.data) {
     const fields = proposal.data.files.map((file) => ({ label: file.path, before: '', after: file.content }));
 
-    return { ...base(id, CardKind.ContentChange, proposal.agent, proposal.line, why, at, proposal.data.view), preview: { kind: CardKind.ContentChange, entry: proposal.data.view, fields } };
+    return { ...base(id, CardKind.ContentChange, proposal.agent, proposal.line, why, at, proposal.data.view), preview: { kind: CardKind.ContentChange, entry: proposal.data.view, fields, ...briefOf(proposal) } };
   }
 
-  return { ...base(id, CardKind.PageChange, proposal.agent, proposal.line, why, at, proposal.route), preview: { kind: CardKind.PageChange, route: proposal.route, routes: shape?.routes ?? [proposal.route], files: shape?.files ?? 0, sees: proposal.sees } };
+  return { ...base(id, CardKind.PageChange, proposal.agent, proposal.line, why, at, proposal.route), preview: { kind: CardKind.PageChange, route: proposal.route, routes: shape?.routes ?? [proposal.route], files: shape?.files ?? 0, sees: proposal.sees, ...briefOf(proposal) } };
 }
 
 const pagesOf = (files: string[]) => [...new Set(files.flatMap((file) => routeOfFile(file) ?? []))];

@@ -16,7 +16,7 @@ export enum Shot {
 
 export type Picture = { state: Shot; png?: string; reason?: string };
 
-export const facts = $state<{ proposals: Proposal[]; shapes: Record<string, ProposalShape>; open: (proposal: Proposal) => void; leave: () => void; talk: (card: DeckCard) => void }>({ proposals: [], shapes: {}, open: () => undefined, leave: () => undefined, talk: () => undefined });
+export const facts = $state<{ project: string; proposals: Proposal[]; shapes: Record<string, ProposalShape>; open: (proposal: Proposal) => void; leave: () => void; talk: (card: DeckCard) => void }>({ project: '', proposals: [], shapes: {}, open: () => undefined, leave: () => undefined, talk: () => undefined });
 
 export const pictures = $state<Record<string, Partial<Record<PictureSide, Picture>>>>({});
 
