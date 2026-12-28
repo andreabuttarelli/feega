@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { GLANCE, Life, REST, nextGlance, type Look } from './glance';
-  import { typingIn } from './selection-keys';
+  import { Life, REST } from './glance';
+  import { keepAlive } from './alive';
   import { BALL, FEEGO_FACES, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
   import GrainBody from './GrainBody.svelte';
   import FaceFeatures from './FaceFeatures.svelte';
@@ -10,11 +10,12 @@
 
   type Props = { size: number; life?: Life };
 
-  let { size, life = Life.Still }: Props = $props();
+  let { size, life = Life.Alive }: Props = $props();
 
   let eyes = $state(REST);
   let hidden = $state(typeof document !== 'undefined' && document.hidden);
-  let typing = $state(false);
+  let expression = $state<string | null>(null);
+  let element = $state<HTMLElement>();
   let dragging = $state(false);
   const seedOf = chatFaceSeed();
   const look = $derived.by(() => {
@@ -25,44 +26,29 @@
   const row = $derived(shapeOf(look.shape));
   let calm = $state(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  const running = $derived(life === Life.Alive && !hidden && !typing && !dragging && !calm);
+  const running = $derived(life === Life.Alive && !hidden && !dragging && !calm);
 
   $effect(() => {
     if (!running) {
       return;
     }
-
-    let timer: ReturnType<typeof setTimeout>;
-    let previous: Look | null = null;
-
-    const wait = () => {
-      const next = nextGlance(previous, Math.random);
-      previous = next.look;
-      timer = setTimeout(() => {
-        eyes = GLANCE[next.look];
-        timer = setTimeout(() => {
-          eyes = REST;
-          wait();
-        }, next.holdMs);
-      }, next.pauseMs);
-    };
-
-    wait();
+    const stop = keepAlive(element ?? null, () => look.face, (next, face) => ((eyes = next), (expression = face)));
 
     return () => {
-      clearTimeout(timer);
+      stop();
       eyes = REST;
+      expression = null;
     };
   });
 </script>
 
-<svelte:document onvisibilitychange={() => (hidden = document.hidden)} onfocusin={(e) => (typing = typingIn(e.target as HTMLElement | null))} onfocusout={() => (typing = false)} />
+<svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
 <svelte:window onpointerdown={() => (dragging = true)} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)} />
 
-<span class="mark" style:--size="{size}px" style:--x="{(eyes.x * BALL) / size}px" style:--y="{(eyes.y * BALL) / size}px" style:--squash={eyes.squash} style:--ms="{eyes.ms}ms" aria-hidden="true">
+<span bind:this={element} class="mark" data-face={expression ?? look.face} style:--size="{size}px" style:--x="{(eyes.x * BALL) / size}px" style:--y="{(eyes.y * BALL) / size}px" style:--squash={eyes.squash} style:--ms="{eyes.ms}ms" aria-hidden="true">
   <svg width={size} height={size} viewBox={`0 0 ${BALL} ${BALL}`}>
     <GrainBody shape={row.id} color={look.color} seed={FEEGO_SEED} {size} />
-    <g transform={fitTransform(row)}><g class="eyes"><FaceFeatures spec={FEEGO_FACES[look.face]} /></g></g>
+    <g transform={fitTransform(row)}><g class="eyes"><FaceFeatures spec={FEEGO_FACES[expression ?? look.face]} /></g></g>
   </svg>
 </span>
 

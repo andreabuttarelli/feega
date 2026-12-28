@@ -8,6 +8,8 @@
   import { GAZE_ARC, GAZE_REACH_PX, LOADING_FACE_MS, avatarBeatAt, decalTransform, cycleFaceAt, type AvatarBeat, type AvatarMove } from './avatar-faces';
   import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, morphArcPath, planMorph, toMorphSpec, type MorphSpec } from './avatar-morph';
   import { Idle } from './avatar-motion';
+  import { keepAlive } from './alive';
+  import { REST } from './glance';
   import { lookBook } from './look-book.svelte';
 
   type Props = { seed: string; size?: number; label?: string; idle?: Idle; face?: AvatarFace; color?: string; busy?: boolean; avoid?: readonly AvatarFace[]; react?: string };
@@ -29,6 +31,7 @@
   let step = $state(0);
   let beatFace = $state<AvatarFace | null>(null);
   let move = $state<AvatarMove | null>(null);
+  let eyes = $state(REST);
   let tween = $state<MorphSpec | null>(null);
   let gazeX = $state(0);
   let gazeY = $state(0);
@@ -72,9 +75,10 @@
       return;
     }
     if (!livelier) {
-      const id = setInterval(() => step++, LOADING_FACE_MS);
+      let cycle: ReturnType<typeof setInterval>;
+      const start = setTimeout(() => (cycle = setInterval(() => step++, LOADING_FACE_MS)), Math.random() * LOADING_FACE_MS);
 
-      return () => clearInterval(id);
+      return () => (clearTimeout(start), clearInterval(cycle));
     }
 
     const seedNumber = Math.floor(Math.random() * SEED_RANGE);
@@ -118,6 +122,19 @@
       watcher?.disconnect();
       document.removeEventListener('visibilitychange', sync);
       move = null;
+    };
+  });
+
+  $effect(() => {
+    if (active) {
+      return;
+    }
+    const stop = keepAlive(element, () => untrack(() => resting), (next, expression) => ((eyes = next), (beatFace = expression as AvatarFace | null)));
+
+    return () => {
+      stop();
+      eyes = REST;
+      beatFace = null;
     };
   });
 
@@ -247,6 +264,7 @@
   <GrainBody shape={row.id} color={fill} seed={grain} {size} />
   <g transform={fitTransform(row)}>
   <g class="face" class:nod={move === 'nod'} class:tilt={move === 'tilt'} class:stretch={move === 'stretch'} class:pop={popped} onanimationend={() => ((move = null), (popped = false))}>
+    <g class="eyes" style:transform="translate({eyes.x}px, {eyes.y}px) scaleY({eyes.squash})" style:transition-duration="{eyes.ms}ms">
     <g transform={`rotate(${drawn.roll} 20 20)`}>
       {#each drawn.features as feature, at (at)}
         <g transform={decalTransform(feature.x + drawn.yaw + gazeX, feature.y + gazeY, feature.kind === 'blob' ? feature.tilt : 0)}>
@@ -258,11 +276,19 @@
         </g>
       {/each}
     </g>
+    </g>
   </g>
   </g>
 </svg>
 
 <style>
+  .eyes {
+    transform-box: view-box;
+    transform-origin: 20px 20px;
+    transition-property: transform;
+    transition-timing-function: ease-in-out;
+  }
+
   .persona-avatar {
     display: block;
     flex: none;
