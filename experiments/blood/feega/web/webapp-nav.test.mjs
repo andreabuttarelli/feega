@@ -164,3 +164,10 @@ test('invite acceptance lands on the team with the join result or back on login 
   assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'expired' }), '/login?invite_error=expired')
   assert.equal(inviteLandingTarget({ accepted: false, already: false, outcome: 'other' }), '/login?invite_error=invalid')
 })
+
+test('Stripe portal return lands on billing and keeps the billing query rules', () => {
+  assert.equal(redirectOf({ path: '/app/settings/billing', search: '', signedIn: true }), null)
+  assert.equal(dashboardGateFor('/app/settings/billing'), '/login?next=%2Fapp%2Fsettings%2Fbilling')
+  assert.equal(returnPathOf('/app/settings/billing?checkout=canceled'), '/app/settings/billing?checkout=canceled')
+  assert.deepEqual(billingOutcomeOf(''), { outcome: '', sessionId: '' })
+})
