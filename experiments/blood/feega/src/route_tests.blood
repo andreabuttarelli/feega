@@ -1,0 +1,253 @@
+namespace app
+
+test "navigation history walks back and forward and drops the tail on a new visit" {
+    let p = Project {}
+    p.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/"])
+    p.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/about"])
+    p.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/about"])
+    assert p.can_back()
+    assert !p.can_forward()
+    assert p.nav_back() == .Some("/".clone())
+    assert p.route == "/"
+    assert !p.can_back()
+    assert p.can_forward()
+    assert p.nav_forward() == .Some("/about".clone())
+    assert p.route == "/about"
+    assert p.nav_forward() is .None
+    assert p.nav_back() == .Some("/".clone())
+    p.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/pricing"])
+    assert p.route == "/pricing"
+    assert !p.can_forward()
+    assert p.nav_back() == .Some("/".clone())
+    assert p.nav_forward() == .Some("/pricing".clone())
+}
+
+test "views go back, forward and reload the page" {
+    let s = State {}
+    s.project.connected = true
+    s.project.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/"])
+    s.project.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/about"])
+    views_apply(mut s, .NavBack)
+    assert s.project.route == "/"
+    assert s.ask.contains("page\t/")
+    views_apply(mut s, .NavForward)
+    assert s.project.route == "/about"
+    assert s.ask.contains("page\t/about")
+    views_apply(mut s, .NavReload)
+    assert s.ask.contains("__canvas")
+    assert s.ask.contains("reload")
+}
+
+test "views back does nothing at the start of history" {
+    let s = State {}
+    s.project.connected = true
+    s.project.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/"])
+    let before = s.ask.clone()
+    views_apply(mut s, .NavBack)
+    assert s.project.route == "/"
+    assert s.ask == before
+}
+
+fn rt_names(s: State) -> str {
+    let w = ui.Scene.open<Msg>(768u64, 1024.0, 720.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let b = w.a11y.curr.name_bytes()
+    std.text.from_utf8_lossy(b)
+}
+
+fn rt_waypoint() -> State {
+    let out = State {}
+    out.project.connected = true
+    out.project.url = "http://127.0.0.1:4000"
+    out.project.name = "shop"
+    out.project.route = "/"
+    out.project.routes = ["/".clone(), "/about".clone(), "/blog/[slug]".clone()]
+    out.pagelist.hear([
+        "pagelist",
+        "snapshot\t1\t/\t/\thttp://127.0.0.1:4000\tshop",
+        "node\t/\t\t1\t/\t/\t0\t0\t0\t\t0\t1\t/\t\t\t0\t0\t/ /\t",
+    ])
+    out
+}
+
+test "the top bar shows back, forward, reload and page controls" {
+    let s = rt_waypoint()
+    let names = rt_names(s)
+    assert names.contains("Back")
+    assert names.contains("Forward")
+    assert names.contains("Reload")
+    assert names.contains("Pages")
+    assert names.contains("More page options")
+}
+
+test "the top bar shows the address bar with its route parameters" {
+    let s = rt_waypoint()
+    s.project.route = "/blog/primo-post"
+    s.pagelist.hear([
+        "pagelist",
+        "snapshot\t1\t/blog/primo-post\t/blog/primo-post\thttp://127.0.0.1:4000\tshop",
+        "bar\tblog/[slug]\t/blog/primo-post",
+        "part\t\tblog",
+        "part\tslug\tprimo-post",
+        "example\tblog/[slug]\t/blog/primo-post\tprimo-post\tfound\t1\t1",
+        "example\tblog/[slug]\t/blog/feega-not-found\tNot found (404)\tnotfound\t0\t0",
+        "example\tblog/[slug]\t/feega-not-found\tError page\terror\t0\t0",
+    ])
+    let names = rt_names(s)
+    assert names.contains("blog")
+    assert names.contains("primo-post")
+}
+
+test "the pages panel header offers import and the new page menu" {
+    let s = rt_waypoint()
+    s.pagelist.open = true
+    let names = rt_names(s)
+    assert names.contains("Import a design")
+    assert names.contains("New page")
+    assert names.contains("Close pages")
+}
+
+test "new page menu picks blank or web page" {
+    let a = PagesArea {}
+    a.update(.NewMenu)
+    assert a.new_menu
+    a.update(.NewBlank)
+    assert a.new_page
+    assert !a.new_menu
+    a.update(.NewClose)
+    a.update(.NewMenu)
+    a.update(.NewWeb)
+    assert a.note.contains("web pages are not connected")
+    assert !a.new_menu
+}
+
+fn rt_stopped() -> State {
+    let s = State {}
+    s.project.connected = true
+    s.project.url = "http://127.0.0.1:4000"
+    s.project.name = "shop"
+    s.server.hear([
+        "server",
+        "state\tstopped\tDev server stopped\tred\tstopped\tany\t",
+        "problem\t1\tthe packages are not installed yet.\tinstall them\tinstall\t\t\t\t",
+    ])
+    s
+}
+
+test "the stopped server card shows with a url until dismissed and again after a restart" {
+    let s = rt_stopped()
+    assert server_ask_shown(s)
+    let out = s.server.update(.DismissAsk)
+    assert out == ""
+    assert !server_ask_shown(s)
+    s.server.hear(["server", "state\trunning\tDev server running\tgreen\trunning\tany\t"])
+    assert !server_ask_shown(s)
+    s.server.hear(["server", "state\tstopped\tDev server stopped\tred\tstopped\tany\t"])
+    assert server_ask_shown(s)
+    s.server.hear(["server", "problem\t1\tanother problem.\ttry again\tretry\t\t\t\t"])
+    assert server_ask_shown(s)
+}
+
+test "the stopped server card stays out of chat without a url" {
+    let s = rt_stopped()
+    s.project.url = ""
+    assert !server_ask_shown(s)
+}
+
+test "the stopped server card is drawn in chat with its actions" {
+    let s = rt_stopped()
+    let names = rt_names(s)
+    assert names.contains("the packages are not installed yet.")
+    assert names.contains("install them")
+    assert names.contains("show logs")
+    assert names.contains("not now")
+}
+
+test "dismissing the stopped server card hides it from chat" {
+    let s = rt_stopped()
+    let _ = s.server.update(.DismissAsk)
+    let names = rt_names(s)
+    assert !names.contains("the packages are not installed yet.")
+}
+
+fn rt_subagents() -> State {
+    let s = State {}
+    s.project.connected = true
+    s.project.url = "http://127.0.0.1:4000"
+    s.project.name = "shop"
+    s.crew.hear([
+        "crew",
+        "snap",
+        "conn\t1",
+        "activechat\tc1",
+        "subagent\tt1\tc1\tAudit headings\trunning\t100",
+        "substep\tt1\tRead headings\trunning",
+        "subagent\tt2\tc2\tCheck contrast\tstarting\t101",
+    ])
+    s
+}
+
+test "running subagents show in chat with their steps" {
+    let s = rt_subagents()
+    let names = rt_names(s)
+    assert names.contains("Audit headings")
+    assert names.contains("Read headings")
+    assert !names.contains("Check contrast")
+}
+
+test "keyboard back and forward walk the page history" {
+    let s = State {}
+    s.project.connected = true
+    s.project.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/"])
+    s.project.hear(["engine", "app\thttp://127.0.0.1:4000\tshop\t/about"])
+    keys_hear(mut s, ["keys", "back"])
+    assert s.project.route == "/"
+    assert s.ask.contains("page\t/")
+    keys_hear(mut s, ["keys", "forward"])
+    assert s.project.route == "/about"
+    keys_hear(mut s, ["keys", "reload"])
+    assert s.ask.contains("__canvas")
+}
+
+fn rt_dynamic() -> State {
+    let s = rt_waypoint()
+    s.project.route = "/blog/primo-post"
+    s.pagelist.hear([
+        "pagelist",
+        "snapshot\t1\t/blog/primo-post\t/blog/primo-post\thttp://127.0.0.1:4000\tshop",
+        "bar\tblog/[slug]\t/blog/primo-post",
+        "part\t\tblog",
+        "part\tslug\tprimo-post",
+        "example\tblog/[slug]\t/blog/primo-post\tprimo-post\tfound\t1\t1",
+        "example\tblog/[slug]\t/blog/feega-not-found\tNot found (404)\tnotfound\t0\t0",
+        "example\tblog/[slug]\t/feega-not-found\tError page\terror\t0\t0",
+    ])
+    s
+}
+
+test "the address bar picker offers the page examples, the 404 and the error page" {
+    let s = rt_dynamic()
+    let _ = s.pagelist.update(.Pick("blog/[slug]".clone(), "slug".clone()))
+    let names = rt_names(s)
+    assert names.contains("primo-post")
+    assert names.contains("Not found (404)")
+    assert names.contains("Error page")
+}
+
+test "the new page menu draws its blank and web page choices" {
+    let s = rt_dynamic()
+    s.pagelist.open = true
+    s.pagelist.new_menu = true
+    let names = rt_names(s)
+    assert names.contains("Blank / from library")
+    assert names.contains("Web page from URL")
+}
+
+test "the stopped server card sits with chat messages" {
+    let s = rt_stopped()
+    s.talk.items.push(ItemRow { kind: "agent", text: "Hello from the agent" })
+    let names = rt_names(s)
+    assert names.contains("Hello from the agent")
+    assert names.contains("the packages are not installed yet.")
+}

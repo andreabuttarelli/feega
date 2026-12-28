@@ -881,7 +881,12 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
         }
         .WelcomeBack => { if a.welcome_stage > 0 { a.welcome_stage -= 1 } }
         .WelcomeOrigin(_) => { a.welcome_stage = 2 }
-        .WelcomeNotNow => { out = "{\"kind\":\"welcome-close\"}"; a.view = 0; a.welcome_stage = 0 }
+        .WelcomeNotNow => {
+            out = "{\"kind\":\"welcome-close\"}"
+            a.view = 0
+            a.welcome_stage = 0
+            if a.project.len() > 0 { a.close() }
+        }
         .WelcomeGo => { a.line = "setting up the project needs an agent: not connected" }
         .Support(i) => {
             if i < 5u64 { let item = ST_SUPPORT_IDS[i].clone(); out = "{\"kind\":\"support\",\"item\":\"${item}\"}" }
@@ -2371,4 +2376,18 @@ pub fn start_pane(s: State, mut v: ui.View<Msg>) {
         if s.start.menu && s.start.settings_panel == 0u64 { st_menu(s, mut v) }
         if s.start.settings_panel > 0u64 && !(s.start.settings_over && s.start.settings_panel == SETTINGS_PANEL_ROUTINES) { settings_panel(s, mut v) }
     }
+}
+
+test "not now with an open project goes to the editor" {
+    let a = Start { open: true, view: 2, project: "shop" }
+    let out = a.update(.WelcomeNotNow)
+    assert !a.open
+    assert out == "{\"kind\":\"welcome-close\"}"
+}
+
+test "not now without a project stays on the start screen" {
+    let a = Start { open: true, view: 2 }
+    let _ = a.update(.WelcomeNotNow)
+    assert a.open
+    assert a.view == 0
 }

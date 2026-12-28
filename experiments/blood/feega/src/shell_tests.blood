@@ -1,0 +1,101 @@
+namespace app
+
+test "shell actions say not available here on the web" {
+    let a = ShellArea {}
+    assert !shell_available(a.clone())
+    assert shell_unavailable_text() == "not available here"
+    assert a.update(.OpenFolder) == ""
+    assert a.notice.contains("not available here")
+    assert a.update(.NewWindow) == ""
+    assert a.update(.RevealFolder) == ""
+    assert a.update(.CheckUpdates) == ""
+    assert a.update(.SignIn) == ""
+    assert a.update(.SecretRead) == ""
+    assert shell_ask_of(a.update(.OpenFolder)) == ""
+}
+
+test "the desktop host enables the shell area" {
+    let a = ShellArea {}
+    a.hear(["shell".clone(), "host\tmacos".clone()])
+    assert shell_available(a.clone())
+    assert a.update(.OpenFolder) == "open-folder"
+    assert a.update(.OpenFolderAt("/Users/ada/shop".clone())) == "open-folder\t/Users/ada/shop"
+    assert a.update(.NewWindow) == "new-window"
+    assert a.update(.RevealFolder) == "reveal-folder"
+}
+
+test "the shell area tracks the folder and recents" {
+    let a = ShellArea {}
+    a.hear(["shell".clone(), "host\tmacos".clone(), "folder\t/Users/ada/shop".clone(), "recents".clone(), "recent\t/Users/ada/shop".clone(), "recent\t/Users/ada/blog".clone()])
+    assert a.folder == "/Users/ada/shop"
+    assert a.recents.len() == 2u64
+    assert a.recents[1].name == "blog"
+    assert a.update(.ForgetRecent("/Users/ada/blog".clone())) == "forget-recent\t/Users/ada/blog"
+}
+
+test "updates follow the host state and ask to check or install" {
+    let a = ShellArea {}
+    a.hear(["shell".clone(), "host\tmacos".clone()])
+    assert a.update(.CheckUpdates) == "check-updates"
+    a.hear(["shell".clone(), "update\tavailable\t0.4.0\t\tstate".clone()])
+    assert a.update_state == "available"
+    assert a.update_version == "0.4.0"
+    assert shell_update_label(a.clone()) == "Feega 0.4.0 is available"
+    assert a.update(.InstallUpdate) == "install-update"
+    a.hear(["shell".clone(), "update\tready\t0.4.0\trestart to update to 0.4.0\tstate".clone()])
+    assert shell_update_label(a.clone()) == "Feega 0.4.0 is ready — restart to update"
+    assert shell_update_can_install(a.clone())
+    a.hear(["shell".clone(), "update\tfailed\t\tThe update failed. Try again later.\tstate".clone()])
+    assert a.update_state == "failed"
+    assert shell_update_label(a.clone()) == "The update failed. Try again later."
+}
+
+test "notifications send the typed text and clear the badge" {
+    let a = ShellArea {}
+    a.hear(["shell".clone(), "host\tmacos".clone()])
+    assert a.update(.NotifySend) == ""
+    assert a.notice.len() > 0u64
+    let _ = a.update(.NotifyDraft("Build finished".clone()))
+    assert a.update(.NotifySend) == "notify\tBuild finished"
+    assert a.notify_draft == ""
+    assert a.update(.BadgeClear) == "badge\t0"
+    assert a.update(.BadgeSet(3u64)) == "badge\t3"
+}
+
+test "secrets go to the keychain as hex and come back to the area" {
+    let a = ShellArea {}
+    a.hear(["shell".clone(), "host\tmacos".clone()])
+    let _ = a.update(.SecretKey("api-token".clone()))
+    let _ = a.update(.SecretValue("s3cret".clone()))
+    assert a.update(.SecretStore) == "secret-store\tapi-token\t733363726574"
+    a.hear(["shell".clone(), "secret\tapi-token\tstored\t".clone()])
+    assert a.secret_state == "stored"
+    assert a.update(.SecretRead) == "secret-read\tapi-token"
+    a.hear(["shell".clone(), "secret\tapi-token\tstored\t733363726574".clone()])
+    assert a.secret_read == "s3cret"
+    assert a.update(.SecretDelete) == "secret-delete\tapi-token"
+    a.hear(["shell".clone(), "secret\tapi-token\tdeleted\t".clone()])
+    assert a.secret_state == "deleted"
+    assert a.secret_read == ""
+    let _ = a.update(.SecretKey("".clone()))
+    assert a.update(.SecretStore) == ""
+}
+
+test "browser sign in asks the host and follows its status" {
+    let a = ShellArea {}
+    a.hear(["shell".clone(), "host\tmacos".clone()])
+    assert a.update(.SignIn) == "signin"
+    assert a.signin_state == "waiting"
+    a.hear(["shell".clone(), "signin\tsigned-in\tada@feega.app".clone()])
+    assert a.signin_state == "signed-in"
+    assert a.signin_email == "ada@feega.app"
+    assert a.update(.SignOut) == "signout"
+    assert a.update(.PendingSignIn("desktop.abc".clone())) == "pending-signin\tdesktop.abc"
+    assert a.update(.OpenUrl("https://oh.feega.app/cli/callback".clone())) == "open-url\thttps://oh.feega.app/cli/callback"
+}
+
+test "the desktop shell action asks the host with a shell request" {
+    let a = ShellArea {}
+    a.hear(["shell".clone(), "host\tmacos".clone()])
+    assert shell_ask_of(a.update(.CheckUpdates)) == "shell\tcheck-updates"
+}
