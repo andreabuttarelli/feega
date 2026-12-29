@@ -2800,3 +2800,9 @@ it stopped working. **Cause:** 0.9.1 lists chats per teammate (`slug`), a user i
 
 Signal: the export shows screens without your changes; grep of the bundle misses your strings.
 Move: give the worktree its own copy (`cp -cR <target> mobile/node_modules`, APFS clone) and export with `--clear`.
+
+## Claude through the gateway was billed for output only
+
+Signal: a Claude hold settles far below the gateway's `cost`. The gateway streams zero input usage
+in `message_start` and the real one in `message_delta`, unlike Anthropic. Move: meter against a
+captured stream of the upstream in use, and compare settled millicredits with its reported cost.
