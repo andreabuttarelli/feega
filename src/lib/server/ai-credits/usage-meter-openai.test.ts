@@ -40,6 +40,13 @@ describe('metering an OpenAI chat completion', () => {
     expect(seen.done).toEqual([{ model: 'google/gemini-4-neon', usage: { input: 0, output: 10, cacheRead: 0, cacheWrite5m: 100, cacheWrite1h: 0 } }]);
   });
 
+  it('reports what the gateway says the call cost, surcharge included', async () => {
+    const usage = { prompt_tokens: 100, completion_tokens: 10, cost: 0.0002938, gateway_cost: 0.0003938 };
+    const seen = await run(stream([chunk({ model: 'openai/gpt-6-luna', choices: [], usage }), chunk('[DONE]')]));
+
+    expect(seen.done[0].costUsd).toBe(0.0003938);
+  });
+
   it('counts tool call arguments as output when estimating', async () => {
     const seen = await run(stream([chunk({ model: 'm', choices: [{ delta: { tool_calls: [{ function: { arguments: 'y'.repeat(300) } }] } }] })]));
 

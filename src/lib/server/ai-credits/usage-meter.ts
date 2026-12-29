@@ -5,7 +5,9 @@ export enum Wire {
   OpenAI = 'openai'
 }
 
-export type Metered = { model: string; usage: TokenUsage };
+export type Metered = { model: string; usage: TokenUsage; costUsd?: number };
+
+type Billed = { usage?: { gateway_cost?: number } | null; provider_metadata?: { gateway?: { gatewayCost?: string } } };
 
 export type MeterHooks = {
   done: (seen: Metered) => unknown;
@@ -26,6 +28,12 @@ type OpenAIUsage = { prompt_tokens?: number; completion_tokens?: number; prompt_
 type OpenAIChunk = { model?: string; usage?: OpenAIUsage | null; choices?: { delta?: { content?: string | null; tool_calls?: { function?: { arguments?: string } }[] } }[] };
 
 const DONE_MARK = '[DONE]';
+
+const costOf = (reply: Billed): { costUsd?: number } => {
+  const costUsd = Number(reply.provider_metadata?.gateway?.gatewayCost ?? reply.usage?.gateway_cost);
+
+  return costUsd > 0 ? { costUsd } : {};
+};
 
 const openaiUsageOf = (raw: OpenAIUsage = {}): TokenUsage => {
   const cached = raw.prompt_tokens_details?.cached_tokens ?? 0;
@@ -61,6 +69,8 @@ const usageOf = (raw: RawUsage = {}): TokenUsage => {
   };
 };
 
+const reported = (raw: RawUsage): RawUsage => Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== null));
+
 const passedOn = (reply: Response): Headers => {
   const headers = new Headers(reply.headers);
   DROPPED_HEADERS.forEach((name) => headers.delete(name));
@@ -80,7 +90,7 @@ const eventsIn = (block: string): StreamEvent[] =>
       }
     });
 
-const bodyOf = (text: string): { model?: string; usage?: RawUsage } => {
+const bodyOf = (text: string): Billed & { model?: string; usage?: RawUsage } => {
   try {
     return JSON.parse(text);
   } catch {
@@ -92,7 +102,7 @@ async function meterJson(reply: Response, hooks: MeterHooks, wire: Wire): Promis
   const text = await reply.text();
   const body = bodyOf(text);
   if (body.model && body.usage) {
-    await hooks.done({ model: body.model, usage: wire === Wire.OpenAI ? openaiUsageOf(body.usage as OpenAIUsage) : usageOf(body.usage) });
+    await hooks.done({ model: body.model, usage: wire === Wire.OpenAI ? openaiUsageOf(body.usage as OpenAIUsage) : usageOf(body.usage), ...costOf(body as Billed) });
   }
 
   return new Response(text, { status: reply.status, headers: passedOn(reply) });
@@ -106,6 +116,8 @@ function meterStream(reply: Response, hooks: MeterHooks, wire: Wire): Response {
   let pending = '';
   let model = '';
   let usage: TokenUsage | null = null;
+  let raw: RawUsage = {};
+  let cost: { costUsd?: number } = {};
   let streamedChars = 0;
   let finished = false;
   let settled = false;
@@ -118,6 +130,7 @@ function meterStream(reply: Response, hooks: MeterHooks, wire: Wire): Response {
     streamedChars += openaiCharsOf(chunk);
     if (chunk.usage) {
       usage = openaiUsageOf(chunk.usage);
+      cost = costOf(chunk as Billed);
       finished = true;
     }
   };
@@ -128,13 +141,16 @@ function meterStream(reply: Response, hooks: MeterHooks, wire: Wire): Response {
     }
     if (event.type === 'message_start' && event.message) {
       model = event.message.model ?? '';
-      usage = usageOf(event.message.usage);
+      raw = event.message.usage ?? {};
+      usage = usageOf(raw);
     }
     if (event.type === 'content_block_delta') {
       streamedChars += textOf(event).length;
     }
     if (event.type === 'message_delta' && usage && event.usage?.output_tokens !== undefined) {
-      usage = { ...usage, output: event.usage.output_tokens };
+      raw = { ...raw, ...reported(event.usage) };
+      usage = usageOf(raw);
+      cost = costOf(event as Billed);
       finished = true;
     }
   };
@@ -167,7 +183,7 @@ function meterStream(reply: Response, hooks: MeterHooks, wire: Wire): Response {
     settled = true;
     feed(`${decoder.decode()}${EVENT_BREAK}`);
     if (finished && usage && model) {
-      await hooks.done({ model, usage });
+      await hooks.done({ model, usage, ...cost });
       return;
     }
     await hooks.cut(estimate());

@@ -1,6 +1,6 @@
 import { CHARS_PER_INPUT_TOKEN, LIMITS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } from './abuse-policy';
 import { Reserve, type Ledger } from './ledger';
-import { creditsOfMillicredits, millicreditsAt, priceOf, type ModelPrice, type TokenUsage } from './model-prices';
+import { creditsOfMillicredits, millicreditsAt, millicreditsOfCost, priceOf, type ModelPrice, type TokenUsage } from './model-prices';
 import { Wire, metered, type Metered } from './usage-meter';
 import { Scope, UPSTREAMS, UpstreamKind, isOutOfFunds, rewritten, type Upstream } from './upstream';
 
@@ -168,7 +168,7 @@ async function forward(request: Request, orgId: string, deps: ProxyDeps, route: 
     return (await isOutOfFunds(deps.upstream.kind, reply)) ? await outOfFunds(deps, reply.status) : reply;
   }
 
-  const worth = (seen: Metered) => millicreditsAt(route.settledPrice(seen.model) ?? price, seen.usage);
+  const worth = (seen: Metered) => Math.max(millicreditsAt(route.settledPrice(seen.model) ?? price, seen.usage), millicreditsOfCost(seen.costUsd ?? 0));
 
   let recorded = -PROGRESS_STEP_MILLICREDITS;
 
