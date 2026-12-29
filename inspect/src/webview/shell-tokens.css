@@ -1,12 +1,13 @@
 :root {
   --sh-bg: #080808;
   --sh-panel: #141414;
+  --sh-surface: #1a1a1a;
   --sh-sheet: #262626;
   --sh-stage: #161616;
-  --sh-card: #1c1c1c;
-  --sh-hover: #262626;
-  --sh-raised: #2a2a2a;
-  --sh-press: #333;
+  --sh-card: #222222;
+  --sh-hover: #2a2a2a;
+  --sh-raised: #303030;
+  --sh-press: #383838;
   --sh-warm: #ff5100;
   --sh-warm-hover: #ff6a26;
   --sh-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
