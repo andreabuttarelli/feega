@@ -2,7 +2,7 @@ import type { Run } from '../state/runs';
 import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 import { isAway, withoutCopies } from './away';
 
-export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
+export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
 
 const SEPARATOR = '|';
 const SOURCE_TIMEOUT_MS = 8000;
@@ -61,7 +61,8 @@ export class Hub implements Transport {
   }
 
   private first(): Source {
-    const source = this.sources.find((candidate) => candidate.reachable !== false) ?? this.sources[0];
+    const own = this.sources.filter((candidate) => !candidate.scoped);
+    const source = own.find((candidate) => candidate.reachable !== false) ?? own[0];
     if (!source) {
       throw new Error('Connect a computer first.');
     }
