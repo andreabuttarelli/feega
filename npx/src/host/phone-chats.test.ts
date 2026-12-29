@@ -1,19 +1,20 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { desktopSettingsPath } from '../../../inspect/src/host/home/recents';
 import { computerChats, hostChats } from './phone-chats';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-phone-chats-')));
 
-const project = (title: string) => {
-  const dir = tmp();
+const fill = (dir: string, title: string) => {
   mkdirSync(join(dir, '.feega/chats'), { recursive: true });
   writeFileSync(join(dir, '.feega/chats/index.json'), JSON.stringify({ c1: { id: 'c1', agent: 'claude', slug: null, title, createdAt: 1, updatedAt: 1 } }));
 
   return dir;
 };
+
+const project = (title: string) => fill(tmp(), title);
 
 const titles = (away: ReturnType<typeof computerChats>) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [] }))!).chats.map((chat: { title: string }) => chat.title);
 
@@ -39,5 +40,45 @@ describe('which chats of other projects a computer gives its phone', () => {
     const away = await hostChats([first, second, tmp()], first, async (dir) => dir);
 
     expect(titles(away)).toEqual(['Second root']);
+  });
+
+  it('tries a root that cannot be read again by itself until it can, then stops', async () => {
+    vi.useFakeTimers();
+    try {
+      const first = project('First root');
+      const second = join(tmp(), 'Second root');
+      let tries = 0;
+      const away = await hostChats([first, second], first, async (dir) => {
+        if (dir !== second) {
+          return dir;
+        }
+        tries += 1;
+
+        return existsSync(dir) ? dir : null;
+      });
+
+      expect(titles(away)).toEqual([]);
+      fill(second, 'Second root');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(titles(away)).toEqual(['Second root']);
+
+      const settled = tries;
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(tries).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a root in the list while it cannot be resolved', async () => {
+    vi.useFakeTimers();
+    try {
+      const [first, second] = [project('First root'), project('Second root')];
+      const away = await hostChats([first, second], first, async (dir) => (dir === second ? null : dir));
+
+      expect(titles(away)).toEqual(['Second root']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

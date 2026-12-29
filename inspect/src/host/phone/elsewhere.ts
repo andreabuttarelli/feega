@@ -25,7 +25,9 @@ const TAKEN_BACK = 'phone-taken-back';
 const CARRIED = [OPENS_LINE, 'ai-open', 'ai-image-get', 'ai-cancel', 'ai-answer', 'ai-queue-edit', 'ai-queue-remove', 'ai-mode', 'ai-config', 'ai-retry'];
 const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
-export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[] };
+export const RETRY_MS = 30_000;
+
+export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; retryMs?: number };
 
 export type Elsewhere = {
   hears: (text: string | null) => string | null;
@@ -88,23 +90,29 @@ const newestOf = (text: string): ChatRow[] => {
 const indexReader = () => {
   const read = new Map<string, { stamp: string; rows: ChatRow[] }>();
 
+  const cached = (project: Project): ChatRow[] => (real(project.dir) === null ? (read.get(project.key)?.rows ?? []) : []);
+
   return (project: Project): ChatRow[] => {
     const path = inside(project.chats, INDEX_FILE);
     if (!path) {
-      return [];
+      return cached(project);
     }
 
-    const { mtimeMs, size } = statSync(path);
-    const stamp = `${mtimeMs}:${size}`;
-    const known = read.get(path);
-    if (known?.stamp === stamp) {
-      return known.rows;
+    try {
+      const { mtimeMs, size } = statSync(path);
+      const stamp = `${mtimeMs}:${size}`;
+      const known = read.get(project.key);
+      if (known?.stamp === stamp) {
+        return known.rows;
+      }
+
+      const rows = newestOf(textOf(path) ?? '');
+      read.set(project.key, { stamp, rows });
+
+      return rows;
+    } catch {
+      return cached(project);
     }
-
-    const rows = newestOf(textOf(path) ?? '');
-    read.set(path, { stamp, rows });
-
-    return rows;
   };
 };
 
@@ -127,15 +135,57 @@ const attempt = <T>(work: () => T, otherwise: T): T => {
 
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
-export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry }: ElsewhereDeps): Elsewhere {
+export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, retryMs = RETRY_MS }: ElsewhereDeps): Elsewhere {
   const rowsOf = indexReader();
   const lines = reach && awayLines(reach, retry);
+  const known = new Map<string, Project>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const others = (): Project[] => {
+  function retryLater(unreadable: boolean): void {
+    if (!unreadable) {
+      timer && clearTimeout(timer);
+      timer = null;
+
+      return;
+    }
+    if (timer) {
+      return;
+    }
+    timer = setTimeout(() => {
+      timer = null;
+      try {
+        others();
+      } catch {
+        timer = null;
+      }
+    }, retryMs);
+    timer.unref?.();
+  }
+
+  function others(): Project[] {
     const own = real(current);
+    const dirs = [...new Set(projects())];
+    let unreadable = false;
+    const found = dirs.flatMap((dir) => {
+      const project = projectAt(dir);
+      if (project) {
+        known.set(dir, project);
 
-    return [...new Set(projects())].flatMap((dir) => projectAt(dir) ?? []).filter((project) => project.dir !== own);
-  };
+        return project.dir === own ? [] : [project];
+      }
+      if (real(dir) === null) {
+        unreadable = true;
+      }
+      const kept = known.get(dir);
+
+      return kept && kept.dir !== own ? [kept] : [];
+    });
+    const wanted = new Set(dirs);
+    [...known.keys()].filter((dir) => !wanted.has(dir)).forEach((dir) => known.delete(dir));
+    retryLater(unreadable);
+
+    return found;
+  }
 
   const chatsOf = (project: Project): ChatRow[] => {
     const rows = rowsOf(project);

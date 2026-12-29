@@ -8,8 +8,7 @@ import { desktopProjects, elsewhere } from './elsewhere';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-elsewhere-')));
 
-const project = (name: string, chats: Record<string, string>) => {
-  const dir = join(tmp(), name);
+const fill = (dir: string, chats: Record<string, string>) => {
   mkdirSync(join(dir, '.feega/chats'), { recursive: true });
   const index = Object.fromEntries(Object.keys(chats).map((id, at) => [id, { id, agent: 'claude', slug: null, title: chats[id], createdAt: at, updatedAt: at + 1 }]));
   writeFileSync(join(dir, '.feega/chats/index.json'), JSON.stringify(index));
@@ -17,6 +16,8 @@ const project = (name: string, chats: Record<string, string>) => {
 
   return dir;
 };
+
+const project = (name: string, chats: Record<string, string>) => fill(join(tmp(), name), chats);
 
 const PNG = Buffer.from('picture');
 const HASH = createHash('sha256').update(PNG).digest('hex');
@@ -162,6 +163,31 @@ describe('chats of the other opened projects', () => {
     expect(broken.hears('not json "ai-chats"')).toBe('not json "ai-chats"');
     expect(broken.says({ kind: 'ai-open', chat: row.id }, phone((text) => said.push(text)))).toBe(true);
     expect(said[0]).toContain('message-refused');
+  });
+
+  it('tries an unreadable folder again by itself and stops when it is back', async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      const away = elsewhere({ projects: () => ((calls += 1), listed), current: here });
+      expect(listOf(away)).toHaveLength(2);
+      rmSync(there, { recursive: true });
+      expect(listOf(away)).toHaveLength(2);
+
+      const started = calls;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls).toBeGreaterThan(started);
+
+      fill(there, { c1: 'Fix the header' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(listOf(away)).toHaveLength(2);
+
+      const settled = calls;
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(calls).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sees a change to a list it has already read', () => {
