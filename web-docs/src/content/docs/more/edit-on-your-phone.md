@@ -13,7 +13,7 @@ In the Feega app on iPad, a window wider than 600 px opens the desktop editor wi
 
 ## The same chat
 
-A chat open on your computer and on your phone is the same chat, live: the same messages in the same order, replies as they are written, and questions that close everywhere once you answer one. After the phone sleeps or loses the connection, it catches up. Opening a chat on the phone does not change what your computer shows. Both sides need a current version of Feega.
+A chat open on your computer and on your phone is the same chat, live: the same messages in the same order, replies as they are written, and questions that close everywhere once you answer one. After the phone sleeps or loses the connection, it catches up. The phone keeps the chats you opened, encrypted, shows them at once, and clears them when you sign out or unpair. Opening a chat on the phone does not change what your computer shows. Both sides need a current version of Feega.
 
 ## The page
 

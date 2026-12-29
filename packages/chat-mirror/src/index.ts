@@ -97,3 +97,27 @@ export function stillLocal<T extends Told>(shown: T[], host: T[]): T[] {
     return item.mids ? !item.mids.some((mid) => named.has(mid)) : !moved;
   });
 }
+
+type Asking<C> = { kind: string; connect?: C[]; origin?: string };
+
+const AGENT = 'agent';
+const FEEGA_ORIGIN = 'feega';
+
+export function connectsAt<C>(items: Asking<C>[]): Map<number, C[][]> {
+  const cards = new Map<number, C[][]>();
+  let waiting: { at: number; connect: C[]; byFeega: boolean }[] = [];
+
+  items.forEach((item, at) => {
+    if (item.kind === USER && item.connect) {
+      waiting.push({ at, connect: item.connect, byFeega: item.origin === FEEGA_ORIGIN });
+    }
+    if (item.kind === AGENT && waiting.length) {
+      const answered = waiting.filter((task) => task.byFeega).map((task) => task.connect);
+      answered.length && cards.set(at, answered);
+      waiting = [];
+    }
+  });
+  waiting.forEach((task) => cards.set(task.at, [task.connect]));
+
+  return cards;
+}

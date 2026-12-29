@@ -7,6 +7,8 @@ import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
 import { jumpShown, nextFollowing } from '../state/follow';
 import { foldSteps } from '../state/fold-steps';
+import { cardsOf } from '../state/connect-cards';
+import { ConnectCards } from './ConnectCards';
 import { Place, whereOf } from '../state/runs';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
 import { useDraft } from '../state/draft-store';
@@ -60,7 +62,7 @@ import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
 
-const visible = (item: Item): boolean => item.kind !== ItemKind.User || item.origin !== FEEGA_ORIGIN;
+const hidden = (item: Item): boolean => item.kind === ItemKind.User && item.origin === FEEGA_ORIGIN;
 
 enum AboveLine {
   None,
@@ -258,7 +260,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     transport.answer(id, permission, option);
   };
 
-  const folded = useMemo(() => foldSteps(shown(foldImported(items.filter(visible)), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, detail, unfolded]);
+  const cards = useMemo(() => cardsOf(items), [items]);
+  const folded = useMemo(() => foldSteps(shown(foldImported(items.filter((item) => !hidden(item) || cards.has(item))), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, cards, detail, unfolded]);
   const rows = folded.rows;
   const pictures = useMemo(() => picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), [items]);
   const env = useMemo(
@@ -430,7 +433,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
           ItemSeparatorComponent={() => <View style={{ height: space.s4 }} />}
           renderItem={({ item: row }) => (
             <View style={styles.entry}>
-              <ItemRow item={row.item} rowKey={row.key} />
+              {!hidden(row.item) && <ItemRow item={row.item} rowKey={row.key} />}
+              {cards.has(row.item) && <ConnectCards apps={cards.get(row.item)!} />}
               {row.changes && <ChangesChip diffs={row.changes} />}
             </View>
           )}
