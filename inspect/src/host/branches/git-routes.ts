@@ -12,12 +12,18 @@ const stringOf = (body: unknown, field: string): string | null => {
   return typeof value === 'string' && value.trim() ? value : null;
 };
 
+const callerOf = (body: unknown): string | undefined => {
+  const value = (body as Record<string, unknown> | null)?.chat;
+
+  return typeof value === 'string' && value ? value : undefined;
+};
+
 const write =
-  (field: string, act: (value: string) => Promise<Outcome | undefined>): Route =>
+  (field: string, act: (value: string, caller?: string) => Promise<Outcome | undefined>): Route =>
   async (_query, body) => {
     const value = stringOf(body, field);
 
-    return value === null ? missing(field) : act(value);
+    return value === null ? missing(field) : act(value, callerOf(body));
   };
 
 export const gitRoutes = (host: BranchHost): Record<string, Route> => ({

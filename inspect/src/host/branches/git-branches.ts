@@ -1,13 +1,14 @@
 import { BranchOutcome, GitState, type BranchRow, type BranchView, type CommitRow, type WorktreeRow } from '../../messages';
 import { GIT_DISABLED, GIT_MISSING, type GitRun } from '../git-panel';
 import { parseStatus } from '../git-status';
-import { BranchAction, POLICY, WhenDirty } from './branch-policy';
+import { BranchAction, POLICY, WhenDirty, WhenWorking } from './branch-policy';
+import { switchGate, type SwitchGate } from './switch-gate';
 
 export type OpenFolder = (path: string) => Promise<unknown>;
 
 export type Outcome = { outcome: BranchOutcome; text: string };
 
-type Ports = { run: GitRun; open?: OpenFolder };
+type Ports = { run: GitRun; open?: OpenFolder; working?: (caller?: string) => boolean; gate?: SwitchGate };
 
 type Head = { branch: string | null; detached: string | null; dirty: number };
 
@@ -57,7 +58,7 @@ const parseCommits = (out: string): CommitRow[] =>
     return { sha, short, subject, author, at: Number(at) };
   });
 
-export function gitBranches({ run, open }: Ports) {
+export function gitBranches({ run, open, working, gate = switchGate() }: Ports) {
   async function head(): Promise<Head> {
     const status = parseStatus((await run(STATUS_ARGS)).out);
     const detached = status.branch ? null : (await run(['rev-parse', '--short', 'HEAD'])).out.trim() || null;
@@ -107,7 +108,16 @@ export function gitBranches({ run, open }: Ports) {
     return result.code === 0 ? done(text) : failed(reasonOf(result.err || result.out));
   }
 
-  async function switchBranch(name: string): Promise<Outcome> {
+  const busy = (action: BranchAction, caller?: string): Outcome | null => {
+    const row = POLICY[action];
+    if (row.whenWorking === WhenWorking.Allowed || !working?.(caller)) {
+      return null;
+    }
+
+    return { outcome: BranchOutcome.Dirty, text: row.busyRefusal };
+  };
+
+  async function switchBranch(name: string, caller?: string): Promise<Outcome> {
     const refused = await refusal(BranchAction.Switch);
     if (refused) {
       return refused;
@@ -117,7 +127,11 @@ export function gitBranches({ run, open }: Ports) {
       return failed(`No branch named ${name}.`);
     }
 
-    return moved(['switch', name], `Switched to ${name}.`);
+    return gate.hold(async () => {
+      const refusedBusy = busy(BranchAction.Switch, caller);
+
+      return refusedBusy ?? moved(['switch', name], `Switched to ${name}.`);
+    });
   }
 
   async function createBranch(raw: string): Promise<Outcome> {
@@ -133,10 +147,10 @@ export function gitBranches({ run, open }: Ports) {
     }
     const from = nowAt(await head());
 
-    return moved(['switch', '-c', name], `Created ${name} from ${from} and switched to it.`);
+    return gate.hold(() => moved(['switch', '-c', name], `Created ${name} from ${from} and switched to it.`));
   }
 
-  async function checkoutCommit(sha: string): Promise<Outcome> {
+  async function checkoutCommit(sha: string, caller?: string): Promise<Outcome> {
     const refused = await refusal(BranchAction.CheckoutCommit);
     if (refused) {
       return refused;
@@ -145,7 +159,11 @@ export function gitBranches({ run, open }: Ports) {
       return failed(`${sha} is not a commit of this repository.`);
     }
 
-    return moved(['switch', '--detach', sha], `HEAD is detached at ${sha}. Create a branch to keep new commits.`);
+    return gate.hold(async () => {
+      const refusedBusy = busy(BranchAction.CheckoutCommit, caller);
+
+      return refusedBusy ?? moved(['switch', '--detach', sha], `HEAD is detached at ${sha}. Create a branch to keep new commits.`);
+    });
   }
 
   async function openWorktree(path: string): Promise<Outcome> {

@@ -14,12 +14,18 @@ export enum WhenDirty {
   Refused = 'refused'
 }
 
-export type Row = { whenDirty: WhenDirty; refusal: string };
+export enum WhenWorking {
+  Allowed = 'allowed',
+  Refused = 'refused'
+}
+
+export type Row = { whenDirty: WhenDirty; whenWorking: WhenWorking; refusal: string; busyRefusal: string };
 
 const NEVER_REFUSED = '';
 const COMMIT_FIRST = 'Commit your {n} first, then ';
+const STILL_WORKING = "Feego is still working here. Try again when it's done.";
 
-const allowed: Row = { whenDirty: WhenDirty.Allowed, refusal: NEVER_REFUSED };
+const allowed: Row = { whenDirty: WhenDirty.Allowed, whenWorking: WhenWorking.Allowed, refusal: NEVER_REFUSED, busyRefusal: NEVER_REFUSED };
 
 export const POLICY: Record<BranchAction, Row> = {
   [BranchAction.Status]: allowed,
@@ -28,6 +34,6 @@ export const POLICY: Record<BranchAction, Row> = {
   [BranchAction.Commits]: allowed,
   [BranchAction.Create]: allowed,
   [BranchAction.OpenWorktree]: allowed,
-  [BranchAction.Switch]: { whenDirty: WhenDirty.Refused, refusal: `${COMMIT_FIRST}switch branch.` },
-  [BranchAction.CheckoutCommit]: { whenDirty: WhenDirty.Refused, refusal: `${COMMIT_FIRST}check out a commit.` }
+  [BranchAction.Switch]: { whenDirty: WhenDirty.Refused, whenWorking: WhenWorking.Refused, refusal: `${COMMIT_FIRST}switch branch.`, busyRefusal: STILL_WORKING },
+  [BranchAction.CheckoutCommit]: { whenDirty: WhenDirty.Refused, whenWorking: WhenWorking.Refused, refusal: `${COMMIT_FIRST}check out a commit.`, busyRefusal: STILL_WORKING }
 };

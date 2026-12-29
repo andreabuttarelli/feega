@@ -51,9 +51,9 @@ export function branchHost({ branches, post, moved }: Ports) {
 
   return {
     show: () => inTurn(show),
-    switchBranch: (name: string) => act(After.Reload, () => branches.switchBranch(name)),
+    switchBranch: (name: string, caller?: string) => act(After.Reload, () => branches.switchBranch(name, caller)),
     createBranch: (name: string) => act(After.Reload, () => branches.createBranch(name)),
-    checkoutCommit: (sha: string) => act(After.Reload, () => branches.checkoutCommit(sha)),
+    checkoutCommit: (sha: string, caller?: string) => act(After.Reload, () => branches.checkoutCommit(sha, caller)),
     openWorktree: (path: string) => act(After.Stay, () => branches.openWorktree(path))
   };
 }

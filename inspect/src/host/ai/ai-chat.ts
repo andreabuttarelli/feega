@@ -38,6 +38,7 @@ import { edited, enqueue, merged, removed, viewOf, type Queued } from './message
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { activityOf } from '../parallel/activity';
+import { switchGate, type SwitchGate } from '../branches/switch-gate';
 import { hasCompaction, NO_COMPACT, effectiveSetting, resolveCompaction, withCompaction, type CompactSetting, type CompactSettings, type CompactTarget } from './auto-compact';
 import { stricter } from '../governance/stricter';
 import { HelperVerb, NOT_YOURS, descendantsOf, mentionHint, mentionOf, pageOf, type HelperAction, type HelperDone } from './helper-control';
@@ -184,6 +185,7 @@ const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
   root: () => string;
+  gate?: SwitchGate;
   env: () => AgentEnv;
   open: OpenAgent;
   confirm: (question: string, yes: string) => Promise<boolean>;
@@ -310,6 +312,7 @@ export function aiChat(deps: AiChatDeps) {
   const taken = new Set<string>();
   let active: string | null = null;
   let loaded = false;
+  const gate = deps.gate ?? switchGate();
 
   const publish = (chat: Chat) => {
     if (chat.record.items === chat.published) {
@@ -522,6 +525,12 @@ export function aiChat(deps: AiChatDeps) {
   const workdirOf = (chat: Chat): string | null => deps.runs?.dirOf(chat.record.id) ?? null;
 
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? deps.root();
+
+  const workingHere = (except?: string): boolean => {
+    load();
+
+    return [...chats.values()].some((chat) => chat.record.id !== except && (chat.busy || chat.opening || chat.draining) && rootOf(chat) === deps.root());
+  };
 
   const otherProjects = async (): Promise<string[]> => ((await deps.projects?.()) ?? []).filter((project) => project !== deps.root());
 
@@ -1318,6 +1327,7 @@ export function aiChat(deps: AiChatDeps) {
     const { record } = chat;
     const compactTool = { id: `compact-${record.id}`, title: COMPACT_TITLE, kind: COMPACT_KIND, status: ToolStatus.Running, diffs: [] };
 
+    await gate.hold(() => undefined);
     record.items = record.items.slice(0, from).concat(record.items.slice(from).filter((item) => item.kind !== ItemKind.Error));
     chat.busy = true;
     if (record.id === active) {
@@ -1437,6 +1447,7 @@ export function aiChat(deps: AiChatDeps) {
 
       return { error: capped };
     }
+    await gate.hold(() => undefined);
     const resumedFresh = !chat.live;
     chat.unchecked = null;
     chat.checking = check ?? null;
@@ -2340,6 +2351,7 @@ export function aiChat(deps: AiChatDeps) {
     refreshProviders: announceProviders,
     rows: () => (load(), rows()),
     activeChat: (): string | null => active,
+    working: workingHere,
     dropEmpty: (keep: string) => {
       const empty = [...chats.values()].filter((c) => c.record.id !== keep && c.record.items.length === 0 && !c.busy && !c.opening);
       empty.forEach((c) => (c.live?.close(), chats.delete(c.record.id)));

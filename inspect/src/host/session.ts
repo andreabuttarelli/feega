@@ -33,6 +33,7 @@ import { prConflicts } from './pr-conflicts';
 import { remoteWatch } from './remote-watch';
 import { branchHost } from './branches/branch-host';
 import { gitBranches } from './branches/git-branches';
+import { switchGate } from './branches/switch-gate';
 import { agencyContent } from './content/agency-content';
 import { formMessagesIn } from './content/form-messages';
 import { localeInfo, translationTable } from './content/translations';
@@ -783,6 +784,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let projectFace = DEFAULT_FEEGO;
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
+  const gitGate = switchGate();
   const ai = aiChat({
     face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
@@ -802,6 +804,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     phone,
     hide: { feed: (chat, text, now) => (checkpointsOn() ? titlesOfTurns.feed(chat, text, now) : text), end: (chat, now) => (checkpointsOn() ? titlesOfTurns.end(chat, now) : { rest: '' }) },
     root: () => root,
+    gate: gitGate,
     env: agentEnv,
     open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always && !deps.probe ? detached.open : openAcpAgent)(launch, deps)),
     detached,
@@ -1703,7 +1706,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const gitChanges = gitPanel({ cloud: process.env.FEEGA_CLOUD_PROJECT || null, opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
   const branchesNow = branchHost({
-    branches: gitBranches({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), open: platform.openProject }),
+    branches: gitBranches({
+      run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }),
+      open: platform.openProject,
+      gate: gitGate,
+      working: (caller) => ai.working(caller) || routinesNow.running().some((id) => id !== caller)
+    }),
     post,
     moved: async () => {
       await showApp();

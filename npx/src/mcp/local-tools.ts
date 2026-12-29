@@ -178,7 +178,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...templateTools(cwd, () => catalogAt(__dirname)),
     ...navTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
-    ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
+    ...gitTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...delegateTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),

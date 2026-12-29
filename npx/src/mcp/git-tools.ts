@@ -18,8 +18,8 @@ const read = (ask: Ask, path: string) => async ({ project }: Input) => {
   return reply;
 };
 
-const write = (ask: Ask, path: string, field: string) => async ({ project, ...input }: Input & Record<string, unknown>) => {
-  const reply = await ask(path, project, { [field]: input[field] });
+const write = (ask: Ask, path: string, field: string, chat?: string) => async ({ project, ...input }: Input & Record<string, unknown>) => {
+  const reply = await ask(path, project, { [field]: input[field], ...(chat && { chat }) });
   if (typeof reply.error === 'string' || reply.outcome === FAILED) {
     throw new Error(String(reply.error ?? reply.text));
   }
@@ -36,7 +36,7 @@ const act = (ask: Ask, path: string) => async ({ project }: Input) => {
   return reply;
 };
 
-export function gitTools(ask: Ask): Record<string, Tool> {
+export function gitTools(ask: Ask, chat?: string): Record<string, Tool> {
   return {
     feega_git_status: {
       description: 'Git state of the project in the running Feega editor: the branch (or the short hash when HEAD is detached), how many files have uncommitted changes, and whether the tree is clean. Switching branch or commit needs a clean tree. Needs Feega open in this project; no sign-in.',
@@ -51,7 +51,7 @@ export function gitTools(ask: Ask): Record<string, Tool> {
     feega_git_switch: {
       description: 'Switch the project to an existing local branch, like the branch menu in the Feega top bar. With uncommitted changes it does nothing and returns outcome dirty with the reason: commit first (the Changes tab), then switch. Never stashes, resets, forces or discards. The preview reloads on success.',
       input: { name: NAME, project: PROJECT },
-      run: write(ask, '/git/switch', 'name')
+      run: write(ask, '/git/switch', 'name', chat)
     },
     feega_git_branch_create: {
       description: 'Create a new branch from the current HEAD and switch to it. Uncommitted changes come along untouched. Fails when the name is invalid or taken.',
@@ -91,7 +91,7 @@ export function gitTools(ask: Ask): Record<string, Tool> {
     feega_git_checkout_commit: {
       description: 'Check out a commit, which leaves a detached HEAD: new commits belong to no branch until feega_git_branch_create. With uncommitted changes it does nothing and returns outcome dirty with the reason. Never stashes, resets, forces or discards. The preview reloads on success.',
       input: { sha: z.string().describe('Commit hash from feega_git_commits'), project: PROJECT },
-      run: write(ask, '/git/checkout', 'sha')
+      run: write(ask, '/git/checkout', 'sha', chat)
     }
   };
 }

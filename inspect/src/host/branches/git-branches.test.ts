@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BranchOutcome, GitState } from '../../messages';
 import { GIT_MISSING, type GitOut, type GitRun } from '../git-panel';
-import { BranchAction, POLICY, WhenDirty } from './branch-policy';
+import { BranchAction, POLICY, WhenDirty, WhenWorking } from './branch-policy';
 import { gitBranches } from './git-branches';
 
 const FS = '\x1f';
@@ -56,6 +56,13 @@ describe('the safety table', () => {
     const refused = Object.values(BranchAction).filter((action) => POLICY[action].whenDirty === WhenDirty.Refused);
 
     expect(refused.sort()).toEqual([BranchAction.CheckoutCommit, BranchAction.Switch]);
+  });
+
+  it('refuses exactly the actions that replace the files of this tree while Feego works here', () => {
+    const refused = Object.values(BranchAction).filter((action) => POLICY[action].whenWorking === WhenWorking.Refused);
+
+    expect(refused.sort()).toEqual([BranchAction.CheckoutCommit, BranchAction.Switch]);
+    expect(POLICY[BranchAction.Switch].busyRefusal).toBe("Feego is still working here. Try again when it's done.");
   });
 
   it.each([
