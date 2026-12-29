@@ -48,7 +48,23 @@ function flowOf(decls: Decl[]): Flow {
     return Flow.Grid;
   }
 
-  return display === 'flex' ? (literalOf(decls, 'flex-direction') === 'row' ? Flow.Row : Flow.Column) : Flow.Block;
+  return display === 'flex' ? (literalOf(decls, 'flex-direction')?.startsWith('column') ? Flow.Column : Flow.Row) : Flow.Block;
+}
+
+const CAPPED: Decl = ['max-width', { literal: '100%' }];
+
+const WRAPPING_TEXT: Record<string, string> = { pre: 'pre-wrap' };
+
+const has = (decls: Decl[], property: string) => decls.some(([name]) => name === property);
+
+function fitted(decls: Decl[], hasChildren: boolean): Decl[] {
+  const fixed = literalOf(decls, 'position') !== 'absolute' && px(literalOf(decls, 'width'));
+  const row = hasChildren && flowOf(decls) === Flow.Row;
+  const wraps = row && !has(decls, 'flex-wrap') && !has(decls, 'overflow');
+  const capped = (fixed || wraps) && !has(decls, 'max-width');
+  const wrapping = decls.map(([property, value]): Decl => (property === 'white-space' && value.literal && WRAPPING_TEXT[value.literal] ? [property, { literal: WRAPPING_TEXT[value.literal]! }] : [property, value]));
+
+  return [...wrapping, ...(wraps ? [['flex-wrap', { literal: 'wrap' }] as Decl] : []), ...(capped ? [CAPPED] : [])];
 }
 
 function sized(decls: Decl[], hasChildren: boolean, parent: Parent | null): Decl[] {
@@ -95,7 +111,7 @@ function keyed(node: DesignNode, tag: string, taken: Set<string>, context: Conte
 
 function textOf(node: TextNode, parent: Parent, taken: Set<string>, context: Context): PageNode {
   const tag = parent.tag === LIST_TAG ? ITEM_TAG : textTagOf(parent.tag);
-  const page: PageNode = { kind: PageKind.Text, tag, name: node.name, key: keyed(node, tag, taken, context), decls: sized(node.decls, true, parent), media: {}, children: [], text: node.text };
+  const page: PageNode = { kind: PageKind.Text, tag, name: node.name, key: keyed(node, tag, taken, context), decls: fitted(sized(node.decls, true, parent), false), media: {}, children: [], text: node.text };
   const size = Number.parseFloat(literalOf(node.decls, 'font-size') ?? '0');
   if (tag === 'p' && looksLikeHeading(node.name, node.text, size)) {
     context.headings.push({ node: page, size });
@@ -119,7 +135,7 @@ function elementOf(box: BoxNode, parent: Parent | null, taken: Set<string>, cont
   const here: Parent = { tag, flow: flowOf(box.decls) };
   const children = box.children.flatMap((child) => pageOf(child, here, own, context) ?? []);
 
-  return { kind: PageKind.Element, tag, name: box.name, key: parent ? keyed(box, tag, taken, context) : 'page', decls: sized(box.decls, children.length > 0, parent), media: {}, children };
+  return { kind: PageKind.Element, tag, name: box.name, key: parent ? keyed(box, tag, taken, context) : 'page', decls: fitted(sized(box.decls, children.length > 0, parent), children.length > 0), media: {}, children };
 }
 
 function pageOf(node: DesignNode, parent: Parent, taken: Set<string>, context: Context): PageNode | null {
