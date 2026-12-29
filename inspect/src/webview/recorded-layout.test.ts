@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentProblemKind, FlowAudience, StepKind, type AgentFinding, type Flow, type LoadedFlow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, resultsOf } from './flow-status';
-import { FRAME_GAP, HEADLESS_CARD_HEIGHT, PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, elementArrows, endRings, layoutRecorded, recordedArrows } from './recorded-layout';
+import { BROKEN_ROOM, CardDetail, FRAME_GAP, HEADLESS_CARD_HEIGHT, PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, elementArrows, endRings, layoutRecorded, recordedArrows } from './recorded-layout';
 
 const BOX = { x: 100 / 1280, y: 50 / 800, w: 200 / 1280, h: 40 / 800 };
 const step = (n: number, box: Flow['steps'][number]['box'] = BOX) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, box, image: `f/0${n}.webp` });
@@ -361,5 +361,31 @@ describe('journey drawing', () => {
 
     expect(endRings(cards.filter((c) => c.flow === 'a'))).toEqual([]);
     expect(elementArrows(cards).map((arrow) => arrow.source).filter(Boolean)).toEqual([]);
+  });
+});
+
+describe('layoutRecorded and the reason a step failed', () => {
+  const failed = resultsOf(flow('a').flow, { index: 1, fault: Fault.Error, detail: 'The form was not sent: Name is not valid' });
+  const branch = (): LoadedFlow => ({ ...flow('b', 2), flow: { ...flow('b', 2).flow, from: { flow: 'a', step: 1 } } });
+  const next = (results: ReturnType<typeof resultsOf>, detail: CardDetail) => layoutRecorded([flow('a'), flow('c')], ORIGIN, results, {}, detail).rows[1].y;
+
+  it('gives a broken flow room for its reason, so the next one starts lower', () => {
+    expect(next(failed, CardDetail.Full) - next({}, CardDetail.Full)).toBe(BROKEN_ROOM);
+  });
+
+  it('grows the panel of the broken flow by the same room', () => {
+    const height = (results: ReturnType<typeof resultsOf>) => layoutRecorded([flow('a')], ORIGIN, results, {}, CardDetail.Full).rows[0].panelHeight;
+
+    expect(height(failed) - height({})).toBe(BROKEN_ROOM);
+  });
+
+  it('moves a branch below the reason of the flow above it', () => {
+    const top = (results: ReturnType<typeof resultsOf>) => layoutRecorded([flow('a'), branch()], ORIGIN, results, {}, CardDetail.Full).cards.find((card) => card.flow === 'b')!.y;
+
+    expect(top(failed) - top({})).toBe(BROKEN_ROOM);
+  });
+
+  it('adds nothing where the reason only shows on hover', () => {
+    expect(next(failed, CardDetail.Brief)).toBe(next({}, CardDetail.Brief));
   });
 });
