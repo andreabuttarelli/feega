@@ -142,6 +142,14 @@ const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPref
 
 const SILENCED: AlertKind[] = [AlertKind.Finished];
 
+function refusalFor(agent: AcpAgent, env: AgentEnv): string {
+  if (usesGateway(agent.id)) {
+    return SIGN_IN_FOR_FEEGA;
+  }
+
+  return env.onlyFeega ? ONLY_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`;
+}
+
 const metaOf = (record: ChatRecord): ChatMeta => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, createdAt: record.createdAt, updatedAt: record.updatedAt, ...launchedOf(record) });
 
 const signatureOf = (record: ChatRecord): string => `${record.updatedAt}:${record.items.length}:${record.title}`;
@@ -248,6 +256,7 @@ const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' }
 const SOLD_MODELS = { ANTHROPIC_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-6', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', ANTHROPIC_SMALL_FAST_MODEL: 'claude-haiku-5-5', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '64000' } as const;
 
 const SIGN_IN_FOR_FEEGA = 'Sign in to Feega to use Feega credits.';
+const ONLY_FEEGA = 'Cloud runs on Feega credits. Choose Feega to go on.';
 
 const PUSH_OF: Record<AlertKind, PushKind> = { [AlertKind.Finished]: PushKind.Finished, [AlertKind.Permission]: PushKind.Answer };
 
@@ -518,7 +527,8 @@ export function aiChat(deps: AiChatDeps) {
   const startFailed = new Set<string>();
   const probing = new Map<string, { reason: string; stop: AbortController }>();
 
-  const failed = (reason: string, chat?: string) => (chat && probing.has(chat) ? void (probing.get(chat)!.reason = reason) : post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat, local: true }));
+  const refusals = new Map<string, string>();
+  const failed = (reason: string, chat?: string) => (chat && refusals.set(chat, reason), chat && probing.has(chat) ? void (probing.get(chat)!.reason = reason) : post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat, local: true }));
 
   const workdirOf = (chat: Chat): string | null => deps.runs?.dirOf(chat.record.id) ?? null;
 
@@ -826,6 +836,7 @@ export function aiChat(deps: AiChatDeps) {
       return true;
     } catch (error) {
       chat.opening = false;
+      refusals.set(chat.record.id, messageOf(error));
       deliver(chat, { kind: AgentEventKind.Failed, reason: messageOf(error) });
       return false;
     }
@@ -869,7 +880,7 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     if (!agent.installed) {
-      failed(usesGateway(agent.id) ? SIGN_IN_FOR_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`, record.id);
+      failed(refusalFor(agent, deps.env()), record.id);
       return false;
     }
     if (agent.adapter && !(await installed(chat, agent.id))) {
@@ -989,8 +1000,9 @@ export function aiChat(deps: AiChatDeps) {
       .filter((r) => r.agent === agent && Object.keys(r.chosen).length)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.chosen ?? {};
 
-  function created(agent: AcpId, role: RoleStart | null, cwd?: string): Chat {
+  function created(asked: AcpId, role: RoleStart | null, cwd?: string): Chat {
     load();
+    const agent = deps.env().onlyFeega ? AcpId.Feega : asked;
     const now = deps.now();
     const chat = chatOf({ id: deps.newId(), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [], ...(cwd && { cwd }) }, true);
     chats.set(chat.record.id, chat);
@@ -1428,6 +1440,12 @@ export function aiChat(deps: AiChatDeps) {
     });
   }
 
+  const kept = (chat: Chat, items: Item[], why: string): void => {
+    chat.record.items = items;
+    deliver(chat, { kind: AgentEventKind.Notice, text: why });
+    persist();
+  };
+
   async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
     chat.draft = false;
@@ -1445,7 +1463,9 @@ export function aiChat(deps: AiChatDeps) {
     await untilOpened(chat);
     await isolate(chat, typed);
     const refs = await deps.images.save(images);
+    refusals.delete(record.id);
     if (!chat.live && !(await connect(chat))) {
+      by?.mids?.length && kept(chat, said(record.items, typed, context, refs, by), refusals.get(record.id) ?? `${labelOf(record.agent)} could not start.`);
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };
     }
