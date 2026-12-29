@@ -1,4 +1,4 @@
-import { assignLooks, homeLookOf, type AvatarLook } from '../agents/avatar-look';
+import { assignLooks, homeLookOf, type AvatarLook } from '../../../packages/faces/src';
 import { LEAD, QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
 import { feegoFace } from './feego-face.svelte';
 import { chatOfSeed } from './chat-seed';

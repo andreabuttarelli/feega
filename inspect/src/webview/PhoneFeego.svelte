@@ -102,7 +102,7 @@
   >
     <div class="top" role="presentation" data-testid="feego-grab" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
       <button type="button" class="side" aria-label="Close" data-testid="feego-close" onpointerdown={(e) => e.stopPropagation()} onclick={onclose}><ChevronDown size={26} /></button>
-      <h1>Feego</h1>
+      <h1>{def?.name ?? 'Feego'}</h1>
       <button type="button" class="side" class:on={history} aria-label="History" aria-pressed={history} data-testid="ai-history" onpointerdown={(e) => e.stopPropagation()} onclick={() => (history = !history)}><History size={20} /></button>
     </div>
     {#if store}

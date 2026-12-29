@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { workLine } from '../state/agent-work';
 import { ChoiceKind, choicesOf, searchable, suggested, type Choice } from '../state/new-chat';
 import { color, face, font, radius, space } from '../theme';
-import { Avatar } from './Avatar';
+import { SeedFace } from './SeedFace';
 import { Button, ButtonLook } from './Button';
 import { Sheet, SheetSize } from './Sheet';
 import { SheetLabel, SheetRow, TAP } from './SheetRow';
@@ -24,7 +24,7 @@ export function NewChatSheet({ selected, onPick, onManage, onClose }: Props) {
   const providers = shown.filter((choice) => choice.kind === ChoiceKind.Provider);
 
   const rowOf = (choice: Choice) => (
-    <SheetRow key={choice.id} title={choice.name} note={[choice.note || NOTE[choice.kind], workLine({ kind: choice.kind, key: choice.seed }, chats)].filter(Boolean).join(' · ')} selected={choice.id === first} lead={<Avatar name={choice.seed} size={36} />} onPress={() => onPick(choice)} />
+    <SheetRow key={choice.id} title={choice.name} note={[choice.note || NOTE[choice.kind], workLine({ kind: choice.kind, key: choice.seed }, chats)].filter(Boolean).join(' · ')} selected={choice.id === first} lead={<SeedFace seed={choice.seed} size={36} />} onPress={() => onPick(choice)} />
   );
 
   return (

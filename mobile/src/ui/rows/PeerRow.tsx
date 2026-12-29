@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DETAIL_RULES } from '../../state/detail';
 import { ItemKind, PeerKind } from '../../transport/types';
 import { color, face, font, leading, space } from '../../theme';
-import { Avatar } from '../Avatar';
+import { SeedFace } from '../SeedFace';
 import { useRow, type RowProps } from './env';
 
 const VERB: Record<PeerKind, string> = { [PeerKind.Message]: 'sent a message', [PeerKind.Reply]: 'replied' };
@@ -21,7 +21,7 @@ export function PeerRow({ item }: RowProps<ItemKind.Peer>) {
     <View style={styles.peer}>
       <View style={styles.line}>
         <Pressable style={styles.who} onPress={() => setToggled(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-          <Avatar name={item.from.slug} size={AVATAR_PX} />
+          <SeedFace seed={item.from.slug} size={AVATAR_PX} />
           <Text style={styles.label}>{item.from.name} {VERB[item.peer]}</Text>
           <Caret size={13} color={color.text3} />
         </Pressable>

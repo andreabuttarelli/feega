@@ -5,7 +5,7 @@ import type { Choice } from '../state/new-chat';
 import { confirmLine, switchChoices } from '../state/switch-agent';
 import type { Thread } from '../transport/types';
 import { color, face, font, leading, space } from '../theme';
-import { Avatar } from './Avatar';
+import { SeedFace } from './SeedFace';
 import { Button, ButtonLook } from './Button';
 import { Sheet, SheetSize } from './Sheet';
 import { SheetLabel, SheetNote, SheetRow } from './SheetRow';
@@ -25,7 +25,7 @@ export function SwitchSheet({ now, busy, failure, onSwitch, onClose }: Props) {
     return (
       <Sheet title={`Switch to ${chosen.name}`} onClose={onClose} onBack={() => setChosen(null)}>
         <View style={styles.who}>
-          <Avatar name={chosen.seed} size={48} />
+          <SeedFace seed={chosen.seed} size={48} />
           <Text style={styles.name}>{chosen.name}</Text>
         </View>
         <Text style={styles.words}>{busy ? BUSY_LINE : confirmLine(chosen.name)}</Text>
@@ -39,7 +39,7 @@ export function SwitchSheet({ now, busy, failure, onSwitch, onClose }: Props) {
   const team = choices.filter((choice) => choice.kind === 'team');
   const alone = choices.filter((choice) => choice.kind === 'provider');
   const rowOf = (choice: Choice) => (
-    <SheetRow key={choice.id} title={choice.name} note={[choice.note, workLine({ kind: choice.kind, key: choice.seed }, chats)].filter(Boolean).join(' · ')} lead={<Avatar name={choice.seed} size={36} />} onPress={() => setChosen(choice)} />
+    <SheetRow key={choice.id} title={choice.name} note={[choice.note, workLine({ kind: choice.kind, key: choice.seed }, chats)].filter(Boolean).join(' · ')} lead={<SeedFace seed={choice.seed} size={36} />} onPress={() => setChosen(choice)} />
   );
 
   return (

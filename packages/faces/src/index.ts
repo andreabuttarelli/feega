@@ -11,3 +11,4 @@ export * from './morph';
 export * from './names';
 export * from './shapes';
 export * from './texture';
+export * from './avatar-look';

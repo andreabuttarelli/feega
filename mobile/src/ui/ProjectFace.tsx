@@ -12,7 +12,7 @@ const PULSE_MS = 900;
 const PULSE_LOW = 0.3;
 const FACE_NAMES = Object.keys(FACES);
 
-function Dot({ size, breathing }: { size: number; breathing: boolean }) {
+export function Dot({ size, breathing }: { size: number; breathing: boolean }) {
   const moving = useMoving();
   const level = useRef(new Animated.Value(1)).current;
   const live = breathing && moving;

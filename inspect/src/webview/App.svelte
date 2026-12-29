@@ -42,7 +42,7 @@
   import X from '@lucide/svelte/icons/x';
   import { onMount, tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { Haptic, OPEN_CHAT } from '../../../packages/app-bridge/src/bridge';
+  import { FROM_CHAT, Haptic, OPEN_CHAT } from '../../../packages/app-bridge/src/bridge';
   import { app as inApp, barOf, savedEdge } from './app-mode';
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
@@ -2849,7 +2849,7 @@ import { canvasSurface } from './canvas-surface';
   const scanAgents = () => toHost({ kind: ToHost.AgentImportRescan });
 
   onMount(() => {
-    inApp && Object.assign(window, { [OPEN_CHAT]: showChat });
+    inApp && Object.assign(window, { [OPEN_CHAT]: showChat, [FROM_CHAT]: (chat: string) => (cameFrom = chat) });
     inApp?.ready();
     toHost({ kind: ToHost.AiList });
     toHost({ kind: ToHost.AgentDefsList });
@@ -5099,6 +5099,23 @@ import { canvasSurface } from './canvas-surface';
     openAgents();
     toHost({ kind: ToHost.AiOpen, chat });
   };
+  let cameFrom = $state<string | null>(null);
+  let fromAgent = $state(false);
+
+  $effect(() => {
+    const row = ai.chats.find((each) => each.id === cameFrom);
+    const def = roster.defs.find((each) => each.slug === (row?.slug ?? QUICK_ASK_SLUG));
+    if (!row || !def) {
+      return;
+    }
+    untrack(() => {
+      cameFrom = null;
+      fromAgent = true;
+      agentFocus.slug = def.slug;
+      wins.openChat(def, row.id);
+    });
+  });
+
   const BACKGROUND_OPENERS: Record<Destination, (item: BackgroundItem) => void> = {
     [Destination.Chat]: (item) => item.chat && showChat(item.chat),
     [Destination.Routines]: () => openMenuPage(LogoPage.Routines)
@@ -9057,7 +9074,7 @@ import { canvasSurface } from './canvas-surface';
     {#snippet share()}{@render shareBlock(ShareLook.Round)}{/snippet}
   </PhoneTop>
   {#if phoneViews.length > 1 && sheetOn === null}<div class="phone-views">{@render paneSwitch(phoneViews, workTab)}</div>{/if}
-  {#if sheetOn !== SheetKind.Element}<PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : barTabOf(active, boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages)} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
+  {#if sheetOn !== SheetKind.Element}<PhoneNav def={fromAgent ? chatDef() : null} life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : barTabOf(active, boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages)} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
   {#if sheetOn === SheetKind.Project}
     <PhoneFrame title="your project" label="Your project" testid="phone-project" full onclose={sheetsClose}>
       <PhoneProject tone={phoneTone} tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} onnew={phoneNew} />

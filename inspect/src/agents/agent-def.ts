@@ -1,4 +1,4 @@
-import { colorFrom, faceFrom, type AvatarFace } from './avatar-look';
+import { colorFrom, faceFrom, type AvatarFace } from '../../../packages/faces/src';
 import { AgentState, parseState } from './agent-state';
 import { teamRoster, type Teammate } from './team-roster';
 

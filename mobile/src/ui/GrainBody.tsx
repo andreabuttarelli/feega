@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useId, useMemo } from 'react';
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 import { BALL, BODY_SHARE, PAD, VIEW, cellsFor, outlineFor, textureOf, type FaceColor } from '../../../packages/faces/src';
 
@@ -8,7 +8,7 @@ export const GrainBody = memo(function GrainBody({ shape, color, seed, size }: P
   const cells = cellsFor(size);
   const texture = useMemo(() => textureOf(color, cells, seed), [color, cells, seed]);
   const drawSize = (size * VIEW * BODY_SHARE) / BALL;
-  const clip = `body-${shape}`;
+  const clip = `body-${useId().replace(/\W/g, '')}`;
 
   return (
     <Svg width={drawSize} height={drawSize} viewBox={`${-PAD} ${-PAD} ${VIEW} ${VIEW}`}>

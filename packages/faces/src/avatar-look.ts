@@ -1,4 +1,5 @@
-import { FACE_COLORS, SHAPE_IDS, knownColor } from '../../../packages/faces/src';
+import { FACE_COLORS, knownColor } from './colors';
+import { SHAPE_IDS } from './shapes';
 
 export const AVATAR_FACES = ['wide', 'dot', 'wink', 'sleepy', 'squint', 'curious', 'smile', 'grin', 'happy', 'laugh', 'sad', 'visor', 'focus', 'surprise'] as const;
 
@@ -30,6 +31,11 @@ function hashOf(seed: string): number {
 const shapeAt = (slot: number): string => SHAPE_IDS[(slot * SHAPE_STRIDE + Math.floor(slot / AVATAR_FACES.length)) % SHAPE_IDS.length];
 
 const lookAt = (slot: number): AvatarLook => ({ face: AVATAR_FACES[slot % AVATAR_FACES.length], color: AVATAR_COLORS[(slot + Math.floor(slot / AVATAR_FACES.length)) % AVATAR_COLORS.length], shape: shapeAt(slot) });
+
+const GRAIN_PRIME = 31;
+const GRAIN_BUCKETS = 14;
+
+export const grainSeedOf = (seed: string): number => [...seed].reduce((sum, char) => (sum * GRAIN_PRIME + char.charCodeAt(0)) % GRAIN_BUCKETS, 0);
 
 const homeOf = (seed: string): number => hashOf(seed) % LOOK_COUNT;
 
