@@ -18,7 +18,7 @@ describe('a message prepared by the app', () => {
     ai.agent = 'claude';
     ai.state = AiState.Ready;
     const sent: { kind: ToHost; context?: string | null }[] = [];
-    mounted = mount(AiPanel, { target: document.body, props: { column: true, context: null, tohost: (message: never) => void sent.push(message), capture: async () => null } });
+    mounted = mount(AiPanel, { target: document.body, props: { column: true, context: null, tohost: (message: { kind: ToHost }) => void sent.push(message), capture: async () => null } });
 
     aiRun('Bring in my design.', [], 'the design data');
     flushSync();

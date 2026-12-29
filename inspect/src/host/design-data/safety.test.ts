@@ -120,7 +120,7 @@ describe('what the person is asked', () => {
     const { deps, edits, put, read, confirm } = await project();
     await put(LINKS_FILE, '{}\n');
     await put('src/lib/Mark.svelte', '<span>mark</span>\n');
-    const design = designImport({ ...deps, project: async () => ({ ...view, existing: [{ name: 'Mark', file: 'src/lib/Mark.svelte', export: 'default', props: [] }] }) as ProjectView });
+    const design = designImport({ ...deps, project: async () => ({ ...view, existing: [{ name: 'Mark', path: 'src/lib/Mark.svelte', file: 'src/lib/Mark.svelte', named: false }] }) });
 
     const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'mark', into: Into.Component, use: 'src/lib/Mark.svelte' }] });
     expect(out.error).toBeUndefined();
