@@ -451,7 +451,7 @@ import { canvasSurface } from './canvas-surface';
   import { ALL_BOARDS, Gone, NEW_BOARD, boardAt, boardEntries, boardTitleOf, frameKey, goneOf, loneFrameOf, siblingFrames } from './board-tab';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
   import { addToBoard, deleteBoard, draftBoard, duplicate as duplicateItems, removeItems, writeContent, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
-  import { BoardRestore, boardsAfterRestore, parseBoardsAt } from './board-resume';
+  import { BoardRestore, boardsAfterRestore, firstRestore, parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
   import { ExportEnd, exportPicture, framePicture } from './frame-export';
@@ -5115,7 +5115,13 @@ import { canvasSurface } from './canvas-surface';
     void project;
     toHost({ kind: ToHost.FeegoFaceGet });
   });
-  const openApp = (m: AppSaid) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs, modePicked && !replacesProject(project, m.project) ? BoardRestore.Keep : BoardRestore.Replace), askFlowsCache(m.project), (route = pageBack() ?? m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList }));
+  function restoreAsked(m: AppSaid) {
+    const opened = firstRestore(project, boards.open);
+    opened && (modePicked = true);
+    restore(m.prefs, opened ?? (modePicked && !replacesProject(project, m.project) ? BoardRestore.Keep : BoardRestore.Replace));
+  }
+
+  const openApp = (m: AppSaid) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restoreAsked(m), askFlowsCache(m.project), (route = pageBack() ?? m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList }));
 
   const handlers: { [K in Exclude<ToView, HeardElsewhere>]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.WorkSaved]: workFlushed,
