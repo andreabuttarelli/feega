@@ -31,6 +31,7 @@
   let importOpen = $state(false);
   let now = $state(Date.now());
   let field = $state<HTMLInputElement>();
+  let quiet = $state(!document.activeElement?.matches(':focus-visible'));
 
   const rows = $derived(searchChats(chats, query));
 
@@ -57,6 +58,7 @@
   }
 
   function key(event: KeyboardEvent) {
+    quiet = false;
     if (event.key !== 'Escape') {
       return;
     }
@@ -72,7 +74,7 @@
     <button type="button" class="icon" aria-label="New chat" data-testid="all-chats-new" onclick={() => (onnew(), onclose())}><Plus size={16} /></button>
     <button type="button" class="icon" aria-label="Close" data-testid="all-chats-close" onclick={onclose}><X size={16} /></button>
   </header>
-  <input bind:this={field} bind:value={query} type="search" placeholder="Search chats" aria-label="Search chats" data-testid="all-chats-search" />
+  <input bind:this={field} class:quiet bind:value={query} type="search" placeholder="Search chats" aria-label="Search chats" data-testid="all-chats-search" />
   <ul>
     {#each rows as chat (chat.id)}
       <li class:on={chat.id === current}>
@@ -145,6 +147,11 @@
     background: rgba(255, 255, 255, 0.08);
     color: #fff;
     font: inherit;
+  }
+
+  input.quiet {
+    outline: none;
+    box-shadow: none;
   }
 
   ul {

@@ -18,7 +18,7 @@ Feega finds the apps by itself. No setup is needed.
 
 The switcher sits at the top of the Pages tab and names the current project. Pick another one and Pages, Layers, Properties and the canvas show that project.
 
-In the chat layout, click the project name at the top of the chat.
+In the chat layout, click the project name in the bar at the top of the window. The branch and **chats** sit beside it.
 
 - A slow page list from the project you left never shows in the one you picked. Astro Starlight projects list their documentation pages.
 - Only the project you are on starts. Another project starts the first time you open it.

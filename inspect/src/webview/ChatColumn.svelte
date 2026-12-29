@@ -87,12 +87,19 @@
 {#if panels}<ChatPanels {shared} {defs} fallback={def} chats={ai.chats} listed={ai.listed} main={current} />{/if}
 
 <style>
-  :global(.review-popover.chats-popover) {
+  :global(.review-popover.chats-popover > .all-chats) {
+    position: static;
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  :global(body .review-popover.chats-popover[data-state]) {
     box-sizing: border-box;
     width: 320px;
-    height: min(520px, 70vh);
+    max-height: min(520px, 70vh);
     position: relative;
     z-index: 90;
+    gap: 0;
     padding: 0;
     overflow: hidden;
   }

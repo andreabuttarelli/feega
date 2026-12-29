@@ -18,7 +18,7 @@ describe('the head of a chat panel', () => {
     flushSync();
     const parts = [...document.querySelectorAll<HTMLElement>('[data-testid]')].map((one) => one.dataset.testid);
 
-    expect(parts).toEqual(['panel-close', 'panel-title', 'panel-dock', 'chat-grip']);
+    expect(parts).toEqual(['panel-head', 'panel-close', 'panel-title', 'panel-dock', 'chat-grip']);
     document.querySelector<HTMLButtonElement>('[data-testid=panel-close]')!.click();
     expect(onclose).toHaveBeenCalledOnce();
   });

@@ -36,6 +36,7 @@
 
 <style>
   .chat-head {
+    position: relative;
     display: flex;
     flex: 1;
     align-items: center;
@@ -44,6 +45,14 @@
     min-width: 0;
     height: var(--sh-head);
     padding: 0 14px 0 22px;
+  }
+
+  .chat-head:hover :global([data-chat-grip]) {
+    opacity: 1;
+  }
+
+  button:not([data-chat-grip]) {
+    cursor: pointer;
   }
 
   .name {

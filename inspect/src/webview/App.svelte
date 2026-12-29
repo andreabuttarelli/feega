@@ -2563,6 +2563,7 @@ import { canvasSurface } from './canvas-surface';
   const railOn = $derived(chatLayout && !desktopShell?.ownsRail && !phone && !railHidden && (deskNow.state !== null || inBrowser));
   const barred = $derived(chatLayout && !phone && paneId === null);
   let chatList = $state(false);
+  const CHATS_LABEL = 'chats';
   let chatListAnchor = $state<HTMLElement | null>(null);
   const headerLogo = $derived(railOn || desktopShell?.ownsRail ? undefined : logoBlock);
   const usedPercent = $derived(creditsUsedPercent(ai.credits));
@@ -8717,7 +8718,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet topRow()}
   <div class="bar-lead">
     <ProjectLead project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} logo={headerLogo} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} />
-    <span class="chats-anchor" bind:this={chatListAnchor}><ChatsButton activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} /></span>
+    <span class="chats-anchor" bind:this={chatListAnchor}><ChatsButton label={CHATS_LABEL} expanded={chatList} activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} /></span>
   </div>
   {@render workTabsRow()}
 {/snippet}

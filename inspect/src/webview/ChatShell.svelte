@@ -495,8 +495,46 @@
     display: flex;
   }
 
-  .shell-bar :global(.branch-chip svg) {
+  .shell-bar > :global(.bar-lead .project-trigger),
+  .shell-bar > :global(.bar-lead .branch-chip),
+  .shell-bar > :global(.bar-lead .chats) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--sh-h28);
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--sh-t15);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .shell-bar > :global(.bar-lead .project-trigger:hover),
+  .shell-bar > :global(.bar-lead .project-trigger[data-state='open']),
+  .shell-bar > :global(.bar-lead .branch-chip:hover),
+  .shell-bar > :global(.bar-lead .branch-chip[aria-expanded='true']),
+  .shell-bar > :global(.bar-lead .chats:hover),
+  .shell-bar > :global(.bar-lead .chats[aria-expanded='true']) {
+    background: var(--sh-card);
+    color: var(--ui-text);
+  }
+
+  .shell-bar > :global(.bar-lead .project-trigger > svg:first-child),
+  .shell-bar :global(.branch-chip svg),
+  .shell-bar :global(.chats svg) {
     flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  @media (max-width: 900px) {
+    .shell-bar :global(.chats .label) {
+      display: none;
+    }
   }
 
   .shell-bar :global(.branch-slot > .switcher) {

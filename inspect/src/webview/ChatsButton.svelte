@@ -2,10 +2,10 @@
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import type { ChatActivity } from './chats-dot';
 
-  let { onchats, activity = null }: { onchats: () => void; activity?: ChatActivity | null } = $props();
+  let { onchats, activity = null, label, expanded }: { onchats: () => void; activity?: ChatActivity | null; label?: string; expanded?: boolean } = $props();
 </script>
 
-<button type="button" class="bar-button chats" title="All chats" aria-label="All chats" data-testid="all-chats-open" onclick={onchats}><MessagesSquare size={14} />{#if activity}<i class="activity {activity}" data-testid="chats-activity" aria-label="A chat is {activity}"></i>{/if}</button>
+<button type="button" class="bar-button chats" class:labelled={label !== undefined} title="All chats" aria-expanded={expanded} aria-label="All chats" data-testid="all-chats-open" onclick={onchats}><MessagesSquare size={14} />{#if label}<span class="label">{label}</span>{/if}{#if activity}<i class="activity {activity}" data-testid="chats-activity" aria-label="A chat is {activity}"></i>{/if}</button>
 
 <style>
   .bar-button {
@@ -44,5 +44,14 @@
 
   .activity.waiting {
     background: #ff5100;
+  }
+
+  .labelled {
+    width: auto;
+  }
+
+  .labelled .activity {
+    position: static;
+    flex: none;
   }
 </style>
