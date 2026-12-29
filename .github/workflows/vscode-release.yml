@@ -326,6 +326,7 @@ jobs:
           export AGENT37_API_KEY AGENT37_REGION
           env -u VERCEL_TOKEN npx vite-node scripts/cloud-image/build.ts "${GITHUB_REF_NAME#*-v}" --reuse --max-usd 0.02
       - name: Point Cloud at the checked image
+        if: ${{ vars.CLOUD_FOLLOWS_RELEASE == 'on' }}
         env:
           TEMPLATE: ${{ steps.image.outputs.template }}
           TARBALL: ${{ steps.image.outputs.tarball }}
@@ -335,6 +336,7 @@ jobs:
           npx --yes vercel@latest env update SANDBOX_HOST_PACKAGE production --value "$TARBALL" --yes --token="$VERCEL_TOKEN"
           echo "Cloud now: $TEMPLATE, $TARBALL" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy the app with it
+        if: ${{ vars.CLOUD_FOLLOWS_RELEASE == 'on' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --ref main -f project=feega

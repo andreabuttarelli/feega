@@ -20,10 +20,6 @@ Bring your designs in with Feego, edit boards together in the browser, and reach
 - See the chats of all your projects, and chat with Cloud projects from the phone app
 - The same chat stays live on your computer and your phone
 
-### Models
-- Feega Cloud has more models, including GPT, Gemini, DeepSeek and GLM
-- New Cloud chats start on DeepSeek V4.1 Flash
-
 ### Fixes
 - Flows press the right button and fail a step when its form was not sent
 - A working agent keeps its folder when you open another worktree

@@ -27,7 +27,7 @@ Each request spends credits for the tokens it used, so a long conversation with 
 
 ## Models
 
-The model menu lists them by maker, with about how many credits a typical edit costs.
+The model menu lists them by maker, with about how many credits a typical edit costs. New models reach Feega Cloud gradually, and the menu shows the ones you can use now.
 
 | Maker | Models |
 | --- | --- |
@@ -39,7 +39,7 @@ The model menu lists them by maker, with about how many credits a typical edit c
 
 Claude runs on Claude Code, every other model on OpenCode. Picking another maker in a chat starts a new session and passes the conversation on as text. DeepSeek and GLM run on providers based in the US or Europe, never on their maker's own servers.
 
-On a cloud machine a new chat starts on DeepSeek V4.1 Flash. A model you pick takes its place, and chats you already have keep theirs. On your own computer a new chat starts as before.
+On a cloud machine a new chat starts on DeepSeek V4.1 Flash once it is in your menu. A model you pick takes its place, and chats you already have keep theirs. On your own computer a new chat starts as before.
 
 ## When the balance runs low
 
