@@ -12,7 +12,7 @@
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
-  import { dropSide, ghostStyle } from './chat-drop';
+  import { LIFT_PX, NOT_DRAG, dropSide, ghostStyle } from './chat-drop';
   import { lockSelect } from './no-select';
   import type { Room } from './pane-layout';
   import ViewArea from './ViewArea.svelte';
@@ -101,8 +101,6 @@
   const EDGES = Object.values(Edge);
   const HEAD_DRAG = '.head-slot';
   const GRIP = '[data-chat-grip]';
-  const LIFT_PX = 4;
-  const NOT_DRAG = 'button, a, input, textarea, select, [role="button"]';
   const DragKind = { Move: 'move', Resize: 'resize' } as const;
   type DragKind = (typeof DragKind)[keyof typeof DragKind];
   let float = $state<Float>({ ...defaultFloat({ x: 0, y: 0, w: 1200, h: 800 }) });

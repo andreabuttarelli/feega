@@ -1,4 +1,4 @@
-import { AiState, ToHost, type HostMessage } from '../messages';
+import { AiState, ToHost, type ChatRow, type HostMessage } from '../messages';
 import { Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, type ConfigView } from '../host/ai/agent-session';
 import type { AcpAgent, AcpId } from '../host/ai/acp-agents';

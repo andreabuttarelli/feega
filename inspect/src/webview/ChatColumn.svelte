@@ -65,7 +65,7 @@
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
   <div class="head-slot" bind:clientHeight={headH}>
     {#if barred}
-      <ChatPanelHead kind={HeadKind.Main} name={chatName} {side} docked={!floating} dockable ondock={onfloat} {onfloat} onside={chatDock.onside}>
+      <ChatPanelHead kind={HeadKind.Main} chat={current} tohost={shared.tohost} name={chatName} {side} docked={!floating} dockable ondock={onfloat} {onfloat} onside={chatDock.onside}>
         {#snippet extras()}<MainChatExtras {folders} {update} />{/snippet}
       </ChatPanelHead>
     {:else}
