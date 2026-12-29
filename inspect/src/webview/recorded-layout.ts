@@ -16,6 +16,7 @@ export const RECORDED_ROW_GAP = 620;
 export const RECORDED_PANEL_PAD = 56;
 const RECORDED_FLOW_SPACE = 200;
 export const RECORDED_CAPTION = 200;
+export const BROKEN_ROOM = 400;
 const RECORDED_BRANCH_GAP = RECORDED_CAPTION + 200;
 export const RECORDED_BRANCH_PITCH = RECORDED_CARD.h + RECORDED_BRANCH_GAP;
 const BRANCH_LABEL_RISE = 130;
@@ -76,6 +77,9 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
   });
 }
 
+const reasonRoom = (loaded: LoadedFlow, results: Results, detail: CardDetail): number =>
+  detail === CardDetail.Full && loaded.flow.steps.some((_, index) => results[stepKey(loaded.flow.slug, index)]?.status === StepStatus.Broken) ? BROKEN_ROOM : 0;
+
 export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: number }, results: Results, marks: Record<string, FlowMark>, detail = CardDetail.Brief): { cards: RecordedCard[]; rows: RecordedRow[]; branches: RecordedBranch[]; bounds: Bounds | null } {
   const cards: RecordedCard[] = [];
   const rows: RecordedRow[] = [];
@@ -105,7 +109,9 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
     const mostFindings = Math.max(0, ...flow.steps.map((_, index) => findings.filter((item) => item.step === index).length));
     const room = detail === CardDetail.Full && mostFindings > 0 ? FINDINGS_HEAD + mostFindings * FINDING_ROOM : 0;
     const cardsTop = rowTop + RECORDED_ROW_GAP / TITLE_SHARE + room;
-    const extra = own.length * (shape.h + RECORDED_BRANCH_GAP);
+    const lanes = [top, ...own].map((loaded) => reasonRoom(loaded, results, detail));
+    const reasons = lanes.reduce((sum, one) => sum + one, 0);
+    const extra = own.length * (shape.h + RECORDED_BRANCH_GAP) + reasons;
     const columns = Math.max(flow.steps.length, ...own.map(branchColumns));
     const id = `${ID_PREFIX[audience]}${counts[audience]}`;
     const markOf = (slug: string) => marks[slug] ?? FlowMark.None;
@@ -116,7 +122,8 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
     for (const [order, branch] of own.entries()) {
       const forkAt = branch.flow.from!.step - 1;
       const forkCard = cards.find((card) => card.key === stepKey(flow.slug, forkAt));
-      const branchTop = cardsTop + (order + 1) * (shape.h + RECORDED_BRANCH_GAP);
+      const above = lanes.slice(0, order + 1).reduce((sum, one) => sum + one, 0);
+      const branchTop = cardsTop + (order + 1) * (shape.h + RECORDED_BRANCH_GAP) + above;
       const fork = forkCard ? { key: forkCard.key, label: branch.flow.steps[0].label, box: branch.flow.steps[0].box } : null;
       const drawn = cardsOf({ loaded: branch, first: 1, column: forkAt + 1, top: branchTop, shape, fork }, origin, results, detail);
 
