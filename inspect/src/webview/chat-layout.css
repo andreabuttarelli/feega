@@ -6,7 +6,7 @@
 }
 
 body:has(.shell.chat-layout) {
-  --ui-canvas-bg: var(--sh-surface);
+  --ui-canvas-bg: var(--sh-panel);
 }
 
 .shell.chat-layout {
@@ -26,7 +26,7 @@ body:has(.shell.chat-layout) {
   --seg-r: 16px;
   --seg-pad: var(--sh-row-pad);
   --seg-text: var(--sh-small);
-  --cl-stage: var(--sh-surface);
+  --cl-stage: var(--sh-panel);
   --ui-divider: transparent;
   background: var(--ui-bg);
   color: var(--ui-text);
