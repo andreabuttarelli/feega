@@ -503,8 +503,8 @@
           <button type="button" class:on={phoneView} onclick={() => (phoneView = true)}>Phone</button>
         </div>
       {/if}
-      <div class="slot" style:width="{lightW * lightScale}px" style:height="{lightH * lightScale}px">
-        <div class="big" style:width="{lightW}px" style:height="{lightH}px" style:transform="scale({lightScale})">
+      <div class="big" style:width="{lightW * lightScale}px" style:height="{lightH * lightScale}px">
+        <div class="frames" style:width="{lightW}px" style:height="{lightH}px" style:transform="scale({lightScale})">
           {#if top.kind === CardKind.PageChange && after && topAfter}
             <iframe {...canvasFrame} title="After" src={topAfter} tabindex="-1" data-testid="review-after"></iframe>
           {:else if src}
@@ -824,25 +824,21 @@
     color: #fff;
   }
 
-  .slot {
-    position: relative;
-  }
-
   .big {
-    position: absolute;
-    top: 0;
-    left: 0;
+    position: relative;
     overflow: hidden;
     border-radius: 10px;
-    background: #fff;
+  }
+
+  .frames {
     transform-origin: 0 0;
   }
 
-  .big iframe {
-    display: block;
+  .frames iframe {
     width: 100%;
     height: 100%;
     border: 0;
     pointer-events: none;
+    background: #fff;
   }
 </style>
