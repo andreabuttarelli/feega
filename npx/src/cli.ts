@@ -331,7 +331,9 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
   const options = { roots: [root] };
   const deps = { mode: HostAuth.Account, options, files, api, web, relay: relayUrlOf(editor.env), hostname: hostname(), version: FEEGA_VERSION, platform: process.platform, bearer: () => callerTokenOf(editor.env, store), signIn: async () => 1, say };
 
+  const account = async () => (await store.read())?.user.id ?? null;
   const port = phonePort({
+    account,
     register: () => phoneHost(deps),
     rejoin: () => rejoinedHost({ ...deps, say: () => undefined }),
     kept: () => files.read(),
@@ -339,7 +341,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
     keys: () => files.key(),
     gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges(), byAccount: editor.connects }),
     access: async (id, remote) => (await callerTokenOf(editor.env, store).then((bearer) => (bearer ? api.access(bearer, id, { remote }) : false))),
-    link: ({ config, privateKey, publicKey, phones, signal }) =>
+    link: ({ config, privateKey, publicKey, phones, signal, door }) =>
       keepLinked({
         id: config.id,
         privateKey,
@@ -351,10 +353,10 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       })
   });
-  const step = autoLink({ port, lease, account: async () => (await store.read())?.user.id ?? null, enabled: editor.connects, now: Date.now });
+  const step = autoLink({ port, lease, account, enabled: editor.connects, now: Date.now });
 
   return {
     port,

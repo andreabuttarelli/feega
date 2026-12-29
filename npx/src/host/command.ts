@@ -169,7 +169,7 @@ async function registered(deps: PhoneHostDeps, bearer: string): Promise<HostConf
 }
 
 export async function rejoinedHost(deps: PhoneHostDeps): Promise<HostConfig | null> {
-  const bearer = await deps.bearer();
+  const bearer = (await deps.files.forbidden()) ? null : await deps.bearer();
   if (!bearer) {
     return null;
   }
@@ -257,6 +257,7 @@ async function revoke(deps: HostCommandDeps): Promise<number> {
   if (deps.mode === HostAuth.Operator) {
     await deps.service.uninstall(serviceOf({ roots: config.roots }, process.env)).catch(() => undefined);
     await deps.files.forget();
+    await deps.files.forbid();
     deps.say('feega host: removed from this computer. To close it on the relay for good, change the relay signing key.');
 
     return OK;
@@ -271,6 +272,7 @@ async function revoke(deps: HostCommandDeps): Promise<number> {
 
   await deps.service.uninstall(serviceOf({ roots: config.roots }, process.env)).catch(() => undefined);
   await deps.files.forget();
+  await deps.files.forbid();
   deps.say('feega host: revoked. The key on this computer is deleted.');
 
   return OK;

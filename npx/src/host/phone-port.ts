@@ -1,4 +1,5 @@
 import { PhoneState, type PhonePort, type PhoneRow, type PhoneView } from '../../../inspect/src/host/phone-port';
+import { ownDoor, type Door } from '../../../inspect/src/host/share/door';
 import type { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import { phoneLinkOf } from '../../../packages/share-protocol/src/phone-link';
 import type { HostConfig } from './files';
@@ -17,7 +18,8 @@ export type PhonePortDeps = {
   kept: () => Promise<HostConfig | null>;
   keys: () => Promise<{ publicKey: string; privateKey: string }>;
   gate: (hostId: string) => Promise<PhoneGate>;
-  link: (opening: { config: HostConfig; privateKey: string; publicKey: string; phones: PhoneGate; signal: AbortSignal }) => Promise<LinkEnd>;
+  link: (opening: { config: HostConfig; privateKey: string; publicKey: string; phones: PhoneGate; signal: AbortSignal; door: Door }) => Promise<LinkEnd>;
+  account: () => Promise<string | null>;
   access: (hostId: string, remote: boolean) => Promise<boolean>;
   lease: Pick<LinkLease, 'claim'>;
 };
@@ -73,20 +75,21 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
     return prepared;
   };
 
-  const linkUp = ({ config, gate, publicKey, privateKey }: Prepared, by: LinkedBy): void => {
+  const linkUp = async ({ config, gate, publicKey, privateKey }: Prepared, by: LinkedBy): Promise<void> => {
     if (link) {
       link.by = by === LinkedBy.Person ? by : link.by;
 
       return;
     }
 
+    const owner = (await deps.account()) ?? '';
     const opened = { by, abort: new AbortController() };
     link = opened;
     const over = () => {
       ended = !opened.abort.signal.aborted;
       link = link === opened ? null : link;
     };
-    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal }).then(over, over);
+    void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner, () => opened.by === LinkedBy.Person) }).then(over, over);
   };
 
   const show = () =>
@@ -99,7 +102,7 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
       deps.lease.claim();
       ended = false;
       const ready = await prepare(config);
-      linkUp(ready, LinkedBy.Person);
+      await linkUp(ready, LinkedBy.Person);
 
       return { state: PhoneState.Ready, link: phoneLinkOf(config.web, { hostId: config.id, keyPrint: hostKeyPrint(ready.publicKey), token: ready.gate.open() }), phones: phonesOf(ready.gate) };
     });
@@ -119,7 +122,7 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
         return false;
       }
 
-      linkUp(await prepare(config), LinkedBy.Itself);
+      await linkUp(await prepare(config), LinkedBy.Itself);
 
       return true;
     });

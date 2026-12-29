@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HostCommand } from '../args';
 import { hostKeyPrint } from './key-print';
 import { Reply, type HostApi } from './api';
-import { HostAuth, rejoinedHost, runHostCommand, type HostCommandDeps } from './command';
+import { HostAuth, phoneHost, rejoinedHost, runHostCommand, type HostCommandDeps } from './command';
 import { isSid } from '../../../packages/share-protocol/src/sid';
 import { hostFiles } from './files';
 import { LinkEnd } from './link';
@@ -377,5 +377,26 @@ describe('connecting the computer by itself', () => {
 
     expect(await rejoinedHost(deps)).toBeNull();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('after npx feega host revoke', () => {
+  it('opening the editor does not register the computer again', async () => {
+    const { deps, calls } = rig();
+    await rejoinedHost(deps);
+    await runHostCommand({ ...deps, command: HostCommand.Revoke });
+    calls.length = 0;
+
+    expect(await rejoinedHost(deps)).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('asking for the code registers it again, and then the editor keeps it', async () => {
+    const { deps } = rig();
+    await rejoinedHost(deps);
+    await runHostCommand({ ...deps, command: HostCommand.Revoke });
+
+    expect(await phoneHost(deps)).not.toBeNull();
+    expect(await rejoinedHost(deps)).not.toBeNull();
   });
 });

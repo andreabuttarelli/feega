@@ -182,7 +182,7 @@ export const SETTINGS: SettingRow[] = [
   },
   {
     key: SettingKey.ConnectDevices, group: SettingGroup.General,
-    label: 'Connect my devices automatically',
+    label: 'Connect my devices',
     hint: 'Sign in with the same Feega account on your phone and it finds this computer while Feega is open. Off: connect with the QR code.',
     fallback: true
   },
@@ -249,8 +249,8 @@ export const controlOf = (row: SettingRow): Control => {
   return row.choices ? Control.Select : Control.Text;
 };
 
-export const groupedSettings = (): { group: SettingGroup; rows: SettingRow[] }[] =>
-  Object.values(SettingGroup).map((group) => ({ group, rows: SETTINGS.filter((row) => row.group === group) }));
+export const groupedSettings = (hidden: SettingKey[] = []): { group: SettingGroup; rows: SettingRow[] }[] =>
+  Object.values(SettingGroup).map((group) => ({ group, rows: SETTINGS.filter((row) => row.group === group && !hidden.includes(row.key)) }));
 
 export type Settings = Record<SettingKey, SettingValue>;
 

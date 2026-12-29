@@ -10,6 +10,7 @@ import { openBook, type BookStorage } from '../phone/device-book';
 import { Pairing } from '../phone/pairing';
 import { Challenges, proofText } from '../phone/proof';
 import { shareClient } from './client';
+import { ownDoor, type Door } from './door';
 import { OwnerKind, OwnerReply, type OwnerAsk, type OwnerAnswer } from './owner-device';
 import { PhoneGate } from './phone-gate';
 
@@ -85,7 +86,7 @@ const away = {
   says: (message: { kind?: unknown; chat?: unknown }, phone: { hear: (text: string) => void }) => message.chat === 'away:k:c1' && (phone.hear(JSON.stringify({ kind: 'ai-chat', chat: 'away:k:c1' })), true)
 };
 
-async function rig(grants: Record<string, { userId: string; grantId: string }>, elsewhere: typeof away | null = away, byAccount = () => false, allowPlain?: true) {
+async function rig(grants: Record<string, { userId: string; grantId: string }>, elsewhere: typeof away | null = away, byAccount = () => false, allowPlain?: true, door?: Door) {
   const editor = await editorServer();
   const relay = await relayServer();
   const identity = await hostKeyPair();
@@ -96,7 +97,7 @@ async function rig(grants: Record<string, { userId: string; grantId: string }>, 
 
     return found ? { reply: OwnerReply.Owner, userId: found.userId, ...('grant' in ask && { grantId: found.grantId }) } : { reply: OwnerReply.Refused };
   };
-  const client = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, visitorOrigin: 'https://abcdefghij.sessions.test', seal: { identity, hostId: HOST, allowPlain }, owner, phones, elsewhere: elsewhere ?? undefined });
+  const client = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, visitorOrigin: 'https://abcdefghij.sessions.test', seal: { identity, hostId: HOST, allowPlain }, owner, phones, door, elsewhere: elsewhere ?? undefined });
   await client.ready;
   let streams = 2;
 
@@ -126,7 +127,15 @@ async function rig(grants: Record<string, { userId: string; grantId: string }>, 
     return { say, hear };
   };
 
-  return { editor, relay, phones, client, connect, connectPlain, close: () => (client.close(), relay.close(), editor.close()) };
+  const connectRaw = async (visitor: typeof ada) => {
+    streams += 1;
+    const id = streams;
+    await relay.send(jsonFrame(id, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(visitor) }, protocols: [] }));
+
+    return { closed: () => relay.next((f) => f.streamId === id && f.type === FrameType.WsClose).then((frame) => jsonOf<{ code: number }>(frame)!) };
+  };
+
+  return { editor, relay, phones, client, connect, connectPlain, connectRaw, close: () => (client.close(), relay.close(), editor.close()) };
 }
 
 let rigs: Rig[] = [];
@@ -445,5 +454,69 @@ describe('a phone that joins by account, without a code', () => {
 
     expect(told).toEqual(['iPhone']);
     expect(opened.phones.devices()).toHaveLength(1);
+  });
+});
+
+describe('a link that Feega opened by itself', () => {
+  const linked = async (byHand = false) => {
+    const opened = await rig(GRANTS, away, () => true, undefined, ownDoor('ada', () => byHand));
+    rigs.push(opened);
+
+    return opened;
+  };
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+  const textsTo = (opened: Rig, id: number) => opened.relay.frames.filter((frame) => frame.streamId === id && frame.type === FrameType.WsText);
+  const page = (userId: string) => jsonFrame(90, FrameType.ReqHead, { method: 'GET', path: '/', headers: { 'x-feega-visitor': encodeVisitor({ ...ada, userId }) } });
+  const answered = (opened: Rig) => opened.relay.next((frame) => frame.streamId === 90);
+
+  it('gives a browser of the owner nothing and hears nothing from it', async () => {
+    const opened = await linked();
+    const seat = await opened.connect();
+    await settle();
+
+    opened.editor.say({ kind: 'ai-chats', chats: [] });
+    await seat.say({ kind: 'ai-list' });
+    await settle();
+
+    expect(textsTo(opened, seat.id)).toHaveLength(0);
+    expect(opened.editor.heard).toEqual([]);
+  });
+
+  it('serves no page to a browser', async () => {
+    const opened = await linked();
+
+    await opened.relay.send(page('ada'));
+
+    expect((await answered(opened)).type).toBe(FrameType.Error);
+  });
+
+  it('still takes the phone of the owner', async () => {
+    const opened = await linked();
+    const seat = await opened.connect();
+
+    await seat.say({ kind: OwnerKind.Enroll, grant: 'grant-1', name: 'iPhone', publicKey: (await hostKeyPair()).publicKey });
+    expect(await seat.hear()).toMatchObject({ kind: OwnerKind.Enrolled });
+    expect(await seat.hear()).toEqual({ kind: OwnerKind.Ready });
+
+    opened.editor.say({ kind: 'ai-chats', chats: [] });
+    expect(await seat.hear()).toMatchObject({ kind: 'ai-chats' });
+  });
+
+  it('is closed to a teammate, also once opened by hand', async () => {
+    const opened = await linked(true);
+    const seat = await opened.connectRaw(eve);
+    await opened.relay.send(page('eve'));
+
+    expect((await seat.closed()).code).toBeDefined();
+    expect((await answered(opened)).type).toBe(FrameType.Error);
+  });
+
+  it('serves the owner browser once the link was opened by hand', async () => {
+    const opened = await linked(true);
+
+    await opened.relay.send(page('ada'));
+
+    expect((await answered(opened)).type).toBe(FrameType.ResHead);
   });
 });

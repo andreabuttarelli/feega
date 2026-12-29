@@ -105,7 +105,7 @@ export const SWITCH_WORDS = {
   noInvite: 'only owners and admins of your team can invite',
   nobody: 'nobody is here now',
   waiting: 'getting your code',
-  phone: 'your phone connects while feega is open here. nobody else can reach this project',
+  phone: 'only devices signed in with your account can connect',
   unreachable: 'this computer is not reachable from outside, so your phone cannot connect',
   noDevices: 'no phone paired yet',
   noTeam: 'you are not in a team yet',

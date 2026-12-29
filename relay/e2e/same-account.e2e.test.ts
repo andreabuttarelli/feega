@@ -257,6 +257,18 @@ describe('the same account on computer and phone connects with no code', () => {
     expect((await phone!.listThreads()).map((thread) => thread.title)).toContain('Make the hero headline bigger');
   });
 
+  it('serves no page to a browser of the account while no code was shown', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    const ticket = await attachHost(apiFor(OWNER), host.id);
+    const entered = await fetch(ticket.url, { redirect: 'manual' });
+    const cookie = entered.headers.get('set-cookie')!.split(';')[0];
+
+    const page = await fetch(new URL('/', ticket.url), { headers: { cookie } });
+
+    expect(page.status).not.toBe(200);
+    expect(await page.text()).not.toContain('<html');
+  });
+
   it('gives another account of the team nothing', async () => {
     const [host] = await listHosts(apiFor(OWNER));
 

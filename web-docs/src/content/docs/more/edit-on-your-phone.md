@@ -15,7 +15,9 @@ With more than one computer on, the phone takes the one you used last, and the o
 
 When a phone connects, the computer says so and offers **Remove**. A removed phone stays out until it scans the code again.
 
-To connect with the code only, turn off **Connect my devices automatically** in the settings. Turning phone access off for the computer keeps it off.
+Connecting by signing in gives the chats. To open your page or the editor from the phone, or your computer in a browser, first click the phone icon on the computer. Teammates cannot connect this way.
+
+To connect with the code only, turn off **Connect my devices** in the settings. The code works with the setting on or off. Turning phone access off for the computer keeps it off, and so does `npx feega host revoke` until you ask for the code again.
 
 ## On iPad
 

@@ -7,6 +7,7 @@ import { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import { parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
 import { phonePort, type PhonePortDeps } from './phone-port';
 import { LinkEnd } from './link';
+import { Entry, type Door } from '../../../inspect/src/host/share/door';
 import { hostKeyPrint } from './key-print';
 import type { HostConfig } from './files';
 
@@ -28,6 +29,7 @@ async function rig(over: Partial<PhonePortDeps> = {}) {
     rejoin: async () => CONFIG,
     kept: async () => CONFIG,
     lease: { claim: () => undefined },
+    account: async () => 'ada',
     keys: async () => KEYS,
     gate: async () => gate,
     link: async () => (calls.link++, new Promise<LinkEnd>(() => undefined)),
@@ -119,5 +121,42 @@ describe('the phone button in the editor', () => {
 
     expect(again.state).toBe(PhoneState.Ready);
     expect(calls.registered).toBe(2);
+  });
+});
+
+describe('who the phone link lets in', () => {
+  const opened = async () => {
+    let door: Door | null = null;
+    const made = await rig({ link: async (opening) => ((door = opening.door), new Promise<LinkEnd>(() => undefined)) });
+
+    return { ...made, door: (userId: string) => door!(userId) };
+  };
+
+  it('asks a proof of the owner and nobody else when it opened by itself', async () => {
+    const { port, door } = await opened();
+
+    await port.join();
+
+    expect([door('ada'), door('eve')]).toEqual([Entry.Proof, Entry.Closed]);
+  });
+
+  it('opens to the owner alone once the code was shown', async () => {
+    const { port, door } = await opened();
+
+    await port.join();
+    await port.show();
+
+    expect([door('ada'), door('eve')]).toEqual([Entry.Open, Entry.Closed]);
+  });
+
+  it('still gives a code with a phone already connected', async () => {
+    const { port, gate } = await opened();
+    await port.join();
+    gate.enroll({ token: gate.open(), name: 'iPhone', publicKey: PUBLIC_KEY_OF_PHONE });
+
+    const view = await port.show();
+
+    expect(parsePhoneLink(view.link!)).not.toBeNull();
+    expect(view.phones).toHaveLength(1);
   });
 });

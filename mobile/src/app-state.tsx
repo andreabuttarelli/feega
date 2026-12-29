@@ -364,7 +364,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     await connectOwnComputer({
       hosts: () => listHosts(current),
       store: persisted,
-      use: (host) => use({ kind: ConnectionKind.Remote, hostId: host.id, name: host.name }),
+      use: async (host) => void (await use({ kind: ConnectionKind.Remote, hostId: host.id, name: host.name })),
       scanFirst: (why) => void (PHONE_QR && router.push({ pathname: '/pair', params: { why } }))
     }).finally(() => (joining.current = false));
   };

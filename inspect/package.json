@@ -226,11 +226,6 @@
           "default": false,
           "description": "While Feega runs with a paired phone and the computer plugged in, keep the computer awake so the phone can always reach it. On battery it can sleep. A closed laptop lid still sleeps the computer."
         },
-        "feega.devices.connectAutomatically": {
-          "type": "boolean",
-          "default": true,
-          "description": "Sign in with the same Feega account on your phone and it finds this computer while Feega is open. Off: connect with the QR code."
-        },
         "feegaInspect.editDestination": {
           "type": "string",
           "default": "current-branch",
