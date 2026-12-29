@@ -6,8 +6,8 @@ import { cardOfProposal, cardOfRun, directionSets, messagesFor, reviewableRuns }
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { peopleIn } from './chat-people';
-import type { NamedChat } from '../../../packages/faces/src';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import type { FeegoLook, NamedChat } from '../../../packages/faces/src';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 import { isAway } from './away';
 
 type Wire = { kind: string; [key: string]: any };
@@ -47,7 +47,10 @@ const REFUSED_AS: Record<string, string> = {
   'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
   'phone-show': 'Your computer would not open that file.',
   'never-again-add': 'Your computer would not save that rule.',
-  'ai-switch': 'Your computer would not switch. It is not installed or turned on.'
+  'ai-switch': 'Your computer would not switch. It is not installed or turned on.',
+  'feego-face-set': UPDATE_FEEGA,
+  'routines-list': UPDATE_FEEGA,
+  'routine-enable': UPDATE_FEEGA
 };
 
 const RUNS_WAIT_MS = 4000;
@@ -157,6 +160,8 @@ const valuesOf = (values: Wire[] | undefined): Option[] => (values ?? []).map((v
 const configsOf = (configs: Wire[] | undefined): Config[] => (configs ?? []).map((config) => ({ id: config.id, name: config.name, category: config.category, current: config.current, values: valuesOf(config.values) }));
 
 const upgradeOf = (upgrade: Wire | undefined): Upgrade => (upgrade ? { phase: upgrade.phase, to: upgrade.to, reason: upgrade.reason } : { phase: UpgradePhase.None });
+
+const routinesOf = (message: Wire): Routine[] | undefined => (message.kind === 'routines' ? (message.routines ?? []) : undefined);
 
 const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name, role: agent.role, provider: agent.provider, face: agent.face, color: agent.color, state: agent.state });
 
@@ -416,6 +421,18 @@ export class HostTransport implements Transport {
     }
 
     return { uri: `data:${reply.mimeType};base64,${reply.data}` };
+  }
+
+  async setFace(threadId: string, look: FeegoLook): Promise<void> {
+    await this.ask({ kind: 'feego-face-set', chat: threadId, look }, (message) => (message.kind === 'ai-chats' ? true : undefined));
+  }
+
+  routines(): Promise<Routine[]> {
+    return this.ask({ kind: 'routines-list' }, routinesOf);
+  }
+
+  setRoutine(_threadId: string, routineId: string, enabled: boolean): Promise<Routine[]> {
+    return this.ask({ kind: 'routine-enable', id: routineId, enabled }, routinesOf);
   }
 
   async answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {

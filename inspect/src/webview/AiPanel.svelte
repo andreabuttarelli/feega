@@ -144,7 +144,7 @@
   import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean; more?: boolean; onagent?: () => void; addSheet?: Snippet<[Snippet]> };
 
   const COMPOSER_MAX_PX = 160;
   const COLUMN_MAX_PX = 192;
@@ -163,9 +163,10 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true, more = $bindable(false), onagent, addSheet }: Props = $props();
 
-  const chatLook = $derived(column && feegoMenu && store.chat ? faceSeed(store.chat) : null);
+  const flatMenu = $derived(feegoMenu || Boolean(addSheet));
+  const chatLook = $derived(((column && feegoMenu) || addSheet) && store.chat ? faceSeed(store.chat) : null);
   const shownFace = $derived(chatLook ? lookBook.lookOf(chatLook) : feegoFace.look);
   provideChatFace(() => chatLook ?? (phone ? slug ?? null : null));
   const side = inSideChat();
@@ -186,11 +187,10 @@
   $effect(() => {
     store.typed = text;
   });
-  let more = $state(false);
   let menuEl = $state<HTMLElement | null>(null);
 
   $effect(() => {
-    if (!more) {
+    if (!more || addSheet) {
       return;
     }
 
@@ -1002,8 +1002,27 @@
   </div>
 {/snippet}
 
+{#snippet agentFace(mark: Snippet<[string]>, text: string = '')}
+  {#if onagent}
+    <button type="button" class="feego-face-trigger" aria-label="{title}, avatar and routines" data-testid="feego-face" onclick={onagent}>{@render mark(text)}</button>
+  {:else}
+    <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}>{@render mark(text)}</FeegoFaceMenu>
+  {/if}
+{/snippet}
+
+{#snippet emptyMark()}<FeegoMark size={EMPTY_FACE_PX} life={Life.Alive} />{/snippet}
+{#snippet bigMark()}<FeegoMark size={96} life={Life.Alive} />{/snippet}
+{#snippet workingMark(text: string)}{@render statusFace(text, true)}{/snippet}
+{#snippet restingMark(text: string)}{@render statusFace(text, false)}{/snippet}
+
 {#snippet emptyFace()}
-  <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={EMPTY_FACE_PX} life={Life.Alive} /></FeegoFaceMenu>
+  {@render agentFace(emptyMark)}
+{/snippet}
+
+{#snippet addRows()}
+  <div class="fm-kit" role="menu" data-testid="feego-menu" bind:this={menuEl}>
+    <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+  </div>
 {/snippet}
 
 {#snippet statusFace(text: string, working: boolean)}
@@ -1013,7 +1032,7 @@
 {#snippet runStatus(text: string, working: boolean)}
   <p class="status" data-testid={working ? 'ai-activity' : 'ai-stopped'} aria-live="polite">
     {#if seed && lookBook.isFeego(seed)}
-      <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}>{@render statusFace(text, working)}</FeegoFaceMenu>
+      {@render agentFace(working ? workingMark : restingMark, text)}
     {:else}
       {@render statusFace(text, working)}
     {/if}
@@ -1089,7 +1108,7 @@
       <div class="empty" data-testid="ai-empty">
         {#if phone}
           <div class="empty-core">
-            {#if !feegoAsking}<FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={96} life={Life.Alive} /></FeegoFaceMenu>{/if}
+            {#if !feegoAsking}{@render agentFace(bigMark)}{/if}
             {#if !feegoMenu}<p>{PHONE_ASK_LINE}</p>{/if}
           </div>
           {#if ready && !feegoMenu}
@@ -1543,14 +1562,16 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} draws={feegoMenu && !home ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu && !home ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if !side && voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}
         {@render field()}
-        {#if feegoMenu}{@render voiced()}{:else}{@render submit()}{/if}
+        {#if flatMenu}{@render voiced()}{:else}{@render submit()}{/if}
       </div>
-      {#if more && feegoMenu}
+      {#if more && addSheet}
+        {@render addSheet(addRows)}
+      {:else if more && feegoMenu}
         <div class="fm-anchor">
         <div class="fmenu" role="menu" data-testid="feego-menu" bind:this={menuEl}>
           <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />

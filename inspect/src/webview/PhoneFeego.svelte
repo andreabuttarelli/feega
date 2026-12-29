@@ -10,13 +10,34 @@
   import CloudSteps from './CloudSteps.svelte';
   import type { CloudAgent } from './cloud-agent';
   import type { ChatState } from './ai-state.svelte';
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import Smile from '@lucide/svelte/icons/smile';
+  import type { Snippet } from 'svelte';
+  import type { FeegoLook } from '../../../packages/faces/src';
+  import { ToHost } from '../messages';
+  import FacePicker from './FacePicker.svelte';
+  import FeegoMark from './FeegoMark.svelte';
+  import PhoneFrame from './PhoneFrame.svelte';
+  import { ai } from './ai-state.svelte';
+  import { nameOf } from './chat-face';
+  import { faceSeed } from './chat-panels';
+  import { feegoFace } from './feego-face.svelte';
+  import { lookBook } from './look-book.svelte';
+  import { SheetKind } from './phone';
   import { Height, Pull, heightAfterPull, keyboardOf, sheetPx } from './phone-feego';
 
   type Shared = Pick<ComponentProps<typeof AiPanel>, 'where' | 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'offer'>;
-  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onsee: (diffs: DiffView[]) => void; onclose: () => void };
+  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onsee: (diffs: DiffView[]) => void; onclose: () => void; over?: SheetKind | null; onover?: (kind: SheetKind) => void; routines?: Snippet<[() => void]> };
 
-  let { open, def, store, cloud = null, onundo = () => undefined, onsee, onclose, ...shared }: Props = $props();
+  let { open, def, store, cloud = null, onundo = () => undefined, onsee, onclose, over = null, onover = () => undefined, routines, ...shared }: Props = $props();
 
+  const HEAD_FACE_PX = 28;
+  const ROOT_PAGE = 'root';
+  const AVATAR_PAGE = 'avatar';
+  const ROUTINES_PAGE = 'routines';
+
+  let agentPage = $state(ROOT_PAGE);
   let height = $state(Height.Full);
   let from = $state<number | null>(null);
   let pull = $state(0);
@@ -79,6 +100,32 @@
     MOVES[heightAfterPull(height, moved)]();
   };
 
+  const chat = $derived(store?.chat ?? null);
+  const name = $derived((chat && nameOf(ai.chats, chat)) || def?.name || 'Feego');
+  const seed = $derived(chat ? faceSeed(chat) : def?.slug);
+  const look = $derived(seed ? lookBook.lookOf(seed) : feegoFace.look);
+  const titles = $derived<Record<string, string>>({ [ROOT_PAGE]: name, [AVATAR_PAGE]: 'avatar', [ROUTINES_PAGE]: 'routines' });
+
+  $effect(() => {
+    over === SheetKind.FeegoAgent || (agentPage = ROOT_PAGE);
+  });
+
+  const dress = (next: FeegoLook) => {
+    chat === null && feegoFace.hear(next);
+    shared.tohost({ kind: ToHost.FeegoFaceSet, look: next, ...(chat && { chat }) });
+  };
+
+  const openAgent = () => onover(SheetKind.FeegoAgent);
+  const adding = () => over === SheetKind.FeegoAdd;
+  const add = (open: boolean) => {
+    if (open) {
+      onover(SheetKind.FeegoAdd);
+
+      return;
+    }
+    adding() && onclose();
+  };
+
   const see = (diffs: DiffView[]) => {
     height = Height.Strip;
     onsee(diffs);
@@ -102,11 +149,11 @@
   >
     <div class="top" role="presentation" data-testid="feego-grab" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
       <button type="button" class="side" aria-label="Close" data-testid="feego-close" onpointerdown={(e) => e.stopPropagation()} onclick={onclose}><ChevronDown size={26} /></button>
-      <h1>{def?.name ?? 'Feego'}</h1>
+      <button type="button" class="head" aria-label="{name}, avatar and routines" data-testid="phone-agent-head" onpointerdown={(e) => e.stopPropagation()} onclick={openAgent}><FeegoMark size={HEAD_FACE_PX} {seed} /><h1>{name}</h1></button>
       <button type="button" class="side" class:on={history} aria-label="History" aria-pressed={history} data-testid="ai-history" onpointerdown={(e) => e.stopPropagation()} onclick={() => (history = !history)}><History size={20} /></button>
     </div>
     {#if store}
-      <AiPanel phone onsee={see} onedit={onclose} {store} title={def?.name ?? 'Feego'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} taking={open} bind:historyOpen={history} {...shared}>
+      <AiPanel phone onsee={see} onedit={onclose} {store} onagent={openAgent} {addSheet} bind:more={adding, add} title={name} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} taking={open} bind:historyOpen={history} {...shared}>
         {#snippet extra()}
           {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
         {/snippet}
@@ -114,13 +161,38 @@
     {:else if def}
       <p class="waiting" data-testid="feego-waiting">Getting Feego ready.</p>
     {:else}
-      <AiPanel phone onedit={onclose} title="Feego" {...shared} />
+      <AiPanel phone onedit={onclose} onagent={openAgent} {addSheet} bind:more={adding, add} title="Feego" {...shared} />
     {/if}
     {#if height === Height.Strip}
       <div class="lift" role="presentation" data-testid="feego-lift" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
     {/if}
+    {#if over === SheetKind.FeegoAgent}
+      <PhoneFrame title={titles[agentPage]} label="Avatar and routines" testid="phone-agent" {onclose}>
+        {#if agentPage === ROOT_PAGE}
+          <div class="fm-kit agent-rows">
+            <button type="button" class="fm-row" data-testid="phone-agent-avatar" onclick={() => (agentPage = AVATAR_PAGE)}><Smile size={20} /><span class="fm-name">avatar</span></button>
+            <button type="button" class="fm-row" data-testid="phone-agent-routines" onclick={() => (agentPage = ROUTINES_PAGE)}><CalendarClock size={20} /><span class="fm-name">routines</span></button>
+          </div>
+        {:else}
+          <div class="fm-kit agent-rows">
+            <button type="button" class="fm-row" data-testid="phone-agent-back" onclick={() => (agentPage = ROOT_PAGE)}><ChevronLeft size={20} /><span class="fm-name">back</span></button>
+          </div>
+          {#if agentPage === AVATAR_PAGE}
+            <div class="picker-room"><FacePicker {look} onchoose={dress} /></div>
+          {:else}
+            <div class="agent-rows">{@render routines?.(onclose)}</div>
+          {/if}
+        {/if}
+      </PhoneFrame>
+    {/if}
   </section>
 </Tooltip.Provider>
+
+{#snippet addSheet(rows: Snippet)}
+  <PhoneFrame title="add" label="Add" testid="phone-add" {onclose}>
+    <div class="add-rows">{@render rows()}</div>
+  </PhoneFrame>
+{/snippet}
 
 <style>
   .feego {
@@ -169,6 +241,53 @@
 
   .strip .top {
     display: none;
+  }
+
+  .head {
+    display: flex;
+    justify-content: center;
+    justify-self: center;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  .head h1,
+  .feego :global([data-testid='phone-agent'] h1) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agent-rows :global(.fm-row),
+  .add-rows :global(.fm-row) {
+    min-height: 48px;
+  }
+
+  .picker-room :global(.picker) {
+    width: 100%;
+  }
+
+  .picker-room :global(.grid) {
+    grid-template-columns: repeat(7, 44px);
+  }
+
+  .picker-room :global(.choice) {
+    width: 44px;
+    height: 44px;
+  }
+
+  .picker-room :global(.reset) {
+    height: 44px;
   }
 
   h1 {

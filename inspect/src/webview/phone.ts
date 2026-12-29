@@ -22,8 +22,14 @@ export enum SheetKind {
   Feego = 'feego',
   More = 'more',
   Add = 'add',
-  Carry = 'carry'
+  Carry = 'carry',
+  FeegoAgent = 'feego-agent',
+  FeegoAdd = 'feego-add'
 }
+
+const FEEGO_SHEETS: SheetKind[] = [SheetKind.Feego, SheetKind.FeegoAgent, SheetKind.FeegoAdd];
+
+export const feegoShown = (sheet: SheetKind | null): boolean => sheet !== null && FEEGO_SHEETS.includes(sheet);
 
 export enum SaveLine {
   Saved = 'saved',

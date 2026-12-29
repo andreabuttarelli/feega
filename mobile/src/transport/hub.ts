@@ -1,5 +1,6 @@
+import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
 import { isAway, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
@@ -114,6 +115,28 @@ export class Hub implements Transport {
     const { source, local } = this.owner(threadId);
 
     return source.transport.upgrade(local);
+  }
+
+  setFace(threadId: string, look: FeegoLook): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.setFace(local, look);
+  }
+
+  private routineOwner(threadId: string): { source: Source; local: string } {
+    return threadId.includes(SEPARATOR) ? this.owner(threadId) : { source: this.first(), local: threadId };
+  }
+
+  routines(threadId: string): Promise<Routine[]> {
+    const { source, local } = this.routineOwner(threadId);
+
+    return source.transport.routines(local);
+  }
+
+  setRoutine(threadId: string, routineId: string, enabled: boolean): Promise<Routine[]> {
+    const { source, local } = this.routineOwner(threadId);
+
+    return source.transport.setRoutine(local, routineId, enabled);
   }
 
   switchAgent(threadId: string, target: StartTarget): Promise<void> {

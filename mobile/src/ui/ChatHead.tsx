@@ -10,7 +10,7 @@ type Props = { speaker: Speaker; project: string; status: ChatStatus; onPress: (
 
 export function ChatHead({ speaker, project, status, onPress }: Props) {
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${speaker.name}, ${project}. Switch agent`}>
+    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${speaker.name}, ${project}. Avatar and routines`}>
       <AgentFace look={speaker.look} size={FACE} status={status} />
       <View style={styles.text}>
         <Text style={styles.name} numberOfLines={1}>{speaker.name}</Text>
