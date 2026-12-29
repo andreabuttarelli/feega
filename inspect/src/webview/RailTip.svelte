@@ -47,7 +47,7 @@
   }
 
   :global(.rail-tip) {
-    z-index: 40;
+    z-index: var(--ui-z-popover);
     display: flex;
     align-items: center;
     gap: 8px;

@@ -17,7 +17,7 @@
   import { ROW_PX, rowRange, WINDOW_FROM_ROWS } from './tree-window';
   import { BranchOutcome, ClosedReason, GitState, RunPhase, ToHost, TreeChatState, type TreeRow } from '../messages';
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, onchat }: { onclose: () => void; onchat: (chat: string) => void } = $props();
 
   let expanded = $state<string[]>([]);
   let closedOpen = $state(false);
@@ -63,6 +63,16 @@
 
   function open(tree: TreeRow) {
     tree.path && !tree.current && toHost({ kind: ToHost.TreeOpen, path: tree.path });
+  }
+
+  function openChat(tree: TreeRow, chat: string) {
+    if (!tree.current) {
+      open(tree);
+      return;
+    }
+
+    onchat(chat);
+    onclose();
   }
 
   function pick(tree: TreeRow) {
@@ -143,7 +153,7 @@
       </div>
       {#if unfolded}
         {#each tree.chats as chat (chat.id)}
-          <button type="button" class="chat" data-testid="worktree-chat" onclick={() => open(tree)}>
+          <button type="button" class="chat" data-testid="worktree-chat" onclick={() => openChat(tree, chat.id)}>
             <span class="chat-title">{chat.title}</span>
             {#if chat.state === TreeChatState.Running}<span class="run"><WorkingDot /></span>{:else}<span class="age">{agoOf(chat.at, Date.now())}</span>{/if}
           </button>
@@ -185,7 +195,7 @@
 
   .scrim {
     position: fixed;
-    z-index: 30;
+    z-index: 50;
     top: 0;
     left: 48px;
     width: calc(100% - 48px);
@@ -199,7 +209,7 @@
 
   .overlay {
     position: fixed;
-    z-index: 31;
+    z-index: 51;
     top: 0;
     left: var(--rail-w, 44px);
     bottom: 0;
