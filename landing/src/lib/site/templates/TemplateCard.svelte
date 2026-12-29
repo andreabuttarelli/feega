@@ -9,7 +9,7 @@
 <a class="tpl-card" href={itemHref(template, framework)}>
   <span class="shot-box">
     <img src={shotPath(template.id, theme)} alt="{template.name} template preview, {theme} theme" width="640" height="400" loading="lazy" decoding="async" />
-    {#if template.tier === Tier.Pro}<span class="badge">pro</span>{/if}
+    {#if template.tier === Tier.Pro}<span class="badge">teams</span>{/if}
   </span>
   <strong>{lower(template.name)}</strong>
   <span class="desc">{template.description}</span>

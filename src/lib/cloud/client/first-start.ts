@@ -54,9 +54,9 @@ export async function devServerUp({ exit, logText, windowMs, pollMs, now, sleep 
 
     const outcome = await Promise.race([exited, sleep(pollMs)]);
     if (outcome && EXITED in outcome) {
-      throw new Error(`Feega exited with code ${outcome[EXITED]} before the dev server started\n${tailOf(logText())}`);
+      throw new Error(`Feega exited with code ${outcome[EXITED]} before the app started\n${tailOf(logText())}`);
     }
   }
 
-  throw new Error(`The dev server did not start\n${tailOf(logText())}`);
+  throw new Error(`The app did not start\n${tailOf(logText())}`);
 }

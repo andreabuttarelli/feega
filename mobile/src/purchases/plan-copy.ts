@@ -1,6 +1,6 @@
 export const PLAN_NAMES = ['Small', 'Medium', 'Large'] as const;
 
-const ALWAYS = ['Agents work with your computer off', 'Follow and approve from your phone'];
+const ALWAYS = ['Feego works with your computer off', 'Follow and approve from your phone'];
 
 const LAST = ['For one person', 'For daily work', 'One balance for the whole team'];
 

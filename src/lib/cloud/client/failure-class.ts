@@ -31,8 +31,8 @@ export const FAILURES: Row[] = [
   { kind: FailureClass.Memory, signal: /out of memory|allocation failed|Maximum call stack/i, hint: 'The repo is too big for this browser tab.' },
   { kind: FailureClass.Network, signal: /Failed to fetch|CORS|ENOTFOUND|ETIMEDOUT|net::ERR/, hint: 'A dependency downloads something the browser blocks.' },
   { kind: FailureClass.Config, signal: /failed to load config/i, hint: 'The framework config could not be loaded in the VM.' },
-  { kind: FailureClass.FrameworkSync, signal: /(svelte-kit sync|nuxi prepare) exited/, hint: 'The framework sync step before the dev server failed.' },
-  { kind: FailureClass.DevServer, signal: /did not answer on port|Feega exited|(dev server|the app) exited/i, hint: 'The dev server stopped before it answered.' }
+  { kind: FailureClass.FrameworkSync, signal: /(svelte-kit sync|nuxi prepare) exited/, hint: 'The framework sync step before the app failed.' },
+  { kind: FailureClass.DevServer, signal: /did not answer on port|Feega exited|(dev server|the app) exited/i, hint: 'The app stopped before it answered.' }
 ];
 
 const UNKNOWN_HINT = 'The log below has the details.';

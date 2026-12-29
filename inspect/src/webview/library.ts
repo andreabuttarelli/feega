@@ -36,7 +36,7 @@ export enum Tier {
 export const TIERS: { id: Tier; label: string }[] = [
   { id: Tier.All, label: 'All' },
   { id: Tier.Free, label: 'Free' },
-  { id: Tier.Pro, label: 'Pro' }
+  { id: Tier.Pro, label: 'Teams' }
 ];
 
 export type LibraryFilter = { kind: LibraryTab; query: string; collection: CollectionChoice; tier: Tier };

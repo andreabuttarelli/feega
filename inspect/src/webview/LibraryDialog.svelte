@@ -125,7 +125,7 @@
     {#if open}
       <button type="button" class="icon" aria-label="Back to the Library" data-testid="library-back" onclick={() => (openId = null)}><ArrowLeft size={15} /></button>
       <h2>{open.name}</h2>
-      {#if open.tier === PRO_TIER}<span class="badge pro">Pro</span>{:else}<span class="badge">Free</span>{/if}
+      {#if open.tier === PRO_TIER}<span class="badge pro">Teams</span>{:else}<span class="badge">Free</span>{/if}
     {:else}
       <h2>Library</h2>
       <input type="search" placeholder="Search sections, components, pages" aria-label="Search the library" data-testid="library-search" spellcheck="false" bind:value={query} />
@@ -190,7 +190,7 @@
           </button>
           <div class="meta">
             <span class="name" title={item.description}>{item.name}</span>
-            {#if item.tier === PRO_TIER}<span class="badge pro" data-testid="library-locked">Pro</span>{:else}<span class="badge">Free</span>{/if}
+            {#if item.tier === PRO_TIER}<span class="badge pro" data-testid="library-locked">Teams</span>{:else}<span class="badge">Free</span>{/if}
             <span class="end">{@render insertButton(item)}</span>
           </div>
         </li>
