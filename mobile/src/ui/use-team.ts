@@ -10,6 +10,7 @@ let team: Roster = { team: [], providers: [] };
 let loading: Promise<void> | null = null;
 const voices = new Map<string, Voice & { project: string }>();
 const listeners = new Set<() => void>();
+let recent = '';
 
 const publish = (next: Roster): void => {
   team = next;
@@ -36,7 +37,12 @@ const keep = (found: Roster): void => {
   void persisted.set(KEY, JSON.stringify(slim(found))).catch(() => undefined);
 };
 
-export const rememberVoices = (threads: Thread[]): void => threads.forEach(({ id, agent, slug, project }) => voices.set(id, { agent, slug, project }));
+export const rememberVoices = (threads: Thread[]): void => {
+  threads.forEach(({ id, agent, slug, project, persona, face }) => voices.set(id, { agent, slug, project, persona, face }));
+  recent = [...threads].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.project ?? recent;
+};
+
+export const recentProject = (): string => recent;
 
 export const recallVoice = (chat: string) => voices.get(chat) ?? null;
 

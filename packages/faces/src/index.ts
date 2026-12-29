@@ -12,3 +12,4 @@ export * from './names';
 export * from './shapes';
 export * from './texture';
 export * from './avatar-look';
+export * from './chat-identity';

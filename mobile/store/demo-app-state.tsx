@@ -29,7 +29,7 @@ const PROJECTS = [
   project('p4', 'journal', 'react', 4320, false, 'sb-2'),
   project('p5', 'studio-pages', 'vue', 5760, false, null),
   project('p6', 'notes-app', 'react', 8640, false, 'sb-3'),
-  project('p7', 'docs-site', 'svelte', 11520, false, null),
+  project('p7', 'docs-site', 'svelte', 9, false, null),
   project('p8', 'landing-kit', 'astro', 14400, false, 'sb-4')
 ];
 
@@ -58,6 +58,8 @@ const LINKED = [
   { id: 'mac', label: 'MacBook Pro', online: true, state: LinkState.Connected, note: '', recovery: Recovery.Retry, paired: true },
   { id: 'cloud', label: 'Feega Cloud', online: true, state: LinkState.Connected, note: '', recovery: Recovery.Retry, paired: false }
 ];
+
+const off = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('off') === '1';
 
 const bare = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('empty') === '1';
 
@@ -120,7 +122,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       connected: !unlinked(),
       openChat,
       setOpenChat,
-      linked: unlinked() ? [] : LINKED,
+      linked: unlinked() ? [] : off() ? LINKED.map((link) => ({ ...link, online: false })) : LINKED,
       project,
       setProject,
       api: () => ({ base: API_BASE, token: 'demo', send }),

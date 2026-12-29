@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FEEGO, assignLooks, homeLookOf } from '../../../packages/faces/src';
 import type { Roster } from '../transport/types';
-import { speakerOf } from './speaker';
+import { FEEGO, speakerOf } from './speaker';
 
 const member = (slug: string, name: string) => ({ slug, name, role: '', provider: 'claude' });
 const roster: Roster = { team: [member('designer', 'Designer'), member('developer', 'Developer')], providers: [{ id: 'codex', label: 'Codex', installed: true, install: '' }] };
 const shown = ({ face, color, shape }: { face: string; color: string; shape: string }) => ({ face, color, shape });
 
 describe('who speaks in a chat', () => {
+  it('is the person the computer shows for that chat', () => {
+    const face = { shape: 'circle', color: '#ff5100', face: 'wink' };
+
+    expect(speakerOf({ agent: 'claude', slug: null, persona: 'Beatrice', face }, roster)).toMatchObject({ name: 'Beatrice', look: face });
+  });
+
+  it('never shows the old lead name', () => {
+    expect(speakerOf({ agent: 'claude', slug: 'designer' }, roster)).toBe(FEEGO);
+  });
+
   it('has the face the editor draws for that team agent', () => {
     const speaker = speakerOf({ agent: 'claude', slug: 'developer' }, roster);
 

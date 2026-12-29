@@ -11,7 +11,7 @@ const FACE = 52;
 
 type Props = { row: HomeRow; speaker: Speaker; unread: boolean; inView: ReturnType<typeof useRowsInView> };
 
-export function PhoneChatRow({ row: { thread, status, line }, speaker, unread, inView }: Props) {
+export function PhoneChatRow({ row: { thread, status, line, unstarted }, speaker, unread, inView }: Props) {
   return (
     <>
       <RowInView id={thread.id} rows={inView}>
@@ -24,7 +24,7 @@ export function PhoneChatRow({ row: { thread, status, line }, speaker, unread, i
             <Text style={styles.project} numberOfLines={1}>{thread.project}</Text>
           </View>
           {unread ? <View style={styles.dot} accessibilityLabel="Unread" /> : null}
-          <Text style={styles.time}>{ageOf(thread.updatedAt, Date.now())}</Text>
+          {unstarted ? null : <Text style={styles.time}>{ageOf(thread.updatedAt, Date.now())}</Text>}
         </View>
         <Text style={styles.line} numberOfLines={1}>{relativeTo(thread.cwd, line)}</Text>
       </View>
