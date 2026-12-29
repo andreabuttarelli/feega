@@ -32,7 +32,7 @@ const daysOf = (untilMs: number, nowMs: number): string => {
 
 const safetyOf = (summary: SavedSummary, nowMs: number): string => {
   if (!summary.hasCopy) {
-    return 'Your work is only on this machine.';
+    return 'Your work is only in this cloud project.';
   }
 
   return summary.copyUntilMs && summary.copyUntilMs > nowMs ? `Your work is safe with us for ${daysOf(summary.copyUntilMs, nowMs)}.` : 'Your work is safe with us for now.';
@@ -40,7 +40,7 @@ const safetyOf = (summary: SavedSummary, nowMs: number): string => {
 
 const refused = (reason: string, label = 'Try again', action = BarAction.Retry): Bar => ({ text: (summary, nowMs) => `${reason} ${safetyOf(summary, nowMs)}`, label, action, copy: Copy.Own });
 
-const CONNECT: Bar = { text: () => "GitHub isn't connected. Your work isn't saved outside this machine.", label: 'Connect GitHub', action: BarAction.Connect, copy: Copy.Append };
+const CONNECT: Bar = { text: () => "GitHub isn't connected. Your work isn't saved outside this cloud project.", label: 'Connect GitHub', action: BarAction.Connect, copy: Copy.Append };
 
 const FAILING: Bar = { text: (summary) => (summary.savedAtMs ? `Not saved since ${timeOf(summary.savedAtMs)}.` : 'Not saved yet.'), label: 'Try again', action: BarAction.Retry, copy: Copy.Append };
 
@@ -51,7 +51,7 @@ const REFUSALS: Record<string, Bar> = {
   protected: refused("GitHub's branch rules block Feega's branch. Allow branches named feega/*."),
   moved: refused('The saved branch changed on GitHub, so Feega did not overwrite it.'),
   'too-big': refused('Some files are too big to save to GitHub from here. Remove them or add them to .gitignore.'),
-  'files-missing': { text: () => 'Most files are gone on this machine, so Feega kept your last save. Did you remove them yourself?', label: 'Yes, save it like this', action: BarAction.Meant, copy: Copy.Append },
+  'files-missing': { text: () => 'Most files are gone in this cloud project, so Feega kept your last save. Did you remove them yourself?', label: 'Yes, save it like this', action: BarAction.Meant, copy: Copy.Append },
   failed: refused('GitHub did not accept the save.')
 };
 
