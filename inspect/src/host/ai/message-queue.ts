@@ -27,7 +27,9 @@ export const merged = (queue: Queued[]): Merged | null => {
 
   const context = distinct(queue.map((entry) => entry.context)).join(JOIN);
   const brief = distinct(queue.map((entry) => entry.brief)).join(JOIN);
-  const by = queue.find((entry) => entry.by)?.by;
+  const mids = queue.flatMap((entry) => entry.by?.mids ?? []);
+  const first = queue.find((entry) => entry.by)?.by;
+  const by = mids.length ? { ...first, mids } : first;
 
   return {
     text: queue.map((entry) => entry.text).filter(Boolean).join(JOIN),

@@ -23,13 +23,13 @@ export type ConnectAction = { label: string; toolkit: string };
 export type PeerFrom = { slug: string; name: string; provider: string; chat?: string; launched?: string };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true; imported?: true; takeBack?: string }
+  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true; imported?: true; takeBack?: string; mids?: string[]; local?: true }
   | { kind: ItemKind.Agent; text: string; imported?: true }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Tool; tool: ToolView; imported?: true }
   | { kind: ItemKind.Plan; entries: PlanEntryView[] }
   | { kind: ItemKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string; answer?: string }
-  | { kind: ItemKind.Error; text: string }
+  | { kind: ItemKind.Error; text: string; local?: true }
   | { kind: ItemKind.Note; text: string; cutOff?: true }
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
 

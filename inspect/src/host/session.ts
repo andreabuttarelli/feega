@@ -3622,7 +3622,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
     [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),
     [ToHost.AiUpgradeSwitch]: (m) => void ai.upgradeModel(m.chat),
-    [ToHost.AiOpen]: (m) => ai.open(m.chat, m.request),
+    [ToHost.AiOpen]: (m) => ai.open(m.chat, m.request, m.have),
     [ToHost.FileRefs]: async (m) => {
       const found = await Promise.all(m.paths.map((path) => referencedFile(root, path)));
       found.forEach((file) => file !== null && referenced.add(file));

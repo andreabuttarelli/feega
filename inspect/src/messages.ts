@@ -1,3 +1,4 @@
+import type { Change, Have } from '../../packages/chat-mirror/src';
 import type { Panels } from './webview/chat-panels';
 import type { FeegoLook } from '../../packages/faces/src';
 import type { DiffView } from './host/ai/agent-session';
@@ -177,7 +178,7 @@ export type TaskRow = { label: string; where: string; at: Source | null };
 
 export type TaskCard = { title: string; rows: TaskRow[]; queued: number };
 
-export type Sender = { origin: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true };
+export type Sender = { mids?: string[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true };
 
 export const HOST_WAIT_NOTICE = 'Waiting for the host to approve this change';
 export const HOST_WAIT_GAVE_UP = 'The host has not answered. Nothing was saved.';
@@ -1210,6 +1211,7 @@ export enum ToView {
   VoiceTurn = 'voice-turn',
   Partial = 'partial',
   AiEvent = 'ai-event',
+  AiChange = 'ai-change',
   AiQueue = 'ai-queue',
   AiUpgrade = 'ai-upgrade',
   SkillProposals = 'skill-proposals',
@@ -1666,7 +1668,7 @@ export type HostMessage =
   | { kind: ToHost.ShowResult; id: string; results: StepResult[] }
   | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }
   | { kind: ToHost.ConnectApp; toolkit: string }
-  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard }
+  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard; mid?: string }
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }
@@ -1697,7 +1699,7 @@ export type HostMessage =
   | { kind: ToHost.NeverAgainList }
   | { kind: ToHost.NeverAgainAdd; text: string; where: NeverWhere }
   | { kind: ToHost.NeverAgainRemove; id: string }
-  | { kind: ToHost.AiOpen; chat: string; request?: string }
+  | { kind: ToHost.AiOpen; chat: string; request?: string; have?: Have }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
   | { kind: ToHost.GitRefs; tokens: string[] }
@@ -1917,7 +1919,8 @@ export type ViewMessage =
   | { kind: ToView.VoiceOffer; downloads: VoiceDownload[] }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
-  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string; agent?: AcpId }
+  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string; agent?: AcpId; local?: true }
+  | { kind: ToView.AiChange; chat: string; epoch: string; change: Change<Item> }
   | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
   | { kind: ToView.AiUpgrade; upgrade: Upgrade; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
@@ -1973,7 +1976,7 @@ export type ViewMessage =
   | { kind: ToView.TreePeeked; peeked: TreePeeked }
   | { kind: ToView.TreeScoped; file: string; scopes: Record<string, string[]> }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade; refused?: string };
+  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade; refused?: string; epoch?: string; seq?: number; changes?: Change<Item>[]; elsewhere?: true };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
