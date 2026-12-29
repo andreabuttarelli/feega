@@ -6,7 +6,7 @@ describe('modeTitle', () => {
     expect(modeTitle('Claude Code')).toBe('Claude Code mode');
   });
 
-  it('falls back to Feego', () => {
-    expect(modeTitle('')).toBe('Feego mode');
+  it('falls back to Agent', () => {
+    expect(modeTitle('')).toBe('Agent mode');
   });
 });
