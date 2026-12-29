@@ -79,5 +79,5 @@ const styles = StyleSheet.create({
   label: type.body,
   prompt: { ...type.body, color: color.text2 },
   meta: { ...type.small, color: color.text3 },
-  failure: { ...type.small, color: color.statusInk }
+  failure: { ...type.small, color: color.errorInk }
 });

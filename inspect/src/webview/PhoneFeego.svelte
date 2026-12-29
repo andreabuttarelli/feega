@@ -243,11 +243,21 @@
   .feego :global(.phone-row .face.plus) {
     border-radius: var(--ui-radius-full);
     background: color-mix(in srgb, var(--ui-text) 12%, var(--ui-bg));
+    color: var(--ui-text);
   }
 
   .feego :global(.phone-row .face.plus svg) {
     width: 22px;
     height: 22px;
+  }
+
+  .feego :global(button.feego-face-trigger) {
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
   }
 
   .head {
