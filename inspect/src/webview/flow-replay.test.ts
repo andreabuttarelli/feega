@@ -214,6 +214,12 @@ describe('replayFlow', () => {
     expect((await replayFlow(flow(), d)).failure).toEqual({ index: 0, fault: Fault.Error });
   });
 
+  it('keeps the reason a step failed with', async () => {
+    const d = { ...driver(), act: async () => ({ ok: false, error: "Form not sent: 'Email' is invalid" }) };
+
+    expect((await replayFlow(flow(), d)).failure).toEqual({ index: 0, fault: Fault.Error, detail: "Form not sent: 'Email' is invalid" });
+  });
+
   it('marks the step whose action opened another page than the recorded one', async () => {
     const d = driver([], { 'a.svelte:1:1': '/elsewhere' });
 

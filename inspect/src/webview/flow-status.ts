@@ -31,7 +31,7 @@ export type Results = Record<string, StepResult>;
 const REASONS: Record<Fault, (failure: Failure) => string> = {
   [Fault.NotFound]: () => 'Element not found',
   [Fault.WrongRoute]: ({ got, expected }) => `Reached ${got} instead of ${expected}`,
-  [Fault.Error]: () => 'The page did not answer',
+  [Fault.Error]: ({ detail }) => detail ?? 'The page did not answer',
   [Fault.Shared]: ({ shared }) => `Broken at shared step ${shared}`,
   [Fault.External]: ({ got, detail }) => `${got} is on another site and cannot be pictured. ${detail}`
 };
