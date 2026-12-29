@@ -6,7 +6,8 @@ import { listProjects } from '../src/projects';
 import { Next, nextOf } from '../src/state/first-run';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { FirstChange, useChange } from '../src/ui/FirstChange';
-import { StartStage } from '../src/ui/StartStage';
+import { Shelf } from '../src/ui/NoveSite';
+import { Lower, StartStage } from '../src/ui/StartStage';
 
 const NEXT: Record<Next, { label: string; to: '/' | '/connect' }> = {
   [Next.Waiting]: { label: 'One moment', to: '/' },
@@ -17,7 +18,7 @@ const NEXT: Record<Next, { label: string; to: '/' | '/connect' }> = {
 export default function Onboarding() {
   const { finishOnboarding, api, linked } = useApp();
   const router = useRouter();
-  const apple = useApple();
+  const rows = useApple() ? 3 : 2;
   const { version, mood } = useChange();
   const [projects, setProjects] = useState<number | null>();
   const next = nextOf({ projects, machines: linked.length });
@@ -32,8 +33,8 @@ export default function Onboarding() {
   }, []);
 
   return (
-    <StartStage title={'ask, see,\napprove'} note="On your real site. You decide what stays." mood={mood}>
-      <FirstChange version={version} rows={apple ? 3 : 2} />
+    <StartStage title={'ask, see,\napprove'} note="On your real site. You decide what stays." mood={mood} lower={Lower.Whole} rows={rows}>
+      <FirstChange version={version} shelf={rows === 3 ? Shelf.Shown : Shelf.Hidden} />
       <Button label={label} look={ButtonLook.Light} disabled={next === Next.Waiting} onPress={go} />
     </StartStage>
   );
