@@ -127,10 +127,10 @@
       {/each}
     {/if}
     {#each view?.trees ?? [] as tree (tree.branch)}
-      {@const open = expanded.includes(tree.branch)}
+      {@const unfolded = expanded.includes(tree.branch)}
       <div class="row">
-        <button type="button" class="branch" class:active={tree.current} aria-expanded={open} data-testid="worktree-branch" data-branch={tree.branch} onclick={() => pick(tree)}>
-          <span class="chev">{#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}</span>
+        <button type="button" class="branch" class:active={tree.current} aria-expanded={unfolded} data-testid="worktree-branch" data-branch={tree.branch} onclick={() => pick(tree)}>
+          <span class="chev">{#if unfolded}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}</span>
           <GitBranch size={13} />
           <span class="name">{tree.branch}</span>
           {#if tree.running}<span class="run" data-testid="worktree-running"><WorkingDot /></span>{/if}
@@ -141,7 +141,7 @@
           <RailTip label="Compare with {base?.branch ?? 'base'}" side="bottom"><button type="button" class="icon cmp" aria-label="Compare {tree.branch}" data-testid="worktree-compare" data-branch={tree.branch} onclick={() => compare(tree)}><Columns2 size={14} /></button></RailTip>
         {/if}
       </div>
-      {#if open}
+      {#if unfolded}
         {#each tree.chats as chat (chat.id)}
           <button type="button" class="chat" data-testid="worktree-chat" onclick={() => open(tree)}>
             <span class="chat-title">{chat.title}</span>
