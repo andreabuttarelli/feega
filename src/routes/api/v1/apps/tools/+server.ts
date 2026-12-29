@@ -9,13 +9,14 @@ import { machineReader } from '$lib/server/proactive/live';
 const BAD_GATEWAY = 502;
 
 export const GET: RequestHandler = async ({ request, url }) => {
-  const access = (await machineReader(request)) ?? (await appsAccess(request, url, OrgAction.ManageApps));
+  const reader = await machineReader(request);
+  const access = reader ?? (await appsAccess(request, url, OrgAction.ManageApps));
   if (access instanceof Response) {
     return access;
   }
 
   try {
-    return json({ tools: await appsPort().search(access.orgId, url.searchParams.get('query') ?? '') });
+    return json({ tools: await appsPort().search(access.orgId, url.searchParams.get('query') ?? '', reader?.apps) });
   } catch (error) {
     return error instanceof ToolRefusal ? json({ error: error.message }, { status: BAD_GATEWAY }) : Promise.reject(error);
   }

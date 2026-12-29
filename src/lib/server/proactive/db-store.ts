@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import type { Subscription } from '../app-events/store';
-import { RunState, type HeldEvent, type NewRun, type ProactiveStore, type Project, type Run } from './store';
+import { RunState, type HeldEvent, type NewRun, type ProactiveStore, type Project, type Run, type AppRead, type ReadOutcome } from './store';
 
 const USE_PATH = 'src/lib/server/proactive/db-store.ts';
 const UNIQUE_VIOLATION = '23505';
@@ -87,6 +87,11 @@ export function proactiveStoreOf(db: SupabaseClient): ProactiveStore {
       (check(await db.from('proactive_events').select('*').eq('project_id', projectId)) as Record<string, string>[]).map((row): HeldEvent => ({ key: row.dedupe_key, projectId, app: row.app, event: row.event, at: Date.parse(row.received_at), content: row.content })),
 
     dropEvents: async (projectId, keys) => void check(await db.from('proactive_events').delete().eq('project_id', projectId).in('dedupe_key', keys)),
+
+    logRead: async (read) => void check(await db.from('proactive_run_reads').insert({ run_id: read.runId, org_id: read.orgId, tool: read.tool, outcome: read.outcome, chars: read.chars, read_at: iso(read.at) })),
+
+    reads: async (runId) =>
+      (check(await db.from('proactive_run_reads').select('*').eq('run_id', runId).order('id')) as Record<string, string>[]).map((row): AppRead => ({ runId, orgId: row.org_id, tool: row.tool, outcome: row.outcome as ReadOutcome, chars: Number(row.chars), at: Date.parse(row.read_at) })),
 
     async addRun(run: NewRun) {
       const { data, error } = await db.from('proactive_runs').insert(rowOf({ ...run, movedAt: run.createdAt })).select('*').single();

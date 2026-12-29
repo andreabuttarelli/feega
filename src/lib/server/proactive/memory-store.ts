@@ -1,4 +1,4 @@
-import { RunState, type HeldEvent, type Limits, type ProactiveStore, type Project, type Run } from './store';
+import { RunState, type HeldEvent, type Limits, type ProactiveStore, type Project, type Run, type AppRead } from './store';
 
 const MINUTE_MS = 60_000;
 const WAKE_MINUTES = 5;
@@ -27,6 +27,7 @@ export function memoryStore(): ProactiveStore {
   const looks: { orgId: string; projectId: string; at: number; slot: string }[] = [];
   const leases = new Map<string, number>();
   const claimed = new Set<string>();
+  const logged: AppRead[] = [];
   const holds = new Map<string, { runId: string; millicredits: number }>();
   const monthOf = (orgId: string, projectId: string, month: number, reserve: number, look: number) => {
     const counted = runs.filter((one) => one.orgId === orgId && (HELD.has(one.state) || (one.startedAt !== null && one.startedAt >= month)));
@@ -45,6 +46,9 @@ export function memoryStore(): ProactiveStore {
     addEvent: async (_orgId, event) => void events.set(`${event.projectId} ${event.key}`, event),
     events: async (projectId) => copy([...events.values()].filter((one) => one.projectId === projectId)),
     dropEvents: async (projectId, keys) => keys.forEach((key) => events.delete(`${projectId} ${key}`)),
+    logRead: async (read) => void logged.push({ ...read }),
+    reads: async (runId) => logged.filter((one) => one.runId === runId),
+
     addRun: async (run) => {
       if (runs.some((one) => one.projectId === run.projectId && one.key === run.key)) {
         return null;

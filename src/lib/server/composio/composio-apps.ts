@@ -57,8 +57,9 @@ export function composioApps({ apiKey, fetcher = fetch }: Config): AppsPort {
       return run(orgId, tool, args);
     },
 
-    async search(orgId, query) {
-      const apps = await appsOf(orgId);
+    async search(orgId, query, only) {
+      const connected = await appsOf(orgId);
+      const apps = only ? connected.filter((app) => only.includes(app)) : connected;
       if (apps.length === 0) {
         return [];
       }

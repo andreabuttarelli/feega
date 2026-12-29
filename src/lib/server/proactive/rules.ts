@@ -24,6 +24,7 @@ export const RULES = {
   creditsPerProjectMonth: 300,
   creditsPerTeamMonth: 1000,
   aiCreditsPerRun: 50,
+  readAnswerChars: 50_000,
   lookCredits: 1,
   tokensPerRun: 100_000,
   tokensPerProjectDay: 300_000,

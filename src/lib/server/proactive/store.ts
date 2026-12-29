@@ -35,6 +35,14 @@ export type Project = {
 
 export type HeldEvent = FeegaEvent & { key: string };
 
+export enum ReadOutcome {
+  Answered = 'answered',
+  Refused = 'refused',
+  TooLarge = 'too_large'
+}
+
+export type AppRead = { runId: string; orgId: string; tool: string; outcome: ReadOutcome; chars: number; at: number };
+
 export enum RunKind {
   Work = 'work',
   Tell = 'tell'
@@ -100,6 +108,8 @@ export type ProactiveStore = {
   claimLook: (orgId: string, projectId: string, at: number, slot: string, limits: LookLimits) => Promise<boolean>;
   lease: (projectId: string, now: number, until: number) => Promise<boolean>;
   release: (projectId: string) => Promise<void>;
+  logRead: (read: AppRead) => Promise<void>;
+  reads: (runId: string) => Promise<AppRead[]>;
   claimEvent: (orgId: string, key: string, projectId: string) => Promise<boolean>;
   spent: (orgId: string, projectId: string, month: number, runCredits: number, lookCredits: number) => Promise<Spent>;
   unsettled: (projectId: string) => Promise<Run[]>;

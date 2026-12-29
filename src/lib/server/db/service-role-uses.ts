@@ -26,7 +26,7 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
     path: 'src/lib/server/proactive/db-store.ts — proactiveDb (cron /api/v1/proactive/tick, route /api/v1/me/proactive, Composio events)',
     why: 'The clock and the app events run with no user and no JWT, and a Cloud machine proves itself with its signed credential, not a session. The tables grant nothing to anon/authenticated. The machine route reads and writes only the project of the sandbox row named by the credential, inside its org, after checking the person who opened it can still edit; events are written only for projects of the org that owns the trigger.',
-    tables: ['proactive_projects', 'proactive_events', 'proactive_runs', 'proactive_looks', 'proactive_ai_holds', 'proactive_claims', 'proactive_consents', 'orgs_members', 'team_projects', 'sandboxes', 'profiles']
+    tables: ['proactive_projects', 'proactive_events', 'proactive_runs', 'proactive_looks', 'proactive_ai_holds', 'proactive_claims', 'proactive_consents', 'proactive_run_reads', 'orgs_members', 'team_projects', 'sandboxes', 'profiles']
   },
   {
     path: 'src/lib/server/page-shares/public-db.ts — pageShareDb (route /v/[token])',

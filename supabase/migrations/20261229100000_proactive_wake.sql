@@ -80,6 +80,18 @@ create table if not exists public.proactive_ai_holds (
   millicredits int not null check (millicredits >= 0)
 );
 
+create table if not exists public.proactive_run_reads (
+  id bigint generated always as identity primary key,
+  run_id uuid not null references public.proactive_runs (id) on delete cascade,
+  org_id uuid not null references public.orgs (id) on delete cascade,
+  tool text not null check (char_length(tool) between 1 and 200),
+  outcome text not null check (outcome in ('answered', 'refused', 'too_large')),
+  chars int not null check (chars >= 0),
+  read_at timestamptz not null default now()
+);
+
+create index if not exists proactive_run_reads_run_idx on public.proactive_run_reads (run_id);
+create index if not exists proactive_run_reads_org_idx on public.proactive_run_reads (org_id);
 create index if not exists proactive_ai_holds_run_idx on public.proactive_ai_holds (run_id);
 create index if not exists proactive_projects_org_idx on public.proactive_projects (org_id);
 create index if not exists proactive_events_org_idx on public.proactive_events (org_id);
@@ -93,9 +105,10 @@ alter table public.proactive_runs enable row level security;
 alter table public.proactive_looks enable row level security;
 alter table public.proactive_ai_holds enable row level security;
 alter table public.proactive_claims enable row level security;
+alter table public.proactive_run_reads enable row level security;
 alter table public.proactive_consents enable row level security;
 
-revoke all on public.proactive_projects, public.proactive_events, public.proactive_runs, public.proactive_looks, public.proactive_ai_holds, public.proactive_claims, public.proactive_consents from anon, authenticated;
+revoke all on public.proactive_projects, public.proactive_events, public.proactive_runs, public.proactive_looks, public.proactive_ai_holds, public.proactive_claims, public.proactive_consents, public.proactive_run_reads from anon, authenticated;
 
 create or replace function public.proactive_month(
   _org uuid, _project uuid, _month timestamptz, _run_credits int, _look_credits int

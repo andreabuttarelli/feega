@@ -43,3 +43,14 @@ describe('a tool run that may only read', () => {
     await expect(w.apps.read('org', 'ZORBLAX_THING', {}, ['zorblax'])).rejects.toThrow(/not followed/);
   });
 });
+
+describe('a search for a machine', () => {
+  it('covers only the followed apps that are still connected', async () => {
+    const asked: string[] = [];
+    const fetcher = (async (url: string) => (asked.push(url), Response.json({ items: url.includes('connected_accounts') ? [{ toolkit: { slug: 'zorblax' } }, { toolkit: { slug: 'quux' } }] : [] }))) as unknown as typeof fetch;
+
+    await composioApps({ apiKey: 'k', fetcher }).search('org', 'list', ['zorblax', 'gone']);
+
+    expect(new URL(asked[1]).searchParams.get('toolkit_slug')).toBe('zorblax');
+  });
+});
