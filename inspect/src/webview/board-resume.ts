@@ -20,10 +20,19 @@ export function forgetBoards(at: BoardsAt, existing: string[]): BoardsAt {
 
 export enum BoardRestore {
   Replace = 'replace',
-  Keep = 'keep'
+  Keep = 'keep',
+  Opened = 'opened'
 }
 
-export const boardsAfterRestore = (saved: BoardsAt, current: BoardsAt, mode: BoardRestore): BoardsAt => (mode === BoardRestore.Keep ? current : saved);
+const RESTORED: Record<BoardRestore, (saved: BoardsAt, current: BoardsAt) => BoardsAt> = {
+  [BoardRestore.Replace]: (saved) => saved,
+  [BoardRestore.Keep]: (_, current) => current,
+  [BoardRestore.Opened]: (saved, current) => ({ open: current.open, views: { ...saved.views, ...current.views } })
+};
+
+export const boardsAfterRestore = (saved: BoardsAt, current: BoardsAt, mode: BoardRestore): BoardsAt => RESTORED[mode](saved, current);
+
+export const firstRestore = (project: string, open: string | null): BoardRestore | null => (project === '' && open !== null ? BoardRestore.Opened : null);
 
 export function parseBoardsAt(raw: unknown): BoardsAt {
   const source = raw as { open?: unknown; views?: Record<string, unknown> } | null | undefined;

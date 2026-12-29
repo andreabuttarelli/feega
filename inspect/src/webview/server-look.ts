@@ -3,13 +3,13 @@ import { ServerAction, ServerReach, ServerState } from '../messages';
 export type ServerLook = { dot: 'grey' | 'amber' | 'green' | 'red'; label: string; action: string | null };
 
 const LOOKS: Record<ServerState, ServerLook> = {
-  [ServerState.Detecting]: { dot: 'grey', label: 'Looking for a dev server', action: null },
+  [ServerState.Detecting]: { dot: 'grey', label: 'Looking for your app', action: null },
   [ServerState.Installing]: { dot: 'amber', label: 'Installing dependencies (first run)', action: 'Cancel' },
-  [ServerState.Starting]: { dot: 'amber', label: 'Starting the dev server', action: null },
-  [ServerState.Restarting]: { dot: 'amber', label: 'Restarting dev server…', action: null },
-  [ServerState.Running]: { dot: 'green', label: 'Dev server running', action: 'Restart' },
+  [ServerState.Starting]: { dot: 'amber', label: 'Starting your app', action: null },
+  [ServerState.Restarting]: { dot: 'amber', label: 'Restarting your app…', action: null },
+  [ServerState.Running]: { dot: 'green', label: 'Your app is running', action: 'Restart' },
   [ServerState.Reloading]: { dot: 'amber', label: 'Reloading', action: null },
-  [ServerState.Stopped]: { dot: 'red', label: 'Dev server stopped', action: 'Start dev server' }
+  [ServerState.Stopped]: { dot: 'red', label: 'Your app is not running', action: 'Start app' }
 };
 
 export const serverLook = (state: ServerState): ServerLook => LOOKS[state];
@@ -39,7 +39,7 @@ export const actionsOf = (state: ServerState, attached: boolean, reach = ServerR
   ACTIONS[state][attached ? 'attached' : 'own'].filter((action) => !UNREACHABLE[reach].has(action));
 
 export const ACTION_LABEL: Record<ServerAction, string> = {
-  [ServerAction.Start]: 'Start with Feega',
+  [ServerAction.Start]: 'Start app',
   [ServerAction.Restart]: 'Restart app',
   [ServerAction.Stop]: 'Stop now',
   [ServerAction.ReloadPage]: 'Reload page',
@@ -47,7 +47,7 @@ export const ACTION_LABEL: Record<ServerAction, string> = {
   [ServerAction.ReinstallDeps]: 'Reinstall dependencies & restart',
   [ServerAction.ShowLogs]: 'Show logs',
   [ServerAction.ChangeCommand]: 'Change command…',
-  [ServerAction.RestartUnderFeega]: 'Restart under Feega',
+  [ServerAction.RestartUnderFeega]: 'Restart app',
   [ServerAction.Cancel]: 'Cancel',
   [ServerAction.ChooseApp]: 'Choose app…',
   [ServerAction.LookAgain]: 'My app is ready'

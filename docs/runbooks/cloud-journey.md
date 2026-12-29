@@ -6,7 +6,7 @@ A change to Feega Cloud (`src/lib/server/cloud-sandbox/`, `src/routes/api/cloud/
 JOURNEY_TEMPLATE=h npx vite-node scripts/cloud-journey/index.ts
 ```
 
-`JOURNEY_TEMPLATE` is the letter of the template in `feega-base-0-9-1-<letter>`. `JOURNEY_ONLY=1,2,16` runs some journeys. `JOURNEY_HOLD_MIN=30` keeps the rig up after the run, for looking by hand. `JOURNEY_ONLY` also sets the order. `JOURNEY_STOP_ON_SETUP=yes` ends the run at the first journey that failed before testing anything. The table starts with the served commit, the machine host version and the load average. The exit code is non-zero unless every journey passes. A journey that did not run is never green.
+`JOURNEY_TEMPLATE` is the letter of the template in `feega-base-0-9-1-<letter>`. A full template name works too, with its tarball in `JOURNEY_HOST_PACKAGE`. `JOURNEY_ONLY=1,2,16` runs some journeys. `JOURNEY_HOLD_MIN=30` keeps the rig up after the run, for looking by hand. `JOURNEY_ONLY` also sets the order. `JOURNEY_STOP_ON_SETUP=yes` ends the run at the first journey that failed before testing anything. The table starts with the served commit, the machine host version and the load average. The exit code is non-zero unless every journey passes. A journey that did not run is never green.
 
 ## What it uses
 
@@ -25,7 +25,11 @@ The `fs-`/`fj-` rename and the tag swap sit in `namespace.ts`: the product reape
 
 ## Limits
 
-Cost cap 1.50 USD per run, at most 2 machines running at once, both enforced in `agent37-world.ts`. Every machine is removed at the end, also on failure. Telemetry is off (`FEEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`) on the host and the machine.
+Cost cap 1.50 USD per run (`JOURNEY_COST_CAP_USD` changes it), counted in whole billed minutes; reaching it removes every machine. At most 2 machines run at once. Both are enforced in `agent37-world.ts`. Every machine is removed at the end, also on failure. Telemetry is off (`FEEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`) on the host and the machine.
+
+## Template upgrade
+
+`upgrade.ts fresh|keep|normal|untouched` tests a new image against `feega-base-0-9-1-k`: `fresh` is a new project on it; `keep` is a k project with chat, `.env` and two edits through a same-image reopen, a direct stop, two rebuilds and one old disk the fake world refuses to read; `normal` is the product's stop before the switch; `untouched` is a project with no edits.
 
 ## Known differences from production
 

@@ -1,10 +1,14 @@
+import { applyChange, applyChanges, PHONE_REQUEST_PREFIX, type Mirror } from '../../../packages/chat-mirror/src';
 import type { Usage } from '../state/usage';
 import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
 import { sendMessage } from './send-message';
 import { cardOfProposal, cardOfRun, directionSets, messagesFor, reviewableRuns } from './deck';
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { peopleIn } from './chat-people';
+import type { FeegoLook, NamedChat } from '../../../packages/faces/src';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, type Routine, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { isAway } from './away';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -43,7 +47,10 @@ const REFUSED_AS: Record<string, string> = {
   'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
   'phone-show': 'Your computer would not open that file.',
   'never-again-add': 'Your computer would not save that rule.',
-  'ai-switch': 'Your computer would not switch the agent. It is not installed or turned on.'
+  'ai-switch': 'Your computer would not switch. It is not installed or turned on.',
+  'feego-face-set': UPDATE_FEEGA,
+  'routines-list': UPDATE_FEEGA,
+  'routine-enable': UPDATE_FEEGA
 };
 
 const RUNS_WAIT_MS = 4000;
@@ -60,7 +67,7 @@ class PrivateFile extends Error {
 }
 const ACCEPT_WAIT_MS = 30_000;
 const SWITCH_WAIT_MS = 15_000;
-const SWITCH_FAILED = 'The agent was not switched. Wait for the reply to end and try again.';
+const SWITCH_FAILED = 'Nothing was switched. Wait for the reply to end and try again.';
 const REVIEW_WAIT_MS = 30_000;
 const PICTURES_WAIT_MS = 60_000;
 const NOT_SHARED = 'The shared session ended. The answer was not sent.';
@@ -105,11 +112,15 @@ const imagesOf = (item: Wire): { images?: SentImage[] } => (Array.isArray(item.i
 
 const importedOf = (item: Wire): { imported?: true } => (item.imported === true ? { imported: true } : {});
 
+const USER_EXTRAS = ['origin', 'task', 'connect', 'setup', 'mids'];
+
+const namedBy = (item: Wire): Partial<Extract<Item, { kind: ItemKind.User }>> => Object.fromEntries(USER_EXTRAS.filter((field) => item[field] !== undefined).map((field) => [field, item[field]]));
+
 const ITEM: Record<string, (item: Wire) => Item | null> = {
-  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...imagesOf(item), ...importedOf(item) }),
+  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...imagesOf(item), ...importedOf(item), ...namedBy(item) }),
   agent: (item) => ({ kind: ItemKind.Agent, text: item.text, ...importedOf(item) }),
   tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool), ...importedOf(item) }),
-  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
+  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs), ...(item.reason && { reason: item.reason }) }),
   thought: (item) => ({ kind: ItemKind.Thought, text: item.text }),
   plan: (item) => ({ kind: ItemKind.Plan, entries: planOf(item.entries) }),
   peer: (item) => ({ kind: ItemKind.Peer, from: fromOf(item.from), peer: PEER_KIND[item.peer] ?? PeerKind.Message, text: item.text }),
@@ -122,13 +133,12 @@ const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
   thought: (event) => ({ kind: EventKind.Thinking, text: event.text }),
   plan: (event) => ({ kind: EventKind.Planned, entries: planOf(event.entries) }),
   tool: (event) => ({ kind: EventKind.Tool, tool: stepOf(event.tool) }),
-  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options), diffs: diffsOf(event.tool.diffs) }),
+  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options), diffs: diffsOf(event.tool.diffs), ...(event.reason && { reason: event.reason }) }),
   notice: (event) => ({ kind: EventKind.Notice, text: event.text }),
   done: () => ({ kind: EventKind.Finished }),
   failed: (event) => ({ kind: EventKind.Failed, text: event.reason })
 };
 
-const REQUEST_PREFIX = 'phone-';
 let requested = 0;
 
 const subagentsOf = (rows: Wire[]): Subagent[] => rows.map((row) => ({ id: row.id, chat: row.chat, name: row.name, startedAt: row.startedAt, status: row.status }));
@@ -141,15 +151,17 @@ const sessionsOf = (rows: Wire[]): Session[] => rows.map((row) => ({ source: row
 const ITEM_CONTENT_KEPT = 200;
 const BOARD_LIST = { op: 'list' };
 
-const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
+const nextRequest = (): string => `${PHONE_REQUEST_PREFIX}${++requested}`;
 
 const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
 
-const valuesOf = (values: Wire[] | undefined): Option[] => (values ?? []).map((value) => ({ id: value.id, name: value.name, description: value.description ?? '' }));
+const valuesOf = (values: Wire[] | undefined): Option[] => (values ?? []).map((value) => ({ id: value.id, name: value.name, description: value.description ?? '', ...(value.group && { group: value.group }), ...(value.credits !== undefined && { credits: value.credits }), ...(value.zeroRetention && { zeroRetention: true as const }) }));
 
 const configsOf = (configs: Wire[] | undefined): Config[] => (configs ?? []).map((config) => ({ id: config.id, name: config.name, category: config.category, current: config.current, values: valuesOf(config.values) }));
 
 const upgradeOf = (upgrade: Wire | undefined): Upgrade => (upgrade ? { phase: upgrade.phase, to: upgrade.to, reason: upgrade.reason } : { phase: UpgradePhase.None });
+
+const routinesOf = (message: Wire): Routine[] | undefined => (message.kind === 'routines' ? (message.routines ?? []) : undefined);
 
 const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name, role: agent.role, provider: agent.provider, face: agent.face, color: agent.color, state: agent.state });
 
@@ -180,6 +192,20 @@ const SETUP: Record<string, (message: Wire) => Partial<ChatSetup> | null> = {
   }
 };
 
+const viewOf = (items: Wire[]): Item[] => items.flatMap((item) => ITEM[item.kind]?.(item) ?? []);
+
+export type Mirrors = Map<string, Mirror<Wire>>;
+
+const STATUS_EVENTS = new Set(['done']);
+
+const eventsOf = (message: Wire, mirrored: boolean): ThreadEvent[] => {
+  if (mirrored && message.kind === 'ai-event' && !STATUS_EVENTS.has(message.event.kind)) {
+    return message.local && message.event.kind === 'failed' ? [{ kind: EventKind.Failed, text: message.event.reason, local: true }] : [];
+  }
+
+  return STATE_EVENTS[message.kind]?.(message) ?? [];
+};
+
 const BUSY = 'busy';
 const CHAT_DETAIL_KEY = 'feegaInspect.chatDetail';
 const DEFAULT_AGENT = 'claude';
@@ -190,7 +216,7 @@ const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
 
     return event ? [event] : [];
   },
-  'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }],
+  'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY, ...(message.opening === true && { opening: true }) }],
   'ai-queue': (message) => [{ kind: EventKind.Queue, queue: queueOf(message.queue) }],
   'ai-chat': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }, { kind: EventKind.Queue, queue: queueOf(message.queue ?? []) }]
 };
@@ -200,27 +226,94 @@ export class HostTransport implements Transport {
   private lost = false;
   private pending = new Map<(why?: string) => void, string[]>();
   private refusals = new Set<(of: string) => void>();
+  private held = new Map<string, string>();
+  private watchers = new Set<{ chat: string; onEvent: (event: ThreadEvent) => void }>();
 
   constructor(
     private link: HostLink,
     readonly route: Route = Route.Host,
-    private outbox: Outbox | null = null
+    private outbox: Outbox | null = null,
+    private mirrors: Mirrors = new Map()
   ) {
     link.closed(() => {
       this.lost = true;
       [...this.pending.keys()].forEach((fail) => fail());
     });
 
+    link.listen((message) => this.follow(message));
+
     link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid, message.why));
 
     if (link.acks && outbox) {
-      link.listen((message) => message.kind === 'phone-ack' && outbox.ack(String(message.cid)));
+      link.listen((message) => this.settle(message));
       outbox.waiting().forEach((entry) => link.send({ ...entry.message, cid: entry.cid }));
     }
   }
 
   closed(handle: () => void): Unsubscribe {
     return this.link.closed(handle);
+  }
+
+  private follow(message: Wire): void {
+    if (message.kind === 'ai-chat' && message.epoch) {
+      const held = this.mirrors.get(message.chat);
+      const next = message.changes ? held && applyChanges(held, message.epoch, message.changes) : { epoch: message.epoch, seq: message.seq, items: message.items };
+      this.keep(message.chat, next);
+    }
+
+    const held = message.kind === 'ai-change' ? this.mirrors.get(message.chat) : undefined;
+    held && this.keep(message.chat, applyChange(held, message.epoch, message.change));
+  }
+
+  private keep(chat: string, mirror: Mirror<Wire> | null | undefined): void {
+    if (mirror) {
+      this.mirrors.set(chat, mirror);
+
+      return;
+    }
+
+    this.mirrors.delete(chat);
+    this.link.send({ kind: 'ai-open', chat, request: nextRequest() });
+  }
+
+  private opening(chat: string, request: string): Wire {
+    const held = this.mirrors.get(chat);
+
+    return { kind: 'ai-open', chat, request, ...(held && { have: { epoch: held.epoch, seq: held.seq } }) };
+  }
+
+  private settle({ kind, cid, chat }: Wire): void {
+    if (kind === 'phone-held') {
+      this.held.set(String(cid), String(chat));
+      this.announce(String(chat), { kind: EventKind.Held, held: true });
+
+      return;
+    }
+    if (kind !== 'phone-ack' && kind !== 'phone-taken-back') {
+      return;
+    }
+    const entry = this.outbox?.find(String(cid));
+    const waited = this.held.get(String(cid));
+    this.held.delete(String(cid));
+    this.outbox?.ack(String(cid));
+    if (waited !== undefined) {
+      this.announce(waited, { kind: EventKind.Held, held: this.holds(waited) });
+    }
+    if (kind === 'phone-taken-back' && entry) {
+      this.announce(String(chat), { kind: EventKind.TakenBack, text: String(entry.message.text) });
+    }
+  }
+
+  private holds(chat: string): boolean {
+    return [...this.held.values()].includes(chat);
+  }
+
+  private announce(chat: string, event: ThreadEvent): void {
+    this.watchers.forEach((watcher) => watcher.chat === chat && watcher.onEvent(event));
+  }
+
+  takeBack(threadId: string): void {
+    this.held.forEach((chat, cid) => chat === threadId && this.link.send({ kind: 'phone-take-back', chat, cid }));
   }
 
   private refused(of: string, cid: unknown, why?: unknown): void {
@@ -261,30 +354,36 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '' }))
+        : peopleIn<Thread & NamedChat>(message.chats.map((chat: Wire) => ({ createdAt: chat.createdAt, ...(chat.face && { face: chat.face }), ...(chat.name && { name: chat.name }), ...(chat.named && { named: true }), id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) })))
     );
   }
 
   history(threadId: string): Promise<Item[]> {
     const request = nextRequest();
 
-    return this.ask({ kind: 'ai-open', chat: threadId, request }, (message) =>
-      message.kind !== 'ai-chat' || message.request !== request ? undefined : message.items.flatMap((item: Wire) => ITEM[item.kind]?.(item) ?? [])
+    return this.ask(this.opening(threadId, request), (message) =>
+      message.kind !== 'ai-chat' || message.request !== request ? undefined : viewOf(this.mirrors.get(threadId)?.items ?? message.items)
     );
   }
 
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
     const refusal = (of: string) => onEvent({ kind: EventKind.Refused, of, text: REFUSED_AS[of] ?? REFUSED_FALLBACK });
     this.refusals.add(refusal);
+    const watcher = { chat: threadId, onEvent };
+    this.watchers.add(watcher);
+    this.holds(threadId) && onEvent({ kind: EventKind.Held, held: true });
     const stop = this.link.listen((message) => {
       if (message.chat !== threadId) {
         return;
       }
 
-      STATE_EVENTS[message.kind]?.(message).forEach(onEvent);
+      const mirror = this.mirrors.get(threadId);
+      eventsOf(message, mirror !== undefined).forEach(onEvent);
+      const changed = message.kind === 'ai-change' || (message.kind === 'ai-chat' && message.epoch);
+      changed && mirror && onEvent({ kind: EventKind.Mirrored, items: viewOf(mirror.items) });
     });
 
-    return () => (stop(), this.refusals.delete(refusal));
+    return () => (stop(), this.refusals.delete(refusal), this.watchers.delete(watcher));
   }
 
   close(): void {
@@ -311,9 +410,9 @@ export class HostTransport implements Transport {
     this.lost || this.link.send({ ...entry.message, cid: entry.cid });
   }
 
-  async image(_threadId: string, ref: ImageRef): Promise<{ uri: string }> {
+  async image(threadId: string, ref: ImageRef): Promise<{ uri: string }> {
     const reply = await Promise.race([
-      this.ask({ kind: 'ai-image-get', image: ref }, (message) => (message.kind === 'ai-image-data' && message.hash === ref.hash ? message : undefined)),
+      this.ask({ kind: 'ai-image-get', image: ref, ...(isAway(threadId) && { chat: threadId }) }, (message) => (message.kind === 'ai-image-data' && message.hash === ref.hash ? message : undefined)),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(PICTURE_GONE)), PICTURE_WAIT_MS))
     ]);
 
@@ -322,6 +421,18 @@ export class HostTransport implements Transport {
     }
 
     return { uri: `data:${reply.mimeType};base64,${reply.data}` };
+  }
+
+  async setFace(threadId: string, look: FeegoLook): Promise<void> {
+    await this.ask({ kind: 'feego-face-set', chat: threadId, look }, (message) => (message.kind === 'ai-chats' ? true : undefined));
+  }
+
+  routines(): Promise<Routine[]> {
+    return this.ask({ kind: 'routines-list' }, routinesOf);
+  }
+
+  setRoutine(_threadId: string, routineId: string, enabled: boolean): Promise<Routine[]> {
+    return this.ask({ kind: 'routine-enable', id: routineId, enabled }, routinesOf);
   }
 
   async answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {

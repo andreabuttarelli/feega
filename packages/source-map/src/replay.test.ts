@@ -550,3 +550,150 @@ describe('replayStep peeking at a target', () => {
     expect(answers[0]).toEqual({ ok: true, url: '/', hit: { x: 5, y: 600, w: 60, h: 40 }, scrollY: 250 });
   });
 });
+
+describe('performStep with a gesture', () => {
+  it('presses the recorded keys on the element, and Escape closes its dialog', () => {
+    const { win, doc } = page('<dialog open><button data-feega-src="a.svelte:1:1">Ok</button></dialog>');
+    const seen: string[] = [];
+    doc.querySelector('dialog')!.close = function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+    doc.addEventListener('keydown', (event) => seen.push((event as KeyboardEvent).key));
+
+    expect(performStep(win, { kind: 'click', src: 'a.svelte:1:1', gesture: { type: 'key', keys: ['ArrowDown', 'Escape'] } })).toBe(true);
+    expect(seen).toEqual(['ArrowDown', 'Escape']);
+    expect(doc.querySelector('dialog')!.open).toBe(false);
+  });
+
+  it('scrolls the recorded container, not the page', () => {
+    const { win, doc } = page('<div id="list"></div>');
+    const moved: unknown[] = [];
+    doc.getElementById('list')!.scrollTo = ((to: unknown) => moved.push(to)) as typeof Element.prototype.scrollTo;
+
+    expect(performStep(win, { kind: 'scroll', src: null, scroll: 0, gesture: { type: 'scroll', within: '#list', top: 120, left: 0 } })).toBe(true);
+    expect(moved).toEqual([{ top: 120, left: 0, behavior: 'instant' }]);
+  });
+
+  it('drags from the recorded point by the recorded distance, without clicking', () => {
+    const { win, doc } = page('<div data-feega-src="a.svelte:1:1" id="track"></div>');
+    const track = doc.getElementById('track')!;
+    track.getBoundingClientRect = () => ({ x: 100, y: 0, left: 100, top: 0, width: 200, height: 20 }) as DOMRect;
+    const seen: [string, number][] = [];
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      track.addEventListener(type, (event) => seen.push([type, (event as MouseEvent).clientX]));
+    }
+
+    performStep(win, { kind: 'click', src: 'a.svelte:1:1', gesture: { type: 'drag', dx: 80, dy: 0, pointer: 'mouse', from: { x: 0.25, y: 0.5 } } });
+
+    expect(seen).toEqual([['pointerdown', 150], ['pointerup', 230]]);
+  });
+});
+
+describe('replay when the recorded value was masked', () => {
+  const MASK = '••••';
+  const formWith = (attrs: string) => `<form><input data-feega-src="a.tsx:1:1" ${attrs}></form>`;
+
+  it('types a valid email sample instead of the mask', () => {
+    const { win, doc } = page(formWith('type="email" name="email" required'));
+    const field = doc.querySelector('input')!;
+
+    expect(performStep(win, { kind: 'input', src: 'a.tsx:1:1', value: MASK })).toBe(true);
+    expect(field.value).toBe('test@example.com');
+    expect(field.checkValidity()).toBe(true);
+  });
+
+  it('keeps a tel sample inside maxlength', () => {
+    const { win, doc } = page(formWith('type="tel" name="phone" maxlength="6" required'));
+    const field = doc.querySelector('input')!;
+
+    performStep(win, { kind: 'input', src: 'a.tsx:1:1', value: MASK });
+
+    expect(field.value).toMatch(/^\d+$/);
+    expect(field.value.length).toBeLessThanOrEqual(6);
+    expect(field.checkValidity()).toBe(true);
+  });
+
+  it('fits a password sample to minlength and maxlength', () => {
+    const { win, doc } = page(formWith('type="password" minlength="12" maxlength="14" required'));
+    const field = doc.querySelector('input')!;
+
+    performStep(win, { kind: 'input', src: 'a.tsx:1:1', value: MASK });
+
+    expect(field.value.length).toBeGreaterThanOrEqual(12);
+    expect(field.value.length).toBeLessThanOrEqual(14);
+    expect(field.checkValidity()).toBe(true);
+  });
+
+  it('compares the field with the sample while keeping what was typed', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page(formWith('type="email" name="email" required'));
+    const field = doc.querySelector('input')!;
+    let typed = 0;
+    field.addEventListener('input', () => typed++);
+    const answers: { ok?: boolean }[] = [];
+
+    replayStep(win, { kind: 'input', src: 'a.tsx:1:1', value: MASK }, (result: { ok?: boolean }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(TYPING_RECHECK_MS * TYPING_CHECKS + QUIET_MS * 3);
+
+    expect(answers).toMatchObject([{ ok: true }]);
+    expect(typed).toBe(1);
+    expect(field.value).toBe('test@example.com');
+    vi.useRealTimers();
+  });
+});
+
+describe('replay on a form the browser does not send', () => {
+  const FORM = '<form id="f"><label for="email">Email</label><input id="email" name="email" type="email" required><input name="other" required><button type="submit" data-feega-src="a.tsx:2:1">Send</button></form>';
+
+  it('fails a submit step naming the first invalid field', async () => {
+    vi.useFakeTimers();
+    const { win } = page(FORM);
+    const answers: { ok?: boolean; error?: string }[] = [];
+
+    replayStep(win, { kind: 'submit', src: 'a.tsx:2:1' }, (result: { ok?: boolean; error?: string }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+
+    expect(answers).toMatchObject([{ ok: false }]);
+    expect(answers[0].error).toContain('Email');
+    vi.useRealTimers();
+  });
+
+  it('fails a click on a submit control naming the first invalid field', async () => {
+    vi.useFakeTimers();
+    const { win } = page(FORM);
+    const answers: { ok?: boolean; error?: string }[] = [];
+
+    replayStep(win, { kind: 'click', src: 'a.tsx:2:1' }, (result: { ok?: boolean; error?: string }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+
+    expect(answers).toMatchObject([{ ok: false }]);
+    expect(answers[0].error).toContain('Email');
+    vi.useRealTimers();
+  });
+
+  it('does not fail the form when novalidate lets the browser try to send it', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page(FORM.replace('<form id="f">', '<form id="f" novalidate>'));
+    doc.getElementById('f')!.addEventListener('submit', (e) => e.preventDefault());
+    const answers: { ok?: boolean }[] = [];
+
+    replayStep(win, { kind: 'submit', src: 'a.tsx:2:1' }, (result: { ok?: boolean }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+
+    expect(answers).toMatchObject([{ ok: true }]);
+    vi.useRealTimers();
+  });
+
+  it('passes a form that was sent and then emptied itself', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page(FORM);
+    const form = doc.getElementById('f') as HTMLFormElement;
+    doc.querySelectorAll('input').forEach((field) => (field.value = 'me@example.com'));
+    form.addEventListener('submit', (e) => (e.preventDefault(), form.reset(), form.checkValidity()));
+    const answers: { ok?: boolean }[] = [];
+
+    replayStep(win, { kind: 'submit', src: 'a.tsx:2:1' }, (result: { ok?: boolean }) => answers.push(result));
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 3);
+
+    expect(answers).toMatchObject([{ ok: true }]);
+    vi.useRealTimers();
+  });
+});

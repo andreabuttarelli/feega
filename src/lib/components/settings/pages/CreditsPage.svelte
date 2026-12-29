@@ -50,6 +50,7 @@
   const used = $derived(Math.max(0, planCredits - credits.monthly));
   const planRate = $derived(credits.plans[0] ? perThousand(credits.plans[0].price, creditsOf(credits.plans[0], currency)) : 0);
   const topUpRate = $derived(credits.packs[0] ? perThousand(credits.packs[0].price, credits.packs[0].credits) : 0);
+  const selling = $derived(canManage && credits.packs.length > 0);
   const open = $derived(credits.plansOpen);
   const showPlans = $derived(open && (!plan || changing));
   let local = $state(false);
@@ -193,12 +194,14 @@
           </span>
         {/if}
       </div>
-      <div class="line">
-        <span>{$_('app.settings.billing.cpExtra')}</span>
-        <span class="q m" data-testid="credits-extra">{$_('app.settings.billing.cpExtraDetail', { values: { count: formatCredits(credits.extra) } })}</span>
-        {#if canManage}<button type="button" class="lk" aria-expanded={topping} onclick={() => (topping = !topping)} data-testid="credits-topup-open">{$_('app.settings.billing.cpTopUp')}</button>{/if}
-      </div>
-      {#if topping && canManage}
+      {#if credits.extra > 0 || selling}
+        <div class="line">
+          <span>{$_('app.settings.billing.cpExtra')}</span>
+          <span class="q m" data-testid="credits-extra">{$_('app.settings.billing.cpExtraDetail', { values: { count: formatCredits(credits.extra) } })}</span>
+          {#if selling}<button type="button" class="lk" aria-expanded={topping} onclick={() => (topping = !topping)} data-testid="credits-topup-open">{$_('app.settings.billing.cpTopUp')}</button>{/if}
+        </div>
+      {/if}
+      {#if topping && selling}
         <div class="amounts" id={TOP_UP_ANCHOR}>
           {#each credits.packs as pack (pack.credits)}
             <button type="button" class="lk" disabled={working !== null} onclick={() => buy(pack.credits)} data-testid="credits-buy" data-credits={pack.credits}>
@@ -221,7 +224,10 @@
       </div>
       <p class="sub">{$_('app.settings.billing.cpRunSub', { values: { count: SQUARE_CREDITS } })}</p>
       {@render plans(null)}
-      {#if canManage}
+      {#if credits.extra > 0}
+        <p class="extra q" data-testid="credits-extra">{$_('app.settings.billing.cpExtraKept', { values: { count: formatCredits(credits.extra) } })}</p>
+      {/if}
+      {#if selling}
         <p class="top-up" id={TOP_UP_ANCHOR}>
           {$_('app.settings.billing.cpTopUpLead')}
           <button type="button" class="under" aria-expanded={topping} onclick={() => (topping = !topping)} data-testid="credits-topup-open">{$_('app.settings.billing.cpTopUpLink')}</button>{$_('app.settings.billing.cpTopUpRest', { values: { price: money(topUpRate), plan: money(planRate) } })}
@@ -575,7 +581,8 @@
     cursor: default;
   }
 
-  .top-up {
+  .top-up,
+  .extra {
     margin-top: 28px;
     color: var(--ink3);
   }

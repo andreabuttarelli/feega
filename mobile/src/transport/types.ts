@@ -1,3 +1,4 @@
+import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
 import type { Usage } from '../state/usage';
 
@@ -64,7 +65,10 @@ export enum EventKind {
   Queue = 'queue',
   Finished = 'finished',
   Refused = 'refused',
-  Unsent = 'unsent'
+  Unsent = 'unsent',
+  Held = 'held',
+  TakenBack = 'taken-back',
+  Mirrored = 'mirrored'
 }
 
 export type PlanEntry = { content: string; status: string };
@@ -75,6 +79,10 @@ export enum PeerKind {
 }
 
 export type PeerFrom = { slug: string; name: string; provider: string; chat: string | null };
+
+export type TaskCard = { title: string; rows: { title: string; detail?: string }[]; queued: number };
+
+export type ConnectAction = { label: string; toolkit: string };
 
 export type Preview = { id: string; title: string; route: string; url: string };
 
@@ -145,12 +153,12 @@ export type SentImage = ImageRef | { uri: string };
 export type SendPicture = { mimeType: string; data: string };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context?: string | null; images?: SentImage[]; imported?: true }
+  | { kind: ItemKind.User; text: string; context?: string | null; images?: SentImage[]; imported?: true; origin?: string; task?: TaskCard; connect?: ConnectAction[]; setup?: true; mids?: string[]; local?: true }
   | { kind: ItemKind.Agent; text: string; imported?: true }
   | { kind: ItemKind.Tool; tool: ToolStep; imported?: true }
   | { kind: ItemKind.Preview; preview: Preview }
-  | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
-  | { kind: ItemKind.Error; text: string; unsent?: true }
+  | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[]; reason?: string }
+  | { kind: ItemKind.Error; text: string; unsent?: true; local?: true }
   | { kind: ItemKind.Note; text: string }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Plan; entries: PlanEntry[] }
@@ -158,31 +166,34 @@ export type Item =
   | { kind: ItemKind.Imported; items: Item[] };
 
 export type ThreadEvent =
-  | { kind: EventKind.Said; text: string; context?: string | null; images?: SentImage[] }
+  | { kind: EventKind.Mirrored; items: Item[] }
+  | { kind: EventKind.Said; text: string; context?: string | null; images?: SentImage[]; mid?: string }
   | { kind: EventKind.Delta; text: string }
   | { kind: EventKind.Tool; tool: ToolStep }
   | { kind: EventKind.Preview; preview: Preview }
-  | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
+  | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[]; reason?: string }
   | { kind: EventKind.Thinking; text: string }
   | { kind: EventKind.Retried }
   | { kind: EventKind.Planned; entries: PlanEntry[] }
   | { kind: EventKind.Answered; id: string }
-  | { kind: EventKind.Failed; text: string }
+  | { kind: EventKind.Failed; text: string; local?: true }
   | { kind: EventKind.Notice; text: string }
-  | { kind: EventKind.Working; working: boolean }
+  | { kind: EventKind.Working; working: boolean; opening?: boolean }
   | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished }
   | { kind: EventKind.Refused; of: string; text: string }
-  | { kind: EventKind.Unsent; text: string };
+  | { kind: EventKind.Unsent; text: string }
+  | { kind: EventKind.Held; held: boolean }
+  | { kind: EventKind.TakenBack; text: string };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean; createdAt?: number; persona?: string; face?: FeegoLook; name?: string; named?: boolean };
 
 export enum ConfigCategory {
   Model = 'model',
   Effort = 'thought_level'
 }
 
-export type Option = { id: string; name: string; description: string };
+export type Option = { id: string; name: string; description: string; group?: string; credits?: number; zeroRetention?: true };
 
 export type Config = { id: string; name: string; category: ConfigCategory; current: string; values: Option[] };
 
@@ -215,7 +226,7 @@ export type StartTarget = { provider: string; slug?: string; project?: string };
 
 export type Subagent = { id: string; chat: string; name: string; startedAt: number; status: string };
 
-export type Attach = { context: string | null; files: { name: string; path: string }[]; pictures?: SendPicture[] };
+export type Attach = { mid?: string; context: string | null; files: { name: string; path: string }[]; pictures?: SendPicture[] };
 
 export type BoardItemRef = { id: string; kind: string; name?: string; content: string; x: number; y: number; w: number; h: number };
 
@@ -234,7 +245,14 @@ export type Unsubscribe = () => void;
 
 export type { Run } from '../state/runs';
 
+export type RoutineRun = { at: string; outcome: string; note?: string };
+
+export type Routine = { id: string; name: string; enabled: boolean; trigger: string; agent: string; prompt: string; model: string; next: number | null; runsToday: number; runsPerDay: number; needsHost: boolean; history: RoutineRun[]; running: boolean };
+
 export interface Transport {
+  setFace(threadId: string, look: FeegoLook): Promise<void>;
+  routines(threadId: string, project?: string): Promise<Routine[]>;
+  setRoutine(threadId: string, routineId: string, enabled: boolean, project?: string): Promise<Routine[]>;
   readonly route: Route;
   listThreads(): Promise<Thread[]>;
   history(threadId: string): Promise<Item[]>;
@@ -252,10 +270,12 @@ export interface Transport {
   answerComment(threadId: string, comment: Comment, text: string): Promise<Comments>;
   file(threadId: string, path: string, line?: number): Promise<FileView>;
   image(threadId: string, ref: ImageRef): Promise<{ uri: string }>;
+  kept?(threadId: string): Promise<Item[]>;
   showOnComputer(threadId: string, path: string, line?: number): Promise<void>;
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
   stop(threadId: string): Promise<void>;
   unqueue(threadId: string, queuedId: string): Promise<void>;
+  takeBack?(threadId: string): void;
   editQueued(threadId: string, queuedId: string, text: string): Promise<void>;
   subagents(onChange: (rows: Subagent[]) => void): Unsubscribe;
   runs(onChange: (rows: Run[]) => void): Unsubscribe;

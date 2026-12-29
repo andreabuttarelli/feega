@@ -42,10 +42,10 @@ export function Screen({ title, lead, onBack, actions, center, body = Body.Scrol
 
   return (
     <View style={[styles.root, { paddingTop: top }]}>
-      {overlay ? <View pointerEvents="none" style={[styles.overlay, { top }]}>{overlay}</View> : null}
       <View style={[styles.head, column ? { maxWidth: column } : null]}>
         <Header title={shownLead === Lead.None ? title : undefined} lead={shownLead} onLead={back} actions={actions} center={center} />
       </View>
+      {overlay ? <View pointerEvents="box-none" style={[styles.overlay, { top }]}>{overlay}</View> : null}
       {shownLead !== Lead.None && title && !center ? <Text style={[styles.heading, styles.head, column ? { maxWidth: column } : null]} numberOfLines={2}>{title}</Text> : null}
       {body === Body.Scroll ? (
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

@@ -15,7 +15,7 @@ const EDITOR_ASKS: Partial<Record<AskKind, AgentAsk>> = {
   write_file: AgentAsk.Write
 };
 
-const NOT_IN_BROWSER = 'The browser editor does not take this question. Open the project in Feega Cloud so the sandbox host answers.';
+const NOT_IN_BROWSER = 'The browser editor does not take this question. Open the project in Feega Cloud so it can answer.';
 
 const INVALID_QUESTION = 'The question needs a path inside the project, and the whole new file to write.';
 

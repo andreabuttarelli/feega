@@ -168,18 +168,21 @@ const counted = (count: number, one: string): string => `${count} ${count === 1 
 
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 
-export function foundLine({ framework, pages, components, running }: Facts): string {
+export function foundLine({ framework, pages, components }: Facts): string {
   const parts = [pages.length > 1 && counted(pages.length, 'page'), components.length && counted(components.length, 'component')].filter(Boolean);
   const project = framework ? `${article(framework)} ${framework} project` : 'your project';
-  const asleep = running ? '' : ' It is not running yet.';
   if (parts.length === 0) {
-    return `I see ${project}, with no pages yet.${asleep}`;
+    return `I see ${project}${pages.length ? '' : ', with no pages yet'}.`;
   }
 
-  return `I found ${project} with ${parts.join(' and ')}.${asleep}`;
+  return `I found ${project} with ${parts.join(' and ')}.`;
 }
 
-export const helloOf = (name: string): string => `Hi, I'm ${name}. In Feega you edit your running app by hand, or ask me, and the code changes with it.`;
+export const helloOf = (name: string): string => `Hi, I'm ${name}. Your work is on the right, and you can keep at it while we talk.`;
+
+export const WITHOUT_AN_APP = 'Design freely on a board, or ask me here to make something for you.';
+
+export const WHAT_YOU_CAN_DO = 'Click anything on the page to change it, or ask me here, and the code changes with it. Flows maps your paths, and Boards is for free design.';
 
 export const FIRST_QUESTION = 'What do you want to do first?';
 

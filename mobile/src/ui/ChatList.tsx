@@ -5,7 +5,8 @@ import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
 import { homeOf, type HomeRow } from '../state/home-chats';
-import type { Looks } from '../../../packages/faces/src';
+import { matching, withUnstarted } from '../state/project-rows';
+import { FEEGO } from '../state/speaker';
 import { relativeTo } from '../state/project-path';
 import { isUnread } from '../state/seen';
 import { ChatStatus, LABEL } from '../state/status';
@@ -16,19 +17,22 @@ import { ChatMenuSheet, DeleteSheet, RenameSheet } from './ChatSheets';
 import { HomeEmpty } from './HomeEmpty';
 import { SearchField } from './kit/Inputs';
 import { ImportSheet } from './ImportSheet';
+import { PhoneChatRow } from './PhoneChatRow';
+import { RowInView, useRowsInView } from './on-screen';
 import { ProjectFace } from './ProjectFace';
 import { useLooks } from './use-looks';
 import { StatusBanner } from './StatusBanner';
 import { SwipeRow } from './SwipeRow';
 import { useSeen } from './use-seen';
+import { useUnstarted } from './use-unstarted';
+import { rememberVoices, useTeam } from './use-team';
 import { useWork, useWorkActions } from './use-work';
 
 const LIST_POLL_MS = 4000;
 const SETTLE_MS = 500;
 const FACE = 52;
-const TOP_FACE = 72;
-const TOP_WIDTH = 104;
 const ROW_MIN = 84;
+export const TIGHT_ROW = 68;
 
 const message = (error: unknown): string => String((error as Error)?.message ?? error);
 
@@ -37,28 +41,17 @@ export enum ListLook {
   Home = 'home'
 }
 
-type Props = { selected: string | null; onPick: (id: string) => void; look?: ListLook; query?: string };
+export enum RowGap {
+  Roomy = 'roomy',
+  Tight = 'tight'
+}
+
+type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; look?: ListLook; query?: string; inset?: number; ground?: string; gap?: RowGap };
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
-function TopRow({ top, looks, onPick }: { top: HomeRow[]; looks: Looks; onPick: (id: string) => void }) {
-  if (top.length === 0) {
-    return null;
-  }
-
-  return (
-    <View style={styles.top}>
-      {top.map((row) => (
-        <Pressable key={row.thread.id} style={styles.topItem} onPress={() => onPick(row.thread.id)} accessibilityRole="button" accessibilityLabel={labelOf(row, false)}>
-          {looks[row.thread.project] ? <ProjectFace look={looks[row.thread.project]} size={TOP_FACE} status={row.status} /> : <View style={{ width: TOP_FACE, height: TOP_FACE }} />}
-          <Text style={styles.topName} numberOfLines={2}>{row.thread.title}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-export function ChatList({ selected, onPick, look = ListLook.Panel, query: given }: Props) {
+export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
+  const spacing = gap === RowGap.Tight ? styles.tight : null;
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
@@ -69,13 +62,14 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
   const [failure, setFailure] = useState('');
   const [importing, setImporting] = useState(false);
   const seen = useSeen(all);
+  const inView = useRowsInView();
   const query = given ?? typed;
   const panel = look === ListLook.Panel;
 
   const read = useCallback(() => {
     void transport.proposals().then(setProposals, () => undefined);
 
-    return transport.listThreads().then(setAll, () => undefined);
+    return transport.listThreads().then((threads) => (rememberVoices(threads), setAll(threads)), () => undefined);
   }, [transport]);
 
   useEffect(() => {
@@ -85,11 +79,11 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
     return () => clearInterval(timer);
   }, [read]);
 
-  const searching = given !== undefined;
   const projects = useMemo(() => all.map((thread) => thread.project), [all]);
   const looks = useLooks(projects);
-  const found = useMemo(() => homeOf(all, proposals, project, query), [all, proposals, project, query]);
-  const home = searching ? { top: [], rows: [...found.top, ...found.rows] } : found;
+  const { speak } = useTeam();
+  const unstarted = useUnstarted(all, Boolean(onStart));
+  const rows = useMemo(() => withUnstarted(homeOf(all, proposals, project, query), matching(unstarted, project, query)), [all, proposals, project, query, unstarted]);
   const target = all.find((thread) => thread.id === flow.chat);
   const close = () => (setFlow(back()), setFailure(''), setSwiped(null));
 
@@ -142,34 +136,50 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
     <>
       <FlatList
         style={styles.fill}
-        data={home.rows}
+        data={rows}
         keyExtractor={(row) => row.thread.id}
+        onViewableItemsChanged={inView.onViewableItemsChanged}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={panel ? tools : <TopRow top={home.top} looks={looks} onPick={onPick} />}
-        ListEmptyComponent={home.top.length > 0 ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={[styles.list, { paddingBottom: inset }]}
+        ListHeaderComponent={panel ? tools : undefined}
+        ListEmptyComponent={query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
         renderItem={({ item: row }) => {
           const item = row.thread;
+          if (row.unstarted) {
+            return (
+              <Pressable style={[styles.row, spacing, { backgroundColor: ground }]} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`Feego, ${item.project}. ${row.line}`}>
+                <PhoneChatRow row={row} speaker={FEEGO} unread={false} inView={inView} />
+              </Pressable>
+            );
+          }
+
           const unread = isUnread(item, seen);
 
           return (
             <SwipeRow name={item.title} open={swiped === item.id} onOpen={() => setSwiped(item.id)} onClose={() => swiped === item.id && setSwiped(null)} onRename={() => setFlow(chosen(item.id, Step.Rename))} onDelete={() => setFlow(chosen(item.id, Step.Delete))}>
               <Pressable
-                style={[styles.row, selected === item.id && styles.selected]}
+                style={[styles.row, spacing, { backgroundColor: ground }, selected === item.id && styles.selected]}
                 onPress={() => (swiped ? setSwiped(null) : onPick(item.id))}
                 onLongPress={() => setFlow(chosen(item.id))}
                 accessibilityRole="button"
-                accessibilityLabel={labelOf(row, unread)}
+                accessibilityLabel={panel ? labelOf(row, unread) : `${speak(item).name}, ${labelOf(row, unread)}`}
               >
-                {looks[item.project] ? <ProjectFace look={looks[item.project]} size={FACE} status={row.status} /> : <View style={{ width: FACE, height: FACE }} />}
-                <View style={styles.body}>
-                  <View style={styles.head}>
-                    <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-                    {unread && <View style={styles.dot} accessibilityLabel="Unread" />}
-                    <Text style={styles.time}>{ageOf(item.updatedAt, Date.now())}</Text>
-                  </View>
-                  <Text style={styles.line} numberOfLines={1}>{relativeTo(item.cwd, row.line)}</Text>
-                </View>
+                {panel ? (
+                  <>
+                    {looks[item.project] ? <RowInView id={item.id} rows={inView}><ProjectFace look={looks[item.project]} size={FACE} status={row.status} /></RowInView> : <View style={{ width: FACE, height: FACE }} />}
+                    <View style={styles.body}>
+                      <View style={styles.head}>
+                        <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
+                        {unread && <View style={styles.dot} accessibilityLabel="Unread" />}
+                        <Text style={styles.time}>{ageOf(item.updatedAt, Date.now())}</Text>
+                      </View>
+                      <Text style={styles.line} numberOfLines={1}>{relativeTo(item.cwd, row.line)}</Text>
+                    </View>
+                  </>
+                ) : (
+                  <PhoneChatRow row={row} speaker={speak(item)} unread={unread} inView={inView} />
+                )}
               </Pressable>
             </SwipeRow>
           );
@@ -191,10 +201,8 @@ const styles = StyleSheet.create({
   import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.input },
   none: { ...type.body, color: color.text3, textAlign: 'center', padding: space.s6 },
   selected: { backgroundColor: color.card },
-  top: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: space.s2, paddingBottom: space.s4 },
-  topItem: { width: TOP_WIDTH, alignItems: 'center', gap: space.s2, minHeight: TAP },
-  topName: { ...type.small, color: color.text2, maxWidth: TOP_WIDTH, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: ROW_MIN, paddingVertical: space.s2, backgroundColor: color.panel },
+  tight: { minHeight: TIGHT_ROW },
   body: { flex: 1, minWidth: 0, gap: space.s1 },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: space.s2 },
   title: { ...type.body, fontFamily: face.strong, color: color.bright, flex: 1 },

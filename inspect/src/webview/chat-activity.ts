@@ -1,6 +1,6 @@
+import { connectsAt as sharedConnectsAt } from '../../../packages/chat-mirror/src';
 import { doingOf } from '../host/governance/action-class';
 import { ItemKind, type ConnectAction, type Item } from '../host/ai/transcript';
-import { MessageOrigin } from '../messages';
 import type { DiffView, ToolView } from '../host/ai/agent-session';
 import { ToolStatus } from '../host/ai/agent-session';
 
@@ -80,24 +80,7 @@ export const takeBackAt = (items: Item[], at: number): string | undefined => {
   return asked?.kind === ItemKind.User ? asked.takeBack : undefined;
 };
 
-export const connectsAt = (items: Item[]): Map<number, ConnectAction[][]> => {
-  const cards = new Map<number, ConnectAction[][]>();
-  let waiting: { at: number; connect: ConnectAction[]; byFeega: boolean }[] = [];
-
-  items.forEach((item, at) => {
-    if (item.kind === ItemKind.User && item.connect) {
-      waiting.push({ at, connect: item.connect, byFeega: item.origin === MessageOrigin.Feega });
-    }
-    if (item.kind === ItemKind.Agent && waiting.length) {
-      const answered = waiting.filter((task) => task.byFeega).map((task) => task.connect);
-      answered.length && cards.set(at, answered);
-      waiting = [];
-    }
-  });
-  waiting.forEach((task) => cards.set(task.at, [task.connect]));
-
-  return cards;
-};
+export const connectsAt = (items: Item[]): Map<number, ConnectAction[][]> => sharedConnectsAt<ConnectAction>(items);
 
 const LOOKING = new Set(['read', 'search', 'fetch']);
 

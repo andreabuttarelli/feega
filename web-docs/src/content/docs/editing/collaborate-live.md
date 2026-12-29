@@ -12,7 +12,7 @@ Share the app you are editing and teammates open it in their browser, see the sa
 Click **Share** in the editor header. The popover shows **Live** or **Offline** next to the title.
 
 - Signed out, it asks you to **Sign in to Feega**. The editor keeps working without an account. After you sign in, a team without seats sees the upgrade prompt below.
-- Signed in without a seat, it says **Live share is part of Feega Cloud** and shows **Upgrade**, which opens your billing page. Nothing starts until the team has a subscription.
+- Signed in without a seat, it says **Live share is part of Feega Teams** and shows **Upgrade**, which opens your billing page. Nothing starts until the team has a subscription.
 - Signed in with a seat and offline, name the project, choose who can open the link, then **Start live link**. **Anyone with the link** is selected every time. The first time, Feega explains that your dev server goes on the internet for the people you invite.
 - While live, the popover shows the link, who can open it, who is here and when it ends. The link field has two buttons: **Open in a browser** opens it in a new tab, and **Copy link** copies it, showing a check mark for a moment. **Stop sharing** ends the session.
 
@@ -25,7 +25,7 @@ Opening the popover again while the session is live shows the same link: nothing
 
 ## Plans and editors
 
-For a limited time Live share, collaborators-only links and real-time collaboration are free for every team, with any number of editors. Cloud sandboxes stay paid. Afterwards they are part of Feega Cloud: €15 or $15 per editor per month, €12 on the annual plan, a seat for every editor who shares. Content editors and viewers are always free and unlimited, so guests who open a link never cost a seat.
+Live share, collaborators-only links and real-time collaboration are part of Feega Teams: from €15 or $15 per editor per month, or €12 on the annual plan, after a 7-day free trial, a seat for every editor who shares. Content editors and viewers are always free and unlimited, so guests who open a link never cost a seat.
 
 - Without a subscription, nobody on the team can start a Live link, alone or in a team. The editor keeps working on your computer.
 - With a subscription, every editor shares by link or with collaborators only.

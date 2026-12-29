@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir, rm } from 'node:fs/promises';
+import { access, readFile, readdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NOT_LOOKED } from '../agents/canvas-shot';
 import { Viewport } from '../../../packages/share-protocol/src/ask';
 import type { Rendered } from './share/host-answers';
 
@@ -26,8 +27,8 @@ const BROWSER_ENV = 'FEEGA_CHROMIUM';
 const BROWSERS_PATH_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
 const BROWSER_CACHES: readonly string[] = [join('.cache', 'ms-playwright'), join('Library', 'Caches', 'ms-playwright')];
 const BROWSER_BINARIES: readonly string[] = ['chrome-headless-shell', 'headless_shell'];
-const NO_BROWSER = 'No headless browser is installed here, so the page cannot be rendered.';
-const NO_SERVER = 'The dev server is not running.';
+const NO_BROWSER = NOT_LOOKED;
+const NO_SERVER = 'Your app is not running.';
 const WRONG_ROUTE = 'The route must be a path of the app, like /about.';
 const LAST_LINE = /[^\n]+(?=\n*$)/;
 
@@ -58,7 +59,25 @@ export async function browserIn(root: string, list: (dir: string) => Promise<str
 
 const listed = (dir: string): Promise<string[]> => readdir(dir).catch(() => []);
 
-export async function installedBrowser(env: NodeJS.ProcessEnv = process.env, home = homedir()): Promise<string | null> {
+const MAC_BROWSERS: readonly string[] = ['Google Chrome', 'Chromium', 'Microsoft Edge', 'Brave Browser'];
+const LINUX_BROWSERS: readonly string[] = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'];
+const WINDOWS_BROWSERS: readonly string[] = [join('Google', 'Chrome', 'Application', 'chrome.exe'), join('Microsoft', 'Edge', 'Application', 'msedge.exe')];
+const WINDOWS_ROOTS: readonly string[] = ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'];
+
+function systemBrowsers(env: NodeJS.ProcessEnv, home: string): string[] {
+  if (process.platform === 'darwin') {
+    return ['/Applications', join(home, 'Applications')].flatMap((apps) => MAC_BROWSERS.map((name) => join(apps, `${name}.app`, 'Contents', 'MacOS', name)));
+  }
+  if (process.platform === 'win32') {
+    return WINDOWS_ROOTS.flatMap((root) => (env[root] ? WINDOWS_BROWSERS.map((path) => join(env[root]!, path)) : []));
+  }
+
+  return LINUX_BROWSERS.map((name) => join('/usr/bin', name));
+}
+
+const present = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
+
+export async function installedBrowser(env: NodeJS.ProcessEnv = process.env, home = homedir(), system: readonly string[] = systemBrowsers(env, home)): Promise<string | null> {
   if (env[BROWSER_ENV]) {
     return env[BROWSER_ENV] as string;
   }
@@ -69,7 +88,18 @@ export async function installedBrowser(env: NodeJS.ProcessEnv = process.env, hom
 
   const found = await Promise.all(BROWSER_CACHES.map((cache) => browserIn(join(home, cache), listed)));
 
-  return found.find((binary) => binary !== null) ?? null;
+  const cached = found.find((binary) => binary !== null);
+  if (cached) {
+    return cached;
+  }
+
+  for (const binary of system) {
+    if (await present(binary)) {
+      return binary;
+    }
+  }
+
+  return null;
 }
 
 export function runBrowser(command: string, args: string[]): Promise<Ran> {
@@ -84,8 +114,12 @@ export function runBrowser(command: string, args: string[]): Promise<Ran> {
   });
 }
 
+const profileOf = (file: string): string => `${file}.profile`;
+
 const flagsOf = (frame: Frame, file: string): string[] => [
   '--headless',
+  '--use-mock-keychain',
+  '--no-first-run',
   '--no-sandbox',
   '--disable-gpu',
   '--disable-dev-shm-usage',
@@ -94,6 +128,7 @@ const flagsOf = (frame: Frame, file: string): string[] => [
   `--window-size=${frame.width},${frame.height}`,
   `--virtual-time-budget=${SETTLE_MS}`,
   `--screenshot=${file}`,
+  `--user-data-dir=${profileOf(file)}`,
   ...(frame.agent ? [`--user-agent=${frame.agent}`] : [])
 ];
 
@@ -129,7 +164,7 @@ export function pageRenderer({ appUrl, browser, run, read, scratch }: RenderDeps
     const file = scratch();
     const ran = await run(binary, [...flagsOf(FRAMES[viewport], file), url]);
     const png = ran.code === 0 ? await read(file).catch(() => null) : null;
-    await rm(file, { force: true }).catch(() => undefined);
+    await Promise.all([file, profileOf(file)].map((path) => rm(path, { recursive: true, force: true }).catch(() => undefined)));
 
     return png ? { png: png.toString('base64') } : { error: `The browser could not render ${route}: ${LAST_LINE.exec(ran.err.trim())?.[0] ?? `exit ${ran.code}`}.` };
   };

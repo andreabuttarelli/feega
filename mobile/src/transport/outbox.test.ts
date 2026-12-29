@@ -7,6 +7,14 @@ const memory = (): OutboxStore & { held: string | null } => {
   return store;
 };
 
+const shelf = () => {
+  const kept = new Map<string, string>();
+
+  return { kept, load: async (name: string) => kept.get(name) ?? null, save: async (name: string, text: string) => kept.set(name, text).size, remove: async (name: string) => void kept.delete(name) };
+};
+
+const PICTURE = { mimeType: 'image/jpeg', data: 'AAAA' };
+
 let n = 0;
 const newId = () => `m${++n}`;
 
@@ -27,16 +35,46 @@ describe('the outbox', () => {
     expect(outbox.waiting().map((entry) => entry.message.text)).toEqual(['a', 'b', 'c']);
   });
 
-  it('keeps the pictures of a message out of the saved copy', async () => {
-    const store = memory();
+  it('keeps the pictures of a message across a restart, apart from the text', async () => {
+    const store = { ...memory(), pictures: shelf() };
+    const first = await Outbox.open(store, newId);
+    first.add({ kind: 'ai-send', text: 'plain', images: [] });
+    first.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
+    await first.saved();
+
+    expect(await store.load()).not.toContain(PICTURE.data);
+    expect((await Outbox.open(store, newId)).waiting()).toEqual(first.waiting());
+  });
+
+  it('forgets the pictures once the message goes out', async () => {
+    const store = { ...memory(), pictures: shelf() };
     const outbox = await Outbox.open(store, newId);
-    outbox.add({ kind: 'ai-send', text: 'plain', images: [] });
-    const withPictures = outbox.add({ kind: 'ai-send', text: 'look', images: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
+    const entry = outbox.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
+    outbox.ack(entry.cid);
     await outbox.saved();
 
-    expect(store.held).not.toContain('AAAA');
-    expect(JSON.parse(store.held ?? '[]').map((entry: { message: { text: string } }) => entry.message.text)).toEqual(['plain']);
-    expect(outbox.waiting().map((entry) => entry.cid)).toContain(withPictures.cid);
+    expect(store.pictures.kept.size).toBe(0);
+  });
+
+  it('removes pictures it could not read back once the message goes out', async () => {
+    const store = { ...memory(), pictures: shelf() };
+    const first = await Outbox.open(store, newId);
+    const { cid } = first.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
+    await first.saved();
+    const second = await Outbox.open({ ...store, pictures: { ...store.pictures, load: () => Promise.reject(new Error('unreadable')) } }, newId);
+    second.ack(cid);
+    await second.saved();
+
+    expect(store.pictures.kept.size).toBe(0);
+  });
+
+  it('keeps the text when the pictures cannot be saved', async () => {
+    const store = { ...memory(), pictures: { ...shelf(), save: () => Promise.reject(new Error('disk full')) } };
+    const outbox = await Outbox.open(store, newId);
+    outbox.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
+    await outbox.saved();
+
+    expect((await Outbox.open(store, newId)).waiting().map((entry) => entry.message)).toEqual([{ kind: 'ai-send', text: 'look', images: [] }]);
   });
 
   it('survives quitting the app', async () => {

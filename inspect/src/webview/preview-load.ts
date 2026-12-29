@@ -18,15 +18,19 @@ export function previewOf(facts: PreviewFacts): Preview {
   if (facts.bridged) {
     return Preview.Ready;
   }
-  if (facts.stalled && !facts.pageLoaded) {
-    return Preview.PageNotLoaded;
+  if (facts.pageLoaded && facts.graceOver) {
+    return Preview.NoBridge;
   }
-  return facts.pageLoaded && facts.graceOver ? Preview.NoBridge : Preview.Loading;
+  return facts.stalled ? Preview.PageNotLoaded : Preview.Loading;
 }
+
+const HOST_BUSY = new Set([ServerState.Installing, ServerState.Starting, ServerState.Restarting, ServerState.Stopped]);
+
+export const waitLimitRuns = ({ bridged, server }: { bridged: boolean; server: ServerState }): boolean => !bridged && !HOST_BUSY.has(server);
 
 const EMPTY_TEXT: Record<Preview, string> = {
   [Preview.Loading]: 'Waiting for the page to load…',
-  [Preview.PageNotLoaded]: 'The page did not load. Check that the dev server answers in your browser, then reload the preview.',
+  [Preview.PageNotLoaded]: 'The page did not load.',
   [Preview.Ready]: 'Click anything in the page to edit it',
   [Preview.NoBridge]: 'The page has no Feega source map: element picking needs the feega-source-map plugin.'
 };
@@ -40,14 +44,8 @@ export const stallCause = (preview: Preview): StartCause | null => STALL_CAUSES[
 
 export const emptyText = (preview: Preview): string => EMPTY_TEXT[preview];
 
-const LOADING_BY_SERVER: Partial<Record<ServerState, string>> = {
-  [ServerState.Installing]: 'Adding what the page needs…'
-};
+export const LOADING_LINE = 'Loading the page…';
 
-const LOADING_DEFAULT = 'Loading the page…';
-
-export const loadingTextOf = ({ phase, server }: { phase: string | null; server: ServerState }): string => phase ?? LOADING_BY_SERVER[server] ?? LOADING_DEFAULT;
-
-export const loadedPage =(notice: unknown): boolean => notice !== PAGE_LOADING;
+export const loadedPage = (notice: unknown): boolean => notice !== PAGE_LOADING;
 
 export const serverAfterLoad = (server: ServerState, preview: Preview): ServerState => (server === ServerState.Reloading && (preview === Preview.NoBridge || preview === Preview.PageNotLoaded) ? ServerState.Running : server);

@@ -2,6 +2,7 @@ import { FigmaStep, type FigmaView } from '../host/figma-view';
 import { ImportSource, SOURCE_LABEL } from './import-sources';
 
 const CHOICE_TITLE = 'where is your design?';
+const PENCIL_TITLE = 'bring in your pencil file';
 
 export type Found = { screens: number; components: number };
 
@@ -24,6 +25,9 @@ const TITLE_OF: Record<FigmaStep, (found: Found) => string> = {
 export function titleOf(source: ImportSource | null, view: FigmaView | null, reading: boolean, found: Found): string {
   if (!source) {
     return CHOICE_TITLE;
+  }
+  if (source === ImportSource.Pencil) {
+    return PENCIL_TITLE;
   }
   if (reading) {
     return `reading your ${SOURCE_LABEL[source].toLowerCase()} file`;

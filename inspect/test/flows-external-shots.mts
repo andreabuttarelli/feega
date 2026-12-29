@@ -98,7 +98,7 @@ assert.equal(await page.locator('[data-testid=flow-arrow].cross').count(), 1, 'o
 await page.screenshot({ path: join(SHOTS, '04-journey-dashed-edge.png') });
 
 await page.locator('[data-testid=flow-replay]').evaluate((el) => (el as HTMLElement).click());
-await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Replay', undefined, { timeout: 120_000 });
+await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Check again', undefined, { timeout: 120_000 });
 assert.equal(await page.locator('[data-testid=flow-broken]').count(), 0, 'replaying through A then B works');
 assert.equal(await page.locator('[data-testid=flow-snap][data-status=passed]').count(), 3, 'every step checked');
 await page.screenshot({ path: join(SHOTS, '05-replay-through-both.png') });

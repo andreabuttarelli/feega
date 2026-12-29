@@ -19,7 +19,9 @@ import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
 import { fileStorage, openBook, phoneBookPath, type BookStorage } from './phone/device-book';
 import { Pairing } from './phone/pairing';
 import type { Peer } from './phone/phone-session';
+import type { Elsewhere } from './phone/elsewhere';
 import { phoneSays, VIA_PHONE } from './phone/phone-standing';
+import { opensDoor, seatedPeer, PEER_PATH, type PeerDoor } from './peer/door';
 import { computerLabel, lanAddress, lanAddresses, localNames, phoneServer } from './phone/phone-server';
 import { phoneRoutes } from './phone/phone-routes';
 import { MAX_WAITING_BYTES } from './socket-relay';
@@ -87,7 +89,7 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer, elsewhere?: Elsewhere, door?: PeerDoor): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const early: HostMessage[] = [];
@@ -125,7 +127,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   const gate = editGate();
   let allowed: (request: IncomingMessage) => boolean = () => false;
-  const phoneHost = phoneServer({ book: await openBook(phoneStorage), pairing: new Pairing(), adopt: (peer) => adopt(peer, undefined), address: lanAddress, addresses: lanAddresses, names: localNames, label: computerLabel });
+  const phoneHost = phoneServer({ book: await openBook(phoneStorage), pairing: new Pairing(), adopt: (peer) => adopt(peer, undefined), elsewhere, address: lanAddress, addresses: lanAddresses, names: localNames, label: computerLabel });
   const phone = phoneRoutes(phoneHost, PHONE_PATH);
 
   const server = createServer(async (request, response) => {
@@ -163,7 +165,14 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const bound = (server.address() as { port: number }).port;
   allowed = allowedFrom(ORIGINS[origin](bound));
 
-  const wss = new WebSocketServer({ server, path: SOCKET_PATH, verifyClient: ({ req }: { req: IncomingMessage }) => allowed(req) });
+  const atSocket = (request: IncomingMessage) => new URL(request.url ?? '/', 'http://x').pathname === SOCKET_PATH;
+  const wss = new WebSocketServer({ server, verifyClient: ({ req }: { req: IncomingMessage }) => (atSocket(req) ? allowed(req) : opensDoor(req, door)) });
+  let peers = 0;
+  const admit = (socket: WebSocket) => {
+    socket.on('close', () => door?.peers((peers -= 1)));
+    door?.peers((peers += 1));
+    adopt(seatedPeer(socket, door!), undefined);
+  };
   const heard = (context: string | string[] | undefined, message: HostMessage): Authored | null => {
     const known = standingOf(context);
     if (known.standing === Standing.Owner) {
@@ -198,6 +207,11 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   wss.on('connection', (socket, request) => {
     socket.on('error', () => undefined);
+    if (request.url === PEER_PATH) {
+      admit(socket);
+
+      return;
+    }
     socket.on('close', watch.socketClosed);
     adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]);
   });

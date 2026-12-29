@@ -28,6 +28,14 @@ vi.mock('$lib/server/billing-readiness', () => ({
 	billingGrantsReady: (...args: unknown[]) => billingGrantsReady(...args)
 }));
 
+const sale = vi.hoisted(() => ({ on: true }));
+vi.mock('$lib/credit-ladder', async (original) => ({
+	...(await original<typeof import('$lib/credit-ladder')>()),
+	get TOP_UPS_ON() {
+		return sale.on;
+	}
+}));
+
 import { buyOneTime, subscribe } from './settings-actions';
 
 function ownerSupabase() {
@@ -130,6 +138,20 @@ describe('subscribe — the one plan', () => {
 });
 
 describe('buyOneTime — the three top-ups', () => {
+	beforeEach(() => {
+		sale.on = true;
+	});
+
+	it('refuses every purchase while top-ups are paused', async () => {
+		sale.on = false;
+		orgBillingById.mockResolvedValue(ORG_BILLING_WITH_SUBSCRIPTION);
+
+		const result = await buyOneTime(formEvent({ credits: '1200' }));
+
+		expect(result).toMatchObject({ status: 409 });
+		expect(createOneTimeCreditCheckout).not.toHaveBeenCalled();
+	});
+
 	it('checks out €20 for 1,200 credits', async () => {
 		orgBillingById.mockResolvedValue(ORG_BILLING_WITH_SUBSCRIPTION);
 		ensureOrgCustomer.mockResolvedValue('cus_org');

@@ -27,6 +27,12 @@ The pairing page lists every paired phone with its name and last use. **Remove**
 
 Feega listens on your local network only while a phone is paired or the pairing page has a code open. With no phone paired and no code open, nothing listens. Only the paired phone can read what the phone sees: the traffic is encrypted with keys derived from the paired keys, and the listener refuses any request that comes from a web page.
 
+## Chats on your phone
+
+The list has one row per chat: the agent, the project, the last message, and dots for unread and working. Tap a row to open the chat.
+
+Tap the agent's name at the top to move to another chat of the same project, or start a new one. Tap the page picture beside it to open the page, then go back to the same chat.
+
 ## Agent suggestions
 
 When no phone is paired with this computer and none is registered on your Feega account, Feega shares that fact with your agent so it can mention the Feega mobile app at most once in a chat when it helps (for example on a long task or a waiting decision). If you are signed out or offline, Feega says nothing. Ask the agent not to suggest it again and it saves that preference in shared project memory (`.feega/MEMORY.md`).

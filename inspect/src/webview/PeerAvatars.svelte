@@ -3,9 +3,9 @@
   import type { ViewState } from '../../../packages/share-protocol/src/view';
   import { avatarsOf, type Avatar } from './avatars';
 
-  let { peers, me, onjump }: { peers: Present[]; me: Avatar; onjump: (target: { selection?: string; view?: ViewState }) => void } = $props();
+  let { peers, me, colours, onjump }: { peers: Present[]; me?: Avatar; colours?: Record<string, string>; onjump: (target: { selection?: string; view?: ViewState }) => void } = $props();
 
-  const view = $derived(avatarsOf(peers));
+  const view = $derived(avatarsOf(peers, colours));
 
   function pick(avatar: Avatar) {
     if (avatar.selection || avatar.view) {
@@ -15,7 +15,7 @@
 </script>
 
 <div class="avatars" data-testid="peer-avatars">
-    <span class="avatar self" style={`--peer:${me.colour}`} data-tip={me.title} aria-label={me.title} data-testid="self-avatar">{me.initials}</span>
+    {#if me}<span class="avatar self" style={`--peer:${me.colour}`} data-tip={me.title} aria-label={me.title} data-testid="self-avatar">{me.initials}</span>{/if}
     {#each view.shown as avatar (avatar.userId)}
       <button type="button" class="avatar" class:jump={!!(avatar.selection || avatar.view)} style={`--peer:${avatar.colour}`} data-tip={avatar.title} aria-label={avatar.title} data-testid="peer-avatar" onclick={() => pick(avatar)}>{#if avatar.image}<img src={avatar.image} alt="" referrerpolicy="no-referrer" />{:else}{avatar.initials}{/if}</button>
     {/each}

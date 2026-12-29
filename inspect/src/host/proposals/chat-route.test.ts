@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FindingKind } from '@feega/live-edit/turn-findings';
 import { overrideOf } from '../../../../packages/source-map/src/variants-store';
-import { chatProposals } from './chat-route';
+import { chatProposals, WriteRoute } from './chat-route';
 import { listProposals } from './proposal-store';
 
 const FILE = 'src/Page.svelte';
@@ -62,4 +62,29 @@ it('keeps the chat that asked for the change, so the phone can show the card the
   await proposals.write('c1', 'Designer', 'src/Hero.svelte', '<h1>Bold</h1>\n');
 
   expect((await listProposals(root)).map((proposal) => proposal.chat)).toEqual(['c1']);
+});
+
+it('keeps a proposal in the folder where it started when the person looks at another one', async () => {
+  const [project, other] = await Promise.all([mkdtemp(join(tmpdir(), 'chat-route-')), mkdtemp(join(tmpdir(), 'chat-route-'))]);
+  await mkdir(join(project, 'src'));
+  await writeFile(join(project, FILE), ON_DISK);
+  const proposals = chatProposals({ root: () => other, route: () => '/', supported: () => true, newId: () => 'p1', now: () => 'now' });
+
+  await proposals.write('chat', 'Claude', FILE, PROPOSED, project);
+
+  expect(await proposals.read('chat', FILE)).toBe(PROPOSED);
+  expect(await proposals.settle('chat')).toMatchObject({ changes: [{ before: ON_DISK, after: PROPOSED }] });
+  expect(await listProposals(project)).toHaveLength(1);
+  expect(await listProposals(other)).toEqual([]);
+});
+
+it('still proposes when the other version is starting up at the first write', async () => {
+  const [project, other] = await Promise.all([mkdtemp(join(tmpdir(), 'chat-route-')), mkdtemp(join(tmpdir(), 'chat-route-'))]);
+  const screen = { root: project, route: '/pricing', supported: true };
+  const proposals = chatProposals({ root: () => screen.root, route: () => screen.route, supported: () => screen.supported, newId: () => 'p1', now: () => 'now' });
+  proposals.begin('chat');
+  Object.assign(screen, { root: other, route: '/', supported: false });
+
+  expect(await proposals.write('chat', 'Claude', FILE, PROPOSED, project)).toBe(WriteRoute.Propose);
+  expect((await listProposals(project))[0]).toMatchObject({ route: '/pricing' });
 });

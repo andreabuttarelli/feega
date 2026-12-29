@@ -42,3 +42,17 @@ describe('modal dialogs open above the agent chat', () => {
     expect(dialog).toBeLessThan(zOf('./SessionEnded.svelte', '.ended'));
   });
 });
+
+describe('full height panels open above the top bar', () => {
+  const bar = () => zOf('./ChatShell.svelte', '.shell-bar');
+
+  it('keeps the worktrees drawer and the compare view above it', () => {
+    expect(zOf('./WorktreePanel.svelte', '.scrim')).toBeGreaterThan(bar());
+    expect(zOf('./WorktreePanel.svelte', '.overlay')).toBeGreaterThan(bar());
+    expect(zOf('./CompareView.svelte', '.compare')).toBeGreaterThan(bar());
+  });
+
+  it('keeps the drawer tooltips above the drawer', () => {
+    expect(zOf('./RailTip.svelte', ':global\\(.rail-tip\\)')).toBeGreaterThan(zOf('./WorktreePanel.svelte', '.overlay'));
+  });
+});

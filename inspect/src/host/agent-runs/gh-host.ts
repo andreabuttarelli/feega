@@ -1,6 +1,7 @@
 import { runnerOf } from '../git-runner';
 import { gitEditTrees } from '../edit-destination/git-edit-trees';
 import type { Applied, Opened, RunHost } from './runs';
+import { withoutUnsaved } from './without-unsaved';
 
 const REMOTE = 'origin';
 
@@ -14,15 +15,35 @@ export function ghHost(root: string, base: NodeJS.ProcessEnv = process.env): Run
   const trees = gitEditTrees(root, base);
 
   async function open(checkout: Parameters<RunHost['open']>[0], into: string, title: string, body: string): Promise<Opened> {
-    const out = await trees.pullRequest(checkout, into, title, body);
+    const clean = await withoutUnsaved(git, checkout.home, checkout.branch);
+    if (!clean.ok) {
+      return clean;
+    }
+
+    const out = await trees.pullRequest({ ...checkout, commit: clean.commit }, into, title, body);
 
     return out.ok ? { ok: true, pr: { number: numberOf(out.url), url: out.url } } : out;
   }
 
-  const push = async ({ home, branch }: Parameters<RunHost['push']>[0]) => void (await git.run(home, ['push', '-q', REMOTE, branch]));
+  async function sent({ home, branch }: Parameters<RunHost['push']>[0]): Promise<Applied> {
+    const clean = await withoutUnsaved(git, home, branch);
+    if (!clean.ok) {
+      return clean;
+    }
+
+    const done = await git.run(home, ['push', '-q', REMOTE, `${clean.commit}:refs/heads/${branch}`]);
+
+    return done.code === 0 ? { ok: true } : { ok: false, reason: lastLine(done.err, 'git push failed') };
+  }
+
+  const push = async (checkout: Parameters<RunHost['push']>[0]) => void (await sent(checkout));
 
   async function merge(checkout: Parameters<RunHost['merge']>[0], pr: Parameters<RunHost['merge']>[1]): Promise<Applied> {
-    await push(checkout);
+    const pushed = await sent(checkout);
+    if (!pushed.ok) {
+      return pushed;
+    }
+
     const done = await gh.run(root, ['pr', 'merge', String(pr.number), '--squash']);
     if (done.code !== 0) {
       return { ok: false, reason: lastLine(done.err, 'gh pr merge failed') };

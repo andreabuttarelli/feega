@@ -53,6 +53,9 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     setConfig: async (id, config, value) => void calls.push(`config:${id}:${config}:${value}`),
     setMode: async (id, mode) => void calls.push(`mode:${id}:${mode}`),
     upgrade: async (id) => void calls.push(`upgrade:${id}`),
+    setFace: async () => undefined,
+    routines: async () => [],
+    setRoutine: async () => [],
     switchAgent: async (id, target) => void calls.push(`switch:${id}:${target.provider}`)
   };
 
@@ -103,6 +106,9 @@ const failing: Transport = {
   setConfig: async () => undefined,
   setMode: async () => undefined,
   upgrade: async () => undefined,
+  setFace: async () => undefined,
+  routines: async () => [],
+  setRoutine: async () => [],
   switchAgent: async () => undefined
 };
 

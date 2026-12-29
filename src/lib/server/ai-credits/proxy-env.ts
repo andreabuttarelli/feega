@@ -17,9 +17,9 @@ const OIDC_HEADER = 'x-vercel-oidc-token';
 const OIDC_ENV = 'VERCEL_OIDC_TOKEN';
 const HTTP_NOT_FOUND = 404;
 
-const otherMakers = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode).map((model) => model.gateway);
+const otherMakers = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode);
 
-const book = priceBook({ send: fetch, ids: otherMakers, now: Date.now });
+const book = priceBook({ send: fetch, ids: otherMakers.map((model) => model.gateway), hosts: Object.fromEntries(otherMakers.map((model) => [model.gateway, model.hosts])), now: Date.now });
 
 const catalogue = async (model: string) => (modelsOffered(env) ? book.priceOf(model) : undefined);
 

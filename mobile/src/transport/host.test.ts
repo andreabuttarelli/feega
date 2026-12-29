@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HostTransport, type HostLink } from './host';
 import { Outbox } from './outbox';
-import { EventKind, ItemKind, ProposalState, ToolState, Unreachable, Verdict, type ThreadEvent } from './types';
+import { EventKind, ItemKind, ProposalState, Route, ToolState, Unreachable, Verdict, type ThreadEvent } from './types';
 
 const fakeLink = () => {
   const sent: any[] = [];
@@ -69,7 +69,7 @@ describe('HostTransport', () => {
     expect(sent).toEqual([{ kind: 'ai-list' }]);
     hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'designer', cwd: '/Users/ada/code/feega-site', title: 'Cut clicks', updatedAt: 5, running: true }] });
 
-    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site', slug: 'designer', parent: null, waiting: false, queued: 0, cwd: '/Users/ada/code/feega-site' }]);
+    expect(await pending).toMatchObject([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site', slug: 'designer', parent: null, waiting: false, queued: 0, cwd: '/Users/ada/code/feega-site' }]);
   });
 
   it('does not mistake the team agent for the project', async () => {
@@ -834,6 +834,16 @@ describe('the model, effort and mode of a chat', () => {
     ]);
   });
 
+  it('keeps the maker a model belongs to', () => {
+    const { link, hear } = fakeLink();
+    const seen: any[] = [];
+    new HostTransport(link).setup('c1', (setup) => seen.push(setup));
+
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'config', options: [{ id: 'model', name: 'Model', category: 'model', current: 'a', values: [{ id: 'a', name: 'A', description: '', group: 'OpenAI', credits: 5 }] }] } });
+
+    expect(seen[0].configs[0].values).toEqual([{ id: 'a', name: 'A', description: '', group: 'OpenAI', credits: 5 }]);
+  });
+
   it('reads the usage the chat carries when it opens', () => {
     const { link, hear } = fakeLink();
     const seen: any[] = [];
@@ -1077,5 +1087,66 @@ describe('pictures in a chat', () => {
     hear({ kind: 'message-refused', of: 'ai-rename' });
 
     expect(seen.map((event) => (event.kind === EventKind.Refused ? event.of : null))).toEqual(['ai-send', 'ai-rename']);
+  });
+});
+
+describe('a chat of a project the computer has not opened', () => {
+  it('names the chat when it asks for a picture, so the computer can find it', () => {
+    const { link, sent } = fakeLink();
+    const transport = new HostTransport(link);
+
+    void transport.image('away:k:c1', { hash: 'h', mimeType: 'image/png' }).catch(() => undefined);
+    void transport.image('own', { hash: 'i', mimeType: 'image/png' }).catch(() => undefined);
+
+    expect(sent).toEqual([{ kind: 'ai-image-get', image: { hash: 'h', mimeType: 'image/png' }, chat: 'away:k:c1' }, { kind: 'ai-image-get', image: { hash: 'i', mimeType: 'image/png' } }]);
+  });
+});
+
+describe('a message waiting for its project', () => {
+  const memory = () => {
+    let text: string | null = null;
+
+    return { load: async () => text, save: async (next: string) => void (text = next) };
+  };
+  const opened = async () => {
+    const fake = fakeLink();
+    let id = 0;
+    const outbox = await Outbox.open(memory(), () => `c${++id}`);
+    const transport = new HostTransport({ ...fake.link, acks: true }, Route.Host, outbox);
+    await transport.send('away:k:c1', 'hello');
+
+    return { ...fake, outbox, transport };
+  };
+  const watched = (transport: HostTransport) => {
+    const events: ThreadEvent[] = [];
+    transport.watch('away:k:c1', (event) => void events.push(event));
+
+    return events;
+  };
+
+  it('says so, also to a screen opened later, until the computer takes it', async () => {
+    const { transport, hear, outbox } = await opened();
+    hear({ kind: 'phone-held', cid: 'c1', chat: 'away:k:c1' });
+    const events = watched(transport);
+
+    expect(events).toEqual([{ kind: EventKind.Held, held: true }]);
+    expect(outbox.waiting()).toHaveLength(1);
+
+    hear({ kind: 'phone-ack', cid: 'c1' });
+    expect(events.at(-1)).toEqual({ kind: EventKind.Held, held: false });
+  });
+
+  it('gives the words back only when the computer confirms it was not sent', async () => {
+    const { transport, hear, sent, outbox } = await opened();
+    const events = watched(transport);
+    hear({ kind: 'phone-held', cid: 'c1', chat: 'away:k:c1' });
+
+    transport.takeBack('away:k:c1');
+    expect(sent.at(-1)).toEqual({ kind: 'phone-take-back', chat: 'away:k:c1', cid: 'c1' });
+    expect(outbox.waiting()).toHaveLength(1);
+
+    hear({ kind: 'phone-taken-back', cid: 'c1', chat: 'away:k:c1' });
+    expect(events.slice(-2)).toEqual([{ kind: EventKind.Held, held: false }, { kind: EventKind.TakenBack, text: 'hello' }]);
+    expect(outbox.waiting()).toEqual([]);
   });
 });

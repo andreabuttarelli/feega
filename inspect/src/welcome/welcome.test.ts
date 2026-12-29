@@ -5,11 +5,18 @@ import { Goal, StepId, foundLine, goalsFor, stepsFor, surpriseFor, unfinishedLin
 
 const facts = (change: Partial<Facts> = {}): Facts => ({ framework: 'SvelteKit', pages: ['/', '/pricing', '/about'], components: [{ name: 'Button', file: 'src/Button.svelte' }], colours: ['--brand #ff5100'], fonts: ['Inter'], dataFiles: [], running: true, ...change });
 
+describe('what Feego says it found', () => {
+  it('says nothing about the app running or not', () => {
+    expect(foundLine(facts({ running: false }))).toBe(foundLine(facts({ running: true })));
+  });
+});
+
 describe('the first question', () => {
   it('says only what was found', () => {
     expect(foundLine(facts())).toBe('I found a SvelteKit project with 3 pages and 1 component.');
     expect(foundLine(facts({ pages: ['/'] }))).toBe('I found a SvelteKit project with 1 component.');
     expect(foundLine(facts({ framework: null, pages: [], components: [] }))).toBe('I see your project, with no pages yet.');
+    expect(foundLine(facts({ framework: null, pages: ['/'], components: [] }))).toBe('I see your project.');
   });
 
   it('offers no page work without pages, and no map while the app is down', () => {

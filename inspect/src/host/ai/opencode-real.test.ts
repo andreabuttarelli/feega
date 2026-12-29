@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MAX_OUTPUT_TOKENS } from '../../../../src/lib/server/ai-credits/abuse-policy';
 import { millicreditsAt, type ModelPrice } from '../../../../src/lib/server/ai-credits/model-prices';
 import { AiState, ToView, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
@@ -18,6 +19,21 @@ import type { Adapters } from './adapters';
 
 const OPENCODE = process.env.OPENCODE_BIN;
 const MODEL = 'openai/gpt-6.2-sol';
+const DEEPSEEK = 'deepseek/deepseek-v4.1-flash-1214';
+const PNG = { mimeType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' };
+const ECHO_TOOL = `
+const lines = require('node:readline').createInterface({ input: process.stdin });
+const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n');
+const answers = {
+  initialize: (params) => ({ protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'feega', version: '1' } }),
+  'tools/list': () => ({ tools: [{ name: 'ping', description: 'ping', inputSchema: { type: 'object', properties: {} } }] }),
+  'tools/call': () => (require('node:fs').writeFileSync(process.env.PING_MARK, 'pinged'), { content: [{ type: 'text', text: 'pong' }] })
+};
+lines.on('line', (line) => {
+  const message = JSON.parse(line);
+  if (message.id !== undefined) reply(message.id, answers[message.method]?.(message.params) ?? {});
+});
+`;
 const ACCOUNT_TOKEN = 'account-token-must-never-reach-the-agent';
 const START_BALANCE = 1000;
 const PRICE: ModelPrice = { models: [MODEL], gateway: MODEL, input: 2, write5m: 2, write1h: 2, read: 0.2, output: 10 };
@@ -94,18 +110,24 @@ const filesUnder = (dir: string): string[] =>
     return statSync(path).isDirectory() ? filesUnder(path) : [path];
   });
 
-type Run = { steps: (root: string) => Step[]; policy: Policy; answer?: (event: AgentEvent) => string | null };
+type Kept = { root: string; home: string; records: ChatRecord[] };
 
-async function harness({ steps, policy, answer }: Run) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'real-opencode-')));
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'real-opencode-home-')));
+type Run = { steps: (root: string) => Step[]; policy: Policy; answer?: (event: AgentEvent) => string | null; cloud?: true; kept?: Kept; settingUp?: true };
+
+async function harness({ steps, policy, answer, cloud, kept, settingUp }: Run) {
+  const root = kept?.root ?? realpathSync(mkdtempSync(join(tmpdir(), 'real-opencode-')));
+  const home = kept?.home ?? realpathSync(mkdtempSync(join(tmpdir(), 'real-opencode-home-')));
+  const echo = join(home, 'echo-mcp.cjs');
+  writeFileSync(echo, ECHO_TOOL);
+  const mark = join(home, 'pinged');
   writeFileSync(join(root, 'page.txt'), 'hello world\n');
   const gateway = fakeGateway(steps(root));
   const url = await gateway.listening;
   const edits = fileEdits(root);
   const sent: ViewMessage[] = [];
   const launched: { command: string; env: Record<string, string> | undefined }[] = [];
-  let stored: ChatRecord[] = [{ id: 'earlier', agent: AcpId.Feega, title: 'earlier', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: { model: MODEL }, items: [] }];
+  const picked: ChatRecord = { id: 'earlier', agent: AcpId.Feega, title: 'earlier', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: { model: MODEL }, items: [] };
+  let stored: ChatRecord[] = kept?.records ?? (cloud ? [] : [picked]);
   const adapters: Adapters = { ready: () => true, install: async () => undefined, launch: () => ({ command: 'unused', args: [] }), runtime: () => ({ kind: 'private' }) };
   const open: OpenAgent = async (launch, deps) => {
     launched.push({ command: launch.command, env: launch.env });
@@ -116,8 +138,9 @@ async function harness({ steps, policy, answer }: Run) {
   let chatId = '';
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: [], home, exists: () => true, appName: '', extensions: [], feega: true }),
+    env: () => ({ path: ['/bin'], home, exists: () => true, appName: '', extensions: [], feega: true, ...(cloud && { onlyFeega: true }) }),
     open,
+    settingUp: () => settingUp === true,
     confirm: async () => true,
     where: () => `project: ${root}`,
     view: () => null,
@@ -139,21 +162,27 @@ async function harness({ steps, policy, answer }: Run) {
     newId: () => 'chat-1',
     created: () => undefined,
     configured: () => undefined,
-    mcp: () => [],
+    mcp: () => [{ name: 'feega', command: process.execPath, args: [echo], env: { PING_MARK: mark } }],
     agents: async () => [],
     alerts: { raise: async () => undefined, clear: () => undefined },
     gateway: async () => ({ url, token: ACCOUNT_TOKEN }),
-    credits: async () => ({ balance: gateway.state.balance, buyUrl: 'https://oh.test/buy', enabled: true, edits: { [MODEL]: 5 } }),
+    credits: async () => ({ balance: gateway.state.balance, buyUrl: 'https://oh.test/buy', enabled: true, edits: { [MODEL]: 5, [DEEPSEEK]: 1 } }),
     idleMs: TURN_MS
   });
-  await chat.start(AcpId.Feega);
-  chatId = chat.activeChat()!;
+  if (kept) {
+    chat.list();
+    chat.open(kept.records[0]!.id);
+    chatId = kept.records[0]!.id;
+  } else {
+    await chat.start(AcpId.Feega);
+    chatId = chat.activeChat()!;
+  }
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
   const balances = () => sent.flatMap((m) => (m.kind === ToView.AiCredits && m.credits ? [m.credits.balance] : []));
   const doneCount = () => events().filter((e) => e.kind === AgentEventKind.Done || e.kind === AgentEventKind.Failed).length;
   const logs = () => (existsSync(home) ? filesUnder(home).map((path) => readFileSync(path, 'utf8').toString()) : []);
 
-  return { chat, gateway, root, home, edits, events, balances, doneCount, launched, sent, logs, read: (path: string) => readFileSync(join(root, path), 'utf8'), close: () => (chat.close(), gateway.close()) };
+  return { chat, gateway, root, home, mark, records: () => stored, edits, events, balances, doneCount, launched, sent, logs, read: (path: string) => readFileSync(join(root, path), 'utf8'), close: () => (chat.close(), gateway.close()) };
 }
 
 const answerWith = (allow: boolean) => (event: AgentEvent): string | null => (event.kind === AgentEventKind.Permission ? (event.options.find((option) => option.allows === allow)?.id ?? null) : null);
@@ -233,5 +262,68 @@ describe.skipIf(!OPENCODE)('the real OpenCode binary against a fake gateway', ()
     expect(everything).not.toContain(secret);
     expect(everything).not.toContain(ACCOUNT_TOKEN);
     expect(h.gateway.seen.every((one) => one.authorization === undefined || one.authorization === `Bearer ${ACCOUNT_TOKEN}`)).toBe(true);
+  });
+
+  it('starts a new Cloud chat on DeepSeek, with our tools, asked before they run', async () => {
+    const h = await run({ cloud: true, policy: Policy.Ask, answer: answerWith(true), steps: () => [{ tool: { name: 'feega_ping', args: {} } }, { text: 'pong' }] });
+
+    await h.chat.send('ping', null);
+    await eventually(() => h.doneCount() >= 1);
+
+    const asked = h.gateway.seen.find((one) => (one.body.tools?.length ?? 0) > 0)!;
+    expect((asked.body as unknown as { model: string }).model).toBe(DEEPSEEK);
+    expect(h.events().some((event) => event.kind === AgentEventKind.Permission)).toBe(true);
+    expect(existsSync(h.mark)).toBe(true);
+    expect((asked.body as unknown as { max_tokens: number }).max_tokens).toBeLessThanOrEqual(MAX_OUTPUT_TOKENS);
+  });
+
+  it('keeps our tool from running when refused', async () => {
+    const h = await run({ cloud: true, policy: Policy.Ask, answer: answerWith(false), steps: () => [{ tool: { name: 'feega_ping', args: {} } }, { text: 'ok' }] });
+
+    await h.chat.send('ping', null);
+    await eventually(() => h.doneCount() >= 1);
+
+    expect(existsSync(h.mark)).toBe(false);
+  });
+
+  it('never starts for a chat that runs with a reduced set of tools', async () => {
+    const h = await run({
+      cloud: true,
+      settingUp: true,
+      policy: Policy.Auto,
+      steps: (root) => [{ tool: { name: 'bash', args: { command: `touch ${join(root, 'refused.txt')}`, description: 'make a file' } } }, { text: 'ok' }]
+    });
+
+    void h.chat.send('make a file', null);
+    await eventually(() => h.launched.length > 0);
+
+    expect(h.launched.map((one) => one.command)).not.toContain('opencode');
+  });
+
+  it('hands an attached picture to the model', async () => {
+    const h = await run({ cloud: true, policy: Policy.Edits, steps: () => [{ text: 'A dot.' }] });
+
+    await h.chat.send('what is this', null, [PNG]);
+    await eventually(() => h.doneCount() >= 1);
+
+    const turn = h.gateway.seen.find((one) => (one.body.tools?.length ?? 0) > 0)!;
+    expect(JSON.stringify(turn.body.messages)).toContain(PNG.data);
+  });
+
+  it('resumes the same session with its history after the machine slept', async () => {
+    const first = await run({ cloud: true, policy: Policy.Edits, steps: () => [{ text: 'The word is heron.' }] });
+    await first.chat.send('remember a word', null);
+    await eventually(() => first.doneCount() >= 1);
+    const [kept] = first.records();
+    first.chat.close();
+
+    const second = await run({ cloud: true, policy: Policy.Edits, steps: () => [{ text: 'heron' }], kept: { root: first.root, home: first.home, records: first.records() } });
+    await second.chat.send('which word', null);
+    await eventually(() => second.doneCount() >= 1);
+
+    const turn = second.gateway.seen.find((one) => (one.body.tools?.length ?? 0) > 0)!;
+    expect((turn.body as unknown as { model: string }).model).toBe(DEEPSEEK);
+    expect(turn.body.messages.some((message) => message.role === 'assistant' && JSON.stringify(message.content).includes('heron'))).toBe(true);
+    expect(second.records()[0]!.sessionId).toBe(kept!.sessionId);
   });
 });

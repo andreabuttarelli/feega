@@ -15,6 +15,7 @@ export type GithubSave = GithubWrite & {
   matchingRefs?: (repo: string, prefix: string) => Promise<RefAt[]>;
   commitInfo?: (repo: string, sha: string) => Promise<CommitInfo>;
   readBlob?: (repo: string, sha: string) => Promise<string>;
+  advanceRef?: (repo: string, ref: string, from: string | null, sha: string) => Promise<void>;
 };
 
 enum Http {
@@ -86,6 +87,13 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
         await call('POST', `/repos/${repo}/git/refs`, { ref, sha });
       }
     },
+    advanceRef: async (repo, ref, from, sha) => {
+      if (!isOurRef(ref)) {
+        throw new GithubRefused(GithubRefusal.Other);
+      }
+
+      await (from === null ? call('POST', `/repos/${repo}/git/refs`, { ref, sha }) : call('PATCH', `/repos/${repo}/git/${ref}`, { sha, force: false }));
+    },
     isMerged: async (repo, sha) => {
       const base = (await call('GET', `/repos/${repo}`)).default_branch;
       const { status } = await call('GET', `/repos/${repo}/compare/${base}...${sha}`);
@@ -123,7 +131,7 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
         throw new GithubRefused(GithubRefusal.Other);
       }
 
-      return listed.tree.filter((entry: { type: string }) => entry.type === 'blob').map((entry: BaseEntry) => ({ path: entry.path, mode: entry.mode, sha: entry.sha }));
+      return listed.tree.filter((entry: { type: string }) => entry.type === 'blob').map((entry: BaseEntry) => ({ path: entry.path, mode: entry.mode, sha: entry.sha, size: entry.size }));
     }
   };
 }

@@ -1,0 +1,48 @@
+import { reachedIn, reachLine, secretIn, type ReachAt } from './desk-lines';
+
+const OPENING_LIMIT_MS = 90_000;
+
+export type DeskLink = {
+  listen: (input: NodeJS.ReadableStream) => void;
+  present: () => boolean;
+  secret: () => string | null;
+  reach: (key: string) => Promise<ReachAt | null>;
+};
+
+export function deskLink(print: (line: string) => void, limit = OPENING_LIMIT_MS): DeskLink {
+  const waiting = new Map<string, { answer: Promise<ReachAt | null>; settle: (at: ReachAt | null) => void }>();
+  let secret: string | null = null;
+  let buffer = '';
+
+  const take = (line: string) => {
+    secret = secretIn(line) ?? secret;
+    const at = reachedIn(line);
+    at && waiting.get(at.key)?.settle(at.url ? at : null);
+  };
+
+  const listen = (input: NodeJS.ReadableStream) =>
+    void input.on('data', (chunk: Buffer | string) => {
+      const lines = `${buffer}${String(chunk)}`.split('\n');
+      buffer = lines.pop() ?? '';
+      lines.forEach(take);
+    });
+
+  const ask = (key: string) => {
+    let settle: (at: ReachAt | null) => void = () => undefined;
+    const answer = new Promise<ReachAt | null>((resolve) => {
+      const timer = setTimeout(() => settle(null), limit);
+      settle = (at) => (clearTimeout(timer), waiting.delete(key), resolve(at));
+    });
+    waiting.set(key, { answer, settle });
+    print(reachLine(key));
+
+    return answer;
+  };
+
+  return {
+    listen,
+    present: () => secret !== null,
+    secret: () => secret,
+    reach: (key) => (secret === null ? Promise.resolve(null) : (waiting.get(key)?.answer ?? ask(key)))
+  };
+}

@@ -1,45 +1,41 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { single } from '../../packages/swipe-model/src';
 import { useApp } from '../src/app-state';
-import { cardOf } from '../src/swipes/cards';
-import { space } from '../src/theme';
-import { FixtureTransport } from '../src/transport/fixture';
-import { CardKind, type Proposal } from '../src/transport/types';
-import { Button } from '../src/ui/Button';
-import { Stage } from '../src/ui/Stage';
-import { SwipeCard } from '../src/ui/SwipeCard';
+import { useApple } from '../src/auth/use-apple';
+import { listProjects } from '../src/projects';
+import { Next, nextOf } from '../src/state/first-run';
+import { Button, ButtonLook } from '../src/ui/Button';
+import { FirstChange, useChange } from '../src/ui/FirstChange';
+import { Shelf } from '../src/ui/NoveSite';
+import { Lower, StartStage } from '../src/ui/StartStage';
 
-const demo = new FixtureTransport();
-
-const sample = (all: Proposal[]): Proposal | undefined => {
-  const noted = all.find((candidate) => candidate.note);
-
-  return noted && { ...noted, kind: CardKind.Proposal };
+const NEXT: Record<Next, { label: string; to: '/' | '/connect' }> = {
+  [Next.Waiting]: { label: 'One moment', to: '/' },
+  [Next.Chats]: { label: 'See your chats', to: '/' },
+  [Next.Connect]: { label: 'Connect your project', to: '/connect' }
 };
 
 export default function Onboarding() {
-  const { finishOnboarding } = useApp();
+  const { finishOnboarding, api, linked } = useApp();
   const router = useRouter();
-  const [proposal, setProposal] = useState<Proposal>();
-  const finish = () => void finishOnboarding().then(() => router.replace('/'));
+  const rows = useApple() ? 3 : 2;
+  const { version, mood } = useChange();
+  const [projects, setProjects] = useState<number | null>();
+  const next = nextOf({ projects, machines: linked.length });
+  const { label, to } = NEXT[next];
+  const go = () => void finishOnboarding().then(() => router.replace(to));
 
   useEffect(() => {
-    demo.proposals().then((all) => setProposal(sample(all)));
+    listProjects(api()).then(
+      (rows) => setProjects(rows.length),
+      () => setProjects(null)
+    );
   }, []);
 
   return (
-    <Stage
-      title={'swipe what\nyour agents made'}
-      note="Right brings it into your code. Left lets it go."
-      art={<View style={styles.card}>{proposal ? <SwipeCard card={single(cardOf(proposal))} proposal={proposal} onDecide={finish} /> : null}</View>}
-    >
-      <Button label="Get started" onPress={finish} />
-    </Stage>
+    <StartStage title={'ask, see,\napprove'} note="On your real site. You decide what stays." mood={mood} lower={Lower.Whole} rows={rows}>
+      <FirstChange version={version} shelf={rows === 3 ? Shelf.Shown : Shelf.Hidden} />
+      <Button label={label} look={ButtonLook.Light} disabled={next === Next.Waiting} onPress={go} />
+    </StartStage>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { flex: 1, paddingTop: space.s2 }
-});

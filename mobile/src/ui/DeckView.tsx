@@ -7,7 +7,7 @@ import { Decision, timeLeft } from '../../../packages/swipe-model/src';
 import { Feel, feel } from '../haptics';
 import { Column } from '../layout';
 import { shortYes } from '../swipes/cards';
-import { Centered } from './Centered';
+import { Centered, WebZoom } from './Centered';
 import { TroubleNote, UndoPill } from './DeckNotices';
 import { useDeck } from './DeckProvider';
 import { SwipeCard, type CardHandle } from './SwipeCard';
@@ -56,9 +56,9 @@ function Segments({ total, at }: { total: number; at: number }) {
   );
 }
 
-type Props = { card: RefObject<CardHandle | null>; empty?: ReactNode };
+type Props = { card: RefObject<CardHandle | null>; empty?: ReactNode; webZoom?: WebZoom };
 
-export function DeckView({ card, empty = null }: Props) {
+export function DeckView({ card, empty = null, webZoom }: Props) {
   const deck = useDeck();
   const screen = useWindowDimensions();
   const [ground, setGround] = useState<Size>(screen);
@@ -120,7 +120,7 @@ export function DeckView({ card, empty = null }: Props) {
   return (
     <View style={styles.root} onLayout={measure}>
       {top && topLook ? <StageGround look={topLook} x={dragX} size={ground} /> : null}
-      <Centered width={Column.Form} style={styles.screen}>
+      <Centered width={Column.Form} webZoom={webZoom} style={styles.screen}>
         {top ? (
           <>
             <View style={styles.head}>

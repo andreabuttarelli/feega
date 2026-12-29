@@ -7,6 +7,7 @@ export type EventNames = Record<string, string>;
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const ALL_WEEKDAYS = WEEKDAY_NAMES.length;
 const TIME_DIGITS = 2;
+const MONDAY_TO_FRIDAY = [1, 2, 3, 4, 5].join();
 const TRIGGER_SUFFIX = /[_ ]trigger$/i;
 
 const SIGNAL_WORDS: Record<SignalKind, string> = {
@@ -39,6 +40,10 @@ function scheduleWords(schedule: string): string {
   const time = `${pad(spec.hours[0])}:${pad(spec.minutes[0])}`;
   if (spec.anyWeekday || spec.weekdays.length === ALL_WEEKDAYS) {
     return `Every day at ${time}`;
+  }
+
+  if ([...spec.weekdays].sort().join() === MONDAY_TO_FRIDAY) {
+    return `Every weekday at ${time}`;
   }
 
   return `Every ${spec.weekdays.map((day) => WEEKDAY_NAMES[day]).join(', ')} at ${time}`;

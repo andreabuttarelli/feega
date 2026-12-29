@@ -33,7 +33,13 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-height: 0;
+    overflow-y: auto;
     padding: 0 16px;
+  }
+
+  :global(.sheet) > .above {
+    max-height: 42%;
   }
 
   .working {

@@ -28,7 +28,7 @@ const VITE_DRY_RUN = `Detected vite.
 --- package.json
 -     "@vitejs/plugin-react": "^5.0.0"
 +     "@vitejs/plugin-react": "^5.0.0",
-+     "feega-source-map": "^0.1.0"`;
++     "feega-source-map": "^0.3.0"`;
 
 const NEXT_DRY_RUN = `Detected next.
 
@@ -40,7 +40,7 @@ const NEXT_DRY_RUN = `Detected next.
 --- package.json
 +   },
 +   "devDependencies": {
-+     "feega-source-map": "^0.1.0"`;
++     "feega-source-map": "^0.3.0"`;
 
 describe('planInit', () => {
   it('shows the vite dry-run diff', () => {

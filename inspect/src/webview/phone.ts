@@ -22,8 +22,14 @@ export enum SheetKind {
   Feego = 'feego',
   More = 'more',
   Add = 'add',
-  Carry = 'carry'
+  Carry = 'carry',
+  FeegoAgent = 'feego-agent',
+  FeegoAdd = 'feego-add'
 }
+
+const FEEGO_SHEETS: SheetKind[] = [SheetKind.Feego, SheetKind.FeegoAgent, SheetKind.FeegoAdd];
+
+export const feegoShown = (sheet: SheetKind | null): boolean => sheet !== null && FEEGO_SHEETS.includes(sheet);
 
 export enum SaveLine {
   Saved = 'saved',
@@ -54,6 +60,15 @@ export function saveLineOf({ problem, pending, asking }: SaveFacts): SaveLine {
 
   return pending ? SaveLine.Saving : SaveLine.Saved;
 }
+
+const HEADER_LINES: Record<SaveLine, SaveLine | null> = {
+  [SaveLine.Saved]: null,
+  [SaveLine.Saving]: null,
+  [SaveLine.NotYet]: null,
+  [SaveLine.Failed]: SaveLine.Failed
+};
+
+export const headerLineOf = (line: SaveLine) => HEADER_LINES[line];
 
 export const openSheet = (stack: SheetKind[], kind: SheetKind) => (stack.at(-1) === kind ? stack : [...stack.filter((one) => one !== kind), kind]);
 

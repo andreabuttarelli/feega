@@ -9,6 +9,7 @@ const ports = (): ConnectPorts & { opened: string[] } => {
     opened,
     lan: async (computer) => (opened.push(`lan:${computer.id}`), { url: `ws://${computer.addresses[0]}/phone?device=${computer.deviceId}` }),
     link: async (address) => (opened.push(`link:${address}`), { url: `wss://${address}/feega-host`, headers: { cookie: 'c=1' } }),
+    project: async (id) => (opened.push(`project:${id}`), { url: `wss://${id}/feega-host` }),
     relay: async (id) => (opened.push(`relay:${id}`), { url: `wss://${id}/feega-host`, headers: { cookie: 'c=1' } }),
     open: async (link) => (opened.push(`open:${link.url}`), { send: () => undefined, listen: () => () => undefined, closed: () => () => undefined })
   };

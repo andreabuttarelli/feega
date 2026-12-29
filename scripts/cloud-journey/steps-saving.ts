@@ -1,8 +1,8 @@
-import { runTemplateLetter } from './run-template';
+import { runImage } from './run-template';
 import { execFileSync } from 'node:child_process';
 import { Device, editHeading, editorReady, livePage, visit, watchOpening, type Visit } from './browser';
 import { exec, journeyBoxes, removeAllJourneyBoxes } from './machines';
-import { templateOf } from './app';
+import { imageOf } from './image';
 import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
 import { reapOnce, sandboxOf, type Stage, type Step } from './stage';
 import { archiveOf, ColourEdit, copyStored, editAndSaveWith, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
@@ -190,10 +190,10 @@ async function headingNow(stage: Stage): Promise<string> {
 }
 
 export const diskBeforeTheFix: Step = async (stage) => {
-  const current = runTemplateLetter();
+  const current = runImage();
   await stopViaProduct(stage).catch(() => undefined);
   await resetProject(stage);
-  await stage.restart({ template: OLD_TEMPLATE });
+  await stage.restart({ image: imageOf(OLD_TEMPLATE) });
   try {
     await editAndSaveWith(stage, ColourEdit.Left);
     const firstCopy = archiveOf(stage.projectId) || fail('no private copy after the first save');
@@ -214,7 +214,7 @@ export const diskBeforeTheFix: Step = async (stage) => {
 
     return { note: `template ${OLD_TEMPLATE}: copy changed at the stop (${firstCopy.split('/').pop()} to ${secondCopy.split('/').pop()}), second and third edit there, also after a stop while starting`, shot: null };
   } finally {
-    await stage.restart({ template: current });
+    await stage.restart({ image: current });
   }
 };
 
@@ -283,10 +283,10 @@ async function privateSums(boxId: string): Promise<string> {
 }
 
 export const rebuildKeepsPrivate: Step = async (stage) => {
-  const current = runTemplateLetter();
+  const current = runImage();
   await stopViaProduct(stage).catch(() => undefined);
   await resetProject(stage);
-  await stage.restart({ template: OLD_TEMPLATE });
+  await stage.restart({ image: imageOf(OLD_TEMPLATE) });
   try {
     await (await openedAgain(stage)).person.close();
     const old = (await machineOf(stage)) ?? fail('no machine on the old template');
@@ -296,16 +296,16 @@ export const rebuildKeepsPrivate: Step = async (stage) => {
     await stopViaProduct(stage);
     (await journeyBoxes()).some((box) => box.id === old.id) || fail('the old machine is gone before the new one was opened');
 
-    await stage.restart({ template: current });
+    await stage.restart({ image: current });
     await (await openedAgain(stage)).person.close();
     const fresh = (await machineOf(stage)) ?? fail('no machine after the switch');
-    fresh.id !== old.id && fresh.template === templateOf(current) || fail(`after the switch the machine is ${fresh.id} on ${fresh.template}`);
+    fresh.id !== old.id && fresh.template === current.template || fail(`after the switch the machine is ${fresh.id} on ${fresh.template}`);
     const after = await privateSums(fresh.id);
     after === before || fail(`the private files differ on the new machine. before: ${before.replace(/\n/g, ' | ')} after: ${after.replace(/\n/g, ' | ')}`);
     (await journeyBoxes()).some((box) => box.id === old.id) && fail('the old machine is still there after the new one opened');
 
     return { note: `chats, attachments and .env.local carried to ${fresh.id} with the same bytes, the old machine removed after`, shot: null };
   } finally {
-    await stage.restart({ template: current });
+    await stage.restart({ image: current });
   }
 };

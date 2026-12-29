@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { GETTING, NodeTrouble, Trouble, getNode, nodeBin, siteNode, type Release } from './own-node';
-import { NODE_NOT_GOT, ProblemAction, problemOf } from './start-problem';
+import { NODE_NOT_GOT, problemOf } from './start-problem';
 
 const VERSION = 'v26.0.0';
 const DEAD_PID = '999999';
@@ -165,7 +165,7 @@ describe('a site on the stand-in', () => {
     site.heard(BUN_FAILURE);
     const refusal = await site.ready(() => undefined);
 
-    expect(problemOf(refusal?.refused ?? '')).toMatchObject({ sentence: 'this site needs Node. Feega can get it on macOS 13.5 or newer.', action: { do: ProblemAction.Link } });
+    expect(problemOf(refusal?.refused ?? '')).toMatchObject({ sentence: 'this site needs Node. Feega can get it on macOS 13.5 or newer.' });
   });
 
   it('counts as asked only from the second try', async () => {

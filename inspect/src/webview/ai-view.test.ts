@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsAction, CreditsLevel, Dot, shownBlock, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsLevel, Dot, shownBlock, creditsOfferOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip, groupsOf } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -43,7 +43,7 @@ describe('what the editor says about machines when the credits run out', () => {
   it('says until when they stay on, in the person\'s own time', () => {
     const line = creditsLineOf({ ...credits, machinesStopAt: '2026-12-23T15:30:00.000Z' }, Date.parse('2026-12-23T15:00:00.000Z'));
 
-    expect(line.notice).toMatch(/^Your credits are out\. Your machines stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\. Your own computer and your own agents keep working\.$/);
+    expect(line.notice).toMatch(/^Your credits are out\. Your Cloud apps stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\. Your own computer and your own agents keep working\.$/);
   });
 
   it('says nothing about machines when none waits', () => {
@@ -54,7 +54,7 @@ describe('what the editor says about machines when the credits run out', () => {
 describe('one block when the credits run out', () => {
   const NOTICE = 'Your credits are out.';
 
-  it('hides the out of credits block while the machines notice speaks, so there is one Top up', () => {
+  it('hides the out of credits block while the machines notice speaks, so there is one plans button', () => {
     expect(shownBlock(SendBlock.OutOfCredits, NOTICE)).toBeNull();
   });
 
@@ -74,26 +74,19 @@ describe('one block when the credits run out', () => {
   });
 });
 
-describe('what the editor offers when the credits run out', () => {
-  const base = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing#top-up', planUrl: 'https://oh.test/app/settings/billing#ai-credits-plan', enabled: true };
+describe('the offer when credits run short', () => {
+  const base = { balance: 0, buyUrl: 'https://oh.test/b', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true };
 
-  it('offers the plan first and the top up second', () => {
-    expect(creditsOffersOf({ ...base, plan: true })).toEqual([
-      { action: CreditsAction.ChangePlan, label: 'Change plan', url: base.planUrl },
-      { action: CreditsAction.TopUp, label: 'Top up', url: base.buyUrl }
-    ]);
+  it('is the plans for a team without one', () => {
+    expect(creditsOfferOf(base)).toEqual({ label: 'See plans', url: base.planUrl });
   });
 
-  it('names the second offer after what the team can do', () => {
-    expect(creditsOffersOf({ ...base, plan: false })[0].label).toBe('Monthly plans');
+  it('is a plan change for a team with one', () => {
+    expect(creditsOfferOf({ ...base, plan: true })).toEqual({ label: 'Change plan', url: base.planUrl });
   });
 
-  it('offers only the top up when the server knows no plans', () => {
-    expect(creditsOffersOf({ balance: 0, buyUrl: base.buyUrl, enabled: true }).map((offer) => offer.action)).toEqual([CreditsAction.TopUp]);
-  });
-
-  it('offers nothing before the balance is known', () => {
-    expect(creditsOffersOf(null)).toEqual([]);
+  it('still opens the billing page when the server names no plans link', () => {
+    expect(creditsOfferOf({ balance: 0, buyUrl: base.buyUrl, enabled: true })?.url).toBe(base.buyUrl);
   });
 });
 
@@ -130,38 +123,6 @@ describe('the role by the name', () => {
   it('is the first few words of it', () => {
     expect(shortRole('CTO')).toBe('CTO');
     expect(shortRole('Leads the team: UI, UX, copy')).toBe('Leads the team');
-  });
-});
-
-describe('the composer placeholder', () => {
-  it('names the agent alone when nothing is selected', () => {
-    expect(placeholderOf('Feego')).toBe('Ask Feego…');
-    expect(placeholderOf('Feego', 'Feega page\npage: /\npreview: 1280px')).toBe('Ask Feego…');
-  });
-
-  it('names the element only when one is selected', () => {
-    expect(placeholderOf('Feego', 'Feega selection\nsource: src/a.tsx:1:2\nselector: button\npage: /')).toBe('Ask Feego about this element…');
-    expect(placeholderOf('Feego', 'Feega selection: 3 elements\npage: /')).toBe('Ask Feego about these elements…');
-  });
-
-  it('stays an invitation to type when there is no agent', () => {
-    expect(placeholderOf(null)).toBe('Ask an agent…');
-  });
-
-  it('says board when the context is a board with nothing selected', () => {
-    expect(placeholderOf('Claude Code', 'Board: Pricing (pricing)\nselected: none (2 items on the board)')).toBe('Ask Claude Code about this board…');
-  });
-
-  it('names the one selected item on a board', () => {
-    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "Launch notes" at 1,2 size 3x4';
-
-    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about Launch notes…');
-  });
-
-  it('says board when several items are selected', () => {
-    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "A" at 1,2 size 3x4\n- b (doc) "B" at 1,2 size 3x4';
-
-    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about this board…');
   });
 });
 
@@ -241,13 +202,18 @@ describe('the model chip', () => {
 
   it('reads the model normal and the effort muted', () => {
     expect(modelChip([effort, model])).toEqual([
-      { text: 'Opus 5.5', muted: false },
-      { text: 'Low', muted: true }
+      { text: 'Opus 5.5', muted: false, maker: null },
+      { text: 'Low', muted: true, maker: null }
     ]);
   });
 
+  it('titles the model and names its maker', () => {
+    const own = { ...model, current: 'sonnet', values: [{ id: 'opus', name: 'Opus', description: '', group: 'Anthropic' }] };
+    expect(modelChip([own])).toEqual([{ text: 'Sonnet', muted: false, maker: 'Anthropic' }]);
+  });
+
   it('shows only the part the agent has', () => {
-    expect(modelChip([effort])).toEqual([{ text: 'Low', muted: true }]);
+    expect(modelChip([effort])).toEqual([{ text: 'Low', muted: true, maker: null }]);
     expect(modelChip([])).toEqual([]);
   });
 });
@@ -380,5 +346,20 @@ describe('the wait for a session after a send', () => {
     expect(isStarting(AiState.Starting, [])).toBe(false);
     expect(isStarting(AiState.Starting, [asked, { kind: ItemKind.Agent, text: 'hello' }])).toBe(false);
     expect(isStarting(AiState.Ready, [asked])).toBe(false);
+  });
+});
+
+describe('the model list by maker', () => {
+  const value = (id: string, group?: string) => ({ id, name: id, description: '', ...(group && { group }) });
+
+  it('keeps one unlabelled group when no model has a maker', () => {
+    expect(groupsOf([value('a'), value('b')])).toEqual([{ label: null, values: [value('a'), value('b')] }]);
+  });
+
+  it('starts a group at every change of maker, in the order given', () => {
+    expect(groupsOf([value('a', 'Anthropic'), value('b', 'Anthropic'), value('c', 'OpenAI')]).map((group) => [group.label, group.values.map((one) => one.id)])).toEqual([
+      ['Anthropic', ['a', 'b']],
+      ['OpenAI', ['c']]
+    ]);
   });
 });

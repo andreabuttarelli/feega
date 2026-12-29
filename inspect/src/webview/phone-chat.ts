@@ -3,7 +3,6 @@ import { pageNameOf } from './phone';
 import { doingOf } from '../host/governance/action-class';
 
 export const PHONE_ASK_LINE = 'what do you want to change?';
-export const PHONE_PLACEHOLDER = 'ask Feego';
 export const PHONE_ERROR_LINE = 'Feego stopped before answering';
 export const PHONE_RETRY = 'try again';
 export const PHONE_ALLOW = 'allow';

@@ -146,13 +146,13 @@ describe('fullShotOf', () => {
 
     vi.advanceTimersByTime(FULL_SHOT_TIMEOUT_MS);
 
-    expect(await shot).toEqual({ reason: 'the page did not answer the capture' });
+    expect(await shot).toEqual({ reason: 'The page did not answer' });
   });
 
   it('says there is no frame to ask', async () => {
     setup();
 
-    expect(await fullShotOf({ src: '', contentWindow: null } as unknown as HTMLIFrameElement, ASK)).toEqual({ reason: 'the frame has no window' });
+    expect(await fullShotOf({ src: '', contentWindow: null } as unknown as HTMLIFrameElement, ASK)).toEqual({ reason: 'The page is not open' });
   });
 });
 

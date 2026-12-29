@@ -1,8 +1,11 @@
 import { ChevronLeft, X } from 'lucide-react-native';
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAP, color, radius, space, type } from '../theme';
+
+const SWIPE_STARTS_PX = 8;
+const SWIPE_CLOSES_PX = 60;
 
 export enum SheetSize {
   Short = 'short',
@@ -11,16 +14,32 @@ export enum SheetSize {
 
 const HEIGHT: Record<SheetSize, `${number}%`> = { [SheetSize.Short]: '55%', [SheetSize.Tall]: '88%' };
 
-type Props = { title: string; onClose: () => void; onBack?: () => void; size?: SheetSize; children: ReactNode };
+export enum TitleCase {
+  Lower = 'lower',
+  Kept = 'kept'
+}
 
-export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children }: Props) {
+type Props = { titleCase?: TitleCase; title: string; onClose: () => void; onBack?: () => void; size?: SheetSize; children: ReactNode };
+
+export function Sheet({ title, onClose, onBack, size = SheetSize.Short, titleCase = TitleCase.Lower, children }: Props) {
   const { bottom } = useSafeAreaInsets();
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, { dx, dy }) => dy > SWIPE_STARTS_PX && dy > Math.abs(dx),
+        onPanResponderRelease: (_event, { dy }) => {
+          dy > SWIPE_CLOSES_PX && onClose();
+        }
+      }),
+    [onClose]
+  );
 
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
+    <Modal transparent animationType="slide" onRequestClose={onBack ?? onClose} supportedOrientations={['portrait', 'landscape']}>
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Dismiss" />
         <View style={[styles.sheet, { maxHeight: HEIGHT[size], paddingBottom: Math.max(bottom, space.s4) }]}>
+          <View {...swipe.panHandlers}>
           <View style={styles.grabber} />
           <View style={styles.head}>
             {onBack && (
@@ -28,10 +47,11 @@ export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children
                 <ChevronLeft size={20} color={color.text2} />
               </Pressable>
             )}
-            <Text style={styles.title} numberOfLines={2}>{title.toLowerCase()}</Text>
+            <Text style={styles.title} numberOfLines={2}>{titleCase === TitleCase.Kept ? title : title.toLowerCase()}</Text>
             <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
               <X size={18} color={color.text2} />
             </Pressable>
+          </View>
           </View>
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {children}

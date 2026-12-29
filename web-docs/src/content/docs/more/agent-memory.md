@@ -74,7 +74,7 @@ Each line carries `#N`, the line of the raw transcript it comes from. Older turn
 
 ### The raw transcript
 
-Every chat is saved whole, one JSON item per line, in `.feega/chats/<id>.jsonl`. The folder keeps itself out of git. The agent is told the path and can read any line to see what the summary shortened.
+Every chat is saved whole, one JSON item per line, in `.feega/chats/<id>.jsonl` of the project, also when you work in another worktree. The folder keeps itself out of git. The agent is told the path and can read any line to see what the summary shortened.
 
 ### Past chats
 

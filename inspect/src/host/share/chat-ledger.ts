@@ -7,7 +7,7 @@ const CLOCK_SLACK_MS = 1000;
 
 const STARTS: ReadonlySet<unknown> = new Set([ToHost.AiStart, ToHost.AiSend, ToHost.WelcomeStart]);
 
-const OF_ONE_CHAT: ReadonlySet<unknown> = new Set([ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiQueue, ToView.AiUpgrade]);
+const OF_ONE_CHAT: ReadonlySet<unknown> = new Set([ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiChange, ToView.AiQueue, ToView.AiUpgrade]);
 
 type Pending = { userId: string; atMs: number };
 

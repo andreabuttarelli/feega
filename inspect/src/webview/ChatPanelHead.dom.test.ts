@@ -14,11 +14,11 @@ afterEach(() => {
 describe('the head of a chat panel', () => {
   it('reads close, name, dock, grip', () => {
     const onclose = vi.fn();
-    mounted = mount(ChatPanelHead, { target: document.body, props: { name: 'Giulia', side: PanelSide.Left, docked: false, dockable: true, onclose, ondock: () => {}, onfloat: () => {}, onside: () => {} } });
+    mounted = mount(ChatPanelHead, { target: document.body, props: { chat: 'a', tohost: () => {}, name: 'Giulia', side: PanelSide.Left, docked: false, dockable: true, onclose, ondock: () => {}, onfloat: () => {}, onside: () => {} } });
     flushSync();
     const parts = [...document.querySelectorAll<HTMLElement>('[data-testid]')].map((one) => one.dataset.testid);
 
-    expect(parts).toEqual(['panel-close', 'panel-title', 'panel-dock', 'chat-grip']);
+    expect(parts).toEqual(['panel-head', 'panel-close', 'feego-face', 'living-face', 'panel-title', 'panel-dock', 'chat-grip']);
     document.querySelector<HTMLButtonElement>('[data-testid=panel-close]')!.click();
     expect(onclose).toHaveBeenCalledOnce();
   });

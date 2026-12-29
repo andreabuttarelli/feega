@@ -31,6 +31,24 @@ describe('capturing the tab', () => {
     expect(drawn[0].options).toMatchObject({ width: 390, height: 844, style: { transform: 'translate(0px, -120px)' } });
   });
 
+  it('keeps a scrolled list where the person left it', async () => {
+    const { drawn, render } = renderer();
+
+    await captureTab(page(), {}, render);
+
+    expect(drawn[0].options.features).toMatchObject({ restoreScrollPosition: true });
+  });
+
+  it('does not shift a scrolled page twice', async () => {
+    const win = page();
+    Object.defineProperty(win, 'scrollY', { value: 120 });
+    const { drawn, render } = renderer();
+
+    await captureTab(win, {}, render);
+
+    expect(drawn[0].options.features).toMatchObject({ restoreScrollPosition: false });
+  });
+
   it('rebuilds the layout before drawing the tab too', async () => {
     const win = page();
     const writes: string[] = [];

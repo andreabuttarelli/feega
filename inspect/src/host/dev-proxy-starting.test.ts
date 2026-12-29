@@ -65,7 +65,7 @@ describe('a page opened while the dev server is still starting', () => {
     const text = await first.text();
 
     expect(text).toContain('location.reload');
-    expect(text).toContain('compiling the first page');
+    expect(text).toContain('<body></body>');
     expect(text).not.toContain('boom');
 
     compiling = false;
@@ -101,7 +101,7 @@ describe('a page opened while the dev server is still starting', () => {
     const text = await first.text();
 
     expect(text).toContain('location.reload');
-    expect(text).toContain('compiling the first page');
+    expect(text).toContain('<body></body>');
     expect(text).not.toContain('Not Found');
 
     compiling = false;

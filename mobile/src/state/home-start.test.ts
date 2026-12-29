@@ -12,8 +12,8 @@ describe('startOf', () => {
     expect(startOf({ ...reach, connected: false })).toBe(Start.Ask);
   });
 
-  it('asks where to run when the computer is offline', () => {
-    expect(startOf({ ...reach, online: false })).toBe(Start.Ask);
+  it('holds the message on the phone while the computer is off', () => {
+    expect(startOf({ ...reach, online: false })).toBe(Start.Hold);
   });
 
   it('asks where to run when no agent is installed', () => {

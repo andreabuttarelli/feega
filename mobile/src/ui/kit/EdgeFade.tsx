@@ -5,20 +5,31 @@ import { color } from '../../theme';
 const GRADIENT_ID = 'edge-fade';
 const FADE_HEIGHT = 24;
 
-export function EdgeFade() {
+export enum Edge {
+  Top = 'top',
+  Bottom = 'bottom'
+}
+
+const RUN: Record<Edge, { from: string; to: string }> = { [Edge.Top]: { from: '0', to: '1' }, [Edge.Bottom]: { from: '1', to: '0' } };
+
+type Props = { edge?: Edge; ground?: string; height?: number };
+
+export function EdgeFade({ edge = Edge.Top, ground = color.panel, height = FADE_HEIGHT }: Props) {
+  const id = `${GRADIENT_ID}-${edge}`;
+
   return (
-    <Svg pointerEvents="none" style={styles.fade} width="100%" height={FADE_HEIGHT}>
+    <Svg pointerEvents="none" style={[styles.fade, { [edge]: 0 }]} width="100%" height={height}>
       <Defs>
-        <LinearGradient id={GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={color.panel} stopOpacity={1} />
-          <Stop offset="1" stopColor={color.panel} stopOpacity={0} />
+        <LinearGradient id={id} x1="0" y1={RUN[edge].from} x2="0" y2={RUN[edge].to}>
+          <Stop offset="0" stopColor={ground} stopOpacity={1} />
+          <Stop offset="1" stopColor={ground} stopOpacity={0} />
         </LinearGradient>
       </Defs>
-      <Rect x="0" y="0" width="100%" height={FADE_HEIGHT} fill={`url(#${GRADIENT_ID})`} />
+      <Rect x="0" y="0" width="100%" height={height} fill={`url(#${id})`} />
     </Svg>
   );
 }
 
 const styles = StyleSheet.create({
-  fade: { position: 'absolute', top: 0, left: 0, right: 0 }
+  fade: { position: 'absolute', left: 0, right: 0 }
 });

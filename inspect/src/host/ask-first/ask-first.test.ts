@@ -321,3 +321,16 @@ describe('work that is not a chat turn', () => {
     expect(ran).toEqual(['routine weekly']);
   });
 });
+
+describe('an ok after the chat moved on', () => {
+  it('goes to what was asked last, not to the older offer', async () => {
+    const { ask, said, ran } = setup();
+    await ask.propose(fixes(threeFindings));
+
+    expect(await ask.heard('designer', 'ok', 'Put both frames on the board?')).toEqual({ kind: HeardKind.Pass });
+    expect(ran).toEqual([]);
+
+    const heard = await ask.heard('designer', 'ok', said[0]!.text);
+    expect(heard.kind).toBe(HeardKind.Settled);
+  });
+});

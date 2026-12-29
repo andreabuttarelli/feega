@@ -1,6 +1,7 @@
 import type { AppSettings } from './app';
 import type { Ledger } from './agent37-world';
 import type { GithubWorld } from './github-world';
+import type { Image } from './image';
 import type { Api, Person } from './person';
 import { sql } from './person';
 import { Port, urlOf } from './paths';
@@ -19,7 +20,7 @@ export type Stage = {
   restart: (change: Restart) => Promise<void>;
 };
 
-export type Restart = { template?: string; extra?: Record<string, string | null> };
+export type Restart = { image?: Image; extra?: Record<string, string | null> };
 
 export type Done = { note: string; shot: string | null; complete?: boolean };
 

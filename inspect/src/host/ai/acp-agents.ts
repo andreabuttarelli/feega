@@ -61,8 +61,12 @@ const ENTRIES: Record<AcpId, Entry> = {
 
 export type AcpAgent = { id: AcpId; label: string; installed: boolean; install: string; adapter: boolean; billing?: Billing; helpers?: boolean; failing?: boolean; compacts?: boolean };
 
+const offered = (env: AgentEnv, id: AcpId): boolean => !env.onlyFeega || id === AcpId.Feega;
+
 export const acpAgents = (env: AgentEnv): AcpAgent[] =>
-  (Object.keys(ENTRIES) as AcpId[]).map((id) => ({ id, label: ENTRIES[id].label, installed: ENTRIES[id].clues.some((clue) => seen(env, clue)), install: ENTRIES[id].install, adapter: ENTRIES[id].adapter !== null }));
+  (Object.keys(ENTRIES) as AcpId[]).map((id) => ({ id, label: ENTRIES[id].label, installed: offered(env, id) && ENTRIES[id].clues.some((clue) => seen(env, clue)), install: ENTRIES[id].install, adapter: ENTRIES[id].adapter !== null }));
+
+export const runnable = (env: AgentEnv, id: AcpId): boolean => ENTRIES[id].clues.some((clue) => seen(env, clue));
 
 export const usesGateway = (id: AcpId): boolean => ENTRIES[id].gateway === true;
 

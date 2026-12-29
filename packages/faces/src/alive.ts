@@ -1,4 +1,4 @@
-import { avatarBeatAt, type AvatarBeat, type AvatarMove } from './beat';
+import { BEAT_MOVES, BEAT_SEED_RANGE, BEAT_STAGGER_MS, beatSequence, type MoveFrame, type MoveOp } from './beat';
 import { FEEGO_FACES } from './feego';
 import { MORPH_MS, applyMorph, createMorphFrame, easeInOutExpo, planMorph, toMorphSpec, type MorphPlan, type MorphSpec } from './morph';
 
@@ -9,8 +9,6 @@ export enum Pace {
 
 export type Pose = { face: string; spec: MorphSpec };
 
-const STAGGER_MS = 2400;
-const SEED_RANGE = 1e9;
 const GAZE_ARC = 4;
 const GAZE_REACH_PX = 260;
 const GAZE_EASE = 0.16;
@@ -22,11 +20,14 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 type Field = HTMLInputElement | HTMLTextAreaElement;
 type Point = readonly [number, number];
 
-const MOVES: Record<AvatarMove, { ms: number; frames: Keyframe[] }> = {
-  nod: { ms: 700, frames: [{ transform: 'translateY(0)' }, { transform: 'translateY(2.6px) scale(0.97)', offset: 0.4 }, { transform: 'translateY(0)' }] },
-  tilt: { ms: 800, frames: [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-16deg)', offset: 0.35 }, { transform: 'rotate(7deg)', offset: 0.7 }, { transform: 'rotate(0deg)' }] },
-  stretch: { ms: 1000, frames: [{ transform: 'scale(1)' }, { transform: 'scale(1.1) translateY(-1.5px)', offset: 0.35 }, { transform: 'scale(0.95)', offset: 0.7 }, { transform: 'scale(1)' }] }
-};
+const MOVE_UNITS: Record<MoveOp, string> = { translateY: 'px', scale: '', rotate: 'deg' };
+
+const keyframeOf = ({ at, ops }: MoveFrame): Keyframe => ({
+  offset: at,
+  transform: Object.entries(ops)
+    .map(([op, value]) => `${op}(${value}${MOVE_UNITS[op as MoveOp]})`)
+    .join(' ')
+});
 
 const wantsStill = (): boolean => globalThis.matchMedia?.(REDUCED_MOTION).matches ?? false;
 
@@ -41,10 +42,9 @@ export function bringAlive(node: SVGElement, start: string, show: (pose: Pose) =
     return () => {};
   }
 
-  const seed = Math.floor(random() * SEED_RANGE);
+  const nextBeat = beatSequence(start, Math.floor(random() * BEAT_SEED_RANGE));
   const startedAt = performance.now();
-  let step = 0;
-  let previous: Pick<AvatarBeat, 'face' | 'move'> = { face: start, move: null };
+  let face = start;
   let spec = toMorphSpec(FEEGO_FACES[start]);
   let plan: MorphPlan | null = null;
   let morphStartedAt = 0;
@@ -96,7 +96,7 @@ export function bringAlive(node: SVGElement, start: string, show: (pose: Pose) =
     frame = 0;
     const morphing = morph(now);
     const looking = follow();
-    show({ face: previous.face, spec: { ...spec, features: spec.features.map((one) => ({ ...one, x: one.x + gaze[0], y: one.y + gaze[1] })) } });
+    show({ face, spec: { ...spec, features: spec.features.map((one) => ({ ...one, x: one.x + gaze[0], y: one.y + gaze[1] })) } });
     if (morphing || looking) {
       kick();
     }
@@ -108,13 +108,13 @@ export function bringAlive(node: SVGElement, start: string, show: (pose: Pose) =
   };
 
   const beat = () => {
-    const next = avatarBeatAt(step++, seed, performance.now() - startedAt, previous);
-    previous = next;
+    const next = nextBeat(performance.now() - startedAt);
+    face = next.face;
     plan = planMorph(spec, toMorphSpec(FEEGO_FACES[next.face]));
     spec = createMorphFrame(plan);
     morphStartedAt = 0;
     if (next.move) {
-      node.animate?.(MOVES[next.move].frames, { duration: MOVES[next.move].ms, easing: 'ease-in-out' });
+      node.animate?.(BEAT_MOVES[next.move].frames.map(keyframeOf), { duration: BEAT_MOVES[next.move].ms, easing: 'ease-in-out' });
     }
     kick();
     timer = setTimeout(beat, next.holdMs);
@@ -122,7 +122,7 @@ export function bringAlive(node: SVGElement, start: string, show: (pose: Pose) =
 
   const sync = () => {
     if (visible() && !pressed) {
-      timer ??= setTimeout(beat, random() * STAGGER_MS);
+      timer ??= setTimeout(beat, random() * BEAT_STAGGER_MS);
       return;
     }
     clearTimeout(timer);

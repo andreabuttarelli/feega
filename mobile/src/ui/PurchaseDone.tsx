@@ -13,7 +13,7 @@ export function PurchaseDone() {
   return (
     <Screen title="you're in" lead={Lead.Back} onBack={open} footer={<Button label="Open a project" onPress={open} />}>
       <Centered width={Column.Form} style={styles.column}>
-        <Text style={styles.line}>Your agents now work in the cloud. Open a project or connect one.</Text>
+        <Text style={styles.line}>Feego now works in the cloud. Open a project or connect one.</Text>
       </Centered>
     </Screen>
   );

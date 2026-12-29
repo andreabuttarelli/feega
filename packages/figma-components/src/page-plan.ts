@@ -6,7 +6,7 @@ import { pageFiles, type Routing } from './page-files';
 import type { PageDoc } from './page-tree';
 import { readScreen } from './page-read';
 import { slug } from './safe';
-import { WidthClass, screensOf } from './screens';
+import { WidthClass, screensOf, type Screen } from './screens';
 import type { ProjectToken } from './tokens';
 
 export enum ScreenMode {
@@ -25,15 +25,16 @@ export type FrameSource = { widthClass: WidthClass; width: number; height: numbe
 
 export type ScreenSource = { id: string; name: string; slug: string; warnings: string[]; frames: FrameSource[]; doc: () => PageDoc };
 
-export const figmaScreens = (file: FigmaFile, variables: VariableNames, images: ImageUrls): ScreenSource[] =>
-  screensOf(file).map((screen) => ({
-    id: screen.id,
-    name: screen.name,
-    slug: screen.slug,
-    warnings: screen.warnings,
-    frames: screen.frames.map((frame) => ({ widthClass: frame.widthClass, width: frame.width, height: frame.node.absoluteBoundingBox!.height, doc: () => readScreen(file, { ...screen, frames: [frame] }, variables, images) })),
-    doc: () => readScreen(file, screen, variables, images)
-  }));
+export const figmaScreenOf = (file: FigmaFile, screen: Screen, variables: VariableNames, images: ImageUrls): ScreenSource => ({
+  id: screen.id,
+  name: screen.name,
+  slug: screen.slug,
+  warnings: screen.warnings,
+  frames: screen.frames.map((frame) => ({ widthClass: frame.widthClass, width: frame.width, height: frame.node.absoluteBoundingBox?.height ?? 0, doc: () => readScreen(file, { ...screen, frames: [frame] }, variables, images) })),
+  doc: () => readScreen(file, screen, variables, images)
+});
+
+export const figmaScreens = (file: FigmaFile, variables: VariableNames, images: ImageUrls): ScreenSource[] => screensOf(file).map((screen) => figmaScreenOf(file, screen, variables, images));
 
 export type PageInput = { screens: ScreenSource[]; tokens: ProjectToken[]; framework: Framework; componentDir: string; styling: Styling; resolve: Resolve; request: PageRequest };
 

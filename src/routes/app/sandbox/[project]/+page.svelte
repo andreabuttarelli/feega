@@ -374,7 +374,7 @@
 {#if creditsNotice}
   <aside class="toast credits" role="alert" data-testid="sandbox-credits-notice">
     <span>{creditsNotice}</span>
-    <a class="fd-pill primary" href="/app/settings/billing" data-testid="sandbox-credits-topup">Top up</a>
+    <a class="fd-pill primary" href="/app/settings/billing" data-testid="sandbox-credits-plans">See plans</a>
   </aside>
 {/if}
 

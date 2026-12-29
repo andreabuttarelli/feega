@@ -10,7 +10,7 @@ const empty = createRawSnippet(() => ({ render: () => '<i></i>' }));
 let shown: ReturnType<typeof mount>;
 
 function shell(widthKey: string | null, resumed: number | null = null) {
-  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, thumbing: false, side: ChatSide.Left, onside: () => {}, room: { w: 0, h: 0 }, views: { layout: freshLayout('home'), views: loneView('home'), keeps: [], headed: false, lead: 'home', holds: () => true, strip: empty, head: empty, body: empty, onlayout: () => {}, onfocus: () => {}, onplace: () => {}, canplace: () => false }, pill: empty, over: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
+  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, projectDrawn: true, thumbing: false, side: ChatSide.Left, onside: () => {}, room: { w: 0, h: 0 }, views: { layout: freshLayout('home'), views: loneView('home'), keeps: [], headed: false, lead: 'home', holds: () => true, strip: empty, head: empty, body: empty, onlayout: () => {}, onfocus: () => {}, onplace: () => {}, canplace: () => false }, pill: empty, over: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
   shown = mount(ChatShell, { target: document.body, props });
   flushSync();
 
@@ -108,4 +108,63 @@ it.each([true, false])('a dragged chat hints only at the sides (floating: %s)', 
 
   at(window, 'pointerup', 700);
   expect(hint()).toBeNull();
+});
+
+it('the whole header drags a floating chat, icons and plain clicks do not', () => {
+  const props = shell(null);
+  props.floating = true;
+  flushSync();
+
+  const main = document.querySelector<HTMLElement>('[data-testid=chat-shell]')!;
+  main.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1400, width: 1400 }) as DOMRect;
+  main.insertAdjacentHTML('beforeend', '<div class="head-slot"><span class="title">chat</span><button class="icon"></button><button class="who" data-chat-agent></button></div>');
+  const at = (target: EventTarget, type: string, clientX: number) => {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 300 }));
+    flushSync();
+  };
+  const hint = () => document.querySelector('[data-testid=chat-landing]');
+
+  at(document.querySelector('.head-slot .icon')!, 'pointerdown', 700);
+  at(window, 'pointermove', 40);
+  expect(hint()).toBeNull();
+  at(window, 'pointerup', 40);
+
+  at(document.querySelector('.head-slot .title')!, 'pointerdown', 40);
+  at(window, 'pointermove', 42);
+  expect(hint()).toBeNull();
+  at(window, 'pointerup', 42);
+
+  at(document.querySelector('.head-slot .title')!, 'pointerdown', 700);
+  at(window, 'pointermove', 40);
+  expect(hint()).not.toBeNull();
+  at(window, 'pointerup', 700);
+
+  at(document.querySelector('.head-slot .who')!, 'pointerdown', 700);
+  at(window, 'pointermove', 40);
+  expect(hint()).not.toBeNull();
+  at(window, 'pointerup', 700);
+});
+
+it('resizing turns document selection off and restores it on pointerup and pointercancel', () => {
+  shell('a');
+  const divider = document.querySelector<HTMLElement>('[data-testid=chat-divider]')!;
+  divider.setPointerCapture = () => undefined;
+
+  const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 500 });
+  divider.dispatchEvent(down);
+  flushSync();
+  expect(down.defaultPrevented).toBe(true);
+  expect(document.documentElement.style.userSelect).toBe('none');
+
+  divider.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  flushSync();
+  expect(document.documentElement.style.userSelect).toBe('');
+
+  divider.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 500 }));
+  flushSync();
+  expect(document.documentElement.style.userSelect).toBe('none');
+
+  divider.dispatchEvent(new MouseEvent('pointercancel', { bubbles: true }));
+  flushSync();
+  expect(document.documentElement.style.userSelect).toBe('');
 });

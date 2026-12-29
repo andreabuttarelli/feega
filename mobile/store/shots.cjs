@@ -15,7 +15,7 @@ const SKETCH_TILT = -2.5;
 const Pixels = { Falling: 'falling', Rising: 'rising' };
 
 const SHOTS = [
-  { name: 'chats', headline: 'your agents, on your phone', pixels: Pixels.Falling },
+  { name: 'chats', headline: 'design in your codebase', pixels: Pixels.Falling },
   { name: 'swipes', headline: 'yes or no, with a swipe', pixels: Pixels.Rising },
   { name: 'thread', headline: 'send a photo, get a change', pixels: Pixels.Falling },
   { name: 'compare', headline: 'see every change first', pixels: Pixels.Rising },

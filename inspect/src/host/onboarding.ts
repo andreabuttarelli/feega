@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Onboarding } from '../messages';
 import { feegaHome } from './feega-home';
+import { processAlive } from './process-tree';
 
 const STATES = Object.values(Onboarding);
 
@@ -53,9 +54,51 @@ export const deviceOnboardingStore = (profile: OnboardingStore, path: string = o
   };
 };
 
+export const eachProjectStore = ({ read, markSeen }: OnboardingStore): OnboardingStore => ({
+  read: async () => {
+    const state = await read();
+
+    return state === Onboarding.Met ? Onboarding.Seen : state;
+  },
+  markSeen
+});
+
 export const seenOnboardingStore = (): OnboardingStore => ({ read: async () => Onboarding.Met, markSeen: async () => undefined });
 
 const WELCOMED_DIR = join('.feega', 'welcomed');
 const NAME_CHARS = 16;
 
-export const personOnboardingStore = (root: string, userId: string): OnboardingStore => fileOnboardingStore(join(root, WELCOMED_DIR, createHash('sha256').update(userId).digest('hex').slice(0, NAME_CHARS)));
+const personName = (userId: string) => createHash('sha256').update(userId).digest('hex').slice(0, NAME_CHARS);
+
+export const personOnboardingStore = (root: string, userId: string): OnboardingStore => fileOnboardingStore(join(root, WELCOMED_DIR, personName(userId)));
+
+const LOCAL_PERSON = 'local';
+const OWNER_ONLY_CREATE = 'wx';
+
+type Release = () => void;
+
+const ownerOf = (path: string): number => {
+  try {
+    return Number(readFileSync(path, 'utf8'));
+  } catch {
+    return 0;
+  }
+};
+
+export const welcomeClaim = (stateDir: string, userId: string = LOCAL_PERSON) => (): Release | null => {
+  const path = join(stateDir, `welcome-${personName(userId)}.claim`);
+  const take = () => writeFileSync(path, String(process.pid), { flag: OWNER_ONLY_CREATE });
+  const release = () => rmSync(path, { force: true });
+
+  try {
+    mkdirSync(stateDir, { recursive: true });
+    if (!processAlive(ownerOf(path))) {
+      release();
+    }
+    take();
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EEXIST' ? null : () => undefined;
+  }
+
+  return release;
+};

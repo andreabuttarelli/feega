@@ -21,7 +21,7 @@
   const onscroll = () => scroller && (following = atTail(scroller));
 </script>
 
-<section class="logs" data-testid="logs-panel" aria-label="Dev server logs">
+<section class="logs" data-testid="logs-panel" aria-label="App logs">
   <header class="bar">
     <strong>Logs</strong>
     {#if !following}<button type="button" class="text" data-testid="logs-follow" onclick={() => ((following = true), scroller && (scroller.scrollTop = scroller.scrollHeight))}>Paused, jump to latest</button>{/if}
@@ -33,7 +33,7 @@
     {#each logs.lines as line (line.id)}
       <div class="line" class:warn={line.level === LogLevel.Warn} class:error={line.level === LogLevel.Error} data-level={line.level}>{line.text}</div>
     {:else}
-      <div class="empty">The dev server printed nothing yet.</div>
+      <div class="empty">Your app printed nothing yet.</div>
     {/each}
   </div>
 </section>

@@ -46,6 +46,7 @@ const ports = (computer: Computer): ConnectPorts => ({
     return { url, alternates, seal: { hostKey: computer.hostKey, hostId: computer.hostId }, phone: { auth: { kind: 'prove', deviceId: computer.deviceId, hostId: computer.hostId, sign: key.sign }, done: () => undefined } };
   },
   relay: async () => Promise.reject(new Error('no')),
+  project: async () => Promise.reject(new Error('no')),
   link: async () => Promise.reject(new Error('no')),
   open: openSocket
 });

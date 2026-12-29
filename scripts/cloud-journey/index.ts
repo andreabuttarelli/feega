@@ -1,4 +1,4 @@
 import { run } from './run';
-import { runTemplateLetter } from './run-template';
+import { runImage } from './run-template';
 
-process.exit(await run(runTemplateLetter()));
+process.exit(await run(runImage()));

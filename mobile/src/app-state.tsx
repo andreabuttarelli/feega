@@ -1,5 +1,8 @@
 import type { Session } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
+import { cloudTarget } from './cloud/enter';
+import { projectLinkId } from './cloud/chat-id';
+import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as Foreground } from 'react-native';
 import { fetchAccount, Reach, type AccountReach } from './account';
@@ -8,6 +11,7 @@ import { chunkedStorage } from './auth/secure-chunks';
 import { persisted } from './persisted';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
+import { connectOwnComputer, leftComputers } from './transport/auto-connect';
 import { EmptyTransport } from './transport/empty';
 import { apartLabels } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
@@ -16,6 +20,9 @@ import type { HostTransport } from './transport/host';
 import { forgetDeviceKey, loadDeviceKey } from './transport/device-key';
 import { mergeAddresses, socketUrls, type Computer, type PairingOffer } from './transport/host-pair';
 import { OfflineTransport, remembering, Snapshots } from './transport/offline';
+import { sealedShelf } from './transport/vault';
+import { clearDeviceFiles, deviceFiles, FilesRoot } from './transport/device-files';
+import type { Mirrors } from './transport/host';
 import { Outbox } from './transport/outbox';
 import { pairComputer } from './transport/pair-computer';
 import { WRONG_COMPUTER, pairFlow, sealedPrint, type Enrolling } from './transport/pair-flow';
@@ -26,7 +33,7 @@ import { openSocket } from './transport/socket-link';
 import type { Where } from './transport/phone-auth';
 import type { Proposal, Transport } from './transport/types';
 
-import { API_BASE } from './config';
+import { API_BASE, PHONE_QR } from './config';
 
 export { API_BASE };
 const PASSWORD_RECOVERY = 'PASSWORD_RECOVERY';
@@ -63,7 +70,8 @@ type AppState = {
   setProject: (project: string | null) => void;
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
-  use: (connection: Connection) => Promise<void>;
+  use: (connection: Connection) => Promise<unknown>;
+  enterProject: (projectId: string, name: string) => Promise<Transport>;
   reconnect: () => void;
   pairWith: (offer: PairingOffer) => Promise<void>;
   pairWithCode: (text: string) => Promise<void>;
@@ -75,13 +83,19 @@ const Ctx = createContext<AppState | null>(null);
 
 const emptyTransport = new EmptyTransport();
 const chunked = chunkedStorage(persisted);
+const left = leftComputers(persisted);
 const DEFAULT_DEVICE_NAME = 'iPhone';
 const outboxKey = (id: string) => `feega.outbox.${id}`;
+const waitingPictures = (id: string) => sealedShelf(deviceFiles(id, FilesRoot.Outbox), persisted);
 const snapshotKey = (id: string) => `feega.snapshot.${id}`;
 
 const idOf = (connection: Connection): string => {
   if (connection.kind === ConnectionKind.Lan) {
     return connection.computer.id;
+  }
+
+  if (connection.kind === ConnectionKind.Project) {
+    return projectLinkId(connection.projectId);
   }
 
   return connection.kind === ConnectionKind.Link ? `link-${connection.name}` : connection.hostId;
@@ -90,6 +104,8 @@ const idOf = (connection: Connection): string => {
 const nameOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? connection.computer.label : connection.name);
 
 const isTemporary = (connection: Connection): connection is Extract<Connection, { kind: ConnectionKind.Link }> => connection.kind === ConnectionKind.Link;
+
+const isProject = (connection: Connection): boolean => connection.kind === ConnectionKind.Project;
 
 const isLan = (connection: Connection): connection is Extract<Connection, { kind: ConnectionKind.Lan }> => connection.kind === ConnectionKind.Lan;
 
@@ -124,10 +140,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const dropped = useRef(new Set<string>());
   const keeping = useRef(new Set<string>());
   const lastCards = useRef(new Map<string, Proposal[]>());
+  const mirrors = useRef(new Map<string, Mirrors>());
   const kept = useRef(new Map<string, Promise<Kept>>());
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
-  const latestUse = useRef<(connection: Connection) => Promise<void>>(async () => undefined);
+  const latestUse = useRef<(connection: Connection) => Promise<unknown>>(async () => undefined);
+  const latestJoin = useRef<() => Promise<void>>(async () => undefined);
+  const joining = useRef(false);
+  const signedIn = useRef<string | null>(null);
+  signedIn.current = session?.user.id ?? null;
 
   const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: webFetch } : null), [session]);
 
@@ -138,8 +159,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
 
     const opened = (async () => ({
-      outbox: await Outbox.open({ load: () => chunked.getItem(outboxKey(id)), save: (text) => chunked.setItem(outboxKey(id), text) }, newId),
-      snapshots: await Snapshots.open({ load: () => chunked.getItem(snapshotKey(id)), save: (text) => chunked.setItem(snapshotKey(id), text) })
+      outbox: await Outbox.open({ load: () => chunked.getItem(outboxKey(id)), save: (text) => chunked.setItem(outboxKey(id), text), pictures: waitingPictures(id) }, newId),
+      snapshots: await chunked.removeItem(snapshotKey(id)).then(() => Snapshots.open(sealedShelf(deviceFiles(id), persisted)))
     }))();
     kept.current.set(id, opened);
 
@@ -211,6 +232,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         return { ...target, owner: { ...target.owner!, device, claimed } };
       },
       link: (link) => relayLinkOf(link, webFetch),
+      project: async (projectId) => {
+        const current = api();
+        if (!current) {
+          throw new Error('Sign in first.');
+        }
+
+        return cloudTarget(current, projectId);
+      },
       open: openSocket
     }),
     [api, learned]
@@ -219,7 +248,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const linkedProject = useCallback(
     async (connection: Connection): Promise<string | null> => {
       const current = api();
-      if (!current || isTemporary(connection) || isLan(connection)) {
+      if (!current || isTemporary(connection) || isLan(connection) || connection.kind === ConnectionKind.Project) {
         return null;
       }
 
@@ -241,7 +270,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     async (connection: Connection) => {
       const id = idOf(connection);
       const { outbox, snapshots } = await keptFor(id);
-      const source: Source = { id, label: nameOf(connection), project: null, reachable: false, transport: new OfflineTransport(snapshots, outbox) };
+      const source: Source = { id, label: nameOf(connection), project: isProject(connection) ? nameOf(connection) : null, scoped: isProject(connection), reachable: false, transport: new OfflineTransport(snapshots, outbox) };
       setLinks((current) => (current.some((link) => link.id === id) ? current : [...current, { id, label: nameOf(connection), connection, host: null, source }]));
     },
     [keptFor]
@@ -290,28 +319,61 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     async (connection: Connection) => {
       const id = idOf(connection);
       const lan = isTemporary(connection) ? null : await keptFor(id);
-      const host = await connect(connection, ports(), lan?.outbox ?? null);
-      const project = await linkedProject(connection);
+      const held = mirrors.current.get(id) ?? new Map();
+      mirrors.current.set(id, held);
+      const host = await connect(connection, ports(), lan?.outbox ?? null, held);
+      const project = connection.kind === ConnectionKind.Project ? connection.name : await linkedProject(connection);
       const transport = lan ? remembering(host, lan.snapshots) : host;
       const label = nameOf(connection);
       const replaced = linksNow.current.filter((existing) => existing.id !== id && isLan(existing.connection) && isLan(connection) && sameHost(existing.connection.computer, connection.computer));
       replaced.forEach((old) => (dropped.current.add(old.id), pendingSleep.get(old.id)?.(), old.host?.close()));
       dropped.current.delete(id);
+      connection.kind === ConnectionKind.Remote && void left.remove(connection.hostId);
       mark(id, LinkState.Connected, '');
       setLinks((current) => {
         const known = current.find((existing) => existing.id === id);
         const latest = known && isLan(known.connection) && isLan(connection) ? { ...connection, computer: known.connection.computer } : connection;
-        const next = [...current.filter((existing) => existing.id !== id && !replaced.some((old) => old.id === existing.id)),{ id, label, connection: latest, host, source: { id, label, project, transport } }];
+        const next = [...current.filter((existing) => existing.id !== id && !replaced.some((old) => old.id === existing.id)),{ id, label, connection: latest, host, source: { id, label, project, scoped: isProject(connection), transport } }];
         void remember(next);
 
         return next;
       });
       host.closed(() => lost(connection, host));
+
+      return transport;
     },
     [ports, remember, linkedProject, keptFor, lost, mark]
   );
 
   latestUse.current = use;
+
+  const enterProject = useCallback(
+    async (projectId: string, name: string): Promise<Transport> => {
+      const open = linksNow.current.find((link) => link.id === projectLinkId(projectId) && link.host !== null);
+
+      return open ? open.source.transport : use({ kind: ConnectionKind.Project, projectId, name });
+    },
+    [use]
+  );
+
+  const joinOwnComputer = async () => {
+    const current = api();
+    if (!current || joining.current || linksNow.current.some((link) => link.host && !isProject(link.connection))) {
+      return;
+    }
+
+    const owner = signedIn.current;
+    joining.current = true;
+    await connectOwnComputer({
+      still: () => signedIn.current === owner,
+      hosts: () => listHosts(current),
+      store: persisted,
+      use: async (host) => void (await use({ kind: ConnectionKind.Remote, hostId: host.id, name: host.name })),
+      scanFirst: (why) => void (PHONE_QR && router.push({ pathname: '/pair', params: { why } }))
+    }).finally(() => (joining.current = false));
+  };
+
+  latestJoin.current = joinOwnComputer;
 
   const pairWith = useCallback(
     async (offer: PairingOffer) => {
@@ -353,6 +415,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const active = next === 'active';
       linksNow.current.forEach((link) => link.host?.watching(active));
       active && [...pendingSleep.values()].forEach((wake) => wake());
+      active && void latestJoin.current();
+      !active && kept.current.forEach((opened) => void opened.then((one) => one.snapshots.flush()));
     });
 
     return () => {
@@ -368,7 +432,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     (async () => {
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
-      await Promise.allSettled(saved.filter((connection) => !isLan(connection)).map((connection) => use(connection)));
+      const [projects, computers] = [true, false].map((wanted) => saved.filter((connection) => !isLan(connection) && isProject(connection) === wanted));
+      await Promise.allSettled(projects.map((connection) => hold(connection)));
+      const reached = await Promise.allSettled(computers.map((connection) => use(connection)));
+      reached.some((result) => result.status === 'fulfilled') || (await latestJoin.current());
     })();
   }, [session]);
 
@@ -389,13 +456,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (closing && closing.connection.kind === ConnectionKind.Remote) {
         const { hostId } = closing.connection;
         await (await phoneOwner(persisted, hostId, null, deviceName())).forget();
-        await forgetDeviceKey(persisted, hostId);
+        await left.add(hostId);
       }
       if (closing && !isTemporary(closing.connection)) {
         closing.host?.close();
+        await (await keptFor(id)).outbox.saved();
         await chunked.removeItem(outboxKey(id));
-        await chunked.removeItem(snapshotKey(id));
+        await waitingPictures(id).clear();
+        await (await keptFor(id)).snapshots.forget();
         kept.current.delete(id);
+        mirrors.current.delete(id);
       }
 
       setLinks((current) => {
@@ -405,7 +475,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [remember]
+    [remember, keptFor]
   );
 
   useEffect(() => {
@@ -445,7 +515,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       connected: hub !== null,
       openChat,
       setOpenChat,
-      linked: links.map((link) => {
+      linked: links.filter((link) => !isProject(link.connection)).map((link) => {
         const now = status[link.id] ?? { state: LinkState.Connected, note: '' };
         const apart = apartLabels(links.map((other) => ({ id: other.id, label: connectionLabel(other.connection), port: isLan(other.connection) ? other.connection.computer.port : null })));
 
@@ -459,6 +529,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setOnboarded(true);
       },
       use,
+      enterProject,
       reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
       pairWith,
       pairWithCode,
@@ -468,10 +539,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         leaveRemote();
         setProject(null);
         await remember(staying);
+        await Promise.all([...kept.current.values()].map(async (opened) => (await opened).snapshots.forget()));
+        await clearDeviceFiles();
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, pairWith, pairWithCode, drop, leaveRemote]
+    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

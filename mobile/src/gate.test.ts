@@ -4,8 +4,13 @@ import { Gate, gateOf, landingOf } from './gate';
 const base = { onboarded: true, signedIn: false, paired: false, machines: 0, recovering: false };
 
 describe('gateOf', () => {
-  it('shows the carousel to someone new', () => {
-    expect(gateOf({ ...base, onboarded: false })).toBe(Gate.Onboarding);
+  it('asks someone new to sign in before anything else', () => {
+    expect(gateOf({ ...base, onboarded: false })).toBe(Gate.Start);
+  });
+
+  it('shows the first run once, after sign in', () => {
+    expect(gateOf({ ...base, onboarded: false, signedIn: true })).toBe(Gate.Onboarding);
+    expect(gateOf({ ...base, signedIn: true })).toBe(Gate.App);
   });
 
   it('asks a returning visitor to connect or sign in', () => {

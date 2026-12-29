@@ -31,7 +31,7 @@ export function PageFrame({ url, onFail }: Props) {
     <WebView
       ref={web}
       source={pageSourceOf(url)}
-      style={{ flex: 1, backgroundColor: color.black }}
+      style={{ flex: 1, backgroundColor: color.tile }}
       domStorageEnabled
       mixedContentMode="compatibility"
       setSupportMultipleWindows={false}

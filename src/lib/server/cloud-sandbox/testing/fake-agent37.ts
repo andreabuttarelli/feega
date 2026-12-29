@@ -2,17 +2,24 @@ import type { Http } from '../agent37-provider';
 
 export type Seen = { method: string; url: string; headers: Record<string, string>; body: Record<string, unknown> | null };
 
-type Box = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { cpu: number; memory: number; disk: number }; network: unknown; idle_timeout_seconds?: number };
+type Box = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { cpu: number; memory: number; disk: number }; network: unknown; idle_timeout_seconds?: number; auto_wake?: boolean; slept_at?: number };
+
+export type FakeTemplate = { name: string; scope: 'workspace'; status: string; revision: number; description: string | null };
+
+type ExecAnswer = { exit_code: number; stdout: string; stderr?: string };
 
 export type FakeAgent37 = {
   http: Http;
   seen: Seen[];
   boxes: Map<string, Box>;
   events: Map<string, { type: string; at: number }[]>;
-  execs: { id: string; command: string; background: boolean }[];
+  execs: { id: string; command: string; background: boolean; user: string | null }[];
+  templates: Map<string, FakeTemplate>;
+  answer: (command: string) => ExecAnswer | undefined;
   execExit: { code: number };
   failNext: { status: number; code: string } | null;
   clock: { nowMs: number };
+  busyStarts: number;
 };
 
 const ID_LENGTH = 10;
@@ -27,7 +34,9 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
   const execs: FakeAgent37['execs'] = [];
   const seen: Seen[] = [];
   const clock = { nowMs: startMs };
-  const fake = { boxes, events, execs, seen, clock, execExit: { code: 0 }, failNext: null as FakeAgent37['failNext'] };
+  const templates = new Map<string, FakeTemplate>();
+  const answer: FakeAgent37['answer'] = () => undefined;
+  const fake = { boxes, events, execs, templates, answer, seen, clock, execExit: { code: 0 }, failNext: null as FakeAgent37['failNext'], busyStarts: 0 };
   let counter = 0;
 
   const note = (id: string, type: string) => events.set(id, [...(events.get(id) ?? []), { type, at: Math.floor(clock.nowMs / 1000) }]);
@@ -46,6 +55,22 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
     const machine = new URL(url).host === 'sandbox.agent37.app';
     const segments = path.split('/').filter(Boolean);
 
+    if (!machine && segments[0] === 'templates') {
+      const template = templates.get(segments[1]);
+      if (!template) {
+        return apiError(404, 'not_found');
+      }
+      if (init.method === 'DELETE') {
+        templates.delete(template.name);
+
+        return reply(200, { name: template.name, deleted: true });
+      }
+      if (init.method === 'PATCH') {
+        Object.assign(template, body);
+      }
+
+      return reply(200, { ...template });
+    }
     if (!machine && init.method === 'GET' && path === '/instances') {
       return reply(200, { data: [...boxes.values()].reverse() });
     }
@@ -55,7 +80,7 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
       }
       counter += 1;
       const id = `ab12cd34${String(counter).padStart(ID_LENGTH - 8, '0')}`;
-      const box: Box = { id, status: 'running', name: (body?.name as string) ?? null, metadata: (body?.metadata as Record<string, string>) ?? null, created: Math.floor(clock.nowMs / 1000), resources: { cpu: 2, memory: 4, disk: (body?.resources as { disk: number }).disk }, network: body?.network };
+      const box: Box = { id, status: 'running', name: (body?.name as string) ?? null, metadata: (body?.metadata as Record<string, string>) ?? null, created: Math.floor(clock.nowMs / 1000), resources: { cpu: 2, memory: 4, disk: (body?.resources as { disk: number }).disk }, network: body?.network, auto_wake: body?.auto_wake as boolean | undefined };
       boxes.set(id, box);
       note(id, 'instance.started');
 
@@ -68,10 +93,19 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
     }
 
     if (machine && segments[2] === 'exec') {
-      execs.push({ id: box.id, command: body?.command as string, background: body?.background === true });
+      const command = body?.command as string;
+      execs.push({ id: box.id, command, background: body?.background === true, user: (body?.user as string) ?? null });
       note(box.id, 'instance.woke');
 
-      return reply(200, body?.background ? { pid: 4821 } : { exit_code: fake.execExit.code, stdout: 'out\n', stderr: '' });
+      return reply(200, body?.background ? { pid: 4821 } : (fake.answer(command) ?? { exit_code: fake.execExit.code, stdout: 'out\n', stderr: '' }));
+    }
+    if (init.method === 'POST' && segments[2] === 'snapshot') {
+      const name = body?.name as string;
+      const revision = (templates.get(name)?.revision ?? 0) + 1;
+      const template: FakeTemplate = { name, scope: 'workspace', status: 'ready', revision, description: (body?.description as string) ?? null };
+      templates.set(name, template);
+
+      return reply(201, { ...template, status: 'saving' });
     }
     if (init.method === 'GET' && segments.length === 2) {
       return reply(200, box);
@@ -90,7 +124,19 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
 
       return reply(200, { id: box.id, status: 'stopped' });
     }
+    if (init.method === 'POST' && segments[2] === 'sleep') {
+      box.status = 'sleeping';
+      box.slept_at = Math.floor(clock.nowMs / 1000);
+      note(box.id, 'instance.slept');
+
+      return reply(200, { id: box.id, status: 'sleeping' });
+    }
     if (init.method === 'POST' && segments[2] === 'start') {
+      if (fake.busyStarts > 0) {
+        fake.busyStarts -= 1;
+
+        return apiError(409, 'try_again');
+      }
       box.status = 'running';
       note(box.id, 'instance.started');
 

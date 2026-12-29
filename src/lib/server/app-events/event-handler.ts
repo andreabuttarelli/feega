@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { withoutText } from '../../../../inspect/src/host/events/app-event';
 import { ID_HEADER, Verdict, checkComposio } from './composio-signature';
 import { Queued, type AppStore } from './store';
 
@@ -53,9 +54,10 @@ export async function handleAppEvent(request: Request, { store, secret, now }: E
   }
 
   const dedupe = request.headers.get(ID_HEADER) as string;
+  const payload = withoutText(envelope.data ?? {});
   const results: Queued[] = [];
   for (const subscriber of await store.subscribers(held)) {
-    results.push(await store.queue({ orgId: held.orgId, hookId: subscriber.hookId, hostId: subscriber.hostId, routineId: subscriber.routineId, slug: held.slug, toolkit: held.toolkit, payload: envelope.data ?? {}, dedupe, receivedAt: new Date(now()).toISOString() }));
+    results.push(await store.queue({ orgId: held.orgId, hookId: subscriber.hookId, hostId: subscriber.hostId, routineId: subscriber.routineId, slug: held.slug, toolkit: held.toolkit, payload, dedupe, receivedAt: new Date(now()).toISOString() }));
   }
 
   return json({ queued: results.filter((one) => one === Queued.Queued).length, replayed: results.filter((one) => one === Queued.Replayed).length }, { status: Http.Accepted });

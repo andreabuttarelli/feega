@@ -8,7 +8,6 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$lib/server/ai-credits/addon-store', () => ({ addOnStore: () => ({ ofOrg: async () => null }) }));
 
 import { load } from './billing';
-import { TOP_UPS } from '$lib/credit-ladder';
 import { AddOnKind, plansOf } from '$lib/credit-plans';
 
 const buckets = (monthly: number, extra: number) => ({ data: [{ monthly, extra, monthly_ends_at: '2027-01-23T12:00:00.000Z' }], error: null });
@@ -29,7 +28,7 @@ describe('billing page credits', () => {
   it('carries the balance and the packs to the Buy credits control', async () => {
     const data = await run(async () => buckets(0, 840));
 
-    expect(data.credits).toMatchObject({ balance: 840, monthly: 0, extra: 840, packs: TOP_UPS, plan: null });
+    expect(data.credits).toMatchObject({ balance: 840, monthly: 0, extra: 840, packs: [], plan: null });
   });
 
   it('splits the balance into this month and the extra, and lists the three plans with no compute', async () => {

@@ -63,7 +63,7 @@ When you save a page file, that page is marked changed and checked again. The ma
 
 In the chat layout the Flows tab has three views: Journeys, Pages and states, and Map. Journeys opens first. It draws your recorded flows step by step. Each picture is scrolled to the element the step uses, which carries a ring, and the arrow to the next step starts there. A branch is shown under the step it forks from. API and MCP steps are cards. The pictures are saved ones: opening the view does not load your pages.
 
-Above the canvas, switch between People and Agents, and between Phone and Desktop when you recorded both, search pages and journeys and record a flow. The menu next to it asks your agent to find flows or takes the missing pictures. Needs attention lists broken journeys and agent findings, and is hidden when there are none. Each step says Passed, Broken with the reason, Needs recheck or Not run. When a retake or replay no longer finds a step's element, the step has no ring and says Needs recheck. A flow can be replayed, a picture retaken, and a new branch recorded from any step. Fix with Feego writes the request in the chat and does not send it. Click a picture to open its page.
+Above the canvas, switch between People and Agents, and between Phone and Desktop when you recorded both, search pages and journeys and record a flow. The menu next to it asks your agent to find flows or takes the missing pictures. Needs attention lists broken journeys and agent findings, and is hidden when there are none. Each step says Passed, Broken with the reason, Needs recheck or Not run. When a retake or a check no longer finds a step's element, the step has no ring and says Needs recheck. A flow can be played and checked again, a picture retaken, and a new branch recorded from any step. Fix with Feego writes the request in the chat and does not send it. Click a picture to open its page.
 
 ## Pages and states
 
@@ -90,9 +90,9 @@ When you resolve a comment, tick Save as design rule. Feega appends one line to 
 
 ## Recorded flows
 
-A recorded flow is a storyboard of a real journey, such as onboarding. Click Record flow in the top bar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
+A recorded flow is a storyboard of a real journey, such as onboarding. Click Record flow in the top bar. Feega returns to the page in navigate mode and shows a bar with the number of steps. Use the page as a visitor would: click, open menus, type, submit a form, hover a menu open, press Escape, Enter or the arrow keys, scroll inside a list or panel, drag a slider or carousel. If you start the dev server yourself with `feega-source-map` in its config, hovers, keys, inner scrolls and drags need version 0.3.0 or newer. Feega notes each step and takes a picture of the screen once the page has stopped changing. Typing in password, email, phone and card fields is recorded with its value masked. Press Stop, name the flow and save it.
 
-Each flow is a row on the canvas, left to right. Every snapshot has its step number and a label such as `Click 'Get started'` above it, and an arrow runs from the element that was used to the next snapshot. That element has a thin blue ring and a dot on its edge, where the arrow starts. A step with no known element, such as opening a URL, starts its arrow at the edge of the card. The picture always shows the element. When it sits below the part of the page a snapshot shows, the flow gets its own step, `Scroll to 'Get started'`, with a small down arrow near the top of the snapshot, and the next snapshot is taken at that scroll position with the arrow starting from the element. A menu, tab or accordion the element hides in is a step of its own too, with its own snapshot. Replay scrolls and opens the same way, and adds a missing scroll or menu step to older flows the next time they run. Flows recorded before this keep working: Feega converts the element position they saved. Click a snapshot to open its page in the preview.
+Each flow is a row on the canvas, left to right. Every snapshot has its step number and a label such as `Click 'Get started'` above it, and an arrow runs from the element that was used to the next snapshot. That element has a thin blue ring and a dot on its edge, where the arrow starts. A step with no known element, such as opening a URL, starts its arrow at the edge of the card. The picture always shows the element. When it sits below the part of the page a snapshot shows, the flow gets its own step, `Scroll to 'Get started'`, with a small down arrow near the top of the snapshot, and the next snapshot is taken at that scroll position with the arrow starting from the element. A menu, tab or accordion the element hides in is a step of its own too, with its own snapshot. Check again scrolls and opens the same way, and adds a missing scroll or menu step to older flows the next time they run. Flows recorded before this keep working: Feega converts the element position they saved. Click a snapshot to open its page in the preview.
 
 Flows are plain files, so a team shares them through git: `.feega/flows/<name>.json` holds the steps (address, kind of action, source file and line of the element, label, position, picture) and `.feega/flows/<name>/01.webp` and the following files hold the pictures.
 
@@ -106,7 +106,7 @@ A branch is drawn inside the panel of its flow, in its own row below it. Its fir
 
 A branch file stores only its own steps and the place it forks from, as `"from": { "flow": "login", "step": 1 }` in `.feega/flows/<name>.json`. Flows recorded before branches stay valid. A branch can fork from a main flow only: branching from a branch is refused for now.
 
-Replaying the main flow replays the shared steps once, then every branch from its fork. If a shared step breaks, each branch shows `Broken at shared step N` and is not run again. Replay on a branch alone replays the shared steps up to the fork first.
+Checking the main flow again runs the shared steps once, then every branch from its fork. If a shared step breaks, each branch shows `Broken at shared step N` and is not run again. Check again on a branch alone runs the shared steps up to the fork first.
 
 ## Web pages from other apps
 
@@ -124,11 +124,19 @@ Feega serves each added origin through its own local proxy, so the same tools wo
 
 Cookies of an added origin stay inside Feega, one jar per origin, and nothing is proxied that you did not add. A redirect to an address you did not add leaves the preview as usual.
 
-## Replay a flow
+## Play a flow
 
-Replay runs the recorded steps again in a hidden copy of your running app and refreshes the pictures. Click Replay next to a flow name to replay that flow.
+**Play**, next to a flow name in the Journeys view, shows the saved pictures one step at a time: the pointer moves to the control and presses it, a scroll slides, typed text and pressed keys appear by the control, a drag follows its path, and the next screen comes in. It does not run your app, so it starts at once and works offline. Phone flows show a touch dot. Hover a snapshot and click **Play** to start from that step.
 
-When the control a step clicks is hidden behind a menu button, as on a phone, replay opens that menu as its own step, with its own snapshot, and then clicks the control. Replay waits for a link or form to land on its page before it judges the step, and finds a clicked control by its name when the recorded element belongs to a component library. If the replay is sent to your login page and the project has a test account in `.env.example`, Feega signs in with it and replays again. A password field is recorded masked, and replay types the test account password there. Without a test account the flow stays broken at the login step.
+Under the picture: previous, play or pause, next, a bar with one dot per step (red when the step is broken) that you can click or drag, and the speed: 0.5x, 1x, 2x or 4x. Keys: Space plays and pauses, Left and Right move one step, Home and End jump, Esc closes. With reduced motion turned on in your system, the steps change without sliding.
+
+## Check a flow again
+
+Check again runs the recorded steps in a hidden copy of your running app and refreshes the pictures. Click **Check again** next to a flow name.
+
+When the control a step clicks is hidden behind a menu button, as on a phone, the check opens that menu as its own step, with its own snapshot, and then clicks the control. It waits for a link or form to land on its page before it judges the step, and finds a clicked control by its name when the recorded element belongs to a component library. If the check is sent to your login page and the project has a test account in `.env.example`, Feega signs in with it and runs again. A password field is recorded masked, and the check types the test account password there. Without a test account the flow stays broken at the login step. Other masked fields, such as an email or a phone number, get a sample when there is no test account. When the browser refuses a form, the step is broken and names the field that is not valid.
+
+A step that submits a form really sends it in your running app, every time the flow is checked. If you do not want that, tell the agent: it is told to remember it for the project and to end flows before the form is sent.
 
 Each step ends as passed, broken or not run. A broken step has a red outline, and hovering it shows why:
 
@@ -139,19 +147,19 @@ Each step ends as passed, broken or not run. A broken step has a red outline, an
 
 ### Steps on another site
 
-When a step is on another site, for example your landing linking to `https://app.example.com/login`, replay opens that address in a headless copy of Chrome or Edge, signed out, at the flow's device size, and keeps the picture as the step's picture. The step passes and carries an **external** mark. Feega never uses your own browser profile, only `http` and `https` addresses are opened, and a page that takes more than 30 seconds to load breaks the step. Replay does not click inside the other site. If the next step is back on your app, replay carries on from there. Feega does not install a browser: it needs Chrome or Edge on the machine.
+When a step is on another site, for example your landing linking to `https://app.example.com/login`, the check opens that address in a headless copy of Chrome or Edge, signed out, at the flow's device size, and keeps the picture as the step's picture. The step passes and carries an **external** mark. Feega never uses your own browser profile, only `http` and `https` addresses are opened, and a page that takes more than 30 seconds to load breaks the step. The check does not click inside the other site. If the next step is back on your app, the check carries on from there. Feega does not install a browser: it needs Chrome or Edge on the machine.
 
-The replay stops at the first broken step, and the steps after it stay not run. A flow row carries a badge: Passed, Broken, or Needs recheck. Results are kept until you close the editor.
+The check stops at the first broken step, and the steps after it stay not run. A flow row carries a badge: Passed, Broken, or Needs recheck. Results are kept until you close the editor.
 
-When you save a change to a page a flow passes through, or to a file holding an element the flow clicked, that flow gets a Needs recheck badge and Feega replays it for you in the background.
+When you save a change to a page a flow passes through, or to a file holding an element the flow clicked, that flow gets a Needs recheck badge and Feega checks it again for you in the background.
 
-### Automatic replay
+### Automatic check
 
-Feega waits a second and a half after your last change, then replays the flows that need a recheck, one at a time. A flow that goes stale again while it replays is cancelled and started over. Nothing replays while the dev server reloads or while you record a flow. A removed button a flow clicks turns that flow Broken, with the broken step and the reason.
+Feega waits a second and a half after your last change, then runs again the flows that need a recheck, one at a time. A flow that goes stale again while it runs is cancelled and started over. Nothing runs while the dev server reloads or while you record a flow. A removed button a flow clicks turns that flow Broken, with the broken step and the reason.
 
 When a flow that was passing breaks because of an edit, a small notice appears in the editor, in any view: `Flow 'Sign up' broke at step 2`, with a Show button that opens Flows on that flow. The notice clears by itself when the flow passes again.
 
-Turn it off with the setting `feegaInspect.autoReplayFlows`, or Replay flows after edits in the editor settings. The badge then stays until you replay the flow.
+Turn it off with the setting `feegaInspect.autoReplayFlows`, or Replay flows after edits in the editor settings. The badge then stays until you check the flow again.
 
 Click a step to open its page in Design.
 

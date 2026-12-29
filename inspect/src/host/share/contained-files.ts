@@ -40,9 +40,12 @@ async function refusalOf(root: string, path: string, access: Access): Promise<st
   return guarded?.ok === false ? guarded.reason : null;
 }
 
+export const containedRead = (root: () => string, read: (path: string) => Promise<string | null>) => async (path: string): Promise<string | null> =>
+  (await refusalOf(root(), path, Access.Read)) === null ? read(path) : null;
+
 export function contained<Written>(root: () => string, { read, write }: Files<Written>): Files<Written> {
   return {
-    read: async (path) => ((await refusalOf(root(), path, Access.Read)) === null ? read(path) : null),
+    read: containedRead(root, read),
     write: async (path, content) => {
       const refusal = await refusalOf(root(), path, Access.Write);
       if (refusal !== null) {

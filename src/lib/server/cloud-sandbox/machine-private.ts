@@ -30,6 +30,14 @@ const listScript = (): string => {
   ].join('\n');
 };
 
+export async function holdsPrivate(run: Run): Promise<boolean> {
+  const files = (await run(listScript())).trim();
+  const chats = (await run(`node -e '${COLLECT_CHATS}' ${CHATS_FILE}`)).trim();
+  await run(`rm -f ${PRIVATE_FILE} ${CHATS_FILE}`);
+
+  return files !== NOTHING || chats !== NOTHING;
+}
+
 export async function privateOf(run: Run): Promise<Private | null> {
   const size = Number((await run(listScript())).trim() || NaN);
   const chatSize = Number((await run(`node -e '${COLLECT_CHATS}' ${CHATS_FILE}`)).trim() || NaN);

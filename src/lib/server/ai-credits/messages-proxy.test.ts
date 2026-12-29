@@ -409,6 +409,15 @@ describe('through the Vercel AI Gateway', () => {
     expect(sent.providerOptions.gateway.only).toEqual(['anthropic']);
   });
 
+  it('never charges below the cost the gateway reports, markup included', async () => {
+    const reply = () => new Response(JSON.stringify({ model: SONNET, usage: { input_tokens: 1, output_tokens: 1 }, provider_metadata: { gateway: { gatewayCost: '0.01' } } }), { headers: JSON_TYPE });
+    const { deps, ledger } = gateway(reply);
+
+    await drained(await forwardMessages(messages(), ORG, deps));
+
+    expect([...ledger.settled.values()]).toEqual([1150]);
+  });
+
   it('prices by the model the person asked for when the gateway answers with its own id', async () => {
     const { deps, ledger } = gateway(() => upstreamReply({ input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 2000, cache_creation_input_tokens: 400 }));
 

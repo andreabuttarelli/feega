@@ -71,7 +71,7 @@ describe('snapshotNoticeOf', () => {
     ['mount_error', 'load', 'Snapshot: its module failed to load'],
     ['mount_error', 'other', 'Static copy: this component cannot run on its own'],
     ['mount_error', undefined, 'Static copy: this component cannot run on its own'],
-    ['no_adapter', undefined, 'Snapshot: the dev server has no Feega mount page'],
+    ['no_adapter', undefined, 'Snapshot: your app has no Feega mount page'],
     ['timeout', undefined, 'Snapshot: it rendered nothing in time'],
     ['unsupported_framework', undefined, 'Snapshot: this framework cannot mount alone']
   ])('labels %s %s', (reason, detail, label) => {

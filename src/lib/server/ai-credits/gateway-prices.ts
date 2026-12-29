@@ -21,6 +21,10 @@ type Pricing = {
 
 export type GatewayEntry = { id: string; pricing?: Pricing };
 
+type HostPricing = { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string };
+
+export type HostEntry = { provider_name: string; pricing?: HostPricing };
+
 type Rated = Omit<ModelPrice, 'models' | 'gateway'>;
 
 const perMillion = (cost: string | undefined): number | null => {
@@ -64,35 +68,63 @@ const jumped = (before: Rated, after: Rated): boolean =>
     return ratio > PRICE_JUMP || ratio < 1 / PRICE_JUMP;
   });
 
-export type BookDeps = { send: typeof fetch; ids: readonly string[]; now: () => number; url?: string };
+const RATE_NAMES = ['input', 'write5m', 'write1h', 'read', 'output'] as const;
 
-export function priceBook({ send, ids, now, url = CATALOGUE_URL }: BookDeps) {
+const atLeast = (rates: Rated, floor: Rated): Rated => ({ ...rates, ...Object.fromEntries(RATE_NAMES.map((name) => [name, Math.max(rates[name], floor[name])])) });
+
+const hostRates = ({ pricing = {} }: HostEntry): Rated | null =>
+  ratesAt({ input: pricing.prompt, output: pricing.completion, input_cache_read: pricing.input_cache_read, input_cache_write: pricing.input_cache_write }, 'base');
+
+export type BookDeps = { send: typeof fetch; ids: readonly string[]; hosts?: Record<string, readonly string[]>; now: () => number; url?: string };
+
+export function priceBook({ send, ids, hosts = {}, now, url = CATALOGUE_URL }: BookDeps) {
   const lastGood = new Map<string, Rated>();
   let selling = new Map<string, Rated>();
   let readAt: number | null = null;
 
-  async function refresh(): Promise<void> {
-    const entries = await send(url)
-      .then((reply) => (reply.ok ? (reply.json() as Promise<{ data: GatewayEntry[] }>) : null))
+  const read = <T>(from: string): Promise<T | null> =>
+    send(from)
+      .then((reply) => (reply.ok ? (reply.json() as Promise<{ data: T }>) : null))
       .then((body) => body?.data ?? null)
       .catch(() => null);
+
+  async function coveringHosts(id: string, listed: Rated): Promise<Rated | null> {
+    const allowed = hosts[id];
+    if (!allowed || allowed.length < 2) {
+      return listed;
+    }
+
+    const found = await read<{ endpoints: HostEntry[] }>(`${url}/${id}/endpoints`);
+    const priced = (found?.endpoints ?? []).filter((host) => allowed.includes(host.provider_name)).flatMap((host) => hostRates(host) ?? []);
+
+    return priced.length ? priced.reduce(atLeast, listed) : null;
+  }
+
+  async function sellable(id: string, entries: GatewayEntry[]): Promise<Rated | null> {
+    const listed = ratesOf(entries.find((entry) => entry.id === id) ?? { id });
+    if (!listed) {
+      return null;
+    }
+
+    const rates = await coveringHosts(id, listed);
+    const before = lastGood.get(id);
+    if (!rates) {
+      return before ?? null;
+    }
+
+    return before && jumped(before, rates) ? null : rates;
+  }
+
+  async function refresh(): Promise<void> {
+    const entries = await read<GatewayEntry[]>(url);
     if (!entries) {
       return;
     }
 
     readAt = now();
-    const next = new Map<string, Rated>();
-    for (const id of ids) {
-      const rates = ratesOf(entries.find((entry) => entry.id === id) ?? { id });
-      const before = lastGood.get(id);
-      if (!rates || (before && jumped(before, rates))) {
-        continue;
-      }
-
-      lastGood.set(id, rates);
-      next.set(id, rates);
-    }
-    selling = next;
+    const priced = await Promise.all(ids.map(async (id) => [id, await sellable(id, entries)] as const));
+    selling = new Map(priced.flatMap(([id, rates]) => (rates ? [[id, rates] as const] : [])));
+    selling.forEach((rates, id) => lastGood.set(id, rates));
   }
 
   async function priceOf(id: string): Promise<ModelPrice | undefined> {

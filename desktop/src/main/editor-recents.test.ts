@@ -48,6 +48,15 @@ describe('editor recents', () => {
     expect(read()).toEqual([{ dir: '/work/old', name: 'old', at: 0, from: 'Cursor' }]);
   });
 
+  it('reads Windows folders with their drive', () => {
+    const roaming = join(home, 'Roaming');
+    const global = join(roaming, 'Code', 'User', 'globalStorage');
+    mkdirSync(global, { recursive: true });
+    writeFileSync(join(global, 'storage.json'), JSON.stringify({ openedPathsList: { entries: [{ folderUri: 'file:///c%3A/work/my%20shop' }] } }));
+
+    expect(editorRecents({ platform: 'win32', env: { APPDATA: roaming }, home, isFolder: there })).toEqual([{ dir: 'c:\\work\\my shop', name: 'my shop', at: 0, from: 'VS Code' }]);
+  });
+
   it('gives nothing for a missing or broken editor', () => {
     mkdirSync(join(userOf('Code'), 'globalStorage'), { recursive: true });
     writeFileSync(join(userOf('Code'), 'globalStorage', 'state.vscdb'), 'not a database');

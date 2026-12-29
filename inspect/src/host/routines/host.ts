@@ -5,8 +5,9 @@ import type { Offer } from '../ask-first/starters';
 import { Stance, TriggerKind, type Routine, type RoutineEvent } from './routine';
 import { runRoutine, stanceOf } from './run';
 import { loadHooks, type Hook } from './hooks';
-import { appendRun, loadNext, loadProblems, loadRoutines, loadRuns, saveNext, saveRoutine, usedToday, type Run } from './store';
-import { tick } from './ticker';
+import { appendRun, loadNext, loadProblems, loadRoutines, loadRuns, loadZone, saveNext, saveRoutine, saveZone, usedToday, type Run } from './store';
+import { tick, type Schedule } from './ticker';
+import { isZone } from './zone';
 
 export const TICK_MS = 30_000;
 
@@ -15,6 +16,8 @@ const HISTORY_SHOWN = 20;
 export type RoutineView = { routine: Routine; next: number | null; runsToday: number; hook: Hook | null; history: Run[]; running: boolean };
 
 export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number; changed?: () => void };
+
+const schedulesOf = (routines: Routine[]): Schedule[] => routines.flatMap((r) => (r.trigger.kind === TriggerKind.Cron ? [{ id: r.id, enabled: r.enabled, schedule: r.trigger.schedule }] : []));
 
 export function routineHost({ root, wake, ask, now = Date.now, changed = () => undefined }: RoutineHostDeps) {
   const working = new Set<string>();
@@ -35,7 +38,7 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
     try {
       const routines = await loadRoutines(root());
       const kept = await loadNext(root());
-      const planned = tick(kept, routines.flatMap((r) => (r.trigger.kind === TriggerKind.Cron ? [{ id: r.id, enabled: r.enabled, schedule: r.trigger.schedule }] : [])), now());
+      const planned = tick(kept, schedulesOf(routines), now(), await loadZone(root()));
       if (JSON.stringify(kept) !== JSON.stringify(planned.next) && Object.keys({ ...kept, ...planned.next }).length > 0) {
         await saveNext(root(), planned.next);
       }
@@ -55,6 +58,16 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
 
     tick: tickOnce,
 
+    async zoned(zone: string): Promise<void> {
+      if (!isZone(zone) || (await loadZone(root())) !== null) {
+        return;
+      }
+      await saveZone(root(), zone);
+      const due = Object.entries(await loadNext(root())).filter(([, at]) => at <= now());
+      await saveNext(root(), Object.fromEntries(due));
+      await tickOnce();
+    },
+
     start(): () => void {
       void tickOnce().catch(() => undefined);
       const timer = setInterval(() => void tickOnce().catch(() => undefined), TICK_MS);
@@ -64,11 +77,12 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
     },
 
     async list(): Promise<RoutineView[]> {
-      const next = await loadNext(root());
+      const routines = await loadRoutines(root());
+      const { next } = tick(await loadNext(root()), schedulesOf(routines), now(), await loadZone(root()));
       const hooks = await loadHooks(root());
 
       return Promise.all(
-        (await loadRoutines(root())).map(async (routine) => {
+        routines.map(async (routine) => {
           const runs = await loadRuns(root(), routine.id);
 
           return { routine, next: next[routine.id] ?? null, runsToday: usedToday(runs, now()).runs, hook: hooks[routine.id] ?? null, history: runs.slice(-HISTORY_SHOWN).reverse(), running: working.has(routine.id) };

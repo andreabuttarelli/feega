@@ -1,3 +1,5 @@
+import type { Matrix } from './matrix';
+
 export type Feature =
   | { kind: 'capsule'; x: number; y: number; w: number; h: number; tilt?: number }
   | { kind: 'dot'; x: number; y: number; r: number }
@@ -60,7 +62,7 @@ const luminanceOf = (hex: string): number => {
 
 export const inkOn = (fill: string): string => (luminanceOf(fill) > LIGHT_LUMINANCE ? '#111111' : '#ffffff');
 
-export function decalTransform(x: number, y: number, tilt = 0): string {
+export function decalMatrix(x: number, y: number): Matrix {
   const rho = Math.hypot(x, y);
   const angle = Math.min(rho / BALL_RADIUS, MAX_ANGLE);
   const k = rho === 0 ? 0 : Math.sin(angle) / rho;
@@ -68,7 +70,12 @@ export function decalTransform(x: number, y: number, tilt = 0): string {
   const v = y * k;
   const w = Math.cos(angle);
   const nv = Math.sqrt(Math.max(1 - v * v, 1e-4));
-  const m = `matrix(${round(w / nv)} 0 ${round(-(u * v) / nv)} ${round(nv)} ${round(CENTRE + BALL_RADIUS * u)} ${round(CENTRE + BALL_RADIUS * v)})`;
+
+  return [round(w / nv), 0, round(-(u * v) / nv), round(nv), round(CENTRE + BALL_RADIUS * u), round(CENTRE + BALL_RADIUS * v)];
+}
+
+export function decalTransform(x: number, y: number, tilt = 0): string {
+  const m = `matrix(${decalMatrix(x, y).join(' ')})`;
 
   return tilt ? `${m} rotate(${tilt})` : m;
 }

@@ -1,7 +1,9 @@
+import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { AWAY_NOTICE, isAway, withoutCopies } from './away';
 
-export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
+export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
 
 const SEPARATOR = '|';
 const SOURCE_TIMEOUT_MS = 8000;
@@ -15,6 +17,8 @@ const within = <T,>(ms: number, work: Promise<T>): Promise<T> =>
 const join = (source: string, id: string) => `${source}${SEPARATOR}${id}`;
 
 const projectOf = (source: Source, reported: string): string => source.project || reported || source.label;
+
+const projectFor = (source: Source, { id, project }: Thread): string => (isAway(id) ? project : projectOf(source, project));
 
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
 
@@ -45,14 +49,21 @@ export class Hub implements Transport {
     return settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   }
 
-  async listThreads(): Promise<Thread[]> {
-    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectOf(source, thread.project), parent: thread.parent ? join(source.id, thread.parent) : null })));
+  kept(threadId: string): Promise<Item[]> {
+    const { source, local } = this.owner(threadId);
 
-    return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+    return source.transport.kept?.(local) ?? Promise.resolve([]);
+  }
+
+  async listThreads(): Promise<Thread[]> {
+    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectFor(source, thread), parent: thread.parent ? join(source.id, thread.parent) : null })));
+
+    return withoutCopies(rows).sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   private first(): Source {
-    const source = this.sources.find((candidate) => candidate.reachable !== false) ?? this.sources[0];
+    const own = this.sources.filter((candidate) => !candidate.scoped);
+    const source = own.find((candidate) => candidate.reachable !== false) ?? own[0];
     if (!source) {
       throw new Error('Connect a computer first.');
     }
@@ -104,6 +115,53 @@ export class Hub implements Transport {
     const { source, local } = this.owner(threadId);
 
     return source.transport.upgrade(local);
+  }
+
+  setFace(threadId: string, look: FeegoLook): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.setFace(local, look);
+  }
+
+  private async routineOwner(threadId: string, project: string): Promise<{ source: Source; local: string } | null> {
+    if (threadId.includes(SEPARATOR) && !isAway(threadId)) {
+      return this.owner(threadId);
+    }
+
+    const source = await this.holding(project);
+
+    return source && { source, local: threadId };
+  }
+
+  private async holding(project: string): Promise<Source | null> {
+    const named = this.sources.find((candidate) => candidate.project === project);
+    if (named) {
+      return named;
+    }
+
+    for (const source of this.sources.filter((candidate) => !candidate.project)) {
+      const threads = await within(this.timeoutMs, source.transport.listThreads()).catch(() => []);
+      if (threads.some((thread) => !isAway(thread.id) && thread.project === project)) {
+        return source;
+      }
+    }
+
+    return null;
+  }
+
+  async routines(threadId: string, project = ''): Promise<Routine[]> {
+    const owned = await this.routineOwner(threadId, project);
+
+    return owned ? owned.source.transport.routines(owned.local) : [];
+  }
+
+  async setRoutine(threadId: string, routineId: string, enabled: boolean, project = ''): Promise<Routine[]> {
+    const owned = await this.routineOwner(threadId, project);
+    if (!owned) {
+      throw new Error(AWAY_NOTICE);
+    }
+
+    return owned.source.transport.setRoutine(owned.local, routineId, enabled);
   }
 
   switchAgent(threadId: string, target: StartTarget): Promise<void> {
@@ -193,6 +251,12 @@ export class Hub implements Transport {
     const { source, local } = this.owner(threadId);
 
     return source.transport.send(local, text, attach);
+  }
+
+  takeBack(threadId: string): void {
+    const { source, local } = this.owner(threadId);
+
+    source.transport.takeBack?.(local);
   }
 
   editQueued(threadId: string, queuedId: string, text: string): Promise<void> {

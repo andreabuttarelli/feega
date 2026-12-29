@@ -250,3 +250,14 @@ describe('share panel second pages', () => {
     expect(byId('share-no-invite')).not.toBeNull();
   });
 });
+
+describe('open on my phone, signed out', () => {
+  it('asks to sign in at once instead of waiting for a code', () => {
+    panel({ account: AccountState.SignedOut, pairing: { state: PhoneState.Closed, phones: [] } });
+    goTo('share-row-phone');
+
+    expect(byId('share-signin')).not.toBeNull();
+    expect(byId('share-qr-off')).toBeNull();
+    expect(byId('share-unreachable')).toBeNull();
+  });
+});

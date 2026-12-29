@@ -26,7 +26,7 @@ function Routes() {
       <Stack.Protected guard={gate === Gate.NewPassword}>
         <Stack.Screen name="new-password" />
       </Stack.Protected>
-      <Stack.Protected guard={session === null}>
+      <Stack.Protected guard={session === null} redirectTo={landingOf(gate)}>
         <Stack.Screen name="login" />
         <Stack.Screen name="email" />
       </Stack.Protected>
@@ -39,7 +39,7 @@ function Routes() {
       </Stack.Protected>
       <Stack.Protected guard={gate === Gate.App} redirectTo={landingOf(gate)}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="thread/[id]" />
+        <Stack.Screen name="thread/[id]" options={{ animation: 'none' }} />
         <Stack.Screen name="run/[id]" />
         <Stack.Screen name="page" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="editor" options={{ gestureEnabled: true, fullScreenGestureEnabled: false, animation: 'slide_from_right', contentStyle: { backgroundColor: color.panel } }} />

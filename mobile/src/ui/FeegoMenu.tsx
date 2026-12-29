@@ -1,4 +1,4 @@
-import { BookOpen, Cpu, Gauge, History, MessageSquare, Plus, ShieldCheck, Users } from 'lucide-react-native';
+import { BookOpen, Cpu, Gauge, History, MessageSquare, ShieldCheck, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Dot, dotOf } from '../state/feego-dot';
 import { chipOf } from '../state/models';
@@ -10,7 +10,9 @@ import { UpgradePhase, type ChatSetup, type Thread } from '../transport/types';
 import { color } from '../theme';
 import { CommentsSheet } from './CommentsSheet';
 import { ContextSheet } from './ContextMeter';
-import { FeegoSheet, type FeegoRow } from './FeegoSheet';
+import type { FeegoRow } from './FeegoSheet';
+import { PlusSheet, type AddProps } from './PlusSheet';
+import { SheetRow } from './SheetRow';
 import { ModelSheet } from './ModelSheet';
 import { PolicySheet } from './PolicySheet';
 import { DetailSheet } from './ThreadMenu';
@@ -30,7 +32,7 @@ enum Page {
   Comments = 'comments'
 }
 
-type Props = { thread: string | null; info: Thread | null; target: Choice | null; setup: ChatSetup | null; onAdd: () => void; onPickAgent: () => void; onSwitchAgent: () => void; onClose: () => void };
+type Props = { thread: string | null; info: Thread | null; target: Choice | null; setup: ChatSetup | null; add: AddProps; onPickAgent: () => void; onSwitchAgent: () => void; onClose: () => void };
 
 export function useFeegoDot(setup: ChatSetup | null): Dot {
   const [policy] = usePolicy();
@@ -38,7 +40,7 @@ export function useFeegoDot(setup: ChatSetup | null): Dot {
   return dotOf({ percent: setup?.usage ? usedPercent(setup.usage) : 0, policy, upgrade: setup?.upgrade.phase ?? UpgradePhase.None });
 }
 
-export function FeegoMenu({ thread, info, target, setup, onAdd, onPickAgent, onSwitchAgent, onClose }: Props) {
+export function FeegoMenu({ thread, info, target, setup, add, onPickAgent, onSwitchAgent, onClose }: Props) {
   const [page, setPage] = useState(Page.Root);
   const [policy, choosePolicy] = usePolicy();
   const [level] = useDetail();
@@ -49,8 +51,7 @@ export function FeegoMenu({ thread, info, target, setup, onAdd, onPickAgent, onS
   const through = (act: () => void) => () => (onClose(), act());
 
   const rows: FeegoRow[] = [
-    { id: 'add', title: 'Add photo or file', note: 'Files, pages, boards, pictures', lead: <Plus size={ICON} color={color.text2} />, onPress: through(onAdd) },
-    { id: 'agent', title: name || 'Choose an agent', note: 'Agent', lead: <Users size={ICON} color={color.text2} />, onPress: through(thread === null ? onPickAgent : onSwitchAgent) },
+    { id: 'agent', title: name || 'Choose a provider', note: 'Provider', lead: <Users size={ICON} color={color.text2} />, onPress: through(thread === null ? onPickAgent : onSwitchAgent) },
     ...(thread && setup && modelText ? [{ id: 'model', title: 'Model and reasoning', note: modelText, lead: <Cpu size={ICON} color={color.text2} />, onPress: () => setPage(Page.Model) }] : []),
     { id: 'policy', title: 'Permissions', note: POLICY_ROWS.find((row) => row.id === policy)?.name, lead: <ShieldCheck size={ICON} color={color.text2} />, onPress: () => setPage(Page.Policy) },
     ...(setup?.usage ? [{ id: 'context', title: 'Context used', note: `${usedPercent(setup.usage)}% used`, lead: <Gauge size={ICON} color={color.text2} />, onPress: () => setPage(Page.Context) }] : []),
@@ -87,5 +88,13 @@ export function FeegoMenu({ thread, info, target, setup, onAdd, onPickAgent, onS
     return <CommentsSheet thread={thread} onClose={leave} />;
   }
 
-  return <FeegoSheet rows={rows} onClose={onClose} />;
+  return (
+    <PlusSheet
+      {...add}
+      onClose={onClose}
+      more={rows.map((row) => (
+        <SheetRow key={row.id} title={row.title} note={row.note} lead={row.lead} chevron onPress={row.onPress} />
+      ))}
+    />
+  );
 }

@@ -8,7 +8,7 @@ const click = { kind: StepKind.Click, text: 'Go', src: 'a.svelte:1:1', rect: nul
 
 const complete = (saves: { flow: Flow; images: FlowImage[] }[]) => saves.filter((one) => one.images.length === one.flow.steps.length);
 
-const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, hit: undefined as { x: number; y: number; w: number; h: number } | undefined, peeks: [] as object[], typed: [] as (string | undefined)[] };
+const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, hit: undefined as { x: number; y: number; w: number; h: number } | undefined, error: undefined as string | undefined, peeks: [] as object[], typed: [] as (string | undefined)[] };
 
 function setup() {
   acts.ok = true;
@@ -17,6 +17,7 @@ function setup() {
   acts.signedIn = false;
   acts.landing = undefined;
   acts.hit = undefined;
+  acts.error = undefined;
   acts.peeks = [];
   acts.typed = [];
   const saved: { flow: Flow; images: FlowImage[] }[] = [];
@@ -35,7 +36,7 @@ function setup() {
       }
       acts.typed.push(step.value);
 
-      return { ok: acts.ok, url: acts.signedIn ? '/n' : acts.landing, hit: acts.hit };
+      return { ok: acts.ok, ...(acts.error ? { error: acts.error } : {}), url: acts.signedIn ? '/n' : acts.landing, hit: acts.hit };
     }, shot: async () => (acts.shots++, acts.flat ? 'flat' : 'data:png'), close: () => undefined })
   });
 
@@ -282,6 +283,29 @@ describe('flowsState', () => {
     await flows.replay('f');
 
     expect(acts.typed).toEqual(['demo@example.com', 'pw']);
+  });
+
+  it('leaves a masked phone field to the page so it picks a phone sample', async () => {
+    const { flows } = setup();
+    const masked = { ...flowOf('f') };
+    masked.steps = [{ ...masked.steps[0], kind: StepKind.Input, value: '••••', name: 'Phone' }, masked.steps[1]];
+    flows.show([{ flow: masked, images: {} }], undefined, { email: 'demo@example.com', password: 'pw' });
+
+    await flows.replay('f');
+
+    expect(acts.typed).toEqual(['••••']);
+  });
+
+  it('reports the reason a step failed with and marks it broken', async () => {
+    const { flows } = setup();
+    acts.ok = false;
+    acts.error = "Form not sent: 'Email' is invalid";
+    flows.show([{ flow: flowOf('f'), images: {} }]);
+
+    const report = await flows.replay('f');
+
+    expect(flows.state.results[stepKey('f', 0)]).toEqual({ status: StepStatus.Broken, reason: "Form not sent: 'Email' is invalid" });
+    expect(report).toEqual({ failure: { index: 0, reason: "Form not sent: 'Email' is invalid" }, error: null });
   });
 
   it('leaves the login step broken when the project has no test account', async () => {

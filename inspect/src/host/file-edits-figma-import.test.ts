@@ -71,8 +71,8 @@ describe('importing tokens and components from Figma', () => {
     const { root } = app();
     const edits = fileEdits(root);
     const layout = '.feega/boards/sign-in/board.json';
-    await edits.tokensImport([], [...drafts, { path: layout, content: '{"title":"Sign in","items":[]}' }]);
-    writeFileSync(join(root, layout), '{"title":"Sign in","items":[{"id":"fitted"}]}');
+    await edits.tokensImport([], [...drafts, { path: layout, content: '{"title":"Sign in","items":[{"id":"frame","h":10}]}' }]);
+    writeFileSync(join(root, layout), '{"title":"Sign in","items":[{"id":"frame","h":900}]}');
 
     const undone = await edits.undo();
 
@@ -91,6 +91,19 @@ describe('importing tokens and components from Figma', () => {
     expect(read('src/app.css')).not.toContain('Helvetica');
     await edits.undo();
     expect(read('src/app.css')).toBe(SHEET);
+  });
+
+  it('never takes back a board that holds something added after the import', async () => {
+    const { root } = app();
+    const edits = fileEdits(root);
+    const layout = '.feega/boards/sign-in/board.json';
+    await edits.tokensImport([], [...drafts, { path: layout, content: '{"title":"Sign in","items":[{"id":"frame"}]}' }]);
+    writeFileSync(join(root, layout), '{"title":"Sign in","items":[{"id":"frame"},{"id":"my-note"}]}');
+
+    const undone = await edits.undo();
+
+    expect(undone.ok).toBe(false);
+    expect(existsSync(join(root, layout))).toBe(true);
   });
 
   it('components alone write without any token', async () => {
