@@ -51,7 +51,7 @@ export function FeegoMenu({ thread, info, target, setup, add, onPickAgent, onSwi
   const through = (act: () => void) => () => (onClose(), act());
 
   const rows: FeegoRow[] = [
-    { id: 'agent', title: name || 'Choose an agent', note: 'Agent', lead: <Users size={ICON} color={color.text2} />, onPress: through(thread === null ? onPickAgent : onSwitchAgent) },
+    { id: 'agent', title: name || 'Choose a provider', note: 'Provider', lead: <Users size={ICON} color={color.text2} />, onPress: through(thread === null ? onPickAgent : onSwitchAgent) },
     ...(thread && setup && modelText ? [{ id: 'model', title: 'Model and reasoning', note: modelText, lead: <Cpu size={ICON} color={color.text2} />, onPress: () => setPage(Page.Model) }] : []),
     { id: 'policy', title: 'Permissions', note: POLICY_ROWS.find((row) => row.id === policy)?.name, lead: <ShieldCheck size={ICON} color={color.text2} />, onPress: () => setPage(Page.Policy) },
     ...(setup?.usage ? [{ id: 'context', title: 'Context used', note: `${usedPercent(setup.usage)}% used`, lead: <Gauge size={ICON} color={color.text2} />, onPress: () => setPage(Page.Context) }] : []),
