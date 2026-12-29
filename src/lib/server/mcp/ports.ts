@@ -114,7 +114,7 @@ export type AuditPort = { record: (entry: AuditEntry) => Promise<void> };
 
 export type AppTool = { slug: string; app: string; description: string; input: unknown };
 
-export type AppsPort = { search: (orgId: string, query: string) => Promise<AppTool[]>; run: (orgId: string, tool: string, args: Record<string, unknown>) => Promise<unknown> };
+export type AppsPort = { search: (orgId: string, query: string) => Promise<AppTool[]>; run: (orgId: string, tool: string, args: Record<string, unknown>) => Promise<unknown>; read: (orgId: string, tool: string, args: Record<string, unknown>, apps: string[]) => Promise<unknown> };
 
 export type McpPorts = { apps: AppsPort; projects: ProjectsPort; repo: RepoPort; live: LivePort; cloud: CloudPort; sandbox: SandboxPort; clock: Clock; audit: AuditPort };
 

@@ -24,6 +24,7 @@ import type { ProxyDeps } from '$lib/server/ai-credits/messages-proxy';
 import { Caller, machineCallerOf } from '$lib/server/cloud-sandbox/machine-auth';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
 import { runLedger } from './capped-ledger';
+import { readableApps } from './readable';
 import { RUN_HEADER } from '../../../../inspect/src/host/ai/credits-relay';
 import type { Ask } from './decide';
 import { proactiveDb, proactiveStoreOf } from './db-store';
@@ -155,6 +156,17 @@ export async function cappedDeps(request: Request, deps: ProxyDeps): Promise<Pro
   const project = (await home(caller.sandboxId))?.projectId ?? null;
 
   return { ...deps, ledger: await runLedger(deps.ledger, proactiveStoreOf(proactiveDb()), project, mark) };
+}
+
+export async function machineReader(request: Request): Promise<{ orgId: string; apps: string[] } | null> {
+  const caller = await machineCallerOf(request, machineAuth());
+  if (caller.kind !== Caller.Machine || !switchedOn(env) || !(await canEdit(caller.orgId, caller.userId))) {
+    return null;
+  }
+  const project = (await home(caller.sandboxId))?.projectId;
+  const apps = project ? await readableApps(proactiveStoreOf(proactiveDb()), project) : null;
+
+  return apps ? { orgId: caller.orgId, apps } : null;
 }
 
 export async function recordConsent(orgId: string, toolkit: string, userId: string): Promise<void> {

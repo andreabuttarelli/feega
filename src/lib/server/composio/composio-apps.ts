@@ -7,6 +7,13 @@ type Config = { apiKey: string; fetcher?: typeof fetch };
 
 type RawTool = { slug: string; toolkit?: { slug?: string }; description?: string; input_parameters?: unknown };
 
+const READS_HINT = 'readOnlyHint';
+const WRITES_HINTS = ['createHint', 'updateHint', 'destructiveHint'];
+const NOT_READ_ONLY = 'This tool is not marked as only reading. Prepare what it would do and ask in chat.';
+const NOT_FOLLOWED = 'This app is not followed by this project.';
+
+const onlyReads = (tags: string[] = []): boolean => tags.includes(READS_HINT) && !tags.some((tag) => WRITES_HINTS.includes(tag));
+
 const toolOf = (raw: RawTool): AppTool => ({ slug: raw.slug, app: raw.toolkit?.slug ?? '', description: raw.description ?? '', input: raw.input_parameters ?? {} });
 
 export function composioApps({ apiKey, fetcher = fetch }: Config): AppsPort {
@@ -26,7 +33,30 @@ export function composioApps({ apiKey, fetcher = fetch }: Config): AppsPort {
     return [...new Set(items.flatMap((item) => item.toolkit?.slug ?? []))];
   }
 
+  async function run(orgId: string, tool: string, args: Record<string, unknown>): Promise<unknown> {
+    const out = await call<{ successful: boolean; data?: unknown; error?: string }>(`/tools/execute/${encodeURIComponent(tool)}`, { method: 'POST', body: JSON.stringify({ user_id: orgId, arguments: args, version: 'latest' }) });
+    if (!out.successful) {
+      throw new ToolRefusal(out.error ?? 'The app refused the call.');
+    }
+
+    return out.data;
+  }
+
   return {
+    run,
+
+    async read(orgId, tool, args, apps) {
+      const found = await call<{ toolkit?: { slug?: string }; tags?: string[] }>(`/tools/${encodeURIComponent(tool)}`);
+      if (!apps.includes(found.toolkit?.slug ?? '')) {
+        throw new ToolRefusal(NOT_FOLLOWED);
+      }
+      if (!onlyReads(found.tags)) {
+        throw new ToolRefusal(NOT_READ_ONLY);
+      }
+
+      return run(orgId, tool, args);
+    },
+
     async search(orgId, query) {
       const apps = await appsOf(orgId);
       if (apps.length === 0) {
@@ -36,15 +66,6 @@ export function composioApps({ apiKey, fetcher = fetch }: Config): AppsPort {
       const { items = [] } = await call<{ items?: RawTool[] }>(`/tools?${params}`);
 
       return items.map(toolOf);
-    },
-
-    async run(orgId, tool, args) {
-      const out = await call<{ successful: boolean; data?: unknown; error?: string }>(`/tools/execute/${encodeURIComponent(tool)}`, { method: 'POST', body: JSON.stringify({ user_id: orgId, arguments: args, version: 'latest' }) });
-      if (!out.successful) {
-        throw new ToolRefusal(out.error ?? 'The app refused the call.');
-      }
-
-      return out.data;
     }
   };
 }

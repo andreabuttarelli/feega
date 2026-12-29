@@ -315,6 +315,7 @@ export const FAMILIES: Family[] = [
     summary: 'Tools of the apps the team connected in Feega (Google Analytics, PostHog, Notion, Slack, Linear, Figma, GitHub and more). Needs sign-in.',
     actions: {
       find: { tool: 'feega_find_app_tools', access: Access.Read, risk: ActionRisk.Network, hint: 'search by query: slug, description and input schema of each' },
+      read: { tool: 'feega_read_app_tool', access: Access.Read, risk: ActionRisk.Network, hint: 'run a tool marked as only reading; needs tool, arguments' },
       run: { tool: 'feega_run_app_tool', lean: LeanTool.Outward, hint: 'run a found tool as the team; needs tool, arguments' }
     }
   },

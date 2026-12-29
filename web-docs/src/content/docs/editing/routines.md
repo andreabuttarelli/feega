@@ -49,7 +49,7 @@ For a project in Feega Cloud, a routine that is on runs at its time, in your tim
 
 Connected apps are followed too, with no switch. News goes to the project's main agent, which answers, ignores it or hands it out. One piece of news reaches one project only. Feega also looks at the repository every three hours for new commits, issues and pull requests. News and checks wait for daytime, 8:00 to 20:00.
 
-Feega reads who, where, when and the subject or title of an event. It never reads the text of a message.
+Feega stores who, where, when and the subject or title of an event, not the text of a message. While it works, the agent may open things in the app with tools marked as only reading. It never sends, changes or deletes by itself: it prepares the action and asks you.
 
 To stop, disconnect the app, or ask in chat: "don't follow Gmail in this project".
 

@@ -4,11 +4,12 @@ import { OrgAction } from '$lib/org-roles';
 import { appsAccess } from '$lib/server/composio/apps-access-live';
 import { appsPort } from '$lib/server/composio/instance';
 import { ToolRefusal } from '$lib/server/mcp/ports';
+import { machineReader } from '$lib/server/proactive/live';
 
 const BAD_GATEWAY = 502;
 
 export const GET: RequestHandler = async ({ request, url }) => {
-  const access = await appsAccess(request, url, OrgAction.ManageApps);
+  const access = (await machineReader(request)) ?? (await appsAccess(request, url, OrgAction.ManageApps));
   if (access instanceof Response) {
     return access;
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
 import { cappedLedger, runLedger } from './capped-ledger';
+import { readableApps } from './readable';
 import { memoryStore } from './memory-store';
 import { RULES, runCredits } from './rules';
 import { RunKind, RunState, type Run } from './store';
@@ -117,5 +118,19 @@ describe('whose AI requests are capped', () => {
     const capped = await runLedger(ledger(), w.store, projectId, mark);
 
     expect(await capped.reserve(hold('r1', 1))).toBe(Reserve.Insufficient);
+  });
+});
+
+describe('a machine reading a connected app', () => {
+  const project = { orgId: 'org', projectId: 'p1', userId: 'ada', followed: ['zorblax'] };
+
+  it('may, only while a run of its project is open', async () => {
+    const w = await world();
+    const run = await w.waiting('p1');
+    const store = { ...w.store, project: async () => project as never };
+
+    expect(await readableApps(store, 'p1')).toBeNull();
+    await w.store.move(run.id, RunState.Waiting, { state: RunState.Running });
+    expect(await readableApps(store, 'p1')).toEqual(['zorblax']);
   });
 });

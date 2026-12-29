@@ -6,7 +6,7 @@ export const AUTO_TICK_MS = 30_000;
 
 const WATCH_ID = 'watch';
 const HOME = '/';
-const WATCH_PROMPT = 'New activity arrived. Look at what it means for this project and prepare what would help. Send, post, comment, merge, publish, delete and buy nothing: draft it instead.';
+const WATCH_PROMPT = 'New activity arrived. Look at what it means for this project and prepare what would help. To read from a connected app use feega_app_tools with action find, then read. Send, post, comment, merge, publish, delete and buy nothing: draft it and ask in chat.';
 
 type Job = { id: string; agent: string; routineId: string | null; wokeBy: string; content: string; tokenCap: number };
 

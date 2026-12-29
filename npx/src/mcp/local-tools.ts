@@ -104,6 +104,15 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
   const show = (query: string, project?: string) => answer(`/point?${query}`, wantOf({ project }));
   const showView = (query: string, project?: string) => answer(`/show?${query}`, wantOf({ project }));
 
+  const appAnswer = async (path: string, tool: string, args: Record<string, unknown>): Promise<unknown> => {
+    const reply = await answer(path, { cwd }, { tool, arguments: args });
+    if (typeof reply.error === 'string') {
+      throw new Error(reply.error);
+    }
+
+    return reply.data;
+  };
+
   return autoPoint({
     ...pointTools(show, chat),
     ...showTools(showView, chat),
@@ -193,14 +202,8 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...teamTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...appTools({
       findTools: async (query) => (await answer(`/apps/tools?${new URLSearchParams({ query })}`, { cwd })).tools as unknown[],
-      runTool: async (tool, args) => {
-        const reply = await answer('/apps/run', { cwd }, { tool, arguments: args });
-        if (typeof reply.error === 'string') {
-          throw new Error(reply.error);
-        }
-
-        return reply.data;
-      }
+      runTool: (tool, args) => appAnswer('/apps/run', tool, args),
+      readTool: (tool, args) => appAnswer('/apps/read', tool, args)
     }),
     ...penpotTools({ credentials: penpotCredentials({ vars: () => projectVars(cwd), keys: fileAccessKeys(), trusted: fileTrustedHosts() }), read: penpotFile }),
     feega_editors: {
