@@ -74,7 +74,7 @@ export function ModelSheet({ thread, setup, agentName, onClose }: Props) {
             </View>
           ))}
           {rest.length > 0 && !more ? <SheetRow title="More models" note={`${rest.length} more`} chevron onPress={() => setMore(true)} /> : null}
-          {[...shown, ...rest].some((value) => value.zeroRetention) ? <Text style={styles.legend}>ZDR: zero data retention, prompts are not stored.</Text> : null}
+          {[...shown, ...rest].some((value) => value.zeroRetention) ? <Text style={styles.legend}>ZDR: the model&apos;s provider keeps no copy of your prompts.</Text> : null}
         </>
       ) : null}
       {effort ? (
