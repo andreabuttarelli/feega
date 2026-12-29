@@ -78,7 +78,7 @@ export function sandboxDeps(): Deps | null {
       emailOf: async (userId) => ((await db.from('profiles').select('email').eq('id', userId).maybeSingle()).data as { email: string | null } | null)?.email ?? null,
       send: (mail) => sendEmail(mail)
     };
-    deps.alert = async (row, kind) => void (await sendMail(mailer, { userId: row.createdBy, projectId: row.projectId, repo: row.repo }, kind));
+    deps.alert = async (row, kind, deleteOnMs) => void (await sendMail(mailer, { userId: row.createdBy, projectId: row.projectId, repo: row.repo }, kind, deleteOnMs));
     deps.installUrl = teamInstallationUrl;
     deps.cleaning = cleaningOf({
       saved: deps.saved,

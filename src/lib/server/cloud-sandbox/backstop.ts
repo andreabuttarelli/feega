@@ -23,13 +23,14 @@ export enum Backstop {
 export enum Alert {
   NotSaved = 'not-saved',
   Lost = 'lost',
-  Removed = 'removed'
+  Removed = 'removed',
+  Expiring = 'expiring'
 }
 
 const OTHER_SAVE_WAIT_MS = 60_000;
 const UNANSWERED: NotSaved = { outcome: SaveOutcome.Failed, message: 'The machine did not answer.' };
 
-export type BackstopDeps = SaveDeps & { copies?: CopyStore; alert?: (row: SandboxRow, kind: Alert) => Promise<void> };
+export type BackstopDeps = SaveDeps & { copies?: CopyStore; alert?: (row: SandboxRow, kind: Alert, deleteOnMs?: number) => Promise<void> };
 
 export type BackstopResult = { stop: boolean; how: Backstop };
 

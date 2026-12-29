@@ -14,6 +14,7 @@ import { DUE, Due, lastLifeOf, startOf } from './due';
 import { ranInMs } from './time-ran';
 import { carriedOver, StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { change } from './saved-claim';
+import { retire, Retired } from './retire';
 import { provenBefore } from './disk-take';
 import { SandboxState, isLive } from './states';
 
@@ -360,7 +361,8 @@ async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime)
       }
 
       if (KEEPS_DISK[row.provider]) {
-        await keepDisk(deps, row);
+        const retired = await retire(deps, row);
+        retired === Retired.Deleted ? tally.deleted++ : await keepDisk(deps, row);
 
         return;
       }

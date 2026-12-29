@@ -1,0 +1,92 @@
+import { Alert } from './backstop';
+import { lastLifeOf } from './due';
+import type { SandboxRow } from './ledger-db';
+import { UNUSED_DELETE_MS, UNUSED_NOTICE_MS } from './limits';
+import { ReconcileAction } from './reconcile';
+import { change } from './saved-claim';
+import { noteReconcile, type Deps } from './service';
+import { SandboxState } from './states';
+
+export enum Retired {
+  Deleted = 'deleted',
+  Kept = 'kept'
+}
+
+enum Mode {
+  Off = 'off',
+  DryRun = 'dry-run',
+  On = 'on'
+}
+
+type Switch = { mode: Mode.Off | Mode.DryRun } | { mode: Mode.On; sinceMs: number };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function switchOf(value: string | undefined): Switch {
+  if (value === Mode.DryRun) {
+    return { mode: Mode.DryRun };
+  }
+
+  const sinceMs = value && DATE.test(value) ? Date.parse(value) : NaN;
+
+  return Number.isFinite(sinceMs) ? { mode: Mode.On, sinceMs } : { mode: Mode.Off };
+}
+
+async function provenOf(deps: Deps, row: SandboxRow): Promise<boolean> {
+  return ((await deps.saved?.get(row.projectId))?.cleanAtMs ?? 0) >= lastLifeOf(row);
+}
+
+async function report(deps: Deps, row: SandboxRow): Promise<void> {
+  if (deps.nowMs() - lastLifeOf(row) < UNUSED_DELETE_MS) {
+    return;
+  }
+
+  console.warn(JSON.stringify({ event: 'sandbox_unused_dry_run', providerName: row.providerName, projectId: row.projectId, lastUsedAt: new Date(lastLifeOf(row)).toISOString(), wouldDelete: await provenOf(deps, row) }));
+}
+
+async function tellFirst(deps: Deps, row: SandboxRow, deleteOnMs: number): Promise<void> {
+  await deps.alert!(row, Alert.Expiring, deleteOnMs);
+  await change(deps.saved!, row.projectId, (now) => (now ? { ...now, noticedAtMs: deps.nowMs() } : null));
+}
+
+async function remove(deps: Deps, row: SandboxRow): Promise<Retired> {
+  if (!(await deps.store.move(row.id, [row.state], SandboxState.Deleted))) {
+    return Retired.Kept;
+  }
+
+  const fresh = await deps.store.byProject(row.projectId);
+  if (fresh?.state !== SandboxState.Deleted || lastLifeOf(fresh) !== lastLifeOf(row) || !(await provenOf(deps, fresh))) {
+    return Retired.Kept;
+  }
+
+  try {
+    await deps.provider.remove(row.providerName);
+  } catch (error) {
+    await deps.store.move(row.id, [SandboxState.Deleted], row.state);
+    throw error;
+  }
+  await noteReconcile(deps, ReconcileAction.DeleteIdle, { row, providerName: row.providerName }, 'unused for the retention period, nothing lived only on it');
+
+  return Retired.Deleted;
+}
+
+export async function retire(deps: Deps, row: SandboxRow): Promise<Retired> {
+  const chosen = switchOf(deps.env.SANDBOX_IDLE_DELETE);
+  if (chosen.mode === Mode.DryRun) {
+    await report(deps, row);
+  }
+  if (chosen.mode !== Mode.On || !deps.alert || !(await provenOf(deps, row))) {
+    return Retired.Kept;
+  }
+
+  const nowMs = deps.nowMs();
+  const dueAtMs = Math.max(lastLifeOf(row), chosen.sinceMs) + UNUSED_DELETE_MS;
+  const noticedAtMs = (await deps.saved!.get(row.projectId))?.noticedAtMs ?? 0;
+  if (noticedAtMs < lastLifeOf(row)) {
+    nowMs >= dueAtMs - UNUSED_NOTICE_MS && (await tellFirst(deps, row, Math.max(dueAtMs, nowMs + UNUSED_NOTICE_MS)));
+
+    return Retired.Kept;
+  }
+
+  return nowMs >= Math.max(dueAtMs, noticedAtMs + UNUSED_NOTICE_MS) ? remove(deps, row) : Retired.Kept;
+}
