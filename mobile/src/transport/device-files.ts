@@ -1,12 +1,15 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { Files } from './vault';
 
-const ROOT = 'chats';
+export enum FilesRoot {
+  Chats = 'chats',
+  Outbox = 'outbox'
+}
 
-const rootDir = () => new Directory(Paths.document, ROOT);
+const rootDir = (root: FilesRoot) => new Directory(Paths.document, root);
 
-export function deviceFiles(computer: string): Files {
-  const dir = () => new Directory(rootDir(), encodeURIComponent(computer));
+export function deviceFiles(computer: string, root: FilesRoot = FilesRoot.Chats): Files {
+  const dir = () => new Directory(rootDir(root), encodeURIComponent(computer));
   const at = (name: string) => new File(dir(), encodeURIComponent(name));
 
   return {
@@ -22,4 +25,4 @@ export function deviceFiles(computer: string): Files {
   };
 }
 
-export const clearDeviceFiles = async (): Promise<void> => void (rootDir().exists && rootDir().delete());
+export const clearDeviceFiles = async (): Promise<void> => void (rootDir(FilesRoot.Chats).exists && rootDir(FilesRoot.Chats).delete());
