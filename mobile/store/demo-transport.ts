@@ -27,7 +27,7 @@ const THREADS: Thread[] = [
   { id: 'mac|footer', agent: 'Codex', title: 'Tidy the footer links', last: 'Merged the two link lists into one.', updatedAt: NOW - 8 * HOUR_MS, running: false, project: 'journal' },
   { id: 'mac|grid', agent: 'Designer', title: 'Check the page grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - 20 * HOUR_MS, running: false, project: 'feega-site' },
   { id: 'mac|dark', agent: 'Claude Code', title: 'Add a dark theme', last: 'Colours are variables now.', updatedAt: NOW - 26 * HOUR_MS, running: false, project: 'studio-pages' },
-  { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 12 * MINUTE_MS, running: true, project: 'feega-site' },
+  { id: 'mac|rewrite', agent: 'Claude Code', title: 'Shorter install note', last: 'Trying two versions of the line.', updatedAt: NOW - 12 * MINUTE_MS, running: true, project: 'feega-site' },
   { id: 'mac|pricing', agent: 'Codex', title: 'Rework the pricing page so the three plans line up on small screens and the yearly toggle stays visible', last: 'Both plans now share one card height and the toggle sticks under the header.', updatedAt: NOW - 6 * HOUR_MS, running: false, project: 'shop' },
   { id: 'mac|mail', agent: 'Claude Code', title: 'Fix the unsubscribe link', last: 'Link now works in every client.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'mail' },
   { id: 'mac|blog', agent: 'Codex', title: 'Add reading time to posts', last: 'Shown under every title.', updatedAt: NOW - 31 * HOUR_MS, running: false, project: 'blog' },
@@ -48,6 +48,10 @@ const PREVIEW = { id: 'pv-agents', title: 'Agents', route: '/agents', url: AGENT
 const done = (id: string, title: string) => ({ kind: ItemKind.Tool as const, tool: { id, title, state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } });
 
 const HISTORY: Record<string, Item[]> = {
+  'mac|contrast': [
+    { kind: ItemKind.User, text: 'Some labels are hard to read on the pricing page.' },
+    { kind: ItemKind.Agent, text: 'Fixed 9 low contrast labels.' }
+  ],
   'mac|hero': [
     { kind: ItemKind.User, text: 'The agents page says nothing about the team. Say it in one line.' },
     { kind: ItemKind.Agent, text: 'I changed the headline, the line under it and the button.' },

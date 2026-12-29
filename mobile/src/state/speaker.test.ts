@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FEEGO, assignLooks, homeLookOf } from '../../../packages/faces/src';
+import { DEFAULT_FEEGO, assignLooks } from '../../../packages/faces/src';
 import type { Roster } from '../transport/types';
 import { speakerOf } from './speaker';
 
@@ -27,10 +27,17 @@ describe('who speaks in a chat', () => {
     expect(shown(speaker.look)).toEqual(DEFAULT_FEEGO);
   });
 
+  it('never shows the old lead name', () => {
+    const speaker = speakerOf({ agent: 'claude', slug: 'designer' }, roster);
+
+    expect(speaker.name).toBe('Feego');
+    expect(shown(speaker.look)).toEqual(DEFAULT_FEEGO);
+  });
+
   it('calls a chat with no team agent Feego, never its provider', () => {
     const speaker = speakerOf({ agent: 'codex', slug: null }, roster);
 
     expect(speaker.name).toBe('Feego');
-    expect(shown(speaker.look)).toEqual(homeLookOf('codex'));
+    expect(shown(speaker.look)).toEqual(DEFAULT_FEEGO);
   });
 });

@@ -43,6 +43,8 @@ import { CLOUD_CHATS } from '../state/cloud-chats';
 import { hold, sentAs } from '../state/held-first';
 import { projectChoices } from '../state/project-choices';
 import { ProjectChip } from './ProjectChip';
+import { AgentFace } from './AgentFace';
+import { FEEGO } from '../state/speaker';
 import { useHeld } from './use-held';
 import { useProjects } from './use-projects';
 import { WhereSheet } from './WhereSheet';
@@ -94,6 +96,8 @@ const FEEGA_ORIGIN = 'feega';
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
+const LEAD_SLUG = 'designer';
+const WAITING_FACE = 28;
 const COMPUTER_OFF = 'Goes when Feega is open on your computer.';
 const WAIT_NOTE = 'Still getting ready. Try again in a moment.';
 const SHEET_SETTLE_MS = 450;
@@ -110,9 +114,9 @@ const OPENING_NOTICE = 'Waiting for your computer…';
 const HELD_NOTICE = 'The project did not open yet. Still trying.';
 const TAKE_BACK = 'Take back';
 
-type Props = { id: string; project?: string; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+type Props = { id: string; project?: string; fixed?: boolean; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
-export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
+export function ThreadView({ id, project, fixed = false, seed, onThread, onStatus }: Props) {
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
@@ -288,6 +292,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     return () => (opening.remove(), closing.remove());
   }, []);
 
+  const openCreated = (created: string) => router.replace({ pathname: '/thread/[id]', params: { id: created, ...(project && { project }) } });
+
   const answer = (permission: string, option: string | null) => {
     setItems((current) => applyEvent(current, { kind: EventKind.Answered, id: permission }));
     transport.answer(id, permission, option);
@@ -372,7 +378,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       return;
     }
 
-    target === null && suggestion !== null && setTarget(suggestion);
+    const lead = choicesOf(roster.team, roster.providers, '').find((choice) => choice.target.slug === LEAD_SLUG) ?? suggestion;
+    target === null && lead !== null && setTarget(lead);
   }, [id, target, suggestion]);
 
   useEffect(() => {
@@ -382,7 +389,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
 
   useEffect(() => {
     const created = project ? sentAs(project) : undefined;
-    id === NEW_CHAT && !waitingFirst && created && router.replace(`/thread/${created}`);
+    id === NEW_CHAT && !waitingFirst && created && openCreated(created);
   }, [id, project, waitingFirst]);
 
   useEffect(() => {
@@ -443,7 +450,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, { ...attach, mid }).then((created) => (rememberFirst(created, first, mid), router.replace(`/thread/${created}`)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
+      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, { ...attach, mid }).then((created) => (rememberFirst(created, first, mid), openCreated(created)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
 
       return;
     }
@@ -492,6 +499,12 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
               {reviews.map((set) => (
                 <ReviewCard key={set.id} set={set} />
               ))}
+              {computerOff && rows.at(-1)?.item.kind === ItemKind.User && (
+                <View style={styles.waiting}>
+                  <AgentFace look={(speaker ?? FEEGO).look} size={WAITING_FACE} />
+                  <Text style={styles.waitingText}>{COMPUTER_OFF}</Text>
+                </View>
+              )}
               <Text style={styles.working}>{opening ? OPENING_NOTICE : working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
@@ -532,7 +545,6 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
           </Pressable>
         </View>
       )}
-      {computerOff ? <Text style={styles.away}>{COMPUTER_OFF}</Text> : null}
       {readOnly(id, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : (
@@ -542,7 +554,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
           dot={feegoDot}
           above={
             <>
-              {id === NEW_CHAT ? <ProjectChip project={project} chats={known} onPick={(name) => router.setParams({ project: name })} /> : null}
+              {id === NEW_CHAT && !fixed && !waitingFirst ? <ProjectChip project={project} chats={known} onPick={(name) => router.setParams({ project: name })} /> : null}
               <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
               <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
             </>
@@ -608,6 +620,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
 }
 
 const styles = StyleSheet.create({
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  waitingText: { flexShrink: 1, color: color.text3, fontFamily: face.body, fontSize: font.small },
   screen: { flex: 1, backgroundColor: color.panel },
   listBox: { flex: 1 },
   list: { paddingHorizontal: space.gutter, paddingVertical: space.s4 },

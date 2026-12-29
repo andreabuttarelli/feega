@@ -31,6 +31,7 @@ import { ThreadView } from '../../src/ui/ThreadView';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { useRoom } from '../../src/ui/use-room';
+import { recentProject } from '../../src/ui/use-team';
 
 const ICON = 20;
 const ROUND = 40;
@@ -76,6 +77,7 @@ export default function Chats() {
     return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
   }
 
+  const here = project ?? recentProject();
   const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
   const choose = (next: string | null) => (setProject(next), stop());
 
@@ -86,7 +88,7 @@ export default function Chats() {
         </HeaderAction>
       ]
     : [
-        <HeaderAction key="new" label="New chat" onPress={() => router.push(project ? { pathname: '/thread/[id]', params: { id: 'new', project } } : '/thread/new')}>
+        <HeaderAction key="new" label="New chat" onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new', ...(here && { project: here }) } })}>
           <Round>
             <Plus size={ICON} color={color.text} />
           </Round>
@@ -114,7 +116,7 @@ export default function Chats() {
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <View style={styles.chats}>
             <ShownWhile shown={!over}>
-              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name } })} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
+              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
             </ShownWhile>
             <EdgeFade />
           </View>
