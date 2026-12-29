@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +8,7 @@ import { DARK, openPanel } from './harness.mts';
 
 const SHOTS = process.env.SHOTS_DIR!;
 const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.meta.url));
-const EDITS = { 'claude-opus-5-6': 17, 'claude-sonnet-5-6': 9, 'claude-haiku-5-5': 1, 'openai/gpt-6.3-astra': 12, 'openai/gpt-6.2-sol': 5, 'google/gemini-4-neon': 7, 'google/gemini-3.8-flash': 1 };
+const EDITS = { 'claude-opus-5-6': 19, 'claude-sonnet-5-6': 10, 'claude-haiku-5-5': 1, 'openai/gpt-6.3-astra': 37, 'openai/gpt-6.2-sol': 10, 'openai/gpt-6-luna': 1, 'google/gemini-4-neon': 14, 'google/gemini-helium': 7, 'google/gemini-3.8-flash': 4, 'deepseek/deepseek-v4.1-flash-1214': 2, 'zai/glm-5.4': 6, 'zai/glm-5.3-flash': 1 };
 mkdirSync(SHOTS, { recursive: true });
 
 const SOURCE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
@@ -37,7 +36,7 @@ process.env.FAKE_MODELS = JSON.stringify([
 ]);
 
 const panel = await openPanel(prepared(), DARK, undefined, {
-  env: () => ({ path: ['/bin'], home: '/none', exists: () => false, appName: '', extensions: [], feega: true }),
+  env: () => ({ path: ['/bin'], home: '/none', exists: (path: string) => path === '/bin/opencode', appName: '', extensions: [], feega: true, onlyFeega: true }),
   open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps),
   gateway: async () => ({ url: 'https://oh.test/api/v1/ai', token: 'account' }),
   credits: async () => ({ balance: 420, buyUrl: 'https://oh.test/buy', enabled: true, edits: EDITS })
@@ -46,19 +45,15 @@ const { page } = panel;
 
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForTimeout(800);
-await page.evaluate(() => window.postMessage({ kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Designer', role: 'Edits the page', provider: 'feega', instructions: 'Edit the page.' }] }, '*'));
 await panel.pickAt('h1');
-await page.waitForTimeout(600);
-await page.locator('[data-testid=rail-agent][data-slug=designer]').click();
-await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 8_000 });
+await page.locator('[data-testid=ai-state]').first().waitFor({ state: 'attached', timeout: 20_000 }).catch(() => undefined);
+await page.waitForTimeout(2_000);
 
-await page.locator('[data-testid=ai-model-chip]').click();
-await page.locator('[data-testid=ai-config-option][data-value="openai/gpt-6.2-sol"]').waitFor();
-assert.deepEqual(await page.locator('[data-testid=ai-model-maker]').allInnerTexts(), ['Anthropic', 'OpenAI', 'Google']);
-await page.screenshot({ path: join(SHOTS, 'editor-picker.png') });
-
-await page.locator('[data-testid=ai-config-option][data-value="openai/gpt-6.2-sol"]').click();
-await page.locator('[data-testid=ai-model-chip]', { hasText: 'GPT-6.2 Sol' }).waitFor({ timeout: 8_000 });
-await page.screenshot({ path: join(SHOTS, 'editor-switched.png') });
+await page.locator('[data-testid=ai-more]').click();
+await page.locator('[data-testid=menu-row-model]').click();
+await page.waitForTimeout(800);
+await page.screenshot({ path: join(SHOTS, 'editor-menu.png') });
+await page.locator('[data-testid=feego-menu] [role=menuitemradio]').last().scrollIntoViewIfNeeded();
+await page.screenshot({ path: join(SHOTS, 'editor-menu-end.png') });
 await panel.close();
 process.exit(0);

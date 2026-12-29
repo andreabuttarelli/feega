@@ -503,7 +503,9 @@
       const pending = chosenEarly(config.category);
       const active = pending || config.current;
 
-      return config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) }));
+      const pick = (one: (typeof config.values)[number]): MenuRow => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) });
+
+      return groupsOf(config.values).flatMap(({ label, values }) => [...(label ? [{ kind: RowKind.Head as const, id: `maker-${label}`, label }] : []), ...values.map(pick)]);
     };
     const earlyPicks: MenuRow[] = plain.map((one) => ({ kind: RowKind.Pick, id: `early-${one.id}`, label: one.name, on: store.agent ? early[store.agent] === one.id : false, run: closing(() => store.agent && (early = { ...early, [store.agent]: one.id })) }));
     const upgrade: MenuRow[] = upgradeLine?.action === LineAction.Switch ? [{ kind: RowKind.Action, id: 'upgrade', label: `${upgradeLine.text.replace(/ ·$/, '')} · switch`, run: closing(() => tohost({ kind: ToHost.AiUpgradeSwitch })) }] : [];
