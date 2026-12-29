@@ -6,7 +6,7 @@
 }
 
 body:has(.shell.chat-layout) {
-  --ui-canvas-bg: var(--sh-bg);
+  --ui-canvas-bg: var(--sh-surface);
 }
 
 .shell.chat-layout {
@@ -17,15 +17,16 @@ body:has(.shell.chat-layout) {
   --ui-menu: var(--sh-card);
   --ui-text: #f1efe9;
   --ui-text-2: #b9b4aa;
-  --ui-text-3: #8b877f;
+  --ui-text-3: #96928a;
   --ui-accent: #1f5eff;
   --ui-orange: var(--sh-warm);
-  --chat-surface: var(--sh-panel);
+  --chat-surface: var(--sh-surface);
+  --bar-control-h: var(--sh-h32);
   --seg-h: var(--sh-h32);
   --seg-r: 16px;
   --seg-pad: var(--sh-row-pad);
   --seg-text: var(--sh-small);
-  --cl-stage: var(--sh-bg);
+  --cl-stage: var(--sh-surface);
   --ui-divider: transparent;
   background: var(--ui-bg);
   color: var(--ui-text);
@@ -865,4 +866,8 @@ body:has(.shell.chat-layout) {
 
 .shell.chat-layout:has([data-testid='home-start']) .frames {
   inset: 0;
+}
+
+.shell.chat-layout .view:has(.canvas-hold:not(.stowed)) .backdrop > .frame {
+  visibility: hidden;
 }

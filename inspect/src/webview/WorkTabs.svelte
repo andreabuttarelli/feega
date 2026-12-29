@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { revealTab } from './tab-scroll';
+  import { Edge, fadesOf, revealTab } from './tab-scroll';
   import type { Snippet } from 'svelte';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import Boxes from '@lucide/svelte/icons/boxes';
@@ -88,6 +88,27 @@
   const fullWidths = new Map<string, number>();
   const widthKey = (tab: BarTab) => `${tab.id}|${tab.title}`;
 
+  const SEGMENTED = '.shell-bar';
+  const FADE_PX = 32;
+
+  function fade() {
+    if (!strip) {
+      return;
+    }
+    const open = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    const fades = fadesOf(strip, strip.getBoundingClientRect(), open?.getBoundingClientRect() ?? null, FADE_PX);
+    strip.style.setProperty('--fade-start', `${fades[Edge.Start]}px`);
+    strip.style.setProperty('--fade-end', `${fades[Edge.End]}px`);
+  }
+
+  function reveal() {
+    const open = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (strip && open) {
+      revealTab(strip, open);
+    }
+    fade();
+  }
+
   let bar = $state<HTMLElement | null>(null);
   let small = $state.raw<string[]>([]);
   let rest = $state.raw<string[]>([]);
@@ -104,6 +125,12 @@
 
   function fitTabs() {
     if (!bar || !strip || bar.clientWidth === 0) {
+      return;
+    }
+    if (bar.closest(SEGMENTED)) {
+      small = [];
+      rest = [];
+      requestAnimationFrame(reveal);
       return;
     }
     for (const one of strip.querySelectorAll<HTMLElement>('[data-key]:not(.small)')) {
@@ -170,6 +197,7 @@
     if (strip && shown) {
       revealTab(strip, shown);
     }
+    requestAnimationFrame(fade);
   });
 
   const found = $derived.by(() => {
@@ -333,7 +361,8 @@
 {/snippet}
 
 <div class="bar" role="presentation" data-testid="tab-bar" bind:this={bar} ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
-  <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
+  <div class="track">
+  <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip} onscroll={fade}>
     {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
       {@const slug = tab.views ? null : lists(tab)}
       <div
@@ -454,6 +483,7 @@
         {/if}
       </div>
     {/if}
+  </div>
   </div>
   {#if topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
   <TabActions {pieces} {share} {publish} />
@@ -807,6 +837,76 @@
   .back {
     color: var(--ui-text-3);
   }
+  .track {
+    display: contents;
+  }
+
+  :global(.shell-bar) .track {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    min-width: 0;
+    height: var(--bar-control-h);
+    margin: 0 auto;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--ui-input);
+    -webkit-app-region: no-drag;
+  }
+
+  :global(.shell-bar) .wt-strip {
+    gap: 0;
+  }
+
+  :global(.shell-bar) .wt-strip {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px), #000 calc(100% - var(--fade-end, 0px)), transparent);
+  }
+
+  :global(.shell-bar) .tab,
+  :global(.shell-bar) .tab.on {
+    flex: 1 1 220px;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 128px;
+    max-width: 220px;
+    height: calc(var(--bar-control-h) - 4px);
+  }
+
+  :global(.shell-bar) .tab.pinned {
+    flex: none;
+    min-width: 0;
+  }
+
+  :global(.shell-bar) .tab:hover {
+    background: var(--ui-hover);
+  }
+
+  :global(.shell-bar) .tab.on {
+    background: var(--ui-input-hover);
+    box-shadow: inset 0 0 0 1px var(--ui-field-border);
+  }
+
+  :global(.shell-bar) .tab:not(.on):not(:hover) + .tab:not(.on):not(:hover)::before {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    width: 1px;
+    background: color-mix(in srgb, var(--ui-text) 16%, transparent);
+    content: '';
+  }
+
+  :global(.shell-bar) .wide {
+    margin-left: 6px;
+  }
+
+  :global(.shell-bar) .add {
+    width: calc(var(--bar-control-h) - 4px);
+    height: calc(var(--bar-control-h) - 4px);
+  }
+
   .fresh {
     flex: none;
     width: 7px;

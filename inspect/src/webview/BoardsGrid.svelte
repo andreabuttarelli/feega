@@ -70,7 +70,7 @@
     flex-direction: column;
     height: 100%;
     overflow: auto;
-    background: var(--sh-panel);
+    background: var(--cl-stage, var(--sh-panel));
     color: var(--ui-text);
   }
 

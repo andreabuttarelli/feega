@@ -196,7 +196,7 @@
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
   import { ControlsKind, controlsKindOf, pointerOf, savedWidth } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
-  import ProjectLead from './ProjectLead.svelte';
+  import ContextPill from './ContextPill.svelte';
   import ChatsButton from './ChatsButton.svelte';
   import { activityOf } from './chats-dot';
   import PaneHead from './PaneHead.svelte';
@@ -8715,9 +8715,15 @@ import { canvasSurface } from './canvas-surface';
   {#if atHome && product.flow}<ProductHead onleave={() => greeter.maker()?.leave()} oncancel={() => greeter.maker()?.cancel()} onfill={(text) => aiDraft(text, firstStore)} />{/if}
 {/snippet}
 
+{#snippet contextMenu()}
+  {#if workspaceView?.projects.length}<ProjectMenu inline workspace={workspaceView} onpick={(path) => ((worktrees.switcher = false), pickApp(path))} />{/if}
+  {#if projectDrawn && treesState.view?.state !== GitState.Off}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} />{/if}
+{/snippet}
+
 {#snippet topRow()}
   <div class="bar-lead">
-    <ProjectLead project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} logo={headerLogo} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} />
+    {#if headerLogo}<span class="mark-slot" data-testid="header-logo">{@render headerLogo(LogoPlace.Header)}</span>{/if}
+    <ContextPill project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : (workspaceView?.projects.find((app) => app.path === workspaceView?.current)?.name ?? projectName)} branch={projectDrawn && treesState.view?.state === GitState.Ready ? currentBranch() : null} open={worktrees.switcher} onopen={(next) => (worktrees.switcher = next)} menu={contextMenu} />
     <span class="chats-anchor" bind:this={chatListAnchor}><ChatsButton label={CHATS_LABEL} expanded={chatList} activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} /></span>
   </div>
   {@render workTabsRow()}

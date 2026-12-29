@@ -23,13 +23,19 @@
     -webkit-app-region: no-drag;
   }
 
+  :global(.shell-bar) .actions {
+    flex: none;
+    margin-left: 12px;
+    margin-right: 0;
+  }
+
   :global([data-testid='bar-items']) ~ .actions {
     flex: none;
   }
 
   .actions :global(.review-trigger),
   .actions :global(.publish-trigger) {
-    height: var(--sh-h32);
+    height: var(--bar-control-h, var(--sh-h32));
     padding: 0 14px;
     border: 0;
     border-radius: 16px;
@@ -39,12 +45,24 @@
     cursor: pointer;
   }
 
-  .actions :global(.review-trigger) {
+  .actions :global(.review-trigger),
+  :global(.shell-bar button.bar-pill) {
+    height: var(--bar-control-h);
+    padding: 0 14px;
+    border: 0;
+    border-radius: 16px;
+    font: inherit;
+    font-size: var(--sh-t14);
+    text-transform: lowercase;
+    cursor: pointer;
     background: var(--ui-input);
     color: var(--ui-text);
   }
 
-  .actions :global(.review-trigger:hover) {
+  .actions :global(.review-trigger:hover),
+  :global(.shell-bar button.bar-pill:hover),
+  :global(.shell-bar button.bar-pill[data-state='open']),
+  :global(.shell-bar button.bar-pill[aria-expanded='true']) {
     background: var(--ui-input-hover);
   }
 
