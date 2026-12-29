@@ -197,7 +197,7 @@ async function openFromUrl(context: vscode.ExtensionContext) {
     vscode.window.showWarningMessage('Feega: open the folder of a web app first.');
     return;
   }
-  const typed = await vscode.window.showInputBox({ prompt: 'Address of the running dev server', placeHolder: 'http://localhost:5173', validateInput: (text) => (urlOf(text) ? null : 'Enter a web address, e.g. http://localhost:5173') });
+  const typed = await vscode.window.showInputBox({ prompt: 'Address of the running app', placeHolder: 'http://localhost:5173', validateInput: (text) => (urlOf(text) ? null : 'Enter a web address, e.g. http://localhost:5173') });
   const url = typed && urlOf(typed);
   if (!url) {
     return;
@@ -288,7 +288,7 @@ export function activate(context: vscode.ExtensionContext) {
       void vscode.env.openExternal(vscode.Uri.parse(link));
     }
   });
-  const output = vscode.window.createOutputChannel(`${TITLE}: dev server`);
+  const output = vscode.window.createOutputChannel(`${TITLE}: app`);
   host = { context, output, launcher: join(context.extensionPath, 'dist', 'launcher'), openFolder: (dir) => openDir(context, dir) };
   context.subscriptions.push(
     output,

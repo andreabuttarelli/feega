@@ -1,42 +1,39 @@
 <script lang="ts">
   import { lower } from '../lower';
-  import { DOCS_URL, TEAM_URL } from '../links';
+  import { CLOUD_BILLING_URL, DOCS_URL, TEAM_URL } from '../links';
   import { primaryCta } from '../install';
+  import { eventAttrs } from '../analytics/attrs';
   import PriceTag from './PriceTag.svelte';
-  import EditorBands from './EditorBands.svelte';
-  import { FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, TRIAL_CTA, priceLabel, priceUnit, type CloudPlan } from './plan';
+  import { FREE_ROW, PLAN, TEAMS_ROW, TRIAL_CTA, cloudCards, priceLabel } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
-  let { plan, currency, details = 'hide' }: { plan: CloudPlan; currency: Currency; details?: 'show' | 'hide' } = $props();
+  let { currency }: { currency: Currency } = $props();
 
   const install = primaryCta();
+  const cards = $derived(cloudCards(currency));
 </script>
 
-<div class="plans" data-hides-ask-ai>
-  <article class="plan">
-    <div class="strip terminal" aria-hidden="true"><span>$</span>npx feega</div>
-    <h3>Free</h3>
-    <p class="for">{lower(FREE_FOR)}</p>
-    <PriceTag amount="free" unit="forever" cta="get started" href={install.href} plan="extension" />
-    <ul>
-      {#each FREE_LINES as line (line)}<li>{lower(line)}</li>{/each}
-    </ul>
-  </article>
-
-  <article class="plan">
-    <div class="strip canvas" aria-hidden="true"></div>
-    <h3>{plan.name}</h3>
-    <p class="for">{lower(TEAM_FOR)}</p>
-    <PriceTag prefix="from" amount={priceLabel(currency)} unit={priceUnit()} cta={TRIAL_CTA} href={TEAM_URL} tone="outline" plan="cloud" />
-    <ul>
-      {#each TEAM_LINES as line (line)}<li>{lower(line)}</li>{/each}
-    </ul>
-  </article>
+<div class="row">
+  <p><strong>Free</strong> <span>{lower(FREE_ROW)}</span></p>
+  <a href={install.href} {...eventAttrs('pricing_cta', { plan: 'extension' })}>get started</a>
 </div>
 
-{#if details === 'show'}
-  <EditorBands {currency} />
-{/if}
+<div class="plans" data-hides-ask-ai>
+  {#each cards as card (card.name)}
+    <article class="plan">
+      <h3>{card.name}</h3>
+      <PriceTag amount={card.price} unit="/mo" cta="get {card.name}" href={CLOUD_BILLING_URL} plan={`cloud_${card.name.toLowerCase()}`} />
+      <ul>
+        {#each card.lines as line (line)}<li>{lower(line)}</li>{/each}
+      </ul>
+    </article>
+  {/each}
+</div>
+
+<div class="row">
+  <p><strong>{PLAN.name}, from {priceLabel(currency)}/mo per editor</strong> <span>{lower(TEAMS_ROW)}</span></p>
+  <a href={TEAM_URL} {...eventAttrs('pricing_cta', { plan: 'cloud' })}>{TRIAL_CTA}</a>
+</div>
 
 <a class="billing" href={`${DOCS_URL}/more/plans-and-pricing/`}>how billing works →</a>
 
@@ -45,11 +42,10 @@
     margin: 0;
   }
 
-
   .plans {
     display: grid;
     gap: 16px;
-    margin-top: 48px;
+    margin-top: 16px;
   }
 
   .plan {
@@ -63,17 +59,11 @@
 
   h3 {
     margin: 0;
-    font-size: 26px;
-    letter-spacing: -0.04em;
+    font-size: 20px;
     font-weight: 400;
-  }
-
-  .for {
-    margin: -8px 0 8px;
+    letter-spacing: -0.03em;
     opacity: 0.7;
   }
-
-
 
   ul {
     display: grid;
@@ -102,6 +92,44 @@
     transform: rotate(-45deg);
   }
 
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    margin-top: 16px;
+    padding: 20px 24px;
+    border-radius: 10px;
+    background: #000;
+  }
+
+  .row strong {
+    display: block;
+    font-size: 20px;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+  }
+
+  .row span {
+    opacity: 0.7;
+  }
+
+  .row a {
+    padding: 10px 20px;
+    border-radius: 100px;
+    box-shadow: inset 0 0 0 1px rgba(240, 238, 233, 0.4);
+    text-decoration: none;
+  }
+
+  .row a:hover {
+    background: rgba(240, 238, 233, 0.1);
+  }
+
+  .row a:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+  }
 
   .billing {
     display: inline-block;
@@ -110,55 +138,19 @@
     border-bottom: 1px solid currentColor;
   }
 
-  .strip {
-    height: 140px;
-    margin: -12px -12px 8px;
-    border-radius: 6px;
-    background: #111;
-  }
-
-  .strip.canvas {
-    background: url('/site/home/canvas-poster.webp') center / cover;
-  }
-
-  .strip.terminal {
-    display: flex;
-    align-items: center;
-    padding: 0 20px;
-    font-family: 'Fragment Mono', monospace;
-    font-size: 14px;
-    color: rgba(240, 238, 233, 0.8);
-  }
-
-  .strip.terminal span {
-    color: #ff5100;
-    margin-right: 10px;
-  }
-
   @media (min-width: 810px) {
     .plans {
-      grid-template-columns: 1fr 1fr;
-    }
-
-    .plan {
-      display: grid;
-      grid-row: span 7;
-      grid-template-rows: subgrid;
-      align-content: start;
-    }
-
-    .plan {
-      padding: 40px;
+      grid-template-columns: repeat(3, 1fr);
     }
   }
 
   @media (min-width: 1200px) {
-    h3 {
-      font-size: 30px;
+    .plan {
+      padding: 32px;
     }
 
-    .plan {
-      padding: 48px;
+    .row {
+      padding: 20px 32px;
     }
   }
 </style>

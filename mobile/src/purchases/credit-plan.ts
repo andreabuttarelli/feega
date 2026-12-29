@@ -11,7 +11,7 @@ export type CreditPlan = { orgId: string; canBuy: boolean; managedOn: ManagedOn 
 
 export const hoursOf = (credits: number, costs: CreditCosts): number => Math.floor(credits / costs.machineHourCredits);
 
-export const costLine = (costs: CreditCosts): string => `A running machine uses ${costs.machineHourCredits} credits an hour. A small edit uses about ${costs.smallEditCredits}.`;
+export const costLine = (costs: CreditCosts): string => `A running Cloud app uses ${costs.machineHourCredits} credits an hour. A small edit uses about ${costs.smallEditCredits}.`;
 
 export enum PlanFetch {
   Ok = 'ok',

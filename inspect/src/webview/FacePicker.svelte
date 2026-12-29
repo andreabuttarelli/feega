@@ -33,11 +33,6 @@
       <button type="button" role="radio" class="choice" aria-checked={one.base === look.color} aria-label={one.base} data-testid={`face-color-${one.base.slice(1)}`} onclick={() => onchoose({ ...look, color: one.base })}><span class="dot" style:background={one.base}></span></button>
     {/each}
   </div>
-  <div class="grid" role="radiogroup" aria-label="Face">
-    {#each Object.keys(FEEGO_FACES) as face (face)}
-      <button type="button" role="radio" class="choice" aria-checked={face === look.face} aria-label={face} data-testid={`face-kind-${face}`} onclick={() => onchoose({ ...look, face })}>{@render body(look.shape, face, CHOICE_PX)}</button>
-    {/each}
-  </div>
   <button type="button" class="reset" data-testid="face-reset" disabled={isDefaultFeego(look)} onclick={() => onchoose(DEFAULT_FEEGO)}>Reset</button>
 </div>
 

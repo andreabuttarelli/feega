@@ -120,7 +120,7 @@ const clockOf = (untilMs: number, nowMs: number): string => {
 const machinesNoticeOf = (credits: AiCredits, nowMs: number): { notice?: string } => {
   const until = credits.machinesStopAt ? Date.parse(credits.machinesStopAt) : Number.NaN;
 
-  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your machines stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe. Your own computer and your own agents keep working.` };
+  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your Cloud apps stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe. Your own computer and your own agents keep working.` };
 };
 
 export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.now()): CreditsLine {

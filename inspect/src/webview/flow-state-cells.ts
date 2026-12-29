@@ -37,7 +37,7 @@ export enum Blocked {
 }
 
 export const REASONS: Record<Why | Blocked, string> = {
-  [Why.ServerOnly]: 'server only',
+  [Why.ServerOnly]: 'real app only',
   [Why.OwnFlag]: 'own flag',
   [Why.OwnCheck]: 'own check',
   [Why.NotFollowed]: 'code not followed',
@@ -49,7 +49,7 @@ export const REASONS: Record<Why | Blocked, string> = {
 };
 
 export const EXPLAINED: Record<Why | Blocked, string> = {
-  [Why.ServerOnly]: 'The server decides it, so the preview cannot fake it.',
+  [Why.ServerOnly]: 'Your app decides it, so the preview cannot fake it.',
   [Why.OwnFlag]: 'A flag of your own sets it, so the preview cannot switch it.',
   [Why.OwnCheck]: 'Your own sign-in check decides it, so the preview cannot switch it.',
   [Why.NotFollowed]: 'Part of the code behind this page could not be read.',

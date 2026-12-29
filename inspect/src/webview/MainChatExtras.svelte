@@ -4,7 +4,6 @@
   import type { Folder } from './who-working';
   import { report } from './desk-state.svelte';
   import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
-  import PeerAvatars from './PeerAvatars.svelte';
   import { presence } from './header-presence.svelte';
 
   let { folders, update, between }: { folders: Folder[]; update?: Snippet; between?: Snippet } = $props();
@@ -18,7 +17,6 @@
 <div class="extras">
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
   {@render between?.()}
-  {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   {@render update?.()}
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
 </div>
@@ -69,11 +67,5 @@
     border-radius: 50%;
     background: var(--sh-warm);
     box-shadow: 0 0 0 2px var(--sh-panel);
-  }
-
-  .extras > :global(.avatars) {
-    --topbar-control-h: min(var(--sh-stack), var(--sh-h28));
-    --avatar-text: 9px;
-    --avatar-over: 4px;
   }
 </style>

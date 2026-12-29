@@ -115,7 +115,7 @@ Feega charges nothing for the AI. Claude uses your own Claude plan. The sandbox 
 
 | Where the project is open | What you do |
 |---|---|
-| Feega on your computer, with a Live link | Press Share and start a Live link, which needs a Feega Cloud seat. Claude asks your editor through the link. |
+| Feega on your computer, with a Live link | Press Share and start a Live link, which needs a Feega Teams seat. Claude asks your editor through the link. |
 | Feega Cloud in a browser tab | Open the project at `oh.feega.app/app`. Claude asks the open tab. |
 
 If neither is open, Claude is told to open Feega locally with a Live link, or to open the project in the browser. If the one asked does not answer, Feega tries the other.

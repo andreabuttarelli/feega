@@ -10,81 +10,6 @@ export const BANDS: readonly Band[] = [
   { from: 26, to: Infinity, price: 9 }
 ];
 
-export const MIN_EDITORS = 1;
-export const MAX_EDITORS = 40;
-
-const CENTS = 100;
-
-const cents = (amount: number): number => Math.round(amount * CENTS) / CENTS;
-
-export type BandLine = { band: Band; editors: number; subtotal: number };
-
-export type Quote = { lines: BandLine[]; total: number; average: number };
-
-export const bandOf = (editors: number): Band => BANDS.find((band) => editors <= band.to) ?? BANDS[BANDS.length - 1];
-
-const editorsIn = (band: Band, editors: number): number => Math.min(editors, band.to) - band.from + 1;
-
-export function quote(editors: number): Quote {
-  const lines = BANDS.filter((band) => editors >= band.from).map((band) => {
-    const count = editorsIn(band, editors);
-
-    return { band, editors: count, subtotal: cents(count * band.price) };
-  });
-  const total = cents(lines.reduce((sum, line) => sum + line.subtotal, 0));
-
-  return { lines, total, average: total / editors };
-}
-
-const lastEditor = (band: Band): number => (band.to === Infinity ? MAX_EDITORS : band.to);
-
-const valuesIn = (band: Band): number => lastEditor(band) - band.from + 1;
-
-export type KnobPlace = { column: number; within: number };
-
-export function knobAt(editors: number): KnobPlace {
-  const column = BANDS.indexOf(bandOf(editors));
-  const band = BANDS[column];
-
-  return { column, within: (editors - band.from + 0.5) / valuesIn(band) };
-}
-
-export function editorsAt(column: number, within: number): number {
-  const band = BANDS[column];
-  const index = Math.floor(within * valuesIn(band));
-
-  return band.from + Math.min(Math.max(index, 0), valuesIn(band) - 1);
-}
-
-export function bandFill(band: Band, editors: number): number {
-  const knob = knobAt(editors);
-  const column = BANDS.indexOf(band);
-
-  if (column === knob.column) {
-    return knob.within;
-  }
-
-  return column < knob.column ? 1 : 0;
-}
-
-const range = (band: Band): string => {
-  if (band.to === Infinity) {
-    return `${band.from}+`;
-  }
-
-  return band.from === band.to ? `${band.from}` : `${band.from}–${band.to}`;
-};
-
-export function bandLabel(band: Band, currency: Currency): string {
-  return `${range(band)} · ${formatMoneyExact(band.price, currency)}/editor/mo`;
-}
-
-export function bandLines(line: BandLine, currency: Currency): string {
-  const noun = line.editors === 1 ? 'editor' : 'editors';
-
-  return `${line.editors} ${noun} × ${formatMoneyExact(line.band.price, currency)} · ${formatMoneyExact(line.subtotal, currency)}`;
-}
-
 const spoken = (band: Band): string => (band.to === Infinity ? `from ${band.from}` : `${band.from} to ${band.to}`);
 
 const moneyIn = (band: Band, currencies: readonly Currency[]): string => currencies.map((currency) => formatMoneyExact(band.price, currency)).join(' or ');
@@ -101,7 +26,7 @@ export function bandsCopy(currencies: readonly Currency[]): string {
 export const bandOffers = (currency: Currency) =>
   BANDS.map((band) => ({
     '@type': 'Offer',
-    name: `Pro, editors ${spoken(band)}`,
+    name: `Feega Teams, editors ${spoken(band)}`,
     price: band.price,
     priceCurrency: currency,
     description: 'Per editor a month in this band. Viewers are free.'

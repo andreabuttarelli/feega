@@ -6,7 +6,7 @@ export type CopyRow = { key: string; label: string; detail: string; text: string
 export type Slide = { step: OnboardingStep; icon: PixelIcon; title: string; body: string; more?: string; afterSignIn?: boolean };
 
 export const MCP_COMMAND = 'claude mcp add feega -- npx -y feega mcp';
-export const LOCAL_EMPTY = 'No coding agent found on this machine yet.';
+export const LOCAL_EMPTY = 'No coding agent found on this computer yet.';
 export const LOCAL_LATER = 'You can connect more agents later from the chat picker.';
 export const SKILL_COMMAND = 'npx skills add andreabuttarelli/feega';
 export const SKILL_TITLE = 'Install the Feega skill';

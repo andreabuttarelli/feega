@@ -62,7 +62,7 @@ const LOVABLE: Subject = {
     ['GitHub', 'Sync creates a new repository', 'Edits your folder in place'],
     ['Commit author', 'lovable-dev[bot], co-attributed to the member who triggered it', 'You'],
     ['Branches', 'One synced branch at a time', 'Whatever branch you are on'],
-    ['Price', 'Free has 5 build credits a day, Pro is $25 a month', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period']
+    ['Price', 'Free has 5 build credits a day, Pro is $25 a month', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial']
   ],
   workflow: {
     heading: 'Lovable wants the app inside Lovable',
@@ -79,7 +79,7 @@ const LOVABLE: Subject = {
   },
   costParagraphs: [
     'Lovable’s free plan has 5 build credits a day and Pro is $25 a month, per its plans page when we checked on 22 November 2026. Credits run per build, so count how many your edits actually take.',
-    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free. You still pay for your own agent and your own hosting, as you do now.'
+    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Teams is from €15 per editor a month after a 7-day free trial, with content editors and viewers free. You still pay for your own agent and your own hosting, as you do now.'
   ],
   winsHeading: 'Where Lovable is still the better choice',
   winsHtml:
@@ -108,7 +108,7 @@ const FRAMER: Subject = {
     ['Where the page lives', 'In a Framer project, hosted by Framer', 'In your repo, hosted wherever you host'],
     ['Source files', 'No code export or git sync on the pages we read', 'Your own files, edited in place'],
     ['Agents', 'External Agents connect through MCP or a local CLI setup', 'They read the files Feega writes'],
-    ['Price', 'Free at $0, Basic $10 a month, Pro $30 a month', 'Editor free, Apache-2.0. Cloud €15 per editor a month after a free period']
+    ['Price', 'Free at $0, Basic $10 a month, Pro $30 a month', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial']
   ],
   workflow: {
     heading: 'Framer wants the page inside Framer',
@@ -125,7 +125,7 @@ const FRAMER: Subject = {
   },
   costParagraphs: [
     'Framer’s free plan is $0 with 500 AI credits a month and a Framer domain. A custom domain needs Basic at $10 a month, and Pro is $30 a month, per its pricing page on 22 November 2026. Agents and other AI features spend credits.',
-    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free. Hosting and your agent’s plan stay what they are today.'
+    'Feega’s editor is free and open source under Apache-2.0, with no credits. Feega Teams is from €15 per editor a month after a 7-day free trial, with content editors and viewers free. Hosting and your agent’s plan stay what they are today.'
   ],
   winsHeading: 'Where Framer is still the better choice',
   winsHtml:

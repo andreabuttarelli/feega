@@ -1,6 +1,6 @@
 export const PLAN_NAMES = ['Small', 'Medium', 'Large'] as const;
 
-const ALWAYS = ['Agents work with your computer off', 'Follow and approve from your phone'];
+const ALWAYS = ['Feego works with your computer off', 'Follow and approve from your phone'];
 
 const LAST = ['For one person', 'For daily work', 'One balance for the whole team'];
 
@@ -18,7 +18,7 @@ type Spec = { index: number; credits: number | null; baseCredits: number | null;
 
 export function ticksOf({ index, credits, baseCredits, trialHours }: Spec): string[] {
   const more = index > 0 && credits && baseCredits ? [`${multipleOf(credits, baseCredits)} the credits of Small`] : [];
-  const trial = trialHours ? [`Free trial: ${trialHours} hours of machine, use your own Claude or Codex`] : [];
+  const trial = trialHours ? [`Free trial: ${trialHours} hours in Cloud, use your own Claude or Codex`] : [];
 
   return [...more, ...ALWAYS, LAST[index] ?? LAST[0], ...trial];
 }
