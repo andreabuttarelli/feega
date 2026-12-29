@@ -7,7 +7,7 @@
   import { CarryReady, type ProjectCard } from '$lib/projects/card';
   import { CardAction, actionsOf } from '$lib/projects/card-actions';
   import { isLit, shownOnPhone } from '$lib/projects/phone-visible';
-  import { desktopLinkOf, envPathOf, projectPathOf } from '$lib/projects/paths';
+  import { boardsPathOf, desktopLinkOf, envPathOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
   import { agoAt } from '../../../../packages/desktop-ui/src/ago';
   import { splitPresence } from '../../../../packages/home-ui/src/presence-split';
@@ -73,6 +73,10 @@
       </p>
     {:else}
       <p class="presence" data-testid="card-line"><span class="dot idle"></span>{#if !desktopOnly}<span class="edited">edited </span>{/if}{desktopOnly ? $_('app.projects.desktopOnly') : agoAt(Date.parse(project.at), now.getTime())}</p>
+    {/if}
+
+    {#if project.repo}
+      <a class="boards" href={boardsPathOf(project.id)} data-testid="card-boards">{$_('app.boards.title')}</a>
     {/if}
 
     {#if project.ready}
@@ -222,6 +226,25 @@
     line-height: 1.3;
     color: var(--sx-ink-2);
     white-space: nowrap;
+  }
+
+  .boards {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    margin-top: 12px;
+    padding: 0 14px;
+    border: 1px solid var(--sx-line-strong);
+    border-radius: 999px;
+    color: #fff;
+    font-size: 13px;
+    text-decoration: none;
+  }
+
+  .boards:hover {
+    border-color: #fff;
   }
 
   .pro {

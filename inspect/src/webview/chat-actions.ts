@@ -7,4 +7,4 @@ export const speakingFor = (store: ChatState, tohost: (message: HostMessage) => 
 
 export const openIn = (store: ChatState, tohost: (message: HostMessage) => void, chat: string) => speakingFor(store, tohost)({ kind: ToHost.AiOpen, chat });
 
-export const freshIn = (store: ChatState, tohost: (message: HostMessage) => void, def: AgentDef) => startAgent(def, speakingFor(store, tohost), store);
+export const freshIn = (store: ChatState, tohost: (message: HostMessage) => void, def: AgentDef) => startAgent(def, speakingFor(store, tohost), store, { newChat: true });

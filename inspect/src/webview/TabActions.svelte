@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
+  import { presence } from './header-presence.svelte';
+  import PeerAvatars from './PeerAvatars.svelte';
   import { Piece } from './shell-plan';
 
   let { pieces, share, publish }: { pieces: Piece[]; share: Snippet; publish: Snippet } = $props();
@@ -9,6 +11,7 @@
 </script>
 
 <div class="actions" data-testid="tab-actions">
+  {#if pieces.includes(Piece.Share) && presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   {#each pieces as id (id)}{@render ACTIONS[id]?.()()}{/each}
 </div>
 
@@ -31,6 +34,13 @@
 
   :global([data-testid='bar-items']) ~ .actions {
     flex: none;
+  }
+
+  .actions :global(.avatars) {
+    --topbar-control-h: var(--bar-control-h, var(--sh-h28));
+    --avatar-over: 3px;
+    --ui-panel: var(--sh-bg);
+    margin-right: 6px;
   }
 
   .actions :global(.review-trigger),

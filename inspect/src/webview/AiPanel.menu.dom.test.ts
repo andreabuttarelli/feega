@@ -60,6 +60,18 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.OpenCode }));
   });
 
+  it('asks for a new chat when the person clicks New chat', () => {
+    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready, items: [] });
+    const tohost = vi.fn();
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, column: true, historyOpen: true, tohost, capture: async () => null } });
+    flushSync();
+    (document.querySelector('[data-testid="ai-new-chat"]') as HTMLButtonElement).click();
+    flushSync();
+
+    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.Claude, newChat: true }));
+  });
+
   it('always shows the reasoning row even before live configs load and always enables search in the model page', () => {
     Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready, configs: [] });
     const tohost = vi.fn();

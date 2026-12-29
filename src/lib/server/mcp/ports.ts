@@ -39,6 +39,27 @@ export type RepoPort = {
   edit: (target: RepoTarget, edit: FileEdit) => Promise<{ commitUrl: string }>;
 };
 
+export enum EntryKind {
+  File = 'file',
+  Folder = 'folder',
+  Other = 'other'
+}
+
+export enum TreeDepth {
+  Folder = 'folder',
+  All = 'all'
+}
+
+export type TreeEntry = { path: string; sha: string; size: number; kind: EntryKind };
+
+export type Snapshot = {
+  root: string;
+  tree: (sha: string, depth?: TreeDepth) => Promise<TreeEntry[]>;
+  blob: (sha: string) => Promise<Buffer>;
+};
+
+export type SnapshotPort = { snapshot: (target: RepoTarget) => Promise<Snapshot> };
+
 export enum Surface {
   Relay = 'relay',
   Cloud = 'cloud'

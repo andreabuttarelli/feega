@@ -23,6 +23,6 @@ describe('the Feego menu', () => {
   it('opens over the chat without taking room in it', () => {
     expect(rule('.shell.chat-layout .fm-anchor')).toContain('height: 0');
     expect(rule('.shell.chat-layout .fm-anchor')).toContain('position: absolute');
-    expect(rule('.shell.chat-layout .fmenu')).toContain('position: absolute');
+    expect(rule('.shell.chat-layout .fm-anchor > .fmenu')).toContain('position: absolute');
   });
 });

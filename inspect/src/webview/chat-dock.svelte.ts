@@ -63,7 +63,7 @@ export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, chang
     show(def);
     const store = stores.get(def.slug);
     if (store) {
-      startAgent(def, claimed(store), store);
+      startAgent(def, claimed(store), store, { newChat: true });
     }
   }
 

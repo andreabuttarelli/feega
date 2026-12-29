@@ -49,7 +49,7 @@ export const BOLT: Competitor = {
   theirFlow: { title: 'Bolt', steps: ['Write the request', 'Wait for the reply', 'Read the changes', 'Sync to GitHub'] },
   cost: [
     'Bolt’s plans are priced in tokens, and unused tokens roll over on paid plans. Prices are as listed on its pricing page in December 2026 and change, so check before you buy.',
-    'Feega’s editor is free and has no usage limit. Feega Cloud is free for a limited time, then €15 per editor per month, and content editors and viewers are free.'
+    'Feega’s editor is free and has no usage limit. Feega Teams is from €15 per editor per month after a 7-day free trial, and content editors and viewers are free.'
   ],
   mistakes: [
     { q: 'Counting only the plan price.', a: 'Tokens run per message, so a long session on a large project can use more than a short one.' },

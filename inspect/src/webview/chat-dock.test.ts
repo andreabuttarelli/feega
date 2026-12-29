@@ -38,6 +38,7 @@ describe('the chat dock', () => {
     dock.fresh(DEFAULT_AGENTS[0]);
 
     expect(tohost.mock.calls.map(([message]) => message.agent)).toEqual(['goose', 'goose']);
+    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, newChat: true }));
     ai.agents = [];
   });
 });

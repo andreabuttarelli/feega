@@ -117,7 +117,7 @@ export function PermissionRow({ item }: RowProps<ItemKind.Permission>) {
     <View style={styles.permission} accessibilityRole="alert">
       <View style={styles.askHead}>
         <ShieldQuestion size={16} color={color.primary} />
-        <Text style={styles.askLabel}>The agent asks to</Text>
+        <Text style={styles.askLabel}>Feego asks to</Text>
       </View>
       <Text style={styles.askTitle}>{item.title}</Text>
       {item.diffs.map((diff) => (

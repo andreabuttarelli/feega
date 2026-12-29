@@ -91,6 +91,16 @@ Pictures are WebP files, at most 1600 px on the long side, in the `pictures/` fo
 
 When your app is off and a React, Svelte or HTML graphic frame has no up to date picture, Feega draws it from its files. The drawing is still: effects and mount hooks do not run. A frame that needs an image or font file, a package of its own, data, the browser while it renders, a shader, a Tailwind config or app providers is not drawn, and shows its older picture or its name. Frame code runs isolated, without network access.
 
+## Viewing boards on oh.feega.app
+
+Open **Boards** on a project card on oh.feega.app to see its boards without starting Feega Cloud. Each board is read from your team's GitHub connection and opens read-only: pan and zoom to look around, and use **All boards** to go back to the list.
+
+Choose **Edit** from the list or inside a board to open the project and make changes. Only **Edit** starts Feega Cloud.
+
+- Graphic frames show their saved picture, or are drawn from their files when no up to date picture exists. An outdated picture says **Older picture**.
+- An item that cannot be drawn here says **Choose Edit to see this one**. An item too large to load says **Too large to show here**.
+- Without a GitHub connection, the page says **Connect this project** and offers **Connect GitHub**.
+
 
 ## Arranging items
 
