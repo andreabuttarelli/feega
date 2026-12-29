@@ -11,6 +11,7 @@ import { cloudVmHeaders } from './scripts/cloud-vm-headers';
 import { cloudAssetVersionDefine } from './scripts/cloud-asset-version';
 import { siteOverlayRuntime } from './scripts/site-overlay-runtime';
 import { pinTestEnv } from './scripts/test-env';
+import { boardRender } from './packages/board-render/vite-plugin.mjs';
 
 pinTestEnv();
 
@@ -47,7 +48,8 @@ export default defineConfig({
     tailwindcss(),
     devCrons(),
     changelogEntries(),
-    cloudVmHeaders()
+    cloudVmHeaders(),
+    boardRender()
   ],
   build: {
     target: ['es2022', 'chrome111', 'firefox115', 'safari16.4', 'edge111'],

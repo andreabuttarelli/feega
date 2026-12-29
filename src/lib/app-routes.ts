@@ -1,4 +1,4 @@
-import { isEnvPath, isProjectPath, LINKS_PATH } from '$lib/projects/paths';
+import { isBoardsPath, isEnvPath, isProjectPath, LINKS_PATH } from '$lib/projects/paths';
 import { GITHUB_SETTINGS_PATH } from '$lib/github-account/status';
 import { TEAM_PATH } from '$lib/settings/paths';
 import { ADMIN_PAGES, CONTACT_PATH, CRM_PAGES, INFLUENCER_PATH } from '$lib/admin/pages';
@@ -13,5 +13,5 @@ const REACHABLE_PATHS: readonly string[] = [DASHBOARD_PATH, NEW_PROJECT_FLOW_PAT
 
 export function isReachable(pathname: string): boolean {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return REACHABLE_PATHS.includes(path) || isProjectPath(path) || isEnvPath(path) || SANDBOX_PAGE.test(path) || CONTACT_PATH.test(path) || INFLUENCER_PATH.test(path);
+  return REACHABLE_PATHS.includes(path) || isProjectPath(path) || isEnvPath(path) || isBoardsPath(path) || SANDBOX_PAGE.test(path) || CONTACT_PATH.test(path) || INFLUENCER_PATH.test(path);
 }
