@@ -19,7 +19,12 @@ type Line = {
   listed: () => boolean;
   chats: Map<string, string>;
   socket: Promise<WebSocket | null>;
+  held: Promise<Set<unknown>> | null;
 };
+
+type Waiting = { message: Wire; target: Target; sent: boolean };
+
+type Queue = { phone: AwayPhone; messages: Map<string, Waiting>; timer: ReturnType<typeof setTimeout> | null; tries: number };
 
 const SENDS = 'ai-send';
 const LIST_LIMIT_MS = 10_000;
@@ -27,6 +32,9 @@ const BUSY = 'busy';
 const IDLE = 'idle';
 const REFUSED = 'message-refused';
 const PHONE_ACK = 'phone-ack';
+const PHONE_HELD = 'phone-held';
+const TAKEN_BACK = 'phone-taken-back';
+const RETRY_MS = [2000, 5000, 10_000, 30_000];
 
 const socketAt = (at: ReachAt): Promise<WebSocket | null> =>
   new Promise((resolve) => {
@@ -35,14 +43,14 @@ const socketAt = (at: ReachAt): Promise<WebSocket | null> =>
     socket.once('error', () => resolve(null));
   });
 
-const holdsChat = (socket: WebSocket, chat: string): Promise<boolean> =>
+const chatsAt = (socket: WebSocket): Promise<Set<unknown>> =>
   new Promise((resolve) => {
-    const settle = (held: boolean) => (clearTimeout(timer), socket.off('message', hear), resolve(held));
+    const settle = (chats: { id?: unknown }[]) => (clearTimeout(timer), socket.off('message', hear), resolve(new Set(chats.map((row) => row.id))));
     const hear = (data: Buffer) => {
       const message = parsed(String(data));
-      message?.kind === 'ai-chats' && settle(Array.isArray(message.chats) && message.chats.some((row: { id?: unknown }) => row.id === chat));
+      message?.kind === 'ai-chats' && settle(Array.isArray(message.chats) ? message.chats : []);
     };
-    const timer = setTimeout(() => settle(false), LIST_LIMIT_MS);
+    const timer = setTimeout(() => settle([]), LIST_LIMIT_MS);
 
     socket.on('message', hear);
     socket.send(JSON.stringify({ kind: 'ai-list' }));
@@ -56,14 +64,27 @@ const parsed = (text: string): Wire | null => {
   }
 };
 
-export function awayLines(reach: Reach) {
+const outboxed = (message: Wire): string | null => (message.kind === SENDS && typeof message.cid === 'string' ? message.cid : null);
+
+export const heldNotice = (cid: string, chat: string) => ({ kind: PHONE_HELD, cid, chat });
+
+export function awayLines(reach: Reach, delays: number[] = RETRY_MS) {
   const lines = new Map<string, Line>();
+  const queues = new Map<string, Queue>();
   const used = new Set<string>();
+
+  const nameOf = (phone: AwayPhone, key: string) => `${phone.id}|${key}`;
 
   const drop = (name: string) => {
     const line = lines.get(name);
     lines.delete(name);
     void line?.socket.then((socket) => socket?.close());
+  };
+
+  const forget = (name: string) => {
+    clearTimeout(queues.get(name)?.timer ?? undefined);
+    queues.delete(name);
+    drop(name);
   };
 
   const holds = (name: string, line: Line) => {
@@ -81,6 +102,7 @@ export function awayLines(reach: Reach) {
       return;
     }
     if (message.kind === PEER_TAKEN) {
+      queues.get(name)?.messages.delete(String(message.cid));
       line.phone.tell({ kind: PHONE_ACK, cid: message.cid });
 
       return;
@@ -100,12 +122,10 @@ export function awayLines(reach: Reach) {
     }
     socket.on('error', () => undefined);
     socket.on('message', (data) => lines.get(name) === line && carryBack(name, line, String(data)));
-    socket.on('close', () => lines.get(name) === line && lines.delete(name));
+    socket.on('close', () => lines.get(name) === line && interrupted(name));
 
     return socket;
   };
-
-  const nameOf = (phone: AwayPhone, key: string) => `${phone.id}|${key}`;
 
   const lineFor = (phone: AwayPhone, target: Target) => {
     const name = nameOf(phone, target.key);
@@ -113,7 +133,7 @@ export function awayLines(reach: Reach) {
     if (known) {
       return { line: known, fresh: false };
     }
-    const line: Line = { phone, listed: target.listed, chats: new Map(), socket: Promise.resolve(null) };
+    const line: Line = { phone, listed: target.listed, chats: new Map(), socket: Promise.resolve(null), held: null };
     lines.set(name, line);
     used.add(name);
     line.socket = open(name, target.key);
@@ -121,38 +141,121 @@ export function awayLines(reach: Reach) {
     return { line, fresh: true };
   };
 
-  const failed = (phone: AwayPhone, target: Target, of: unknown) => {
-    drop(nameOf(phone, target.key));
-    phone.hear(JSON.stringify({ kind: 'ai-state', chat: target.away, state: IDLE }));
-    phone.hear(JSON.stringify({ kind: REFUSED, of, chat: target.away }));
+  const retryLater = (name: string) => {
+    const queue = queues.get(name);
+    if (!queue || queue.timer || !queue.messages.size) {
+      return;
+    }
+    const delay = delays[Math.min(queue.tries, delays.length - 1)];
+    queue.tries += 1;
+    queue.timer = setTimeout(() => {
+      queue.timer = null;
+      if (!queue.phone.paired()) {
+        forget(name);
+
+        return;
+      }
+      [...queue.messages.values()].filter((waiting) => !waiting.sent).forEach((waiting) => deliver(queue.phone, waiting.message, waiting.target));
+    }, delay);
+    queue.timer.unref?.();
   };
 
-  const post = async (line: Line, message: Wire, target: Target, fresh: boolean) => {
-    const socket = await line.socket;
-    const ready = socket?.readyState === WebSocket.OPEN && (!fresh || (await holdsChat(socket, target.chat)));
-    if (!ready) {
-      failed(line.phone, target, message.kind);
+  const keep = (name: string, chat: string) => {
+    const queue = queues.get(name);
+    queue?.messages.forEach((waiting, cid) => {
+      if (waiting.target.chat !== chat) {
+        return;
+      }
+      waiting.sent = false;
+      queue.phone.hear(JSON.stringify({ kind: 'ai-state', chat: waiting.target.away, state: IDLE }));
+      queue.phone.tell(heldNotice(cid, waiting.target.away));
+    });
+    retryLater(name);
+  };
+
+  const interrupted = (name: string) => {
+    lines.delete(name);
+    new Set([...(queues.get(name)?.messages.values() ?? [])].map((waiting) => waiting.target.chat)).forEach((chat) => keep(name, chat));
+  };
+
+  const failed = (phone: AwayPhone, target: Target, message: Wire) => {
+    const name = nameOf(phone, target.key);
+    drop(name);
+    if (outboxed(message)) {
+      keep(name, target.chat);
 
       return;
+    }
+    phone.hear(JSON.stringify({ kind: 'ai-state', chat: target.away, state: IDLE }));
+    phone.hear(JSON.stringify({ kind: REFUSED, of: message.kind, chat: target.away }));
+  };
+
+  const post = async (line: Line, message: Wire, target: Target): Promise<boolean> => {
+    const socket = await line.socket;
+    if (socket?.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    line.held ??= chatsAt(socket);
+    if (!(await line.held).has(target.chat) || socket.readyState !== WebSocket.OPEN) {
+      return false;
     }
     if (!line.phone.paired() || !line.listed()) {
       drop(nameOf(line.phone, target.key));
 
-      return;
+      return true;
     }
-    socket!.send(JSON.stringify({ ...message, chat: target.chat, ...(message.mid === undefined && { mid: message.cid }) }));
-    fresh && message.kind === SENDS && socket!.send(JSON.stringify({ kind: 'ai-open', chat: target.chat }));
+    const cid = outboxed(message);
+    const waiting = cid === null ? undefined : queues.get(nameOf(line.phone, target.key))?.messages.get(cid);
+    if (cid !== null && !waiting) {
+      return true;
+    }
+    waiting && (waiting.sent = true);
+    socket.send(JSON.stringify({ ...message, chat: target.chat, ...(message.mid === undefined && { mid: message.cid }) }));
+
+    return true;
+  };
+
+  const deliver = (phone: AwayPhone, message: Wire, target: Target): void => {
+    const { line, fresh } = lineFor(phone, target);
+    line.phone = phone;
+    line.chats.set(target.chat, target.away);
+    fresh && message.kind === SENDS && phone.hear(JSON.stringify({ kind: 'ai-state', chat: target.away, state: BUSY, opening: true }));
+    void post(line, message, target).then((posted) => {
+      if (lines.get(nameOf(phone, target.key)) !== line) {
+        return;
+      }
+      if (!posted) {
+        failed(phone, target, message);
+
+        return;
+      }
+      fresh && message.kind === SENDS && void line.socket.then((socket) => socket?.send(JSON.stringify({ kind: 'ai-open', chat: target.chat })));
+    });
+  };
+
+  const queued = (phone: AwayPhone, cid: string, message: Wire, target: Target) => {
+    const name = nameOf(phone, target.key);
+    const queue = queues.get(name) ?? { phone, messages: new Map<string, Waiting>(), timer: null, tries: 0 };
+    queues.set(name, queue);
+    queue.phone = phone;
+    queue.messages.set(cid, { message, target, sent: false });
   };
 
   return {
     carries: (phone: AwayPhone, key: string): boolean => used.has(nameOf(phone, key)),
     send: (phone: AwayPhone, message: Wire, target: Target): void => {
-      const { line, fresh } = lineFor(phone, target);
-      line.phone = phone;
-      line.chats.set(target.chat, target.away);
-      fresh && message.kind === SENDS && phone.hear(JSON.stringify({ kind: 'ai-state', chat: target.away, state: BUSY, opening: true }));
-      void post(line, message, target, fresh);
+      const cid = outboxed(message);
+      cid !== null && queued(phone, cid, message, target);
+      deliver(phone, message, target);
     },
-    gone: (phone: AwayPhone): void => [...lines].filter(([, line]) => line.phone === phone).forEach(([name]) => drop(name))
+    takeBack: (phone: AwayPhone, key: string, cid: string, chat: string): void => {
+      const queue = queues.get(nameOf(phone, key));
+      if (queue?.messages.get(cid)?.sent) {
+        return;
+      }
+      queue?.messages.delete(cid);
+      phone.tell({ kind: TAKEN_BACK, chat, cid });
+    },
+    gone: (phone: AwayPhone): void => [...new Set([...queues.keys(), ...lines.keys()])].filter((name) => (queues.get(name) ?? lines.get(name))?.phone === phone).forEach(forget)
   };
 }

@@ -171,7 +171,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const admit = (socket: WebSocket) => {
     socket.on('close', () => door?.peers((peers -= 1)));
     door?.peers((peers += 1));
-    adopt(seatedPeer(socket), undefined);
+    adopt(seatedPeer(socket, door!), undefined);
   };
   const heard = (context: string | string[] | undefined, message: HostMessage): Authored | null => {
     const known = standingOf(context);

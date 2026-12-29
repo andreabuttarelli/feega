@@ -31,7 +31,7 @@ export function AskCard({ ask, cwd, size, onAnswer, onMore }: Props) {
     <View style={styles.card} accessibilityRole="alert">
       <View style={styles.head}>
         <ShieldQuestion size={14} color={color.primary} />
-        <Text style={styles.label}>The agent asks to</Text>
+        <Text style={styles.label}>Feego asks to</Text>
       </View>
       {ask.reason && <Text style={styles.label}>{ask.reason}</Text>}
       {compact ? (

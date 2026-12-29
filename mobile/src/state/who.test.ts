@@ -9,7 +9,7 @@ describe('whoOf', () => {
     expect(whoOf({ agent: 'claude', slug: 'designer' }, roster)).toEqual({ name: 'Designer', seed: 'designer' });
   });
 
-  it('falls back to the provider for a chat without a team agent', () => {
-    expect(whoOf({ agent: 'claude', slug: null }, roster)).toEqual({ name: 'claude', seed: 'claude' });
+  it('calls a chat without a team agent Feego', () => {
+    expect(whoOf({ agent: 'claude', slug: null }, roster)).toEqual({ name: 'Feego', seed: 'claude' });
   });
 });

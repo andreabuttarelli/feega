@@ -109,6 +109,7 @@ import { Entry, Outcome as Entered, Route, detectedOf, entryOutcome, routeOf } f
 import { pickLine } from './menu';
 import { homeLanding, type EditResult } from '../../inspect/src/host/home/landing';
 import { desktopSettingsPath } from '../../inspect/src/host/home/recents';
+import { keptMid } from '../../inspect/src/host/peer/kept';
 import { homeRowSource } from '../../inspect/src/host/home/rows-source';
 import { nodeScanFs } from '../../inspect/src/host/home/scan';
 import { SCAN } from '../../inspect/src/host/home/scan-table';
@@ -522,7 +523,7 @@ async function main(): Promise<number> {
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: (count) => say(peersLine(count)) });
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: (count) => say(peersLine(count)), kept: (chat, mid) => keptMid(found, chat, mid) });
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);

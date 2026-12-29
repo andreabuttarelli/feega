@@ -219,6 +219,8 @@ export class HostTransport implements Transport {
   private lost = false;
   private pending = new Map<(why?: string) => void, string[]>();
   private refusals = new Set<(of: string) => void>();
+  private held = new Map<string, string>();
+  private watchers = new Set<{ chat: string; onEvent: (event: ThreadEvent) => void }>();
 
   constructor(
     private link: HostLink,
@@ -236,7 +238,7 @@ export class HostTransport implements Transport {
     link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid, message.why));
 
     if (link.acks && outbox) {
-      link.listen((message) => message.kind === 'phone-ack' && outbox.ack(String(message.cid)));
+      link.listen((message) => this.settle(message));
       outbox.waiting().forEach((entry) => link.send({ ...entry.message, cid: entry.cid }));
     }
   }
@@ -271,6 +273,40 @@ export class HostTransport implements Transport {
     const held = this.mirrors.get(chat);
 
     return { kind: 'ai-open', chat, request, ...(held && { have: { epoch: held.epoch, seq: held.seq } }) };
+  }
+
+  private settle({ kind, cid, chat }: Wire): void {
+    if (kind === 'phone-held') {
+      this.held.set(String(cid), String(chat));
+      this.announce(String(chat), { kind: EventKind.Held, held: true });
+
+      return;
+    }
+    if (kind !== 'phone-ack' && kind !== 'phone-taken-back') {
+      return;
+    }
+    const entry = this.outbox?.find(String(cid));
+    const waited = this.held.get(String(cid));
+    this.held.delete(String(cid));
+    this.outbox?.ack(String(cid));
+    if (waited !== undefined) {
+      this.announce(waited, { kind: EventKind.Held, held: this.holds(waited) });
+    }
+    if (kind === 'phone-taken-back' && entry) {
+      this.announce(String(chat), { kind: EventKind.TakenBack, text: String(entry.message.text) });
+    }
+  }
+
+  private holds(chat: string): boolean {
+    return [...this.held.values()].includes(chat);
+  }
+
+  private announce(chat: string, event: ThreadEvent): void {
+    this.watchers.forEach((watcher) => watcher.chat === chat && watcher.onEvent(event));
+  }
+
+  takeBack(threadId: string): void {
+    this.held.forEach((chat, cid) => chat === threadId && this.link.send({ kind: 'phone-take-back', chat, cid }));
   }
 
   private refused(of: string, cid: unknown, why?: unknown): void {
@@ -326,6 +362,9 @@ export class HostTransport implements Transport {
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
     const refusal = (of: string) => onEvent({ kind: EventKind.Refused, of, text: REFUSED_AS[of] ?? REFUSED_FALLBACK });
     this.refusals.add(refusal);
+    const watcher = { chat: threadId, onEvent };
+    this.watchers.add(watcher);
+    this.holds(threadId) && onEvent({ kind: EventKind.Held, held: true });
     const stop = this.link.listen((message) => {
       if (message.chat !== threadId) {
         return;
@@ -337,7 +376,7 @@ export class HostTransport implements Transport {
       changed && mirror && onEvent({ kind: EventKind.Mirrored, items: viewOf(mirror.items) });
     });
 
-    return () => (stop(), this.refusals.delete(refusal));
+    return () => (stop(), this.refusals.delete(refusal), this.watchers.delete(watcher));
   }
 
   close(): void {

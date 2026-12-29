@@ -1,15 +1,18 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
+import { BEHIND_LIMIT, IDLE_CLOSE_MS } from '../../../desktop/src/main/behind';
+import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
 import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
 import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
 import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
 
-type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[] };
+type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[]; told: ReachAt[] };
 
 let data: string;
 let shop: string;
@@ -44,12 +47,14 @@ const service = (ports: Partial<Ports> = {}) =>
     send: (order) => void orders.push(order),
     log: (...entry) => void logged.push(entry),
     start: async (dir, port, events) => {
-      const host: Host = { dir: dir ?? '', port, events, stopped: false, given: [] };
+      const host: Host = { dir: dir ?? '', port, events, stopped: false, given: [], told: [] };
       hosts.push(host);
 
       return {
         pid: hosts.length,
         give: (root: string) => void host.given.push(root),
+        secret: `secret-${hosts.length}`,
+        reached: (at: ReachAt) => void host.told.push(at),
         stop: async () => {
           host.stopped = true;
           events.onExit('', { code: 0, signal: null });
@@ -678,5 +683,126 @@ describe('a folder macOS protects', () => {
     await settled();
 
     expect(hosts).toHaveLength(0);
+  });
+});
+
+describe('a project opened for the phone', () => {
+  const project = (name: string) => {
+    const dir = join(realpathSync(data), name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), '{"scripts":{"dev":"vite"},"devDependencies":{"vite":"1"}}');
+
+    return dir;
+  };
+  const known = (...dirs: string[]) => writeFileSync(join(data, 'settings.json'), JSON.stringify({ recents: dirs.map((dir) => ({ dir, at: 1 })) }));
+  let busy: string[];
+
+  const started = async (names: string[]) => {
+    const front = project('front');
+    const dirs = names.map(project);
+    known(front, ...dirs);
+    busy = [];
+    const desk = service({ busy: (root) => busy.includes(root) });
+    await opened(desk, front);
+    orders = [];
+
+    return { desk, dirs };
+  };
+
+  const hostOf = (dir: string) => hosts.filter((host) => host.dir === dir);
+  const reach = async (dir: string) => {
+    hosts[0].events.onReach(projectKey(dir));
+    const running = () => hostOf(dir).filter((one) => !one.stopped);
+    await expect.poll(() => running().length > 0 || hosts[0].told.some((at) => at.key === projectKey(dir))).toBe(true);
+    const [host] = running();
+    host?.events.onUrl(`http://127.0.0.1:${5000 + hosts.indexOf(host)}/`);
+    await expect.poll(() => hosts[0].told.filter((at) => at.key === projectKey(dir)).length).toBeGreaterThan(0);
+
+    return hosts[0].told.filter((at) => at.key === projectKey(dir)).at(-1)!;
+  };
+
+  it('starts its editor with no window and hands back its address', async () => {
+    const { desk, dirs } = await started(['other']);
+    const current = desk.current();
+
+    const at = await reach(dirs[0]);
+
+    expect(at).toEqual({ key: projectKey(dirs[0]), url: 'http://127.0.0.1:5001/', secret: 'secret-2' });
+    expect(orders.filter((order) => order.do === Order.Window || order.do === Order.Navigate || order.do === Order.Show)).toEqual([]);
+    expect(desk.current()).toBe(current);
+    expect(desk.projects()).toHaveLength(1);
+  });
+
+  it('takes only a folder in the recents', async () => {
+    const { desk } = await started([]);
+
+    const at = await reach(project('stranger'));
+
+    expect(at.url).toBeNull();
+    expect(hosts).toHaveLength(1);
+    expect(desk.projects()).toHaveLength(1);
+  });
+
+  it('gives the person the same process when they open it', async () => {
+    const { desk, dirs } = await started(['other']);
+    await reach(dirs[0]);
+
+    desk.hear({ say: 'open', dir: dirs[0] });
+    await settled();
+
+    expect(hostOf(dirs[0])).toHaveLength(1);
+    expect(orders.filter((order) => order.do === Order.Window)).toHaveLength(1);
+    expect(last(Order.Navigate)).toMatchObject({ url: 'http://127.0.0.1:5001/' });
+    expect(desk.projects().map((one) => one.dir)).toContain(dirs[0]);
+  });
+
+  it('closes after ten idle minutes, never while connected or working', async () => {
+    const { desk, dirs } = await started(['other']);
+    await reach(dirs[0]);
+    const [host] = hostOf(dirs[0]);
+
+    host.events.onPeers(1);
+    desk.look(0);
+    desk.look(IDLE_CLOSE_MS);
+    host.events.onPeers(0);
+    busy = [dirs[0]];
+    desk.look(IDLE_CLOSE_MS);
+    desk.look(IDLE_CLOSE_MS * 2);
+    expect(host.stopped).toBe(false);
+
+    busy = [];
+    desk.look(IDLE_CLOSE_MS * 2);
+    desk.look(IDLE_CLOSE_MS * 3);
+    await settled();
+    expect(host.stopped).toBe(true);
+  });
+
+  it('holds three at once: the least used idle one closes for a fourth', async () => {
+    const { desk, dirs } = await started(['a', 'b', 'c', 'd']);
+    let now = 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    for (const dir of dirs.slice(0, BEHIND_LIMIT)) {
+      await reach(dir);
+      now += 1000;
+    }
+    now += 60_000;
+
+    await reach(dirs[3]);
+
+    expect(dirs.map((dir) => hostOf(dir)[0].stopped)).toEqual([true, false, false, false]);
+    vi.restoreAllMocks();
+  });
+
+  it('makes a fourth wait while all three work', async () => {
+    const { dirs } = await started(['a', 'b', 'c', 'd']);
+    for (const dir of dirs.slice(0, BEHIND_LIMIT)) {
+      await reach(dir);
+    }
+    busy = dirs.slice(0, BEHIND_LIMIT);
+
+    const at = await reach(dirs[3]);
+
+    expect(at.url).toBeNull();
+    expect(hostOf(dirs[3])).toEqual([]);
   });
 });

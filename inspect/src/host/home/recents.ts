@@ -4,6 +4,7 @@ export type Recent = { dir: string; at: number };
 
 const APP_DIR = 'Feega';
 const SETTINGS_FILE = 'settings.json';
+export const DESKTOP_SETTINGS_ENV = 'FEEGA_DESKTOP_SETTINGS';
 
 const CONFIG_HOME: Partial<Record<NodeJS.Platform, (env: NodeJS.ProcessEnv, home: string) => string>> = {
   darwin: (_env, home) => join(home, 'Library', 'Application Support'),

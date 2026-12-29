@@ -204,6 +204,12 @@ export class Hub implements Transport {
     return source.transport.send(local, text, attach);
   }
 
+  takeBack(threadId: string): void {
+    const { source, local } = this.owner(threadId);
+
+    source.transport.takeBack?.(local);
+  }
+
   editQueued(threadId: string, queuedId: string, text: string): Promise<void> {
     const { source, local } = this.owner(threadId);
 

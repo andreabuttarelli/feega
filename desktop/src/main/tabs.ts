@@ -3,7 +3,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
-import { idleWatch } from './behind';
+import { idleWatch, roomFor } from './behind';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
 import { projectRootAt } from './app-tree';
 import { startCli, type CliOptions } from './cli-process';
@@ -52,7 +52,7 @@ const READY_LIMIT_MS = 75_000;
 
 type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null };
 type Line = { secret: string; reached: (at: ReachAt) => void };
-type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null; line?: Line; behind?: boolean; peers?: number };
+type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null; line?: Line; behind?: boolean; peers?: number; used?: number };
 
 const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, arrival: null };
 
@@ -332,7 +332,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       onReach: (key) => void reach(id, key),
       onPeers: (count) => {
         const tab = tabs.get(id);
-        tab && (tab.peers = count);
+        if (tab) {
+          tab.peers = count;
+          tab.used = Date.now();
+        }
       },
       onExit: (tail, how) => {
         const info = tabs.get(id)?.info;
@@ -458,8 +461,15 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       void run(known.info.id, root, view);
       return;
     }
+    const hidden = [...tabs.values()].filter((tab) => tab.behind).map((tab) => ({ id: tab.info.id, quiet: quietTab(tab), used: tab.used ?? 0 }));
+    const room = roomFor(hidden, Date.now());
+    if (!room) {
+      return;
+    }
+    await Promise.all(room.map(close));
     const { id, view } = add(dir);
     tabs.get(id)!.behind = true;
+    tabs.get(id)!.used = Date.now();
     tabs.get(id)!.root = root;
     layout();
     changed();
@@ -500,9 +510,11 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     tabs.get(asker)?.line?.reached({ key, url: open ? tab.info.url : null, secret: open ? tab.line!.secret : '' });
   };
 
+  const quietTab = (tab: Tab) => !tab.peers && !config.busy(tab.info.id) && tab.info.status !== TabStatus.Starting;
+
   const quiet = idleWatch();
   const look = setInterval(() => {
-    const behind = [...tabs.values()].filter((tab) => tab.behind).map((tab) => ({ id: tab.info.id, quiet: !tab.peers && !config.busy(tab.info.id) && tab.info.status !== TabStatus.Starting }));
+    const behind = [...tabs.values()].filter((tab) => tab.behind).map((tab) => ({ id: tab.info.id, quiet: quietTab(tab) }));
     quiet(Date.now(), behind).forEach((id) => void close(id));
   }, LOOK_MS);
   look.unref?.();

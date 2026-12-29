@@ -23,7 +23,7 @@ export function speakerOf({ agent, slug }: Voice, roster: Roster): Speaker {
   const seed = slug || agent;
   const at = roster.team.findIndex((member) => member.slug === slug);
   const member = roster.team[at];
-  const name = member?.name ?? roster.providers.find((provider) => provider.id === agent)?.label ?? agent;
+  const name = member?.name ?? LEAD_NAME;
   if (seed === LEAD_SLUG && (member?.name ?? LEAD_NAME) === LEAD_NAME) {
     return FEEGO;
   }

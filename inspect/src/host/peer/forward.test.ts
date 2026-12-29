@@ -37,6 +37,19 @@ let peers: number[];
 let answered: string;
 let known: string[];
 let running: Awaited<ReturnType<typeof editorServer>>;
+let saves: boolean;
+let open: boolean;
+
+const startProject = async () => {
+  const server = await editorServer(tmp(), 0, undefined, null, { read: () => null, write: () => undefined }, undefined, undefined, undefined, { secret: () => SECRET, peers: (count) => void peers.push(count), kept: () => saves });
+  server.transport.receive((message) => {
+    heard.push(message);
+    message.kind === 'ai-list' && server.transport.send({ kind: 'ai-chats', chats: known.map((id) => ({ id })) } as never);
+  });
+  closers.push(server.close);
+
+  return server;
+};
 
 beforeEach(async () => {
   here = project('here');
@@ -47,12 +60,9 @@ beforeEach(async () => {
   peers = [];
   answered = SECRET;
   known = ['c1'];
-  running = await editorServer(tmp(), 0, undefined, null, { read: () => null, write: () => undefined }, undefined, undefined, undefined, { secret: () => SECRET, peers: (count) => void peers.push(count) });
-  running.transport.receive((message) => {
-    heard.push(message);
-    message.kind === 'ai-list' && running.transport.send({ kind: 'ai-chats', chats: known.map((id) => ({ id })) } as never);
-  });
-  closers.push(running.close);
+  saves = true;
+  open = true;
+  running = await startProject();
 });
 
 afterEach(async () => {
@@ -72,8 +82,8 @@ const seat = () => {
 
 const lane = () => {
   const asked: string[] = [];
-  const reach = async (key: string): Promise<ReachAt> => (asked.push(key), { key, url: running.url, secret: answered });
-  const away = elsewhere({ projects: () => listed, current: here, images: () => tmp(), reach: { present: () => true, reach } });
+  const reach = async (key: string): Promise<ReachAt | null> => (asked.push(key), open ? { key, url: running.url, secret: answered } : null);
+  const away = elsewhere({ projects: () => listed, current: here, images: () => tmp(), reach: { present: () => open, reach }, retry: [50] });
   closers.push(async () => seats.forEach((phone) => away.gone(phone)));
 
   return { away, asked };
@@ -109,25 +119,112 @@ describe('writing in a chat of another project', () => {
     expect(got.filter((message) => message.kind === 'ai-event')).toMatchObject([{ chat: chat(), event: { text: 'hello' } }]);
   });
 
-  it('keeps the message on the phone when the other project refuses the secret', async () => {
+  const held = (got: any[]) => got.filter((message) => message.kind === 'phone-held');
+  const sends = () => heard.filter((message) => message.kind === 'ai-send');
+  const lost = (got: any[]) => got.filter((message) => message.kind === 'message-refused' && message.cid);
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
+
+  it('keeps the message and tries again by itself when the project refuses the secret', async () => {
     answered = 'b'.repeat(64);
     const { got, phone } = seat();
     lane().away.says({ ...send, chat: chat() }, phone);
 
-    await until(() => kinds(got).includes('message-refused'));
-    expect(got.find((message) => message.kind === 'message-refused').cid).toBeUndefined();
+    await until(() => held(got).length > 0);
+    expect(held(got)[0]).toEqual({ kind: 'phone-held', cid: 'x1', chat: chat() });
     expect(kinds(got)).not.toContain('phone-ack');
-    expect(heard).toEqual([]);
+    expect(lost(got)).toEqual([]);
+    expect(sends()).toEqual([]);
+
+    answered = SECRET;
+    await until(() => kinds(got).includes('phone-ack'));
+    expect(sends()).toHaveLength(1);
   });
 
-  it('keeps a message for a chat the other project no longer holds', async () => {
+  it('tries again when the project could not be opened at first', async () => {
     known = [];
     const { got, phone } = seat();
     lane().away.says({ ...send, chat: chat() }, phone);
+    await until(() => held(got).length > 0);
+    expect(sends()).toEqual([]);
 
-    await until(() => kinds(got).includes('message-refused'));
+    known = ['c1'];
+    await until(() => kinds(got).includes('phone-ack'));
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('delivers once the desktop app appears, with no new connection', async () => {
+    open = false;
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: chat() }, phone);
+    await until(() => held(got).length > 0);
+
+    open = true;
+    await until(() => kinds(got).includes('phone-ack'));
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('acknowledges only what the other project saved, and sends it again if that project dies first', async () => {
+    saves = false;
+    const { got, phone } = seat();
+    lane().away.says({ ...send, chat: chat() }, phone);
+    await until(() => sends().length === 1);
+    await pause();
     expect(kinds(got)).not.toContain('phone-ack');
-    expect(heard.map((message) => message.kind)).toEqual(['ai-list']);
+
+    const dead = running;
+    open = false;
+    await dead.close();
+    await until(() => held(got).length > 0);
+
+    running = await startProject();
+    saves = true;
+    open = true;
+    await until(() => kinds(got).includes('phone-ack'));
+    expect(sends().map((message) => message.mid)).toEqual(['m1', 'm1']);
+  });
+
+  it('keeps the order of two messages sent while the project opens', async () => {
+    const { got, phone } = seat();
+    const { away } = lane();
+    away.says({ ...send, chat: chat() }, phone);
+    away.says({ ...send, mid: 'm2', cid: 'x2', chat: chat() }, phone);
+
+    await until(() => kinds(got).filter((kind) => kind === 'phone-ack').length === 2);
+    expect(sends().map((message) => message.mid)).toEqual(['m1', 'm2']);
+  });
+
+  it('gives a waiting message back and never delivers it', async () => {
+    open = false;
+    const { got, phone } = seat();
+    const { away } = lane();
+    away.says({ ...send, chat: chat() }, phone);
+    await until(() => held(got).length > 0);
+
+    away.says({ kind: 'phone-take-back', chat: chat(), cid: 'x1' }, phone);
+    expect(got.at(-1)).toEqual({ kind: 'phone-taken-back', chat: chat(), cid: 'x1' });
+
+    open = true;
+    await pause();
+    expect(sends()).toEqual([]);
+  });
+
+  it('does not give back a message the other project already has', async () => {
+    saves = false;
+    const { got, phone } = seat();
+    const { away } = lane();
+    away.says({ ...send, chat: chat() }, phone);
+    await until(() => sends().length === 1);
+
+    away.says({ kind: 'phone-take-back', chat: chat(), cid: 'x1' }, phone);
+
+    expect(kinds(got)).not.toContain('phone-taken-back');
+  });
+
+  it('keeps the message on the phone where no desktop app can open projects', () => {
+    const { got, phone } = seat();
+    elsewhere({ projects: () => listed, current: here, images: () => tmp() }).says({ ...send, chat: chat() }, phone);
+
+    expect(got).toEqual([{ kind: 'phone-held', cid: 'x1', chat: chat() }]);
   });
 
   it('carries nothing for a phone that is no longer paired', async () => {

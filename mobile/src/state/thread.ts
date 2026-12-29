@@ -49,6 +49,9 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
   switch (event.kind) {
     case EventKind.Mirrored:
       return [...event.items, ...stillLocal(items, event.items)];
+    case EventKind.Held:
+    case EventKind.TakenBack:
+      return items;
     case EventKind.Said:
       return [...items, { kind: ItemKind.User, text: event.text, context: event.context ?? null, ...(event.images?.length && { images: event.images }), ...(event.mid && { mids: [event.mid], local: true as const }) }];
     case EventKind.Delta:
