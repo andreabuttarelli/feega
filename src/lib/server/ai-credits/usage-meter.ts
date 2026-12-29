@@ -21,7 +21,7 @@ type RawUsage = {
   cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number };
 };
 
-type OpenAIUsage = { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
+type OpenAIUsage = { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number; cache_creation_input_tokens?: number } };
 
 type OpenAIChunk = { model?: string; usage?: OpenAIUsage | null; choices?: { delta?: { content?: string | null; tool_calls?: { function?: { arguments?: string } }[] } }[] };
 
@@ -30,7 +30,10 @@ const DONE_MARK = '[DONE]';
 const openaiUsageOf = (raw: OpenAIUsage = {}): TokenUsage => {
   const cached = raw.prompt_tokens_details?.cached_tokens ?? 0;
 
-  return { input: Math.max(0, (raw.prompt_tokens ?? 0) - cached), output: raw.completion_tokens ?? 0, cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0 };
+  const uncached = Math.max(0, (raw.prompt_tokens ?? 0) - cached);
+  const written = Math.min(uncached, raw.prompt_tokens_details?.cache_write_tokens ?? raw.prompt_tokens_details?.cache_creation_input_tokens ?? uncached);
+
+  return { input: uncached - written, output: raw.completion_tokens ?? 0, cacheRead: cached, cacheWrite5m: written, cacheWrite1h: 0 };
 };
 
 const openaiCharsOf = (chunk: OpenAIChunk): number =>

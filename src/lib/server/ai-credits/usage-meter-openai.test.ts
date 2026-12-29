@@ -18,7 +18,7 @@ describe('metering an OpenAI chat completion', () => {
     const seen = await run(
       stream([
         chunk({ model: 'openai/gpt-6.2-sol', choices: [{ delta: { content: 'hi' } }] }),
-        chunk({ model: 'openai/gpt-6.2-sol', choices: [], usage: { prompt_tokens: 1000, completion_tokens: 40, prompt_tokens_details: { cached_tokens: 600 } } }),
+        chunk({ model: 'openai/gpt-6.2-sol', choices: [], usage: { prompt_tokens: 1000, completion_tokens: 40, prompt_tokens_details: { cached_tokens: 600, cache_write_tokens: 0 } } }),
         chunk('[DONE]')
       ])
     );
@@ -37,7 +37,7 @@ describe('metering an OpenAI chat completion', () => {
   it('reads usage from a plain JSON answer', async () => {
     const seen = await run(Response.json({ model: 'google/gemini-4-neon', usage: { prompt_tokens: 100, completion_tokens: 10 } }));
 
-    expect(seen.done).toEqual([{ model: 'google/gemini-4-neon', usage: { input: 100, output: 10, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } }]);
+    expect(seen.done).toEqual([{ model: 'google/gemini-4-neon', usage: { input: 0, output: 10, cacheRead: 0, cacheWrite5m: 100, cacheWrite1h: 0 } }]);
   });
 
   it('counts tool call arguments as output when estimating', async () => {
