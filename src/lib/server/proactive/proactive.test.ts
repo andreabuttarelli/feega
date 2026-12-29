@@ -25,7 +25,7 @@ const HOUR = 60 * MINUTE;
 
 const kind = (toolkit: string, slug: string, required: string[] = [], titles: Record<string, string> = {}) => ({ toolkit, slug, name: slug, description: '', config: { required, properties: Object.fromEntries(Object.entries(titles).map(([field, title]) => [field, { title }])) } });
 
-const NAMES: Record<string, string> = { gmail: 'Gmail', quux: 'Quux', zorblax: 'Zorblax', discord: 'Discord' };
+const NAMES: Record<string, string> = { github: 'GitHub', gmail: 'Gmail', quux: 'Quux', zorblax: 'Zorblax', discord: 'Discord' };
 
 const port = {
   kinds: async (apps: string[]) => [kind('gmail', 'GMAIL_NEW'), kind('github', 'GITHUB_PR', ['owner', 'repo']), kind('zorblax', 'ZORBLAX_PINGED'), kind('quux', 'QUUX_MADE', ['team_id']), kind('discord', 'DISCORD_NEW', ['guild_id', 'channel_id'], { guild_id: 'Server ID', channel_id: 'Channel Id' })].filter((one) => apps.includes(one.toolkit))
@@ -349,7 +349,7 @@ describe('the look at what is new', () => {
     await vi.advanceTimersByTimeAsync(MINUTE);
     restarted.stop();
 
-    expect(w.told.filter((one) => one.text.includes('follow'))).toMatchObject([{ agent: 'growth', text: expect.stringContaining('gmail') }]);
+    expect(w.told.filter((one) => one.text.includes('follow'))).toMatchObject([{ agent: 'growth', text: expect.stringContaining('Gmail') }]);
   });
 
   it('asks in the words of the app and of its fields', async () => {
@@ -361,6 +361,7 @@ describe('the look at what is new', () => {
     first.stop();
 
     expect(w.questions).toMatchObject([{ text: 'Which Discord server and channel should I follow?' }]);
+    expect(w.told.filter((one) => one.text.includes('I now follow'))).toEqual([]);
   });
 
   it('asks once for what an app needs to be followed, and the answer switches it on', async () => {

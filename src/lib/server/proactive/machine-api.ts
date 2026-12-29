@@ -155,7 +155,8 @@ async function handOver(ports: MachinePorts, project: Project, machineId: string
     notes.push({ agent: project.agents[0].id, wokeBy: app, line: `Which ${app} ${(need.labels ?? need.fields).join(' and ')} should I follow?`, ask: askBrief(need) });
   }
 
-  const unsaid = project.followed.filter((app) => !project.told.includes(app));
+  const waiting = (project.needs ?? []).map((need) => need.app);
+  const unsaid = project.followed.filter((app) => !project.told.includes(app) && !waiting.includes(app));
   if (unsaid.length && project.agents[0]) {
     notes.push({ agent: project.agents[0].id, wokeBy: await namedOf(ports.appName, unsaid.join(', '), unsaid), line: 'I now follow what is new there. Ask me to stop for this project, or disconnect the app.' });
   }
