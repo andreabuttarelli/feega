@@ -15,7 +15,7 @@ import { SETTINGS_FILE_ENV, settingsOverriddenBy, settingsWith, type SettingValu
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { fileAccountStore, type AccountStore } from './account';
 import { machineAgents } from './agents';
-import { fileOnboardingStore, type OnboardingStore } from './onboarding';
+import { eachProjectStore, fileOnboardingStore, type OnboardingStore } from './onboarding';
 import { fileProfileStore, type ProfileStore } from './profile-store';
 import { fileSupportStore, type SupportStore } from './support';
 import { nodeGit } from './node-git';
@@ -132,7 +132,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
   };
   const state = readJson(statePath);
   const session = new Map<string, unknown>();
-  const onboardingStore = onboarding ?? fileOnboardingStore();
+  const onboardingStore = onboarding ?? eachProjectStore(fileOnboardingStore());
 
   let saving: Promise<unknown> = Promise.resolve();
 

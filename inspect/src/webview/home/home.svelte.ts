@@ -42,7 +42,7 @@ const landing: Landing | null = bridge?.landing() ?? null;
 
 const placeOf = ({ coming, arrival }: Landing): Place => (arrival ? Place.Project : coming ? Place.Coming : Place.Home);
 
-export const home = $state<{ place: Place; view: HomeView | null; asking: Asking; steps: Step[]; held: string[]; arrival: Arrival | null; talked: boolean; hello: boolean; problem: string }>({
+export const home = $state<{ place: Place; view: HomeView | null; asking: Asking; steps: Step[]; held: string[]; arrival: Arrival | null; talked: boolean; problem: string }>({
   place: landing ? placeOf(landing) : Place.Project,
   view: null,
   asking: Asking.Nothing,
@@ -50,7 +50,6 @@ export const home = $state<{ place: Place; view: HomeView | null; asking: Asking
   held: [],
   arrival: landing?.arrival ?? null,
   talked: false,
-  hello: false,
   problem: ''
 });
 
@@ -69,11 +68,6 @@ export const homeAccountAct = (kind: keyof typeof HOME_ACCOUNT) => HOME_ACCOUNT[
 const accountStateOf = ({ signingIn, email }: HomeView) => (signingIn ? AccountState.Waiting : email ? AccountState.SignedIn : AccountState.SignedOut);
 
 export const homeAccount = (view: HomeView) => ({ state: accountStateOf(view), email: view.email ?? undefined });
-
-export const HELLO = [
-  'Hi, I\'m Feego. In Feega you change your running app by hand or by asking me, and the code changes with it.',
-  'To start, open a folder, make a new project, or bring in a design from Figma or Penpot.'
-];
 
 export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) {
   let waiting: string | null = null;
@@ -207,15 +201,6 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     bridge?.arrived();
   };
 
-  const greet = () => {
-    const view = home.view;
-    if (home.hello || home.place !== Place.Home || !view?.newcomer || view.recents.length > 0) {
-      return;
-    }
-    home.hello = true;
-    bridge?.greeted?.();
-  };
-
   const listen = () => {
     if (!bridge) {
       return;
@@ -229,7 +214,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     home.place === Place.Project && void FRAMES().then(() => bridge.arrived());
   };
 
-  return { listen, greet, maker, converse, choose, run, offerAgents, ports, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
+  return { listen, maker, converse, choose, run, offerAgents, ports, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
 }
 
 export type HomeTalk = ReturnType<typeof homeTalk>;

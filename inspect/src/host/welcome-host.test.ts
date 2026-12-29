@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Onboarding } from '../messages';
 import { Goal, Phase, StepId, type Welcome } from '../welcome/welcome';
-import { memoryOnboardingStore, personOnboardingStore } from './onboarding';
+import { eachProjectStore, memoryOnboardingStore, personOnboardingStore } from './onboarding';
 import { welcomeHost, type SavedWelcome, type WelcomeDeps } from './welcome-host';
 
 const NO_AI = { line: "Feega's AI is not switched on for your team yet. You can do all of this by hand.", buyUrl: null };
@@ -59,6 +59,19 @@ describe('the welcome of a person who opens a project', () => {
 
     expect(shown.at(-1)?.phase).toBe(Phase.Closed);
     expect(await onboarding.read()).toBe(Onboarding.Met);
+  });
+
+  it('asks again in another project, unless the person already talked there', async () => {
+    const person = memoryOnboardingStore();
+    await person.markSeen();
+    const fresh = deps({ onboarding: eachProjectStore(person) });
+    const known = deps({ onboarding: eachProjectStore(person), talked: () => true });
+
+    await fresh.host.open();
+    await known.host.open();
+
+    expect(fresh.shown.at(-1)?.phase).toBe(Phase.New);
+    expect(known.shown.at(-1)?.phase).toBe(Phase.Closed);
   });
 
   it('stays gone after the person said later', async () => {
