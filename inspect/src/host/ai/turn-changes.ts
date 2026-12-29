@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
+import { BOARDS_DIR } from '@feega/boards/model';
 import { SKIPPED_DIRS } from '../project-scan';
 import type { ChangedFile } from '@feega/live-edit/turn-findings';
 import type { UndoFile } from '../proposals/undo-store';
@@ -14,6 +15,7 @@ const MAX_GIT_OUTPUT = 64_000_000;
 const BINARY_MARK = '\0';
 const FEEGA_DIR = '.feega';
 const BASELINE_BATCH = 32;
+const BOARD_CODE = /\.(svelte|vue|astro|html|jsx|tsx|css)$/;
 
 export type TurnChange = { path: string; before: string; after: string };
 
@@ -64,7 +66,13 @@ async function walked(root: string, dir = ''): Promise<string[]> {
   return nested.flat();
 }
 
+const boardSources = async (root: string): Promise<string[]> => (await walked(root, BOARDS_DIR)).filter((path) => BOARD_CODE.test(path));
+
 async function listed(root: string): Promise<string[]> {
+  return [...(await projectFiles(root)), ...(await boardSources(root))];
+}
+
+async function projectFiles(root: string): Promise<string[]> {
   const git = await run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, maxBuffer: MAX_GIT_OUTPUT }).catch(() => null);
   return git ? git.stdout.split('\0').filter(Boolean).filter(visible) : walked(root);
 }
