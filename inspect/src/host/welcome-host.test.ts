@@ -138,14 +138,33 @@ describe('two windows on the same project', () => {
     const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
     const first = windowOn(root);
     await first.host.open();
-    const dir = join(root, '.feega', 'welcomed');
-    const claim = readdirSync(dir).find((name) => name.endsWith('.claim'))!;
-    writeFileSync(join(dir, claim), String(deadPid()));
+    const claim = readdirSync(root).find((name) => name.endsWith('.claim'))!;
+    writeFileSync(join(root, claim), String(deadPid()));
     const second = windowOn(root);
 
     await second.host.open();
 
     expect(second.shown.at(-1)?.phase).toBe(Phase.New);
+  });
+
+  it('still welcomes when the claim cannot be written', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'welcomed-')), 'file');
+    writeFileSync(file, '');
+    const { shown, host } = deps({ claim: welcomeClaim(join(file, 'state')) });
+
+    await host.open();
+
+    expect(shown.at(-1)?.phase).toBe(Phase.New);
+  });
+
+  it('leaves the claim once the person closes it', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
+    const { host } = windowOn(root);
+    await host.open();
+
+    await host.close();
+
+    expect(readdirSync(root).filter((name) => name.endsWith('.claim'))).toEqual([]);
   });
 });
 

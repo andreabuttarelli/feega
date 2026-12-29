@@ -68,11 +68,16 @@ export function welcomeHost(deps: WelcomeDeps) {
   let current: Welcome = CLOSED;
   let release: (() => void) | null = null;
 
-  const show = (next: Welcome) => ((current = next), deps.shown(next));
-
   const letGo = () => {
     release?.();
     release = null;
+  };
+
+  const show = (next: Welcome) => {
+    current = next;
+    next.phase === Phase.New || letGo();
+
+    return deps.shown(next);
   };
 
   async function found(saved: SavedWelcome): Promise<Welcome> {
@@ -105,12 +110,10 @@ export function welcomeHost(deps: WelcomeDeps) {
       await show(CLOSED);
       return;
     }
+    release ??= deps.claim();
     if (!release) {
-      release = deps.claim();
-      if (!release) {
-        await show(CLOSED);
-        return;
-      }
+      await show(CLOSED);
+      return;
     }
     await show(FRESH);
     await deps.drawn();
@@ -166,7 +169,6 @@ export function welcomeHost(deps: WelcomeDeps) {
     const steps = saved.steps.flatMap((step) => (missing[step.id] ? [{ ...step, count: missing[step.id]! }] : []));
     await deps.exchange(FINISH_ASKED, STARTED);
     await run({ goals: saved.goals, steps, facts: saved.facts, wish: saved.wish }, await deps.inventory());
-    letGo();
   }
 
   async function close(): Promise<void> {
@@ -174,7 +176,6 @@ export function welcomeHost(deps: WelcomeDeps) {
     await deps.onboarding.markSeen();
     deps.store.save({ goals: [], steps: [], wish: '', facts: null, before: EMPTY, ...saved, phase: Phase.Closed });
     await show(CLOSED);
-    letGo();
   }
 
   async function talked(): Promise<string | undefined> {

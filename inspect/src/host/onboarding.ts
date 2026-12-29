@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Onboarding } from '../messages';
 import { feegaHome } from './feega-home';
@@ -18,54 +18,8 @@ export type OnboardingStore = {
 
 const GLOBAL_KEY = 'feegaInspect.onboarded';
 const ONBOARDING_FILE = join('.config', 'feega', 'onboarding.json');
-const CLAIM_SUFFIX = '.claim';
-const LOCAL_PERSON = 'local';
 
 export const onboardingPath = (home: string = feegaHome()) => join(home, ONBOARDING_FILE);
-
-const claimFile = (path: string): (() => (() => void) | null) => () => {
-  mkdirSync(dirname(path), { recursive: true });
-  const take = () => {
-    try {
-      const handle = openSync(path, 'wx');
-      try {
-        writeSync(handle, String(process.pid));
-      } finally {
-        closeSync(handle);
-      }
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-        throw error;
-      }
-      return false;
-    }
-  };
-  if (!take()) {
-    let kept = Number.NaN;
-    try {
-      kept = Number(readFileSync(path, 'utf8'));
-    } catch {
-      kept = Number.NaN;
-    }
-    if (processAlive(kept)) {
-      return null;
-    }
-    rmSync(path, { force: true });
-    if (!take()) {
-      return null;
-    }
-  }
-  let released = false;
-
-  return () => {
-    if (released) {
-      return;
-    }
-    released = true;
-    rmSync(path, { force: true });
-  };
-};
 
 export const memoryOnboardingStore = (): OnboardingStore => {
   let seen = Onboarding.Pending;
@@ -118,4 +72,33 @@ const personName = (userId: string) => createHash('sha256').update(userId).diges
 
 export const personOnboardingStore = (root: string, userId: string): OnboardingStore => fileOnboardingStore(join(root, WELCOMED_DIR, personName(userId)));
 
-export const welcomeClaim = (root: string, userId?: string): (() => (() => void) | null) => claimFile(join(root, WELCOMED_DIR, `${personName(userId ?? LOCAL_PERSON)}${CLAIM_SUFFIX}`));
+const LOCAL_PERSON = 'local';
+const OWNER_ONLY_CREATE = 'wx';
+
+type Release = () => void;
+
+const ownerOf = (path: string): number => {
+  try {
+    return Number(readFileSync(path, 'utf8'));
+  } catch {
+    return 0;
+  }
+};
+
+export const welcomeClaim = (stateDir: string, userId: string = LOCAL_PERSON) => (): Release | null => {
+  const path = join(stateDir, `welcome-${personName(userId)}.claim`);
+  const take = () => writeFileSync(path, String(process.pid), { flag: OWNER_ONLY_CREATE });
+  const release = () => rmSync(path, { force: true });
+
+  try {
+    mkdirSync(stateDir, { recursive: true });
+    if (!processAlive(ownerOf(path))) {
+      release();
+    }
+    take();
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EEXIST' ? null : () => undefined;
+  }
+
+  return release;
+};
