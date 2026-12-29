@@ -103,10 +103,22 @@ const STRATEGIES = [
   [Matched.Contains, byContained]
 ];
 
+const SUBMIT = 'submit';
+const LINK = 'a[href]';
+
+function ableToSend(step, by, elements) {
+  if (by === Matched.Source || (step.kind !== SUBMIT && !step.submits)) {
+    return elements;
+  }
+  const able = elements.filter((element) => !element.matches(LINK));
+
+  return [...able.filter((element) => element.form), ...able.filter((element) => !element.form)];
+}
+
 const renderedFirst = (elements) => [...elements.filter(isRendered), ...elements.filter((element) => !isRendered(element))];
 
 export function matchCandidates(doc, step, seen = shown) {
-  const all = STRATEGIES.flatMap(([by, find]) => renderedFirst(find(doc, step, seen)).map((element) => ({ element, by })));
+  const all = STRATEGIES.flatMap(([by, find]) => renderedFirst(ableToSend(step, by, find(doc, step, seen))).map((element) => ({ element, by })));
 
   return all.filter((one, index) => all.findIndex((other) => other.element === one.element) === index);
 }
