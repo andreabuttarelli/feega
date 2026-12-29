@@ -73,6 +73,7 @@ export type Deps = {
   region: string;
   baseSnapshotId?: string | null;
   saveOut?: (row: SandboxRow) => Promise<boolean>;
+  proTry?: (orgId: string) => Promise<unknown>;
   saved?: SavedStore;
   copies?: CopyStore;
   cleaning?: Cleaning;
