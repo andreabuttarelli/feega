@@ -10,6 +10,7 @@ describe('a board reading project files', () => {
   const base = mkdtempSync(join(tmpdir(), 'sources-'));
   const root = join(base, 'app');
   mkdirSync(join(root, 'src'), { recursive: true });
+  mkdirSync(join(root, '.feega/boards'), { recursive: true });
   writeFileSync(join(root, 'src/Card.tsx'), 'card');
   writeFileSync(join(root, '.env'), 'KEY=1');
   writeFileSync(join(root, 'secrets.json'), '{}');
@@ -23,7 +24,7 @@ describe('a board reading project files', () => {
     expect(await source('src/Card.tsx')).toBe('card');
   });
 
-  it.each(['.env', 'src/env.ts', 'secrets.json', '../outside.ts', 'src/link.ts', '/etc/hosts', 'src/../.env'])('refuses %s', async (path) => {
+  it.each(['.env', 'src/env.ts', 'secrets.json', '../outside.ts', 'src/link.ts', '/etc/hosts', 'src/../.env', '.feega/boards/../../secrets.json'])('refuses %s', async (path) => {
     expect(await source(path)).toBeNull();
   });
 });
