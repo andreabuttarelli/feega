@@ -1618,7 +1618,7 @@ export type HostMessage =
   | { kind: ToHost.SwipesHush; agent?: string; cardKind?: CardKind }
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
-  | { kind: ToHost.RoutinesList }
+  | { kind: ToHost.RoutinesList; zone?: string }
   | { kind: ToHost.FeegoFaceGet }
   | { kind: ToHost.FeegoFaceSet; look: FeegoLook; chat?: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }

@@ -1,16 +1,17 @@
-import { nextRun, parseCron } from './cron';
+import { parseCron } from './cron';
+import { nextIn } from './zone';
 
 export type Schedule = { id: string; enabled: boolean; schedule: string };
 
 export type NextRuns = Record<string, number>;
 
-export function tick(next: NextRuns, routines: Schedule[], now: number): { fire: string[]; next: NextRuns } {
+export function tick(next: NextRuns, routines: Schedule[], now: number, zone: string | null = null): { fire: string[]; next: NextRuns } {
   const fire: string[] = [];
   const planned: NextRuns = {};
 
   for (const { id, enabled, schedule } of routines) {
     const spec = enabled ? parseCron(schedule) : null;
-    const after = spec ? nextRun(spec, now) : null;
+    const after = spec ? nextIn(spec, now, zone) : null;
     if (after === null) {
       continue;
     }
