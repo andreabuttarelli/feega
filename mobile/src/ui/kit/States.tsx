@@ -41,7 +41,7 @@ const styles = StyleSheet.create({
   empty: { flex: 1, justifyContent: 'center', gap: space.s3, paddingVertical: space.s12 },
   note: { ...type.body, color: color.text2, marginBottom: space.s3 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP, paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.input },
-  warn: { backgroundColor: color.statusBg },
+  warn: { backgroundColor: color.warnBg },
   bannerText: { flex: 1, color: color.text2 },
   bannerAction: { minHeight: TAP, justifyContent: 'center' },
   bannerLink: { color: color.primary }

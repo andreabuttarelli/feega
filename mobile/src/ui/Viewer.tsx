@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   off: { opacity: 0.35 },
   arrows: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s4 },
   offline: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: space.s4 },
-  offlineText: { overflow: 'hidden', paddingHorizontal: space.s4, paddingVertical: space.s3, borderRadius: radius.lg, backgroundColor: color.float, color: color.statusInk, fontFamily: face.body, fontSize: font.label, textAlign: 'center' },
+  offlineText: { overflow: 'hidden', paddingHorizontal: space.s4, paddingVertical: space.s3, borderRadius: radius.lg, backgroundColor: color.float, color: color.warnInk, fontFamily: face.body, fontSize: font.label, textAlign: 'center' },
   reason: { color: color.text, fontFamily: face.body, fontSize: font.body, textAlign: 'center', lineHeight: leading.b },
   retry: { minHeight: 44, paddingHorizontal: space.gutter, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },
   retryText: { color: color.text, fontSize: font.body, fontFamily: face.strong }

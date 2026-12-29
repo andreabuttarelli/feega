@@ -50,6 +50,6 @@ const styles = StyleSheet.create({
   countdown: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: color.lineStrong },
   undo: { overflow: 'hidden', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.dialog },
   undoText: type.small,
-  trouble: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.statusBg },
-  troubleText: { ...type.small, color: color.statusInk }
+  trouble: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.dialog },
+  troubleText: { ...type.small, color: color.errorInk }
 });
