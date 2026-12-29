@@ -150,7 +150,7 @@ describe('shareSession', () => {
     await session.start('Landing');
 
     expect(requests).toEqual([]);
-    expect(last()).toMatchObject({ state: ShareState.Idle, error: 'The app does not answer. Check its dev server, then share again.' });
+    expect(last()).toMatchObject({ state: ShareState.Idle, error: 'The app does not answer. Check that it is running, then share again.' });
   });
 
   it('remembers that the notice was seen', async () => {

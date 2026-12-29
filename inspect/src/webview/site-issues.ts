@@ -47,7 +47,7 @@ export const RULES: Record<IssueKind, Rule> = {
   [IssueKind.Exception]: { severity: Severity.Error, group: Group.Errors, label: 'Uncaught error', many: 'Uncaught errors', threshold: null },
   [IssueKind.Console]: { severity: Severity.Warning, group: Group.Errors, label: 'Console error', many: 'Console errors', threshold: null },
   [IssueKind.Resource]: { severity: Severity.Warning, group: Group.Errors, label: 'File that failed to load', many: 'Files that failed to load', threshold: null },
-  [IssueKind.RequestServer]: { severity: Severity.Error, group: Group.Errors, label: 'Request failed on the server', many: 'Requests that failed on the server', threshold: null },
+  [IssueKind.RequestServer]: { severity: Severity.Error, group: Group.Errors, label: 'Request failed in the app', many: 'Requests that failed in the app', threshold: null },
   [IssueKind.RequestClient]: { severity: Severity.Warning, group: Group.Errors, label: 'Request refused', many: 'Requests refused', threshold: null },
   [IssueKind.RequestFailed]: { severity: Severity.Warning, group: Group.Errors, label: 'Request without an answer', many: 'Requests without an answer', threshold: null },
   [IssueKind.PageOverflow]: { severity: Severity.Error, group: Group.Mobile, label: 'Page scrolls sideways on a phone', many: 'Pages that scroll sideways on a phone', threshold: 2 },

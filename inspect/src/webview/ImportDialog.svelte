@@ -81,7 +81,7 @@
 <Dialog label="Import conversation" testid="import-dialog" size={DialogSize.Small} onescape={onclose} onclose={onclose}>
   <div class="head">
     <h2>Import conversation</h2>
-    <p class="hint">Recent Claude Code and Codex sessions for this project. They stay on your machine.</p>
+    <p class="hint">Recent Claude Code and Codex sessions for this project. They stay on your computer.</p>
   </div>
 
   <div class="list" data-testid="import-list">

@@ -160,6 +160,8 @@ export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; paren
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
+export enum StartKind { Opening = 'opening', NewChat = 'new-chat' }
+
 export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
 
 export type ChatMeta = { id: string; agent: string; slug: string | null; title: string; createdAt: number; updatedAt: number; model?: string; effort?: string; asked?: string[] };
@@ -168,7 +170,7 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
+type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
 const TURN_GONE = 'This turn can no longer be undone.';
@@ -177,7 +179,7 @@ const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
@@ -368,6 +370,7 @@ export function aiChat(deps: AiChatDeps) {
 
   const rows = (): ChatRow[] =>
     [...chats.values()]
+      .filter((chat) => !chat.draft)
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
       .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) }));
 
@@ -411,7 +414,10 @@ export function aiChat(deps: AiChatDeps) {
 
   const persist = () => {
     flush();
-    const ordered = [...chats.values()].map((c) => (c.busy ? { ...c.record, working: true as const } : c.record)).sort((a, b) => b.updatedAt - a.updatedAt);
+    const ordered = [...chats.values()]
+      .filter((c) => !c.draft)
+      .map((c) => (c.busy ? { ...c.record, working: true as const } : c.record))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
     filing(ordered, ordered.slice(LIVE_CHATS));
     deps.store.save(ordered.slice(0, LIVE_CHATS));
   };
@@ -1014,8 +1020,9 @@ export function aiChat(deps: AiChatDeps) {
     return chat.record.id;
   }
 
-  function hold(agent: AcpId, role: RoleStart | null = null, request?: string, cwd?: string): string {
+  function hold(agent: AcpId, role: RoleStart | null = null, request?: string, cwd?: string, kind: StartKind = StartKind.Opening): string {
     const chat = created(agent, role, cwd);
+    chat.draft = kind === StartKind.Opening;
     chat.opening = false;
     active = fromPhone(request) ? active : chat.record.id;
     snapshot(chat, request);
@@ -1422,6 +1429,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
+    chat.draft = false;
     const capped = tried.length === 0 ? (deps.spend?.admit(whoOf(record)) ?? null) : null;
     if (capped !== null) {
       deliver(chat, { kind: AgentEventKind.Notice, text: capped });
@@ -1939,6 +1947,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   function refreshed(chat: Chat) {
+    chat.draft = false;
     chat.record.updatedAt = deps.now();
     persist();
     if (chat.record.id === active) {

@@ -5,7 +5,7 @@ const roundupCost = (what: string): Rich['cost'] => ({
   heading: 'What it costs',
   paragraphs: [
     `${what} The prices on this page are the ones each company published on the date shown, and they change. Check the source links at the bottom before you decide.`,
-    'Feega is open source under Apache-2.0 and the editor is free. A hand edit uses no model and no tokens. Live collaboration is in Feega Cloud: free for a limited time, then €15 per editor a month, with content editors and viewers free.'
+    'Feega is open source under Apache-2.0 and the editor is free. A hand edit uses no model and no tokens. Live collaboration is in Feega Teams: from €15 per editor a month after a 7-day free trial, with content editors and viewers free.'
   ]
 });
 

@@ -10,7 +10,7 @@ import { openAcpAgent } from './acp-session';
 import { smokeTest } from './adapter-smoke';
 import { adapters, npmBundledCli, npmVersions, runNpm, type Adapters } from './adapters';
 import type { OpenAgent } from './agent-session';
-import { aiChat } from './ai-chat';
+import { aiChat, StartKind } from './ai-chat';
 import { codexListed } from './listed-models';
 import { Policy } from './permission-policy';
 
@@ -109,7 +109,7 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
       return;
     }
     if (message.kind === ToHost.AiStart) {
-      ai.hold(message.agent, null, message.request);
+      ai.hold(message.agent, null, message.request, undefined, message.newChat ? StartKind.NewChat : StartKind.Opening);
       return;
     }
     if (message.kind === ToHost.AiWake) {

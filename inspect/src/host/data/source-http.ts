@@ -27,7 +27,7 @@ function addressOf(url: string, appUrl: string | null): string {
     throw new Error(`The URL must start with / (the running app) or http(s)://, got "${url}"`);
   }
   if (!appUrl) {
-    throw new Error('The dev server is not running, so the app route cannot be reached');
+    throw new Error('Your app is not running, so the app route cannot be reached');
   }
 
   return new URL(url, appUrl).toString();

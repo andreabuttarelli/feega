@@ -5,20 +5,20 @@
   import { eventAttrs } from '../analytics/attrs';
   import CurrencySwitch from './CurrencySwitch.svelte';
   import { faqFor } from '../home';
-  import type { CloudPlan } from './plan';
+  import { cloudCards, type CloudPlan } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
   import { priceCopy } from '../../../../../packages/pricing/src/prices';
 
-  let { plan, currency, onchoose }: { plan: CloudPlan; currency: Currency; onchoose: (currency: Currency) => void } = $props();
+  let { currency, onchoose }: { plan: CloudPlan; currency: Currency; onchoose: (currency: Currency) => void } = $props();
 </script>
 
 <section class="pricing site-wide" id="pricing" aria-labelledby="pricing-title">
   <header>
-    <h2 id="pricing-title" data-agent-id="pricing-title">Solo is free. Teams go Pro.</h2>
+    <h2 id="pricing-title" data-agent-id="pricing-title">Free on your computer. From {cloudCards(currency)[0].price} in the cloud.</h2>
     <div class="currency"><CurrencySwitch {currency} {onchoose} /></div>
   </header>
 
-  <PriceGrid {plan} {currency} />
+  <PriceGrid {currency} />
 
   <PricingFaq items={faqFor(priceCopy(currency))} />
 

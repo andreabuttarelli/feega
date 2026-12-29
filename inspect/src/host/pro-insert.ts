@@ -2,7 +2,7 @@ import { LibFramework, TARGETS, layoutOf, type InsertItem } from '@feega/live-ed
 import { CloudError, CloudFailure, type ProFile } from './cloud-api';
 import { INCLUDED_IN_CLOUD } from './library';
 
-export const SIGN_IN_FOR_PRO = 'Sign in to Feega to insert Pro templates';
+export const SIGN_IN_FOR_PRO = 'Sign in to Feega to insert Teams templates';
 export const SIGN_IN = 'Sign in';
 export const SEE_PRICING = 'See pricing';
 export const PRICING_URL = 'https://www.feega.app/pricing';

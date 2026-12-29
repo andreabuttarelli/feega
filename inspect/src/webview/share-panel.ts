@@ -98,7 +98,7 @@ export const SWITCH_WORDS = {
   create: 'create a link',
   stop: 'stop sharing',
   confirm: 'i understand, create',
-  notice: 'sharing puts your dev server on the internet. everyone with the link sees the whole running site',
+  notice: 'sharing puts your app on the internet. everyone with the link sees the whole running site',
   unavailable: 'sharing works from the feega extension and from npx feega',
   signInShare: 'sign in to Feega to share',
   signIn: 'sign in to Feega to invite people',

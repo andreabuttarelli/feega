@@ -129,6 +129,21 @@
       "useOwnDevice": "use your own device",
       "openRepo": "open a project from GitHub"
     },
+    "boards": {
+      "title": "Boards",
+      "allBoards": "All boards",
+      "edit": "Edit",
+      "connect": "Connect GitHub",
+      "back": "Back to projects",
+      "retry": "Try again",
+      "count": "{count, plural, one {# item} other {# items}}",
+      "state": {
+        "empty": { "title": "No boards yet", "body": "Boards made in this project show up here." },
+        "no-connection": { "title": "Connect this project", "body": "Feega needs your team's GitHub connection to show the boards." },
+        "not-found": { "title": "Not here", "body": "This board or project was moved or removed." },
+        "failed": { "title": "Boards did not load", "body": "Something went wrong on the way. Try again." }
+      }
+    },
     "projects": {
       "title": "Projects",
       "empty": "No projects yet. Start with new project.",
@@ -142,7 +157,7 @@
       "envVars": "Keys",
       "copyLive": "Copy share link",
       "carryReady": "Your work is ready here",
-      "carryPro": "Go Pro to open it"
+      "carryPro": "Open it with Feega Teams"
     },
     "download": {
       "title": "Feega runs on your computer",
@@ -211,7 +226,7 @@
         "askAdmin": "Ask an admin to connect GitHub for the team.",
         "connectedAs": "Connected as @{login}",
         "notConnected": "Not connected",
-        "unavailable": "GitHub sign-in is not set up on this server.",
+        "unavailable": "GitHub sign-in is not set up yet.",
         "repos": "Your projects on GitHub",
         "installations": "Feega can use projects from {count, plural, one {# GitHub account} other {# GitHub accounts}}.",
         "noInstallation": "Feega cannot see any of your GitHub projects yet.",
@@ -234,7 +249,7 @@
         "editorLine2": "Unlimited edits, written to your source",
         "editorLine3": "No account needed to edit",
         "planFree": "Free editor",
-        "planCloud": "Feega Cloud",
+        "planCloud": "Feega Teams",
         "freeLine": "The local editor is free, for everyone, forever.",
         "cloudLine": "Billed per editor seat. Viewers are always free.",
         "statusActive": "active",
@@ -275,8 +290,8 @@
         "renews": "renews",
         "endsOn": "ends",
         "noRenewal": "no renewal",
-        "pastDueNote": "Your last payment failed. Update your card in manage billing to keep Cloud.",
-        "endingNote": "Cloud is canceled and stays on until the end of the period.",
+        "pastDueNote": "Your last payment failed. Update your card in manage billing to keep Feega Teams.",
+        "endingNote": "Feega Teams is canceled and stays on until the end of the period.",
         "monthly": "monthly",
         "annual": "annual",
         "save": "save {percent}%",
@@ -286,7 +301,7 @@
         "perEditorMonth": "per editor / month",
         "billedMonthly": "billed monthly",
         "billedYearly": "billed {amount} per editor, yearly",
-        "upgrade": "upgrade to Cloud",
+        "upgrade": "upgrade to Feega Teams",
         "upgrading": "opening Stripe…",
         "manage": "manage billing",
         "managing": "opening Stripe…",
@@ -297,9 +312,9 @@
         "perEditorBilledMonthly": "per editor / month, billed monthly",
         "askOwner": "ask the owner to manage billing",
         "downgrade": "downgrade to free",
-        "downgradeHint": "Opens Stripe. Cancel there and Cloud stays on until the end of the period.",
+        "downgradeHint": "Opens Stripe. Cancel there and Feega Teams stays on until the end of the period.",
         "ownerOnly": "Only the workspace owner can change billing. You can see the plan here.",
-        "cloudTitle": "Feega Cloud",
+        "cloudTitle": "Feega Teams",
         "cloudFor": "For teams that design together.",
         "include1": "Shared sessions, one link to review live",
         "include2": "Comments on elements, from your phone",
@@ -313,7 +328,7 @@
         "faq3q": "Is the editor on my computer free?",
         "faq3a": "Yes. The VS Code extension and npx feega stay free.",
         "faq4q": "Can I cancel?",
-        "faq4a": "Anytime, in manage billing. Cloud stays on until the end of the period you paid.",
+        "faq4a": "Anytime, in manage billing. Feega Teams stays on until the end of the period you paid.",
         "creditsTitle": "Feega credits",
         "creditsBalance": "{count} credits left",
         "creditsNote": "Credits pay for models that run on Feega. Pick Feega as the provider in the editor.",
@@ -332,8 +347,8 @@
         "creditsMoreBefore": "Need more before the renewal?",
         "creditsPerThousand": "{price} per 1,000 credits",
         "cpTitle": "billing",
-        "cpRunTitle": "Run agents and machines on Feega credits",
-        "cpRunSub": "Claude Opus, Sonnet and Haiku with no key, and cloud machines with no setup. Your own computer or server stays free. One square is {count} credits.",
+        "cpRunTitle": "Run agents and cloud projects on Feega credits",
+        "cpRunSub": "Claude Opus, Sonnet and Haiku with no key, and cloud projects with no setup. Your own computer stays free. One square is {count} credits.",
         "cpVat": "Prices exclude VAT. Cancel any time",
         "cpMonth": "a month",
         "cpRecommended": "recommended",
@@ -365,8 +380,8 @@
         "cpExtraDetail": "{count} left, used after the plan’s. They never expire",
         "cpTopUp": "Top up",
         "cpTeam": "Team",
-        "cpCloud": "Pro",
-        "cpCloudFree": "Free. Pro is {price} per editor a month",
+        "cpCloud": "Feega Teams",
+        "cpCloudFree": "Free. Feega Teams is {price} per editor a month",
         "cpSeatsAll": "{paid} seats paid, all in use",
         "cpSeatsSome": "{paid} seats paid, {used} in use",
         "cpSeatsShort": "{paid} seats paid, {readOnly} more can only read",
@@ -375,14 +390,14 @@
         "cpEditors": "Editors",
         "cpEditorsDetail": "{count} people can edit. Viewers and clients are free",
         "cpCost": "What things cost",
-        "cpOut": "Your credits are out. Your machines sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
-        "cpOutUntil": "Your credits are out. Your machines stay on until {time}, then sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
-        "cpAccessEnded": "Your projects stay readable and you can export them. Editing and cloud machines resume when the plan is paid.",
+        "cpOut": "Your credits are out. Your cloud projects sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
+        "cpOutUntil": "Your credits are out. Your cloud projects stay on until {time}, then sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
+        "cpAccessEnded": "Your projects stay readable and you can export them. Editing and cloud projects resume when the plan is paid.",
         "cpAccessSeats": "More editors than paid seats: the projects are read only. Nobody was removed. Add seats to edit again.",
         "cpLegendLeft": "Left {count}",
         "cpLegendAi": "AI {count}",
-        "cpLegendMachines": "Machines {count}",
-        "cpCostMachine": "A running machine uses {hour} credits an hour, nothing while it sleeps",
+        "cpLegendMachines": "Cloud projects {count}",
+        "cpCostMachine": "A running cloud project uses {hour} credits an hour, nothing while it sleeps",
         "cpCostEdit": "A small edit uses about {credits}",
         "cpInvoices": "Invoices",
         "cpInvoicesDetail": "Receipts, invoices and your card",
@@ -411,12 +426,12 @@
         "creditsPlanPending": "Moves to {plan} on {date}.",
         "creditsPlanPastDue": "The last payment failed. Update your card in manage billing.",
         "creditsPlanFailed": "That did not go through. Nothing was changed.",
-        "paid": "Payment received. Cloud turns on in a moment.",
+        "paid": "Payment received. Feega Teams turns on in a moment.",
         "canceled": "Checkout canceled. Nothing was charged.",
         "error": {
           "not_owner": "Only the workspace owner can do this.",
-          "not_configured": "Cloud checkout is not open yet.",
-          "already_subscribed": "This workspace is already on Cloud. Use manage billing.",
+          "not_configured": "Feega Teams checkout is not open yet.",
+          "already_subscribed": "This workspace is already on Feega Teams. Use manage billing.",
           "no_customer": "There is nothing to manage yet.",
           "unavailable": "Stripe is unavailable. Try again in a minute.",
           "currency_changed": "Your team is already billed in another currency. Prices updated: check them, then upgrade."
@@ -474,7 +489,7 @@
       "codeLabel": "Pairing code",
       "allowRemote": "Allow remote access",
       "pair": "Add",
-      "relayTitle": "Use your own server",
+      "relayTitle": "Use your own relay",
       "relayHint": "Run npx feega relay token on the relay you host, then paste the link it prints.",
       "relayLabel": "Relay link",
       "relayOpen": "Open",
@@ -498,7 +513,7 @@
       },
       "rename": "Rename",
       "save": "Save",
-      "nameLabel": "Machine name",
+      "nameLabel": "Computer name",
       "removeMember": "Remove",
       "confirmRemove": "Confirm remove",
       "revoke": "Disconnect",
@@ -506,17 +521,17 @@
       "revokeHint": "Everyone is disconnected and this computer cannot connect again.",
       "cancel": "Cancel",
       "done": {
-        "rename": "Machine renamed.",
+        "rename": "Computer renamed.",
         "removeMember": "Person removed.",
         "revoke": "Computer disconnected.",
         "pair": "Computer added.",
         "remote": "Remote access updated."
       },
       "error": {
-        "not_found": "That machine is gone.",
-        "not_allowed": "Only the owner of the machine or an admin can do that.",
-        "invalid_name": "Give the machine a name of up to 200 characters.",
-        "cannot_remove_owner": "The owner cannot be removed from their own machine.",
+        "not_found": "That computer is gone.",
+        "not_allowed": "Only the owner of the computer or an admin can do that.",
+        "invalid_name": "Give the computer a name of up to 200 characters.",
+        "cannot_remove_owner": "The owner cannot be removed from their own computer.",
         "unknown_code": "No waiting host has that code. Check the terminal.",
         "code_expired": "That code expired. Run npx feega host again.",
         "generic": "Something went wrong. Try again."
@@ -560,31 +575,31 @@
       "plan": {
         "solo": {
           "title": "Solo, free",
-          "body": "One editor opens apps in Feega Cloud for free. Live share and collaboration need a seat for every editor: {price} per editor a month. Viewers are always free."
+          "body": "One editor is free. Live share and collaboration need a seat for every editor: {price} per editor a month. Viewers are always free."
         },
         "free": {
-          "title": "Feega Cloud is free for now",
-          "body": "For a limited time every editor and viewer uses Feega Cloud for free, with live share and client previews. Cloud sandboxes are paid."
+          "title": "Feega Teams is free for now",
+          "body": "For a limited time every editor and viewer uses Feega Teams for free, with live share and client previews. Cloud projects are paid."
         },
         "team": {
-          "title": "Team plan",
+          "title": "Feega Teams",
           "body": "{count, plural, one {# editor} other {# editors}}, {price} per editor a month. Viewers are free."
         },
         "needs": {
-          "title": "Team plan needs payment",
-          "body": "Your team has {count} editors and no Team plan. Editors other than you can't use Feega Cloud.",
-          "bodyMember": "This team has {count} editors and no subscription yet. Ask the owner to start the Team plan."
+          "title": "Feega Teams needs payment",
+          "body": "Your team has {count} editors and no Feega Teams plan. Editors other than you can't edit until it starts.",
+          "bodyMember": "This team has {count} editors and no subscription yet. Ask the owner to start Feega Teams."
         },
         "pastDue": "Payment is past due. Update your card in billing to keep adding editors.",
-        "start": "Start Team plan",
-        "startCount": "Start Team plan ({count} × {price})",
+        "start": "Start Feega Teams",
+        "startCount": "Start Feega Teams ({count} × {price})",
         "starting": "Opening checkout",
         "manage": "Open billing",
-        "askOwner": "Ask the team owner to start the Team plan.",
+        "askOwner": "Ask the team owner to start Feega Teams.",
         "checkoutFailed": "Checkout could not open. Try again from billing."
       },
       "seats": {
-        "title": "Adding a second editor starts the Team plan: {price} per editor a month",
+        "title": "Adding a second editor starts Feega Teams: {price} per editor a month",
         "body": "With {count} editors the team pays {total} a month. Viewers stay free, and you can invite this person as a viewer instead."
       },
       "members": {
@@ -612,7 +627,7 @@
       },
       "invite": {
         "title": "Invite by email",
-        "hint": "Viewers and content editors are free. Admins and developers are paid editors on the Team plan. A content editor can only change the content of your sites in Studio.",
+        "hint": "Viewers and content editors are free. Admins and developers are paid editors on Feega Teams. A content editor can only change the content of your sites in Studio.",
         "email": "Email",
         "emailPlaceholder": "name@company.com",
         "role": "Role",
@@ -667,7 +682,7 @@
         "connectTitle": "Connect GitHub",
         "connectBody": "Feega reads the repos you choose and opens them in a browser VM. Connect to open private repos and send pull requests.",
         "connect": "Connect GitHub",
-        "unavailable": "GitHub is not set up on this server. Public repos still open.",
+        "unavailable": "GitHub is not set up yet. Public repos still open.",
         "accessTitle": "Give Feega access to your repos",
         "accessBody": "Feega sees only the repos you pick on GitHub.",
         "giveAccess": "Give access",
@@ -690,12 +705,12 @@
       },
       "boot": {
         "failedTitle": "Could not start",
-        "exitedTitle": "Dev server stopped",
+        "exitedTitle": "App stopped",
         "exitCode": "exit {code}",
         "giveAccess": "Give access",
         "connect": "Connect GitHub",
         "back": "Back to projects",
-        "upgrade": "Upgrade to Cloud",
+        "upgrade": "Upgrade to Feega Teams",
         "openOnComputer": "Open it on your computer",
         "deviceLaptop": "your computer",
         "devicePhone": "any device",
@@ -704,8 +719,8 @@
         "showLog": "Show log"
       },
       "gate": {
-        "seatsTitle": "Feega Cloud needs seats",
-        "seatsBody": "Your team has {editors} editors. Feega Cloud is free for one editor. From two, the team subscribes for every editor. Viewers are always free.",
+        "seatsTitle": "Feega Teams needs seats",
+        "seatsBody": "Your team has {editors} editors. One editor is free. From two, the team subscribes for every editor. Viewers are always free.",
         "seatsAsk": "Ask the owner of your team to subscribe.",
         "reload": "Reload"
       }
@@ -723,7 +738,7 @@
     },
     "live": {
       "title": "Share a Live link",
-      "body": "Others join from the link and appear as avatars. Click one to jump to what they selected, and comment on any element. Viewers are always free, Live share is part of Feega Cloud.",
+      "body": "Others join from the link and appear as avatars. Click one to jump to what they selected, and comment on any element. Viewers are always free, Live share is part of Feega Teams.",
       "live": "Live",
       "comment": "Make it bigger"
     },
