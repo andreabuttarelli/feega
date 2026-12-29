@@ -294,3 +294,14 @@ describe('app triggers of a team', () => {
     expect((await store.triggers('org-a')).map((one) => one.triggerId)).toEqual(['ti_2']);
   });
 });
+
+describe('what a routine is given of an app event', () => {
+  it('has no message text', async () => {
+    const { store } = world();
+    await held(store, 'org-a', 'ti_a', 'ca_a');
+
+    await handleAppEvent(post({ ...envelope(), data: { subject: 'Refund', message_text: 'PRIVATE' } }), deps(store));
+
+    expect(store.queued[0].payload).toEqual({ subject: 'Refund' });
+  });
+});
