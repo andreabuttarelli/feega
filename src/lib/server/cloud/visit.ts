@@ -1,3 +1,4 @@
+import type { VisitorRole } from '../../../../packages/share-protocol/src/frame';
 import { returnPathOf } from '$lib/return-path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isEnded } from '$lib/cloud/links';
@@ -34,7 +35,7 @@ export type Visit =
   | { kind: VisitKind.NotFound }
   | { kind: VisitKind.Removed }
   | { kind: VisitKind.OrgOnly }
-  | { kind: VisitKind.Enter; url: string }
+  | { kind: VisitKind.Enter; url: string; role: VisitorRole }
   | { kind: VisitKind.Ended; ended: Ended };
 
 export type GuestVisit = Visit | { kind: VisitKind.SignInRequired };
@@ -102,7 +103,7 @@ export async function visit(
   const claims = { sid: session.id, role: visitorRole, sub: input.userId, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: person?.name, ...(person?.avatar && { avatar: person.avatar }), ...(guest && { guest: true as const }) };
   const token = await signToken(asTicket(claims, input.now, input.tickets), input.secret);
 
-  return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, token, safeVisitorPath(input.next)) };
+  return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, token, safeVisitorPath(input.next)), role: visitorRole };
 }
 
 export async function visitAsGuest(db: SupabaseClient, input: { sid: string; next: string | null; secret: RelayKey; now: Date; tickets?: boolean }): Promise<GuestVisit> {
@@ -120,5 +121,5 @@ export async function visitAsGuest(db: SupabaseClient, input: { sid: string; nex
   const expiry = Math.min(input.now.getTime() + SESSION_MAX_MS, new Date(session.expires_at).getTime());
   const claims = { sid: session.id, role: 'viewer' as const, sub: `${GUEST_PREFIX}${randomUUID()}`, org: session.org_id, exp: Math.floor(expiry / MS_PER_SECOND), name: GUEST_NAME, guest: true as const };
 
-  return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, await signToken(asTicket(claims, input.now, input.tickets), input.secret), safeVisitorPath(input.next)) };
+  return { kind: VisitKind.Enter, url: visitorAuthUrl(session.id, await signToken(asTicket(claims, input.now, input.tickets), input.secret), safeVisitorPath(input.next)), role: claims.role };
 }
