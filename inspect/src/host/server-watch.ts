@@ -2,8 +2,7 @@ import { listening, type Running } from './dev-server';
 import { plain } from './dev-output';
 import { ServerState, ToView, type ServerInfo, type ViewMessage } from '../messages';
 import { RestartWatch, Signal, Step } from './restart-watch';
-import { StopNext, exitText, stopNotice, type Exit } from './server-stop';
-import { problemOf } from './start-problem';
+import type { StartProblem } from './start-problem';
 
 const WATCH_MS = 250;
 
@@ -22,22 +21,17 @@ export async function watchServer({ started, restarts, current, act }: Watching)
 
 export const refusedReason = (refused: string, output: string): string => [refused, plain(output)].filter(Boolean).join('\n');
 
-export type ShownContext = { info: ServerInfo | undefined; output: string; exit: Exit | null; upstream: string; attached: boolean };
-
-const UNKNOWN_EXIT = 'The dev server stopped';
+export type ShownContext = { info: ServerInfo | undefined; output: string; upstream: string; attached: boolean; problem?: StartProblem };
 
 export function shownFor(step: Step, ctx: ShownContext): ViewMessage[] {
-  const state = (state: ServerState, reason?: string): ViewMessage => ({ kind: ToView.Server, state, reason, ...(state === ServerState.Stopped ? { problem: problemOf(`${reason ?? ''}\n${ctx.output}`) } : {}), info: ctx.info });
-  const stop = (next: StopNext, why: string): ViewMessage => ({ kind: ToView.DevStopped, stop: stopNotice(next, why, ctx.output) });
-  const why = ctx.exit ? exitText(ctx.exit) : UNKNOWN_EXIT;
-  const unreachable = `Nothing answers on ${ctx.upstream}`;
-  const quiet = ctx.attached ? [state(ServerState.Stopped, unreachable), stop(StopNext.Attached, unreachable)] : [state(ServerState.Restarting)];
+  const state = (state: ServerState, reason?: string): ViewMessage => ({ kind: ToView.Server, state, reason, problem: ctx.problem, info: ctx.info });
+  const quiet = ctx.attached ? [state(ServerState.Stopped, `Nothing answers on ${ctx.upstream}`)] : [state(ServerState.Restarting)];
   const shown: Record<Step, ViewMessage[]> = {
     [Step.None]: [],
     [Step.Restarting]: quiet,
-    [Step.Respawn]: [state(ServerState.Restarting), stop(StopNext.Restarting, why)],
-    [Step.Reload]: [state(ServerState.Running), { kind: ToView.DevStopped, stop: null }, { kind: ToView.Reload }],
-    [Step.GiveUp]: [state(ServerState.Stopped, ctx.output || 'the dev server keeps exiting'), stop(StopNext.GaveUp, why)]
+    [Step.Respawn]: [state(ServerState.Restarting)],
+    [Step.Reload]: [state(ServerState.Running), { kind: ToView.Reload }],
+    [Step.Backoff]: [state(ServerState.Stopped, ctx.output || 'the dev server keeps exiting')]
   };
   return shown[step];
 }

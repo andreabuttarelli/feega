@@ -77,7 +77,7 @@ const stillCompiling = (options: ProxyOptions, status: number, path: string): bo
   return HELD_STATUSES.has(status) && !warmth.answeredWell && Date.now() - warmth.born < holdMs;
 };
 const STARTING_RELOAD_MS = 800;
-const STARTING_PAGE = `<!doctype html><meta charset="utf-8"><title>starting</title><style>html{background:#141414;color:#8b877f;font:14px system-ui;display:grid;place-items:center;height:100%}</style><body>compiling the first page...</body><script>setTimeout(function(){location.reload()},${STARTING_RELOAD_MS})</script>`;
+const STARTING_PAGE = `<!doctype html><meta charset="utf-8"><title></title><style>html{background:#141414}</style><body></body><script>setTimeout(function(){location.reload()},${STARTING_RELOAD_MS})</script>`;
 
 function reloadWhenUp(res: ServerResponse) {
   res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '1', ...feegaHeaders(FeegaServer.Proxy) }).end(STARTING_PAGE);

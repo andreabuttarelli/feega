@@ -7,22 +7,24 @@
 
   const MINUTE_MS = 60_000;
 
-  let { state, reason, info, onaction, onopen }: { state: ServerState; reason: string; info: ServerInfo | null; onaction: (action: ServerAction) => void; onopen: (url: string) => void } = $props();
+  let { state: server, reason, info, onaction, onopen, onattach }: { state: ServerState; reason: string; info: ServerInfo | null; onaction: (action: ServerAction) => void; onopen: (url: string) => void; onattach: ((url: string) => void) | null } = $props();
 
-  const look = $derived(serverLook(state));
-  const actions = $derived(actionsOf(state, info?.attached ?? false));
+  let address = $state('');
+
+  const look = $derived(serverLook(server));
+  const actions = $derived(actionsOf(server, info?.attached ?? false));
   const uptime = $derived(info?.startedAt ? `${Math.max(0, Math.round((Date.now() - info.startedAt) / MINUTE_MS))} min` : '');
-  const error = $derived(state === ServerState.Stopped ? reason || info?.lastError || '' : '');
+  const error = $derived(server === ServerState.Stopped ? reason || info?.lastError || '' : '');
 </script>
 
 <Popover.Root>
-  <Popover.Trigger class="server-dot" aria-label={`Dev server: ${look.label}`} title={reason || look.label} data-testid="server-dot" data-state={state}>
-    <span class="dot {look.dot}"></span>
+  <Popover.Trigger class="server-dot" aria-label="App settings" title="App settings" data-testid="server-dot" data-state={server}>
+    <span class="dot grey"></span>
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content class="server-popover" align="start" sideOffset={8}>
       <h3>Dev server</h3>
-      <p class="status"><span class="dot {look.dot}"></span>{look.label}{uptime && state === ServerState.Running ? ` · ${uptime}` : ''}</p>
+      <p class="status"><span class="dot {look.dot}"></span>{look.label}{uptime && server === ServerState.Running ? ` · ${uptime}` : ''}</p>
       {#if info?.attached}<p class="note">Attached to a server Feega did not start.</p>{/if}
       {#if info && !info.attached && info.keptMinutes > 0}<p class="note" data-testid="kept-note">Keeps running {info.keptMinutes} min after the panel closes.</p>{/if}
       {#if error}<pre class="error">{error}</pre>{/if}
@@ -43,6 +45,12 @@
           <button type="button" class="action" class:danger={action === ServerAction.Stop} onclick={() => onaction(action)} data-action={action}>{ACTION_LABEL[action]}</button>
         {/each}
       </div>
+      {#if onattach}
+        <form onsubmit={(event) => (event.preventDefault(), address.trim() && onattach(address))}>
+          <input bind:value={address} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
+          <button type="submit" class="action">Attach to a running server</button>
+        </form>
+      {/if}
     </Popover.Content>
   </Popover.Portal>
 </Popover.Root>
@@ -195,6 +203,25 @@
   .action:hover,
   .action:focus-visible {
     background: var(--ui-input-hover);
+  }
+
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-xs);
   }
 
   .action.danger {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Layout, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf, SaveLine, sheetAfterDrag, Sheet } from './phone';
+import { Layout, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf, headerLineOf, SaveLine, sheetAfterDrag, Sheet } from './phone';
 
 describe('layoutOf', () => {
   it('a width up to 600 is the phone', () => {
@@ -39,6 +39,12 @@ describe('pageNameOf', () => {
 
   it('keeps nested paths readable', () => {
     expect(pageNameOf('/blog/launch-post')).toBe('blog / launch-post');
+  });
+});
+
+describe('headerLineOf', () => {
+  it('says nothing under the page name unless saving failed', () => {
+    expect(Object.values(SaveLine).map(headerLineOf)).toEqual([null, null, null, SaveLine.Failed]);
   });
 });
 

@@ -9,9 +9,9 @@ sidebar:
 
 Set [`feegaInspect.devCommand`](/more/settings/) to the command you use, such as `npm run dev`. With several apps in one folder, the editor asks which one to open; you can also pass the app folder: `npx feega ./apps/web`.
 
-## The dev server stopped while the editor was open
+## The page stops answering
 
-A notice at the bottom of the left bar says why: the exit code or signal, and the last lines the server printed. When Feega started the server, it restarts it on the same port and reloads the preview. After three stops in a minute it gives up and the notice shows **Restart**. When the server was already running before Feega attached, Feega does not start one: the notice says nothing answers, with **Let Feega start it**.
+Feega starts your app and brings it back by itself. The page keeps what it last showed while that happens, and tries again at once when you change a file. When trying again cannot fix it (an error in a config file, no `dev` script), Feego says what is wrong in the chat, with **ask Feego to fix it**. The dot beside the address holds the logs, restart, clear cache and command settings.
 
 ## Attached to a dev server Feega didn't start
 
@@ -19,7 +19,7 @@ Feega always starts its own dev server, with its plugin, even when yours is alre
 
 ## This element is set in a component or an untracked server
 
-Feega refuses an edit when the element is not where the page says: the file moved on, the text is written in a parent that passes it down, or the page comes from a server Feega does not track. Edit it where it is used, or let Feega start the dev server.
+Feega refuses an edit when the element is not where the page says: the file moved on, the text is written in a parent that passes it down, or the page comes from a server Feega does not track. Edit it where it is used.
 
 ## No app found, an API, or an invalid package.json
 

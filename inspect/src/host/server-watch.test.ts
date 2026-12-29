@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { ServerState, ToView } from '../messages';
-import { Step } from './restart-watch';
+import { RestartWatch, Signal, Step } from './restart-watch';
 import { shownFor } from './server-watch';
-import { ProblemAction } from './start-problem';
 
-const context = (output: string) => ({ info: undefined, output, exit: null, upstream: 'http://127.0.0.1:5173', attached: false });
+const context = { info: undefined, output: '', upstream: 'http://127.0.0.1:5173', attached: false };
 
 describe('shownFor', () => {
-  it('sends the problem in one sentence when the server gives up', () => {
-    const shown = shownFor(Step.GiveUp, context('Error: listen EADDRINUSE: address already in use 127.0.0.1:5173'));
-    const stopped = shown.find((message) => message.kind === ToView.Server && message.state === ServerState.Stopped);
+  it('sends the problem it is given while the app is down', () => {
+    const shown = shownFor(Step.Backoff, { ...context, problem: { sentence: 'it broke.' } });
 
-    expect(stopped).toMatchObject({ problem: { sentence: 'another project uses port 5173.', action: { do: ProblemAction.OtherPort } } });
+    expect(shown.find((message) => message.kind === ToView.Server)).toMatchObject({ state: ServerState.Stopped, problem: { sentence: 'it broke.' } });
   });
 
-  it('sends no problem while the server restarts', () => {
-    const [restarting] = shownFor(Step.Respawn, context('anything'));
+  it('only says the app is coming back while it restarts', () => {
+    expect(shownFor(Step.Respawn, context)).toEqual([expect.objectContaining({ kind: ToView.Server, state: ServerState.Restarting })]);
+  });
+});
 
-    expect(restarting).not.toHaveProperty('problem');
+describe('an app that keeps exiting', () => {
+  it('stays on the growing waits while the exits keep coming', () => {
+    const watch = new RestartWatch();
+    const exits = [0, 1, 2, 3, 40_000, 80_000, 120_000].map((at) => watch.feed(Signal.Exited, at));
+
+    expect(exits.slice(3)).toEqual([Step.Backoff, Step.Backoff, Step.Backoff, Step.Backoff]);
   });
 });

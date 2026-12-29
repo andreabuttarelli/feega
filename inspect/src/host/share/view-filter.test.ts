@@ -184,10 +184,6 @@ describe('what a visitor may see, kind by kind', () => {
     });
   });
 
-  it('keeps the dev server output out of the stopped notice', () => {
-    expect(seenBy(ToView.DevStopped, VIEWER)).not.toContain('host-secret');
-  });
-
   it('sends everything classified as visible to everybody', () => {
     const listed = new Set<string>([...PRIVATE_TO_HOST, ...EDITORS_ONLY, ToView.History, ToView.Preview, ToView.PropsPreview]);
     const rest = Object.values(ToView).filter((kind) => !listed.has(kind));
@@ -217,7 +213,7 @@ describe('what a visitor may see, kind by kind', () => {
 
   it('shows a client the page and their fields, nothing about the project', () => {
     const client = { userId: 'c', name: 'Cleo', role: 'client' as const };
-    const shown = [ToView.App, ToView.Account, ToView.Server, ToView.Status, ToView.Reload, ToView.Phase, ToView.ContentState, ToView.ContentSaved];
+    const shown = [ToView.App, ToView.Account, ToView.Server, ToView.Status, ToView.Reload, ToView.ContentState, ToView.ContentSaved];
     const sampled = [ToView.DataList, ToView.DataResult, ToView.DataWritten];
     const sample = (kind: ToView) => asText({ kind, url: 'http://127.0.0.1:5173/', state: 'signed-in', info: {} });
 

@@ -43,7 +43,7 @@ const TABLE: Partial<Record<string, Rule>> = {
 
 const ruleOf = (kind: string | undefined) => (kind !== undefined && Object.hasOwn(TABLE, kind) ? TABLE[kind] : undefined);
 
-const CLIENT_VIEWS: ReadonlySet<string> = new Set([ToView.App, ToView.Account, ToView.Server, ToView.Status, ToView.Reload, ToView.Phase, ToView.ContentState, ToView.ContentSaved, ToView.DataList, ToView.DataResult, ToView.DataWritten]);
+const CLIENT_VIEWS: ReadonlySet<string> = new Set([ToView.App, ToView.Account, ToView.Server, ToView.Status, ToView.Reload, ToView.ContentState, ToView.ContentSaved, ToView.DataList, ToView.DataResult, ToView.DataWritten]);
 
 export const viewAllowed = (kind: string | undefined) => kind !== undefined && CLIENT_VIEWS.has(kind);
 

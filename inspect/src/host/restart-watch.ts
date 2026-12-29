@@ -9,7 +9,7 @@ export enum Step {
   Restarting = 'restarting',
   Reload = 'reload',
   Respawn = 'respawn',
-  GiveUp = 'give-up'
+  Backoff = 'backoff'
 }
 
 const MAX_RESPAWNS = 3;
@@ -17,7 +17,8 @@ const RESPAWN_WINDOW_MS = 60_000;
 
 export class RestartWatch {
   private down = false;
-  private respawns: number[] = [];
+  private respawns = 0;
+  private lastExit = -Infinity;
 
   feed(signal: Signal, at: number): Step {
     if (signal === Signal.Alive) {
@@ -46,12 +47,15 @@ export class RestartWatch {
   }
 
   private exited(at: number): Step {
-    this.respawns = this.respawns.filter((t) => at - t < RESPAWN_WINDOW_MS);
-    if (this.respawns.length >= MAX_RESPAWNS) {
-      return Step.GiveUp;
+    if (at - this.lastExit >= RESPAWN_WINDOW_MS) {
+      this.respawns = 0;
     }
-    this.respawns.push(at);
+    this.lastExit = at;
     this.down = true;
+    if (this.respawns >= MAX_RESPAWNS) {
+      return Step.Backoff;
+    }
+    this.respawns++;
     return Step.Respawn;
   }
 }
