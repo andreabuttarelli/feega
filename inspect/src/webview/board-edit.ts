@@ -1,5 +1,6 @@
 import type { Ask } from '../../../packages/boards/src/files';
 import { ItemKind, type Box, type Item } from '../../../packages/boards/src/model';
+import { mergeItems } from './board-merge';
 
 const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -52,7 +53,7 @@ type Step = { before: Item[]; after: Item[] };
 
 export type Reverted = { items: Item[]; kept: string[] };
 
-export type Steps = { begin: (items: Item[]) => void; settle: (items: Item[]) => void; undo: (now: Item[]) => Reverted | null; redo: (now: Item[]) => Reverted | null };
+export type Steps = { begin: (items: Item[]) => void; settle: (items: Item[]) => void; undo: (now: Item[]) => Reverted | null; redo: (now: Item[]) => Reverted | null; absorb: (known: Item[], remote: Item[]) => void };
 
 const byId = (items: Item[]): Map<string, Item> => new Map(items.map((one) => [one.id, one]));
 
@@ -158,6 +159,9 @@ export function createSteps(): Steps {
       future.length = 0;
     },
     settle: close,
+    absorb(known, remote) {
+      open &&= mergeItems(open, known, remote).value;
+    },
     undo(now) {
       close(now);
       const step = past.pop();

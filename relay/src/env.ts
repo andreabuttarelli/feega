@@ -1,9 +1,11 @@
 import type { SigningKey } from '../../packages/share-protocol/src/token';
 import { DEFAULT_STUN } from '../../packages/share-protocol/src/p2p';
+import type { BoardRoom } from './board-room';
 import type { Session } from './session';
 
 export type Env = {
   SESSION: DurableObjectNamespace<Session>;
+  BOARD: DurableObjectNamespace<BoardRoom>;
   RELAY_SIGNING_SECRET: string;
   RELAY_SIGNING_KID?: string;
   RELAY_SIGNING_SECRET_PREVIOUS?: string;

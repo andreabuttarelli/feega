@@ -13,10 +13,11 @@ const config :Workerd.Config = (
 const relay :Workerd.Worker = (
   modules = [(name = "worker.js", esModule = embed "worker.js")],
   compatibilityDate = "2026-04-07",
-  durableObjectNamespaces = [(className = "Session", uniqueKey = "feega-relay-session", enableSql = true)],
+  durableObjectNamespaces = [(className = "Session", uniqueKey = "feega-relay-session", enableSql = true), (className = "BoardRoom", uniqueKey = "feega-relay-board", enableSql = true)],
   durableObjectStorage = (localDisk = "state"),
   bindings = [
     (name = "SESSION", durableObjectNamespace = "Session"),
+    (name = "BOARD", durableObjectNamespace = "BoardRoom"),
     (name = "RELAY_SIGNING_SECRET", fromEnvironment = "RELAY_SIGNING_SECRET"),
     (name = "RELAY_SIGNING_KID", fromEnvironment = "RELAY_SIGNING_KID"),
     (name = "RELAY_SIGNING_SECRET_PREVIOUS", fromEnvironment = "RELAY_SIGNING_SECRET_PREVIOUS"),

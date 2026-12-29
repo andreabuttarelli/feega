@@ -6,7 +6,7 @@
   import PhoneAsk from './PhoneAsk.svelte';
   import { Edit, ITEM_SHEET } from './phone-board';
 
-  type Props = { item: Item; onwrite: (content: string) => void; onask: (text: string) => void; onduplicate: () => void; onremove: () => void; onclose: () => void };
+  type Props = { item: Item; onwrite: (content: string) => void; onask: ((text: string) => void) | null; onduplicate: () => void; onremove: () => void; onclose: () => void };
 
   let { item, onwrite, onask, onduplicate, onremove, onclose }: Props = $props();
 
@@ -25,7 +25,7 @@
   {#if spec.edit === Edit.Text}
     <textarea rows="3" aria-label="Text" value={item.content} oninput={(e) => onwrite(e.currentTarget.value)} data-testid="board-item-text"></textarea>
   {/if}
-  <PhoneAsk about={spec.name} {onask} />
+  {#if onask}<PhoneAsk about={spec.name} {onask} />{/if}
 </section>
 
 <style>

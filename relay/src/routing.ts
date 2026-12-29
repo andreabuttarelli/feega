@@ -1,6 +1,7 @@
 import { sidOfHost } from '../../packages/share-protocol/src/sid';
 import { ASK_PATH } from '../../packages/share-protocol/src/ask';
 import { ADMIN_PATH } from '../../packages/share-protocol/src/admin';
+import { BOARD_PATH } from '../../packages/share-protocol/src/board-room';
 import { AUTH_PATH, CLOSE_PATH, HOST_PATH, HOST_VISIT_COOKIE, VISIT_COOKIE, VISITOR_HEADER } from '../../packages/share-protocol/src/visitor';
 
 export enum Route {
@@ -10,10 +11,11 @@ export enum Route {
   Ask = 'ask',
   Close = 'close',
   Admin = 'admin',
+  Board = 'board',
   None = 'none'
 }
 
-export type Routed = { kind: Route.Host } | { kind: Route.Visitor; sid: string } | { kind: Route.Auth; sid: string } | { kind: Route.Ask } | { kind: Route.Close } | { kind: Route.Admin } | { kind: Route.None };
+export type Routed = { kind: Route.Host } | { kind: Route.Visitor; sid: string } | { kind: Route.Auth; sid: string } | { kind: Route.Ask } | { kind: Route.Close } | { kind: Route.Admin } | { kind: Route.Board } | { kind: Route.None };
 
 const INTERNAL_PREFIX = 'x-feega-';
 const EDGE_PREFIX = 'cf-';
@@ -25,7 +27,7 @@ export function routeOf(url: URL, visitorBase: string): Routed {
   if (sid) {
     return url.pathname === AUTH_PATH ? { kind: Route.Auth, sid } : { kind: Route.Visitor, sid };
   }
-  const hostRoutes: Record<string, Routed> = { [HOST_PATH]: { kind: Route.Host }, [ASK_PATH]: { kind: Route.Ask }, [CLOSE_PATH]: { kind: Route.Close }, [ADMIN_PATH]: { kind: Route.Admin } };
+  const hostRoutes: Record<string, Routed> = { [HOST_PATH]: { kind: Route.Host }, [ASK_PATH]: { kind: Route.Ask }, [CLOSE_PATH]: { kind: Route.Close }, [ADMIN_PATH]: { kind: Route.Admin }, [BOARD_PATH]: { kind: Route.Board } };
   return hostRoutes[url.pathname] ?? { kind: Route.None };
 }
 

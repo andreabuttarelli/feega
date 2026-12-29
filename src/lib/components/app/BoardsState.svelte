@@ -4,9 +4,9 @@
   import { DASHBOARD_PATH } from '$lib/app-routes';
   import { LoadState } from '$lib/web-boards/load';
 
-  type Props = { state: Exclude<LoadState, LoadState.Ready> | 'empty'; edit?: string | null };
+  type Props = { state: Exclude<LoadState, LoadState.Ready> | 'empty' };
 
-  let { state, edit = null }: Props = $props();
+  let { state }: Props = $props();
 
   const ACTIONS = {
     empty: null,
@@ -23,8 +23,6 @@
   <p>{$_(`app.boards.state.${state}.body`)}</p>
   {#if action}
     <a class="go" href={action.href} data-sveltekit-reload>{$_(action.label)}</a>
-  {:else if edit}
-    <a class="go" href={edit} data-sveltekit-reload>{$_('app.boards.edit')}</a>
   {/if}
 </section>
 

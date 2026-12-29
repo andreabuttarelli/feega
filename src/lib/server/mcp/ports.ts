@@ -54,6 +54,7 @@ export type TreeEntry = { path: string; sha: string; size: number; kind: EntryKi
 
 export type Snapshot = {
   root: string;
+  commit?: string;
   tree: (sha: string, depth?: TreeDepth) => Promise<TreeEntry[]>;
   blob: (sha: string) => Promise<Buffer>;
 };

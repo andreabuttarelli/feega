@@ -1,4 +1,5 @@
 <script lang="ts">
+  import './web-look.css';
   import { onMount } from 'svelte';
   import { browserFrames } from '../../../packages/board-render/src/browser-frames';
   import type { ReadFile } from '../../../packages/board-render/src/project';
@@ -47,7 +48,7 @@
   const drawing = (tile: Tile): boolean => needsDrawing(tile) && drawings[tile.key] === undefined;
 </script>
 
-<div class="reader" data-testid="board-reader">
+<div class="reader web-look" data-testid="board-reader">
   <CanvasShell
     frames={tiles}
     {bounds}
@@ -74,7 +75,7 @@
       {:else if drawing(tile)}
         <span class="note">Drawing…</span>
       {:else}
-        <span class="note" data-testid="board-cannot-draw">Choose Edit to see this one</span>
+        <span class="note" data-testid="board-cannot-draw">Open the project to see this one</span>
       {/if}
     {/snippet}
     {#snippet world()}
@@ -94,31 +95,8 @@
 
 <style>
   .reader {
-    --ui-bg: #080808;
-    --ui-panel: #141414;
-    --ui-canvas-bg: #0d0d0d;
-    --ui-backdrop: #0d0d0d;
-    --canvas-bg: #0d0d0d;
-    --canvas-dot: rgb(241 239 233 / 0.12);
-    --ui-input: #1f1f1f;
-    --ui-text: #f1efe9;
-    --ui-text-2: #b9b4aa;
-    --ui-text-3: #96928a;
-    --ui-accent: #1f5eff;
-    --ui-accent-text: #7aa2ff;
-    --ui-divider: rgb(241 239 233 / 0.12);
-    --ui-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-    --ui-radius-xs: 2px;
-    --ui-radius-sm: 4px;
-    --ui-radius-md: 6px;
-    --ui-radius-lg: 10px;
-    --ui-radius-full: 9999px;
-    --ui-dur-fast: 120ms;
-    --ui-text-xs: 11px;
-    --top-row: 0px;
     position: relative;
     height: 100%;
-    color: var(--ui-text);
   }
 
   .reader :global(.card[data-state]) {

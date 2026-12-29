@@ -7,7 +7,8 @@ export enum Audience {
   Visitor = 'visitor',
   Agent = 'agent',
   Auth = 'auth',
-  Admin = 'admin'
+  Admin = 'admin',
+  Board = 'board'
 }
 
 export type Claims = { sid: string; role: TokenRole; sub: string; org: string; exp: number; aud?: Audience; sx?: number; name?: string; avatar?: string; guest?: true; ask?: AskKind; lvl?: Level; perm?: true; cap?: number };

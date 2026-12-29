@@ -150,6 +150,18 @@ Each item has its own content file, so two people or two agents editing differen
 
 An agent or a teammate that edits these files changes the open board within a second. The editor and an agent's tool lock the board while they write it, so changes made at the same moment all land. If an agent rewrites a text or doc while you are typing in it, your version stays in place and the agent's version is kept next to it as an item named "(other version)".
 
+## In the browser, without starting Cloud
+
+Boards also open at [oh.feega.app](https://oh.feega.app). Choose **Boards** on a project's card, then a board, on a computer or a phone. Nothing has to start first.
+
+- Everybody who can see the project can look at its boards. People who can edit it can also move, resize, arrange, add, change and delete texts, notes, links and images, rename the board, make a new one, and undo and redo.
+- Changes save by themselves. The words beside the title say **Saved**, **Saving…** or **Not saved yet**. If you close the page, lose the connection or get signed out first, the changes stay in that browser and Feega offers to put them back.
+- People on the same board see each other beside the title, with their pointer, what they selected and their changes as they happen. People who can only look see the changes too. Undo touches only your own.
+- If two people change the same text, both versions stay on the board.
+- While the project is open in Cloud its boards are read only here. Change them there, or come back when it closes.
+- Asking Feego, graphic frames, components, app views and exports need the project. **Open project** opens it, and your board changes are there.
+- Large pictures are made smaller when you add them.
+
 ## App views
 
 An app view is the running app on the board, in a specific state: a page on a device, scrolled to a point, with some elements already clicked. It is a live frame, not a picture.

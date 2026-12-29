@@ -119,6 +119,7 @@ export function githubAppRepo({ appId, privateKey, installUrl, settingsUrl, inst
 
     return {
       root: head.commit.tree.sha,
+      commit: head.sha,
       tree: async (sha, depth = TreeDepth.Folder): Promise<TreeEntry[]> => {
         const body = await get(`/git/trees/${sha}${depth === TreeDepth.All ? '?recursive=1' : ''}`);
 
