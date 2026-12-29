@@ -132,7 +132,40 @@
     "boards": {
       "title": "Boards",
       "allBoards": "All boards",
-      "edit": "Edit",
+      "edit": "Open project",
+      "new": "New board",
+      "untitled": "Untitled board",
+      "name": "Board name",
+      "show": "Show",
+      "signIn": "Sign in",
+      "inCloud": "This project is open right now. Change its boards there, or come back when it closes.",
+      "saving": { "saved": "Saved", "saving": "Saving…", "not-saved-yet": "Not saved yet" },
+      "left": {
+        "body": "You made changes here that were never saved.",
+        "putBack": "Put them back",
+        "discard": "Discard"
+      },
+      "trouble": {
+        "signed-out": "Sign in again to save. Your changes are kept in this browser.",
+        "in-cloud": "This project was opened somewhere else. Your changes are kept in this browser and save when it closes.",
+        "no-rights": "You can no longer edit this board. Your changes are kept in this browser.",
+        "refused": "Something on this board could not be saved. Change it or delete it and saving goes on.",
+        "gone": "This board is no longer in the project. Your changes are kept in this browser."
+      },
+      "notice": {
+        "kept-both": "Someone else changed this too. Both versions are on the board.",
+        "fixed": "Open the project to change this one.",
+        "not-added": "This picture is too large to add.",
+        "project": "Asking Feego and changing code need the open project."
+      },
+      "notMade": {
+        "later": "The board was not made. Try again in a moment.",
+        "signed-out": "Sign in again to make a board.",
+        "in-cloud": "This project is open right now. Make the board there.",
+        "no-rights": "You cannot add boards to this project.",
+        "refused": "The board was not made. Try again in a moment.",
+        "gone": "This project was moved or removed."
+      },
       "connect": "Connect GitHub",
       "back": "Back to projects",
       "retry": "Try again",

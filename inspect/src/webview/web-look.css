@@ -1,0 +1,33 @@
+.web-look {
+  --ui-bg: #080808;
+  --ui-panel: #141414;
+  --ui-canvas-bg: #0d0d0d;
+  --ui-backdrop: #0d0d0d;
+  --canvas-bg: #0d0d0d;
+  --canvas-dot: rgb(241 239 233 / 0.12);
+  --ui-input: #1f1f1f;
+  --ui-text: #f1efe9;
+  --ui-text-2: #b9b4aa;
+  --ui-text-3: #96928a;
+  --ui-accent: #1f5eff;
+  --ui-accent-text: #7aa2ff;
+  --ui-divider: rgb(241 239 233 / 0.12);
+  --ui-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ui-radius-xs: 2px;
+  --ui-radius-sm: 4px;
+  --ui-radius-md: 6px;
+  --ui-radius-lg: 10px;
+  --ui-radius-full: 9999px;
+  --ui-dur-fast: 120ms;
+  --ui-text-xs: 11px;
+  --ui-text-sm: 13px;
+  --top-row: 0px;
+  --topbar-control-h: 28px;
+  --sh-t14: 14px;
+  --sh-t16: 16px;
+  --sh-t22: 22px;
+  --sh-h44: 44px;
+  --phone-feego: #2a5cff;
+  --phone-pick: #ff5100;
+  color: var(--ui-text);
+}

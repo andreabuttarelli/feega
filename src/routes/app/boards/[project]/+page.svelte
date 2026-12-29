@@ -2,13 +2,30 @@
   import { _ } from 'svelte-i18n';
   import AppHead from '$lib/components/app/AppHead.svelte';
   import BoardsState from '$lib/components/app/BoardsState.svelte';
+  import { goto } from '$app/navigation';
   import { LoadState } from '$lib/web-boards/load';
+  import { createBoard } from '$lib/web-boards/save-wire';
   import { boardsPathOf } from '$lib/projects/paths';
   import { boardFileUrl } from '$lib/web-boards/types';
 
   let { data } = $props();
 
+  let making = $state(false);
+  let refused = $state<string | null>(null);
+
   const list = $derived(data.list.state === LoadState.Ready ? data.list.data : null);
+
+  async function make() {
+    making = true;
+    const made = await createBoard(fetch, data.id, $_('app.boards.untitled'));
+    making = false;
+    if (made.id) {
+      await goto(`${boardsPathOf(data.id)}/${made.id}`);
+
+      return;
+    }
+    refused = made.why;
+  }
 </script>
 
 <svelte:head><title>Boards · Feega</title></svelte:head>
@@ -18,12 +35,20 @@
 
   {#if data.list.state !== LoadState.Ready}
     <BoardsState state={data.list.state} />
-  {:else if !list?.boards.length}
-    <BoardsState state="empty" edit={list?.project.edit} />
   {:else}
-    {#if list.project.edit}
-      <a class="edit" href={list.project.edit} data-sveltekit-reload data-testid="boards-edit">{$_('app.boards.edit')}</a>
+    {#if list?.project.edit}
+      <div class="does">
+        <button type="button" class="new" disabled={making} data-testid="boards-new" onclick={make}>{$_('app.boards.new')}</button>
+        <a class="edit" href={list.project.edit} data-sveltekit-reload data-testid="boards-edit">{$_('app.boards.edit')}</a>
+      </div>
     {/if}
+    {#if refused}
+      <p class="refused" role="status" data-testid="boards-refused">{$_(`app.boards.notMade.${refused}`)}</p>
+    {/if}
+  {/if}
+  {#if list && !list.boards.length}
+    <BoardsState state="empty" />
+  {:else if list}
     <ul class="grid">
       {#each list.boards as board (board.id)}
         <li>
@@ -45,11 +70,23 @@
 </div>
 
 <style>
+  .does {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .refused {
+    margin: 0 0 18px;
+    color: var(--sx-ink-2);
+    font-size: 15px;
+  }
+
+  .new,
   .edit {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    margin-bottom: 18px;
     padding: 0 22px;
     border-radius: 999px;
     background: var(--sx-accent);
@@ -57,6 +94,16 @@
     font-size: 15px;
     font-weight: 600;
     text-decoration: none;
+  }
+
+  .new {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .edit {
+    background: var(--fd-card-hover);
   }
 
   .grid {
