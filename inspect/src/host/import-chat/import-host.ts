@@ -16,7 +16,7 @@ export type TextAsk = { text: string; name: string | null; origin: Origin; picke
 
 const NOT_FOUND = 'That conversation was not found. Open the list again.';
 const NO_MESSAGES = 'No messages found in that text.';
-const NO_AGENT = 'No coding agent found on this machine.';
+const NO_AGENT = 'No coding agent found on this computer.';
 
 const keyOf = (source: ImportSource, id: string): string => `${source}:${id}`;
 

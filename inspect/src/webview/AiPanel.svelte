@@ -1078,7 +1078,7 @@
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
-        <p>{available.length ? 'Choose the coding agent that will make your changes.' : 'Feega uses the agent installed on your machine, with your own login. None was found yet.'}</p>
+        <p>{available.length ? 'Choose the coding agent that will make your changes.' : 'Feega uses the agent installed on your computer, with your own login. None was found yet.'}</p>
         {#if available.length}
           <button type="button" class="connect" data-testid="ai-pick-agent" onclick={() => (menu = true)}>Choose an agent</button>
         {:else}
@@ -1452,7 +1452,7 @@
                   <button type="button" class="agent-option buy" data-testid="ai-buy-credits" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
                 {/if}
               {/each}
-              {#if !available.length}<p class="menu-note">No coding agent found on this machine.</p>{/if}
+              {#if !available.length}<p class="menu-note">No coding agent found on this computer.</p>{/if}
               {#if missing.length}
                 <p class="menu-label">Not installed ({missing.length})</p>
                 {#each missing as agent (agent.id)}

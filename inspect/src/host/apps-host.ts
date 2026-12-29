@@ -25,7 +25,7 @@ export type AppsHostDeps = {
 const UNAVAILABLE_TEXT = 'Apps could not be reached. Try again in a minute.';
 
 const TEXT_BY_CODE: Record<string, string> = {
-  apps_not_configured: "Apps aren't set up on this server yet.",
+  apps_not_configured: "Apps aren't set up on Feega yet.",
   apps_unavailable: UNAVAILABLE_TEXT
 };
 

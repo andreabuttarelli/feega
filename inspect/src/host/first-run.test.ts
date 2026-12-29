@@ -27,13 +27,13 @@ describe('what the user is told when the first run cannot start', () => {
   });
 
   it('a start that timed out says what to try next', () => {
-    const reason = friendlyReason({ cause: StartCause.Timeout, refused: 'the dev server did not answer on port 7' });
+    const reason = friendlyReason({ cause: StartCause.Timeout, refused: 'the app did not answer on port 7' });
 
-    expect(reason).toBe('The dev server did not answer on port 7. Run its start command in a terminal to see why, or start it yourself and run: npx feega --url <address>');
+    expect(reason).toBe('The app did not answer on port 7. Run its start command in a terminal to see why, or start it yourself and run: npx feega --url <address>');
   });
 
-  it('a dev server that exited says what to try next', () => {
-    expect(friendlyReason({ cause: StartCause.Exited, refused: 'the dev server exited (1)' })).toBe('The dev server exited (1). Fix the error in the logs, then start it again.');
+  it('an app that exited says what to try next', () => {
+    expect(friendlyReason({ cause: StartCause.Exited, refused: 'the app exited (1)' })).toBe('The app exited (1). Fix the error in the logs, then start it again.');
   });
 
   it('several apps and none chosen list the command that opens each', () => {

@@ -16,7 +16,7 @@ export const dependenciesOf = (proposal: Proposal): string[] => [...new Set(prop
 
 const REPORTS: Record<DepsOutcome, string> = {
   [DepsOutcome.Ready]: 'Dependencies are already installed.',
-  [DepsOutcome.Installed]: 'Installed. The page reloads when the dev server has picked up the new packages.',
+  [DepsOutcome.Installed]: 'Installed. The page reloads when your app has picked up the new packages.',
   [DepsOutcome.Cancelled]: 'Install cancelled.',
   [DepsOutcome.Failed]: 'The install failed.'
 };
