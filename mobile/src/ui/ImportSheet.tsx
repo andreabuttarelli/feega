@@ -80,5 +80,5 @@ export function ImportSheet({ onClose, onBack, onOpen }: Props) {
 
 const styles = StyleSheet.create({
   hint: { color: color.text3, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
-  failure: { color: color.primary, fontFamily: face.body, fontSize: font.label, paddingVertical: space.s2 }
+  failure: { color: color.errorInk, fontFamily: face.body, fontSize: font.label, paddingVertical: space.s2 }
 });

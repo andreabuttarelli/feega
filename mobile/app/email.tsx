@@ -126,7 +126,7 @@ export default function Email() {
 const styles = StyleSheet.create({
   column: { flex: 0, gap: space.s4 },
   fields: { gap: space.s2 },
-  problem: { ...type.label, color: color.statusInk, paddingTop: space.s1 },
+  problem: { ...type.label, color: color.errorInk, paddingTop: space.s1 },
   sub: { ...type.body, color: color.text2 },
   address: { color: color.text }
 });

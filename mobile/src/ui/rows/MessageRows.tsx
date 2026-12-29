@@ -87,7 +87,7 @@ export function ErrorRow({ item, rowKey }: RowProps<ItemKind.Error>) {
 
   return (
     <View style={styles.error} accessibilityRole="alert">
-      <CircleAlert size={14} color={color.statusInk} />
+      <CircleAlert size={14} color={color.errorInk} />
       <Text style={styles.errorText}>{item.text}</Text>
       {rowKey === lastKey && (
         <Pressable style={styles.retry} onPress={action.run} accessibilityRole="button" accessibilityLabel={action.label}>
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   allow: { backgroundColor: color.primary },
   allowText: { color: color.primaryInk, fontSize: font.body, fontFamily: face.strong },
   error: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s2 },
-  errorText: { flex: 1, minWidth: '60%', color: color.statusInk, fontFamily: face.body, fontSize: font.label },
+  errorText: { flex: 1, minWidth: '60%', color: color.errorInk, fontFamily: face.body, fontSize: font.label },
   retry: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.tile },
   retryText: { color: color.text, fontSize: font.label, fontFamily: face.strong }
 });

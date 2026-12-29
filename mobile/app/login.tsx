@@ -85,6 +85,6 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
-  note: { ...type.body, color: color.statusInk },
+  note: { ...type.body, color: color.errorInk },
   entering: { ...type.body, color: color.text2, textAlign: 'center' }
 });

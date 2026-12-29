@@ -16,7 +16,7 @@ const ICON: Record<ToolState, () => React.ReactNode> = {
     </Spin>
   ),
   [ToolState.Done]: () => <Check size={13} color={color.text2} />,
-  [ToolState.Failed]: () => <CircleAlert size={13} color={color.statusInk} />
+  [ToolState.Failed]: () => <CircleAlert size={13} color={color.errorInk} />
 };
 
 const NESTED_INDENT = space.gutter;

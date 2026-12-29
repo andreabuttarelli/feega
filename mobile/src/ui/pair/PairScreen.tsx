@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   stepNumber: { ...type.small, color: color.text3, width: space.s4 },
   stepText: { ...type.body, color: color.bright, flex: 1 },
   status: { ...type.body, color: color.text2, paddingHorizontal: space.gutter, textAlign: 'center' },
-  problem: { color: color.statusInk },
+  problem: { color: color.errorInk },
   scanBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4 },
   camera: { width: CAMERA_SIZE, height: CAMERA_SIZE, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 3, borderColor: color.primary, justifyContent: 'center', backgroundColor: color.black },
   field: { alignSelf: 'stretch', marginHorizontal: space.gutter, backgroundColor: color.tile },

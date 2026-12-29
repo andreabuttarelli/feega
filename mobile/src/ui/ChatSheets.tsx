@@ -63,5 +63,5 @@ export function DeleteSheet({ title, failure, onDelete, onClose }: DeleteProps) 
 const styles = StyleSheet.create({
   input: { height: 48, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input, borderWidth: 1, borderColor: color.fieldBorder, color: color.text, fontFamily: face.body, fontSize: font.body },
   warning: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
-  failure: { color: color.primary, fontFamily: face.body, fontSize: font.label }
+  failure: { color: color.errorInk, fontFamily: face.body, fontSize: font.label }
 });
