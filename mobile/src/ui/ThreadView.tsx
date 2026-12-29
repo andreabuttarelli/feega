@@ -43,6 +43,10 @@ import { CLOUD_CHATS } from '../state/cloud-chats';
 import { hold, sentAs } from '../state/held-first';
 import { projectChoices } from '../state/project-choices';
 import { ProjectChip } from './ProjectChip';
+import { recallVoice } from './use-team';
+import { CloudWaiting } from './CloudWaiting';
+import { useWake, wake } from '../cloud/use-wake';
+import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
 import { FEEGO } from '../state/speaker';
 import { useHeld } from './use-held';
@@ -292,6 +296,9 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
     return () => (opening.remove(), closing.remove());
   }, []);
 
+  const home = project ?? info?.project ?? recallVoice(id)?.project;
+  const cloudRow = CLOUD_CHATS ? projects.find((row) => row.name === home && row.where === Home.Cloud) : undefined;
+  const cloud = useWake(cloudRow ?? null);
   const openCreated = (created: string) => router.replace({ pathname: '/thread/[id]', params: { id: created, ...(project && { project }) } });
 
   const answer = (permission: string, option: string | null) => {
@@ -300,7 +307,17 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
   };
 
   const cards = useMemo(() => cardsOf(items), [items]);
-  const said: Item[] = useMemo(() => (waitingFirst ? [{ kind: ItemKind.User, text: waitingFirst.text, context: null }] : items), [waitingFirst, items]);
+  const unsent = cloud?.waiting.filter((one) => one.chat === (id === NEW_CHAT ? null : id));
+  const said: Item[] = useMemo(() => {
+    if (waitingFirst) {
+      return [{ kind: ItemKind.User, text: waitingFirst.text, context: null }];
+    }
+
+    const shown = new Set(items.flatMap((item) => (item.kind === ItemKind.User ? (item.mids ?? []) : [])));
+    const missing = unsent?.filter((one) => !shown.has(one.mid)) ?? [];
+
+    return missing.length ? [...items, ...missing.map((one): Item => ({ kind: ItemKind.User, text: one.text, context: null, mids: [one.mid] }))] : items;
+  }, [waitingFirst, items, cloud]);
   const folded = useMemo(() => foldSteps(shown(foldImported(said.filter((item) => !hidden(item) || cards.has(item))), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [said, cards, detail, unfolded]);
   const rows = folded.rows;
   const pictures = useMemo(() => picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), [items]);
@@ -393,14 +410,19 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
   }, [id, project, waitingFirst]);
 
   useEffect(() => {
+    const made = cloudRow && cloud?.phase !== undefined ? wake.sentAs(cloudRow.id) : undefined;
+    id === NEW_CHAT && made && openCreated(made);
+  }, [id, cloud]);
+
+  useEffect(() => {
     id === NEW_CHAT && field.current?.focus();
   }, [id]);
 
   const computer = linked.find((one) => id.startsWith(`${one.id}|`));
-  const computerOff = id === NEW_CHAT ? start === Start.Hold : computer !== undefined && !computer.online;
+  const computerOff = cloudRow ? false : id === NEW_CHAT ? start === Start.Hold : computer !== undefined && !computer.online;
 
   const send = (text: string) => {
-    if (id !== NEW_CHAT || start === Start.Go || (start === Start.Hold && project)) {
+    if (cloudRow || id !== NEW_CHAT || start === Start.Go || (start === Start.Hold && project)) {
       void sendNow(text);
 
       return;
@@ -440,6 +462,13 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
     setChips([]);
     photos.set([]);
     const mid = newMid();
+    if (cloudRow) {
+      setItems((current) => applyEvent(current, { kind: EventKind.Said, text, context: null, mid }));
+      void wake.send(cloudRow.id, { mid, text, chat: id === NEW_CHAT ? null : id, at: Date.now() });
+
+      return;
+    }
+
     if (id === NEW_CHAT && start === Start.Hold && project) {
       await hold(project, { text, mid, at: Date.now(), ...(target && { target: target.target }) });
 
@@ -505,6 +534,7 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
                   <Text style={styles.waitingText}>{COMPUTER_OFF}</Text>
                 </View>
               )}
+              {cloudRow && cloud && <CloudWaiting wake={cloud} speaker={speaker ?? FEEGO} onRetry={() => void wake.retry(cloudRow.id)} />}
               <Text style={styles.working}>{opening ? OPENING_NOTICE : working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
