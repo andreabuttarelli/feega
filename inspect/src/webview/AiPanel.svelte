@@ -677,10 +677,11 @@
     if (sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
       return;
     }
+    const mid = crypto.randomUUID();
     if (!busy) {
-      aiSaid(question, chip ? context : null, store);
+      aiSaid(question, chip ? context : null, store, mid);
     }
-    const message = { kind: ToHost.AiSend as const, text: [question, ...takeAttachments()].join('\n\n'), context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
+    const message = { kind: ToHost.AiSend as const, mid, text: [question, ...takeAttachments()].join('\n\n'), context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
     startsChat ? host({ ...message, run: store.agent as AcpId, slug: slug ?? undefined, request: claim(store) }) : tohost(message);
     ai.run = false;
     ai.runContext = null;

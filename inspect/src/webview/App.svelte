@@ -5336,6 +5336,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentPresence]: cloudAgentHeard,
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
+    [ToView.AiChange]: aiHeard,
     [ToView.AiQueue]: aiHeard,
     [ToView.AiUpgrade]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
