@@ -258,6 +258,7 @@ export interface Transport {
   answerComment(threadId: string, comment: Comment, text: string): Promise<Comments>;
   file(threadId: string, path: string, line?: number): Promise<FileView>;
   image(threadId: string, ref: ImageRef): Promise<{ uri: string }>;
+  kept?(threadId: string): Promise<Item[]>;
   showOnComputer(threadId: string, path: string, line?: number): Promise<void>;
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
   stop(threadId: string): Promise<void>;

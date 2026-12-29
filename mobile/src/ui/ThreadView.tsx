@@ -159,13 +159,18 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   const who = useWho(info, target);
   const speaker = useChatSpeaker(id, info, target);
   const heard = useRef(false);
+  const drawn = useRef<string | null>(null);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (id === NEW_CHAT) {
       return;
     }
 
-    setItems([]);
+    const same = drawn.current === id;
+    drawn.current = id;
+    let live = false;
+    !same && (setItems([]), setLoaded(false));
+    !same && transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
     setQueue([]);
     setPending([]);
     setChips([]);
@@ -178,7 +183,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => (setItems(withFirst(history, firstOf(id)?.text ?? null, firstOf(id)?.mid)), setLoaded(true)));
+    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(id)?.text ?? null, firstOf(id)?.mid)), setLoaded(true)));
 
     return transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
@@ -196,6 +201,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
         return;
       }
 
+      live ||= event.kind === EventKind.Mirrored;
       mirrored.current ||= event.kind === EventKind.Mirrored;
       const unsent = event.kind === EventKind.Refused && event.of === 'ai-send';
       unsent && takeBack.current();

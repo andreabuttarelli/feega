@@ -1,85 +1,194 @@
 import type { Outbox } from './outbox';
 import { sendMessage } from './send-message';
 import type { Run } from '../state/runs';
-import { Route, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
+import { EventKind, Route, type ThreadEvent, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
 
-export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
+export type Shelf = {
+  load: (name: string) => Promise<string | null>;
+  save: (name: string, text: string) => Promise<number>;
+  remove: (name: string) => Promise<void>;
+  clear: () => Promise<void>;
+};
 
-type Saved = { threads: Thread[]; histories: Record<string, Item[]> };
+enum Stored {
+  Chat = 'chat',
+  Picture = 'picture'
+}
 
-const THREADS_KEPT = 30;
-const ITEMS_KEPT = 60;
-const HISTORIES_KEPT = 12;
+type Entry = { kind: Stored; bytes: number; at: number };
+
+type Index = { threads: Thread[]; entries: Record<string, Entry> };
+
+const INDEX = 'index';
+const CAP_BYTES = 200 * 1024 * 1024;
 const UNREACHABLE = "Can't reach your computer.";
 const PICTURES_NEED_COMPUTER = 'Pictures need your computer to be reachable. Send them when it is back.';
+const PICTURE_NOT_SAVED = 'This picture is on your computer.';
+
+const DROPPED_FIRST: Record<Stored, number> = { [Stored.Picture]: 0, [Stored.Chat]: 1 };
+
+const nameOf = (kind: Stored, id: string): string => `${kind}-${encodeURIComponent(id)}`;
+
+const empty = (): Index => ({ threads: [], entries: {} });
 
 export class Snapshots {
   private writing: Promise<void> = Promise.resolve();
+  private fresh = new Map<string, Item[]>();
+  private age: number;
 
   private constructor(
-    private store: SnapshotStore,
-    private rows: Saved
-  ) {}
+    private shelf: Shelf,
+    private index: Index,
+    private cap: number
+  ) {
+    this.age = Math.max(0, ...Object.values(index.entries).map((entry) => entry.at));
+  }
 
-  static async open(store: SnapshotStore): Promise<Snapshots> {
+  static async open(shelf: Shelf, cap: number = CAP_BYTES): Promise<Snapshots> {
     try {
-      const rows = JSON.parse((await store.load()) ?? 'null') as Saved | null;
+      const held = JSON.parse((await shelf.load(INDEX)) ?? 'null') as Index | null;
 
-      return new Snapshots(store, rows?.threads ? { threads: rows.threads, histories: rows.histories ?? {} } : { threads: [], histories: {} });
+      return new Snapshots(shelf, held?.entries ? held : empty(), cap);
     } catch {
-      return new Snapshots(store, { threads: [], histories: {} });
+      return new Snapshots(shelf, empty(), cap);
     }
   }
 
   threads(): Thread[] {
-    return this.rows.threads;
+    return this.index.threads;
   }
 
-  history(id: string): Item[] {
-    return this.rows.histories[id] ?? [];
+  async history(id: string): Promise<Item[]> {
+    const fresh = this.fresh.get(id);
+    if (fresh) {
+      return fresh;
+    }
+
+    try {
+      return JSON.parse((await this.shelf.load(nameOf(Stored.Chat, id))) ?? '[]') as Item[];
+    } catch {
+      return [];
+    }
+  }
+
+  async picture(hash: string): Promise<string | null> {
+    await this.writing;
+
+    return this.shelf.load(nameOf(Stored.Picture, hash)).catch(() => null);
   }
 
   keepThreads(threads: Thread[]): void {
-    this.rows.threads = threads.slice(0, THREADS_KEPT);
-    this.persist();
+    this.index.threads = threads;
+    this.queue(() => this.saveIndex());
   }
 
   keepHistory(id: string, items: Item[]): void {
-    const { [id]: _replaced, ...others } = this.rows.histories;
-    const recent = Object.entries(others).slice(-(HISTORIES_KEPT - 1));
-    this.rows.histories = { ...Object.fromEntries(recent), [id]: items.slice(-ITEMS_KEPT) };
-    this.persist();
+    const waiting = this.fresh.has(id);
+    this.fresh.set(id, items);
+    !waiting &&
+      this.queue(async () => {
+        const latest = this.fresh.get(id);
+        if (!latest) {
+          return;
+        }
+
+        await this.put(Stored.Chat, id, JSON.stringify(latest));
+        this.fresh.get(id) === latest ? this.fresh.delete(id) : this.again(id);
+      });
+  }
+
+  keepPicture(hash: string, uri: string): void {
+    this.queue(() => this.put(Stored.Picture, hash, uri));
+  }
+
+  forget(): Promise<void> {
+    this.fresh.clear();
+    this.index = empty();
+    this.queue(() => this.shelf.clear());
+
+    return this.writing;
   }
 
   saved(): Promise<void> {
     return this.writing;
   }
 
-  private persist(): void {
-    const text = JSON.stringify(this.rows);
-    this.writing = this.writing.then(() => this.store.save(text)).catch(() => undefined);
+  private again(id: string): void {
+    const latest = this.fresh.get(id)!;
+    this.fresh.delete(id);
+    this.keepHistory(id, latest);
+  }
+
+  private queue(work: () => Promise<unknown>): void {
+    this.writing = this.writing.then(work).then(
+      () => undefined,
+      () => undefined
+    );
+  }
+
+  private async put(kind: Stored, id: string, text: string): Promise<void> {
+    const name = nameOf(kind, id);
+    const bytes = await this.shelf.save(name, text);
+    this.index.entries[name] = { kind, bytes, at: ++this.age };
+    await this.trim(name);
+    await this.saveIndex();
+  }
+
+  private async trim(newest: string): Promise<void> {
+    let total = Object.values(this.index.entries).reduce((sum, entry) => sum + entry.bytes, 0);
+    const oldest = Object.entries(this.index.entries)
+      .filter(([name]) => name !== newest)
+      .sort(([, a], [, b]) => DROPPED_FIRST[a.kind] - DROPPED_FIRST[b.kind] || a.at - b.at);
+
+    for (const [name, entry] of oldest) {
+      if (total <= this.cap) {
+        return;
+      }
+
+      await this.shelf.remove(name);
+      delete this.index.entries[name];
+      total -= entry.bytes;
+    }
+  }
+
+  private async saveIndex(): Promise<void> {
+    await this.shelf.save(INDEX, JSON.stringify(this.index));
   }
 }
+
+const REMEMBERED: Record<string, (target: Transport, snapshots: Snapshots) => unknown> = {
+  listThreads: (target, snapshots) => async () => {
+    const threads = await target.listThreads();
+    snapshots.keepThreads(threads);
+
+    return threads;
+  },
+  history: (target, snapshots) => async (id: string) => {
+    const items = await target.history(id);
+    snapshots.keepHistory(id, items);
+
+    return items;
+  },
+  watch: (target, snapshots) => (id: string, onEvent: (event: ThreadEvent) => void) =>
+    target.watch(id, (event) => {
+      event.kind === EventKind.Mirrored && snapshots.keepHistory(id, event.items);
+      onEvent(event);
+    }),
+  image: (target, snapshots) => async (id: string, ref: ImageRef) => {
+    const picture = await target.image(id, ref);
+    snapshots.keepPicture(ref.hash, picture.uri);
+
+    return picture;
+  },
+  kept: (_target, snapshots) => (id: string) => snapshots.history(id)
+};
 
 export function remembering(inner: Transport, snapshots: Snapshots): Transport {
   return new Proxy(inner, {
     get: (target, property, receiver) => {
-      if (property === 'listThreads') {
-        return async () => {
-          const threads = await target.listThreads();
-          snapshots.keepThreads(threads);
-
-          return threads;
-        };
-      }
-
-      if (property === 'history') {
-        return async (id: string) => {
-          const items = await target.history(id);
-          snapshots.keepHistory(id, items);
-
-          return items;
-        };
+      const remembered = REMEMBERED[String(property)];
+      if (remembered) {
+        return remembered(target, snapshots);
       }
 
       const value = Reflect.get(target, property, receiver);
@@ -102,6 +211,10 @@ export class OfflineTransport implements Transport {
   }
 
   async history(threadId: string): Promise<Item[]> {
+    return this.snapshots.history(threadId);
+  }
+
+  kept(threadId: string): Promise<Item[]> {
     return this.snapshots.history(threadId);
   }
 
@@ -165,8 +278,13 @@ export class OfflineTransport implements Transport {
     throw new Error(UNREACHABLE);
   }
 
-  async image(): Promise<{ uri: string }> {
-    throw new Error(UNREACHABLE);
+  async image(_threadId: string, ref: ImageRef): Promise<{ uri: string }> {
+    const uri = await this.snapshots.picture(ref.hash);
+    if (!uri) {
+      throw new Error(PICTURE_NOT_SAVED);
+    }
+
+    return { uri };
   }
 
   async file(): Promise<FileView> {

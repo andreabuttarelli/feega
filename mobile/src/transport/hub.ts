@@ -45,6 +45,12 @@ export class Hub implements Transport {
     return settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   }
 
+  kept(threadId: string): Promise<Item[]> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.kept?.(local) ?? Promise.resolve([]);
+  }
+
   async listThreads(): Promise<Thread[]> {
     const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectOf(source, thread.project), parent: thread.parent ? join(source.id, thread.parent) : null })));
 
