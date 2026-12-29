@@ -8,19 +8,22 @@ export enum ConnectionKind {
   Lan = 'lan',
   Remote = 'remote',
   Cloud = 'cloud',
-  Link = 'link'
+  Link = 'link',
+  Project = 'project'
 }
 
 export type Connection =
   | { kind: ConnectionKind.Lan; computer: Computer }
   | { kind: ConnectionKind.Remote; hostId: string; name: string }
   | { kind: ConnectionKind.Cloud; hostId: string; name: string }
-  | { kind: ConnectionKind.Link; link: string; name: string };
+  | { kind: ConnectionKind.Link; link: string; name: string }
+  | { kind: ConnectionKind.Project; projectId: string; name: string };
 
 export type ConnectPorts = {
   lan: (computer: Computer) => Promise<SocketTarget>;
   relay: (hostId: string) => Promise<SocketTarget>;
   link: (link: string) => Promise<SocketTarget>;
+  project: (projectId: string) => Promise<SocketTarget>;
   open: (target: SocketTarget) => Promise<HostLink>;
 };
 
@@ -41,6 +44,11 @@ const ADAPTERS: Record<ConnectionKind, Adapter> = {
     target: (connection: Extract<Connection, { kind: ConnectionKind.Link }>, ports) => ports.link(connection.link),
     route: Route.Host,
     label: (connection: Extract<Connection, { kind: ConnectionKind.Link }>) => connection.name
+  },
+  [ConnectionKind.Project]: {
+    target: (connection: Extract<Connection, { kind: ConnectionKind.Project }>, ports) => ports.project(connection.projectId),
+    route: Route.Cloud,
+    label: (connection: Extract<Connection, { kind: ConnectionKind.Project }>) => connection.name
   },
   [ConnectionKind.Cloud]: {
     target: (connection: Extract<Connection, { kind: ConnectionKind.Cloud }>, ports) => ports.relay(connection.hostId),
