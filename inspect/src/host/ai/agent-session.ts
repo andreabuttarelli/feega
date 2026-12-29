@@ -58,7 +58,7 @@ export type AgentEvent =
   | { kind: AgentEventKind.Thought; text: string }
   | { kind: AgentEventKind.Tool; tool: ToolView }
   | { kind: AgentEventKind.Plan; entries: PlanEntryView[] }
-  | { kind: AgentEventKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string }
+  | { kind: AgentEventKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string; rewrites?: string[] }
   | { kind: AgentEventKind.Modes; available: ModeView[]; current: string }
   | { kind: AgentEventKind.Config; options: ConfigView[] }
   | { kind: AgentEventKind.Usage; used: number; size: number }
@@ -96,6 +96,6 @@ export const RULES_OFF_MODES = new Set(['auto', 'bypassPermissions']);
 
 export const ASKING_MODE = 'default';
 
-export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; confirmChange?: (paths: string[]) => Promise<boolean>; abort?: AbortSignal; probe?: true; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; abort?: AbortSignal; probe?: true; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

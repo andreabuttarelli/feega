@@ -291,13 +291,6 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     const tool = toolOf(request.toolCall as ToolCallUpdate);
     const first = answerOf(deps.policy(), tool, options, taint);
     const sealed = first.mode === Mode.Block ? [] : seal.touched(tool);
-    if (sealed.length && deps.confirmChange) {
-      const yes = await deps.confirmChange(sealed);
-      const picked = options.find((o) => o.allows === yes && !o.always)?.id ?? null;
-      deps.emit({ kind: AgentEventKind.Tool, tool });
-
-      return picked === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId: picked } };
-    }
     const review = rulesOf(deps.policy()).review && first.mode === Mode.Allow ? await reviewOf(tool) : undefined;
     const { mode, optionId, reason } = review ? answerOf(deps.policy(), tool, options, taint, review) : first;
     reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
@@ -308,7 +301,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     const offered = isMultiAction(tool) && options.some((o) => o.allows && !o.always) ? options.filter((o) => !o.always) : options;
     return new Promise((resolve) => {
       asking.set(id, (optionId) => resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected', optionId } }));
-      deps.emit({ kind: AgentEventKind.Permission, id, tool, options: offered, ...(reason && { reason }) });
+      deps.emit({ kind: AgentEventKind.Permission, id, tool, options: offered, ...(reason && { reason }), ...(sealed.length && { rewrites: sealed }) });
     });
   };
 

@@ -734,12 +734,20 @@ describe('a streamed reply', () => {
 describe('a file an import just wrote', () => {
   const openSealed = async (yes: boolean) => {
     const dir = mkdtempSync(join(tmpdir(), 'acp-'));
-    const events: AgentEvent[] = [];
-    const written: string[] = [];
     const asked: string[][] = [];
-    const session = await openAcpAgent(
+    const written: string[] = [];
+    const session: AgentSession = await openAcpAgent(
       { command: process.execPath, args: [FAKE] },
-      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Auto, emit: (event) => events.push(event), confirmChange: async (paths) => (asked.push(paths), yes), files: { read: async () => '', write: async (path) => void written.push(path) } }
+      {
+        chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Auto,
+        emit: (event) => {
+          if (event.kind === AgentEventKind.Permission) {
+            asked.push(event.rewrites ?? []);
+            setTimeout(() => session.answer(event.id, yes ? 'allow' : 'reject'));
+          }
+        },
+        files: { read: async () => '', write: async (path) => void written.push(path) }
+      }
     );
     sessions.push(session);
 
