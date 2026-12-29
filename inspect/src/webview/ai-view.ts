@@ -42,12 +42,6 @@ function subjectOf(context: string | null): string | null {
   return names.length === 1 ? names[0] : 'this board';
 }
 
-export function placeholderOf(name: string | null, context: string | null = null): string {
-  const subject = subjectOf(context);
-
-  return `Ask ${name ?? 'an agent'}${subject ? ` about ${subject}` : ''}…`;
-}
-
 const ROLE_BREAK = /[:,.]/;
 
 export const shortRole = (role: string): string => role.split(ROLE_BREAK)[0].trim();

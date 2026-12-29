@@ -6,15 +6,14 @@
   import type { Folder } from './who-working';
   import type { ChatState } from './ai-state.svelte';
   import ChatFace from './ChatFace.svelte';
-  import { Face as Kind, FACES, column, type FaceProps } from './chat-registry.svelte';
+  import { Face as Kind, FACES, column, showFace, type FaceProps } from './chat-registry.svelte';
   import SwipesOverlay from './swipes/SwipesOverlay.svelte';
   import { activityOf } from './chats-dot';
   import AllChats from './AllChats.svelte';
   import ChatPanels from './ChatPanels.svelte';
   import { ai } from './ai-state.svelte';
   import { freshIn, openIn } from './chat-actions';
-  import { front } from './chat-panels';
-  import { chatPanels } from './chat-panels-state.svelte';
+  import { openChats } from './open-chats.svelte';
   import { chatFaces } from './chat-faces.svelte';
 
   const OVERLAY_GAP_PX = 12;
@@ -32,18 +31,15 @@
     scroll !== null && pane?.querySelector('[data-chat-scroller]')?.scrollTo(0, scroll);
   });
 
+  onMount(() => (panels ? openChats.hold(() => [{ chat: store?.chat, front: () => showFace(Kind.Chat) }]) : undefined));
+
   let allOpen = $state(false);
   const current = $derived(store?.chat ?? null);
 
   $effect.pre(() => chatFaces.hear(ai.chats));
 
   function pickChat(chat: string) {
-    const shown = chatPanels.layout.panels.find((one) => one.chat === chat);
-    if (shown) {
-      chatPanels.set(front(chatPanels.layout, shown.key));
-      return;
-    }
-    store && openIn(store, shared.tohost, chat);
+    store && !openChats.bring(chat, current) && openIn(store, shared.tohost, chat);
   }
 
   const room = $derived(Math.max(columnH - headH - OVERLAY_GAP_PX, 0));

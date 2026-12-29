@@ -24,16 +24,14 @@
     gap: 2px;
     min-width: 0;
     padding: 10px 11px;
-    border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-input);
+    border: 0;
+    border-radius: var(--sh-r-card, 20px);
+    background: var(--sh-card, var(--ui-input));
     color: var(--ui-text);
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition:
-      background 0.15s,
-      border-color 0.15s;
+    transition: background 0.15s;
   }
 
   .option:focus-visible {
@@ -42,13 +40,16 @@
   }
 
   .option:hover {
-    border-color: var(--ui-text-2);
-    background: var(--ui-input-hover);
+    background: var(--sh-hover, var(--ui-input-hover));
   }
 
   .option.on {
-    border-color: var(--ui-accent);
-    background: color-mix(in srgb, var(--ui-accent) 22%, var(--ui-input));
+    background: color-mix(in srgb, var(--ui-accent) 45%, var(--sh-card, var(--ui-input)));
+  }
+
+  .option.on .icon,
+  .option.on .detail {
+    color: var(--ui-text);
   }
 
   .icon {
@@ -80,7 +81,7 @@
     place-items: center;
     width: 17px;
     height: 17px;
-    border-radius: 5px;
+    border-radius: var(--ui-radius-full);
     background: color-mix(in srgb, var(--ui-text) 10%, transparent);
     color: var(--ui-text-2);
     font: 500 10px/1 var(--ui-mono, ui-monospace, monospace);

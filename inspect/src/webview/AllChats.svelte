@@ -16,6 +16,8 @@
   import { nameOf } from './chat-face';
   import { ChatSide } from '../view-places';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { openChats } from './open-chats.svelte';
+  import OpenMark from './OpenMark.svelte';
 
   type Props = { chats: ChatRow[]; current: string | null; agent: string | null; onpick: (chat: string) => void; onnew: () => void; onclose: () => void; tohost: (message: HostMessage) => void };
 
@@ -78,16 +80,18 @@
           <!-- svelte-ignore a11y_autofocus -->
           <input class="rename" bind:value={draft} autofocus aria-label="Chat name" onblur={commit} onkeydown={(event) => event.key === 'Enter' && commit()} />
         {:else}
-          <button type="button" class="row" data-testid="all-chats-row" data-chat={chat.id} onclick={() => choose(chat.id)}>
+          {@const elsewhere = openChats.taken(chat.id, current)}
+          <button type="button" class="row" data-testid="all-chats-row" data-chat={chat.id} disabled={elsewhere} aria-disabled={elsewhere} onclick={() => choose(chat.id)}>
             <PersonaAvatar seed={faceSeed(chat.id)} size={FACE_PX} busy={chat.running} />
             <span class="text">
               <span class="name">{nameOf(chats, chat.id)}</span>
               <span class="last">{(!chat.named && chat.title) || (chat.last ?? '')}</span>
             </span>
             <span class="ago">{agoOf(now, chat.updatedAt)}</span>
+            {#if elsewhere}<OpenMark />{/if}
           </button>
           <span class="acts">
-            <button type="button" class="icon" aria-label="Open beside" data-testid="all-chats-beside" onclick={() => beside(chat.id)}><Columns2 size={14} /></button>
+            <button type="button" class="icon" aria-label="Open beside" data-testid="all-chats-beside" disabled={openChats.taken(chat.id, null)} aria-disabled={openChats.taken(chat.id, null)} onclick={() => beside(chat.id)}><Columns2 size={14} /></button>
             <button type="button" class="icon" aria-label="Rename chat" data-testid="all-chats-rename" onclick={() => ((renaming = chat.id), (draft = chat.title))}><Pencil size={14} /></button>
             <button type="button" class="icon" aria-label="Delete chat" data-testid="all-chats-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={14} /></button>
           </span>
@@ -235,5 +239,15 @@
 
   .icon:hover {
     background: rgba(255, 255, 255, 0.1);
+  }
+
+  .row:disabled {
+    cursor: default;
+  }
+
+  .icon:disabled,
+  .row:disabled > :global(:not(.open-mark)) {
+    opacity: 0.35;
+    cursor: default;
   }
 </style>

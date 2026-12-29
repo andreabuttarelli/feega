@@ -34,6 +34,14 @@ const clamp = (value: number, low: number, high: number): number => Math.min(Mat
 
 export const forgetChat = (layout: Panels, chat: string): Panels => ({ panels: layout.panels.filter((one) => one.chat !== chat) });
 
+export function onePlace(layout: Panels, main: string | null): Panels {
+  const panels = layout.panels.filter((one, at) => one.chat !== main && layout.panels.findIndex((other) => other.chat === one.chat) === at);
+
+  return panels.length === layout.panels.length ? layout : { panels };
+}
+
+export const retarget = (layout: Panels, key: number, chat: string): Panels => change(layout, key, (panel) => ({ ...panel, chat }));
+
 export const faceSeed = (chat: string | null): string => (chat === null ? QUICK_ASK_SLUG : chatSeed(chat));
 
 export function searchChats(chats: ChatRow[], query: string): ChatRow[] {

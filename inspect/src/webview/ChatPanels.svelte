@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack, type ComponentProps } from 'svelte';
+  import { onDestroy, onMount, untrack, type ComponentProps } from 'svelte';
   import { fade } from 'svelte/transition';
   import { ToHost, type ChatRow } from '../messages';
   import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
@@ -13,8 +13,9 @@
   import type { FaceProps } from './chat-registry.svelte';
   import { chatState, forget, type ChatState } from './ai-state.svelte';
   import { openIn, speakingFor } from './chat-actions';
-  import { PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
+  import { PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, onePlace, retarget, rectsOf, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { openChats } from './open-chats.svelte';
 
   type Props = { shared: FaceProps['shared']; defs: AgentDef[]; fallback: AgentDef; chats: ChatRow[]; listed: boolean; main: string | null };
 
@@ -63,6 +64,30 @@
   $effect(() => {
     chatPanels.inset(dockedInsets(layout, view));
   });
+
+  onMount(() => openChats.hold(() => chatPanels.layout.panels.map((panel) => ({ chat: stores.get(panel.chat)?.chat ?? panel.chat, front: () => chatPanels.set(front(chatPanels.layout, panel.key)) }))));
+
+  $effect(() => {
+    const single = onePlace(layout, main);
+    untrack(() => chatPanels.set(single));
+  });
+
+  $effect(() => {
+    const moved = layout.panels.flatMap((panel) => {
+      const now = stores.get(panel.chat)?.chat;
+
+      return now && now !== panel.chat && chats.some((one) => one.id === now) ? [{ panel, now }] : [];
+    });
+    untrack(() => moved.forEach(({ panel, now }) => follow(panel, now)));
+  });
+
+  function follow(panel: Panel, chat: string) {
+    const next = new Map(stores);
+    next.set(chat, next.get(panel.chat)!);
+    next.delete(panel.chat);
+    stores = next;
+    chatPanels.set(retarget(chatPanels.layout, panel.key, chat));
+  }
 
   function release(chat: string, store: ChatState) {
     if (chat !== main) {
@@ -194,7 +219,7 @@
       <div class="body">
         {#if store?.chat}
           {#key panel.chat}
-            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
+            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
           {/key}
         {/if}
       </div>

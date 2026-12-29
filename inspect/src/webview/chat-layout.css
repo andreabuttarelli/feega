@@ -668,21 +668,8 @@ body:has(.shell.chat-layout) {
   gap: 8px;
 }
 
-.shell.chat-layout [data-testid='ai-panel'] .permission .choices button {
+.shell.chat-layout [data-testid='ai-panel'] .permission .choices > * {
   flex: 1;
-  height: var(--sh-h44);
-  border: 0;
-  border-radius: var(--sh-r-card);
-  background: var(--sh-hover);
-  color: var(--ui-text);
-  font: inherit;
-  font-size: var(--sh-t16);
-  cursor: pointer;
-}
-
-.shell.chat-layout [data-testid='ai-panel'] .permission .choices button.allow {
-  background: var(--sh-warm);
-  color: #fff;
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .error {

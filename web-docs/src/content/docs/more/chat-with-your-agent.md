@@ -284,4 +284,6 @@ Drag the dots next to it to move the chat: drop it near the left or right edge t
 
 **Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its dots. Closing a panel keeps the chat.
 
+A chat is open in one place only. Where it is already open, every list shows it greyed and marked **open**.
+
 Feego can arrange the panels too. A panel you are using stays put.

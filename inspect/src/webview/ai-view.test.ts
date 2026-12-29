@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsLevel, Dot, shownBlock, creditsOfferOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsLevel, Dot, shownBlock, creditsOfferOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -123,38 +123,6 @@ describe('the role by the name', () => {
   it('is the first few words of it', () => {
     expect(shortRole('CTO')).toBe('CTO');
     expect(shortRole('Leads the team: UI, UX, copy')).toBe('Leads the team');
-  });
-});
-
-describe('the composer placeholder', () => {
-  it('names the agent alone when nothing is selected', () => {
-    expect(placeholderOf('Feego')).toBe('Ask Feego…');
-    expect(placeholderOf('Feego', 'Feega page\npage: /\npreview: 1280px')).toBe('Ask Feego…');
-  });
-
-  it('names the element only when one is selected', () => {
-    expect(placeholderOf('Feego', 'Feega selection\nsource: src/a.tsx:1:2\nselector: button\npage: /')).toBe('Ask Feego about this element…');
-    expect(placeholderOf('Feego', 'Feega selection: 3 elements\npage: /')).toBe('Ask Feego about these elements…');
-  });
-
-  it('stays an invitation to type when there is no agent', () => {
-    expect(placeholderOf(null)).toBe('Ask an agent…');
-  });
-
-  it('says board when the context is a board with nothing selected', () => {
-    expect(placeholderOf('Claude Code', 'Board: Pricing (pricing)\nselected: none (2 items on the board)')).toBe('Ask Claude Code about this board…');
-  });
-
-  it('names the one selected item on a board', () => {
-    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "Launch notes" at 1,2 size 3x4';
-
-    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about Launch notes…');
-  });
-
-  it('says board when several items are selected', () => {
-    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "A" at 1,2 size 3x4\n- b (doc) "B" at 1,2 size 3x4';
-
-    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about this board…');
   });
 });
 
