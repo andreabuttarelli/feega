@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Result, type Outcome } from './open';
-import { Phase, wakeOf, type WakeStore, type Waiting } from './wake';
+import { Phase, startInCloud, wakeOf, type WakeStore, type Waiting } from './wake';
 
 const message = (mid: string, chat: string | null = null): Waiting => ({ mid, text: mid, chat, at: 1 });
 const READY: Outcome = { result: Result.Ready, sid: 's' };
@@ -90,5 +90,15 @@ describe('a message to a project that is off', () => {
     down = false;
     await wake.retry('p1');
     expect(wake.of('p1').waiting).toEqual([]);
+  });
+});
+
+describe('a new chat in Cloud', () => {
+  it('runs on Feega, the only agent there', async () => {
+    const asked: unknown[] = [];
+
+    await startInCloud({ start: async (text, target, attach) => (asked.push([text, target, attach?.mid]), 'c1') }, 'hi', 'm1');
+
+    expect(asked).toEqual([['hi', { provider: 'feega' }, 'm1']]);
   });
 });

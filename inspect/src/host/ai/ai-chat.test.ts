@@ -526,6 +526,29 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
+  it('keeps a message sent from elsewhere when the agent cannot start, and says why', async () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.Feega, null, undefined, undefined, StartKind.NewChat);
+
+    await t.chat.send('from the phone', null, [], id, { mids: ['m1'] });
+
+    expect(t.chat.transcripts.of(id)?.items).toMatchObject([{ kind: 'user', text: 'from the phone' }, { text: expect.stringContaining('Feega') }]);
+    t.chat.close();
+  });
+
+  it('keeps each chat its own reason when two cannot start at once', async () => {
+    const t = setup({ failing: 'the download broke' });
+    const slow = t.chat.hold(AcpId.Claude, null, undefined, undefined, StartKind.NewChat);
+    const quick = t.chat.hold(AcpId.Cursor, null, undefined, undefined, StartKind.NewChat);
+
+    await Promise.all([t.chat.send('one', null, [], slow, { mids: ['m1'] }), t.chat.send('two', null, [], quick, { mids: ['m2'] })]);
+
+    const why = (id: string) => t.chat.transcripts.of(id)?.items.at(-1);
+    expect(why(slow)).toMatchObject({ text: expect.stringContaining('the download broke') });
+    expect(why(quick)).toMatchObject({ text: expect.stringContaining('Cursor') });
+    t.chat.close();
+  });
+
   it('starts the agent with the editor tools', async () => {
     const t = setup();
 

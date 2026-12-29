@@ -635,7 +635,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const team = teamOf({ saved: platform.stored<Team>(Stored.Team), known: () => usesAgents(root, platform.stored(Stored.AiChats)) });
   let signedIn = false;
   let feegaModelsOn = false;
-  const agentEnv = (): AgentEnv => ({ ...(platform.ai?.env ?? (() => machineEnv()))(), feega: signedIn && feegaModelsOn });
+  const agentEnv = (): AgentEnv => {
+    const env = (platform.ai?.env ?? (() => machineEnv()))();
+
+    return { ...env, feega: env.onlyFeega === true || (signedIn && feegaModelsOn) };
+  };
   const firstProvider = (): string | null => acpAgents(agentEnv()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider(), team) });
   const importStates = () => platform.stored<Record<string, ImportState>>(Stored.AgentImports) ?? {};
@@ -1745,12 +1749,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return switching(previewReady(path) ? () => undefined : treeMoving, null, () => useTree(dir === project ? null : dir));
   };
-  const chatFacts = () => ai.rows().map((row) => ({ id: row.id, title: row.title || 'New chat', at: row.updatedAt, running: row.running, cwd: row.cwd ?? root }));
+  const treeChats = () => ai.rows().map((row) => ({ id: row.id, title: row.title || 'New chat', at: row.updatedAt, running: row.running, cwd: row.cwd ?? root }));
   const treesNow = treesHost({
     git: gitHere,
     gh: ghHere,
     here: () => root,
-    chats: chatFacts,
+    chats: treeChats,
     runs: () => runsNow?.list() ?? [],
     post,
     previews: treePreviews,
@@ -1765,7 +1769,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     visit: branchVisit({
       git: gitHere,
       inProject: () => workspace === project,
-      working: () => chatFacts().filter((chat) => chat.running).map((chat) => chat.cwd),
+      working: () => treeChats().filter((chat) => chat.running).map((chat) => chat.cwd),
       dirty: localBranches.dirty,
       switchHere: branchesNow.switchBranch,
       copy: platform.peeks ? (branch) => platform.peeks!(project).checkoutOf(branch) : null,
