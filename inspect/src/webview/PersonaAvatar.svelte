@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { AvatarFace } from '../agents/avatar-look';
+  import type { AvatarFace } from '../../../packages/faces/src';
   import { BALL, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
   import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
   import LivingFace from '../../../packages/faces/src/LivingFace.svelte';

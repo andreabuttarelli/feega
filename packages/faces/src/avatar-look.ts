@@ -1,4 +1,5 @@
-import { FACE_COLORS, SHAPE_IDS, knownColor } from '../../../packages/faces/src';
+import { FACE_COLORS, knownColor } from './colors';
+import { SHAPE_IDS } from './shapes';
 
 export const AVATAR_FACES = ['wide', 'dot', 'wink', 'sleepy', 'squint', 'curious', 'smile', 'grin', 'happy', 'laugh', 'sad', 'visor', 'focus', 'surprise'] as const;
 
