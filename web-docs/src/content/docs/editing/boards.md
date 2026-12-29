@@ -45,7 +45,7 @@ A new frame is named after its main heading. Double-click its row in the tree, o
 
 With the frame selected, `1x` and `2x` next to it export a PNG. The button shows `Exporting…` until it ends, then a line says where the file went or why it could not be made. The desktop app asks where to save, starting in Downloads, and the line has a `Show in folder` button. VS Code and the browser copy it to your Downloads folder. Either way a copy also goes into `exports/` in the board folder, which agents read. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
-Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
+Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running to be drawn. Without a dev server they show their [saved picture](#pictures-without-a-server), and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
 
 ## One frame in its own tab
 
@@ -60,7 +60,7 @@ Editing works as on the board, except for what needs the other items: moving, st
 
 ## Components
 
-A component item shows one component of your app on its own, with its variants in a row and each variant's name under it. It is rendered by your dev server, in its own frame, so it uses your styles. Without a dev server the item says "Start the app". A component that cannot render on its own shows its name and what it needs on that item only. When its props cannot be read from the source, the right bar takes them as JSON.
+A component item shows one component of your app on its own, with its variants in a row and each variant's name under it. It is rendered by your dev server, in its own frame, so it uses your styles. Without a dev server the item shows its [saved picture](#pictures-without-a-server), or its name when there is no picture yet. A component that cannot render on its own shows its name and what it needs on that item only. When its props cannot be read from the source, the right bar takes them as JSON.
 
 - **Add component** in the bottom bar lists your project's components, with search. In the Components panel, **Add to board** (or a drag onto the board) does the same. In Focus view, **Add to board** keeps the props you set.
 - **Add variant** duplicates the selected variant. **Suggest variants** builds variants from the prop types: one per option of a select, the opposite of each toggle. It makes no model call, and says so when no prop can vary. The bar also sets the width.
@@ -80,6 +80,12 @@ Every component has an area, with handles on its corners and sides. Resizing it 
 `feega_board_component_add` and `feega_board_component_set` take `width` and `height` for the area (`0` in `component_set` hugs again) and answer with the size the component took, a number or `hug` for each side.
 
 Components use the same mount route as frames: React, Vue and Svelte. A component that needs a router, a theme or data renders as it does in the Components panel.
+
+## Pictures without a server
+
+While a board is open and your app runs, Feega saves a picture of each graphic frame, app view and component, one at a time and only while the board is still. Without a dev server the board shows these pictures at once, and you can zoom, pan, move, select and comment as usual. Editing what is inside an item needs the app. A picture drawn before the item or its component file changed says **Older picture**. When the app is back, the live item replaces its picture.
+
+Pictures are WebP files, at most 1600 px on the long side, in the `pictures/` folder of the board. Commit them with the board. A picture is written again only when what it is drawn from changes (the item, its size, or the component file), not each time you open the board. A change elsewhere, a global style for example, does not count. Deleting an item or a board deletes its pictures. Feega never wakes a Cloud machine to take one.
 
 ## Arranging items
 
@@ -120,6 +126,7 @@ A board is a folder of files in the project:
   doc-91hd0q.md     the content of one doc
   frame4hjall.tsx   the code of one graphic frame (.svelte or .vue in those projects)
   exports/          PNGs exported from frames
+  pictures/         what frames, views and components show without a server
   link-ab12cd.json  url, title, site and picture of one link
   image-x82nq1.png  the image
 ```
@@ -164,6 +171,6 @@ Agents work on boards through the `feega_boards` tool, with no editor needed for
 - `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
 - `screenshot` opens a board, or one item, in the running editor and returns a picture of it. App views are drawn as they look in the editor, in their saved state.
 
-When the app stops while a board is open, the board says "The app isn't running." once, with **Start with Feega**. The views keep their last pictures and the layers keep their rows. When the app is back, they load again by themselves. With the chat docked in a narrow window the right bar gives way; the sidebar button in the top bar (or `⌘\`) opens it again.
+Boards never ask you to start the app. When the app stops while a board is open, the views keep their last pictures and the layers keep their rows. When the app is back, they load again by themselves. With the chat docked in a narrow window the right bar gives way; the sidebar button in the top bar (or `⌘\`) opens it again.
 
 Items an agent adds show its name as the author, and the answer gives a link to each. In a chat, a link to a board or to one item opens that board, with the item selected.

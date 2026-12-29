@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ViewStepKind } from '../../../packages/boards/src/view';
 import { Held, Outcome } from '../../../packages/boards/src/view-replay';
 import { StepKind, type Step } from '../host/flow-record';
-import { OUTDATED, REPLAYING, Phase, appIsDown, appNote, boxOfDevice, holdsPicture, unreachable, viewName, noteOf, runOf, stepOf, viewFromFlow } from './board-view';
+import { OUTDATED, REPLAYING, Phase, appIsDown, boxOfDevice, holdsPicture, unreachable, viewName, noteOf, runOf, stepOf, viewFromFlow } from './board-view';
 import { ServerState } from '../messages';
 import { Size } from './sizes';
 
@@ -99,16 +99,9 @@ describe('holdsPicture', () => {
   });
 });
 
-describe('what a board says about the app', () => {
-  it('says once, in a line, that the app is not running', () => {
-    expect(appNote(ServerState.Stopped)).toBe("The app isn't running.");
-    expect(appNote(ServerState.Restarting)).toBe('The app is restarting.');
-  });
-
-  it('is silent while the app runs, loads or reloads', () => {
-    [ServerState.Running, ServerState.Reloading, ServerState.Starting, ServerState.Detecting, ServerState.Installing].forEach((state) => {
-      expect(appNote(state)).toBeNull();
-      expect(appIsDown(state)).toBe(false);
-    });
+describe('when the app is down', () => {
+  it('counts a stopped or restarting app, not one that loads or reloads', () => {
+    [ServerState.Stopped, ServerState.Restarting].forEach((state) => expect(appIsDown(state)).toBe(true));
+    [ServerState.Running, ServerState.Reloading, ServerState.Starting, ServerState.Detecting, ServerState.Installing].forEach((state) => expect(appIsDown(state)).toBe(false));
   });
 });

@@ -51,7 +51,7 @@ export async function boardFacts(board: Board | null, id: string | null, urlOf: 
     return { png: null, note: JSON.stringify({ ok: false, reason: 'This item is not a graphic frame' } satisfies FactsReply) };
   }
   const url = urlOf(item.id);
-  const reply = url ? await measureAt(url, { w: item.w, h: item.h }) : { ok: false as const, reason: 'Start the app to measure this frame' };
+  const reply = url ? await measureAt(url, { w: item.w, h: item.h }) : { ok: false as const, reason: 'This frame cannot be measured yet' };
 
   return { png: null, note: JSON.stringify(reply) };
 }
