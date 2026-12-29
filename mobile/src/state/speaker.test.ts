@@ -27,10 +27,10 @@ describe('who speaks in a chat', () => {
     expect(shown(speaker.look)).toEqual(DEFAULT_FEEGO);
   });
 
-  it('names a chat with no team agent after its provider', () => {
+  it('calls a chat with no team agent Feego, never its provider', () => {
     const speaker = speakerOf({ agent: 'codex', slug: null }, roster);
 
-    expect(speaker.name).toBe('Codex');
+    expect(speaker.name).toBe('Feego');
     expect(shown(speaker.look)).toEqual(homeLookOf('codex'));
   });
 });

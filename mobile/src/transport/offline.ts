@@ -258,7 +258,7 @@ export class OfflineTransport implements Transport {
   ) {}
 
   async listThreads(): Promise<Thread[]> {
-    return this.snapshots.threads().map((thread) => ({ ...thread, running: false, offline: true }));
+    return this.snapshots.threads().map((thread) => ({ ...thread, running: false, reachable: undefined, offline: true }));
   }
 
   async history(threadId: string): Promise<Item[]> {

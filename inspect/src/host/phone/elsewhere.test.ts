@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, 
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { elsewhere } from './elsewhere';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { stateDirFor } from '../state-dir';
+import { desktopProjects, elsewhere } from './elsewhere';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-elsewhere-')));
 
@@ -29,9 +30,11 @@ const lane = () => elsewhere({ projects: () => listed, current: here, images: ()
 
 const listOf = (away = lane()) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }))!).chats as { id: string; title?: string; cwd?: string; away?: boolean }[];
 
+const phone = (hear: (text: string) => unknown) => ({ id: 'phone', paired: () => true, hear: (text: string) => void hear(text), tell: (message: object) => void hear(JSON.stringify(message)) });
+
 const ask = (message: object) => {
   const said: any[] = [];
-  const taken = lane().says(message as never, (text) => said.push(JSON.parse(text)));
+  const taken = lane().says(message as never, phone((text) => said.push(JSON.parse(text))));
 
   return { taken, said };
 };
@@ -44,6 +47,25 @@ beforeEach(() => {
 });
 
 describe('chats of the other opened projects', () => {
+  it('reads the list the running desktop app keeps, wherever that is', () => {
+    const settings = join(tmp(), 'settings.json');
+    writeFileSync(settings, JSON.stringify({ recents: [{ dir: there, at: 1 }] }));
+
+    expect(desktopProjects({ FEEGA_DESKTOP_SETTINGS: settings }, 'darwin', tmp())).toEqual([there]);
+  });
+
+  it('neither lists nor opens a chat deleted in its project', () => {
+    const [, row] = listOf();
+    const env = { XDG_CACHE_HOME: tmp() };
+    mkdirSync(stateDirFor(there, env), { recursive: true });
+    writeFileSync(join(stateDirFor(there, env), 'state.json'), JSON.stringify({ 'feegaInspect.aiChats': [] }));
+    vi.stubEnv('XDG_CACHE_HOME', env.XDG_CACHE_HOME);
+
+    expect(listOf()).toHaveLength(1);
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ kind: 'message-refused' }]);
+    vi.unstubAllEnvs();
+  });
+
   it('lists them after the current ones, marked away', () => {
     expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header', last: 'Fix the header', cwd: there, away: true, running: false }]);
   });
@@ -95,10 +117,10 @@ describe('chats of the other opened projects', () => {
     expect(listOf()).toHaveLength(1);
   });
 
-  it('is read only', () => {
+  it('is read only, and leaves a message waiting on the phone', () => {
     const [, row] = listOf();
 
-    expect(ask({ kind: 'ai-send', chat: row.id, text: 'go', cid: 'm1' })).toEqual({ taken: true, said: [{ kind: 'message-refused', of: 'ai-send', cid: 'm1' }] });
+    expect(ask({ kind: 'ai-send', chat: row.id, text: 'go', cid: 'm1' })).toEqual({ taken: true, said: [{ kind: 'phone-held', chat: row.id, cid: 'm1' }] });
     expect(ask({ kind: 'ai-rename', id: row.id }).taken).toBe(true);
   });
 
@@ -113,7 +135,7 @@ describe('chats of the other opened projects', () => {
     const away = elsewhere({ projects: () => listed, current: here, images: (dir) => join(state, dir.split('/').pop()!) });
     const said: any[] = [];
     const [, row] = listOf();
-    away.says({ kind: 'ai-image-get', chat: row.id, image: { hash: HASH, mimeType: 'image/png' } }, (text) => said.push(JSON.parse(text)));
+    away.says({ kind: 'ai-image-get', chat: row.id, image: { hash: HASH, mimeType: 'image/png' } }, phone((text) => said.push(JSON.parse(text))));
 
     expect(said).toEqual([{ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', data: PNG.toString('base64') }]);
   });
@@ -138,7 +160,7 @@ describe('chats of the other opened projects', () => {
 
     expect(broken.hears(list)).toBe(list);
     expect(broken.hears('not json "ai-chats"')).toBe('not json "ai-chats"');
-    expect(broken.says({ kind: 'ai-open', chat: row.id }, (text) => said.push(text))).toBe(true);
+    expect(broken.says({ kind: 'ai-open', chat: row.id }, phone((text) => said.push(text)))).toBe(true);
     expect(said[0]).toContain('message-refused');
   });
 

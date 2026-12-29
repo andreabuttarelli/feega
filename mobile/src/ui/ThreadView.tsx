@@ -23,9 +23,9 @@ import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import { choicesOf, suggested, type Choice } from '../state/new-chat';
-import { AWAY_NOTICE, isAway } from '../transport/away';
+import { AWAY_NOTICE, isAway, readOnly } from '../transport/away';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
-import { color, face, font, radius, space } from '../theme';
+import { TAP, color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
 import { consentNeeded } from '../state/ai-consent';
 import { AgentsSheet } from './AgentsSheet';
@@ -99,6 +99,10 @@ export type DevSeed = { draft?: string; scroll?: number };
 
 const SEED_SCROLL_MS = 1500;
 
+const OPENING_NOTICE = 'Waiting for your computer…';
+const HELD_NOTICE = 'The project did not open yet. Still trying.';
+const TAKE_BACK = 'Take back';
+
 type Props = { id: string; project?: string; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
 export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
@@ -107,6 +111,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   const [consenting, setConsenting] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [held, setHeld] = useState(false);
   const [queue, setQueue] = useState<Queued[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [chips, setChips] = useState<Context[]>([]);
@@ -175,6 +181,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     !same && (setItems([]), setLoaded(false));
     !same && transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
     setQueue([]);
+    setOpening(false);
+    setHeld(false);
     setPending([]);
     setChips([]);
     photos.set([]);
@@ -192,6 +200,20 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
         heard.current = true;
         setWorking(event.kind === EventKind.Working && event.working);
+        setOpening(event.kind === EventKind.Working && event.opening === true);
+      }
+
+      if (event.kind === EventKind.Held) {
+        setHeld(event.held);
+
+        return;
+      }
+
+      if (event.kind === EventKind.TakenBack) {
+        setItems((current) => withoutLastSaid(current, event.text));
+        setDraft(draftNow.current ? `${event.text}\n${draftNow.current}` : event.text);
+
+        return;
       }
 
       if (event.kind === EventKind.Queue) {
@@ -444,7 +466,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
               {reviews.map((set) => (
                 <ReviewCard key={set.id} set={set} />
               ))}
-              <Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
+              <Text style={styles.working}>{opening ? OPENING_NOTICE : working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
           ListEmptyComponent={loaded && !working && !isAway(id) ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
@@ -476,7 +498,15 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       )}
       {aboveLine === AboveLine.Place && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
       {aboveLine === AboveLine.Upgrade && <UpgradeLine thread={id} setup={setup} />}
-      {isAway(id) ? (
+      {held && (
+        <View style={styles.held}>
+          <Text style={styles.heldText}>{HELD_NOTICE}</Text>
+          <Pressable style={styles.takeBack} onPress={() => transport.takeBack?.(id)} accessibilityRole="button" accessibilityLabel={TAKE_BACK}>
+            <Text style={styles.takeBackText}>{TAKE_BACK}</Text>
+          </Pressable>
+        </View>
+      )}
+      {readOnly(id, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : (
         <Composer
@@ -557,6 +587,10 @@ const styles = StyleSheet.create({
   entry: { gap: space.s2 },
   reviews: { gap: space.s3, paddingTop: space.s4 },
   jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile },
+  held: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingHorizontal: space.gutter },
+  heldText: { flex: 1, color: color.text3, fontFamily: face.body, fontSize: font.label },
+  takeBack: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.tile },
+  takeBackText: { color: color.text, fontFamily: face.strong, fontSize: font.label },
   away: { color: color.text3, fontFamily: face.body, fontSize: font.label, textAlign: 'center', padding: space.s4 },
   working: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.label },
 });

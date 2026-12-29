@@ -65,6 +65,8 @@ export enum EventKind {
   Finished = 'finished',
   Refused = 'refused',
   Unsent = 'unsent',
+  Held = 'held',
+  TakenBack = 'taken-back',
   Mirrored = 'mirrored'
 }
 
@@ -175,13 +177,15 @@ export type ThreadEvent =
   | { kind: EventKind.Answered; id: string }
   | { kind: EventKind.Failed; text: string; local?: true }
   | { kind: EventKind.Notice; text: string }
-  | { kind: EventKind.Working; working: boolean }
+  | { kind: EventKind.Working; working: boolean; opening?: boolean }
   | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished }
   | { kind: EventKind.Refused; of: string; text: string }
-  | { kind: EventKind.Unsent; text: string };
+  | { kind: EventKind.Unsent; text: string }
+  | { kind: EventKind.Held; held: boolean }
+  | { kind: EventKind.TakenBack; text: string };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean };
 
 export enum ConfigCategory {
   Model = 'model',
@@ -263,6 +267,7 @@ export interface Transport {
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
   stop(threadId: string): Promise<void>;
   unqueue(threadId: string, queuedId: string): Promise<void>;
+  takeBack?(threadId: string): void;
   editQueued(threadId: string, queuedId: string, text: string): Promise<void>;
   subagents(onChange: (rows: Subagent[]) => void): Unsubscribe;
   runs(onChange: (rows: Run[]) => void): Unsubscribe;

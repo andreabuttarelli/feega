@@ -39,6 +39,10 @@ export class Outbox {
     this.entries.length !== before && this.persist();
   }
 
+  find(cid: string): Entry | undefined {
+    return this.entries.find((entry) => entry.cid === cid);
+  }
+
   waiting(): Entry[] {
     return [...this.entries];
   }

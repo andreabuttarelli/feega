@@ -1,10 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
 import { Asker, askingLine, deniedLine, FolderAccess, folderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { projectRootAt } from '../../../desktop/src/main/app-tree';
+import { idleWatch, roomFor } from '../../../desktop/src/main/behind';
+import { working } from '../../../inspect/src/host/peer/kept';
+import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
+import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskState } from '../../../desktop/src/main/desk';
@@ -75,7 +80,8 @@ export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
-  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ pid?: number; give: (root: string) => void; stop: () => Promise<void> }>;
+  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ pid?: number; give: (root: string) => void; stop: () => Promise<void> } & Partial<Line>>;
+  busy?: (root: string) => boolean;
   usedBy?: (pid: number) => number | null;
   closed?: (label: string) => void;
   log?: (event: string, data: unknown) => void;
@@ -95,7 +101,9 @@ export type HomePorts = {
   flush: (label: string, limitMs?: number) => Promise<void>;
 };
 
-type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry };
+type Line = { secret: string; reached: (at: ReachAt) => void };
+
+type Project = { line?: Line; peers: number; used: number; label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry };
 
 enum Easing {
   No = 'no',
@@ -103,6 +111,9 @@ enum Easing {
   Restarted = 'restarted'
 }
 
+const READY_POLL_MS = 50;
+const READY_LIMIT_MS = 75_000;
+const LOOK_MS = 30_000;
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
 const OWN_WINDOW = 'project-';
@@ -117,9 +128,12 @@ const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
 
-export function deskService({ store, platform, send, closed, start, home, access, usedBy = () => null, log = () => undefined }: Ports) {
+export function deskService({ store, platform, send, closed, start, home, access, usedBy = () => null, log = () => undefined, busy: working = () => false }: Ports) {
   let projects: Project[] = [];
   let spare: Project | null = null;
+  let behinds: Project[] = [];
+  const opening = new Map<string, Promise<Project | null>>();
+  const due = idleWatch();
   let made = 0;
   let current: string | null = null;
   let wanted: string | null = null;
@@ -130,11 +144,11 @@ export function deskService({ store, platform, send, closed, start, home, access
   const filled = new Set<string>();
   const starting = new Set<Promise<void>>();
 
-  const seated = () => (spare ? [...projects, spare] : projects);
+  const seated = () => [...projects, ...behinds, ...(spare ? [spare] : [])];
   const byLabel = (label: string) => seated().find((project) => project.label === label);
   const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !seated().includes(project);
 
-  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries() });
+  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, peers: 0, used: 0, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries() });
 
   const add = (dir: string) => {
     const project = blank(`${OWN_WINDOW}${++made}`, dir);
@@ -239,6 +253,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       launch(why, project === spare ? null : project.label, (other(project.label) ?? projects.find((one) => one !== project))?.label ?? null);
     }
     drop(project);
+    behinds = behinds.filter((one) => one !== project);
     if (spare === project) {
       spare = null;
     }
@@ -256,7 +271,7 @@ export function deskService({ store, platform, send, closed, start, home, access
         project.status = TabStatus.Ready;
         project.url = url;
         void saveWork(project).then(() => {
-          if (gone(project, turn)) {
+          if (gone(project, turn) || !project.windowed) {
             return;
           }
           send({ do: Order.Navigate, label: project.label, url });
@@ -279,7 +294,12 @@ export function deskService({ store, platform, send, closed, start, home, access
       },
       onLine: (line) => console.error(line),
       onPreview: () => undefined,
-      onFocus: () => send({ do: Order.Focus }),
+      onFocus: () => void (project.windowed && send({ do: Order.Focus })),
+      onReach: (key) => void reach(project, key),
+      onPeers: (count) => {
+        project.peers = count;
+        project.used = Date.now();
+      },
       onHealth: ({ event, data }) => log(event, data)
     };
     const begun: Promise<void> = start(project.root || project.dir || null, port, events)
@@ -291,6 +311,7 @@ export function deskService({ store, platform, send, closed, start, home, access
         project.pid = host.pid;
         project.stop = host.stop;
         project.give = host.give;
+        project.line = host.secret && host.reached ? { secret: host.secret, reached: host.reached } : undefined;
       })
       .catch((error: Error) => fail(project, error.message))
       .finally(() => starting.delete(begun));
@@ -331,9 +352,95 @@ export function deskService({ store, platform, send, closed, start, home, access
       wake(project);
       return;
     }
+    if (!project.windowed) {
+      uncover(project);
+      return;
+    }
     if (project.loaded) {
       show(project.label);
     }
+  };
+
+  const uncover = (project: Project) => {
+    project.windowed = true;
+    send({ do: Order.Window, label: project.label });
+    project.status === TabStatus.Ready && send({ do: Order.Navigate, label: project.label, url: project.url });
+    tell();
+  };
+
+  const quiet = (project: Project) => !project.peers && project.status !== TabStatus.Starting && !working(project.root);
+
+  const shut = (project: Project) => {
+    behinds = behinds.filter((one) => one !== project);
+    void project.stop();
+  };
+
+  const startBehind = async (dir: string): Promise<Project | null> => {
+    const known = projects.find((project) => project.dir === dir);
+    if (known && (known.status === TabStatus.Starting || known.status === TabStatus.Ready)) {
+      return known;
+    }
+    const root = existsSync(dir) ? await projectRootAt(dir) : null;
+    if (root !== dir || (await access?.(dir, () => undefined)) === FolderAccess.Denied) {
+      return null;
+    }
+    const room = roomFor(behinds.map((project) => ({ id: project.label, quiet: quiet(project), used: project.used })), Date.now());
+    if (!known && !room) {
+      return null;
+    }
+    behinds.filter((project) => room?.includes(project.label)).forEach(shut);
+    const project = known ?? blank(`${OWN_WINDOW}${++made}`, dir);
+    !known && behinds.push(project);
+    project.root = root;
+    project.status = TabStatus.Starting;
+    project.used = Date.now();
+    run(project, store.get().preferences.editorPort);
+
+    return project;
+  };
+
+  const readied = async (project: Project): Promise<Project | null> => {
+    for (let waited = 0; waited < READY_LIMIT_MS; waited += READY_POLL_MS) {
+      if (!seated().includes(project) || project.status === TabStatus.Failed) {
+        return null;
+      }
+      if (project.status === TabStatus.Ready && project.line) {
+        project.used = Date.now();
+
+        return project;
+      }
+      await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+    }
+
+    return null;
+  };
+
+  const openBehind = (dir: string): Promise<Project | null> => {
+    const running = behinds.find((project) => project.dir === dir);
+    if (running) {
+      return readied(running);
+    }
+    const pending = opening.get(dir) ?? startBehind(dir).finally(() => opening.delete(dir));
+    opening.set(dir, pending);
+
+    return pending.then((project) => project && readied(project));
+  };
+
+  const recent = (dir: string) => store.get().recents.some((each) => each.dir === dir);
+
+  const keyOf = (dir: string) => (existsSync(dir) ? projectKey(realpathSync(dir)) : null);
+
+  const reach = async (asker: Project, key: string) => {
+    const dir = store.get().recents.find((each) => keyOf(each.dir) === key)?.dir;
+    const found = dir ? await openBehind(dir).catch(() => null) : null;
+    const open = found && recent(found.dir) ? found : null;
+    asker.line?.reached({ key, url: open?.url ?? null, secret: open?.line?.secret ?? '' });
+  };
+
+  const look = (now: number) => {
+    behinds.filter((project) => !recent(project.dir)).forEach(shut);
+    const idle = due(now, behinds.map((project) => ({ id: project.label, quiet: quiet(project) })));
+    behinds.filter((project) => idle.includes(project.label)).forEach(shut);
   };
 
   const sit = async (dir: string): Promise<OpenAnswer> => {
@@ -368,9 +475,16 @@ export function deskService({ store, platform, send, closed, start, home, access
   };
 
   const open = (dir: string): OpenAnswer | Promise<OpenAnswer> => {
+    const hidden = behinds.find((project) => project.dir === dir);
+    if (hidden) {
+      behinds = behinds.filter((project) => project !== hidden);
+      projects.push(hidden);
+      store.visit(dir);
+    }
     const known = projects.find((project) => project.dir === dir);
     if (known) {
       switchTo(known);
+      hidden && remember();
       return OPENED;
     }
     if (spare && current === spare.label) {
@@ -592,6 +706,8 @@ export function deskService({ store, platform, send, closed, start, home, access
   return {
     open,
     reload,
+    look,
+    lookEvery: LOOK_MS,
     weigh,
     rest,
     spare: () => spare?.label ?? null,
@@ -607,7 +723,7 @@ export function deskService({ store, platform, send, closed, start, home, access
     },
     close: async () => {
       quitting = true;
-      await Promise.all(projects.map((project) => project.stop()));
+      await Promise.all([...projects, ...behinds].map((project) => project.stop()));
       await Promise.all(starting);
     }
   };
@@ -694,6 +810,7 @@ export async function serve(data: string) {
     log,
     usedBy: memoryReader(),
     send,
+    busy: (root) => working(root, hostEnv(process.env, { editorPort: 0, cloud: false }, data)),
     home: screen.home,
     closed: (label) => system.closed(label),
     access: folderAccess,
@@ -705,6 +822,7 @@ export async function serve(data: string) {
   send({ do: 'menu', cloud: store.get().preferences.cloud });
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
   setInterval(desk.weigh, WEIGH_MS).unref();
+  setInterval(() => desk.look(Date.now()), desk.lookEvery).unref();
 
   const lines = createInterface({ input: process.stdin });
   lines.on('line', (line) => {

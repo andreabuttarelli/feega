@@ -17,7 +17,7 @@ A chat open on your computer and on your phone is the same chat, live: the same 
 
 ## Chats of your other projects
 
-A paired phone also lists the chats of the other projects you have opened in the Feega app on that computer, or of every `--root` folder of `feega host`. You can read them and their pictures without opening the project. They are read only: open the project on your computer to write there. The list updates when you refresh it, not live. Removing a project from your recent projects, or unpairing the phone, ends access. Guests, share links and teammates never see them.
+A paired phone also lists the chats of the other projects you have opened in the Feega app on that computer, or of every `--root` folder of `feega host`. You can read them and their pictures without opening the project. With the Feega app running on your computer you can write in them too. The app opens that project in the background, without leaving the one you are on, your message shows as waiting and is sent once, and the answer streams into the same chat. If the project cannot open yet, the phone keeps your message, keeps trying while it is connected, and lets you take it back. At most three projects stay open this way; a fourth waits until one is idle. The app closes one after 10 minutes with nothing running and no phone connected, unless you have switched to it. With `npx feega` or `feega host` they are read only: open the project on your computer to write there. The list updates when you refresh it, not live. Deleted chats are not listed. Removing a project from your recent projects, or unpairing the phone, ends access. Guests, share links and teammates never see them.
 
 ## The page
 

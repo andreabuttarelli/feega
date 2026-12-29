@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { SETTINGS_FILE_ENV, SettingKey } from '../../../inspect/src/settings';
+import { DESKTOP_SETTINGS_ENV } from '../../../inspect/src/host/home/recents';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { HEALTH_HOST_ENV } from '../../../inspect/src/host/health-line';
 import { Editor, SURFACE_ENV } from '../../../inspect/src/host/usage';
@@ -8,6 +9,7 @@ import { editorSettings, editorSettingsPath } from './editor-settings';
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 const ON = '1';
 const CACHE_DIR = 'editor-data';
+const DESKTOP_SETTINGS_FILE = 'settings.json';
 const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
 const RELAY_URL_ENV = 'FEEGA_RELAY_URL';
 
@@ -25,6 +27,7 @@ export function cliEnv(base: NodeJS.ProcessEnv, options: EnvOptions, userData: s
     FORCE_COLOR: '0',
     XDG_CACHE_HOME: join(userData, CACHE_DIR),
     [SETTINGS_FILE_ENV]: editorSettingsPath(userData),
+    [DESKTOP_SETTINGS_ENV]: join(userData, DESKTOP_SETTINGS_FILE),
     [SURFACE_ENV]: Editor.Desktop,
     ...(relay ? { [RELAY_URL_ENV]: String(relay) } : {}),
     ...(options.cloud ? { FEEGA_CLOUD: ON } : {}),
