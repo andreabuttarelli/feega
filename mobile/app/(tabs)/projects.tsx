@@ -4,15 +4,17 @@ import { Laptop } from 'lucide-react-native';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
+import { useEnterEditor } from '../../src/editor/use-enter-editor';
 import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
 import { useBilling } from '../../src/purchases/billing';
 import { HomeView, agoLine, gridRowsOf, homeViewOf, tintOf } from '../../src/state/home';
 import { cardOfProject, machineOfProject } from '../../src/state/project-cards';
+import { TABLET_HOME, hostOfProject } from '../../src/state/tablet-home';
 import { CloudStep, cloudStepOf } from '../../src/start/cloud-step';
 import type { Proposal, Thread } from '../../src/transport/types';
-import { Column } from '../../src/layout';
+import { Column, Nav } from '../../src/layout';
 import { TAP, color, face, radius, space, type } from '../../src/theme';
-import { Centered } from '../../src/ui/Centered';
+import { Centered, useLayout } from '../../src/ui/Centered';
 import { Lead } from '../../src/ui/kit/Header';
 import { Art } from '../../src/ui/Art';
 import { AccountPill } from '../../src/ui/AccountPill';
@@ -72,6 +74,8 @@ function ProjectLine({ item, where, line, working, onPress }: { item: ProjectRow
 export default function Projects() {
   const { api, setProject, transport, linked } = useApp();
   const { view } = useBilling();
+  const { nav } = useLayout();
+  const enterEditor = useEnterEditor();
   const [pairing, setPairing] = useState(false);
   const subscribed = cloudStepOf(view) === CloudStep.Open;
   const [rows, setRows] = useState<ProjectRow[]>([]);
@@ -108,8 +112,25 @@ export default function Projects() {
       return;
     }
 
+    if (TABLET_HOME && nav === Nav.Sidebar) {
+      openOnTablet(item.name);
+
+      return;
+    }
+
     setProject(item.name);
     router.navigate('/');
+  };
+
+  const openOnTablet = (name: string) => {
+    const host = hostOfProject(name, threads, linked);
+    if (!host) {
+      router.navigate({ pathname: '/', params: { project: name } });
+
+      return;
+    }
+
+    enterEditor({ host, where: name });
   };
 
   const gridRows = gridRowsOf(rows, linked.some((link) => link.online));

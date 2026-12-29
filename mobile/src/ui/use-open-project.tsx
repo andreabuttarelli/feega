@@ -1,10 +1,10 @@
-import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { useApp } from '../app-state';
 import { decide, type PhoneApp } from '../cloud/apps';
 import { lastAppOf, rememberApp } from '../cloud/last-app';
 import { afterList, afterSheet, type PickPorts } from '../cloud/pick';
 import { tapProject } from '../cloud/tap';
+import { useEnterEditor } from '../editor/use-enter-editor';
 import { persisted } from '../persisted';
 import type { ProjectRow } from '../projects';
 import { AppSheet } from './AppSheet';
@@ -13,13 +13,14 @@ type Asking = { item: ProjectRow; apps: PhoneApp[]; last: string | null };
 
 export function useOpenProject(): { open: (item: ProjectRow) => void; reading: string | null; sheet: ReactNode } {
   const { api } = useApp();
+  const enterEditor = useEnterEditor();
   const [asking, setAsking] = useState<Asking | null>(null);
   const [reading, setReading] = useState<string | null>(null);
 
   const portsOf = (item: ProjectRow): PickPorts => ({
     enter: (app) => {
       tapProject(item.id, app);
-      router.push({ pathname: '/editor', params: { name: item.name, project: item.id } });
+      enterEditor({ name: item.name, project: item.id });
     },
     ask: (apps, last) => setAsking({ item, apps, last })
   });
