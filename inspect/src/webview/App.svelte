@@ -220,7 +220,9 @@
   import { stageKey, stageLive, stageSize } from './home/stage-picture';
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
-  import { Place as HomePlace, hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
+  import { hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
+  import { drawsProject } from './home/home-only';
+  import { Place as HomePlace } from './home/place';
   import { homeAgentsFromView } from './feego-pages';
   import BringDialog from './home/BringDialog.svelte';
   import { bringing } from './home/bring.svelte';
@@ -1753,7 +1755,7 @@ import { canvasSurface } from './canvas-surface';
 
   const framable = !inVscode && !inCloud && paneId === null;
   const framesIn = (views: PaneViews, lead: string) => (framable ? framesOf(views, holdsCanvas, lead) : []);
-  const framed = $derived(narrow ? [] : framesIn(viewsNow, workTab));
+  const framed = $derived(narrow || !drawsProject(home.place) ? [] : framesIn(viewsNow, workTab));
   const usedFrame = $derived(framed.find((id) => id === fullLayout.shown) ?? null);
   const leadIn = (views: PaneViews, asked: string) => (framesIn(views, workTab).includes(asked) ? workTab : leadOf(views, holdsCanvas, workTab, asked));
 
@@ -3005,6 +3007,7 @@ import { canvasSurface } from './canvas-surface';
   const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
+  const projectDrawn = $derived(drawsProject(home.place));
 
   $effect(() => {
     if (home.place !== HomePlace.Project && home.view) {
@@ -8273,7 +8276,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet branchChip()}
-  {#if treesState.view?.state !== GitState.Off && (pagesShown() || treesState.view?.state === GitState.Ready)}
+  {#if projectDrawn && treesState.view?.state !== GitState.Off && (pagesShown() || treesState.view?.state === GitState.Ready)}
     <button type="button" class="branch-chip" title="Switch worktree (⌥[ ⌥])" aria-label="Active branch" aria-expanded={worktrees.switcher} data-testid="worktree-indicator" onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{treesState.view ? currentBranch() : 'branch'}</span></button>
     {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} />{/if}
   {/if}
@@ -8843,14 +8846,14 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet pill()}
-    {#if inUse && url && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill pieces={SHELL.zones[Zone.Pill]} bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} unread={tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text} {mode} onmode={chooseTool} chat={chatFloat} lead={sideTab === SideTab.Boards ? boardLead : undefined} />{/if}
+    {#if projectDrawn && inUse && url && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill pieces={SHELL.zones[Zone.Pill]} bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} unread={tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text} {mode} onmode={chooseTool} chat={chatFloat} lead={sideTab === SideTab.Boards ? boardLead : undefined} />{/if}
 {/snippet}
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
 {#if hasHome && start.on}<NewProject view={home.view} landed={() => home.place === HomePlace.Project} tohost={toHost} onprovider={(id) => desktopShell?.home?.chooseAgent(id)} />{/if}
 {#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}{/if}
-<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} panel={panelUp || seenIn(usedFrame).panel} {panelPx} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
+<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} panel={panelUp || seenIn(usedFrame).panel} {panelPx} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}
   {@const tab = tabOf(id)}
   {#if tab}<PagePane {id} title={tab.title} state={{ ...paneState, used: usedFrame === id }} onfocus={() => usedFrame === id || (layout = shownTab(fullLayout, id))} ontab={paneMoved} ontool={(next) => next === mode || setMode(next)} onask={({ text, pictures, context, mode }) => toChat((store) => aiRun(text, pictures, context, store, mode))} ondraft={(text) => toChat((store) => aiDraft(text, store))} />{/if}

@@ -27,6 +27,7 @@
     panelPx: number;
     page: Snippet;
     pageHidden: boolean;
+    projectDrawn: boolean;
     thumbing: boolean;
     side: ChatSide;
     onside: (side: ChatSide) => void;
@@ -44,7 +45,7 @@
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -364,7 +365,7 @@
 {/snippet}
 
 {#snippet stage()}
-  <div class="chat-page" class:hidden={pageHidden} class:thumbing>{@render page()}</div>
+  <div class="chat-page" class:hidden={pageHidden} class:away={!projectDrawn} inert={!projectDrawn} class:thumbing>{@render page()}</div>
   {@render zone(Zone.Stage)}
   {@render pill()}
 {/snippet}
@@ -489,6 +490,10 @@
 
   .chat-page.hidden {
     visibility: hidden;
+  }
+
+  .chat-page.away {
+    opacity: 0;
   }
 
   .chat-page.hidden.thumbing {
