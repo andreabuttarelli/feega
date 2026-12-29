@@ -1,21 +1,22 @@
 import { serializeComponent } from '@feega/boards/component';
 import { BOARDS_DIR, ItemKind, LAYOUT_FILE, serializeLayout, slug, type Layout, type Placement } from '@feega/boards/model';
 import type { BoardComponent, BoardFrame } from '@feega/figma-components/board-plan';
+import type { DesignTool } from './design-tool';
 import type { Draft } from './figma-components';
 
 export type Shelf = { board: string; layout: Layout };
 
-export type BoardPlanInput = { onto?: Shelf; title: string; taken: string[]; frames: BoardFrame[]; components: (BoardComponent & { file: string })[] };
+export type BoardPlanInput = { tool: DesignTool; onto?: Shelf; title: string; taken: string[]; frames: BoardFrame[]; components: (BoardComponent & { file: string })[] };
 
 export type BoardDrafts = { board: string; drafts: Draft[] };
 
 const GAP = 80;
 const COMPONENT_SIZE = { w: 420, h: 200 };
-const AUTHOR = 'Figma import';
 
 const idOf = (prefix: string, name: string, used: Set<string>) => slug(`${prefix}-${name}`, (id) => used.has(id)).slice(0, 60);
 
-export function boardDrafts({ onto, title, taken, frames, components }: BoardPlanInput): BoardDrafts {
+export function boardDrafts({ tool, onto, title, taken, frames, components }: BoardPlanInput): BoardDrafts {
+  const author = `${tool} import`;
   const board = onto?.board ?? slug(title, (id) => taken.includes(id));
   const held = onto?.layout.items ?? [];
   const used = new Set(held.map(({ id }) => id));
@@ -28,7 +29,7 @@ export function boardDrafts({ onto, title, taken, frames, components }: BoardPla
     const id = idOf('frame', frame.name, used);
     used.add(id);
     const source = `${id}.${frame.ext}`;
-    items.push({ id, kind: ItemKind.Frame, x, y: under, w: frame.w, h: frame.h, author: AUTHOR, source, name: frame.name });
+    items.push({ id, kind: ItemKind.Frame, x, y: under, w: frame.w, h: frame.h, author, source, name: frame.name });
     files.push({ path: `${BOARDS_DIR}/${board}/${source}`, content: frame.content });
     x += frame.w + GAP;
   }
@@ -39,7 +40,7 @@ export function boardDrafts({ onto, title, taken, frames, components }: BoardPla
     const id = idOf('component', component.name, used);
     used.add(id);
     const source = `${id}.json`;
-    items.push({ id, kind: ItemKind.Component, x: left, y: top, ...COMPONENT_SIZE, w: COMPONENT_SIZE.w * Math.max(1, component.variants.length), author: AUTHOR, source, name: component.name });
+    items.push({ id, kind: ItemKind.Component, x: left, y: top, ...COMPONENT_SIZE, w: COMPONENT_SIZE.w * Math.max(1, component.variants.length), author, source, name: component.name });
     files.push({ path: `${BOARDS_DIR}/${board}/${source}`, content: serializeComponent({ file: component.file, export: component.export, variants: component.variants }) });
     left += COMPONENT_SIZE.w * Math.max(1, component.variants.length) + GAP;
   }
