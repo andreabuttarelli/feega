@@ -1,1 +1,1 @@
-export const CLOUD_CHATS: boolean = false;
+export const CLOUD_CHATS: boolean = true;

@@ -11,7 +11,7 @@ On a screen up to 600 px wide, or a phone turned sideways, the editor is laid ou
 
 Sign in with the same Feega account on your computer and in the Feega app. While Feega is open on the computer, the phone finds it and shows its chats. Nothing to scan.
 
-With more than one computer on, the phone takes the one you used last, and the others stay in the list. It never starts a Cloud machine.
+With more than one computer on, the phone takes the one you used last, and the others stay in the list. Opening the list never starts a Cloud machine. In the Feega app, a message to a chat of a Cloud project wakes that project.
 
 When a phone connects, the computer says so and offers **Remove**. A removed phone stays out until it scans the code again.
 
