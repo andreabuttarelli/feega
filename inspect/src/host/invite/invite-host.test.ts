@@ -71,7 +71,7 @@ describe('inviteHost', () => {
     const { host, log } = setup({ status: async () => Promise.reject(new InviteProblem(Problem.NotAvailable)) });
     await host.prepare();
 
-    expect(log.accounts).toEqual([{ ok: false, message: "Client invites aren't available on this Feega server yet.", action: Action.None }]);
+    expect(log.accounts).toEqual([{ ok: false, message: "Client invites aren't available in Feega yet.", action: Action.None }]);
   });
 
   it('offers to sign in when signed out', async () => {

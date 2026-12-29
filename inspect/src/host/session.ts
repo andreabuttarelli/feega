@@ -428,7 +428,7 @@ const ERROR = /error|failed|cannot|exception/i;
 const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
 const COMPILE_TIMEOUT_MS = 5000;
 const WARM_COMPILE_TIMEOUT_MS = 60_000;
-const TREE_SERVER_DOWN = 'The dev server of this worktree did not start.';
+const TREE_SERVER_DOWN = 'The app of this worktree did not start.';
 const PREVIEW_PORT_FIRST = 5400;
 const PREVIEW_ORIGINS_FILE = '.feega-preview-origins.json';
 const PREVIEW_PORT_COUNT = 100;
@@ -3154,7 +3154,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function clearCache() {
-    if (!(await platform.confirm(`Delete ${CACHE_DIRS.join(', ')} in this app and restart the dev server?`, 'Clear and restart'))) {
+    if (!(await platform.confirm(`Delete ${CACHE_DIRS.join(', ')} in this app and restart it?`, 'Clear and restart'))) {
       return;
     }
     const appRoot = join(root, running?.plan.appDir ?? '');
@@ -3164,7 +3164,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function reinstallDeps() {
-    if (!(await platform.confirm('Delete node_modules, install dependencies again and restart the dev server?', 'Reinstall and restart'))) {
+    if (!(await platform.confirm('Delete node_modules, install dependencies again and restart the app?', 'Reinstall and restart'))) {
       return;
     }
     const appRoot = join(root, running?.plan.appDir ?? '');

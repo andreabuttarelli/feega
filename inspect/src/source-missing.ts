@@ -1,9 +1,9 @@
 type Row = { name: string; nextStep: string };
 
-const RESTART_STEP = 'Restart with `npx feega` so Feega starts the dev server.';
+const RESTART_STEP = 'Restart with `npx feega` so Feega starts your app.';
 
 const FRAMEWORKS: Record<string, Row> = {
-  astro: { name: 'Astro', nextStep: 'Update Feega, then restart it with `npx feega` so it starts the dev server.' },
+  astro: { name: 'Astro', nextStep: 'Update Feega, then restart it with `npx feega` so it starts your app.' },
   nuxt: { name: 'Nuxt', nextStep: RESTART_STEP },
   sveltekit: { name: 'SvelteKit', nextStep: 'Add the feega-source-map plugin to vite.config, or restart with `npx feega`.' },
   vite: { name: 'Vite', nextStep: 'Add the feega-source-map plugin to vite.config, or restart with `npx feega`.' },
@@ -25,7 +25,7 @@ export function startupHint(framework: string | null): string {
   return `No source info in this ${name ? `${name} ` : ''}page, so clicks select nothing.`;
 }
 
-export const ATTACHED_NOTICE = "Attached to a dev server Feega didn't start: selecting works, editing needs Feega's plugin.";
+export const ATTACHED_NOTICE = "Attached to an app Feega didn't start: selecting works, editing needs Feega's plugin.";
 
 export const MATCHED_NOTICE = 'Elements here are matched to your files by text. Selecting works; edits go through the agent.';
 

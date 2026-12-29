@@ -43,7 +43,7 @@ describe('what the editor says about machines when the credits run out', () => {
   it('says until when they stay on, in the person\'s own time', () => {
     const line = creditsLineOf({ ...credits, machinesStopAt: '2026-12-23T15:30:00.000Z' }, Date.parse('2026-12-23T15:00:00.000Z'));
 
-    expect(line.notice).toMatch(/^Your credits are out\. Your machines stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\. Your own computer and your own agents keep working\.$/);
+    expect(line.notice).toMatch(/^Your credits are out\. Your Cloud apps stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\. Your own computer and your own agents keep working\.$/);
   });
 
   it('says nothing about machines when none waits', () => {
