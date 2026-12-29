@@ -68,6 +68,15 @@ describe('recorderOf', () => {
     ]);
   });
 
+  it('marks a click as a link only when it leads to another page', () => {
+    const { doc, sent, recorder } = page('<a id="go" href="/order">Order</a><a id="act" href="#">Order</a><button id="b" type="button">Order</button>');
+    doc.addEventListener('click', (event) => event.preventDefault());
+    recorder.start();
+    ['go', 'act', 'b'].forEach((id) => (doc.getElementById(id) as HTMLElement).click());
+
+    expect(sent.filter((one) => one.type === STEP).map((one) => (one.step as { link?: true }).link)).toEqual([true, undefined, undefined]);
+  });
+
   it('reports the view again once the page stops scrolling, so the next click has its picture', () => {
     vi.useFakeTimers();
     const { win, sent, recorder } = page('');

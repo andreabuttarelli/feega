@@ -101,7 +101,7 @@ export function noteOf(run: Run): string {
 export function stepOf(event: StepEvent): ViewStep {
   const kind = event.kind === StepKind.Submit ? ViewStepKind.Submit : event.kind === StepKind.Input ? ViewStepKind.Input : event.kind === StepKind.Open ? ViewStepKind.Open : ViewStepKind.Click;
 
-  return { kind, label: labelOf(event.kind, event.text), src: event.src, ...(event.text && { name: event.text }), ...(event.nth !== undefined && { nth: event.nth }), ...(event.value !== undefined && { value: event.value }) };
+  return { kind, label: labelOf(event.kind, event.text), src: event.src, ...(event.text && { name: event.text }), ...(event.nth !== undefined && { nth: event.nth }), ...(event.value !== undefined && { value: event.value }), ...(event.link && { link: true as const }) };
 }
 
 const REPLAYABLE = new Set<string>([StepKind.Click, StepKind.Submit, StepKind.Input, StepKind.Open]);

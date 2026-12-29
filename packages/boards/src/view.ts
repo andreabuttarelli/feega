@@ -6,7 +6,7 @@ export enum ViewStepKind {
   Hover = 'hover'
 }
 
-export type ViewStep = { kind: ViewStepKind; label: string; src: string | null; name?: string; nth?: number; value?: string; selector?: string };
+export type ViewStep = { kind: ViewStepKind; label: string; src: string | null; name?: string; nth?: number; value?: string; selector?: string; link?: true };
 
 export type InnerScroll = { selector: string; top: number; left: number };
 
@@ -32,7 +32,7 @@ function stepOf(raw: any): ViewStep | null {
   }
   const { name, value, selector } = { name: text(raw.name), value: text(raw.value), selector: text(raw.selector) };
 
-  return { kind: raw.kind, label: raw.label, src: text(raw.src) ?? null, ...(name !== undefined && { name }), ...(finite(raw.nth) && { nth: raw.nth }), ...(value !== undefined && { value }), ...(selector !== undefined && { selector }) };
+  return { kind: raw.kind, label: raw.label, src: text(raw.src) ?? null, ...(name !== undefined && { name }), ...(finite(raw.nth) && { nth: raw.nth }), ...(value !== undefined && { value }), ...(selector !== undefined && { selector }), ...(raw.link === true && { link: true as const }) };
 }
 
 function innerOf(raw: any): InnerScroll[] {
