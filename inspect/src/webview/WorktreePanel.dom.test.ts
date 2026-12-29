@@ -28,7 +28,7 @@ it('opens the worktree of the chat that is clicked', () => {
     gh: false,
     peek: true
   };
-  mounted = mount(WorktreePanel, { target: document.body, props: { onclose: () => undefined } });
+  mounted = mount(WorktreePanel, { target: document.body, props: { onclose: () => undefined, onchat: () => undefined } });
   flushSync();
   document.querySelector<HTMLButtonElement>('[data-testid=worktree-branch][data-branch=hero]')!.click();
   flushSync();
@@ -37,4 +37,27 @@ it('opens the worktree of the chat that is clicked', () => {
   document.querySelector<HTMLButtonElement>('[data-testid=worktree-chat]')!.click();
 
   expect(toHost).toHaveBeenCalledWith({ kind: ToHost.TreeOpen, path: '/copy' });
+});
+
+it('opens the clicked chat of the current branch', () => {
+  const row = { current: true, primary: true, running: false, pr: null, run: null };
+  trees.view = {
+    state: GitState.Ready,
+    base: 'main',
+    trees: [{ ...row, path: '/app', branch: 'main', chats: [{ id: 'two', title: 'Footer', at: 0, state: TreeChatState.Idle }] }],
+    closed: [],
+    gh: false,
+    peek: true
+  };
+  const onchat = vi.fn();
+  const onclose = vi.fn();
+  mounted = mount(WorktreePanel, { target: document.body, props: { onclose, onchat } });
+  flushSync();
+  document.querySelector<HTMLButtonElement>('[data-testid=worktree-branch][data-branch=main]')!.click();
+  flushSync();
+
+  document.querySelector<HTMLButtonElement>('[data-testid=worktree-chat]')!.click();
+
+  expect(onchat).toHaveBeenCalledWith('two');
+  expect(onclose).toHaveBeenCalledOnce();
 });

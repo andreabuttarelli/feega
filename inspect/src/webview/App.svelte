@@ -160,6 +160,7 @@
   import RailTip from './RailTip.svelte';
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
+  import { openIn } from './chat-actions';
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
   import WorkTabs from './WorkTabs.svelte';
@@ -304,6 +305,7 @@
   import type { GithubMenu } from '../host/github-account';
   import { FigmaStep, type FigmaView, type OpenTarget } from '../host/figma-view';
   import { routinesPort } from './routines-port';
+  import { authoredClasses } from './authored-classes';
   import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PencilImport, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
@@ -3036,6 +3038,12 @@ import { canvasSurface } from './canvas-surface';
   const HOME_TITLE = 'what are we making?';
   const PRODUCT_TITLE = 'new project';
   const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
+  const openInMainChat = (chat: string) => {
+    if (openChats.bring(chat, leadStore.chat ?? null)) {
+      return;
+    }
+    openIn(leadStore, chatToHost, chat);
+  };
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
   const projectDrawn = $derived(drawsProject(home.place));
@@ -8157,8 +8165,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const box = (p: Pick) => `left:${p.rect.x * fit.scale}px;top:${p.rect.y * fit.scale}px;width:${p.rect.width * fit.scale}px;height:${p.rect.height * fit.scale}px`;
-  const GENERATED_CLASS = /^(s-[\w-]{6,}|svelte-[\w]+|[\w-]+_[\w-]+__[\w-]{5})$/;
-  const authored = (classes: string) => classes.split(/\s+/).filter((c) => c && !GENERATED_CLASS.test(c)).join(' ');
+  const authored = (classes: string) => authoredClasses(classes).join(' ');
   const fileName = (s: Source) => `${s.file.split('/').pop()}:${s.line}`;
 </script>
 
@@ -8270,9 +8277,10 @@ import { canvasSurface } from './canvas-surface';
           <button type="button" class="on" data-action="class-stop" onclick={() => (classesState.targetKey = null)}>This element</button>
         </div>
       {:else}
+      {@const sharedClass = authoredClasses(picked.classes)[0]}
       <div class="scope" role="radiogroup" aria-label="Edit scope" data-testid="scope">
         <button type="button" class:on={scope === Scope.Element} onclick={() => (scope = Scope.Element)} title="Only this element (every instance of its component: {picked.instances})">This element{picked.instances > 1 ? ` ×${picked.instances}` : ''}</button>
-        <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
+        <button type="button" class:on={scope === Scope.Class} disabled={!sharedClass || !picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{sharedClass ?? 'class'}{sharedClass && picked.classCount ? ` (${picked.classCount})` : ''}</button>
       </div>
       {/if}
     </div>
@@ -9066,7 +9074,7 @@ import { canvasSurface } from './canvas-surface';
 </div>
 
 {#if worktrees.open}
-  <WorktreePanel onclose={() => (worktrees.open = false)} />
+  <WorktreePanel onclose={() => (worktrees.open = false)} onchat={openInMainChat} />
 {/if}
 
 {#if chatLayout && swarmDock.panel}
@@ -9240,7 +9248,10 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .board-item-column {
-    padding: 0 16px 16px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: var(--head-h, 0px) 16px 16px;
   }
 
   .board-item-column :global([data-testid='phone-board-item']) {

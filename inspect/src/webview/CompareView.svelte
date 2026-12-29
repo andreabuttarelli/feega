@@ -333,7 +333,7 @@
 <style>
   .compare {
     position: fixed;
-    z-index: 25;
+    z-index: 50;
     inset: 0 0 0 var(--rail-w, 44px);
     container-type: inline-size;
     display: flex;
