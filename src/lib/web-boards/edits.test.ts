@@ -27,7 +27,7 @@ describe('two people editing one board', () => {
 
     expect(conflicts).toEqual([{ item: 'a', copy: 'text-theirs', what: Clash.KeptBoth }]);
     expect(sheet.versions).toMatchObject({ a: 'mine', 'text-theirs': 'theirs' });
-    expect(copy).toMatchObject({ x: 140, source: 'text-theirs.txt', name: 'a (other version)' });
+    expect(copy).toMatchObject({ x: 340, source: 'text-theirs.txt', name: 'a (other version)' });
   });
 
   it('makes no second copy when the same save arrives twice', () => {

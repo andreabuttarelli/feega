@@ -1,3 +1,4 @@
+import { cascade } from '../../../inspect/src/webview/board-edit';
 import { MAX_NAME, type Placement } from '../../../packages/boards/src/model';
 
 export type Sheet = { title: string; items: Placement[]; versions: Record<string, string> };
@@ -98,7 +99,9 @@ function siblingOf(sheet: Sheet, item: Placement, content: string): Placement {
   const taken = sheet.items.some((one) => one.id === id);
   const free = taken ? `${id}-${sheet.items.length}` : id;
 
-  return { ...item, id: free, x: item.x + item.w + COPY_GAP, source: `${free}.${item.source.split('.').pop()}`, name: `${(item.name ?? item.id).slice(0, MAX_NAME - OTHER_NAME.length)}${OTHER_NAME}` };
+  const spot = cascade(sheet.items, { x: item.x + item.w + COPY_GAP, y: item.y }, item);
+
+  return { ...item, id: free, ...spot, source: `${free}.${item.source.split('.').pop()}`, name: `${(item.name ?? item.id).slice(0, MAX_NAME - OTHER_NAME.length)}${OTHER_NAME}` };
 }
 
 const isCopied = (sheet: Sheet, item: Placement, content: string): boolean => sheet.items.some((one) => one.id !== item.id && one.kind === item.kind && sheet.versions[one.id] === content && one.name?.endsWith(OTHER_NAME));
