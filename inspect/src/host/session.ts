@@ -1,4 +1,4 @@
-import { spoilTurns } from './ai/turn-changes';
+import { spoilTurns, turnsImported, turnsRewrote, type HostWrite } from './ai/turn-changes';
 import { spotOf } from './change-spot';
 import { readRolesCache, rolesCacheFile, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
@@ -446,6 +446,16 @@ const WATCHER_SEES_WRITE_MS = 400;
 enum History {
   Restore,
   Fresh
+}
+
+enum ImportedBy {
+  Person,
+  Feego
+}
+
+enum Turns {
+  Spoil,
+  Keep
 }
 
 enum Replay {
@@ -1212,9 +1222,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const undone = () => (reverted(), edits.undo());
 
-  async function edited(out: Written, ask: EditAsk | null, replay = Replay.Fresh) {
+  async function edited(out: Written, ask: EditAsk | null, replay = Replay.Fresh, turns = Turns.Spoil) {
     if (out.ok) {
-      spoilTurns(root);
+      if (turns === Turns.Spoil) {
+        spoilTurns(root);
+        turnsRewrote(root, out.touched ?? []);
+      }
       projects.edited();
       void personasNow.edited(out.path);
       if (usage) {
@@ -2448,17 +2461,25 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return pagesFacts({ routes, root: rootPage, boards: await boardsOf(await readdir(join(root, BOARDS_DIR)).catch(() => []), (path) => access(join(root, BOARDS_DIR, path)).then(() => true, () => false)), srcApp: await access(join(appRootNow(), 'src/app')).then(() => true, () => false) });
   };
 
+  const missing = async (paths: string[]): Promise<string[]> => (await Promise.all(paths.map((path) => access(join(root, path)).then(() => [], () => [path])))).flat();
+
+  const importWrite = (by: ImportedBy): ReviewDeps['write'] => async (rows, drafts, fonts, from) => {
+    const fresh = await missing(drafts.map((draft) => draft.path));
+    const { written, skipped, created } = await edits.tokensImport(rows, drafts, fonts, from);
+    by === ImportedBy.Feego && written.ok && turnsImported(root, hostWrites(written.touched ?? [], [...fresh, ...(created ? [created] : [])]));
+    await edited(written, null, Replay.Fresh, by === ImportedBy.Feego ? Turns.Keep : Turns.Spoil);
+    await showDesign();
+    written.ok && (await platform.store(Stored.FigmaTokens, true));
+    written.ok && drafts.length && (await componentsShown());
+
+    return written.ok ? { ok: true, count: rows.length - skipped.length, skipped, created } : { ok: false, reason: written.reason };
+  };
+
+  const hostWrites = (changes: HostWrite[], created: string[]): HostWrite[] => changes.map((change) => (created.includes(change.path) ? { ...change, before: null } : change));
+
   const reviewDeps: ReviewDeps = {
     scan: () => edits.designScan(),
-    write: async (rows, drafts, fonts, from) => {
-      const { written, skipped, created } = await edits.tokensImport(rows, drafts, fonts, from);
-      await edited(written, null);
-      await showDesign();
-      written.ok && (await platform.store(Stored.FigmaTokens, true));
-      written.ok && drafts.length && (await componentsShown());
-
-      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped, created } : { ok: false, reason: written.reason };
-    }
+    write: importWrite(ImportedBy.Person)
   };
 
   const designProject = async () => {
@@ -2524,7 +2545,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     figma: () => platform.teams?.figma,
     penpot: (url) => readPenpot(penpotReads, url),
     scan: reviewDeps.scan,
-    write: reviewDeps.write,
+    write: importWrite(ImportedBy.Feego),
     plan: async (rows, drafts, fonts, from) => {
       const { written } = await edits.tokensImport(rows, drafts, fonts, from, Commit.Preview);
 

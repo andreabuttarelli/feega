@@ -183,6 +183,7 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
+const IMPORT_KEPT = 'This turn cannot be undone from the chat. Use Undo: it takes the import back in one step.';
 const TURN_AWAY = 'This turn changed another version. Go back to it to undo.';
 const TURN_GONE = 'This turn can no longer be undone.';
 const INTERRUPTED_NOTE = 'Interrupted by a restart. It was not run again.';
@@ -589,11 +590,21 @@ export function aiChat(deps: AiChatDeps) {
       for (const { path, before, after } of elsewhere(chat) ? [] : edited) {
         await deps.record(path, before, after, labelOf(chat.record.agent));
       }
-      watch && (!elsewhere(chat) || !chat.record.cwd) && (await offerTakeBack(chat, watch.takeBack()));
+      if (watch && (!elsewhere(chat) || !chat.record.cwd)) {
+        const files = watch.takeBack();
+        await offerTakeBack(chat, files);
+        !files && watch.imported() && noteKept(chat);
+      }
       await checked(chat, proposed, watch?.changed() ?? [], said);
     } catch (error) {
       failed(error instanceof Error ? error.message : String(error), chat.record.id);
     }
+  };
+
+  const noteKept = (chat: Chat) => {
+    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: IMPORT_KEPT }];
+    persist();
+    snapshot(chat);
   };
 
   const lastTurn = (chat: Chat): Item[] => chat.record.items.slice(chat.record.items.map((item) => item.kind).lastIndexOf(ItemKind.User) + 1);
