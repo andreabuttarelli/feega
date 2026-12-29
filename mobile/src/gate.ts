@@ -12,11 +12,11 @@ export const gateOf = ({ onboarded, signedIn, paired, machines, recovering }: Fa
     return Gate.NewPassword;
   }
 
-  if (paired || machines > 0 || signedIn) {
-    return Gate.App;
+  if (signedIn && !onboarded) {
+    return Gate.Onboarding;
   }
 
-  return onboarded ? Gate.Start : Gate.Onboarding;
+  return paired || machines > 0 || signedIn ? Gate.App : Gate.Start;
 };
 
 const LANDING: Record<Gate, '/new-password' | '/onboarding' | '/login' | '/'> = {

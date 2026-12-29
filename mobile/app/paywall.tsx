@@ -114,7 +114,7 @@ export default function Paywall() {
   return (
     <Screen lead={Lead.Back} onBack={leave} overlay={<Mark size={MARK_SIZE} />} footer={footer}>
       <Centered width={Column.Form} style={styles.column}>
-        <Text style={styles.title}>Your agents, always on</Text>
+        <Text style={styles.title}>Feego, always on</Text>
         <View style={styles.panel}>
           {packages.length ? (
             <>

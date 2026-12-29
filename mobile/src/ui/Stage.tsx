@@ -30,8 +30,8 @@ export function Stage({ title, note, art, actions, children }: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { flexGrow: 1, paddingHorizontal: space.gutter, gap: space.s6 },
-  art: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: space.gutter, gap: space.s4 },
+  art: { flex: 1, justifyContent: 'center' },
   copy: { gap: space.s3 },
   note: { ...type.body, color: color.text2 },
   actions: { gap: space.s2 }
