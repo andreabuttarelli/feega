@@ -103,6 +103,19 @@ describe('the welcome of a person who opens a project', () => {
   });
 });
 
+describe('two windows on the same project', () => {
+  it('shows the welcome in one window only', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
+    const first = deps({ onboarding: personOnboardingStore(root, 'ada') });
+    const second = deps({ onboarding: personOnboardingStore(root, 'ada') });
+
+    await Promise.all([first.host.open(), second.host.open()]);
+
+    const showing = [first, second].filter(({ shown }) => shown.some((welcome) => welcome.phase === Phase.New));
+    expect(showing).toHaveLength(1);
+  });
+});
+
 describe('remembering who has been welcomed', () => {
   it('stays with the project, so a rebuilt machine does not welcome the person again', async () => {
     const root = mkdtempSync(join(tmpdir(), 'welcomed-'));

@@ -26,11 +26,14 @@ export type WelcomeDeps = {
   setup: (text: string) => Promise<{ reply: string } | { error: string }>;
   exchange: (typed: string, reply: string) => Promise<unknown>;
   shown: (welcome: Welcome) => unknown;
+  claim?: () => boolean | Promise<boolean>;
 };
 
 const EMPTY: Inventory = { flows: [], boards: [], views: [] };
 
 const CLOSED: Welcome = { ...FRESH, phase: Phase.Closed };
+
+const CLAIM: SavedWelcome = { phase: Phase.New, goals: [], steps: [], wish: '', facts: null, before: EMPTY };
 
 const KEEP_WORKING = 'You can keep working while I do this.';
 const STARTED = `On it. ${KEEP_WORKING}`;
@@ -62,11 +65,34 @@ const SURPRISE_ASKED = 'Surprise me';
 
 const typedOf = ({ goals, wish }: SetupAsk): string => [...goals.map((goal) => GOALS[goal].label), ...(wish.trim() ? [wish.trim()] : [])].join('. ');
 
+const claimedOn = new WeakSet<object>();
+
 export function welcomeHost(deps: WelcomeDeps) {
   let working = false;
+  let opening = false;
   let current: Welcome = CLOSED;
 
   const show = (next: Welcome) => ((current = next), deps.shown(next));
+
+  async function claim(): Promise<boolean> {
+    if (deps.claim) {
+      return deps.claim();
+    }
+    if (claimedOn.has(deps.onboarding) || claimedOn.has(deps.store)) {
+      return false;
+    }
+    if (deps.store.load()?.phase === Phase.New) {
+      return false;
+    }
+    if (deps.onboarding.claim && !(await deps.onboarding.claim())) {
+      return false;
+    }
+    claimedOn.add(deps.onboarding);
+    claimedOn.add(deps.store);
+    deps.store.save(CLAIM);
+
+    return true;
+  }
 
   async function found(saved: SavedWelcome): Promise<Welcome> {
     return { ...FRESH, ...saved, ...outcomeOf(saved.steps, saved.before, await deps.inventory()) };
@@ -84,7 +110,23 @@ export function welcomeHost(deps: WelcomeDeps) {
       await show(current);
       return;
     }
+    if (opening || current.phase === Phase.New) {
+      return;
+    }
+    opening = true;
+    try {
+      await openNow();
+    } finally {
+      opening = false;
+    }
+  }
+
+  async function openNow(): Promise<void> {
     const saved = deps.store.load();
+    if (saved?.phase === Phase.New) {
+      await show(CLOSED);
+      return;
+    }
     if (saved?.phase === Phase.Working) {
       await deps.stop();
       deps.store.save({ ...saved, phase: Phase.Partial });
@@ -98,6 +140,11 @@ export function welcomeHost(deps: WelcomeDeps) {
       await show(CLOSED);
       return;
     }
+    if (!(await claim())) {
+      await show(CLOSED);
+      return;
+    }
+    await deps.onboarding.markSeen();
     await show(FRESH);
     await deps.drawn();
     const [apps, dataFiles, components, known, note] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => []), deps.known().catch(() => ({ figmaTokens: false, team: false })), deps.note?.().catch(() => null) ?? null]);
