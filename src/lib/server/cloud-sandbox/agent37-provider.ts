@@ -48,6 +48,9 @@ const AUTH: Record<Plane, (key: string) => Record<string, string>> = {
 const NOT_FOUND = 404;
 const FAILED_REQUEST = 400;
 const SECOND_MS = 1000;
+const WAKE_ATTEMPTS = 30;
+const WAKE_RETRY_MS = 1000;
+const BUSY = 'try_again';
 const BILLED_MINUTE_MS = 60 * SECOND_MS;
 const DEADLINE_KEY = 'feega_deadline_ms';
 const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY]);
@@ -90,7 +93,7 @@ const deadlineOf = (box: Instance): number | null => {
   return Number.isFinite(value) && value > 0 ? value : null;
 };
 
-const viewOf = (box: Instance): ProviderView => ({ name: box.name ?? box.id, state: stateOf(box), sessionId: box.id, deadlineMs: deadlineOf(box) });
+const viewOf = (box: Instance): ProviderView => ({ name: box.name ?? box.id, state: stateOf(box), sessionId: box.id, deadlineMs: deadlineOf(box), ...(box.status === 'sleeping' && { asleep: true }) });
 
 const publicTags = (box: Instance): Record<string, string> => Object.fromEntries(Object.entries(box.metadata ?? {}).filter(([key]) => !INTERNAL_KEYS.has(key)));
 
@@ -208,6 +211,21 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     return box;
   };
 
+  const wake = async (id: string): Promise<void> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await call(Plane.Api, 'POST', `/instances/${id}/start`);
+
+        return;
+      } catch (error) {
+        if (!(error instanceof Agent37Error && error.code === BUSY) || attempt === WAKE_ATTEMPTS) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, WAKE_RETRY_MS));
+      }
+    }
+  };
+
   const running = async (name: string): Promise<Instance> => {
     const box = await find(name);
     const state = box ? stateOf(box) : RunState.Missing;
@@ -240,6 +258,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         metadata: { ...spec.tags, [DEADLINE_KEY]: String(deadline) },
         network: networkOf(spec.networkPolicy),
         auto_sleep: true,
+        auto_wake: false,
         idle_timeout_seconds: AGENT37_IDLE_SECONDS
       };
       const box = await call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, { 'Idempotency-Key': spec.name });
@@ -257,13 +276,23 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       await call(Plane.Api, 'POST', `/instances/${box.id}/stop`);
     },
 
+    async sleep(name) {
+      const box = await find(name);
+      if (box?.status !== 'running') {
+        return;
+      }
+
+      await call(Plane.Api, 'PATCH', `/instances/${box.id}`, { auto_wake: false });
+      await call(Plane.Api, 'POST', `/instances/${box.id}/sleep`);
+    },
+
     async start(name) {
       const box = await find(name);
       if (!box) {
         throw new NotRunning(name, RunState.Missing);
       }
       if (STARTABLE.has(box.status)) {
-        await call(Plane.Api, 'POST', `/instances/${box.id}/start`);
+        await wake(box.id);
       }
 
       return { ...viewOf(await find(name) ?? box), name };

@@ -57,6 +57,8 @@ export type SavedWork = {
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
   keptIdleAtMs?: number | null;
+  cleanAtMs?: number | null;
+  noticedAtMs?: number | null;
   taken?: string[];
   aside?: { path: string; atMs: number } | null;
   fewMeantAt?: string | null;
