@@ -13,5 +13,5 @@ export function PageFrame({ url, onFail }: Props) {
     };
   }, [url]);
 
-  return createElement('iframe', { src: url, style: { border: 0, position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: color.black } });
+  return createElement('iframe', { src: url, style: { border: 0, position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: color.tile } });
 }

@@ -10,6 +10,7 @@ import { DeckProvider } from '../../src/ui/DeckProvider';
 import { useLayout } from '../../src/ui/Centered';
 import { Sidebar } from '../../src/ui/Sidebar';
 import { useDecisionNotice } from '../../src/ui/use-decision-notice';
+import { useSendHeld } from '../../src/ui/use-send-held';
 
 export default function TabsLayout() {
   return (
@@ -25,6 +26,7 @@ function TabsWithBadge() {
   const sidebar = nav === Nav.Sidebar;
   useDecisionNotice();
   useWideSurface();
+  useSendHeld();
 
   return (
     <View style={styles.root}>

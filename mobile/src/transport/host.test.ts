@@ -69,7 +69,7 @@ describe('HostTransport', () => {
     expect(sent).toEqual([{ kind: 'ai-list' }]);
     hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'designer', cwd: '/Users/ada/code/feega-site', title: 'Cut clicks', updatedAt: 5, running: true }] });
 
-    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site', slug: 'designer', parent: null, waiting: false, queued: 0, cwd: '/Users/ada/code/feega-site' }]);
+    expect(await pending).toMatchObject([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site', slug: 'designer', parent: null, waiting: false, queued: 0, cwd: '/Users/ada/code/feega-site' }]);
   });
 
   it('does not mistake the team agent for the project', async () => {

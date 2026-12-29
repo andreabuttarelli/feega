@@ -7,7 +7,11 @@ const CHAT_NAME = 'Feego';
 
 export const modeTitle = (agent: string): string => `${agent || MODE_FALLBACK} mode`;
 
-export const whoOf = (thread: Pick<Thread, 'agent' | 'slug'>, roster: Roster): Who => {
+export const whoOf = (thread: Pick<Thread, 'agent' | 'slug' | 'persona'>, roster: Roster): Who => {
+  if (thread.persona) {
+    return { name: thread.persona, seed: thread.agent };
+  }
+
   const member = roster.team.find((agent) => agent.slug === thread.slug);
 
   return member ? { name: member.name, seed: member.slug } : { name: CHAT_NAME, seed: thread.agent };

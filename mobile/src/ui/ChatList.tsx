@@ -5,6 +5,8 @@ import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
 import { homeOf, type HomeRow } from '../state/home-chats';
+import { matching, withUnstarted } from '../state/project-rows';
+import { FEEGO } from '../state/speaker';
 import { relativeTo } from '../state/project-path';
 import { isUnread } from '../state/seen';
 import { ChatStatus, LABEL } from '../state/status';
@@ -22,6 +24,7 @@ import { useLooks } from './use-looks';
 import { StatusBanner } from './StatusBanner';
 import { SwipeRow } from './SwipeRow';
 import { useSeen } from './use-seen';
+import { useUnstarted } from './use-unstarted';
 import { rememberVoices, useTeam } from './use-team';
 import { useWork, useWorkActions } from './use-work';
 
@@ -37,11 +40,11 @@ export enum ListLook {
   Home = 'home'
 }
 
-type Props = { selected: string | null; onPick: (id: string) => void; look?: ListLook; query?: string; inset?: number };
+type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; look?: ListLook; query?: string; inset?: number };
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
-export function ChatList({ selected, onPick, look = ListLook.Panel, query: given, inset = space.s4 }: Props) {
+export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, query: given, inset = space.s4 }: Props) {
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
@@ -72,7 +75,8 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
   const projects = useMemo(() => all.map((thread) => thread.project), [all]);
   const looks = useLooks(projects);
   const { speak } = useTeam();
-  const rows = useMemo(() => homeOf(all, proposals, project, query), [all, proposals, project, query]);
+  const unstarted = useUnstarted(all, Boolean(onStart));
+  const rows = useMemo(() => withUnstarted(homeOf(all, proposals, project, query), matching(unstarted, project, query)), [all, proposals, project, query, unstarted]);
   const target = all.find((thread) => thread.id === flow.chat);
   const close = () => (setFlow(back()), setFailure(''), setSwiped(null));
 
@@ -135,6 +139,14 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
         ListEmptyComponent={query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
         renderItem={({ item: row }) => {
           const item = row.thread;
+          if (row.unstarted) {
+            return (
+              <Pressable style={styles.row} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`Feego, ${item.project}. ${row.line}`}>
+                <PhoneChatRow row={row} speaker={FEEGO} unread={false} inView={inView} />
+              </Pressable>
+            );
+          }
+
           const unread = isUnread(item, seen);
 
           return (
