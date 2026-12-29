@@ -13,7 +13,7 @@ export type Skipped = { path: string; why: SkipReason };
 
 export type Snapshot = { tree: string; commit: string | null; changed: boolean; held: Held[]; skipped: Skipped[] };
 
-export type SnapshotAsk = { previousTree: string | null };
+export type SnapshotAsk = { previousTree: string | null; index?: string; message?: string; leaveOut?: string[] };
 
 type Entry = { mode: string; sha: string; path: string };
 
@@ -140,13 +140,12 @@ async function skipSome(git: Git, env: Record<string, string>, entries: Entry[])
   return skipped;
 }
 
-export async function snapshotOf(git: Git, { previousTree }: SnapshotAsk): Promise<Snapshot> {
-  const gitDir = (await git(['rev-parse', '--absolute-git-dir'])).trim();
-  const indexPath = join(gitDir, INDEX_FILE);
+export async function snapshotOf(git: Git, { previousTree, index, message = COMMIT_MESSAGE, leaveOut = [] }: SnapshotAsk): Promise<Snapshot> {
+  const indexPath = index ?? join((await git(['rev-parse', '--absolute-git-dir'])).trim(), INDEX_FILE);
   const env = { GIT_INDEX_FILE: indexPath };
 
   await warmIndex(git, env, indexPath);
-  await attempt(() => git(['add', '-A', '--', '.', ...pathspecList()], { env }));
+  await attempt(() => git(['add', '-A', '--', '.', ...pathspecList(), ...leaveOut], { env }));
 
   const head = await headOf(git);
   const entries = await changedFromHead(git, env, head);
@@ -162,7 +161,7 @@ export async function snapshotOf(git: Git, { previousTree }: SnapshotAsk): Promi
     return { tree, commit: null, changed: false, held, skipped };
   }
 
-  const commit = (await git(['commit-tree', tree, ...(head ? ['-p', head] : []), '-m', COMMIT_MESSAGE], { env: { ...env, ...IDENTITY } })).trim();
+  const commit = (await git(['commit-tree', tree, ...(head ? ['-p', head] : []), '-m', message], { env: { ...env, ...IDENTITY } })).trim();
 
   return { tree, commit, changed: true, held, skipped };
 }

@@ -309,6 +309,7 @@ import { notifyHost } from './notify/notify-host';
 import { newlyReady, phonePush, phonePushEnabled, viewingBoard } from './push/phone-push';
 import { PushKind } from '../../../packages/share-protocol/src/push';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
+import { unsavedBase } from './agent-runs/unsaved-base';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
 import { viewAsker } from './view-ask';
 import { mailbox } from '../swarm/mailbox';
@@ -701,7 +702,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
             store: platform.runsDir ? fileRunStore(platform.runsDir, project) : undefined,
             host: ghHost(project),
             branch: async () => (await gitEditTrees(project).probe()).branch,
-            base: () => tipAt(project),
+            base: async () => ((await tipAt(project)) ? unsavedBase(project) : null),
             working: (path) => readFile(join(project, path)).catch(() => null),
             apply: (changes, by) => guarded(Reason.Apply, () => (project === root ? agentApplied(changes, by) : applyDelta(project, changes))),
             post: publish,
