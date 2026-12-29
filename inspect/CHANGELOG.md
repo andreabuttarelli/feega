@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.13.0
+
+Bring your designs in with Feego, edit boards together in the browser, and reach your Cloud chats from your phone.
+
+### Designs
+- Hand Feego a Figma, Penpot or Pencil file and read its plan before anything is written
+- Boards come first, so your app code stays as it is until you ask for more
+- One undo takes a whole import back
+- Imported pages keep their widths
+
+### Boards
+- Open and edit boards on oh.feega.app without starting Cloud
+- See each other's pointers, selections and changes as they happen
+- Boards show saved pictures of their frames when your app is off
+
+### Phone
+- Sign in with one account and your phone finds your computer, with no code to scan
+- See the chats of all your projects, and chat with Cloud projects from the phone app
+- The same chat stays live on your computer and your phone
+
+### Models
+- Feega Cloud has more models, including GPT, Gemini, DeepSeek and GLM
+- New Cloud chats start on DeepSeek V4.1 Flash
+
+### Fixes
+- Flows press the right button and fail a step when its form was not sent
+- A working agent keeps its folder when you open another worktree
+- Opening a project no longer leaves an empty chat or shows the welcome twice
+
+Not affiliated with Figma, Penpot or Pencil.
+
 ## 0.10.1
 
 ### Chat
