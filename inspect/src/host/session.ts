@@ -788,15 +788,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let projectFace = DEFAULT_FEEGO;
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
+  const feegaGateway = async () => {
+    const token = await accountToken(platform.account);
+    const url = platform.teams?.gatewayUrl;
+
+    return token && url ? { url, token } : null;
+  };
   const ai = aiChat({
     face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
-    gateway: async () => {
-      const token = await accountToken(platform.account);
-      const url = platform.teams?.gatewayUrl;
-
-      return token && url ? { url, token } : null;
-    },
+    gateway: feegaGateway,
     credits: async () => {
       const credits = await (platform.teams?.credits?.() ?? Promise.resolve(null)).catch(() => null);
       feegaModelsOn = credits?.enabled === true;
@@ -1388,7 +1389,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     projectFace = await faceNow.load();
     post({ kind: ToView.FeegoFace, look: projectFace });
   };
-  const routinesNow = routineHost({ root: () => root, wake: (runId) => wakePorts({ root, launcher: platform.launcher, env: process.env, runId }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown(), elsewhere: () => auto?.elsewhere() ?? false });
+  const routinesNow = routineHost({ root: () => root, wake: (runId) => wakePorts({ root, launcher: platform.launcher, env: process.env, runId, gateway: feegaGateway }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown(), elsewhere: () => auto?.elsewhere() ?? false });
   const auto = platform.auto?.({
     routines: () => loadRoutines(root),
     agents: async () => (await withTeam(root, firstProvider(), team)).map(({ slug, role }) => ({ id: slug, role })),

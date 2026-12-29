@@ -14,7 +14,7 @@ export type RelayDeps = {
 export type RelayLease = { url: string; secret: string };
 
 export type Relay = {
-  lease: (chat: string) => Promise<RelayLease>;
+  lease: (chat: string, runId?: string) => Promise<RelayLease>;
   end: (chat: string) => void;
   close: () => void;
 };
@@ -29,7 +29,7 @@ const HTTP_TOO_LARGE = 413;
 const HTTP_BAD_GATEWAY = 502;
 const ALLOWED_PATHS = ['/v1/messages', '/v1/messages/count_tokens', '/v1/chat/completions'];
 export const RUN_HEADER = 'x-feega-run';
-const PASSED_HEADERS = ['anthropic-version', 'anthropic-beta', 'content-type', 'accept', RUN_HEADER];
+const PASSED_HEADERS = ['anthropic-version', 'anthropic-beta', 'content-type', 'accept'];
 const NOT_REPLAYED = ['content-length', 'content-encoding', 'transfer-encoding', 'connection'];
 const SIGN_IN_MESSAGE = 'Sign in to Feega to use Feega credits.';
 
@@ -60,19 +60,21 @@ const bodyOf = async (req: IncomingMessage): Promise<Buffer | null> => {
 
 export function creditsRelay({ gateway, send = fetch }: RelayDeps): Relay {
   const secrets = new Map<string, string>();
+  const runs = new Map<string, string>();
   let server: Server | null = null;
   let starting: Promise<number> | null = null;
 
-  const known = (header: string | undefined): boolean => {
+  const holderOf = (header: string | undefined): string | null => {
     const given = bearer(header);
 
-    return given !== '' && [...secrets.values()].some((secret) => sameSecret(given, secret));
+    return [...secrets].find(([, secret]) => given !== '' && sameSecret(given, secret))?.[0] ?? null;
   };
 
   const hostOk = (host: string | undefined, port: number): boolean => host === `${LOOPBACK}:${port}` || host === `localhost:${port}`;
 
   const forward = async (req: IncomingMessage, res: ServerResponse, port: number) => {
-    if (!hostOk(req.headers.host, port) || !known(req.headers.authorization)) {
+    const chat = hostOk(req.headers.host, port) ? holderOf(req.headers.authorization) : null;
+    if (chat === null) {
       return refuse(res, HTTP_UNAUTHORIZED, 'Not allowed.');
     }
     const path = (req.url ?? '').split('?')[0];
@@ -99,6 +101,10 @@ export function creditsRelay({ gateway, send = fetch }: RelayDeps): Relay {
       }
     });
     headers.set('authorization', `Bearer ${access.token}`);
+    const runId = runs.get(chat);
+    if (runId) {
+      headers.set(RUN_HEADER, runId);
+    }
 
     const abort = new AbortController();
     whenGone(res, () => abort.abort());
@@ -133,16 +139,23 @@ export function creditsRelay({ gateway, send = fetch }: RelayDeps): Relay {
   };
 
   return {
-    lease: async (chat) => {
+    lease: async (chat, runId) => {
       const port = await start();
       const secret = secrets.get(chat) ?? randomBytes(SECRET_BYTES).toString('hex');
       secrets.set(chat, secret);
+      if (runId) {
+        runs.set(chat, runId);
+      }
 
       return { url: `http://${LOOPBACK}:${port}`, secret };
     },
-    end: (chat) => void secrets.delete(chat),
+    end: (chat) => {
+      secrets.delete(chat);
+      runs.delete(chat);
+    },
     close: () => {
       secrets.clear();
+      runs.clear();
       server?.close();
       server?.closeAllConnections();
       server = null;

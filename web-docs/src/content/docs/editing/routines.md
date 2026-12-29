@@ -55,7 +55,7 @@ To stop, disconnect the app, or ask in chat: "don't follow Gmail in this project
 
 ### Limits
 
-It needs a paid plan and someone who may spend the team's credits to open the project once. Each month a project spends at most 300 credits this way and a team 1,000. At the limit nothing more runs until the 1st, and nothing more is charged. A project runs at most 3 times a day, and a team 10.
+It runs on Feega credits only, from the credits plan, never on your own agent sign in. It needs a paid plan and someone who may spend the team's credits to open the project once. Each month a project spends at most 300 credits this way and a team 1,000. At the limit nothing more runs until the 1st, and nothing more is charged. A project runs at most 3 times a day, and a team 10.
 
 Projects on your computer work as before and ask first.
 

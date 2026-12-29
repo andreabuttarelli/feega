@@ -35,7 +35,9 @@ import { RUN_LIMIT_MS, fileLock } from './wake-lock';
 import { ROUTINE_WAKE } from '../governance/spend';
 import { storedSpend } from '../governance/spend-store';
 import { promptOf, runAgent } from './wake-agent';
-import { markedLaunch } from './run-mark';
+import { openFeegaRun } from './feega-run';
+import type { GatewayAccess } from '../ai/credits-relay';
+import { Agent, agentOf as makerAgentOf } from '../../../../src/lib/ai-models';
 
 const NO_AGENT = (slug: string) => `No agent ${slug} in this project.`;
 const NOT_INSTALLED = (provider: string) => `${provider} is not installed.`;
@@ -52,7 +54,7 @@ export const settingsStore = (root: string) => ({
 
 const execProgram: Exec = (command, args, env) => new Promise((resolve, reject) => execFile(command, args, { env: { ...process.env, ...env } }, (error) => (error ? reject(error) : resolve())));
 
-export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number; runId?: string };
+export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number; runId?: string; gateway?: () => Promise<GatewayAccess | null> };
 
 async function due(root: string): Promise<ProposalRequest[]> {
   const known = await loadSignals(root);
@@ -96,9 +98,10 @@ async function launchFor(provider: AcpId, env: NodeJS.ProcessEnv) {
     throw new Error(NOT_INSTALLED(provider));
   }
   const spec = launchOf(provider);
-  if (spec) {
-    return spec;
-  }
+  return spec ?? bridged(provider, env);
+}
+
+async function bridged(provider: AcpId, env: NodeJS.ProcessEnv) {
   const bridge = adapters({ dir: adapterDirOf(env), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm });
   if (!bridge.ready(provider)) {
     await bridge.install(provider);
@@ -107,7 +110,11 @@ async function launchFor(provider: AcpId, env: NodeJS.ProcessEnv) {
   return bridge.launch(provider);
 }
 
-export function wakePorts({ root, launcher, env, now = Date.now, runId }: WakeHost): WakePorts {
+const own = async (provider: AcpId, env: NodeJS.ProcessEnv) => ({ launch: await launchFor(provider, env), close: () => undefined });
+
+const soldModel = (model: string | undefined): string | undefined => (model && makerAgentOf(model) === Agent.ClaudeCode ? model : undefined);
+
+export function wakePorts({ root, launcher, env, now = Date.now, runId, gateway }: WakeHost): WakePorts {
   const git = runnerOf('git');
   const budget = storedSpend(() => root, now);
   const standing = standingFor(() => root);
@@ -134,14 +141,19 @@ export function wakePorts({ root, launcher, env, now = Date.now, runId }: WakeHo
     },
     tree: async () => `${(await git.run(root, ['rev-parse', 'HEAD'])).out.toString('utf8')}${(await git.run(root, ['status', '--porcelain'])).out.toString('utf8')}`,
     start: (agent) => reachRefusal(root, agent, Reach.StartsAlone),
-    spend: { admit: async (role, routine = ROUTINE_WAKE) => budget.admit({ agent: (await agentOf(root, role)).provider, routine }) },
+    spend: { admit: async (role, routine = ROUTINE_WAKE) => budget.admit({ agent: runId ? AcpId.Feega : (await agentOf(root, role)).provider, routine }) },
     agent: {
       run: async (job) => {
         const def = await agentOf(root, job.request.agent);
-        const provider = job.provider ?? def.provider;
-        const launch = markedLaunch(await launchFor(provider as AcpId, env), runId);
+        const provider = runId ? AcpId.Feega : (job.provider ?? def.provider);
+        const { launch, close } = runId ? await openFeegaRun({ runId, gateway, adapter: () => bridged(AcpId.Claude, env) }) : await own(provider as AcpId, env);
+        const prompt = promptOf(def.instructions, job, await memoryFor(root, def.slug), await standing());
 
-        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage, model: job.model }, promptOf(def.instructions, job, await memoryFor(root, def.slug), await standing()));
+        try {
+          return await runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage, model: runId ? soldModel(job.model) : job.model }, prompt);
+        } finally {
+          close();
+        }
       }
     },
     save: (proposal) => saveProposal(root, proposal),

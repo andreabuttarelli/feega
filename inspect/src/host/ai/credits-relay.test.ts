@@ -76,6 +76,19 @@ describe('the credits relay', () => {
     expect(sent.map((call) => call.headers.get('authorization'))).toEqual(['Bearer jwt-hour-0', 'Bearer jwt-hour-1', 'Bearer jwt-hour-2']);
   });
 
+  it('marks every request of a run itself, and takes no mark from the agent', async () => {
+    const { relay, sent } = setup();
+    const run = await relay.lease('wake', 'r1');
+    const chat = await relay.lease('chat-1');
+    const forged = (lease: { secret: string }) => ({ headers: { authorization: `Bearer ${lease.secret}`, 'x-feega-run': 'forged' } });
+
+    await post(run);
+    await post(run, '/v1/messages', forged(run));
+    await post(chat, '/v1/messages', forged(chat));
+
+    expect(sent.map((call) => call.headers.get('x-feega-run'))).toEqual(['r1', 'r1', null]);
+  });
+
   it('refuses a program that does not hold the secret, without asking for the account token', async () => {
     const { relay, sent, asked } = setup();
     const lease = await relay.lease('chat-1');
