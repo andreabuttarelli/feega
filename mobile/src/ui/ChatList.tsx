@@ -40,11 +40,11 @@ export enum ListLook {
   Home = 'home'
 }
 
-type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; look?: ListLook; query?: string; inset?: number };
+type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; look?: ListLook; query?: string; inset?: number; ground?: string };
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
-export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, query: given, inset = space.s4 }: Props) {
+export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel }: Props) {
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
@@ -141,7 +141,7 @@ export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, que
           const item = row.thread;
           if (row.unstarted) {
             return (
-              <Pressable style={styles.row} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`Feego, ${item.project}. ${row.line}`}>
+              <Pressable style={[styles.row, { backgroundColor: ground }]} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`Feego, ${item.project}. ${row.line}`}>
                 <PhoneChatRow row={row} speaker={FEEGO} unread={false} inView={inView} />
               </Pressable>
             );
@@ -152,7 +152,7 @@ export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, que
           return (
             <SwipeRow name={item.title} open={swiped === item.id} onOpen={() => setSwiped(item.id)} onClose={() => swiped === item.id && setSwiped(null)} onRename={() => setFlow(chosen(item.id, Step.Rename))} onDelete={() => setFlow(chosen(item.id, Step.Delete))}>
               <Pressable
-                style={[styles.row, selected === item.id && styles.selected]}
+                style={[styles.row, { backgroundColor: ground }, selected === item.id && styles.selected]}
                 onPress={() => (swiped ? setSwiped(null) : onPick(item.id))}
                 onLongPress={() => setFlow(chosen(item.id))}
                 accessibilityRole="button"

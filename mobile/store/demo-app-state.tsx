@@ -20,13 +20,13 @@ const HTTP_NOT_FOUND = 404;
 
 const MINUTE_MS = 60_000;
 
-const project = (id: string, name: string, framework: string, minutes: number, live: boolean, sandbox: string | null) => ({ id, name, framework, lastOpenedAt: new Date(Date.now() - minutes * MINUTE_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: live ? [{}] : [], sandbox });
+const project = (id: string, name: string, framework: string, minutes: number, live: boolean, sandbox: string | null, repo: string | null = null) => ({ id, name, framework, repo, lastOpenedAt: new Date(Date.now() - minutes * MINUTE_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: live ? [{}] : [], sandbox });
 
 const PROJECTS = [
-  project('p1', 'feega-site', 'svelte', 4, true, null),
-  project('p2', 'shop', 'next', 120, false, 'sb-1'),
-  project('p3', 'atlas-docs', 'astro', 1560, false, null),
-  project('p4', 'journal', 'react', 4320, false, 'sb-2'),
+  project('p1', 'feega-site', 'svelte', 4, true, null, 'anarossi/feega-site'),
+  project('p2', 'shop', 'next', 120, false, 'sb-1', 'rossi-studio/shop'),
+  project('p3', 'atlas-docs', 'astro', 1560, false, null, 'rossi-studio/atlas-docs'),
+  project('p4', 'journal', 'react', 4320, false, 'sb-2', 'anarossi/journal'),
   project('p5', 'studio-pages', 'vue', 5760, false, null),
   project('p6', 'notes-app', 'react', 8640, false, 'sb-3'),
   project('p7', 'docs-site', 'svelte', 9, false, null),

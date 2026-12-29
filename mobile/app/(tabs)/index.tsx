@@ -7,6 +7,7 @@ import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
 import { Column, Nav } from '../../src/layout';
 import { barLift, listInset } from '../../src/state/float-bar';
+import { TABLET_HOME } from '../../src/state/tablet-home';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
@@ -27,6 +28,7 @@ import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import type { CardHandle } from '../../src/ui/SwipeCard';
 import { SwipesButton } from '../../src/ui/SwipesButton';
+import { StartScreen } from '../../src/ui/tablet/StartScreen';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
@@ -42,6 +44,12 @@ function Round({ children }: { children: React.ReactNode }) {
 }
 
 export default function Chats() {
+  const { nav } = useLayout();
+
+  return TABLET_HOME && nav === Nav.Sidebar ? <StartScreen /> : <ChatsScreen />;
+}
+
+function ChatsScreen() {
   const { nav } = useLayout();
   const { openChat, project, setProject } = useApp();
   const [searching, setSearching] = useState(false);

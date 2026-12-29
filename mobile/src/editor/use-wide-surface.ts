@@ -1,9 +1,12 @@
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { useApp } from '../app-state';
+import { TABLET_HOME } from '../state/tablet-home';
 import { Nav } from '../layout';
 import { useLayout } from '../ui/Centered';
-import { chatOf, landsWide, surfaceHost, type Spot } from './wide';
+import { FrontDoor, chatOf, landsWide, surfaceHost, type Spot } from './wide';
+
+const DOOR = TABLET_HOME ? FrontDoor.Start : FrontDoor.Editor;
 
 export function useWideSurface(): void {
   const path = usePathname();
@@ -14,7 +17,7 @@ export function useWideSurface(): void {
 
   useEffect(() => {
     const now = { path, wide, host };
-    const lands = landsWide(before.current, now);
+    const lands = landsWide(before.current, now, DOOR);
     before.current = now;
     lands && router.push({ pathname: '/editor', params: { host, open: chatOf(path) ?? '' } });
   }, [path, wide, host]);
