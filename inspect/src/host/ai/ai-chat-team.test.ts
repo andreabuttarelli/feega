@@ -43,7 +43,7 @@ type Opening = { denied: string[] | undefined; mode: Mode };
 const APP_EDIT = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
 const CHOICES = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
 
-function setup(team: AgentDef[] = TEAM, openings: Opening[] = []) {
+function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?: (paths: string[]) => Promise<boolean>) {
   const root = mkdtempSync(join(tmpdir(), 'ai-team-'));
   const sent: ViewMessage[] = [];
   const raised: Alert[] = [];
@@ -57,6 +57,7 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = []) {
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p.startsWith('/bin/'), appName: '', extensions: [] }),
     open,
     confirm: async () => true,
+    confirmChange,
     where: () => 'project: /work/app',
     adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }) },
     post: (message) => void sent.push(message),
@@ -116,6 +117,20 @@ const refusal = async (t: Rig, from: string, to: string): Promise<string> => {
 
   return result.ok ? 'delivered' : result.error;
 };
+
+describe('a change to what an import just wrote', () => {
+  it('is put to the person in the import dialog and follows their answer', async () => {
+    const asked: string[][] = [];
+    const t = setup(TEAM, [], async (paths) => (asked.push(paths), false));
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+
+    await t.chat.send('applied src/page.svelte', null, [], chat);
+    await eventually(() => t.events().some((event) => event.kind === AgentEventKind.Text && event.text === 'denied'));
+
+    expect(asked).toEqual([['src/page.svelte']]);
+    t.chat.close();
+  });
+});
 
 describe('the first setup', () => {
   it('starts no agent while the person is only being greeted', async () => {

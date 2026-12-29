@@ -344,6 +344,18 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_designs',
+    summary: 'Bring a Figma, Penpot or Pencil file into the project. You decide what becomes a page, an update of a page, a board, a component or tokens: read, propose in a few lines, wait for the ok, then apply. Needs Feega open in this project.',
+    actions: {
+      outline: { tool: 'feega_designs_outline', access: Access.Read, risk: ActionRisk.Network, hint: 'all top level things with id, name, kind, size, contents; pencil without file lists the .pen files; start here' },
+      tree: { tool: 'feega_designs_tree', access: Access.Read, risk: ActionRisk.Network, hint: 'layers of one item' },
+      components: { tool: 'feega_designs_components', access: Access.Read, risk: ActionRisk.Network, hint: 'components and variants' },
+      tokens: { tool: 'feega_designs_tokens', access: Access.Read, risk: ActionRisk.Network, hint: 'tokens with modes' },
+      picture: { tool: 'feega_designs_picture', access: Access.Read, risk: ActionRisk.Network, hint: 'picture of one item, Figma only' },
+      apply: { tool: 'feega_designs_apply', hint: 'write the agreed items and tokens in one undoable step; only after the person said ok' }
+    }
+  },
+  {
     name: 'feega_penpot',
     summary: 'Read a Penpot file: boards, the shape tree of a board, design tokens. Reads only, never writes to Penpot. Uses PENPOT_TOKEN and PENPOT_URL from the .env of the project, or the token saved by Import from Penpot; no Feega sign-in, no editor needed.',
     actions: {

@@ -4,7 +4,7 @@ import { importPathOf, Routing } from './page-files';
 import type { FrameSource, ScreenSource } from './page-plan';
 import { PageKind, type PageDoc } from './page-tree';
 import { pascal } from './safe';
-import { WidthClass } from './screens';
+import { isScreenSize, WidthClass } from './screens';
 import type { ProjectToken } from './tokens';
 import type { Decl, DesignComponent } from './tree';
 
@@ -48,7 +48,9 @@ function frameOf(screen: ScreenSource, frame: FrameSource, input: BoardInput): {
 
     return input.framework === Framework.React && ref.named ? `import { ${ref.name} } from '${path}';` : `import ${ref.name} from '${path}';`;
   });
-  const name = `${screen.name}${frame.widthClass === WidthClass.Desktop ? '' : ` ${frame.widthClass}`}`;
+  const oneOfSizes = screen.frames.length > 1 || isScreenSize(frame.width, frame.height);
+  const device = oneOfSizes && frame.widthClass !== WidthClass.Desktop ? ` ${frame.widthClass}` : '';
+  const name = `${screen.name}${device}`;
   const content = input.framework === Framework.React ? reactFrame(name, rendered.markup, rendered.css, imports) : svelteFrame(rendered.markup, rendered.css, imports);
 
   return { frame: { name, ext: input.framework === Framework.React ? 'tsx' : 'svelte', content, w, h }, warnings: [...doc.warnings, ...rendered.notes] };

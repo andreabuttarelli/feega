@@ -193,6 +193,14 @@ describe('Penpot boards as screens', () => {
 
 const twinPage = (id: string, name: string, colour: string) => ({ id, name, objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['twin'] }, twin: { id: 'twin', type: 'frame', name, parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, fills: fill(colour), shapes: ['twin-title'] }, 'twin-title': { id: 'twin-title', type: 'text', name: 'Title', parentId: 'twin', x: 0, y: 0, width: 200, height: 40, growType: 'auto-width', content: content(leaf(name)) } } });
 
+describe('an empty board of screen size', () => {
+  it('is not a screen', () => {
+    const file = { data: { pages: [PAGE], pagesIndex: { [PAGE]: { id: PAGE, name: 'Pages', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['blank'] }, blank: { id: 'blank', type: 'frame', name: 'Blank', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, shapes: [] } } } }, components: {} } };
+
+    expect(penpotScreens(file)).toEqual([]);
+  });
+});
+
 describe('two pages that hold a board with the same id', () => {
   it('draws each board from its own page', () => {
     const file = { name: 'Twins', data: { pages: ['p-dark', 'p-light'], pagesIndex: { 'p-dark': twinPage('p-dark', 'Night', '#141416'), 'p-light': twinPage('p-light', 'Day', '#fbfbfb') }, components: {} } };

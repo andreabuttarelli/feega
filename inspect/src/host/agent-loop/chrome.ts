@@ -1,4 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { FRAMES, type Device } from './frames';
 
 export type ChromePage = {
@@ -21,10 +24,11 @@ const SETTLE_TIMEOUT_MS = 6000;
 const CALL_TIMEOUT_MS = 30_000;
 const MAX_SHOT_HEIGHT = 3000;
 const IDLE_EVENT = 'networkIdle';
-const LAUNCH_FLAGS = ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--hide-scrollbars', '--remote-debugging-pipe', 'about:blank'];
+const LAUNCH_FLAGS = ['--headless', '--use-mock-keychain', '--no-first-run', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--hide-scrollbars', '--remote-debugging-pipe', 'about:blank'];
 
 export async function launchChrome(binary: string): Promise<Chrome> {
-  const child: ChildProcess = spawn(binary, LAUNCH_FLAGS, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const profile = await mkdtemp(join(tmpdir(), 'feega-chrome-'));
+  const child: ChildProcess = spawn(binary, [`--user-data-dir=${profile}`, ...LAUNCH_FLAGS], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   if (child.stdio.length !== PIPE_FDS || !child.stdio[3] || !child.stdio[4]) {
     throw new Error('Chrome did not open its debugging pipe.');
   }
@@ -116,6 +120,7 @@ export async function launchChrome(binary: string): Promise<Chrome> {
       const gone = new Promise<void>((resolve) => child.once('exit', () => resolve()));
       child.kill();
       await gone;
+      await rm(profile, { recursive: true, force: true }).catch(() => undefined);
     }
   };
 }

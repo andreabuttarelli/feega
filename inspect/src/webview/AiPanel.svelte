@@ -675,10 +675,12 @@
       return;
     }
     const mid = crypto.randomUUID();
+    const prepared = asking ? ai.runContext : null;
+    const sentContext = prepared ?? (chip ? context : null);
     if (!busy) {
-      aiSaid(question, chip ? context : null, store, mid);
+      aiSaid(question, sentContext, store, mid);
     }
-    const message = { kind: ToHost.AiSend as const, mid, text: [question, ...takeAttachments()].join('\n\n'), context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
+    const message = { kind: ToHost.AiSend as const, mid, text: [question, ...takeAttachments()].join('\n\n'), context: sentContext, images: pictures, files };
     startsChat ? host({ ...message, run: store.agent as AcpId, slug: slug ?? undefined, request: claim(store) }) : tohost(message);
     ai.run = false;
     ai.runContext = null;

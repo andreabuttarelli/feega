@@ -11,9 +11,10 @@ import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
 import { ActionClass, classOf, isMultiAction } from '../governance/action-class';
 import { ruleReviewer } from '../governance/auto-reviewer';
 import { isPolicyFile } from '../governance/decide';
-import { taintOf, tainting, type TaintSource } from '../governance/taint';
+import { taintOf, taintOfPrompt, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
 import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type ToolView } from './agent-session';
+import { importSeal } from './import-seal';
 import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
@@ -38,6 +39,8 @@ const STATUSES: Record<string, ToolStatus> = {
   completed: ToolStatus.Done,
   failed: ToolStatus.Failed
 };
+
+const textsOf = (content: ToolCallContent[] | null | undefined): string[] => (content ?? []).flatMap((part) => (part.type === 'content' && part.content.type === 'text' ? [part.content.text] : []));
 
 const picturesOf = (content: ToolCallContent[] | null | undefined): Picture[] =>
   (content ?? []).flatMap((part) => (part.type === 'content' && part.content.type === 'image' ? [{ mimeType: part.content.mimeType, data: part.content.data }] : []));
@@ -172,6 +175,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const asking = new Map<string, (optionId: string | null) => void>();
   let asked = 0;
   let taint: TaintSource[] = [];
+  const seal = importSeal();
   let sessionId = '';
   let available: ModeView[] = [];
   let configs: ConfigView[] = [];
@@ -260,8 +264,9 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
       const tool = toolOf(update);
       deps.emit({ kind: AgentEventKind.Tool, tool });
+      textsOf(update.content).forEach(seal.heard);
       if (tool.status === ToolStatus.Running || tool.status === ToolStatus.Done) {
-        tainted(tool);
+        tainted(taintOf(tool));
       }
     } else if (update.sessionUpdate === 'current_mode_update') {
       modeChanged(update.currentModeId);
@@ -285,22 +290,22 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind), ...(o.kind === ALLOW_ALWAYS && { always: true }) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
     const first = answerOf(deps.policy(), tool, options, taint);
+    const sealed = first.mode === Mode.Block ? [] : seal.touched(tool);
     const review = rulesOf(deps.policy()).review && first.mode === Mode.Allow ? await reviewOf(tool) : undefined;
     const { mode, optionId, reason } = review ? answerOf(deps.policy(), tool, options, taint, review) : first;
     reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
-    if (mode !== Mode.Ask) {
+    if (mode !== Mode.Ask && !sealed.length) {
       deps.emit({ kind: AgentEventKind.Tool, tool });
       return Promise.resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId } });
     }
     const offered = isMultiAction(tool) && options.some((o) => o.allows && !o.always) ? options.filter((o) => !o.always) : options;
     return new Promise((resolve) => {
       asking.set(id, (optionId) => resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected', optionId } }));
-      deps.emit({ kind: AgentEventKind.Permission, id, tool, options: offered, ...(reason && { reason }) });
+      deps.emit({ kind: AgentEventKind.Permission, id, tool, options: offered, ...(reason && { reason }), ...(sealed.length && { rewrites: sealed }) });
     });
   };
 
-  const tainted = (tool: ToolView) => {
-    const source = taintOf(tool);
+  const tainted = (source: TaintSource | null) => {
     if (source === null || taint.includes(source)) {
       return;
     }
@@ -458,6 +463,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   };
 
   const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
+        tainted(taintOfPrompt(prompt));
     const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<{ outcome?: string }>;
     const params = { sessionId, prompt: promptBlocks(prompt, images, takesImages), _meta: STEER_ONLY_WHILE_RUNNING };
 
@@ -472,6 +478,8 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     flush: emitter.flush,
     seen: () => 0,
     send: async (prompt, images = []) => {
+      seal.reset();
+        tainted(taintOfPrompt(prompt));
       try {
         const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: promptBlocks(prompt, images, takesImages) });
         deps.emit({ kind: AgentEventKind.Done, reason: done.stopReason });

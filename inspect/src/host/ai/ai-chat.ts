@@ -29,7 +29,7 @@ import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
-import { AgentEventKind, ConfigCategory, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, ConfigCategory, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture, type OptionView } from './agent-session';
 import type { Attached } from '../../attachments';
 import { plainOf } from '../../pasted-text';
 import { createHash, randomUUID } from 'node:crypto';
@@ -197,6 +197,7 @@ export type AiChatDeps = {
   root: () => string;
   env: () => AgentEnv;
   open: OpenAgent;
+  confirmChange?: (paths: string[]) => Promise<boolean>;
   confirm: (question: string, yes: string) => Promise<boolean>;
   where: (dir: string) => string;
   view: () => string | null;
@@ -444,6 +445,15 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const settledAll = (chat: string) => [...unanswered.entries()].filter(([, one]) => one.chat === chat).forEach(([key]) => settled(chat, key.slice(chat.length + 1)));
+
+  const reconfirmed = async (chat: Chat, ask: { id: string; options: OptionView[] }, paths: string[]) => {
+    if (!deps.confirmChange) {
+      return;
+    }
+    const yes = await deps.confirmChange(paths);
+
+    answer(ask.id, ask.options.find((option) => option.allows === yes && !option.always)?.id ?? null, chat.record.id);
+  };
 
   const expired = (chat: Chat, permission: string) => {
     const ask = chat.record.items.find((item) => item.kind === ItemKind.Permission && item.id === permission && item.answer === undefined);
@@ -797,6 +807,7 @@ export function aiChat(deps: AiChatDeps) {
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
     post({ kind: ToView.AiEvent, event, chat: record.id, agent: from ?? record.agent });
     event.kind === AgentEventKind.Permission && postChats();
+    event.kind === AgentEventKind.Permission && event.rewrites && void reconfirmed(chat, event, event.rewrites);
     subagents.heard(record.id, event) && (postSubagents(), void switchWhenIdle(chat));
     chat.writing = writing(chat.writing, event);
     if (isStep(event)) {
