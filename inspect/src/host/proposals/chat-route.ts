@@ -34,7 +34,9 @@ type Deps = {
   now: () => string;
 };
 
-type Turn = { proposal: string; files: Set<string> };
+type Turn = { root: string; proposal: string; files: Set<string> };
+
+type Seen = { root: string; route: string; supported: boolean };
 
 export type Proposed = { proposal: string; changes: ChangedFile[] };
 
@@ -46,42 +48,54 @@ const lineOf = (files: Set<string>): string => (files.size === 1 ? `Edited ${bas
 
 export function chatProposals(deps: Deps) {
   const turns = new Map<string, Turn>();
+  const begun = new Map<string, Seen>();
 
-  async function open(chat: string, agent: string, path: string): Promise<Turn> {
+  const seenNow = (): Seen => ({ root: deps.root(), route: deps.route(), supported: deps.supported() });
+
+  const seenBy = (chat: string, root: string): Seen => {
+    const seen = begun.get(chat);
+
+    return seen?.root === root && root !== deps.root() ? seen : seenNow();
+  };
+
+  async function open(chat: string, agent: string, path: string, root: string): Promise<Turn> {
+    const { route } = seenBy(chat, root);
     const id = deps.newId();
-    const made = await createVariant(deps.root(), { name: `${agent} ${id}`, routes: [deps.route()] });
+    const made = await createVariant(root, { name: `${agent} ${id}`, routes: [route] });
     const proposal: Proposal = {
       id,
       chat,
       agent,
-      project: basename(deps.root()),
-      route: deps.route(),
+      project: basename(root),
+      route,
       line: lineOf(new Set([path])),
       variant: made.id,
       signal: { kind: CHAT_SIGNAL, fingerprint: made.id },
       state: ProposalState.Ready,
       at: deps.now()
     };
-    await saveProposal(deps.root(), proposal);
+    await saveProposal(root, proposal);
 
-    return { proposal: id, files: new Set() };
+    return { root, proposal: id, files: new Set() };
   }
 
-  const proposalOf = async (id: string) => (await listProposals(deps.root())).find((p) => p.id === id);
+  const proposalOf = async (id: string, root = deps.root()) => (await listProposals(root)).find((p) => p.id === id);
 
-  async function write(chat: string, agent: string, path: string, content: string): Promise<WriteRoute> {
-    if (!deps.supported() || routeOf(path) === WriteRoute.Direct) {
+  const begin = (chat: string): void => void begun.set(chat, seenNow());
+
+  async function write(chat: string, agent: string, path: string, content: string, root = deps.root()): Promise<WriteRoute> {
+    if ((!turns.has(chat) && !seenBy(chat, root).supported) || routeOf(path) === WriteRoute.Direct) {
       return WriteRoute.Direct;
     }
-    const turn = turns.get(chat) ?? (await open(chat, agent, path));
+    const turn = turns.get(chat) ?? (await open(chat, agent, path, root));
     turns.set(chat, turn);
     turn.files.add(path);
-    const current = await proposalOf(turn.proposal);
+    const current = await proposalOf(turn.proposal, turn.root);
     if (!current) {
       return WriteRoute.Direct;
     }
-    await writeOverride(deps.root(), current.variant, path, content);
-    await saveProposal(deps.root(), { ...current, line: lineOf(turn.files) });
+    await writeOverride(turn.root, current.variant, path, content);
+    await saveProposal(turn.root, { ...current, line: lineOf(turn.files) });
 
     return WriteRoute.Propose;
   }
@@ -90,37 +104,37 @@ export function chatProposals(deps: Deps) {
   const MAX_SEES = 140;
 
   async function changesOf(turn: Turn, variant: string): Promise<ChangedFile[]> {
-    return Promise.all([...turn.files].map(async (path) => ({ path, before: await readFile(join(deps.root(), path), 'utf8').catch(() => null), after: (await overrideOf(deps.root(), variant, path)) ?? '' })));
+    return Promise.all([...turn.files].map(async (path) => ({ path, before: await readFile(join(turn.root, path), 'utf8').catch(() => null), after: (await overrideOf(turn.root, variant, path)) ?? '' })));
   }
 
   async function settle(chat: string, said = ''): Promise<Proposed | null> {
     const turn = turns.get(chat);
     turns.delete(chat);
-    const current = turn && (await proposalOf(turn.proposal));
+    const current = turn && (await proposalOf(turn.proposal, turn.root));
     if (!turn || !current) {
       return null;
     }
     const sees = FIRST_SENTENCE.exec(said.trim())?.[0].trim().slice(0, MAX_SEES);
-    sees && (await saveProposal(deps.root(), { ...current, sees }));
+    sees && (await saveProposal(turn.root, { ...current, sees }));
 
     return { proposal: current.id, changes: await changesOf(turn, current.variant) };
   }
 
-  async function resume(chat: string, id: string): Promise<void> {
-    const current = await proposalOf(id);
-    current && turns.set(chat, { proposal: id, files: new Set(await overridesOf(deps.root(), current.variant)) });
+  async function resume(chat: string, id: string, root = deps.root()): Promise<void> {
+    const current = await proposalOf(id, root);
+    current && turns.set(chat, { root, proposal: id, files: new Set(await overridesOf(root, current.variant)) });
   }
 
   async function read(chat: string, path: string): Promise<string | null> {
     const turn = turns.get(chat);
-    const current = turn && (await proposalOf(turn.proposal));
+    const current = turn && (await proposalOf(turn.proposal, turn.root));
 
-    return current ? overrideOf(deps.root(), current.variant, path) : null;
+    return turn && current ? overrideOf(turn.root, current.variant, path) : null;
   }
 
-  async function explain(id: string, findings: Finding[], why: string): Promise<void> {
-    const current = await proposalOf(id);
-    current && (await saveProposal(deps.root(), { ...current, check: findings.length ? { findings, why: why.trim() } : undefined }));
+  async function explain(id: string, findings: Finding[], why: string, root = deps.root()): Promise<void> {
+    const current = await proposalOf(id, root);
+    current && (await saveProposal(root, { ...current, check: findings.length ? { findings, why: why.trim() } : undefined }));
   }
 
   async function fix(id: string): Promise<Fixed> {
@@ -141,5 +155,5 @@ export function chatProposals(deps: Deps) {
     return { ok: true };
   }
 
-  return { write, settle, resume, read, explain, fix };
+  return { begin, write, settle, resume, read, explain, fix };
 }
