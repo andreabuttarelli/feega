@@ -10,6 +10,8 @@ const PROOF = 'owner-proof';
 const ANSWER_TIMEOUT_MS = 8000;
 const SILENT = 'The computer did not answer.';
 const SCAN_AGAIN = 'Scan the code on your computer again.';
+const SCAN_ONCE = 'Scan the code on your computer to connect it.';
+const NOT_CONFIGURED = 'not-configured';
 
 const WHY: Record<string, string> = {
   'not-configured': 'This computer cannot confirm you own it. Update Feega on it.',
@@ -28,22 +30,32 @@ const FALLBACK_WHY = 'This computer refused the connection.';
 
 const NEEDS_NEW_SCAN: ReadonlySet<string> = new Set(['unknown-device', 'device-required', 'bad-proof', 'bad-key']);
 
+const JOIN_NEEDS_SCAN: ReadonlySet<string> = new Set(['device-required', 'bad-token']);
+
 export class OwnerRefused extends Error {
   readonly needsNewScan: boolean;
 
-  constructor(readonly reason: string) {
-    super(WHY[reason] ?? FALLBACK_WHY);
-    this.needsNewScan = NEEDS_NEW_SCAN.has(reason);
+  constructor(
+    readonly reason: string,
+    device?: OwnerDevice
+  ) {
+    const scanOnce = device?.kind === 'join' && JOIN_NEEDS_SCAN.has(reason);
+    super(scanOnce ? SCAN_ONCE : (WHY[reason] ?? FALLBACK_WHY));
+    this.needsNewScan = scanOnce || NEEDS_NEW_SCAN.has(reason);
   }
 }
 
-export type OwnerDevice = { kind: 'enroll'; token: string; name: string; publicKey: string } | { kind: 'prove'; deviceId: string; hostId: string; sign: (text: string) => string };
+export type OwnerDevice = { kind: 'join'; name: string; publicKey: string } | { kind: 'enroll'; token: string; name: string; publicKey: string } | { kind: 'prove'; deviceId: string; hostId: string; sign: (text: string) => string };
 
 export type Claimed = { deviceId: string | null };
 
 type Wire = { kind: string; [field: string]: any };
 
 const openingOf = (grant: string, device?: OwnerDevice): Wire => {
+  if (device?.kind === 'join') {
+    return { kind: ENROLL, grant, name: device.name, publicKey: device.publicKey };
+  }
+
   if (device?.kind === 'enroll') {
     return { kind: ENROLL, grant, token: device.token, name: device.name, publicKey: device.publicKey };
   }
@@ -68,9 +80,17 @@ export function claimOwner(grant: string, io: AuthIo, options: { device?: OwnerD
       if (message.kind === READY) {
         finish(() => resolve({ deviceId }));
       }
-      if (message.kind === REFUSED) {
-        finish(() => reject(new OwnerRefused(String(message.reason))));
+      if (message.kind !== REFUSED) {
+        return;
       }
+
+      if (device?.kind === 'join' && message.reason === NOT_CONFIGURED) {
+        io.say({ kind: HELLO, grant });
+
+        return;
+      }
+
+      finish(() => reject(new OwnerRefused(String(message.reason), device)));
     });
 
     io.say(openingOf(grant, device));

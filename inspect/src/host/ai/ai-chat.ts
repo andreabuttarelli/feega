@@ -2361,6 +2361,7 @@ export function aiChat(deps: AiChatDeps) {
   return {
     refreshProviders: announceProviders,
     rows: () => (load(), rows()),
+    owns: (id: string): boolean => (load(), chats.has(id)),
     activeChat: (): string | null => active,
     dropEmpty: (keep: string) => {
       const empty = [...chats.values()].filter((c) => c.record.id !== keep && c.record.items.length === 0 && !c.busy && !c.opening);

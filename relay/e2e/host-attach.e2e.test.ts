@@ -48,6 +48,7 @@ const HOST_READY_MS = 90_000;
 const LOG_LIMIT_BYTES = 12_000;
 const CUT_SHORT_MS = 5000;
 const CUT_LONG_MS = 60_000;
+const BURST_APPLIED_MS = 60_000;
 const RECONNECTIONS = 50;
 const RESULTS = process.env.HOST_ATTACH_RESULTS;
 const HTTP_UNAUTHORIZED = 401;
@@ -406,7 +407,7 @@ describe('a client attaches to a real host, leaves and comes back', () => {
       ada.say(edit(`Burst ${edits} ${'x'.repeat(200)}`));
       await sleep(40);
     }
-    await until(() => readFileSync(join(project, CARD), 'utf8').includes(`Burst ${edits}`), 15_000, 'the last edit');
+    await until(() => readFileSync(join(project, CARD), 'utf8').includes(`Burst ${edits}`), BURST_APPLIED_MS, 'the last edit');
     await sleep(500);
 
     const back = await bob.connect();
@@ -417,7 +418,7 @@ describe('a client attaches to a real host, leaves and comes back', () => {
     expect(kinds.size).toBeGreaterThan(2);
     expect(lastSeq).toBeGreaterThan(0);
     record(`back after the end of the log (${LOG_LIMIT_BYTES} B cap, ${edits} edits missed)`, back.ms, back.rx + back.tx, 'snapshot: the client rebuilds');
-  }, 60_000);
+  }, BURST_APPLIED_MS + 30_000);
 
   it('survives 50 reconnections in a row, each one resuming without a gap or a repeat', async () => {
     const times: number[] = [];

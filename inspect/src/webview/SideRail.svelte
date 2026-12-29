@@ -25,6 +25,7 @@
   import { IPHONE_APP_LINK } from '../../../packages/share-protocol/src/phone-link';
   import { CODE_LIFE_MS } from './phone-view';
   import { railConnected, railLinkOf, type Pairing } from './rail-phone';
+  import { SWITCH_WORDS } from './share-panel';
   import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
@@ -223,6 +224,7 @@
           <svg viewBox="0 0 {activeQr.size} {activeQr.size}" shape-rendering="crispEdges" role="img" aria-label={phoneTab === 'ios' ? 'QR code of the iPhone link' : 'QR code of the Android link'}><path d={activeQr.path} /></svg>
           <figcaption>{phoneTab === 'ios' ? 'Scan with your iPhone camera' : 'Scan with your Android camera'}</figcaption>
         </figure>
+        {#if phoneTab === 'ios'}<p class="phone-who">{SWITCH_WORDS.phone}</p>{/if}
         <div class="phone-actions">
           <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: activeLink }), closePhone())}><ExternalLink size={15} /><span>open the link</span></button>
           <button type="button" class="phone-cta secondary" class:copied role="menuitem" data-testid="phone-copy" onclick={copyJoin}>{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}<span>{copied ? 'copied' : 'copy the link'}</span></button>
@@ -533,6 +535,12 @@
 
   .phone-tab:focus-visible {
     box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+
+  .phone-who {
+    margin: 0 12px 8px;
+    color: var(--ui-muted);
+    text-align: center;
   }
 
   .phone-empty {

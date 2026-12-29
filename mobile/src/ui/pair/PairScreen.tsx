@@ -59,7 +59,7 @@ function Steps({ way }: { way: Way }) {
   );
 }
 
-export function PairScreen({ link = null }: { link?: string | null }) {
+export function PairScreen({ link = null, why = '' }: { link?: string | null; why?: string }) {
   const { linked } = useApp();
   const { attempt, note, attachCode, clear } = useAttach();
   const [mode, setMode] = useState(Mode.Intro);
@@ -145,7 +145,7 @@ export function PairScreen({ link = null }: { link?: string | null }) {
         <Text style={styles.title}>{TITLE}</Text>
         <Tabs way={way} onPick={setWay} />
         <Steps way={way} />
-        {note ? <Text style={[styles.status, attempt !== Attempt.Busy && styles.problem]} accessibilityRole="alert">{note}</Text> : null}
+        {note || why ? <Text style={[styles.status, attempt !== Attempt.Busy && styles.problem]} accessibilityRole="alert">{note || why}</Text> : null}
       </ScrollView>
       <View style={styles.actions}>
         <Button label={attempt === Attempt.Expired ? 'scan a new code' : 'scan the code'} icon={<ScanLine size={ICON} color={color.primaryInk} />} disabled={attempt === Attempt.Busy} onPress={scan} />

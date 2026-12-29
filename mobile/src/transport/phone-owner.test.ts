@@ -31,15 +31,15 @@ describe('the owner seat of a phone that scanned a QR', () => {
     expect(owner.device?.kind).toBe('prove');
   });
 
-  it('sends no device for a computer it never scanned', async () => {
-    expect((await phoneOwner(memory(), 'host1', null, NAME)).device).toBeUndefined();
+  it('asks to join by account on a computer it never scanned', async () => {
+    expect((await phoneOwner(memory(), 'host1', null, NAME)).device).toMatchObject({ kind: 'join', name: NAME });
   });
 
   it('keeps the devices of two computers apart', async () => {
     const store = memory();
     (await phoneOwner(store, 'host1', { token: 'tok' }, NAME)).claimed('dev-1');
 
-    expect((await phoneOwner(store, 'host2', null, NAME)).device).toBeUndefined();
+    expect((await phoneOwner(store, 'host2', null, NAME)).device?.kind).toBe('join');
   });
 
   it('forgets the device when the computer removed this phone', async () => {
@@ -48,6 +48,6 @@ describe('the owner seat of a phone that scanned a QR', () => {
     owner.claimed('dev-1');
     await phoneOwner(store, 'host1', null, NAME).then((next) => next.forget());
 
-    expect((await phoneOwner(store, 'host1', null, NAME)).device).toBeUndefined();
+    expect((await phoneOwner(store, 'host1', null, NAME)).device?.kind).toBe('join');
   });
 });

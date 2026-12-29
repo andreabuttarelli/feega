@@ -434,6 +434,17 @@ describe('the context the agent receives', () => {
   });
 });
 
+describe('a chat opened before anything is written', () => {
+  it('is not listed yet, and is already one of this computer', () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.OpenCode);
+
+    expect(t.chat.rows()).toEqual([]);
+    expect([t.chat.owns(id), t.chat.owns('other')]).toEqual([true, false]);
+    t.chat.close();
+  });
+});
+
 describe('what the agent can see', () => {
   const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
 

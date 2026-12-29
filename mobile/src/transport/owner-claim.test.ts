@@ -61,3 +61,38 @@ describe('claiming the owner seat from a phone with a device key', () => {
     expect(await done).toEqual({ deviceId: null });
   });
 });
+
+const JOIN: OwnerDevice = { kind: 'join', name: 'iPhone', publicKey: 'pub' };
+
+describe('joining a computer of the same account without a code', () => {
+  it('sends its key and no token', async () => {
+    const w = wire();
+    const done = claimOwner('grant', w.io, { device: JOIN });
+    w.hear({ kind: 'owner-enrolled', deviceId: 'dev-1' });
+    w.hear({ kind: 'owner-ready' });
+
+    expect(w.said).toEqual([{ kind: 'owner-enroll', grant: 'grant', name: 'iPhone', publicKey: 'pub' }]);
+    expect(await done).toEqual({ deviceId: 'dev-1' });
+  });
+
+  it.each(['bad-token', 'device-required'])('asks for one scan in a plain sentence when the computer answers %s', async (reason) => {
+    const w = wire();
+    const done = claimOwner('grant', w.io, { device: JOIN });
+    w.hear({ kind: 'owner-refused', reason });
+
+    const error = await done.catch((caught) => caught);
+
+    expect(error.message).toBe('Scan the code on your computer to connect it.');
+    expect(error.needsNewScan).toBe(true);
+  });
+
+  it('greets plainly a computer that keeps no list of phones', async () => {
+    const w = wire();
+    const done = claimOwner('grant', w.io, { device: JOIN });
+    w.hear({ kind: 'owner-refused', reason: 'not-configured' });
+    w.hear({ kind: 'owner-ready' });
+
+    expect(w.said.at(-1)).toEqual({ kind: 'owner-hello', grant: 'grant' });
+    expect(await done).toEqual({ deviceId: null });
+  });
+});
