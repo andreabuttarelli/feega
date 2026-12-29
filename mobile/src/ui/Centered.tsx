@@ -10,9 +10,16 @@ export const useLayout = () => {
 
 const WIDE_WEB_ZOOM = 1.3;
 
-export function Centered({ width, style, children }: { width: Column; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+export enum WebZoom {
+  Wide = 'wide',
+  Off = 'off'
+}
+
+type Props = { width: Column; webZoom?: WebZoom; style?: StyleProp<ViewStyle>; children: ReactNode };
+
+export function Centered({ width, webZoom = WebZoom.Wide, style, children }: Props) {
   const { size } = useLayout();
-  const zoom = Platform.OS === 'web' && size === Size.Wide ? ({ zoom: WIDE_WEB_ZOOM } as object) : null;
+  const zoom = webZoom === WebZoom.Wide && Platform.OS === 'web' && size === Size.Wide ? ({ zoom: WIDE_WEB_ZOOM } as object) : null;
 
   return (
     <View style={[styles.outer, zoom]}>

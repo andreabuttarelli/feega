@@ -1,8 +1,9 @@
-import { Tabs } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dash } from '../../src/dashboard';
 import { Nav } from '../../src/layout';
+import { TABLET_HOME } from '../../src/state/tablet-home';
 import { color, space } from '../../src/theme';
 import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
 import { useWideSurface } from '../../src/editor/use-wide-surface';
@@ -23,7 +24,10 @@ export default function TabsLayout() {
 function TabsWithBadge() {
   const insets = useSafeAreaInsets();
   const { nav } = useLayout();
-  const sidebar = nav === Nav.Sidebar;
+  const path = usePathname();
+  const wide = nav === Nav.Sidebar;
+  const start = TABLET_HOME && wide && path === '/';
+  const sidebar = wide && !start;
   useDecisionNotice();
   useWideSurface();
   useSendHeld();
@@ -40,7 +44,7 @@ function TabsWithBadge() {
           <Tabs.Screen name="projects" options={{ title: 'Projects' }} />
           <Tabs.Screen name="swipes" options={{ title: 'Swipes' }} />
         </Tabs>
-        <ConnectionBanner style={{ paddingBottom: Math.max(sidebar ? 0 : insets.bottom, space.s2) }} />
+        {start ? null : <ConnectionBanner style={{ paddingBottom: Math.max(sidebar ? 0 : insets.bottom, space.s2) }} />}
       </View>
     </View>
   );
