@@ -19,7 +19,7 @@ export type AutoApi = { proactive: (body: Record<string, unknown>) => Promise<Au
 export type AutoHands = {
   routines: () => Promise<Routine[]>;
   agents: () => Promise<{ id: string; role: string }[]>;
-  run: (routine: Routine, event: RoutineEvent) => Promise<Run | null>;
+  run: (routine: Routine, event: RoutineEvent, runId: string) => Promise<Run | null>;
   tell: (agent: string, text: string) => Promise<unknown>;
   changed: () => unknown;
   muted: () => Promise<string[]>;
@@ -81,7 +81,7 @@ export function autoPilot(hands: AutoHands, api: AutoApi, now: () => number = Da
     if (!routine) {
       return { result: Result.Failed };
     }
-    const run = await hands.run(capped(routine, job), eventOf(routine, job, now()));
+    const run = await hands.run(capped(routine, job), eventOf(routine, job, now()), job.id);
 
     return run ? { result: RESULT_OF[run.outcome] ?? Result.Failed, tokens: run.tokens } : null;
   }

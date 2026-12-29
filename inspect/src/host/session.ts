@@ -1388,7 +1388,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     projectFace = await faceNow.load();
     post({ kind: ToView.FeegoFace, look: projectFace });
   };
-  const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown(), elsewhere: () => auto?.elsewhere() ?? false });
+  const routinesNow = routineHost({ root: () => root, wake: (runId) => wakePorts({ root, launcher: platform.launcher, env: process.env, runId }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown(), elsewhere: () => auto?.elsewhere() ?? false });
   const auto = platform.auto?.({
     routines: () => loadRoutines(root),
     agents: async () => (await withTeam(root, firstProvider(), team)).map(({ slug, role }) => ({ id: slug, role })),

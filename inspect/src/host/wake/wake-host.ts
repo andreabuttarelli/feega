@@ -35,6 +35,7 @@ import { RUN_LIMIT_MS, fileLock } from './wake-lock';
 import { ROUTINE_WAKE } from '../governance/spend';
 import { storedSpend } from '../governance/spend-store';
 import { promptOf, runAgent } from './wake-agent';
+import { markedLaunch } from './run-mark';
 
 const NO_AGENT = (slug: string) => `No agent ${slug} in this project.`;
 const NOT_INSTALLED = (provider: string) => `${provider} is not installed.`;
@@ -51,7 +52,7 @@ export const settingsStore = (root: string) => ({
 
 const execProgram: Exec = (command, args, env) => new Promise((resolve, reject) => execFile(command, args, { env: { ...process.env, ...env } }, (error) => (error ? reject(error) : resolve())));
 
-export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number };
+export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number; runId?: string };
 
 async function due(root: string): Promise<ProposalRequest[]> {
   const known = await loadSignals(root);
@@ -106,7 +107,7 @@ async function launchFor(provider: AcpId, env: NodeJS.ProcessEnv) {
   return bridge.launch(provider);
 }
 
-export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): WakePorts {
+export function wakePorts({ root, launcher, env, now = Date.now, runId }: WakeHost): WakePorts {
   const git = runnerOf('git');
   const budget = storedSpend(() => root, now);
   const standing = standingFor(() => root);
@@ -138,7 +139,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
       run: async (job) => {
         const def = await agentOf(root, job.request.agent);
         const provider = job.provider ?? def.provider;
-        const launch = await launchFor(provider as AcpId, env);
+        const launch = markedLaunch(await launchFor(provider as AcpId, env), runId);
 
         return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage, model: job.model }, promptOf(def.instructions, job, await memoryFor(root, def.slug), await standing()));
       }

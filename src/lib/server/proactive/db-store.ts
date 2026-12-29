@@ -57,7 +57,9 @@ const RUN_COLUMNS: Record<keyof Run, { column: string; write: (value: never) => 
     inChat: plain('in_chat'),
     aiSpent: plain('ai_spent'),
     charged: plain('charged'),
-    machineId: plain('machine_id')
+    machineId: plain('machine_id'),
+    machineFrom: plain('machine_from'),
+    settled: plain('settled')
   };
 })();
 
@@ -147,7 +149,7 @@ export function proactiveStoreOf(db: SupabaseClient): ProactiveStore {
 
     spent: async (orgId, projectId, month, reserve, look) => (check(await db.rpc('proactive_month', { _org: orgId, _project: projectId, _month: iso(month), _run_credits: reserve, _look_credits: look })) as { project: number; team: number }[])[0],
 
-    unsettled: async (projectId) => runs(check(await db.from('proactive_runs').select('*').eq('project_id', projectId).is('charged', null).not('started_at', 'is', null).in('state', [RunState.Done, RunState.Failed, RunState.Expired]))),
+    unsettled: async (projectId) => runs(check(await db.from('proactive_runs').select('*').eq('project_id', projectId).is('settled', false).not('started_at', 'is', null).in('state', [RunState.Done, RunState.Failed, RunState.Expired]))),
 
     holdAi: async (runId, requestId, millicredits, cap) => check(await db.rpc('proactive_hold_ai', { _run: runId, _request: requestId, _millicredits: millicredits, _cap: cap })) as boolean,
 

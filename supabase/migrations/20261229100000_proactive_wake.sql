@@ -44,6 +44,8 @@ create table if not exists public.proactive_runs (
   ai_spent int not null default 0,
   charged int check (charged >= 0),
   machine_id text,
+  machine_from int not null default 0,
+  settled boolean not null default false,
   unique (project_id, dedupe_key)
 );
 

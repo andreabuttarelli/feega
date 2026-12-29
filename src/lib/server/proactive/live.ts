@@ -23,13 +23,14 @@ import { MachineProvider, MachineSize, machineProviderOf, millicreditsPerMinute 
 import type { ProxyDeps } from '$lib/server/ai-credits/messages-proxy';
 import { Caller, machineCallerOf } from '$lib/server/cloud-sandbox/machine-auth';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
-import { cappedLedger } from './capped-ledger';
+import { runLedger } from './capped-ledger';
+import { RUN_HEADER } from '../../../../inspect/src/host/ai/credits-relay';
 import type { Ask } from './decide';
 import { proactiveDb, proactiveStoreOf } from './db-store';
 import type { Home, MachinePorts } from './machine-api';
 import { pushOf } from './notice';
 import { RULES, mayWake, runCredits, switchedOn } from './rules';
-import { RunState, type Project, type Run } from './store';
+import type { Project, Run } from './store';
 import { Started, type Facts, type TickDeps } from './tick';
 import { watchesFor } from './watches';
 
@@ -146,15 +147,14 @@ async function machineSpent(machineId: string) {
 }
 
 export async function cappedDeps(request: Request, deps: ProxyDeps): Promise<ProxyDeps> {
+  const mark = request.headers.get(RUN_HEADER);
   const caller = await machineCallerOf(request, machineAuth());
-  if (caller.kind !== Caller.Machine || !switchedOn(env)) {
+  if (caller.kind !== Caller.Machine || !switchedOn(env) || !mark) {
     return deps;
   }
-  const store = proactiveStoreOf(proactiveDb());
-  const project = (await home(caller.sandboxId))?.projectId;
-  const running = project ? (await store.open(project)).find((one) => one.state === RunState.Running) : undefined;
+  const project = (await home(caller.sandboxId))?.projectId ?? null;
 
-  return running ? { ...deps, ledger: cappedLedger(deps.ledger, store, running.id) } : deps;
+  return { ...deps, ledger: await runLedger(deps.ledger, proactiveStoreOf(proactiveDb()), project, mark) };
 }
 
 export async function recordConsent(orgId: string, toolkit: string, userId: string): Promise<void> {
@@ -191,5 +191,6 @@ export const machinePorts = (): MachinePorts => ({
   connected: async (orgId) => (eventsAvailable() ? triggerPort().connected(orgId) : []),
   watches: (_orgId, apps, repo, assignments) => watchesFor(triggerPort(), apps, repo, assignments),
   subscribe,
-  notify
+  notify,
+  machineSpent
 });

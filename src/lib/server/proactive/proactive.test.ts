@@ -40,7 +40,7 @@ function world() {
   const told: { agent: string; text: string }[] = [];
   const ran: { routine: Routine; event: RoutineEvent }[] = [];
   const leases: number[] = [];
-  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, running: 0, tokens: 100, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
+  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, running: 0, tokens: 100, minutes: 1, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
 
   const ticking: TickDeps = {
     store,
@@ -50,7 +50,7 @@ function world() {
     ask: () => async (_system, text) => (asked.push(text), await state.onAsk(), state.reply),
     start: async (project) => (starts.push(project.projectId), state.start),
     notify: async (_project, run) => void pushed.push(run),
-    machineSpent: async () => ({ minutes: 1, millicreditsPerMinute: 333, stopped: true })
+    machineSpent: async () => ({ minutes: state.minutes, millicreditsPerMinute: 333, stopped: true })
   };
   const ports: MachinePorts = {
     auth: { secret: SECRET, nowMs: () => clock.at, live: async () => ({ orgId: ORG }) },
@@ -63,7 +63,8 @@ function world() {
     connected: async () => ['gmail', 'github', 'zorblax', 'quux', 'slack'],
     watches: (_org, apps, repo, assignments) => watchesFor(port, apps, repo, assignments),
     subscribe: async () => undefined,
-    notify: async (_project, run) => void pushed.push(run)
+    notify: async (_project, run) => void pushed.push(run),
+    machineSpent: async () => ({ minutes: state.minutes })
   };
 
   const api: AutoApi = {
@@ -336,6 +337,24 @@ describe('the look at what is new', () => {
     auto.stop();
 
     expect(await w.store.project('p1')).toBeNull();
+  });
+});
+
+describe('the machine of a run', () => {
+  it('is charged for all its time, also past what the run reserved', async () => {
+    const w = world();
+    (await w.enable()).stop();
+    w.clock.at = NOON + 31 * MINUTE;
+    await w.tick();
+    const machine = w.pilot();
+    await vi.waitFor(async () => expect((await w.runs())[0].state).toBe(RunState.Done));
+    machine.stop();
+
+    w.state.minutes = 200;
+    w.clock.at += MINUTE;
+    await w.tick();
+
+    expect((await w.runs())[0]).toMatchObject({ charged: 200 * 333, settled: true });
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
-import { cappedLedger } from './capped-ledger';
+import { cappedLedger, runLedger } from './capped-ledger';
 import { memoryStore } from './memory-store';
 import { RULES, runCredits } from './rules';
 import { RunKind, RunState, type Run } from './store';
@@ -86,5 +86,36 @@ describe('the AI requests of a run', () => {
 
     expect(await capped.reserve(hold('r2', RULES.aiCreditsPerRun - 2))).toBe(Reserve.Ok);
     expect((await w.store.run(run.id))!.aiSpent).toBe(2 * MILLI);
+  });
+});
+
+describe('whose AI requests are capped', () => {
+  it('is never a person, also while a run is open', async () => {
+    const w = await world();
+    const run = await w.waiting('p1');
+    await w.store.move(run.id, RunState.Waiting, { state: RunState.Running });
+    const own = ledger();
+
+    expect(await runLedger(own, w.store, 'p1', null)).toBe(own);
+  });
+
+  it('is a request marked with the open run of the project', async () => {
+    const w = await world();
+    const run = await w.waiting('p1');
+    await w.store.move(run.id, RunState.Waiting, { state: RunState.Running });
+
+    const capped = await runLedger(ledger(), w.store, 'p1', run.id);
+
+    expect(await capped.reserve(hold('r1', RULES.aiCreditsPerRun + 1))).toBe(Reserve.Insufficient);
+  });
+
+  it.each([['of a run that ended or never was', 'run99', 'p1'], ['of another project', 'run1', 'p2']])('refuses a mark %s', async (_what, mark, projectId) => {
+    const w = await world();
+    const run = await w.waiting('p1');
+    await w.store.move(run.id, RunState.Waiting, { state: RunState.Running });
+
+    const capped = await runLedger(ledger(), w.store, projectId, mark);
+
+    expect(await capped.reserve(hold('r1', 1))).toBe(Reserve.Insufficient);
   });
 });

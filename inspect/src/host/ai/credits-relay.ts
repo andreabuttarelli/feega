@@ -28,7 +28,8 @@ const HTTP_METHOD_NOT_ALLOWED = 405;
 const HTTP_TOO_LARGE = 413;
 const HTTP_BAD_GATEWAY = 502;
 const ALLOWED_PATHS = ['/v1/messages', '/v1/messages/count_tokens', '/v1/chat/completions'];
-const PASSED_HEADERS = ['anthropic-version', 'anthropic-beta', 'content-type', 'accept'];
+export const RUN_HEADER = 'x-feega-run';
+const PASSED_HEADERS = ['anthropic-version', 'anthropic-beta', 'content-type', 'accept', RUN_HEADER];
 const NOT_REPLAYED = ['content-length', 'content-encoding', 'transfer-encoding', 'connection'];
 const SIGN_IN_MESSAGE = 'Sign in to Feega to use Feega credits.';
 

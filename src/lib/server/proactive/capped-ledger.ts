@@ -1,6 +1,6 @@
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
 import { MILLI, RULES } from './rules';
-import type { ProactiveStore } from './store';
+import { RunState, type ProactiveStore } from './store';
 
 export function cappedLedger<L extends Pick<Ledger, 'reserve' | 'settle' | 'release'>>(ledger: L, store: Pick<ProactiveStore, 'holdAi' | 'settleAi'>, runId: string): L {
   return {
@@ -27,4 +27,18 @@ export function cappedLedger<L extends Pick<Ledger, 'reserve' | 'settle' | 'rele
       await store.settleAi(requestId, 0);
     }
   };
+}
+
+const NONE = 0;
+
+export async function runLedger<L extends Pick<Ledger, 'reserve' | 'settle' | 'release'>>(ledger: L, store: Pick<ProactiveStore, 'holdAi' | 'settleAi' | 'open'>, projectId: string | null, mark: string | null): Promise<L> {
+  if (!mark) {
+    return ledger;
+  }
+  const open = projectId ? await store.open(projectId) : [];
+  if (open.some((one) => one.id === mark && one.state === RunState.Running)) {
+    return cappedLedger(ledger, store, mark);
+  }
+
+  return { ...ledger, reserve: async () => Reserve.Insufficient, settle: async () => NONE };
 }

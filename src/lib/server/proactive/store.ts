@@ -78,6 +78,8 @@ export type Run = {
   aiSpent: number;
   charged: number | null;
   machineId: string | null;
+  machineFrom: number;
+  settled: boolean;
 };
 
 export type NewRun = Pick<Run, 'projectId' | 'orgId' | 'key' | 'kind' | 'state' | 'agent' | 'wokeBy' | 'routineId' | 'content' | 'line' | 'createdAt'>;

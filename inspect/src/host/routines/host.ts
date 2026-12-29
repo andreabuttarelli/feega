@@ -15,7 +15,7 @@ const HISTORY_SHOWN = 20;
 
 export type RoutineView = { routine: Routine; next: number | null; runsToday: number; hook: Hook | null; history: Run[]; running: boolean };
 
-export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number; changed?: () => void; elsewhere?: () => boolean };
+export type RoutineHostDeps = { root: () => string; wake: (runId?: string) => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number; changed?: () => void; elsewhere?: () => boolean };
 
 const schedulesOf = (routines: Routine[]): Schedule[] => routines.flatMap((r) => (r.trigger.kind === TriggerKind.Cron ? [{ id: r.id, enabled: r.enabled, schedule: r.trigger.schedule }] : []));
 
@@ -25,7 +25,7 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
     began: (id: string) => void (working.add(id), changed()),
     ended: (id: string) => working.delete(id) && changed()
   };
-  const runWith = (routine: Routine, event: RoutineEvent, stance: Stance) => runRoutine({ wake: wake(), ask, now, runs: { load: (id) => loadRuns(root(), id), append: (id, one) => appendRun(root(), id, one) }, working: marks }, routine, event, stance);
+  const runWith = (routine: Routine, event: RoutineEvent, stance: Stance, runId?: string) => runRoutine({ wake: wake(runId), ask, now, runs: { load: (id) => loadRuns(root(), id), append: (id, one) => appendRun(root(), id, one) }, working: marks }, routine, event, stance);
   const run = (routine: Routine, event: RoutineEvent) => runWith(routine, event, stanceOf(routine, event));
   const dispatch = dispatcher({ load: () => loadRoutines(root()), now, run });
   let ticking = false;
@@ -106,7 +106,7 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
       return routine ? runWith(routine, event, Stance.Direct) : null;
     },
 
-    automatic: (routine: Routine, event: RoutineEvent) => runWith(routine, event, Stance.Direct),
+    automatic: (routine: Routine, event: RoutineEvent, runId: string) => runWith(routine, event, Stance.Direct, runId),
 
     async setEnabled(id: string, enabled: boolean): Promise<boolean> {
       const routine = (await loadRoutines(root())).find((one) => one.id === id);

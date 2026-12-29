@@ -49,7 +49,7 @@ export function memoryStore(): ProactiveStore {
       if (runs.some((one) => one.projectId === run.projectId && one.key === run.key)) {
         return null;
       }
-      const made: Run = { ...run, id: `run${runs.length + 1}`, result: null, attempts: 0, movedAt: run.createdAt, startedAt: null, finishedAt: null, tokens: null, inChat: false, aiSpent: 0, charged: null, machineId: null };
+      const made: Run = { ...run, id: `run${runs.length + 1}`, result: null, attempts: 0, movedAt: run.createdAt, startedAt: null, finishedAt: null, tokens: null, inChat: false, aiSpent: 0, charged: null, machineId: null, machineFrom: 0, settled: false };
       runs.push(made);
 
       return copy(made);
@@ -114,7 +114,7 @@ export function memoryStore(): ProactiveStore {
       return free;
     },
     spent: async (orgId, projectId, month, reserve, look) => monthOf(orgId, projectId, month, reserve, look),
-    unsettled: async (projectId) => copy(runs.filter((one) => one.projectId === projectId && one.charged === null && one.startedAt !== null && !OPEN.has(one.state))),
+    unsettled: async (projectId) => copy(runs.filter((one) => one.projectId === projectId && !one.settled && one.startedAt !== null && !OPEN.has(one.state))),
     async holdAi(runId, requestId, millicredits, cap) {
       if (held(runId) + millicredits > cap) {
         return false;

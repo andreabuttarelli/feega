@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { Assignment } from '../../../../inspect/src/host/events/app-event';
 import { Caller, machineCallerOf, type MachineAuth } from '../cloud-sandbox/machine-auth';
 import { nextDue, zoneOf } from './clock';
-import { RULES } from './rules';
+import { RULES, billedMinutesPerRun } from './rules';
 import { Result, RunKind, RunState, type Agent, type Project, type ProactiveStore, type Run, type Scheduled, type Settings, type Watch } from './store';
 
 enum Http {
@@ -26,6 +26,7 @@ export type MachinePorts = {
   watches: (orgId: string, apps: string[], repo: string | null, assignments: Assignment[]) => Promise<Watch[]>;
   subscribe: (orgId: string) => Promise<void>;
   notify: (project: Project, run: Run) => Promise<void>;
+  machineSpent: (machineId: string) => Promise<{ minutes: number }>;
 };
 
 const NAME_CHARS = 80;
@@ -100,6 +101,13 @@ async function sync(ports: MachinePorts, caller: Caller_, body: Record<string, u
   return json({ on: true, next: nextTimes(project), ...(await handOver(ports, project, caller.machineId)) });
 }
 
+async function startOf(ports: MachinePorts, project: Project, machineId: string): Promise<number> {
+  const { minutes } = await ports.machineSpent(machineId);
+  const used = (await ports.store.runsSince(project.orgId, ports.now() - RULES.keptMs)).some((one) => one.machineId === machineId);
+
+  return used || minutes > billedMinutesPerRun ? minutes : 0;
+}
+
 async function handOver(ports: MachinePorts, project: Project, machineId: string) {
   const jobs = [];
   const notes = [];
@@ -108,7 +116,7 @@ async function handOver(ports: MachinePorts, project: Project, machineId: string
   for (const run of await ports.store.open(project.projectId)) {
     const now = ports.now();
     const runnable = spending && run.state === RunState.Starting;
-    if (runnable && !jobs.length && (await ports.store.move(run.id, run.state, { state: RunState.Running, movedAt: now, startedAt: now, machineId, charged: null }))) {
+    if (runnable && !jobs.length && (await ports.store.move(run.id, run.state, { state: RunState.Running, movedAt: now, startedAt: now, machineId, machineFrom: await startOf(ports, project, machineId), charged: null, settled: false }))) {
       jobs.push({ id: run.id, agent: run.agent, routineId: run.routineId, wokeBy: run.wokeBy, content: run.content, tokenCap: RULES.tokensPerRun });
     }
     if (run.kind === RunKind.Tell && !run.inChat && (await ports.store.move(run.id, run.state, { inChat: true, content: '' }))) {

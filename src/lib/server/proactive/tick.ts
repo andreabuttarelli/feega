@@ -1,6 +1,6 @@
 import { isQuiet, nextDue } from './clock';
 import { Verdict, decide, type Ask } from './decide';
-import { DAY_MS, MILLI, RULES, billedMinutesPerRun, monthStart, runCredits } from './rules';
+import { DAY_MS, MILLI, RULES, monthStart, runCredits } from './rules';
 import { Result, RunKind, RunState, type HeldEvent, type Limits, type NewRun, type ProactiveStore, type Project, type Run } from './store';
 
 export enum Started {
@@ -157,14 +157,22 @@ async function settleStale(deps: TickDeps, open: Run[]): Promise<void> {
   }
 }
 
+async function minutesOf(deps: TickDeps, run: Run): Promise<{ minutes: number; rate: number; final: boolean }> {
+  if (!run.machineId || run.startedAt === null) {
+    return { minutes: 0, rate: 0, final: true };
+  }
+  const machine = await deps.machineSpent(run.machineId);
+  const later = (await deps.store.runsSince(run.orgId, run.startedAt - RULES.keptMs)).filter((one) => one.machineId === run.machineId && (one.startedAt ?? 0) > run.startedAt!).map((one) => one.machineFrom);
+  const until = later.length ? Math.min(...later) : machine.minutes;
+
+  return { minutes: Math.max(0, until - run.machineFrom), rate: machine.millicreditsPerMinute, final: machine.stopped || later.length > 0 };
+}
+
 async function settleCharges(deps: TickDeps, projectId: string): Promise<void> {
   for (const run of await deps.store.unsettled(projectId)) {
-    const machine = run.machineId ? await deps.machineSpent(run.machineId) : null;
-    if (machine && !machine.stopped && machine.minutes < billedMinutesPerRun) {
-      continue;
-    }
-    const minutes = Math.min(machine?.minutes ?? 0, billedMinutesPerRun);
-    await deps.store.move(run.id, run.state, { charged: run.aiSpent + minutes * (machine?.millicreditsPerMinute ?? 0) });
+    const { minutes, rate, final } = await minutesOf(deps, run);
+    const real = run.aiSpent + minutes * rate;
+    await deps.store.move(run.id, run.state, { charged: final ? real : Math.max(runCredits * MILLI, real), settled: final });
   }
 }
 
