@@ -25,6 +25,9 @@ async function rig(over: Partial<PhonePortDeps> = {}) {
   const calls = { link: 0, access: [] as boolean[], registered: 0 };
   const deps: PhonePortDeps = {
     register: async () => (calls.registered++, CONFIG),
+    rejoin: async () => CONFIG,
+    kept: async () => CONFIG,
+    lease: { claim: () => undefined },
     keys: async () => KEYS,
     gate: async () => gate,
     link: async () => (calls.link++, new Promise<LinkEnd>(() => undefined)),
@@ -45,6 +48,26 @@ describe('the phone button in the editor', () => {
     expect(first.state).toBe(PhoneState.Ready);
     expect(parsePhoneLink(first.link!)).toMatchObject({ hostId: CONFIG.id, keyPrint: hostKeyPrint(KEYS.publicKey) });
     expect(calls.link).toBe(1);
+  });
+
+  it('links by itself without opening a code or turning access on', async () => {
+    const { port, gate, calls } = await rig();
+
+    await port.join();
+
+    expect(calls).toMatchObject({ link: 1, registered: 0, access: [] });
+    expect(gate.isOpen()).toBe(false);
+  });
+
+  it('aborts the link when it is closed', async () => {
+    let signal: AbortSignal | undefined;
+    const { port } = await rig({ link: async (opening) => ((signal = opening.signal), new Promise<LinkEnd>(() => undefined)) });
+    await port.join();
+
+    port.close();
+
+    expect(signal?.aborted).toBe(true);
+    expect(port.linked()).toBe(false);
   });
 
   it('asks to sign in when the account is not known', async () => {

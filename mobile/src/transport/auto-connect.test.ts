@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from 'vitest';
+import { connectOwnComputer, leftComputers, pickComputer } from './auto-connect';
+import { OwnerRefused } from './owner-claim';
+import { HostKind, type Host } from './relay';
+
+const host = (id: string, over: Partial<Host> = {}): Host => ({ id, name: id, kind: HostKind.Own, online: true, projectId: null, lastSeenAt: '2026-12-29T10:00:00Z', platform: 'darwin', ...over });
+
+const memory = () => {
+  const data = new Map<string, string>();
+
+  return { get: async (key: string) => data.get(key) ?? null, set: async (key: string, value: string) => void data.set(key, value) };
+};
+
+describe('choosing the computer to connect to', () => {
+  it('takes the last used one while it is on, else the most recent one that is on', () => {
+    const hosts = [host('a'), host('b', { lastSeenAt: '2026-12-29T11:00:00Z' })];
+
+    expect(pickComputer(hosts, 'a', [])?.id).toBe('a');
+    expect(pickComputer(hosts, 'gone', [])?.id).toBe('b');
+  });
+
+  it('never takes a Cloud machine, one that is off, or one the person left', () => {
+    const hosts = [host('cloud', { kind: HostKind.Cloud }), host('off', { online: false }), host('left')];
+
+    expect(pickComputer(hosts, 'cloud', ['left'])).toBeNull();
+  });
+});
+
+describe('connecting by itself after sign in', () => {
+  const ports = (use: (chosen: Host) => Promise<void>) => ({ hosts: async () => [host('a')], store: memory(), use: vi.fn(use), scanFirst: vi.fn() });
+
+  it('connects the computer that is on', async () => {
+    const p = ports(async () => undefined);
+
+    await connectOwnComputer(p);
+
+    expect(p.use).toHaveBeenCalledOnce();
+    expect(p.scanFirst).not.toHaveBeenCalled();
+  });
+
+  it('shows the code screen once for a computer that wants a scan', async () => {
+    const p = ports(async () => Promise.reject(new OwnerRefused('device-required')));
+
+    await connectOwnComputer(p);
+    await connectOwnComputer(p);
+
+    expect(p.scanFirst).toHaveBeenCalledOnce();
+    expect(await leftComputers(p.store).all()).toEqual(['a']);
+  });
+
+  it('says nothing when no computer is on', async () => {
+    const p = { ...ports(async () => undefined), hosts: async () => [] };
+
+    await connectOwnComputer(p);
+
+    expect(p.use).not.toHaveBeenCalled();
+    expect(p.scanFirst).not.toHaveBeenCalled();
+  });
+});

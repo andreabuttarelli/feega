@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HostCommand } from '../args';
 import { hostKeyPrint } from './key-print';
 import { Reply, type HostApi } from './api';
-import { HostAuth, runHostCommand, type HostCommandDeps } from './command';
+import { HostAuth, rejoinedHost, runHostCommand, type HostCommandDeps } from './command';
 import { isSid } from '../../../packages/share-protocol/src/sid';
 import { hostFiles } from './files';
 import { LinkEnd } from './link';
@@ -45,6 +45,7 @@ function rig(over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) {
       pair: async (bearer, body) => (calls.push(`pair:${bearer}:${body.name}`), { id: 'abcdefghij', code: 'ABCD-2345' }),
       token: async () => ({ reply: Reply.Waiting }),
       revoke: async (bearer, id) => (calls.push(`revoke:${bearer}:${id}`), true),
+      owns: async () => true,
       confirm: async (bearer, code) => (calls.push(`confirm:${bearer}:${code}`), true),
       access: async (bearer, id, access) => (calls.push(`access:${bearer}:${id}:${JSON.stringify(access)}`), true),
       ...api
@@ -342,5 +343,39 @@ describe('npx feega pair', () => {
 
     expect(await runHostCommand(deps)).toBe(1);
     expect(await files.read()).toBeNull();
+  });
+});
+
+describe('connecting the computer by itself', () => {
+  it('registers once when the account is signed in', async () => {
+    const { deps, calls, files } = rig();
+
+    expect(await rejoinedHost(deps)).toMatchObject({ id: 'abcdefghij' });
+    expect((await files.read())?.id).toBe('abcdefghij');
+    expect(calls.some((call) => call.startsWith('pair:'))).toBe(true);
+  });
+
+  it('leaves access as the person set it on a computer already known', async () => {
+    const { deps, calls } = rig();
+    await rejoinedHost(deps);
+    calls.length = 0;
+
+    await rejoinedHost(deps);
+
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps off a computer that another account owns', async () => {
+    const { deps } = rig({}, { owns: async () => false });
+    await rejoinedHost(deps);
+
+    expect(await rejoinedHost(deps)).toBeNull();
+  });
+
+  it('does nothing while signed out', async () => {
+    const { deps, calls } = rig({ bearer: async () => null });
+
+    expect(await rejoinedHost(deps)).toBeNull();
+    expect(calls).toEqual([]);
   });
 });

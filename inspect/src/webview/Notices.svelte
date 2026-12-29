@@ -3,11 +3,12 @@
   import { PAGE_HEIGHT_NOTICE } from './page-height';
   import CloseButton from './CloseButton.svelte';
   import type { WhatsNew } from '../host/whats-new';
-  import { NoticeKind, closeNotice, openNotices, peekOf, peekTotalPx, testIdOf } from './notice-stack';
+  import type { PhoneRow } from '../host/phone-port';
+  import { NoticeKind, closeNotice, joinedLine, openNotices, peekOf, peekTotalPx, testIdOf } from './notice-stack';
 
-  type Props = { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null; askEmail: boolean; heavyPages: boolean; onheight: (fixed: boolean) => void; onlink: (url: string) => void; onemail: (email: string | null) => void };
+  type Props = { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null; askEmail: boolean; heavyPages: boolean; phone: PhoneRow | null; onphoneremove: (id: string) => void; onheight: (fixed: boolean) => void; onlink: (url: string) => void; onemail: (email: string | null) => void };
 
-  let { whatsNew, update, updateHow, askEmail, heavyPages, onheight, onlink, onemail }: Props = $props();
+  let { whatsNew, update, updateHow, askEmail, heavyPages, phone, onphoneremove, onheight, onlink, onemail }: Props = $props();
 
   const LEAVE_MS = 160;
   const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
@@ -16,8 +17,9 @@
   let email = $state('');
   let thanked = $state(false);
   let frontHeight = $state(0);
+  let seenPhone = $state<string | null>(null);
 
-  const kinds = $derived(openNotices({ whatsNew, update, askEmail, heavyPages, closed }));
+  const kinds = $derived(openNotices({ whatsNew, update, askEmail, heavyPages, phone: phone && phone.id !== seenPhone ? phone.name : null, closed }));
   const stackHeight = $derived(frontHeight + peekTotalPx(kinds.length));
   const leave = () => ({ duration: matchMedia(REDUCED_MOTION).matches ? 0 : LEAVE_MS });
   const close = (kind: NoticeKind) => (closed = closeNotice(closed, kind));
@@ -46,7 +48,10 @@
         out:fade={leave()}
         bind:clientHeight={() => 0, (h) => depth === 0 && (frontHeight = h)}
       >
-        {#if kind === NoticeKind.Update}
+        {#if kind === NoticeKind.Phone && phone}
+          <div class="head"><b>{joinedLine(phone.name)}</b></div>
+          <span class="actions"><button type="button" class="send" data-testid="phone-joined-ok" onclick={() => (seenPhone = phone.id)}>ok</button><button type="button" class="link" data-testid="phone-joined-remove" onclick={() => onphoneremove(phone.id)}>Remove</button></span>
+        {:else if kind === NoticeKind.Update}
           <div class="head"><b>Feega {update} is out</b><CloseButton onclose={() => close(kind)} /></div>
           {#if updateHow}<span class="muted">{updateHow}</span>{/if}
         {:else if kind === NoticeKind.WhatsNew && whatsNew}

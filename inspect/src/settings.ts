@@ -29,6 +29,7 @@ export enum SettingKey {
   KeepRunning = 'feega.agents.keepRunning',
   KeepAwake = 'feega.agents.keepAwake',
   StayReachable = 'feega.agents.stayReachable',
+  ConnectDevices = 'feega.devices.connectAutomatically',
   AutoUpdateAgents = 'feega.agents.autoUpdate',
   RelayUrl = 'feegaInspect.relayUrl',
   Layout = 'feegaInspect.layout'
@@ -178,6 +179,12 @@ export const SETTINGS: SettingRow[] = [
     label: 'Stay reachable from my phone',
     hint: 'While Feega runs, a paired phone and a plugged-in computer: the computer stays awake so the phone can always reach it. On battery it can sleep. A closed laptop lid still sleeps the computer.',
     fallback: false
+  },
+  {
+    key: SettingKey.ConnectDevices, group: SettingGroup.General,
+    label: 'Connect my devices automatically',
+    hint: 'Sign in with the same Feega account on your phone and it finds this computer while Feega is open. Off: connect with the QR code.',
+    fallback: true
   },
   {
     key: SettingKey.EditDestination, group: SettingGroup.General,

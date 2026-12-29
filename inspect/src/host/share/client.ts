@@ -49,7 +49,13 @@ export enum Ended {
 
 const FINAL_CODES: Record<number, Ended> = { 4000: Ended.Idle, 4001: Ended.Replaced, 4002: Ended.Expired };
 
+export enum Leaving {
+  EndSession = 'end-session',
+  KeepSession = 'keep-session'
+}
+
 export type ShareClientOptions = {
+  leaving?: Leaving;
   relayUrl: string;
   hostToken: string;
   ticket?: () => Promise<string | null>;
@@ -144,7 +150,7 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, attach: attachOptions } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, attach: attachOptions, leaving = Leaving.EndSession } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
@@ -397,12 +403,12 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return refuseOwner(lane, streamId, seat, refused);
     }
 
-    const enrolled = phones.enroll({ token: typeof message.token === 'string' ? message.token : '', name: message.name, publicKey: message.publicKey });
+    const enrolled = message.token === undefined ? phones.join({ name: message.name, publicKey: message.publicKey }) : phones.enroll({ token: String(message.token), name: message.name, publicKey: message.publicKey });
     if ('refusal' in enrolled) {
       return refuseOwner(lane, streamId, seat, enrolled.refusal);
     }
     if (!stillThere(lane, streamId, seat)) {
-      return phones.remove(enrolled.device.id);
+      return 'kept' in enrolled && enrolled.kept ? undefined : phones.undo(enrolled.device.id);
     }
 
     seat.deviceId = enrolled.device.id;
@@ -805,7 +811,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       stopped = true;
       stopWatchingPhones?.();
       peers?.closeAll('session closed');
-      send(emptyFrame(CONTROL_STREAM, FrameType.Close));
+      leaving === Leaving.EndSession && send(emptyFrame(CONTROL_STREAM, FrameType.Close));
       relay?.close(NORMAL_CLOSE);
       dropStreams();
       [...legs.values()].forEach(discard);

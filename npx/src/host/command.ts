@@ -117,7 +117,7 @@ const SIGN_IN_FIRST = 'feega pair: sign in first, then run npx feega pair again.
 export type PhoneHostDeps = Pick<HostCommandDeps, 'mode' | 'options' | 'files' | 'api' | 'web' | 'relay' | 'hostname' | 'version' | 'platform' | 'bearer' | 'signIn' | 'say'>;
 
 export async function phoneHost(deps: PhoneHostDeps): Promise<HostConfig | null> {
-  const { files, options, say } = deps;
+  const { files, say } = deps;
   if (deps.mode === HostAuth.Operator) {
     say('feega pair: a phone connects through your Feega account. Sign in, without your own relay key.');
 
@@ -136,9 +136,16 @@ export async function phoneHost(deps: PhoneHostDeps): Promise<HostConfig | null>
     const on = await deps.api.access(bearer, kept.id, { remote: true });
     on || say('feega pair: could not turn on phone access in your account. Try again.');
 
-    return on ? { ...kept, roots: options.roots.length ? options.roots : kept.roots } : null;
+    return on ? servingOf(deps, kept) : null;
   }
 
+  return registered(deps, bearer);
+}
+
+const servingOf = ({ options }: PhoneHostDeps, kept: HostConfig): HostConfig => ({ ...kept, roots: options.roots.length ? options.roots : kept.roots });
+
+async function registered(deps: PhoneHostDeps, bearer: string): Promise<HostConfig | null> {
+  const { files, options, say } = deps;
   const keys = await files.key();
   const name = options.name ?? deps.hostname;
   const pair = await deps.api.pair(bearer, { name, publicKey: keys.publicKey, platform: deps.platform, version: deps.version });
@@ -159,6 +166,20 @@ export async function phoneHost(deps: PhoneHostDeps): Promise<HostConfig | null>
   await files.write(config);
 
   return config;
+}
+
+export async function rejoinedHost(deps: PhoneHostDeps): Promise<HostConfig | null> {
+  const bearer = await deps.bearer();
+  if (!bearer) {
+    return null;
+  }
+
+  const kept = await deps.files.read();
+  if (!kept) {
+    return registered(deps, bearer);
+  }
+
+  return !kept.selfHosted && (await deps.api.owns(bearer, kept.id)) ? servingOf(deps, kept) : null;
 }
 
 function offerCodes(deps: HostCommandDeps, gate: PhoneGate, config: HostConfig, publicKey: string): () => void {

@@ -85,18 +85,18 @@ const away = {
   says: (message: { kind?: unknown; chat?: unknown }, phone: { hear: (text: string) => void }) => message.chat === 'away:k:c1' && (phone.hear(JSON.stringify({ kind: 'ai-chat', chat: 'away:k:c1' })), true)
 };
 
-async function rig(grants: Record<string, { userId: string; grantId: string }>, elsewhere: typeof away | null = away) {
+async function rig(grants: Record<string, { userId: string; grantId: string }>, elsewhere: typeof away | null = away, byAccount = () => false, allowPlain?: true) {
   const editor = await editorServer();
   const relay = await relayServer();
   const identity = await hostKeyPair();
   const book = await openBook(memory());
-  const phones = new PhoneGate({ hostId: HOST, book, pairing: new Pairing(), challenges: new Challenges() });
+  const phones = new PhoneGate({ hostId: HOST, book, pairing: new Pairing(), challenges: new Challenges(), byAccount });
   const owner = async (ask: OwnerAsk): Promise<OwnerAnswer> => {
     const found = 'grant' in ask ? grants[ask.grant] : Object.values(grants).find((each) => each.userId === ask.userId);
 
     return found ? { reply: OwnerReply.Owner, userId: found.userId, ...('grant' in ask && { grantId: found.grantId }) } : { reply: OwnerReply.Refused };
   };
-  const client = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, visitorOrigin: 'https://abcdefghij.sessions.test', seal: { identity, hostId: HOST }, owner, phones, elsewhere: elsewhere ?? undefined });
+  const client = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, visitorOrigin: 'https://abcdefghij.sessions.test', seal: { identity, hostId: HOST, allowPlain }, owner, phones, elsewhere: elsewhere ?? undefined });
   await client.ready;
   let streams = 2;
 
@@ -116,7 +116,17 @@ async function rig(grants: Record<string, { userId: string; grantId: string }>, 
     return { say, hear, closed, id };
   };
 
-  return { editor, relay, phones, client, connect, close: () => (client.close(), relay.close(), editor.close()) };
+  const connectPlain = async () => {
+    streams += 1;
+    const id = streams;
+    await relay.send(jsonFrame(id, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(ada) }, protocols: [] }));
+    const say = (message: object) => relay.send(textFrame(id, JSON.stringify(message)));
+    const hear = async () => JSON.parse(textOf((await relay.next((f) => f.streamId === id && f.type === FrameType.WsText)).payload) ?? '');
+
+    return { say, hear };
+  };
+
+  return { editor, relay, phones, client, connect, connectPlain, close: () => (client.close(), relay.close(), editor.close()) };
 }
 
 let rigs: Rig[] = [];
@@ -335,5 +345,105 @@ describe('a phone on the owner seat of a host that pairs phones', () => {
     opened.editor.say({ kind: 'ai-chats', chats: [{ id: 'c1' }] });
 
     expect(await seat.hear()).toMatchObject({ kind: 'ai-chats', chats: [{ id: 'c1' }] });
+  });
+});
+
+describe('a phone that joins by account, without a code', () => {
+  const joinedRig = async (byAccount = () => true) => {
+    const opened = await rig(GRANTS, away, byAccount);
+    rigs.push(opened);
+
+    return opened;
+  };
+
+  const ask = async (opened: Rig, grant: string, over: { visitor?: typeof ada; publicKey?: string; token?: string } = {}) => {
+    const seat = await opened.connect(over.visitor ?? ada);
+    const publicKey = over.publicKey ?? (await hostKeyPair()).publicKey;
+    await seat.say({ kind: OwnerKind.Enroll, grant, name: 'iPhone', publicKey, ...(over.token !== undefined && { token: over.token }) });
+
+    return { seat, publicKey, answer: await seat.hear() };
+  };
+
+  it('is accepted on a grant of the owner', async () => {
+    const opened = await joinedRig();
+
+    const { seat, answer } = await ask(opened, 'grant-1');
+
+    expect(answer).toMatchObject({ kind: OwnerKind.Enrolled });
+    expect(await seat.hear()).toEqual({ kind: OwnerKind.Ready });
+  });
+
+  it('is refused for a guest, a teammate and another account', async () => {
+    const opened = await joinedRig();
+    const guest = { userId: 'guest:abc', name: 'G', role: 'viewer' as const };
+
+    expect((await ask(opened, 'grant-1', { visitor: guest as never })).answer).toMatchObject({ kind: OwnerKind.Refused });
+    expect((await ask(opened, 'grant-2', { visitor: eve })).answer).toEqual({ kind: OwnerKind.Refused, reason: 'not-the-owner' });
+    expect((await ask(opened, 'grant-eve')).answer).toEqual({ kind: OwnerKind.Refused, reason: 'not-the-owner' });
+    expect(opened.phones.devices()).toHaveLength(0);
+  });
+
+  it('is refused with a grant that expired or was never issued', async () => {
+    const opened = await joinedRig();
+
+    expect((await ask(opened, 'expired')).answer).toEqual({ kind: OwnerKind.Refused, reason: 'not-the-owner' });
+    expect(opened.phones.devices()).toHaveLength(0);
+  });
+
+  it('is refused with a grant used before', async () => {
+    const opened = await joinedRig();
+    await ask(opened, 'grant-1');
+
+    expect((await ask(opened, 'grant-1')).answer).toEqual({ kind: OwnerKind.Refused, reason: 'replayed' });
+    expect(opened.phones.devices()).toHaveLength(1);
+  });
+
+  it('is refused on a link that is not sealed', async () => {
+    const opened = await rig(GRANTS, away, () => true, true);
+    rigs.push(opened);
+    const seat = await opened.connectPlain();
+
+    await seat.say({ kind: OwnerKind.Enroll, grant: 'grant-1', name: 'iPhone', publicKey: (await hostKeyPair()).publicKey });
+
+    expect(await seat.hear()).toEqual({ kind: OwnerKind.Refused, reason: 'not-sealed' });
+    expect(opened.phones.devices()).toHaveLength(0);
+  });
+
+  it('is refused when the switch is off', async () => {
+    const opened = await joinedRig(() => false);
+
+    expect((await ask(opened, 'grant-1')).answer).toEqual({ kind: OwnerKind.Refused, reason: 'device-required' });
+    expect(opened.phones.devices()).toHaveLength(0);
+  });
+
+  it('never falls back to the account after a wrong code', async () => {
+    const opened = await joinedRig();
+
+    expect((await ask(opened, 'grant-1', { token: 'wrong' })).answer).toEqual({ kind: OwnerKind.Refused, reason: 'bad-token' });
+    expect((await ask(opened, 'grant-2', { token: '' })).answer).toEqual({ kind: OwnerKind.Refused, reason: 'bad-token' });
+    expect(opened.phones.devices()).toHaveLength(0);
+  });
+
+  it('keeps out a phone the person removed, until it scans a code', async () => {
+    const opened = await joinedRig();
+    const first = await ask(opened, 'grant-1');
+    opened.phones.remove(first.answer.deviceId);
+
+    expect((await ask(opened, 'grant-2', { publicKey: first.publicKey })).answer).toEqual({ kind: OwnerKind.Refused, reason: 'device-required' });
+
+    const scanned = await ask(opened, 'grant-3', { publicKey: first.publicKey, token: opened.phones.open() });
+    expect(scanned.answer).toMatchObject({ kind: OwnerKind.Enrolled });
+  });
+
+  it('tells the computer once, and not again for the same key', async () => {
+    const opened = await joinedRig();
+    const told: string[] = [];
+    opened.phones.onJoined((device) => told.push(device.name));
+
+    const first = await ask(opened, 'grant-1');
+    await ask(opened, 'grant-2', { publicKey: first.publicKey });
+
+    expect(told).toEqual(['iPhone']);
+    expect(opened.phones.devices()).toHaveLength(1);
   });
 });

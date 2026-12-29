@@ -289,6 +289,7 @@
   import CloseButton from './CloseButton.svelte';
   import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
   import NoticesStack from './Notices.svelte';
+  import { joinedLine } from './notice-stack';
   import type { Notices } from '../host/whats-new';
   import BranchMenu from './BranchMenu.svelte';
   import { triggerOf } from './branch-view';
@@ -6626,6 +6627,16 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => (ask ? askFromApp(...ask) : withdrawAsk(id)));
   }
 
+  let phoneSeen = $state<string | null>(null);
+
+  const removePhone = (id: string) => toHost({ kind: ToHost.PairRemove, id });
+
+  $effect(() => {
+    const phone = pairing?.joined;
+    const wanted = chatLayout && phone && phone.id !== phoneSeen ? phone : null;
+    syncAsk('phone', wanted ? [{ id: 'phone', text: joinedLine(wanted.name), actions: [{ label: 'ok', run: () => (phoneSeen = wanted.id) }], dismiss: { label: 'Remove', run: () => removePhone(wanted.id) } }] : null);
+  });
+
   $effect(() => {
     syncAsk('nosource', chatLayout && noSource && !noSourceDismissed ? [{ id: 'nosource', text: 'Feega cannot edit this app yet.', actions: [{ label: 'ask Feego', run: openAgents }], dismiss: { label: 'not now', run: () => (noSourceDismissed = true) } }] : null);
   });
@@ -8973,7 +8984,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Content>
     </Tabs.Root>
     {/if}
-    {#if notices || heavyInStack}<NoticesStack heavyPages={heavyInStack} onheight={answerHeight} whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
+    {#if notices || heavyInStack || pairing?.joined}<NoticesStack phone={chatLayout ? null : (pairing?.joined ?? null)} onphoneremove={removePhone} heavyPages={heavyInStack} onheight={answerHeight} whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </AreaBoundary>
   </aside>
