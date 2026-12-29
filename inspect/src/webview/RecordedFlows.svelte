@@ -18,6 +18,14 @@
   const flowNameOf = (slug: string): string =>
     rows.find((row) => row.slug === slug)?.name ?? branches.find((branch) => branch.slug === slug)?.name ?? slug;
 
+  const replayLabel = (slug: string): string => {
+    if (replaying === null) {
+      return 'Check again';
+    }
+
+    return replaying === slug ? 'Checking…' : `Waiting for ${flowNameOf(replaying)}`;
+  };
+
   const full = $derived(detail === CardDetail.Full);
   const WORDS = { [StepStatus.Passed]: MARK_LABELS[FlowMark.Passed], [StepStatus.Broken]: MARK_LABELS[FlowMark.Broken], [StepStatus.NotRun]: 'Not run' };
   const ICONS = { [FlowMark.Passed]: Check, [FlowMark.Broken]: CircleX, [FlowMark.Recheck]: RefreshCw, [FlowMark.None]: CircleDashed };
@@ -38,7 +46,7 @@
     {@render markBadge(row.mark)}
     {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
     {@render playButton(row.slug)}
-    {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Checking…' : 'Check again'}</button>{/if}
+    {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replayLabel(row.slug)}</button>{/if}
   </h2>
 {/each}
 
@@ -47,7 +55,7 @@
     <span class="pid">{branch.id}</span>{branch.name}
     {@render markBadge(branch.mark)}
     {@render playButton(branch.slug)}
-    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Checking…' : 'Check again'}</button>
+    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replayLabel(branch.slug)}</button>
   </h3>
 {/each}
 
