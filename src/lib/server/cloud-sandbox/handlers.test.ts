@@ -143,7 +143,7 @@ describe('the status the page reads about saving', () => {
 
     const body = await (await statusHandler(call, { project: PROJECT })).json();
 
-    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub isn't connected. Your work isn't saved outside this machine.", button: { label: 'Connect GitHub' } });
+    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub isn't connected. Your work isn't saved outside the cloud.", button: { label: 'Connect GitHub' } });
   });
 
   it('has no saved summary when saving is off', async () => {
@@ -552,7 +552,7 @@ describe('telling the person at open that Feega cannot save here', () => {
     const body = await (await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT })).json();
 
     expect(body.saved).toMatchObject({ error: 'no-write', allowUrl: 'https://github.com/apps/feega/installations/new?suggested_target_id=7', owner: 'acme' });
-    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is only on this machine.", button: { label: 'Allow it on GitHub' } });
+    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is only in the cloud.", button: { label: 'Allow it on GitHub' } });
   });
 
   it('says nothing when the owner is covered', async () => {
@@ -576,7 +576,7 @@ describe('telling the person at open that Feega cannot save here', () => {
     await askedHandler(callOf(['andreabuttarelli']), { project: PROJECT });
     const body = await (await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT })).json();
 
-    expect(body.bar.text).toBe('Waiting for acme to approve Feega on GitHub. Your work is only on this machine.');
+    expect(body.bar.text).toBe('Waiting for acme to approve Feega on GitHub. Your work is only in the cloud.');
   });
 
   it('checks again by itself when the person comes back, shows saved, and saves the work to GitHub', async () => {

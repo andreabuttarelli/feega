@@ -20,11 +20,11 @@ describe('what the person sees about saving', () => {
   });
 
   it('shows the red bar with Connect GitHub when GitHub is not connected', () => {
-    expect(savedViewOf(summary({ error: 'github-not-connected', savedAtMs: null }), { nowMs: NOW, member: true })).toEqual({ kind: 'bar', text: "GitHub isn't connected. Your work isn't saved outside this machine.", button: { label: 'Connect GitHub', action: BarAction.Connect }, extra: null });
+    expect(savedViewOf(summary({ error: 'github-not-connected', savedAtMs: null }), { nowMs: NOW, member: true })).toEqual({ kind: 'bar', text: "GitHub isn't connected. Your work isn't saved outside the cloud.", button: { label: 'Connect GitHub', action: BarAction.Connect }, extra: null });
   });
 
   it('says plainly that GitHub will not let Feega save, with the button to allow it', () => {
-    expect(savedViewOf(summary({ error: 'no-write' }), { nowMs: NOW, member: true })).toEqual({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is only on this machine.", button: { label: 'Allow it on GitHub', action: BarAction.Allow }, extra: null });
+    expect(savedViewOf(summary({ error: 'no-write' }), { nowMs: NOW, member: true })).toEqual({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is only in the cloud.", button: { label: 'Allow it on GitHub', action: BarAction.Allow }, extra: null });
   });
 
   it('waits for a few failures before saying it is not saving', () => {
@@ -66,10 +66,10 @@ describe('what the person sees about saving', () => {
   });
 
   it.each([
-    ['protected', "GitHub's branch rules block Feega's branch. Allow branches named feega/*. Your work is only on this machine."],
-    ['moved', 'The saved branch changed on GitHub, so Feega did not overwrite it. Your work is only on this machine.'],
-    ['too-big', 'Some files are too big to save to GitHub from here. Remove them or add them to .gitignore. Your work is only on this machine.'],
-    ['failed:502', 'GitHub did not accept the save. Your work is only on this machine.']
+    ['protected', "GitHub's branch rules block Feega's branch. Allow branches named feega/*. Your work is only in the cloud."],
+    ['moved', 'The saved branch changed on GitHub, so Feega did not overwrite it. Your work is only in the cloud.'],
+    ['too-big', 'Some files are too big to save to GitHub from here. Remove them or add them to .gitignore. Your work is only in the cloud.'],
+    ['failed:502', 'GitHub did not accept the save. Your work is only in the cloud.']
   ])('tells the person about a refusal of kind %s and offers to try again', (error, text) => {
     expect(savedViewOf(summary({ error }), { nowMs: NOW, member: true })).toMatchObject({ kind: 'bar', text, button: { label: 'Try again', action: BarAction.Retry } });
   });

@@ -185,7 +185,7 @@ describe('a phase that takes too long', () => {
   });
 
   it.each([
-    ['creating', 'creating the sandbox'],
+    ['creating', 'creating the project in the cloud'],
     ['installing', 'fetching the repository'],
     ['starting', 'installing and starting']
   ])('says in plain words what is slow in %s, and offers a retry', (state, doing) => {

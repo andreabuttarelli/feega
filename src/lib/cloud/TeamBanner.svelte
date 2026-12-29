@@ -26,11 +26,11 @@
 
 <aside class="banner" data-testid="cloud-team-banner">
   <p>
-    Your team has {editors} editors and no Team plan. Editors other than you can't use Feega Cloud.
+    Your team has {editors} editors and no Feega Teams. Editors other than you can't use Feega Teams.
     {#if failed}<span role="alert">Checkout did not open. Try again.</span>{/if}
   </p>
   <button type="button" class="fd-pill compact primary" onclick={start} disabled={opening} data-testid="cloud-team-banner-start">
-    Start Team plan ({editors} × {PRICE})
+    Start Feega Teams ({editors} × {PRICE})
   </button>
 </aside>
 
