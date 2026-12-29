@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -173,6 +173,18 @@ describe('an agent copy of a folder with unsaved work', () => {
     const opened = await host(root).open(checkout, 'main', 'title', 'body');
 
     expect(opened).toMatchObject({ ok: false, reason: expect.stringContaining('src/new.txt') });
+    expect(sh(remote, 'for-each-ref')).toBe('');
+  });
+
+  it('opens no pull request when the agent renames a file with changes that are not committed, and names it', async () => {
+    const { top, root } = repo();
+    const { remote, host } = remoteOf(top);
+    midEdit(root);
+    const { worktrees, checkout } = await copyOf(root);
+    renameSync(join(checkout.dir, 'src/a.txt'), join(checkout.dir, 'src/renamed.txt'));
+    await worktrees.delta(checkout);
+
+    expect(await host(root).open(checkout, 'main', 'title', 'body')).toMatchObject({ ok: false, reason: expect.stringContaining('src/a.txt') });
     expect(sh(remote, 'for-each-ref')).toBe('');
   });
 
