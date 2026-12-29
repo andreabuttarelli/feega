@@ -173,3 +173,10 @@ describe('what the phone shows when the computer cannot be reached', () => {
     expect(await (await Snapshots.open(shelf)).history('a')).toEqual([item('end')]);
   });
 });
+
+it('shows no chat as working when the computer cannot be asked', async () => {
+  const snapshots = await Snapshots.open(memory());
+  snapshots.keepThreads([{ id: 'a', agent: 'claude', title: 'a', last: '', updatedAt: 1, running: true, project: 'site' }]);
+
+  expect((await new OfflineTransport(snapshots, null).listThreads())[0].running).toBe(false);
+});

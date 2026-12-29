@@ -1,42 +1,61 @@
 import { router } from 'expo-router';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { BadgeCheck, Check } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { NOT_SIGNED_IN_APPS } from '../apps';
+import { rowsOf, type CardRow } from '../state/connect-cards';
 import type { ConnectAction } from '../transport/types';
-import { TAP, color, face, radius, space, type } from '../theme';
-import { Button, ButtonLook } from './Button';
+import { color, face, font, space, type } from '../theme';
+import { AppLogo } from './AppLogo';
+import { Button, ButtonLook, ButtonSize } from './Button';
 import { useApps } from './use-apps';
 
-const LOGO = 36;
+const ROW_HEIGHT = 64;
+const GROUP_RADIUS = 20;
+const BADGE = 14;
+const CHECK = 16;
 
 export function ConnectCards({ apps }: { apps: ConnectAction[] }) {
   const { list, note, busy, connect } = useApps();
   const signedOut = note === NOT_SIGNED_IN_APPS;
 
-  return (
-    <View style={styles.cards}>
-      {apps.map((asked) => {
-        const app = list?.toolkits.find((one) => one.slug === asked.toolkit);
+  const open = (row: CardRow) => {
+    const app = list?.toolkits.find((one) => one.slug === row.toolkit);
 
-        return (
-          <View key={asked.toolkit} style={styles.card}>
-            {app?.logo ? <Image source={{ uri: app.logo }} style={styles.logo} /> : <View style={styles.logo} />}
-            <Text style={styles.name}>{app?.name ?? asked.label}</Text>
-            {app?.connected ? (
-              <Text style={styles.on}>Connected</Text>
-            ) : (
-              <Button label={busy === asked.toolkit ? '...' : signedOut ? 'Sign in' : 'Connect'} look={ButtonLook.Primary} disabled={!signedOut && !app} onPress={() => (signedOut ? router.push('/login') : void (app && connect(app)))} />
-            )}
+    return signedOut ? router.push('/login') : void (app && connect(app));
+  };
+
+  return (
+    <View style={styles.group}>
+      {rowsOf(apps, list?.toolkits).map((row, at) => (
+        <View key={row.toolkit} style={[styles.row, at > 0 && styles.divided]}>
+          <AppLogo url={row.logo} name={row.name} />
+          <View style={styles.title}>
+            <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
+            <View style={styles.badge}>
+              <BadgeCheck size={BADGE} color={color.feego} />
+            </View>
           </View>
-        );
-      })}
+          {row.connected ? (
+            <View style={styles.done}>
+              <Check size={CHECK} color={color.text2} />
+              <Text style={styles.on}>Connected</Text>
+            </View>
+          ) : (
+            <Button label={busy === row.toolkit ? '...' : signedOut ? 'Sign in' : 'Connect'} look={ButtonLook.Light} size={ButtonSize.Small} disabled={!signedOut && !row.known} onPress={() => open(row)} />
+          )}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  cards: { gap: space.s2 },
-  card: { minHeight: TAP + space.s4, flexDirection: 'row', alignItems: 'center', gap: space.s3, padding: space.s3, borderRadius: radius.lg, backgroundColor: color.card },
-  logo: { width: LOGO, height: LOGO, borderRadius: radius.lg, backgroundColor: color.tile },
-  name: { ...type.body, flex: 1, minWidth: 0, color: color.bright },
-  on: { ...type.small, fontFamily: face.strong, color: color.text2 }
+  group: { borderRadius: GROUP_RADIUS, borderWidth: 1, borderColor: color.divider, backgroundColor: color.card, paddingHorizontal: space.s3 },
+  row: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
+  title: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s1 },
+  name: { ...type.body, flexShrink: 1, fontSize: font.body, color: color.bright },
+  badge: { flexShrink: 0 },
+  done: { flexDirection: 'row', alignItems: 'center', gap: space.s1 },
+  on: { ...type.label, fontFamily: face.body, color: color.text2 }
 });

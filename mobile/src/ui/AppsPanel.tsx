@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppCategory, NOT_SIGNED_IN_APPS, connectedFirst, filterApps } from '../apps';
 import { TAP, color, face, radius, space, type } from '../theme';
-import { Button, ButtonLook } from './Button';
+import { AppLogo } from './AppLogo';
+import { Button, ButtonLook, ButtonSize } from './Button';
 import { SearchField } from './kit/Inputs';
 import { EmptyState } from './kit/States';
 import { useApps } from './use-apps';
 
-const LOGO = 36;
 const CATEGORIES = Object.values(AppCategory);
 
 type Props = { onSignIn: () => void };
@@ -38,12 +38,12 @@ export function AppsPanel({ onSignIn }: Props) {
       {list && !list.canManage ? <Text style={styles.hint}>Only team owners and admins can connect apps.</Text> : null}
       {shown.map((app) => (
         <Pressable key={app.slug} style={styles.row} onPress={() => void connect(app)} accessibilityRole="button" accessibilityLabel={`${app.name}, ${app.connected ? 'connected' : 'not connected'}`}>
-          {app.logo ? <Image source={{ uri: app.logo }} style={styles.logo} /> : <View style={styles.logo} />}
+          <AppLogo url={app.logo} name={app.name} />
           <View style={styles.text}>
             <Text style={styles.name}>{app.name}</Text>
             <Text style={styles.about} numberOfLines={1}>{app.description}</Text>
           </View>
-          {app.connected ? <Text style={styles.on}>Connected</Text> : <Button label={busy === app.slug ? '...' : 'Connect'} look={ButtonLook.Primary} onPress={() => void connect(app)} />}
+          {app.connected ? <Text style={styles.on}>Connected</Text> : <Button label={busy === app.slug ? '...' : 'Connect'} look={ButtonLook.Primary} size={ButtonSize.Small} onPress={() => void connect(app)} />}
         </Pressable>
       ))}
     </>
@@ -59,7 +59,6 @@ const styles = StyleSheet.create({
   chipTextOn: { color: color.primaryInk },
   hint: { ...type.small, color: color.text3, marginBottom: space.s2 },
   row: { minHeight: TAP + space.s4, flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s2 },
-  logo: { width: LOGO, height: LOGO, borderRadius: radius.lg, backgroundColor: color.tile },
   text: { flex: 1, minWidth: 0 },
   name: { ...type.body, color: color.bright },
   about: { ...type.small, color: color.text3 },

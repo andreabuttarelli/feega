@@ -13,6 +13,8 @@ export enum ButtonLook {
 const LARGE_HEIGHT = 58;
 const PRIMARY_HEIGHT = 58;
 const REGULAR_HEIGHT = 54;
+const SMALL_HEIGHT = 32;
+const SMALL_SLOP = (TAP - SMALL_HEIGHT) / 2;
 
 type Look = { box: object; text: object };
 
@@ -26,7 +28,8 @@ const LOOKS: Record<ButtonLook, Look> = {
 
 export enum ButtonSize {
   Regular = 'regular',
-  Large = 'large'
+  Large = 'large',
+  Small = 'small'
 }
 
 type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode; size?: ButtonSize };
@@ -38,10 +41,11 @@ export function Button({ label, onPress, look = ButtonLook.Primary, disabled = f
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.base, size === ButtonSize.Large && styles.large, LOOKS[look].box, pressed && styles.pressed, disabled && styles.disabled]}
+      hitSlop={size === ButtonSize.Small ? SMALL_SLOP : undefined}
+      style={({ pressed }) => [styles.base, size === ButtonSize.Large && styles.large, LOOKS[look].box, size === ButtonSize.Small && styles.small, pressed && styles.pressed, disabled && styles.disabled]}
     >
       {icon ? <View style={styles.icon}>{icon}</View> : null}
-      <Text style={[styles.label, LOOKS[look].text, disabled && styles.disabledText]}>{label}</Text>
+      <Text style={[styles.label, size === ButtonSize.Small && styles.smallLabel, LOOKS[look].text, disabled && styles.disabledText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -52,6 +56,8 @@ const PRESSED_OPACITY = 0.7;
 const styles = StyleSheet.create({
   base: { minHeight: REGULAR_HEIGHT, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
   large: { minHeight: LARGE_HEIGHT },
+  small: { minHeight: SMALL_HEIGHT, height: SMALL_HEIGHT, paddingHorizontal: space.s4 },
+  smallLabel: type.label,
   icon: { position: 'absolute', left: space.s4, width: ICON_BOX, alignItems: 'center' },
   label: { ...type.body, fontFamily: face.strong },
   pressed: { opacity: PRESSED_OPACITY },
