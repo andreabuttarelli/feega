@@ -1,0 +1,71 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { Popover } from 'bits-ui';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Folder from '@lucide/svelte/icons/folder';
+
+  type Props = { project: string; branch: string | null; open: boolean; onopen: (open: boolean) => void; menu: Snippet };
+
+  let { project, branch, open, onopen, menu }: Props = $props();
+</script>
+
+<Popover.Root {open} onOpenChange={onopen}>
+  <Popover.Trigger class="bar-pill context-pill" aria-label="Project and branch" data-testid="context-pill">
+    <Folder size={14} /><span class="project" data-testid="project-name">{project}</span>{#if branch}<span class="slash">/</span><span class="branch">{branch}</span>{/if}<ChevronDown size={12} />
+  </Popover.Trigger>
+  <Popover.Portal>
+    <Popover.Content class="review-popover context-popover" align="start" sideOffset={6} data-testid="context-popover">
+      {@render menu()}
+    </Popover.Content>
+  </Popover.Portal>
+</Popover.Root>
+
+<style>
+  :global(.context-pill) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    -webkit-app-region: no-drag;
+  }
+
+  :global(.context-pill svg) {
+    flex: none;
+  }
+
+  .project,
+  .branch {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .slash {
+    opacity: 0.45;
+  }
+
+  :global(body:has(.chat-layout) .review-popover.context-popover) {
+    box-sizing: border-box;
+    width: 320px;
+    max-height: 70vh;
+    padding: 8px;
+    overflow: auto;
+    z-index: 90;
+  }
+
+  :global(body .context-popover .scrim) {
+    display: none;
+  }
+
+  :global(body .context-popover .switcher) {
+    position: static;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+    animation: none;
+  }
+</style>

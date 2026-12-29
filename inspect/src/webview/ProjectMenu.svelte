@@ -6,9 +6,9 @@
   import Folder from '@lucide/svelte/icons/folder';
   import type { Layout, Project } from '../host/workspace-model';
 
-  type Props = { workspace: { layout: Layout; projects: Project[]; current: string | null } | null; onpick: (path: string) => void };
+  type Props = { workspace: { layout: Layout; projects: Project[]; current: string | null } | null; onpick: (path: string) => void; inline?: boolean };
 
-  let { workspace, onpick }: Props = $props();
+  let { workspace, onpick, inline = false }: Props = $props();
 
   let open = $state(false);
 
@@ -28,16 +28,10 @@
   }
 </script>
 
-{#if workspace && current}
-  <Popover.Root bind:open>
-    <Popover.Trigger class="project-trigger" title="Switch project" aria-label={`Project ${current.name}`} data-testid="project-button">
-      <Folder size={12} /><span class="project-name" data-testid="project-name">{current.name}</span><ChevronDown size={12} class="project-chevron" />
-    </Popover.Trigger>
-    <Popover.Portal>
-      <Popover.Content class="review-popover project-popover" align="start" sideOffset={4} data-testid="project-popover">
+{#snippet apps(chosen: string)}
         <ul class="list">
           {#each workspace.projects as project (project.path)}
-            {@const here = project.path === current.path}
+            {@const here = project.path === chosen}
             <li>
               <button type="button" class="row" class:current={here} disabled={here} data-testid="project-item" data-project={project.path} onclick={() => pick(project.path)}>
                 <span class="mark">{#if here}<Check size={12} />{/if}</span>
@@ -47,6 +41,18 @@
             </li>
           {/each}
         </ul>
+{/snippet}
+
+{#if workspace && current && inline}
+  {@render apps(current.path)}
+{:else if workspace && current}
+  <Popover.Root bind:open>
+    <Popover.Trigger class="project-trigger" title="Switch project" aria-label={`Project ${current.name}`} data-testid="project-button">
+      <Folder size={12} /><span class="project-name" data-testid="project-name">{current.name}</span><ChevronDown size={12} class="project-chevron" />
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content class="review-popover project-popover" align="start" sideOffset={4} data-testid="project-popover">
+        {@render apps(current.path)}
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>
