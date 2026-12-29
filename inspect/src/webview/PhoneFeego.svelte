@@ -243,6 +243,16 @@
     display: none;
   }
 
+  .feego :global(.phone-row .face.plus) {
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-text) 12%, var(--ui-bg));
+  }
+
+  .feego :global(.phone-row .face.plus svg) {
+    width: 22px;
+    height: 22px;
+  }
+
   .head {
     display: flex;
     justify-content: center;

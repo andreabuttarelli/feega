@@ -21,7 +21,7 @@ export function ChatHead({ speaker, project, status, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP, paddingRight: space.s2 },
+  row: { alignSelf: 'center', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP, paddingRight: space.s2 },
   pressed: { opacity: 0.6 },
   text: { flexShrink: 1 },
   name: { ...type.label, fontFamily: face.strong },
