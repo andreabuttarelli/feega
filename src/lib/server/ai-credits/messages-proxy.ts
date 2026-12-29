@@ -92,7 +92,7 @@ const refusal = (outcome: Reserve, deps: ProxyDeps): Response => {
     return failure(HTTP_TOO_MANY, Failure.RateLimit, 'Too many Feega requests. Try again shortly.', {}, { 'retry-after': String(retryAfter) });
   }
 
-  return failure(HTTP_PAYMENT_REQUIRED, Failure.InsufficientCredits, `Out of Feega credits. Buy more at ${deps.buyUrl}`, { buy_url: deps.buyUrl });
+  return failure(HTTP_PAYMENT_REQUIRED, Failure.InsufficientCredits, `Out of Feega credits. See the monthly plans at ${deps.buyUrl}`, { buy_url: deps.buyUrl });
 };
 
 type Route = {

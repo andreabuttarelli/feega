@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
-import { PLAN, topUpFor } from '$lib/credit-ladder';
+import { PLAN, TOP_UPS_ON, topUpFor } from '$lib/credit-ladder';
 import { generateApiKey } from '$lib/server/cli-auth';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RequestEvent } from '@sveltejs/kit';
@@ -83,6 +83,7 @@ export async function billingPortal(event: Ev) {
 }
 
 const PURCHASES_NOT_READY = 'Purchases open soon.';
+const TOP_UPS_PAUSED = 'Credits come with the monthly plans.';
 
 
 export async function subscribe(event: Ev) {
@@ -167,6 +168,7 @@ export async function cancelPlan(event: Ev) {
 export async function buyOneTime(event: Ev) {
   const owner = await ownerScope(event);
   if (!owner) return fail(403, { billingError: 'Owner only' });
+  if (!TOP_UPS_ON) return fail(409, { billingError: TOP_UPS_PAUSED });
   const { orgId, email } = owner;
   const { supabase } = event.locals;
   if (!(await billingGrantsReady(supabase))) return fail(409, { billingError: PURCHASES_NOT_READY });

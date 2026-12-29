@@ -46,10 +46,10 @@ export function creditsNoticeOf({ state, creditsOutUntilMs, nowMs, savedBranch =
 
   const where = savedBranch ? ` Your work is on ${savedBranch}.` : '';
   if (nowMs >= creditsOutUntilMs) {
-    return `Your credits are out and your work is not saved yet, so this machine stays on. Top up to keep it, or save your work.${where}`;
+    return `Your credits are out and your work is not saved yet, so this machine stays on. Get a monthly plan to keep it, or save your work.${where}`;
   }
 
-  return `Your credits are out. This machine stays on until ${clockOf(creditsOutUntilMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Please top up to keep working.${where}`;
+  return `Your credits are out. This machine stays on until ${clockOf(creditsOutUntilMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Get a monthly plan to keep working.${where}`;
 }
 
 export type CapInput = { state: string | null; capStopsAtMs: number | null; stoppedByCap: boolean; nowMs: number };
@@ -266,7 +266,7 @@ export type Boot = { phase: string; problem: Problem | null };
 const FAILED_PHASE = 'failed';
 const GITHUB_LABEL = 'Connect GitHub';
 const ENV_LABEL = 'Environment variables';
-const CREDITS_LABEL = 'Buy more credits';
+const CREDITS_LABEL = 'See plans';
 const CHOOSE_TITLE = 'Choose an app';
 const EDITOR_LABEL = 'Open the editor anyway';
 

@@ -75,7 +75,7 @@ export const CHECKOUT_LINK = {
     'the owner credential and hand it over once, never stored, never repeated. Only the ' +
     'organization owner can mint one. Free: it works precisely when credits are gone. An ' +
     'organization that already subscribes is refused with already_subscribed and app_billing_url, ' +
-    'where the human manages the plan and buys top-ups. To cancel, the owner uses the billing ' +
+    'where the human manages the plan. To cancel, the owner uses the billing ' +
     'portal link, never this one.',
   method: 'POST',
   path: '/org/billing/checkout',
@@ -96,7 +96,7 @@ const OneTimeCheckoutInputSchema = z
     credits: z
       .number()
       .positive()
-      .describe('One-time top-up in credits: 1000 (€10), 2000 (€20) or 5000 (€50). Any other amount is refused')
+      .describe('Credits to buy once. Paused: every amount is refused, credits come with the monthly plans')
   })
   .strict();
 
@@ -113,12 +113,8 @@ export const ONE_TIME_CHECKOUT_LINK = {
   tool: 'create_one_time_checkout_link',
   title: 'One-time credit purchase link',
   description:
-    'Mint a one-time link where the human buys a fixed batch of credits once, on Stripe\'s own ' +
-    'hosted page — never a subscription. You never pay, never change a plan and never cancel ' +
-    'anything: you return the URL, they complete it. These credits never expire. Only the ' +
-    'organization owner can mint one. An organization with no Stripe customer yet gets one ' +
-    'created on the spot — unlike the subscription link, there is nothing to check out AGAINST ' +
-    'first.',
+    'Paused: credits are sold only with the monthly credit plans, and this is refused with ' +
+    'top_ups_paused. Send the account owner to the billing page to pick a plan.',
   method: 'POST',
   path: '/org/billing/checkout/one-time',
   input: OneTimeCheckoutInputSchema,
@@ -128,7 +124,8 @@ export const ONE_TIME_CHECKOUT_LINK = {
     { error: 'no_org_billing', status: 500 },
     { error: 'stripe_unavailable', status: 502 },
     { error: 'unknown_plan', status: 400 },
-    { error: 'purchases_not_ready', status: 409 }
+    { error: 'purchases_not_ready', status: 409 },
+    { error: 'top_ups_paused', status: 409 }
   ],
   destructive: false
 } satisfies OrgEndpoint;

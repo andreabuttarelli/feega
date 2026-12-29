@@ -160,9 +160,9 @@
       {#if welcome.note}
         <p class="detail" data-testid="welcome-note">{welcome.note.line}</p>
         {#if welcome.note.buyUrl && inApp}
-          <button type="button" class="link" data-testid="welcome-buy" onclick={inApp.purchase}>Buy more credits</button>
+          <button type="button" class="link" data-testid="welcome-buy" onclick={inApp.purchase}>See plans</button>
         {:else if welcome.note.buyUrl}
-          <a class="link" data-testid="welcome-buy" href={welcome.note.buyUrl} target="_blank" rel="noreferrer">Buy more credits</a>
+          <a class="link" data-testid="welcome-buy" href={welcome.note.buyUrl} target="_blank" rel="noreferrer">See plans</a>
         {/if}
       {/if}
       <p class="question">{FIRST_QUESTION}</p>

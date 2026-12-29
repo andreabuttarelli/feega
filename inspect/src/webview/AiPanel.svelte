@@ -116,7 +116,7 @@
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
 
@@ -361,9 +361,9 @@
   };
   const GATE_ACTIONS: Record<GateAction, () => void> = {
     [GateAction.Edit]: () => onedit(),
-    [GateAction.Credits]: () => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')
+    [GateAction.Credits]: () => openOffer(creditsOffer?.url ?? '')
   };
-  const offers = $derived(creditsOffersOf(ai.credits));
+  const creditsOffer = $derived(creditsOfferOf(ai.credits));
   const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const rules = $derived(DETAIL_RULES[chatDetail.level]);
@@ -1237,7 +1237,7 @@
       </p>
     {/each}
     {#if choosing}
-      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
+      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
     {/if}
     {@render opening?.(slug ?? null)}
     {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span>{activity.replace('…', '').toLowerCase()}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
@@ -1321,24 +1321,20 @@
     {#if feegaCredits?.notice}
       <div class="block low" role="status" data-testid="ai-credits-machines">
         <p>{feegaCredits.notice}</p>
-        <button type="button" class="buy-credits" data-testid="ai-buy-credits-machines" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
+        <button type="button" class="buy-credits" data-testid="ai-buy-credits-machines" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
     {#if feegaCredits?.level === CreditsLevel.Low}
       <div class="block low" role="status" data-testid="ai-credits-low">
         <p>Low on Feega credits: {ai.credits?.balance.toLocaleString('en-US')} left.</p>
-        <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
+        <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
     {#if block && !choosing}
       <div class="block" role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
-          <div class="offers">
-            {#each offers as offer (offer.action)}
-              <button type="button" class="buy-credits" class:second={offer.action === CreditsAction.TopUp} data-testid={offer.action === CreditsAction.TopUp ? 'ai-buy-credits-block' : 'ai-change-plan-block'} onclick={() => openOffer(offer.url)}>{offer.label}</button>
-            {/each}
-          </div>
+          <button type="button" class="buy-credits" data-testid="ai-change-plan-block" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
         {/if}
         {#if block === SendBlock.NoAgent}
           {#each installHints as agent (agent.id)}
@@ -1453,7 +1449,7 @@
                   <span class="dot {agent.id === store.agent ? status.dot : 'green'}"></span>
                 </button>
                 {#if agent.id === FEEGA_AGENT && ai.credits && creditsLineOf(ai.credits).buy}
-                  <button type="button" class="agent-option buy" data-testid="ai-buy-credits" onclick={() => openOffer(ai.credits?.buyUrl ?? '')}>Top up</button>
+                  <button type="button" class="agent-option buy" data-testid="ai-buy-credits" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
                 {/if}
               {/each}
               {#if !available.length}<p class="menu-note">No coding agent found on this machine.</p>{/if}
@@ -3031,18 +3027,6 @@
     color: var(--ui-bg, #fff);
     font: inherit;
     cursor: pointer;
-  }
-
-  .offers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .buy-credits.second {
-    background: transparent;
-    color: var(--ui-text);
-    box-shadow: inset 0 0 0 1px var(--ui-border, currentColor);
   }
 
   .install-row {

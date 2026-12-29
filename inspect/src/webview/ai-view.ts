@@ -88,7 +88,7 @@ export const BLOCK_MESSAGES: Record<SendBlock, string> = {
   [SendBlock.NoAgent]: 'No coding agent found on this computer. Install one (Claude Code, Codex…) to chat',
   [SendBlock.Choose]: 'Choose an agent to send this message.',
   [SendBlock.Connecting]: 'Connecting to the agent. Your message is kept.',
-  [SendBlock.OutOfCredits]: 'Out of Feega credits. Top up or change your plan to send this. Your message is kept.'
+  [SendBlock.OutOfCredits]: 'Out of Feega credits. A monthly plan lets you send this. Your message is kept.'
 };
 
 type SendContext = { agent: string | null; detected: number; state: AiState; credits?: AiCredits | null };
@@ -145,22 +145,14 @@ export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.no
 
 export const shownBlock = (block: SendBlock | null, machinesNotice: string | undefined): SendBlock | null => (block === SendBlock.OutOfCredits && machinesNotice ? null : block);
 
-export enum CreditsAction {
-  TopUp = 'top-up',
-  ChangePlan = 'change-plan'
-}
+export type CreditsOffer = { label: string; url: string };
 
-export type CreditsOffer = { action: CreditsAction; label: string; url: string };
-
-export function creditsOffersOf(credits: AiCredits | null): CreditsOffer[] {
+export function creditsOfferOf(credits: AiCredits | null): CreditsOffer | null {
   if (!credits) {
-    return [];
+    return null;
   }
 
-  const topUp = { action: CreditsAction.TopUp, label: 'Top up', url: credits.buyUrl };
-  const planLabel = credits.plan ? 'Change plan' : 'Monthly plans';
-
-  return credits.planUrl ? [{ action: CreditsAction.ChangePlan, label: planLabel, url: credits.planUrl }, topUp] : [topUp];
+  return { label: credits.plan ? 'Change plan' : 'See plans', url: credits.planUrl ?? credits.buyUrl };
 }
 
 export type AgentMark = { logo: AgentLogo | null; initial: string };
