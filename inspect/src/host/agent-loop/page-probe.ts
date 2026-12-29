@@ -1,6 +1,6 @@
 import { bridgeRules, type CheckReport } from '../../webview/site-issues';
 import { launchChrome, type Chrome, type ChromePage } from './chrome';
-import { installedBrowser } from '../render-page';
+import { installedBrowser, NO_BROWSER } from '../render-page';
 import { Device } from './frames';
 import type { RawOutline } from './outline-view';
 
@@ -15,7 +15,6 @@ export const OUTLINE_CAP = 80;
 const LINK_CONCURRENCY = 3;
 const BRIDGE_WAIT_MS = 5000;
 const NO_BRIDGE = 'The page did not answer Feega. Add feega-source-map to the project and restart the dev server.';
-const NO_BROWSER = 'No headless browser is installed here. Run npx playwright install chromium, or set FEEGA_CHROMIUM to a Chrome binary.';
 const SHEET_GAP = 24;
 const LABEL_HEIGHT = 40;
 const PNG_WIDTH_AT = 16;

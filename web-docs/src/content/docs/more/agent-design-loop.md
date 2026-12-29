@@ -7,7 +7,7 @@ sidebar:
 
 An agent that edits a page blind guesses at spacing, contrast and mobile. Five Feega tools close the loop: it looks, finds what is wrong, fixes it and looks again, in a [page variant](/editing/page-variants/) so your files stay as they are.
 
-[Connect your agent](/more/connect-your-agent-via-mcp/) first. The tools need Feega open in the project (`npx feega` or the VS Code panel) and the project set up with `feega-source-map`. Looking at a page needs a headless Chrome on your machine: if there is none, the tool says so, and `npx playwright install chromium` adds one.
+[Connect your agent](/more/connect-your-agent-via-mcp/) first. The tools need Feega open in the project (`npx feega` or the VS Code panel) and the project set up with `feega-source-map`. Looking at a page uses the Chrome, Chromium, Edge or Brave on your machine. Without one, the agent says it could not check how the page looks.
 
 ## The tools
 
