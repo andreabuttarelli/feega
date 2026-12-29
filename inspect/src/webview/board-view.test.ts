@@ -105,3 +105,11 @@ describe('when the app is down', () => {
     [ServerState.Running, ServerState.Reloading, ServerState.Starting, ServerState.Detecting, ServerState.Installing].forEach((state) => expect(appIsDown(state)).toBe(false));
   });
 });
+
+describe('a view made from a flow', () => {
+  it('keeps that a clicked name is a link, so a page called Order is not held', () => {
+    const flow = { start: '/', steps: [flowStep(StepKind.Click, "Click 'Order'", { name: 'Order', link: true })] };
+
+    expect(viewFromFlow(flow, 1, null).steps[0].link).toBe(true);
+  });
+});
