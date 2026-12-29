@@ -246,7 +246,7 @@ export async function applyDesign(data: DesignData, ask: ApplyAsk, deps: ApplyDe
   return {
     pages: screens.filter(({ decision }) => PAGE_INTO.has(decision.into)).map(({ id, name, decision }) => ({ id, route: `/${planned.get(name)!.route}`, files: planned.get(name)!.files.map((file) => file.path), updated: decision.into === Into.Update })),
     boards: (madeOf(offer, fresh).boards ?? []).map(({ id, name }) => ({ id, name })),
-    files: fresh.map((draft) => draft.path),
+    files: [...new Set([...fresh, ...writes].map(({ path }) => path))],
     tokens: {
       added: chosen.filter((row) => row.action === DiffAction.Add).map((row) => row.name),
       changed: changed.map((row) => row.name),

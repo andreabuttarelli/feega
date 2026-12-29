@@ -69,6 +69,18 @@ async function project() {
 
 const paths = (confirm: { mock: { calls: Replacement[][][] } }) => confirm.mock.calls[0]![0].map(({ detail }) => detail).join('\n');
 
+describe('what the agent is told', () => {
+  it('names every file the import wrote, wired ones included', async () => {
+    const { design, confirm } = await project();
+
+    const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'pricing', into: Into.Page, route: '/pricing' }], tokens: { add: 'all' } });
+    const asked = confirm.mock.calls[0]![0].map(({ detail }) => detail);
+
+    expect(asked).toContain('src/routes/+layout.svelte');
+    expect((out as unknown as { files: string[] }).files).toEqual(expect.arrayContaining(asked));
+  });
+});
+
 describe('what the person is asked', () => {
   it('asks nothing for boards only, and leaves the code of the app alone', async () => {
     const { design, confirm, read } = await project();
@@ -98,7 +110,7 @@ describe('what the person is asked', () => {
     const { design, confirm, write } = await project();
     confirm.mockResolvedValue(false);
 
-    const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'pricing', into: Into.Page, route: '/pricing' }] });
+    const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'pricing', into: Into.Page, route: '/pricing' }], tokens: { add: 'all' } });
 
     expect(out.error).toContain('did not agree');
     expect(write).not.toHaveBeenCalled();
