@@ -39,6 +39,8 @@
   import { openChats } from './open-chats.svelte';
   import { PROMPT_PLACEHOLDER } from '../../../packages/chat-mirror/src/prompt';
   import OpenMark from './OpenMark.svelte';
+  import CtaButton from './CtaButton.svelte';
+  import { CtaLook } from './cta-look';
   import PillFace from './PillFace.svelte';
   import FacePicker from './FacePicker.svelte';
   import FeegoFaceMenu from './FeegoFaceMenu.svelte';
@@ -1182,8 +1184,8 @@
             {#if asked.quiet}<p class="permission-quiet">{asked.quiet}</p>{/if}
             {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
             <div class="choices">
-              {#if split.deny}<button type="button" data-testid="ai-option" onclick={() => answer(item.id, split.deny!.id, split.deny!.name)}>{PHONE_DENY}</button>{/if}
-              {#if split.allow}<button type="button" class="allow" data-testid="ai-option" onclick={() => answer(item.id, split.allow!.id, split.allow!.name)}>{PHONE_ALLOW}</button>{/if}
+              {#if split.deny}<CtaButton data-testid="ai-option" onclick={() => answer(item.id, split.deny!.id, split.deny!.name)}>{PHONE_DENY}</CtaButton>{/if}
+              {#if split.allow}<CtaButton look={CtaLook.Main} data-testid="ai-option" onclick={() => answer(item.id, split.allow!.id, split.allow!.name)}>{PHONE_ALLOW}</CtaButton>{/if}
             </div>
             {#if split.standing}<button type="button" class="standing" data-testid="ai-option" onclick={() => answer(item.id, split.standing!.id, split.standing!.name)}>always allow this</button>{/if}
           {:else if phone}
