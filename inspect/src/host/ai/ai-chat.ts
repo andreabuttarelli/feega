@@ -1,3 +1,4 @@
+import { awaitsAnswer, lastAgentText } from '../ask-first/waiting';
 import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
 import { identitiesOf, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
@@ -2014,6 +2015,19 @@ export function aiChat(deps: AiChatDeps) {
     return true;
   }
 
+  async function offer(slug: string, text: string): Promise<boolean> {
+    load();
+    const chat = latestOf(slug);
+
+    return chat && awaitsAnswer(chat.record.items) ? false : announce(slug, text);
+  }
+
+  function lastSaid(slug: string, id?: string): string | null {
+    load();
+
+    return lastAgentText(((id && chats.get(id)) || latestOf(slug))?.record.items ?? []);
+  }
+
   function exchange(id: string | undefined, typed: string, reply: string, by?: Sender) {
     const chat = target(id);
     if (!chat) {
@@ -2487,6 +2501,8 @@ export function aiChat(deps: AiChatDeps) {
     setup,
     endRun,
     announce,
+    offer,
+    lastSaid,
     takeBack,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,

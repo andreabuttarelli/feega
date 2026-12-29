@@ -10,6 +10,7 @@ type Proposing = Extract<HostMessage, { kind: ToHost.Propose }>;
 
 type Chat = {
   slugOf: (id?: string) => string | null;
+  lastSaid: (slug: string, id?: string) => string | null;
   chatIdOf: (slug: string) => string | undefined;
   exchange: (id: string | undefined, typed: string, reply: string, by?: Sender) => void;
   start: (agent: NonNullable<Sending['run']>, role: RoleStart | null, placed?: (chat: string) => void, request?: string) => Promise<unknown>;
@@ -23,7 +24,7 @@ export const fixesOffer = (m: Proposing): Offer => ({ starter: Starter.Fixes, ag
 export function panelSend({ asks, ai, roleOf, authored }: Deps): (m: Sending, note?: string) => Promise<void> {
   return async (m, note) => {
     const slug = m.origin === MessageOrigin.Feega ? null : (m.slug ?? ai.slugOf(m.chat));
-    const heard = slug === null ? { kind: HeardKind.Pass as const } : await asks.heard(slug, m.text);
+    const heard = slug === null ? { kind: HeardKind.Pass as const } : await asks.heard(slug, m.text, ai.lastSaid(slug, m.chat));
     const starts = Boolean(m.run) && !m.chat;
     const sender = m.mid ? { ...authored(m), mids: [m.mid] } : authored(m);
     const chat = starts ? undefined : (m.chat ?? (heard.kind === HeardKind.Pass || slug === null ? undefined : ai.chatIdOf(slug)));
