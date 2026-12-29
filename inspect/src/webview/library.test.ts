@@ -65,7 +65,7 @@ describe('tier filter', () => {
   });
 
   it('labels every choice', () => {
-    expect(TIERS.map((t) => t.label)).toEqual(['All', 'Free', 'Feega Teams']);
+    expect(TIERS.map((t) => t.label)).toEqual(['All', 'Free', 'Teams']);
   });
 });
 

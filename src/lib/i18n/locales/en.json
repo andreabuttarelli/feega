@@ -332,8 +332,8 @@
         "creditsMoreBefore": "Need more before the renewal?",
         "creditsPerThousand": "{price} per 1,000 credits",
         "cpTitle": "billing",
-        "cpRunTitle": "Run agents and projects in the cloud on Feega credits",
-        "cpRunSub": "Claude Opus, Sonnet and Haiku with no key, and projects in the cloud with no setup. Your own computer stays free. One square is {count} credits.",
+        "cpRunTitle": "Run agents and cloud projects on Feega credits",
+        "cpRunSub": "Claude Opus, Sonnet and Haiku with no key, and cloud projects with no setup. Your own computer stays free. One square is {count} credits.",
         "cpVat": "Prices exclude VAT. Cancel any time",
         "cpMonth": "a month",
         "cpRecommended": "recommended",
@@ -375,14 +375,14 @@
         "cpEditors": "Editors",
         "cpEditorsDetail": "{count} people can edit. Viewers and clients are free",
         "cpCost": "What things cost",
-        "cpOut": "Your credits are out. Your projects in the cloud sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
-        "cpOutUntil": "Your credits are out. Your projects in the cloud stay on until {time}, then sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
-        "cpAccessEnded": "Your projects stay readable and you can export them. Editing and projects in the cloud resume when the plan is paid.",
+        "cpOut": "Your credits are out. Your cloud projects sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
+        "cpOutUntil": "Your credits are out. Your cloud projects stay on until {time}, then sleep once your work is safe. You can keep working on your own computer for free. Change your monthly plan to carry on here.",
+        "cpAccessEnded": "Your projects stay readable and you can export them. Editing and cloud projects resume when the plan is paid.",
         "cpAccessSeats": "More editors than paid seats: the projects are read only. Nobody was removed. Add seats to edit again.",
         "cpLegendLeft": "Left {count}",
         "cpLegendAi": "AI {count}",
-        "cpLegendMachines": "Projects in the cloud {count}",
-        "cpCostMachine": "A running project in the cloud uses {hour} credits an hour, nothing while it sleeps",
+        "cpLegendMachines": "Cloud projects {count}",
+        "cpCostMachine": "A running cloud project uses {hour} credits an hour, nothing while it sleeps",
         "cpCostEdit": "A small edit uses about {credits}",
         "cpInvoices": "Invoices",
         "cpInvoicesDetail": "Receipts, invoices and your card",
@@ -560,11 +560,11 @@
       "plan": {
         "solo": {
           "title": "Solo, free",
-          "body": "One editor uses the free editor on their computer. Live share and collaboration need Feega Teams seats for every editor: {price} per editor a month. Viewers are always free."
+          "body": "One editor is free. Live share and collaboration need a seat for every editor: {price} per editor a month. Viewers are always free."
         },
         "free": {
           "title": "Feega Teams is free for now",
-          "body": "For a limited time every editor and viewer uses Feega Teams for free, with live share and client previews. Projects in the cloud are paid."
+          "body": "For a limited time every editor and viewer uses Feega Teams for free, with live share and client previews. Cloud projects are paid."
         },
         "team": {
           "title": "Feega Teams",
@@ -572,7 +572,7 @@
         },
         "needs": {
           "title": "Feega Teams needs payment",
-          "body": "Your team has {count} editors and no Feega Teams. Editors other than you can't use Feega Teams.",
+          "body": "Your team has {count} editors and no Feega Teams plan. Editors other than you can't edit until it starts.",
           "bodyMember": "This team has {count} editors and no subscription yet. Ask the owner to start Feega Teams."
         },
         "pastDue": "Payment is past due. Update your card in billing to keep adding editors.",
@@ -705,7 +705,7 @@
       },
       "gate": {
         "seatsTitle": "Feega Teams needs seats",
-        "seatsBody": "Your team has {editors} editors. The free editor is for one editor. From two, the team subscribes to Feega Teams for every editor. Viewers are always free.",
+        "seatsBody": "Your team has {editors} editors. One editor is free. From two, the team subscribes for every editor. Viewers are always free.",
         "seatsAsk": "Ask the owner of your team to subscribe.",
         "reload": "Reload"
       }

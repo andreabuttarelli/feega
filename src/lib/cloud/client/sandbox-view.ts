@@ -46,20 +46,20 @@ export function creditsNoticeOf({ state, creditsOutUntilMs, nowMs, savedBranch =
 
   const where = savedBranch ? ` Your work is on ${savedBranch}.` : '';
   if (nowMs >= creditsOutUntilMs) {
-    return `Your credits are out and your work is not saved yet, so this project in the cloud stays on. Get a monthly plan to keep it, or save your work.${where}`;
+    return `Your credits are out and your work is not saved yet, so this cloud project stays on. Get a monthly plan to keep it, or save your work.${where}`;
   }
 
-  return `Your credits are out. This project in the cloud stays on until ${clockOf(creditsOutUntilMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Get a monthly plan to keep working.${where}`;
+  return `Your credits are out. This cloud project stays on until ${clockOf(creditsOutUntilMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Get a monthly plan to keep working.${where}`;
 }
 
 export type CapInput = { state: string | null; capStopsAtMs: number | null; stoppedByCap: boolean; nowMs: number };
 
 export function capNoticeOf({ state, capStopsAtMs, stoppedByCap, nowMs }: CapInput): string | null {
   if (state !== null && SERVING.has(state) && capStopsAtMs !== null) {
-    return `Your team reached its usage limit. This project in the cloud stays on until ${clockOf(capStopsAtMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Ask a team admin to raise the limit to keep working.`;
+    return `Your team reached its usage limit. This cloud project stays on until ${clockOf(capStopsAtMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Ask a team admin to raise the limit to keep working.`;
   }
   if (state === 'stopped' && stoppedByCap) {
-    return 'This project in the cloud was stopped because your team reached its usage limit. Your work was saved first. Ask a team admin to raise the limit, then open it again.';
+    return 'This cloud project was stopped because your team reached its usage limit. Your work was saved first. Ask a team admin to raise the limit, then open it again.';
   }
 
   return null;
@@ -95,7 +95,7 @@ const BOOT_POLL_MS = 1500;
 const STEADY_POLL_MS = 4000;
 
 const STAGE_MESSAGE: Record<string, string> = {
-  creating: 'creating the project in the cloud',
+  creating: 'creating your cloud project',
   installing: 'fetching the repository',
   starting: 'installing and starting',
   stopping: 'saving your last changes, then opening'
@@ -104,7 +104,7 @@ const STAGE_MESSAGE: Record<string, string> = {
 export const pollMsOf = (state: string | null): number => (state && state in STAGE_MESSAGE ? BOOT_POLL_MS : STEADY_POLL_MS);
 const STARTING_APP = 'starting the app';
 const EDITOR_PHASE = 'opening the editor';
-const OPENING_MESSAGE = 'creating the project in the cloud';
+const OPENING_MESSAGE = 'creating your cloud project';
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
 type Entry = { message: string; action: Action };
@@ -117,27 +117,27 @@ const BY_ERROR: Record<string, Entry> = {
   project_not_found: blocked('This project does not exist or you cannot see it.', Action.Dashboard),
   invalid_project: blocked('This project link is not valid.', Action.Dashboard),
   project_has_no_repo: blocked('This project has no repository to open.', Action.Dashboard),
-  sandbox_not_configured: blocked('Projects in the cloud are not set up yet.')
+  sandbox_not_configured: blocked('Cloud projects are not set up yet.')
 };
 
 const BY_REFUSAL: Record<string, Entry> = {
   out_of_credits: blocked("You used this month's credits.", Action.BuyCredits),
-  needs_plan: blocked('Projects in the cloud run your app in the browser from any device, part of Feega Cloud.', Action.Upgrade),
+  needs_plan: blocked('Cloud projects run your app in the browser from any device, part of Feega Cloud.', Action.Upgrade),
   not_allowed: blocked('Feega Cloud is not enabled for your team.'),
-  killed: blocked('Projects in the cloud are switched off by Feega right now.'),
-  unconfigured: blocked('Projects in the cloud are not set up yet, so none can start.'),
-  cap_daily: blocked('Your team reached its daily limit for projects in the cloud. Try again tomorrow.'),
+  killed: blocked('Cloud projects are switched off by Feega right now.'),
+  unconfigured: blocked('Cloud projects are not set up yet, so none can start.'),
+  cap_daily: blocked('Your team reached its daily limit for cloud projects. Try again tomorrow.'),
   cloud_full: blocked('Cloud is full for today.'),
-  no_machines: blocked('All projects in the cloud are in use right now. Your work is saved. Try again in a few minutes.'),
-  cap_monthly: blocked('Your team reached its monthly limit for projects in the cloud.'),
-  email_unconfirmed: blocked('Confirm your email to open a project in the cloud.'),
-  account_too_new: blocked('Projects in the cloud open 24 hours after sign-up, or right away on Feega Cloud.'),
+  no_machines: blocked('Feega Cloud is full right now. Your work is saved. Try again in a few minutes.'),
+  cap_monthly: blocked('Your team reached its monthly limit for cloud projects.'),
+  email_unconfirmed: blocked('Confirm your email to open a cloud project.'),
+  account_too_new: blocked('Cloud projects open 24 hours after sign-up, or right away on Feega Cloud.'),
   too_many_starts: blocked('This project failed to start three times in a row. Try again in a few minutes.'),
-  unsaved_changes: blocked('Another project in the cloud has unsaved changes. Save them, then try again.'),
+  unsaved_changes: blocked('Another cloud project has unsaved changes. Save them, then try again.'),
   no_commit: blocked('This project has no commit to open yet.'),
-  paused_review: blocked('Projects in the cloud are paused for your account while we review its use.'),
-  limit_concurrent: blocked('You have reached the number of projects in the cloud that can run at once. Stop one first.'),
-  limit_daily: blocked('You used your hours for projects in the cloud today. Try again later.'),
+  paused_review: blocked('Cloud projects are paused for your account while we review its use.'),
+  limit_concurrent: blocked('You have reached the number of cloud projects that can run at once. Stop one first.'),
+  limit_daily: blocked('You used your hours for cloud projects today. Try again later.'),
   env_unreadable: blocked(`${VARIABLE_TOKEN} is unreadable. Replace it in Environment variables.`, Action.EnvVars)
 };
 
