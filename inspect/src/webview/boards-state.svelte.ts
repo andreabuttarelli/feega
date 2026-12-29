@@ -30,7 +30,7 @@ let counter = 0;
 const waiting = new Map<number, (reply: Reply) => void>();
 const history = new Map<string, Steps>();
 const placeTimers = new Map<string, Map<string, Partial<Box>>>();
-const contentTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const contentTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>();
 const contentBases = new Map<string, string>();
 let placeTimer: ReturnType<typeof setTimeout> | null = null;
 let inflight = 0;
@@ -254,6 +254,7 @@ function take(remote: Board[], frames: FrameSupport | undefined) {
   const before = boardOf(open)?.items.map((one) => one.id) ?? null;
   const merged = mergeBoards(boards.list, known, remote);
   boards.list = merged.boards.map(adopted);
+  remote.forEach((one) => history.get(one.id)?.absorb(knownItems(one.id), one.items));
   known.clear();
   remote.forEach((one) => known.set(one.id, { title: one.title, items: one.items.map((it) => ({ ...it })) }));
   const arrived = arrivedItem(before, boardOf(open)?.items.map((one) => one.id) ?? []);
@@ -455,16 +456,42 @@ export function writeContent(boardId: string, id: string, content: string) {
   const key = `${boardId}/${id}`;
   contentBases.has(key) || contentBases.set(key, item.content);
   item.content = content;
-  clearTimeout(contentTimers.get(key));
-  contentTimers.set(
-    key,
-    setTimeout(() => {
-      contentTimers.delete(key);
-      const base = contentBases.get(key);
-      contentBases.delete(key);
-      void ask({ op: 'update', board: boardId, id, patch: { content, base } }).then((reply) => reply.ok && reply.conflict && keptBoth(boardId, reply.conflict));
-    }, CONTENT_DELAY_MS)
-  );
+  clearTimeout(contentTimers.get(key)?.timer);
+  const run = () => {
+    contentTimers.delete(key);
+    const base = contentBases.get(key);
+    contentBases.delete(key);
+    void ask({ op: 'update', board: boardId, id, patch: { content, base } }).then((reply) => reply.ok && reply.conflict && keptBoth(boardId, reply.conflict));
+  };
+  contentTimers.set(key, { timer: setTimeout(run, CONTENT_DELAY_MS), run });
+}
+
+export function flushBoards() {
+  placeTimer && clearTimeout(placeTimer);
+  placeTimer = null;
+  [...placeTimers.keys()].forEach(flushPlacements);
+  [...contentTimers.values()].forEach(({ timer, run }) => (clearTimeout(timer), run()));
+}
+
+export function closeBoards() {
+  flushBoards();
+  send = () => undefined;
+  retryTimer && clearTimeout(retryTimer);
+  retryTimer = null;
+  inflight = attempts = 0;
+  reading = stale = false;
+  [waiting, history, known, owed].forEach((one) => one.clear());
+  Object.assign(boards, { list: [], open: null, item: null, selected: [], inside: null, hover: null, loaded: false, unsaved: false, conflict: null, arrival: null });
+}
+
+export function peerMoved(boardId: string, boxes: ({ id: string } & Box)[]) {
+  const items = boardOf(boardId)?.items ?? [];
+  const before = knownItems(boardId);
+  const moved = new Map(boxes.filter(({ id }) => !owed.has(`${boardId}/${id}`)).map(({ id, ...box }) => [id, box]));
+  const after = before.map((one) => (moved.has(one.id) ? { ...one, ...moved.get(one.id) } : one));
+  items.forEach((one) => Object.assign(one, moved.get(one.id)));
+  history.get(boardId)?.absorb(before, after);
+  known.has(boardId) && (known.get(boardId)!.items = after);
 }
 
 const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '', [ItemKind.View]: '-', [ItemKind.Component]: '-' };
@@ -550,8 +577,7 @@ export function duplicate(boardId: string, ids: string[]) {
   const board = boardOf(boardId);
   const sources = board?.items.filter((one) => ids.includes(one.id)) ?? [];
   const made = sources.flatMap((one) => {
-    const id = addItem(boardId, { kind: one.kind, content: one.content, at: { x: one.x + one.w / 2 + OFFSET, y: one.y + one.h / 2 + OFFSET }, ext: one.source.split('.').pop(), author: one.author });
-    id && place(boardId, [{ id, x: one.x + OFFSET, y: one.y + OFFSET, w: one.w, h: one.h }], false);
+    const id = addItem(boardId, { kind: one.kind, content: one.content, at: { x: one.x + one.w / 2 + OFFSET, y: one.y + one.h / 2 + OFFSET }, ext: one.source.split('.').pop(), author: one.author, size: { w: one.w, h: one.h } });
 
     return id ? [id] : [];
   });
