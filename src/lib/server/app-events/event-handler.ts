@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { withoutText } from '../../../../inspect/src/host/events/app-event';
 import { ID_HEADER, Verdict, checkComposio } from './composio-signature';
-import { Queued, type AppStore } from './store';
+import { Queued, type AppStore, type HeldTrigger } from './store';
 
 export const MAX_BODY_CHARS = 256 * 1024;
 
@@ -15,7 +15,9 @@ enum Http {
   Unavailable = 503
 }
 
-export type EventDeps = { store: AppStore; secret: string | undefined; now: () => number };
+export type Heard = { held: HeldTrigger; hosted: string[]; payload: unknown; dedupe: string; at: number };
+
+export type EventDeps = { store: AppStore; secret: string | undefined; now: () => number; heard?: (event: Heard) => Promise<unknown> };
 
 type Envelope = { type?: unknown; metadata?: { trigger_id?: unknown; trigger_slug?: unknown; connected_account_id?: unknown; user_id?: unknown }; data?: unknown };
 
@@ -23,7 +25,7 @@ const refuse = (error: string, status: Http): Response => json({ error }, { stat
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
-export async function handleAppEvent(request: Request, { store, secret, now }: EventDeps): Promise<Response> {
+export async function handleAppEvent(request: Request, { store, secret, now, heard }: EventDeps): Promise<Response> {
   if (!secret) {
     return refuse('app_events_not_configured', Http.Unavailable);
   }
@@ -55,8 +57,10 @@ export async function handleAppEvent(request: Request, { store, secret, now }: E
 
   const dedupe = request.headers.get(ID_HEADER) as string;
   const payload = withoutText(envelope.data ?? {});
+  const subscribers = await store.subscribers(held);
+  await heard?.({ held, hosted: subscribers.map((one) => one.routineId), payload, dedupe, at: now() });
   const results: Queued[] = [];
-  for (const subscriber of await store.subscribers(held)) {
+  for (const subscriber of subscribers) {
     results.push(await store.queue({ orgId: held.orgId, hookId: subscriber.hookId, hostId: subscriber.hostId, routineId: subscriber.routineId, slug: held.slug, toolkit: held.toolkit, payload, dedupe, receivedAt: new Date(now()).toISOString() }));
   }
 

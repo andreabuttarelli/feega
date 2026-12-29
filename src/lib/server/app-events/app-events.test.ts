@@ -129,6 +129,7 @@ function fakePort(accounts: Record<string, string[]>) {
   let next = 0;
   const port: TriggerPort = {
     connected: async () => ['linear'],
+    connectors: async () => ({}),
     accounts: async (org) => accounts[org] ?? [],
     create: async (org, key) => {
       if (!(accounts[org] ?? []).length) {

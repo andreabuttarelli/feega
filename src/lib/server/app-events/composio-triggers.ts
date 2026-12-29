@@ -8,7 +8,7 @@ type Config = { apiKey: string; fetcher?: typeof fetch };
 
 type Page<T> = { items?: T[]; next_cursor?: string | null };
 
-type RawAccount = { id: string; toolkit?: { slug?: string } };
+type RawAccount = { id: string; alias?: string | null; toolkit?: { slug?: string } };
 
 type RawKind = { slug: string; name?: string; description?: string; config?: unknown; toolkit?: { slug?: string } };
 
@@ -47,6 +47,18 @@ export function composioTriggers({ apiKey, fetcher = fetch }: Config): TriggerPo
 
   return {
     connected: async (orgId) => [...new Set((await accountsOf(orgId)).flatMap((account) => account.toolkit?.slug ?? []))],
+
+    async connectors(orgId) {
+      const found: Record<string, string[]> = {};
+      for (const account of await accountsOf(orgId)) {
+        const slug = account.toolkit?.slug;
+        if (slug) {
+          (found[slug] ??= []).push(account.alias ?? '');
+        }
+      }
+
+      return found;
+    },
 
     accounts: async (orgId) => (await accountsOf(orgId)).map((account) => account.id),
 

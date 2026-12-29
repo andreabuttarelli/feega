@@ -7,7 +7,7 @@ import { can, type OrgAction, type OrgRole } from '$lib/org-roles';
 const FORBIDDEN = 403;
 const NOT_FOUND = 404;
 
-export type TeamAccess = { orgId: string; orgName: string; role: OrgRole; userName: string };
+export type TeamAccess = { orgId: string; orgName: string; role: OrgRole; userName: string; userId: string };
 
 const nameOf = (user: User): string => String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? user.email ?? 'a teammate');
 
@@ -27,5 +27,5 @@ export async function teamAccessOf(request: Request, url: URL, action: OrgAction
     return json({ error: 'forbidden' }, { status: FORBIDDEN });
   }
 
-  return { orgId: membership.org.id, orgName: membership.org.name, role: membership.role, userName: nameOf(bearer.user) };
+  return { orgId: membership.org.id, orgName: membership.org.name, role: membership.role, userName: nameOf(bearer.user), userId: bearer.user.id };
 }

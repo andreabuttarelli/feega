@@ -24,6 +24,11 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
+    path: 'src/lib/server/proactive/db-store.ts — proactiveDb (cron /api/v1/proactive/tick, route /api/v1/me/proactive, Composio events)',
+    why: 'The clock and the app events run with no user and no JWT, and a Cloud machine proves itself with its signed credential, not a session. The tables grant nothing to anon/authenticated. The machine route reads and writes only the project of the sandbox row named by the credential, inside its org, after checking the person who opened it can still edit; events are written only for projects of the org that owns the trigger.',
+    tables: ['proactive_projects', 'proactive_events', 'proactive_runs', 'proactive_looks', 'proactive_ai_holds', 'proactive_claims', 'proactive_consents', 'orgs_members', 'team_projects', 'sandboxes', 'profiles']
+  },
+  {
     path: 'src/lib/server/page-shares/public-db.ts — pageShareDb (route /v/[token])',
     why: "A shared page is opened by anyone who holds the link, with no account and no session, so no user JWT exists and RLS would hide the row from everyone. The route accepts only a token from the URL, hashes it with sha256 and reads the one page_shares row whose token_hash matches and whose revoked_at is null, selecting only title and html. It writes nothing, lists nothing and never reads a row by id or org. The token is 32 random bytes and only its hash is stored, so a row cannot be found without the link. Creating and revoking links runs with the owner's own JWT under RLS, never with this client.",
     tables: ['page_shares']

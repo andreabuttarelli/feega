@@ -6,6 +6,7 @@ import { appsAccess } from '$lib/server/composio/apps-access-live';
 import { Category } from '$lib/server/composio/categories';
 import { toolkitsPort } from '$lib/server/composio/instance';
 import { ToolkitsError, ToolkitsFailure } from '$lib/server/composio/toolkits-port';
+import { recordConsent } from '$lib/server/proactive/live';
 
 const BAD_REQUEST = 400;
 const BAD_GATEWAY = 502;
@@ -55,7 +56,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
   }
 
   try {
-    return json(await toolkitsPort().startConnect(access.orgId, toolkit, access.userName, `${url.origin}/app`));
+    const started = await toolkitsPort().startConnect(access.orgId, toolkit, access.userId, `${url.origin}/app`);
+    await recordConsent(access.orgId, toolkit, access.userId);
+
+    return json(started);
   } catch (error) {
     return failed(error);
   }

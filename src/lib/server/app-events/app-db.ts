@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
+import { env } from '$env/dynamic/private';
+import { watchSubscriptions } from '$lib/server/proactive/db-store';
+import { switchedOn } from '$lib/server/proactive/rules';
 import { configKeyOf, Queued, type AppStore, type HeldTrigger, type Subscription } from './store';
 
 const APP_DB_PATH = 'src/lib/server/app-events/app-db.ts';
@@ -35,7 +38,7 @@ function check<T>(result: { data: T; error: { message: string } | null }): T {
 }
 
 export const appStoreOf = (db: SupabaseClient): AppStore => ({
-  subscriptions: async (orgId) => (check(await db.from('app_subscriptions').select('*').eq('org_id', orgId)) as SubRow[]).map(subOf),
+  subscriptions: async (orgId) => [...(check(await db.from('app_subscriptions').select('*').eq('org_id', orgId)) as SubRow[]).map(subOf), ...(switchedOn(env) ? await watchSubscriptions(db, orgId) : [])],
 
   async replaceHost(hostId, orgId, subscriptions) {
     check(await db.from('app_subscriptions').delete().eq('host_id', hostId).eq('org_id', orgId));
