@@ -2,7 +2,9 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { nextText } from './compose';
 import { routineHost } from './host';
+import { TriggerKind, type Routine } from './routine';
 
 const NOON_UTC = Date.parse('2026-12-29T12:00:00Z');
 
@@ -54,5 +56,14 @@ describe('a schedule read in the person time zone', () => {
     await routines.setEnabled('morning', true);
 
     expect((await routines.list())[0].next).toBe(Date.parse('2026-12-29T14:00:00Z'));
+  });
+});
+
+describe('the next run Feego tells the person', () => {
+  it('is in their zone, not the machine one', () => {
+    const daily = { trigger: { kind: TriggerKind.Cron, schedule: '0 9 * * *' } } as Routine;
+
+    expect(nextText(daily, NOON_UTC, 'Europe/Rome')).toBe('Wed 30 Dec 09:00');
+    expect(nextText(daily, NOON_UTC, 'America/New_York')).toBe('Tue 29 Dec 09:00');
   });
 });

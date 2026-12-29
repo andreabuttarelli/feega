@@ -1,5 +1,6 @@
-import { nextRun, parseCron } from './cron';
+import { parseCron } from './cron';
 import { DEFAULT_LIMITS, TRIGGERS, TriggerKind, parseRoutine, routineProblem, type Limits, type Routine } from './routine';
+import { nextIn, wallOf } from './zone';
 
 const HOME = '/';
 const ID_CHARS = 64;
@@ -102,17 +103,17 @@ const whenOf = (ms: number): string => {
   return `${WEEKDAYS[at.getDay()]} ${at.getDate()} ${MONTHS[at.getMonth()]} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 };
 
-export function nextText(routine: Routine, now: number): string | null {
+export function nextText(routine: Routine, now: number, zone: string | null = null): string | null {
   const spec = routine.trigger.kind === TriggerKind.Cron ? parseCron(routine.trigger.schedule) : null;
-  const at = spec ? nextRun(spec, now) : null;
+  const at = spec ? nextIn(spec, now, zone) : null;
 
-  return at === null ? null : whenOf(at);
+  return at === null ? null : whenOf(zone ? wallOf(at, zone) : at);
 }
 
-export function describeRoutine(routine: Routine, now: number): string {
+export function describeRoutine(routine: Routine, now: number, zone: string | null = null): string {
   const label = TRIGGERS[routine.trigger.kind].label(routine.trigger);
   const state = routine.enabled ? 'On.' : 'Off.';
-  const next = nextText(routine, now);
+  const next = nextText(routine, now, zone);
   const rest = next === null ? 'It runs when the event arrives, after you say yes.' : `${routine.enabled ? 'Next' : 'When on, next'} run ${next}. It asks you first.`;
 
   return `${routine.name}: ${label}, agent ${routine.agent}. ${state} ${rest}`;

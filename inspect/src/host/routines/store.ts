@@ -11,6 +11,7 @@ export { Outcome };
 export const ROUTINES_DIR = join('.feega', 'routines');
 
 const NEXT_FILE = '.next.json';
+const FOLLOWS_FILE = join('.feega', 'follows.json');
 const ZONE_FILE = '.zone';
 const IGNORE_FILE = '.gitignore';
 const IGNORED = `${NEXT_FILE}\n${ZONE_FILE}\n.hooks.json\n*.runs.jsonl\n`;
@@ -71,6 +72,21 @@ export async function loadNext(root: string): Promise<NextRuns> {
 export async function saveNext(root: string, next: NextRuns): Promise<void> {
   await ignoreLocal(root);
   await writeAtomic(fileOf(root, NEXT_FILE), `${JSON.stringify(next)}\n`);
+}
+
+export async function loadMuted(root: string): Promise<string[]> {
+  try {
+    const { muted } = JSON.parse(await readFile(join(root, FOLLOWS_FILE), 'utf8')) as { muted?: unknown };
+
+    return Array.isArray(muted) ? muted.filter((one): one is string => typeof one === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveMuted(root: string, muted: string[]): Promise<void> {
+  await mkdir(join(root, '.feega'), { recursive: true });
+  await writeAtomic(join(root, FOLLOWS_FILE), `${JSON.stringify({ muted })}\n`);
 }
 
 export async function loadZone(root: string): Promise<string | null> {
