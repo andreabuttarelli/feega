@@ -7,6 +7,7 @@ import { build as vite } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { effectIsolation } from './effect-isolation.mjs';
 import { batchStyles } from './launcher/batch-styles.mjs';
+import { boardRender } from '../packages/board-render/vite-plugin.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const SOURCE_MAP = here('../packages/source-map/src/');
@@ -144,7 +145,7 @@ await vite({
   configFile: false,
   base: './',
   root: here('src/webview'),
-  plugins: [effectIsolation(), svelte({ configFile: false }), fixedEntry],
+  plugins: [effectIsolation(), boardRender(), svelte({ configFile: false }), fixedEntry],
   build: {
     watch: WATCH ? {} : null,
     outDir: here('dist/webview'),

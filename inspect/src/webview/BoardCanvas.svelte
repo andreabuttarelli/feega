@@ -62,6 +62,7 @@
   import { judged, variantUrlsOf, NO_REVIEW, type Reviewing } from './prototype-view';
   import { Drawn, PICTURED_KINDS, drawnFrom, pictureScale } from '../../../packages/boards/src/saved-picture';
   import { keepPicture, loadPictures, nextToPicture, pictures, savedOf, skipPicture, whenIdle } from './board-pictures.svelte';
+  import { drawFrame, drawingOf, drawings, needsDrawing, redrawFrames } from './board-drawings.svelte';
 
   type Props = { review?: Reviewing; phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null };
 
@@ -468,6 +469,31 @@
     const photograph = async () => (await shell?.photograph(tile.key, pictureScale(tile.width, tile.height))) ?? null;
 
     return whenIdle(() => void keepPicture(id, tile.key, photograph).finally(() => (picturing = null)));
+  });
+
+  const inView = (tile: Tile): boolean => showsAny(camera.view, camera, [{ x: tile.item.x, y: tile.item.y, width: tile.item.w, height: tile.item.h }]);
+
+  const drawable = (tile: Tile): boolean => {
+    const saved = savedOf(board.id, tile.key);
+
+    return tile.item.kind === ItemKind.Frame && saved !== null && (saved.picture === null || saved.older) && needsDrawing(board.id, tile.key, saved.stamp) && offline(tile) && inView(tile);
+  };
+
+  const nextDrawing = $derived(camera.moving || gesturing || drawings.busy || camera.w === 0 ? null : (tiles.find(drawable) ?? null));
+
+  $effect(() => {
+    void changed;
+    untrack(redrawFrames);
+  });
+
+  $effect(() => {
+    const tile = nextDrawing;
+    if (!tile) {
+      return;
+    }
+    const id = board.id;
+
+    return whenIdle(() => void drawFrame(id, tile.key, tile.item.source, savedOf(id, tile.key)?.stamp ?? ''));
   });
 
   $effect(() => {
@@ -888,7 +914,10 @@
 >
   {#snippet card(tile: Tile, state: CardState, reason: string)}
     {@const saved = savedOf(board.id, tile.key)}
-    {#if saved?.picture && (state !== CardState.Failed || serverDown)}
+    {@const drawn = offline(tile) && (!saved?.picture || saved.older) ? drawingOf(board.id, tile.key) : null}
+    {#if drawn}
+      <iframe class="saved drawn" sandbox="" srcdoc={drawn} title="" tabindex="-1" data-testid="board-frame-drawing"></iframe>
+    {:else if saved?.picture && (state !== CardState.Failed || serverDown)}
       <img class="saved" src={saved.picture} alt="" draggable="false" decoding="async" data-testid="board-frame-picture" />
       {#if saved.older && drawnOf(tile) === Drawn.Picture}<span class="older" data-testid="board-frame-older">Older picture</span>{/if}
     {:else if offline(tile)}
@@ -1053,6 +1082,10 @@
     animation: none;
   }
 
+  :global(.card[data-state]:has(.drawn):not([data-covered='true'])) {
+    background: none;
+  }
+
   .saved {
     position: absolute;
     inset: 0;
@@ -1062,6 +1095,11 @@
     object-fit: cover;
     object-position: top left;
     border-radius: inherit;
+  }
+
+  .drawn {
+    border: 0;
+    pointer-events: none;
   }
 
   .older {

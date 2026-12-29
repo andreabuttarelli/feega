@@ -63,6 +63,7 @@ import { realPg } from './data/pg-port';
 import { realHttp } from './data/source-http';
 import { AddKind, type AddPlace } from '@feega/live-edit/add-node';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
+import { boardSources } from './board-sources';
 import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 import { MATCHED_BY_TEXT } from './guess-refusal';
 import { contained, realInside } from './share/contained-files';
@@ -1941,6 +1942,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const agentSteps = agentLog({ post, now: Date.now });
   const NOT_APPROVED = 'The host has not approved this change.';
   const agentFiles = contained(() => root, { read: (path) => reader(root)(path), write: (path, content) => agentWrote(path, content, REMOTE_AGENT) });
+  const frameSources = boardSources({ root: () => root, read: (path) => reader(root)(path), ignored: async (path) => (await gitHere(['check-ignore', '-q', '--', path])).code === 0 });
   const approvedWrite = async (path: string, content: string, by: Asker) => {
     if (by !== Asker.Host && (await platform.remoteWrite?.(path)) !== true) {
       throw new Error(NOT_APPROVED);
@@ -3482,7 +3484,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
     },
     [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
-    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetch)) }),
+    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetch, frameSources)) }),
     [ToHost.Entry]: async (m) => {
       const reply = await collectionsNow.answer(m.ask);
       await post({ kind: ToView.EntryReply, id: m.id, ...reply });

@@ -728,6 +728,8 @@ export function revealItem(id: string, rect: Box | null = null, mode: Reveal = R
   boards.reveal = { id, rect, tick: (boards.reveal?.tick ?? 0) + 1, mode };
 }
 
+export const readSource = (path: string): Promise<Reply> => ask({ op: 'source', path });
+
 export const readPictures = (board: string): Promise<Reply> => ask({ op: 'pictures', board });
 
 export const writePicture = (board: string, id: string, stamp: string, webp: string): Promise<Reply> => ask({ op: 'picture', board, id, stamp, webp });
