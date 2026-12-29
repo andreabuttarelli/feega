@@ -66,7 +66,7 @@ export class Outbox {
 
     this.entries = this.entries.filter((entry) => entry !== gone);
     this.persist();
-    carriesPictures(gone) && this.inTurn(() => this.store.pictures?.remove(cid));
+    this.inTurn(() => this.store.pictures?.remove(cid));
   }
 
   find(cid: string): Entry | undefined {

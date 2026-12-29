@@ -429,6 +429,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }
       if (closing && !isTemporary(closing.connection)) {
         closing.host?.close();
+        await (await keptFor(id)).outbox.saved();
         await chunked.removeItem(outboxKey(id));
         await waitingPictures(id).clear();
         await (await keptFor(id)).snapshots.forget();

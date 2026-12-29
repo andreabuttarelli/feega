@@ -56,6 +56,18 @@ describe('the outbox', () => {
     expect(store.pictures.kept.size).toBe(0);
   });
 
+  it('removes pictures it could not read back once the message goes out', async () => {
+    const store = { ...memory(), pictures: shelf() };
+    const first = await Outbox.open(store, newId);
+    const { cid } = first.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
+    await first.saved();
+    const second = await Outbox.open({ ...store, pictures: { ...store.pictures, load: () => Promise.reject(new Error('unreadable')) } }, newId);
+    second.ack(cid);
+    await second.saved();
+
+    expect(store.pictures.kept.size).toBe(0);
+  });
+
   it('keeps the text when the pictures cannot be saved', async () => {
     const store = { ...memory(), pictures: { ...shelf(), save: () => Promise.reject(new Error('disk full')) } };
     const outbox = await Outbox.open(store, newId);
