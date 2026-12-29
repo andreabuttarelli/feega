@@ -8,7 +8,7 @@ export enum PhoneState {
 
 export type PhoneRow = { id: string; name: string; lastUsedAt: number | null };
 
-export type PhoneView = { state: PhoneState; link?: string; phones: PhoneRow[] };
+export type PhoneView = { state: PhoneState; link?: string; phones: PhoneRow[]; joined?: PhoneRow };
 
 export type PhonePort = {
   show: () => Promise<PhoneView>;

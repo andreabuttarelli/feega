@@ -66,7 +66,7 @@ import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
 import { Asker, askingLine, deniedLine, FolderAccess, folderAccess } from '../../inspect/src/host/folder-access';
 import { StartCause, factsOf, stopSpawned } from '../../inspect/src/host/dev-server';
-import { LAYOUT_ENV, settingsWith } from '../../inspect/src/settings';
+import { LAYOUT_ENV, SettingKey, settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
 import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
@@ -75,7 +75,9 @@ import { askLine, installGlobal, interactive, openUrl, runChild } from './termin
 import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
 import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
-import { HostAuth, phoneHost, runHostCommand } from './host/command';
+import { HostAuth, phoneHost, rejoinedHost, runHostCommand } from './host/command';
+import { autoLink, keepStepping } from './host/auto-link';
+import { linkLease } from './host/link-lease';
 import { phonePort } from './host/phone-port';
 import type { PhonePort } from '../../inspect/src/host/phone-port';
 import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
@@ -310,39 +312,59 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
 
 const desk = deskLink((line) => say(line));
 
-function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => string | undefined; post: (message: ViewMessage) => void }): PhonePort | undefined {
+type EditorPhone = { port: PhonePort; connect: () => void };
+
+const AUTO_LINK_EVERY_MS = 5_000;
+
+let stopAutoLink: () => void = () => undefined;
+
+function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => string | undefined; post: (message: ViewMessage) => void; connects: () => boolean; env: NodeJS.ProcessEnv }): EditorPhone | undefined {
   if (!phoneQrOn(process.env[PHONE_QR_SWITCH])) {
     return undefined;
   }
 
-  const web = process.env.FEEGA_WEB_URL ?? CLOUD_BASE;
+  const web = editor.env.FEEGA_WEB_URL ?? CLOUD_BASE;
   const files = hostFiles(feegaHome());
   const store = fileAccountStore();
   const api = hostApi(web, fetch);
-  const abort = new AbortController();
+  const lease = linkLease(feegaHome());
   const options = { roots: [root] };
-  const deps = { mode: HostAuth.Account, options, files, api, web, relay: relayUrlOf(process.env), hostname: hostname(), version: FEEGA_VERSION, platform: process.platform, bearer: () => callerTokenOf(process.env, store), signIn: async () => 1, say };
+  const deps = { mode: HostAuth.Account, options, files, api, web, relay: relayUrlOf(editor.env), hostname: hostname(), version: FEEGA_VERSION, platform: process.platform, bearer: () => callerTokenOf(editor.env, store), signIn: async () => 1, say };
 
-  return phonePort({
+  const account = async () => (await store.read())?.user.id ?? null;
+  const port = phonePort({
+    account,
     register: () => phoneHost(deps),
+    rejoin: () => rejoinedHost({ ...deps, say: () => undefined }),
+    kept: () => files.read(),
+    lease,
     keys: () => files.key(),
-    gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges() }),
-    access: async (id, remote) => (await callerTokenOf(process.env, store).then((bearer) => (bearer ? api.access(bearer, id, { remote }) : false))),
-    link: ({ config, privateKey, publicKey, phones }) =>
+    gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges(), byAccount: editor.connects }),
+    access: async (id, remote) => (await callerTokenOf(editor.env, store).then((bearer) => (bearer ? api.access(bearer, id, { remote }) : false))),
+    link: ({ config, privateKey, publicKey, phones, signal, door }) =>
       keepLinked({
         id: config.id,
         privateKey,
         version: FEEGA_VERSION,
         platform: process.platform,
         heartbeatMs: HEARTBEAT_MS,
-        signal: abort.signal,
+        signal,
         api,
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       })
   });
+  const step = autoLink({ port, lease, account, enabled: editor.connects, now: Date.now });
+
+  return {
+    port,
+    connect: () => {
+      stopAutoLink();
+      stopAutoLink = keepStepping(step, (changed) => store.subscribe?.(changed) ?? (() => undefined), AUTO_LINK_EVERY_MS);
+    }
+  };
 }
 
 async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number> {
@@ -376,6 +398,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
     sleep: pause,
     service: { install: (job) => installService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job), uninstall: (job) => uninstallService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job) },
     link: async ({ config, privateKey, publicKey, phones }) => {
+      linkLease(feegaHome()).claim();
       const root = await rootOf(config.roots[0] ?? process.cwd());
       if (!root) {
         say(`feega host: no web app found in ${config.roots[0] ?? process.cwd()}. Pass --root <dir>.`);
@@ -538,7 +561,8 @@ async function main(): Promise<number> {
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
-    const platform = { ...host, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message) }) };
+    const phone = sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message), connects: () => host.settings()[SettingKey.ConnectDevices] !== false, env: hostEnv });
+    const platform = { ...host, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: phone?.port };
     const orphans = killOrphans(memoOf(platform));
     const editing = inspectSession(platform, root, sandboxed ? startAppOf(process.env) : null);
     session = editing;
@@ -569,6 +593,7 @@ async function main(): Promise<number> {
     const started = await (opening ? opening.site : siteOf());
     appUrlNow = 'refused' in started ? undefined : started.url;
     say(readyLine(editor.url));
+    phone?.connect();
     const [shouldNotice, tip] = await Promise.all([
       noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env }),
       terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI })

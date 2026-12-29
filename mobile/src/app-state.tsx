@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
 import { cloudTarget } from './cloud/enter';
 import { projectLinkId } from './cloud/chat-id';
+import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as Foreground } from 'react-native';
 import { fetchAccount, Reach, type AccountReach } from './account';
@@ -10,6 +11,7 @@ import { chunkedStorage } from './auth/secure-chunks';
 import { persisted } from './persisted';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
+import { connectOwnComputer, leftComputers } from './transport/auto-connect';
 import { EmptyTransport } from './transport/empty';
 import { apartLabels } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
@@ -31,7 +33,7 @@ import { openSocket } from './transport/socket-link';
 import type { Where } from './transport/phone-auth';
 import type { Proposal, Transport } from './transport/types';
 
-import { API_BASE } from './config';
+import { API_BASE, PHONE_QR } from './config';
 
 export { API_BASE };
 const PASSWORD_RECOVERY = 'PASSWORD_RECOVERY';
@@ -81,6 +83,7 @@ const Ctx = createContext<AppState | null>(null);
 
 const emptyTransport = new EmptyTransport();
 const chunked = chunkedStorage(persisted);
+const left = leftComputers(persisted);
 const DEFAULT_DEVICE_NAME = 'iPhone';
 const outboxKey = (id: string) => `feega.outbox.${id}`;
 const waitingPictures = (id: string) => sealedShelf(deviceFiles(id, FilesRoot.Outbox), persisted);
@@ -142,6 +145,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
   const latestUse = useRef<(connection: Connection) => Promise<unknown>>(async () => undefined);
+  const latestJoin = useRef<() => Promise<void>>(async () => undefined);
+  const joining = useRef(false);
+  const signedIn = useRef<string | null>(null);
+  signedIn.current = session?.user.id ?? null;
 
   const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: webFetch } : null), [session]);
 
@@ -321,6 +328,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const replaced = linksNow.current.filter((existing) => existing.id !== id && isLan(existing.connection) && isLan(connection) && sameHost(existing.connection.computer, connection.computer));
       replaced.forEach((old) => (dropped.current.add(old.id), pendingSleep.get(old.id)?.(), old.host?.close()));
       dropped.current.delete(id);
+      connection.kind === ConnectionKind.Remote && void left.remove(connection.hostId);
       mark(id, LinkState.Connected, '');
       setLinks((current) => {
         const known = current.find((existing) => existing.id === id);
@@ -347,6 +355,25 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
     [use]
   );
+
+  const joinOwnComputer = async () => {
+    const current = api();
+    if (!current || joining.current || linksNow.current.some((link) => link.host && !isProject(link.connection))) {
+      return;
+    }
+
+    const owner = signedIn.current;
+    joining.current = true;
+    await connectOwnComputer({
+      still: () => signedIn.current === owner,
+      hosts: () => listHosts(current),
+      store: persisted,
+      use: async (host) => void (await use({ kind: ConnectionKind.Remote, hostId: host.id, name: host.name })),
+      scanFirst: (why) => void (PHONE_QR && router.push({ pathname: '/pair', params: { why } }))
+    }).finally(() => (joining.current = false));
+  };
+
+  latestJoin.current = joinOwnComputer;
 
   const pairWith = useCallback(
     async (offer: PairingOffer) => {
@@ -388,6 +415,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const active = next === 'active';
       linksNow.current.forEach((link) => link.host?.watching(active));
       active && [...pendingSleep.values()].forEach((wake) => wake());
+      active && void latestJoin.current();
       !active && kept.current.forEach((opened) => void opened.then((one) => one.snapshots.flush()));
     });
 
@@ -404,7 +432,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     (async () => {
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
-      await Promise.allSettled(saved.filter((connection) => !isLan(connection)).map((connection) => (isProject(connection) ? hold(connection) : use(connection))));
+      const [projects, computers] = [true, false].map((wanted) => saved.filter((connection) => !isLan(connection) && isProject(connection) === wanted));
+      await Promise.allSettled(projects.map((connection) => hold(connection)));
+      const reached = await Promise.allSettled(computers.map((connection) => use(connection)));
+      reached.some((result) => result.status === 'fulfilled') || (await latestJoin.current());
     })();
   }, [session]);
 
@@ -425,7 +456,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (closing && closing.connection.kind === ConnectionKind.Remote) {
         const { hostId } = closing.connection;
         await (await phoneOwner(persisted, hostId, null, deviceName())).forget();
-        await forgetDeviceKey(persisted, hostId);
+        await left.add(hostId);
       }
       if (closing && !isTemporary(closing.connection)) {
         closing.host?.close();
