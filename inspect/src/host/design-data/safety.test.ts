@@ -81,6 +81,20 @@ describe('what the agent is told', () => {
   });
 });
 
+describe('a font link in the app shell', () => {
+  it('is named to the agent as its own write', async () => {
+    const { design, put, read } = await project();
+    await put('src/app.html', '<!doctype html><html><head>%sveltekit.head%</head><body>%sveltekit.body%</body></html>\n');
+
+    const out = (await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'pricing', into: Into.Page, route: '/pricing' }] })) as unknown as { files: string[]; wrote: string };
+
+    expect((await read('src/app.html'))!.text).toContain('Inter');
+    expect(out.files).toContain('src/app.html');
+    expect(out.wrote).toContain('src/app.html');
+    expect(out.wrote).toContain('never say you did not make');
+  });
+});
+
 describe('what the person is asked', () => {
   it('asks nothing for boards only, and leaves the code of the app alone', async () => {
     const { design, confirm, read } = await project();
