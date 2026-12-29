@@ -19,6 +19,7 @@ import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
+import { existsSync } from 'node:fs';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import type { CanvasShotAsk, CanvasShotReply } from '../agents/canvas-shot';
@@ -771,7 +772,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
-  const chatsOnDisk = chatFilesOf(() => root);
+  const chatsOnDisk = chatFilesOf(() => (app !== null && existsSync(join(project, app)) ? join(project, app) : project));
   const viewing = viewingBoard(Date.now);
   const phone = phonePush({
     deliver: platform.notifyPhone ?? platform.teams?.pushPhone ?? null,
@@ -2682,6 +2683,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function rebind(history: History) {
+    ai.folderOpened();
     root = rootOf();
     runtime.reset();
     void settingsNow.then((guard) => guard?.dispose());
