@@ -1,7 +1,7 @@
 import type * as TypeScript from 'typescript';
 import type { compile as SvelteCompile } from 'svelte/compiler';
 import { cannot } from './cannot';
-import { dirOf, firstOf, joinPath, type ReadFile } from './project';
+import { baseOf, candidatesOf, firstOf, type ReadFile } from './project';
 import { checkCss, moduleStyle } from './styles';
 
 export type Compilers = { typescript: () => Promise<typeof TypeScript>; svelte: () => Promise<typeof SvelteCompile> };
@@ -22,9 +22,6 @@ const LIBS: Record<string, Lib> = {
   'svelte/internal/flags/legacy': Lib.Svelte
 };
 
-const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.svelte', '/index.tsx', '/index.ts', '/index.js'];
-const KNOWN = /\.(tsx|ts|jsx|js|svelte|json|css)$/;
-const ALIASES: [string, string][] = [['$lib/', 'src/lib/']];
 const NETWORK = /\b(?:fetch|sendBeacon)\s*\(|\blocation\s*(?:=[^=]|\.(?:href\s*=|assign|replace))|\bwindow\.open\b|\b(?:XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection)\b|\bimport\s*\(/;
 const ASSET = /\b(?:src|srcset|poster)\s*=\s*["'`](?!data:)|url\((?!\s*["']?(?:data:|#))/;
 const META = /\bimport\.meta\b/;
@@ -69,17 +66,6 @@ async function commonJs(code: string, path: string, compilers: Compilers): Promi
   }
 
   return outputText;
-}
-
-const candidatesOf = (base: string): string[] => (KNOWN.test(base) ? [base] : EXTENSIONS.map((extension) => `${base}${extension}`));
-
-function baseOf(spec: string, from: string): string | null {
-  if (spec.startsWith('.')) {
-    return joinPath(dirOf(from), spec);
-  }
-  const alias = ALIASES.find(([prefix]) => spec.startsWith(prefix));
-
-  return alias ? alias[1] + spec.slice(alias[0].length) : null;
 }
 
 export async function link(entry: string, source: string, read: ReadFile, compilers: Compilers): Promise<Linked> {

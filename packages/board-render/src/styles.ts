@@ -3,7 +3,7 @@ import { drawsFrames } from '../../boards/src/frame-flavor';
 import { HEAD_FILES, headTagsOf } from '../../source-map/src/head-tags';
 import { ROOT_LAYOUTS, styleImportsOf } from '../../source-map/src/layout-imports';
 import { cannot } from './cannot';
-import { dirOf, firstOf, hashOf, joinPath, type ReadFile } from './project';
+import { ENTRY_SCRIPT, POSTCSS_CONFIGS, TAILWIND_CONFIGS, dirOf, firstOf, hashOf, joinPath, type ReadFile } from './project';
 
 export type Tailwind = { compile: (css: string, options: { base: string; loadStylesheet: (id: string, base: string) => Promise<{ content: string; base: string; path: string }> }) => Promise<{ build: (candidates: string[]) => string }>; stylesheet: string };
 
@@ -17,10 +17,7 @@ const APPLY = /@apply\b/;
 const UNSUPPORTED_MODULE = /:global|\bcomposes\s*:/;
 const CLASS_SELECTOR = /\.(-?[_a-zA-Z][\w-]*)/g;
 const INLINE_STYLE = /^<style/i;
-const ENTRY_SCRIPT = /<script\b[^>]*type=["']module["'][^>]*src=["']\/?([^"']+)["']/i;
 const PROVIDER = /Provider\b/;
-const POSTCSS_CONFIGS = ['postcss.config.js', 'postcss.config.cjs', 'postcss.config.mjs', 'postcss.config.ts'];
-const TAILWIND_CONFIGS = ['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts'];
 const TAILWIND_POSTCSS = '@tailwindcss/postcss';
 const CANDIDATE_BREAK = /[\s"'`<>={}]+|class:/;
 const VARIABLE = /--[\w-]+/g;
