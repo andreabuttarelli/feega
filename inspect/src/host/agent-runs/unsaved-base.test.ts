@@ -245,6 +245,38 @@ describe('an agent copy of a folder with unsaved work', () => {
     expect(sh(remote, 'for-each-ref')).toBe('');
   });
 
+  it.each(['a clean copy', 'a copy with its own unsaved work'])('sends nothing from %s that took in unsaved work of a copy since removed', async (kind) => {
+    const { top, root, head } = repo();
+    const { remote, host } = remoteOf(top);
+    const worktrees = gitWorktrees(root, ENV);
+    const mine = await worktrees.add('mine', kind === 'a clean copy' ? head : (midEdit(root), await unsavedBase(root)));
+    writeFileSync(join(root, 'src/private.txt'), 'private\n');
+    const other = await worktrees.add('other', await unsavedBase(root));
+    sh(mine.dir, 'merge', '-q', '--no-ff', '--no-edit', '-X', 'ours', other.branch);
+    await worktrees.remove(other);
+
+    expect((await host(root).open(mine, 'main', 'title', 'body')).ok).toBe(false);
+    await host(root).push(mine);
+    expect(sh(remote, 'for-each-ref')).toBe('');
+  });
+
+  it('never undoes a newer commit to a file with changes that are not committed', async () => {
+    const { top, root, head } = repo();
+    const { remote, host } = remoteOf(top);
+    midEdit(root);
+    const { worktrees, checkout } = await copyOf(root);
+    sh(checkout.dir, 'checkout', '-q', '-b', 'theirs', head);
+    writeFileSync(join(checkout.dir, 'src/a.txt'), 'theirs\n');
+    sh(checkout.dir, 'commit', '-qam', 'theirs');
+    sh(checkout.dir, 'checkout', '-q', checkout.branch);
+    sh(checkout.dir, 'merge', '-q', '--no-edit', '-X', 'ours', 'theirs');
+    writeFileSync(join(checkout.dir, 'src/agent.txt'), 'agent\n');
+    await worktrees.delta(checkout);
+
+    expect(await host(root).open(checkout, 'main', 'title', 'body')).toMatchObject({ ok: false, reason: expect.stringContaining('src/a.txt') });
+    expect(sh(remote, 'for-each-ref')).toBe('');
+  });
+
   it('leaves no mark when the copy cannot be made', async () => {
     const { root } = repo();
     midEdit(root);

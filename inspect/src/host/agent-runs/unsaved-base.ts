@@ -9,8 +9,8 @@ import type { OpenAgent } from '../ai/agent-session';
 import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
 
-export const UNSAVED_REFS = 'refs/feega/unsaved/';
-const TITLE = 'Unsaved changes when the agent started';
+const UNSAVED_REFS = 'refs/feega/unsaved/';
+export const UNSAVED_TITLE = 'Unsaved changes when the agent started';
 const NESTED_REPO = '/';
 const NAMED_AT_MOST = 20;
 const NUL = '\0';
@@ -67,7 +67,7 @@ export async function unsavedBase(root: string): Promise<string> {
       return head;
     }
 
-    return (await git(['commit-tree', tree, '-p', head, '-m', TITLE, '-m', missing.join('\n')], { env: IDENTITY })).trim();
+    return (await git(['commit-tree', tree, '-p', head, '-m', UNSAVED_TITLE, '-m', missing.join('\n')], { env: IDENTITY })).trim();
   });
 }
 

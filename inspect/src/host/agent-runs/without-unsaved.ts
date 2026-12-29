@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { Runner } from '../git-runner';
-import { UNSAVED_REFS, unsavedRefOf, withIndex } from './unsaved-base';
+import { UNSAVED_TITLE, unsavedRefOf, withIndex } from './unsaved-base';
 
 export type Clean = { ok: true; commit: string } | { ok: false; reason: string };
 
@@ -11,11 +11,14 @@ const IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: EMAIL, GIT_COMMIT
 const HOLDS_MORE = 'This branch was rewritten or holds the unsaved work of another copy, so it stays on this computer.';
 const CHANGED_ONLINE = 'Somebody else changed this branch online. Bring their work in first.';
 
+const needsCommit = (paths: string[]) => `This work needs changes that are not committed yet: ${[...new Set(paths)].join(', ')}. Commit them first.`;
+
 export async function withoutUnsaved(git: Runner, home: string, branch: string): Promise<Clean> {
   const tip = await git.text(home, ['rev-parse', `refs/heads/${branch}`]);
   const found = await git.run(home, ['rev-parse', '-q', '--verify', unsavedRefOf(branch)]);
+  const holding = (await git.text(home, ['rev-list', '--fixed-strings', `--grep=${UNSAVED_TITLE}`, tip, '--not', '--remotes'])).split('\n').filter(Boolean);
   if (found.code !== 0) {
-    return { ok: true, commit: tip };
+    return holding.length === 0 ? { ok: true, commit: tip } : { ok: false, reason: HOLDS_MORE };
   }
 
   const mark = found.out.toString('utf8').trim();
@@ -26,8 +29,7 @@ export async function withoutUnsaved(git: Runner, home: string, branch: string):
   }
 
   const inside = async (older: string, newer: string) => (await git.run(home, ['merge-base', '--is-ancestor', older, newer])).code === 0;
-  const marks = (await git.text(home, ['for-each-ref', '--merged', tip, '--format=%(objectname)', UNSAVED_REFS])).split('\n');
-  if (!(await inside(mark, tip)) || marks.some((each) => each !== mark)) {
+  if (!(await inside(mark, tip)) || holding.some((each) => each !== mark)) {
     return { ok: false, reason: HOLDS_MORE };
   }
 
@@ -44,6 +46,12 @@ export async function withoutUnsaved(git: Runner, home: string, branch: string):
 
   const changedIn = async (from: string, to: string) => (await git.must(home, ['diff-tree', '-r', '-z', '--name-only', '--no-renames', from, to])).out.toString('utf8').split('\0').filter(Boolean);
 
+  const unsaved = new Set(await changedIn(`${mark}^`, mark));
+  const newer = (await Promise.all(merged.map((each) => changedIn(`${mark}^`, each)))).flat().filter((path) => unsaved.has(path));
+  if (newer.length > 0) {
+    return { ok: false, reason: needsCommit(newer) };
+  }
+
   return withIndex(async (index, dir) => {
     const env = { GIT_INDEX_FILE: index };
     const patch = join(dir, 'agent.patch');
@@ -51,10 +59,9 @@ export async function withoutUnsaved(git: Runner, home: string, branch: string):
     await git.must(home, ['read-tree', `${mark}^`], env);
     const applied = await git.run(home, ['apply', '--cached', '--whitespace=nowarn', '--allow-empty', patch], env);
     if (applied.code !== 0) {
-      const unsaved = new Set(await changedIn(`${mark}^`, mark));
       const both = (await changedIn(mark, tip)).filter((path) => unsaved.has(path));
 
-      return { ok: false, reason: `This work needs changes that are not committed yet: ${both.join(', ')}. Commit them first.` };
+      return { ok: false, reason: needsCommit(both) };
     }
 
     const tree = (await git.must(home, ['write-tree'], env)).out.toString('utf8').trim();
