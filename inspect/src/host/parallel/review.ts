@@ -96,6 +96,8 @@ export function treeReview(git: GitRun) {
 
     const branch = await at(primary, ['branch', force ? '-D' : '-d', tree.branch]);
     if (branch.code === 0) {
+      await at(primary, ['update-ref', '-d', unsavedRefOf(tree.branch)]);
+
       return done(`Removed the worktree and deleted ${tree.branch}.`);
     }
 

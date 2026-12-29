@@ -309,7 +309,7 @@ import { notifyHost } from './notify/notify-host';
 import { newlyReady, phonePush, phonePushEnabled, viewingBoard } from './push/phone-push';
 import { PushKind } from '../../../packages/share-protocol/src/push';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
-import { unsavedBase } from './agent-runs/unsaved-base';
+import { keptLocal, missingNote, unsavedBase } from './agent-runs/unsaved-base';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
 import { viewAsker } from './view-ask';
 import { mailbox } from '../swarm/mailbox';
@@ -804,7 +804,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     hide: { feed: (chat, text, now) => (checkpointsOn() ? titlesOfTurns.feed(chat, text, now) : text), end: (chat, now) => (checkpointsOn() ? titlesOfTurns.end(chat, now) : { rest: '' }) },
     root: () => root,
     env: agentEnv,
-    open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always && !deps.probe ? detached.open : openAcpAgent)(launch, deps)),
+    open: keptLocal(platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always && !deps.probe ? detached.open : openAcpAgent)(launch, deps)), (chat) => Boolean(runsNow?.dirOf(chat))),
     detached,
     listed: platform.ai ? undefined : (agent) => (agent === AcpId.Codex ? codexListed() : null),
     confirm: (question, yes) => platform.confirm(question, yes),
@@ -841,7 +841,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
       return [editorMcp(platform.launcher, workdir ?? root, chat, roots), ...(onlyFeega ? [] : planMcp(agent, loaded.entries, loaded.approvals))];
     },
-    runs: runsNow,
+    runs: runsNow && { ...runsNow, missing: (dir) => missingNote(project, dir) },
     agents: () => withTeam(root, firstProvider(), team),
     settingUp: (slug) => slug === QUICK_ASK_SLUG && platform.stored<SavedWelcome>(Stored.Welcome)?.phase === WelcomePhase.Working,
     spend: storedSpend(() => root),

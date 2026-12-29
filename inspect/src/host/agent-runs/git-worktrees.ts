@@ -110,7 +110,7 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
   async function add(id: string, rev: string): Promise<Checkout> {
     const home = await homeOf(id);
     const branch = `${branchRoot}${id}`;
-    const unsaved = Number(await text(root, ['rev-list', '--count', rev, '--not', '--branches', '--remotes', '--tags', 'HEAD'])) > 0;
+    const unsaved = Number(await text(root, ['rev-list', '--count', rev, '--not', `--exclude=${branchRoot}*`, '--branches', '--remotes', '--tags', 'HEAD'])) > 0;
     unsaved && (await must(root, ['update-ref', unsavedRefOf(branch), rev]));
     await must(root, ['worktree', 'add', '-q', '-b', branch, home, rev]);
     const dir = join(home, await prefix());

@@ -108,6 +108,7 @@ export type ChatRuns = {
   stopped?: (chat: string) => Promise<void>;
   restored?: () => Promise<void>;
   working?: (chat: string) => boolean;
+  missing?: (dir: string) => Promise<string | null>;
 };
 
 export type RoleStart = { slug: string; name?: string; prompt: string; team: string };
@@ -1360,7 +1361,7 @@ export function aiChat(deps: AiChatDeps) {
   async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
     const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
     const text = [...mentions, typed].join('\n\n');
-    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, brief ?? null, text].filter((part) => part !== null).join('\n\n');
+    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
     return { text, body };
   }
