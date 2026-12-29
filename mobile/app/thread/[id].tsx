@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { FEEGO } from '../../src/state/speaker';
 import { ChatStatus } from '../../src/state/status';
 import type { Thread } from '../../src/transport/types';
 import { Body, Screen } from '../../src/ui/kit/Screen';
@@ -30,9 +31,8 @@ function Chat({ id, project, draft, scroll, fixed }: Params) {
 
   const known = thread ?? recallVoice(id);
   const where = known?.project ?? project ?? recentProject();
-  const voice = known ?? { agent: '', slug: null };
   const swap = (params: Params) => (setSwitching(false), router.setParams({ project: undefined, draft: undefined, scroll: undefined, ...params }));
-  const head = phone ? <ChatHead speaker={speak(voice)} project={where} status={status} onPress={() => setSwitching(true)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
+  const head = phone ? <ChatHead speaker={known ? speak(known) : FEEGO} project={where} status={status} onPress={() => setSwitching(true)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
 
   return (
     <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} project={where} />]} center={head}>

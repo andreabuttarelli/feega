@@ -38,7 +38,7 @@ const keep = (found: Roster): void => {
 };
 
 export const rememberVoices = (threads: Thread[]): void => {
-  threads.forEach(({ id, agent, slug, project }) => voices.set(id, { agent, slug, project }));
+  threads.forEach(({ id, agent, slug, project, persona, face }) => voices.set(id, { agent, slug, project, persona, face }));
   recent = [...threads].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.project ?? recent;
 };
 

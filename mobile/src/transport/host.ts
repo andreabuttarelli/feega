@@ -5,6 +5,8 @@ import { sendMessage } from './send-message';
 import { cardOfProposal, cardOfRun, directionSets, messagesFor, reviewableRuns } from './deck';
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
+import { peopleIn } from './chat-people';
+import type { NamedChat } from '../../../packages/faces/src';
 import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
 import { isAway } from './away';
 
@@ -347,7 +349,7 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) }))
+        : peopleIn<Thread & NamedChat>(message.chats.map((chat: Wire) => ({ createdAt: chat.createdAt, ...(chat.face && { face: chat.face }), ...(chat.name && { name: chat.name }), ...(chat.named && { named: true }), id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) })))
     );
   }
 

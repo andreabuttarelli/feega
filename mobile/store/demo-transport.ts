@@ -1,3 +1,4 @@
+import { peopleIn } from '../src/transport/chat-people';
 import { FixtureTransport } from '../src/transport/fixture';
 import { CardKind, ItemKind, ProposalState, ToolState, UpgradePhase, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
 
@@ -137,7 +138,7 @@ const withWaiting = (threads: Thread[]): Thread[] => {
 
 export class DemoTransport extends FixtureTransport {
   async listThreads(): Promise<Thread[]> {
-    return withWaiting(THREADS);
+    return peopleIn(withWaiting(THREADS).map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })));
   }
 
   async history(threadId: string): Promise<Item[]> {

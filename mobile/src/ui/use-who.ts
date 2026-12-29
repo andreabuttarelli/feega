@@ -16,7 +16,7 @@ const store = {
 const known = new KnownWho(store);
 const loaded = known.load();
 
-export function useWho(id: string, thread: Pick<Thread, 'agent' | 'slug'> | null): Who | null {
+export function useWho(id: string, thread: Pick<Thread, 'agent' | 'slug' | 'persona'> | null): Who | null {
   const { roster, ready } = useRoster();
   const [, loadedNow] = useState(false);
 
