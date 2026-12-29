@@ -260,3 +260,9 @@ body[style*='pointer-events: none'] :is([data-testid='mode-rail'], [data-testid=
   border-radius: var(--sh-r-pane, 14px);
   background: color-mix(in srgb, var(--dock-hint) 24%, transparent);
 }
+
+:root[data-no-select],
+:root[data-no-select] * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}

@@ -28,7 +28,7 @@
   $effect(() => report({ working: working.length > 0, waiting: count() }));
 </script>
 
-<header class="head" class:floating={floatBar.on} data-testid="chat-header">
+<header class="head" class:floating={floatBar.on} class:draggable={chatDock.onside !== null} data-testid="chat-header">
   {#if logo}<span class="mark-slot" data-testid="header-logo">{@render logo(LogoPlace.Header)}</span>{/if}
   {#if apps}{@render apps()}{:else}<h1 class="name" data-testid="project-name">{project}</h1>{/if}
   {@render branch?.()}
@@ -65,6 +65,21 @@
     padding: 0 14px 0 var(--head-left, 22px);
     background: var(--chat-surface);
     -webkit-app-region: drag;
+  }
+
+  .head.draggable,
+  .head.draggable .grow {
+    -webkit-app-region: no-drag;
+  }
+
+  .head:hover :global([data-chat-grip]) {
+    opacity: 1;
+  }
+
+  .head.draggable :global(button:not([data-chat-grip])),
+  .head.draggable :global(a),
+  .head.draggable :global([role='button']) {
+    cursor: pointer;
   }
 
   .head.floating {
