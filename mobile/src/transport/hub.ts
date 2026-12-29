@@ -1,7 +1,7 @@
 import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
 import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
-import { isAway, withoutCopies } from './away';
+import { AWAY_NOTICE, isAway, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; scoped?: boolean; transport: Transport };
 
@@ -123,20 +123,45 @@ export class Hub implements Transport {
     return source.transport.setFace(local, look);
   }
 
-  private routineOwner(threadId: string): { source: Source; local: string } {
-    return threadId.includes(SEPARATOR) ? this.owner(threadId) : { source: this.first(), local: threadId };
+  private async routineOwner(threadId: string, project: string): Promise<{ source: Source; local: string } | null> {
+    if (threadId.includes(SEPARATOR) && !isAway(threadId)) {
+      return this.owner(threadId);
+    }
+
+    const source = await this.holding(project);
+
+    return source && { source, local: threadId };
   }
 
-  routines(threadId: string): Promise<Routine[]> {
-    const { source, local } = this.routineOwner(threadId);
+  private async holding(project: string): Promise<Source | null> {
+    const named = this.sources.find((candidate) => candidate.project === project);
+    if (named) {
+      return named;
+    }
 
-    return source.transport.routines(local);
+    for (const source of this.sources.filter((candidate) => !candidate.project)) {
+      const threads = await within(this.timeoutMs, source.transport.listThreads()).catch(() => []);
+      if (threads.some((thread) => !isAway(thread.id) && thread.project === project)) {
+        return source;
+      }
+    }
+
+    return null;
   }
 
-  setRoutine(threadId: string, routineId: string, enabled: boolean): Promise<Routine[]> {
-    const { source, local } = this.routineOwner(threadId);
+  async routines(threadId: string, project = ''): Promise<Routine[]> {
+    const owned = await this.routineOwner(threadId, project);
 
-    return source.transport.setRoutine(local, routineId, enabled);
+    return owned ? owned.source.transport.routines(owned.local) : [];
+  }
+
+  async setRoutine(threadId: string, routineId: string, enabled: boolean, project = ''): Promise<Routine[]> {
+    const owned = await this.routineOwner(threadId, project);
+    if (!owned) {
+      throw new Error(AWAY_NOTICE);
+    }
+
+    return owned.source.transport.setRoutine(owned.local, routineId, enabled);
   }
 
   switchAgent(threadId: string, target: StartTarget): Promise<void> {

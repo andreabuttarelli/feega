@@ -251,8 +251,8 @@ export type Routine = { id: string; name: string; enabled: boolean; trigger: str
 
 export interface Transport {
   setFace(threadId: string, look: FeegoLook): Promise<void>;
-  routines(threadId: string): Promise<Routine[]>;
-  setRoutine(threadId: string, routineId: string, enabled: boolean): Promise<Routine[]>;
+  routines(threadId: string, project?: string): Promise<Routine[]>;
+  setRoutine(threadId: string, routineId: string, enabled: boolean, project?: string): Promise<Routine[]>;
   readonly route: Route;
   listThreads(): Promise<Thread[]>;
   history(threadId: string): Promise<Item[]>;

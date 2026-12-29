@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { FeegoLook } from '../../../packages/faces/src';
 import { FEEGO } from '../../src/state/speaker';
 import { ChatStatus } from '../../src/state/status';
@@ -13,6 +13,7 @@ import { ThreadHeader } from '../../src/ui/ThreadHeader';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useTransport } from '../../src/transport/context';
 import { isAway } from '../../src/transport/away';
+import { dresser } from '../../src/state/dress';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { usePhone } from '../../src/ui/use-phone';
 import { recallVoice, recentProject, rememberFace, useTeam } from '../../src/ui/use-team';
@@ -41,27 +42,19 @@ function Chat({ id, project, draft, scroll, fixed }: Params) {
   const phone = usePhone();
   const { speak } = useTeam();
   useOpenChat(id === 'new' ? null : id);
+  const dress = useMemo(() => dresser((look) => transport.setFace(id, look).then(() => rememberFace(id, look)), setDressed, setFailure), [transport, id]);
 
   const known = thread ?? recallVoice(id);
   const where = known?.project ?? project ?? recentProject();
   const swap = (params: Params) => (setSheet(Sheet.None), router.setParams({ project: undefined, draft: undefined, scroll: undefined, ...params }));
   const speaker = known ? speak({ ...known, ...(dressed && { face: dressed }) }) : FEEGO;
   const head = phone ? <ChatHead speaker={speaker} project={where} status={status} onPress={() => setSheet(Sheet.Agent)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
-  const dress = (look: FeegoLook) => {
-    const before = dressed;
-    setFailure('');
-    setDressed(look);
-    transport.setFace(id, look).then(
-      () => rememberFace(id, look),
-      (error) => (setDressed(before), setFailure(String(error.message ?? error)))
-    );
-  };
   const dressable = id !== 'new' && !isAway(id) && Boolean(known?.persona);
 
   return (
     <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} project={where} />]} center={head}>
       <ThreadView id={id} face={dressed} project={project} fixed={fixed !== undefined} seed={{ draft, scroll: scroll ? Number(scroll) : undefined }} onThread={setThread} onStatus={setStatus} />
-      {sheet === Sheet.Agent ? <AgentSheet thread={id} speaker={speaker} onDress={dressable ? dress : null} failure={failure} onChats={() => setSheet(Sheet.Chats)} onClose={() => setSheet(Sheet.None)} /> : null}
+      {sheet === Sheet.Agent ? <AgentSheet thread={id} project={where} speaker={speaker} onDress={dressable ? dress : null} failure={failure} onChats={() => setSheet(Sheet.Chats)} onClose={() => setSheet(Sheet.None)} /> : null}
       {sheet === Sheet.Chats ? <ProjectChatsSheet project={where} current={id} onPick={(chat) => swap({ id: chat })} onNew={() => swap({ id: 'new', project: where })} onClose={() => setSheet(Sheet.None)} /> : null}
     </Screen>
   );

@@ -14,14 +14,14 @@ enum Page {
   Routines = 'routines'
 }
 
-type Props = { thread: string; speaker: Speaker; onDress: ((look: FeegoLook) => void) | null; failure: string; onChats: () => void; onClose: () => void };
+type Props = { thread: string; project: string; speaker: Speaker; onDress: ((look: FeegoLook) => void) | null; failure: string; onChats: () => void; onClose: () => void };
 
 const ICON = 18;
 
-export function AgentSheet({ thread, speaker, onDress, failure, onChats, onClose }: Props) {
+export function AgentSheet({ thread, project, speaker, onDress, failure, onChats, onClose }: Props) {
   const [page, setPage] = useState(Page.Root);
   const [open, setOpen] = useState<string | null>(null);
-  const routines = useRoutines(thread);
+  const routines = useRoutines(thread, project);
   const routine = routines.rows.find((row) => row.id === open);
   const titles: Record<Page, string> = { [Page.Root]: speaker.name, [Page.Avatar]: 'Avatar', [Page.Routines]: routine?.name ?? 'Routines' };
   const back = () => (routine ? setOpen(null) : setPage(Page.Root));

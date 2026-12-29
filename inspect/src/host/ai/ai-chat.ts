@@ -2175,6 +2175,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   function setFace(id: string, look: FeegoLook) {
+    load();
     const chat = chats.get(id);
     if (!chat) {
       return;
@@ -2404,7 +2405,6 @@ export function aiChat(deps: AiChatDeps) {
     open,
     rename,
     setFace,
-    started: () => [...chats.values()].some((one) => !one.record.parent && one.record.title),
     remove,
     cancel,
     halt: async (id: string) => {

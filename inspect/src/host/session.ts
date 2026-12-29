@@ -3516,8 +3516,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FeegoFaceGet]: () => faceShown(),
     [ToHost.FeegoFaceSet]: async (m) => {
       const look = parseFeego(m.look);
-      m.chat && ai.setFace(m.chat, look);
-      if (m.chat && ai.started()) {
+      if (m.chat) {
+        ai.setFace(m.chat, look);
+
         return;
       }
       await faceNow.save(look);

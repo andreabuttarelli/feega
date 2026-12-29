@@ -13,15 +13,15 @@ const ICON = 18;
 const ASK_LINE = 'Ask Feego in chat to change this list.';
 const EMPTY_LINE = 'No routines yet. Ask Feego to set one up.';
 
-export function useRoutines(thread: string) {
+export function useRoutines(thread: string, project: string) {
   const transport = useTransport();
-  const found = useLoad(() => transport.routines(thread), [] as Routine[], [transport, thread]);
+  const found = useLoad(() => transport.routines(thread, project), [] as Routine[], [transport, thread, project]);
   const [switched, setSwitched] = useState<Routine[] | null>(null);
   const [failure, setFailure] = useState('');
 
   const enable = (routine: Routine, enabled: boolean) => {
     setFailure('');
-    transport.setRoutine(thread, routine.id, enabled).then(setSwitched, (error) => setFailure(String(error.message ?? error)));
+    transport.setRoutine(thread, routine.id, enabled, project).then(setSwitched, (error) => setFailure(String(error.message ?? error)));
   };
 
   return { ...found, rows: switched ?? found.data, failure, enable };
