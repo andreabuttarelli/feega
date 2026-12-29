@@ -74,6 +74,7 @@ export function penpotData(file: unknown): DesignData {
     tokens: async () => tokensOfPenpot(file).tokens,
     picture: async () => null,
     source: ({ screens, components }) => ({
+      tool: DesignTool.Penpot,
       folder: DesignKind.Penpot,
       images: {},
       imageRefs: [],

@@ -5,10 +5,12 @@
   type Props = { item: Item; editing: boolean; onwrite: (content: string) => void; onleave: () => void };
 
   let { item }: Props = $props();
+
+  const sizeOf = (image: HTMLImageElement) => ({ w: image.naturalWidth, h: image.naturalHeight });
 </script>
 
 {#if item.content}
-  <img class="image" src={item.content} alt={item.id} draggable="false" data-testid="board-image" onload={(e) => pictureLoaded(item.id, { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+  <img class="image" src={item.content} alt={item.id} draggable="false" data-testid="board-image" onload={(e) => pictureLoaded(item.id, sizeOf(e.currentTarget as HTMLImageElement))} />
 {:else}
   <div class="missing" data-testid="board-image-missing">Image not found</div>
 {/if}

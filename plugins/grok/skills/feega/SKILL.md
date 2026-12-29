@@ -19,7 +19,7 @@ Done when the dev page carries the Feega source map and picking an element works
 
 Vite, SvelteKit and React Router get the source map automatically: skip to step 2. Next.js needs `feega-source-map`. Nuxt and Astro need it too, in their Vite config, with the Vite recipe.
 
-1. Add the dev dependency: `feega-source-map` at `^0.3.0` in `devDependencies`, then install.
+1. Add the dev dependency: `feega-source-map` at `^0.1.0` in `devDependencies`, then install.
 2. Edit the config, once. If it already mentions `feega-source-map`, change nothing.
 
 Next.js (`next.config.ts`, `.mjs` or `.js`): import and wrap the default export.
