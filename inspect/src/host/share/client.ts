@@ -302,7 +302,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   const asAway = (seat: Seat): AwayPhone =>
     (seat.away ??= {
       id: seat.deviceId!,
-      paired: () => !seat.leg.retired && provenPhone(seat),
+      paired: () => !stopped && !seat.leg.retired && provenPhone(seat),
       hear: (text) => told(seat.leg, text),
       tell: (message) => told(seat.leg, JSON.stringify(message)),
       relist: () => seat.forward(JSON.stringify({ kind: ToHost.AiList }))

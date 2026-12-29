@@ -10,6 +10,8 @@ import { openBook, type BookStorage } from '../phone/device-book';
 import { Pairing } from '../phone/pairing';
 import { Challenges, proofText } from '../phone/proof';
 import { ATTACH_VERSION, AttachKind } from '../../../../packages/share-protocol/src/attach';
+import { ToHost } from '../../messages';
+import type { AwayPhone } from '../peer/away-lines';
 import { shareClient } from './client';
 import { ownDoor, type Door } from './door';
 import { OwnerKind, OwnerReply, type OwnerAsk, type OwnerAnswer } from './owner-device';
@@ -537,5 +539,47 @@ describe('a phone the computer lets go of', () => {
     opened.client.close();
 
     expect(gone).toHaveLength(1);
+  });
+});
+
+describe('whether a phone joined by account is still paired', () => {
+  const linked = async () => {
+    const held: AwayPhone[] = [];
+    const elsewhere = { ...away, says: (_message: unknown, phone: AwayPhone) => (held.push(phone), true) };
+    const opened = await rig(GRANTS, elsewhere as never, () => true);
+    rigs.push(opened);
+    const seat = await opened.connect();
+    await seat.say({ kind: OwnerKind.Enroll, grant: 'grant-1', name: 'iPhone', publicKey: (await hostKeyPair()).publicKey });
+    const { deviceId } = await seat.hear();
+    expect(await seat.hear()).toEqual({ kind: OwnerKind.Ready });
+    await seat.say({ kind: 'ai-open', chat: 'away:k:c1' });
+    await waitFor(() => held[0], 'the phone elsewhere');
+
+    return { opened, phone: held[0], deviceId: deviceId as string };
+  };
+
+  it('is, while linked, and asks its own list again', async () => {
+    const { opened, phone } = await linked();
+
+    phone.relist();
+
+    expect(phone.paired()).toBe(true);
+    await waitFor(() => opened.editor.heard.some((text) => text.includes(ToHost.AiList)), 'the list question');
+  });
+
+  it('is not at once after Remove', async () => {
+    const { opened, phone, deviceId } = await linked();
+
+    opened.phones.remove(deviceId);
+
+    expect(phone.paired()).toBe(false);
+  });
+
+  it('is not at once when the computer closes the link', async () => {
+    const { opened, phone } = await linked();
+
+    opened.client.close();
+
+    expect(phone.paired()).toBe(false);
   });
 });
