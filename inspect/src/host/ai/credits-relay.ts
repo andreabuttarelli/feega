@@ -14,7 +14,8 @@ export type RelayDeps = {
 export type RelayLease = { url: string; secret: string };
 
 export type Relay = {
-  lease: (chat: string, runId?: string) => Promise<RelayLease>;
+  lease: (chat: string) => Promise<RelayLease>;
+  mark: (chat: string, runId: string | undefined) => void;
   end: (chat: string) => void;
   close: () => void;
 };
@@ -139,13 +140,11 @@ export function creditsRelay({ gateway, send = fetch }: RelayDeps): Relay {
   };
 
   return {
-    lease: async (chat, runId) => {
+    mark: (chat, runId) => void (runId ? runs.set(chat, runId) : runs.delete(chat)),
+    lease: async (chat) => {
       const port = await start();
       const secret = secrets.get(chat) ?? randomBytes(SECRET_BYTES).toString('hex');
       secrets.set(chat, secret);
-      if (runId) {
-        runs.set(chat, runId);
-      }
 
       return { url: `http://${LOOPBACK}:${port}`, secret };
     },

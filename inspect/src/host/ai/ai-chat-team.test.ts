@@ -9,7 +9,9 @@ import { teamRoster } from '../../agents/team-roster';
 import { TEAM_LIMITS } from '../../agents/team';
 import { AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
-import { aiChat, ReplyTo, type Answer, type ChatRecord, type Sent } from './ai-chat';
+import { Isolation } from './delegate-text';
+
+import { aiChat, ReplyTo, type AiChatDeps, type Answer, type ChatRecord, type Sent } from './ai-chat';
 import { imageStore } from './image-store';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
@@ -43,7 +45,7 @@ type Opening = { denied: string[] | undefined; mode: Mode };
 const APP_EDIT = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
 const CHOICES = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
 
-function setup(team: AgentDef[] = TEAM, openings: Opening[] = []) {
+function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], extra: Partial<AiChatDeps> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-team-'));
   const sent: ViewMessage[] = [];
   const raised: Alert[] = [];
@@ -72,7 +74,8 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = []) {
     images: imageStore({ dir: join(root, 'images'), maxBytes: IMAGE_CAP_BYTES }),
     mcp: () => [],
     agents: async () => members,
-    view: () => null
+    view: () => null,
+    ...extra
   });
   writeFileSync(join(root, 'a.txt'), 'x');
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
@@ -538,5 +541,34 @@ describe('agent states', () => {
 
     expect(await t.chat.delegate({ from: polisher, task: 'x', isolation: 'project' as never })).toMatchObject({ ok: false, error: expect.stringContaining('off') });
     t.chat.close();
+  });
+});
+
+describe('news from a connected app', () => {
+  const feega: Partial<AiChatDeps> = { env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p.startsWith('/bin/'), appName: '', extensions: [], feega: true }), gateway: async () => ({ url: 'https://oh.test/api/v1/ai', token: 't' }) };
+  const news = (chat: ReturnType<typeof setup>['chat'], from = 'gmail') => chat.news({ agent: 'gone', from, text: `a message from ${from}`, runId: 'r1' });
+
+  it('reaches the chat of the first agent on Feega credits, one after the other', async () => {
+    const { chat, records } = setup(TEAM, [], feega);
+
+    const [first, second] = await Promise.all([news(chat), news(chat, 'slack')]);
+
+    expect(first).toHaveProperty('reply');
+    expect(second).toHaveProperty('reply');
+    const [own] = records('ui-polisher');
+    expect(own.agent).toBe(AcpId.Feega);
+    expect(own.items.flatMap((item) => (item.kind === ItemKind.Peer ? [item.from.name] : item.kind === ItemKind.Agent ? ['reply'] : []))).toEqual(['gmail', 'reply', 'slack', 'reply']);
+  });
+
+  it('is handed on only by message, to a teammate that also works on Feega credits', async () => {
+    const { chat, records } = setup(TEAM, [], feega);
+    await news(chat);
+    const [own] = records('ui-polisher');
+
+    const delegated = await chat.delegate({ from: own.id, task: 'x', isolation: Isolation.Shared } as never);
+    await chat.message({ from: own.id, to: 'copy-editor', text: 'yours', reply: ReplyTo.Push });
+
+    expect(delegated.ok).toBe(false);
+    expect(records('copy-editor').map((record) => record.agent)).toEqual([AcpId.Feega]);
   });
 });

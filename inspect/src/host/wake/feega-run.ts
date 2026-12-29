@@ -13,5 +13,7 @@ export async function openFeegaRun({ runId, adapter, gateway, send }: FeegaRun):
   const launch = await adapter();
   const relay = creditsRelay({ gateway, send });
 
-  return { launch: soldLaunch(launch, await relay.lease(runId, runId)), close: relay.close };
+  relay.mark(runId, runId);
+
+  return { launch: soldLaunch(launch, await relay.lease(runId)), close: relay.close };
 }

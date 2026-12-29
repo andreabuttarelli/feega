@@ -11,6 +11,7 @@ import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv } from './opencode-config';
+import { soldLaunch } from './sold-launch';
 import { otherMakerOf, withoutModel } from './sold-models';
 import type { FeegaModel } from '../../../../src/lib/ai-models';
 
@@ -25,7 +26,7 @@ import { PushKind, type PushEvent } from '../../../../packages/share-protocol/sr
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
 import { DEFAULT_EXPIRY_MS, approvalKey, approvalRow, waitText, type ApprovalRow } from '../governance/approvals';
 import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
-import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
+import { isPolicy, rulesOf, Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
 import { AgentEventKind, ConfigCategory, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
@@ -60,6 +61,9 @@ import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSa
 import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
+const NEWS_SENDER = 'news';
+const NO_AGENT_FOR_NEWS = 'No agent of this project can take the news.';
+const HAND_BY_MESSAGE = 'In an automatic run hand work to a teammate with a message.';
 const DELETE_ACTION = 'Delete';
 const FEEGA_CUT_OFF = 'This answer was interrupted: Feega closed, and its relay on this computer closed with it. Your message was not sent again.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
@@ -251,9 +255,7 @@ export type AiChatDeps = {
   turns?: TurnStore;
 };
 
-const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' } as const;
 
-const SOLD_MODELS = { ANTHROPIC_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-6', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', ANTHROPIC_SMALL_FAST_MODEL: 'claude-haiku-5-5', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '64000' } as const;
 
 const SIGN_IN_FOR_FEEGA = 'Sign in to Feega to use Feega credits.';
 const ONLY_FEEGA = 'Cloud runs on Feega credits. Choose Feega to go on.';
@@ -847,7 +849,9 @@ export function aiChat(deps: AiChatDeps) {
     const own = deps.policy.stance?.(chat.record.agent) ?? deps.policy.get();
     const stance = parent ? stricter(rulesOf(own), rulesOf(stanceOf(parent))) : own;
 
-    return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(stance), confined: true } : stance;
+    const guarded = chat.turn?.run.mark ? stricter(rulesOf(stance), rulesOf(Policy.Ask)) : stance;
+
+    return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(guarded), confined: true } : guarded;
   }
 
   async function soldElsewhere(id: AcpId, chosen: Record<string, string>): Promise<FeegaModel | null> {
@@ -870,7 +874,7 @@ export function aiChat(deps: AiChatDeps) {
       return { ...launchOf(AcpId.OpenCode)!, env: openCodeEnv(lease, elsewhere) };
     }
 
-    return { ...launch, env: { ...launch.env, ...SOLD_MODELS, [GATEWAY_ENV.url]: lease.url, [GATEWAY_ENV.token]: lease.secret } };
+    return soldLaunch(launch, lease);
   }
 
   async function connect(chat: Chat): Promise<boolean> {
@@ -1477,6 +1481,7 @@ export function aiChat(deps: AiChatDeps) {
     record.title ||= titleFor(typed, by);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
+    relay.mark(record.id, chat.turn.run.mark);
     chat.quiet = peer !== undefined && record.id !== active;
     chat.busy = true;
     workdirOf(chat) && deps.runs?.began(record.id);
@@ -1556,6 +1561,37 @@ export function aiChat(deps: AiChatDeps) {
 
   const latestOf = (slug: string): Chat | undefined => [...chats.values()].filter((c) => c.record.slug === slug).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
 
+  const chatFor = (slug: string, mark: string | undefined): Chat | undefined => (mark ? [...chats.values()].find((c) => c.record.slug === slug && c.record.agent === AcpId.Feega && !c.record.parent) : latestOf(slug));
+
+  const hiredAs = (def: AgentDef, agents: AgentDef[], mark: string | undefined): Promise<Chat | string> => hired(mark ? { ...def, provider: AcpId.Feega } : def, agents);
+
+  const linesDone = async (): Promise<void> => {
+    let seen: Promise<unknown>[] = [];
+    let lines = [...chats.values()].map((c) => c.line);
+    while (lines.some((line, at) => line !== seen[at])) {
+      seen = lines;
+      await Promise.all(seen);
+      lines = [...chats.values()].map((c) => c.line);
+    }
+  };
+
+  async function news(ask: { agent: string; from: string; text: string; runId: string }): Promise<Outcome> {
+    load();
+    await deps.credits?.();
+    const agents = await deps.agents();
+    const ready = agents.filter((each) => allows(each, Reach.StartsAlone));
+    const def = ready.find((each) => each.slug === ask.agent) ?? ready[0];
+    if (!def) {
+      return { error: NO_AGENT_FOR_NEWS };
+    }
+    const chat = chatFor(def.slug, ask.runId) ?? quiet({ ...def, provider: AcpId.Feega }, agents);
+    const from: PeerFrom = { slug: NEWS_SENDER, name: ask.from, provider: AcpId.Feega };
+    const outcome = await converse(chat, { from, kind: PeerKind.Message, turn: { run: { messages: 0, stopped: false, mark: ask.runId }, chain: [def.slug] } }, ask.text);
+    await linesDone();
+
+    return outcome;
+  }
+
   async function hired(def: AgentDef, agents: AgentDef[]): Promise<Chat | string> {
     const chat = created(def.provider as AcpId, { slug: def.slug, prompt: rolePrompt(def, agents, deps.showing?.() === true), team: teamRoster(agents, def.slug) });
     if (!(await connect(chat))) {
@@ -1597,14 +1633,14 @@ export function aiChat(deps: AiChatDeps) {
       return refused(unavailable);
     }
     const turn = (sender.turn ??= freshTurn(sender));
-    const home = latestOf(ask.to);
+    const home = chatFor(ask.to, turn.run.mark);
     const check = { chain: turn.chain, to: ask.to, run: turn.run, blocked: ask.reply === ReplyTo.Poll && home !== undefined && reaches(home.record.id, sender.record.id) };
     const refusal = vet(check);
     if (refusal) {
       return refused(refusalText(refusal, check));
     }
     turn.run.messages++;
-    const target = home ?? (await hired(def, agents));
+    const target = home ?? (await hiredAs(def, agents, turn.run.mark));
     if (typeof target === 'string') {
       return refused(target);
     }
@@ -1933,6 +1969,9 @@ export function aiChat(deps: AiChatDeps) {
     const parent = chats.get(ask.from);
     if (!parent) {
       return { ok: false, error: NOT_IN_CHAT };
+    }
+    if (parent.turn?.run.mark) {
+      return { ok: false, error: HAND_BY_MESSAGE };
     }
     if (parent.record.parent) {
       return { ok: false, error: NO_NESTING };
@@ -2466,6 +2505,7 @@ export function aiChat(deps: AiChatDeps) {
     setup,
     endRun,
     announce,
+    news,
     takeBack,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,

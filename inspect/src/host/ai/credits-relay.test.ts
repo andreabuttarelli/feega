@@ -78,7 +78,8 @@ describe('the credits relay', () => {
 
   it('marks every request of a run itself, and takes no mark from the agent', async () => {
     const { relay, sent } = setup();
-    const run = await relay.lease('wake', 'r1');
+    relay.mark('wake', 'r1');
+    const run = await relay.lease('wake');
     const chat = await relay.lease('chat-1');
     const forged = (lease: { secret: string }) => ({ headers: { authorization: `Bearer ${lease.secret}`, 'x-feega-run': 'forged' } });
 

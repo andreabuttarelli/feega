@@ -1,4 +1,4 @@
-export type Run = { messages: number; stopped: boolean };
+export type Run = { messages: number; stopped: boolean; mark?: string };
 
 export enum Refusal {
   Self = 'self',
