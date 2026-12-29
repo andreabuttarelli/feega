@@ -83,6 +83,8 @@ import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
+import type { Elsewhere } from '../../inspect/src/host/phone/elsewhere';
+import { computerChats, hostChats } from './host/phone-chats';
 import { PhoneGate } from '../../inspect/src/host/share/phone-gate';
 import { fileStorage, openBook, phoneBookPath } from '../../inspect/src/host/phone/device-book';
 import { linkPorts, Pairing } from '../../inspect/src/host/phone/pairing';
@@ -281,11 +283,11 @@ const healthNow = () => hostHealth({ env: process.env, print: say, complain: (li
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function hostEditor(root: string, notifyUser: Platform['notifyUser'], notifyPhone: Platform['notifyPhone']) {
+async function hostEditor(root: string, notifyUser: Platform['notifyUser'], notifyPhone: Platform['notifyPhone'], away: Elsewhere) {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
-  const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow());
+  const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow(), Place.Computer, away);
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
@@ -333,7 +335,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: computerChats(root), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       })
   });
 }
@@ -376,7 +378,8 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         return LinkEnd.Refused;
       }
 
-      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), hostPusher({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }));
+      const away = await hostChats(config.roots, root, rootOf);
+      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), hostPusher({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), away);
       say(`feega host: serving ${root}`);
       const feeding = new AbortController();
       abort.signal.addEventListener('abort', () => feeding.abort());
@@ -394,7 +397,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: away, attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       });
       feeding.abort();
       await editor.close();
@@ -515,7 +518,7 @@ async function main(): Promise<number> {
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer);
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found));
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);

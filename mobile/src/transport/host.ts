@@ -6,6 +6,7 @@ import { cardOfProposal, cardOfRun, directionSets, messagesFor, reviewableRuns }
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
 import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe, type Comment, type Comments, type DirectionSet, type Restored, type Version, type Versions } from './types';
+import { isAway } from './away';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -363,9 +364,9 @@ export class HostTransport implements Transport {
     this.lost || this.link.send({ ...entry.message, cid: entry.cid });
   }
 
-  async image(_threadId: string, ref: ImageRef): Promise<{ uri: string }> {
+  async image(threadId: string, ref: ImageRef): Promise<{ uri: string }> {
     const reply = await Promise.race([
-      this.ask({ kind: 'ai-image-get', image: ref }, (message) => (message.kind === 'ai-image-data' && message.hash === ref.hash ? message : undefined)),
+      this.ask({ kind: 'ai-image-get', image: ref, ...(isAway(threadId) && { chat: threadId }) }, (message) => (message.kind === 'ai-image-data' && message.hash === ref.hash ? message : undefined)),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(PICTURE_GONE)), PICTURE_WAIT_MS))
     ]);
 

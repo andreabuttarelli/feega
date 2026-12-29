@@ -7,6 +7,8 @@ import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
 import { jumpShown, nextFollowing } from '../state/follow';
 import { foldSteps } from '../state/fold-steps';
+import { cardsOf } from '../state/connect-cards';
+import { ConnectCards } from './ConnectCards';
 import { Place, whereOf } from '../state/runs';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
 import { useDraft } from '../state/draft-store';
@@ -21,6 +23,7 @@ import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import { choicesOf, suggested, type Choice } from '../state/new-chat';
+import { AWAY_NOTICE, isAway } from '../transport/away';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
@@ -60,7 +63,7 @@ import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
 
-const visible = (item: Item): boolean => item.kind !== ItemKind.User || item.origin !== FEEGA_ORIGIN;
+const hidden = (item: Item): boolean => item.kind === ItemKind.User && item.origin === FEEGA_ORIGIN;
 
 enum AboveLine {
   None,
@@ -159,13 +162,18 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   const who = useWho(info, target);
   const speaker = useChatSpeaker(id, info, target);
   const heard = useRef(false);
+  const drawn = useRef<string | null>(null);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (id === NEW_CHAT) {
       return;
     }
 
-    setItems([]);
+    const same = drawn.current === id;
+    drawn.current = id;
+    let live = false;
+    !same && (setItems([]), setLoaded(false));
+    !same && transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
     setQueue([]);
     setPending([]);
     setChips([]);
@@ -178,7 +186,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => (setItems(withFirst(history, firstOf(id)?.text ?? null, firstOf(id)?.mid)), setLoaded(true)));
+    transport.history(id).then((history) => ((live = true), setItems(withFirst(history, firstOf(id)?.text ?? null, firstOf(id)?.mid)), setLoaded(true)));
 
     return transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
@@ -196,6 +204,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
         return;
       }
 
+      live ||= event.kind === EventKind.Mirrored;
       mirrored.current ||= event.kind === EventKind.Mirrored;
       const unsent = event.kind === EventKind.Refused && event.of === 'ai-send';
       unsent && takeBack.current();
@@ -252,7 +261,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     transport.answer(id, permission, option);
   };
 
-  const folded = useMemo(() => foldSteps(shown(foldImported(items.filter(visible)), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, detail, unfolded]);
+  const cards = useMemo(() => cardsOf(items), [items]);
+  const folded = useMemo(() => foldSteps(shown(foldImported(items.filter((item) => !hidden(item) || cards.has(item))), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, cards, detail, unfolded]);
   const rows = folded.rows;
   const pictures = useMemo(() => picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), [items]);
   const env = useMemo(
@@ -424,7 +434,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
           ItemSeparatorComponent={() => <View style={{ height: space.s4 }} />}
           renderItem={({ item: row }) => (
             <View style={styles.entry}>
-              <ItemRow item={row.item} rowKey={row.key} />
+              {!hidden(row.item) && <ItemRow item={row.item} rowKey={row.key} />}
+              {cards.has(row.item) && <ConnectCards apps={cards.get(row.item)!} />}
               {row.changes && <ChangesChip diffs={row.changes} />}
             </View>
           )}
@@ -436,7 +447,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
               <Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
-          ListEmptyComponent={loaded && !working ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
+          ListEmptyComponent={loaded && !working && !isAway(id) ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
@@ -465,24 +476,28 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       )}
       {aboveLine === AboveLine.Place && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
       {aboveLine === AboveLine.Upgrade && <UpgradeLine thread={id} setup={setup} />}
-      <Composer
-        value={draft}
-        onChange={setDraft}
-        dot={feegoDot}
-        above={
-          <>
-            <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
-            <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
-          </>
-        }
-        inputRef={field}
-        speaker={speaker}
-        onSend={send}
-        onStop={() => transport.stop(id)}
-        onFace={() => setMenu(true)}
-        working={working}
-        placeholder={working ? 'Add a message for the agent' : undefined}
-      />
+      {isAway(id) ? (
+        <Text style={styles.away}>{AWAY_NOTICE}</Text>
+      ) : (
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          dot={feegoDot}
+          above={
+            <>
+              <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
+              <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
+            </>
+          }
+          inputRef={field}
+          speaker={speaker}
+          onSend={send}
+          onStop={() => transport.stop(id)}
+          onFace={() => setMenu(true)}
+          working={working}
+          placeholder={working ? 'Add a message for the agent' : undefined}
+        />
+      )}
       {menu && (
         <FeegoMenu
           thread={id === NEW_CHAT ? null : id}
@@ -542,5 +557,6 @@ const styles = StyleSheet.create({
   entry: { gap: space.s2 },
   reviews: { gap: space.s3, paddingTop: space.s4 },
   jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile },
+  away: { color: color.text3, fontFamily: face.body, fontSize: font.label, textAlign: 'center', padding: space.s4 },
   working: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.label },
 });

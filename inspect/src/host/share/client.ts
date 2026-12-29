@@ -23,6 +23,7 @@ import type { PeerRuntime } from './p2p/runtime';
 import { Transport } from './p2p/transport';
 import { appMessageAllowed } from './app-socket';
 import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
+import type { Elsewhere } from '../phone/elsewhere';
 import { PhoneRefusal, type PhoneGate } from './phone-gate';
 import { CLOSE_POLICY, OWNER_MISSED_CHECKS, OWNER_RECHECK_MS, OwnerKind, OwnerRefusal, OwnerReply, deliveryLedger, grantLedger, type OwnerCheck } from './owner-device';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
@@ -70,6 +71,7 @@ export type ShareClientOptions = {
   seal?: SealOptions;
   owner?: OwnerCheck;
   phones?: PhoneGate;
+  elsewhere?: Elsewhere;
   ownerRecheckMs?: number;
   place?: Place;
   attach?: { limits?: LogLimits; now?: () => number };
@@ -141,7 +143,7 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, attach: attachOptions } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, elsewhere, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, attach: attachOptions } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
@@ -245,7 +247,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     seen.text !== null && standing === Standing.Owner && target === Target.Editor && (seen.text = chats.hears(visitor.userId, seen.text));
     const filtered: { text: string | null; appUrl?: string } = target === Target.Editor ? seen : { text: String(data) };
     filtered.appUrl && (app = new URL(filtered.appUrl));
-    filtered.text !== null && told(leg, filtered.text);
+    const text = elsewhere && provenPhone(leg.seat) && target === Target.Editor ? elsewhere.hears(filtered.text) : filtered.text;
+    text !== null && told(leg, text);
   }
 
   const peerPeople = (): Present[] => {
@@ -276,6 +279,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   }
 
   const toVisitor = (lane: Lane, streamId: number, seat: Seat, message: object) => seat.wire.toVisitor(JSON.stringify(message), (reply) => lane.send(textFrame(streamId, reply)));
+
+  const provenPhone = (seat: Seat) => seat.owner && seat.deviceId !== undefined && Boolean(phones?.knows(seat.deviceId));
 
   const ownerRefusal = (seat: Seat, grant: unknown): OwnerRefusal | null => {
     if (!owner) {
@@ -423,6 +428,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const { cid, ...editorMessage } = message;
     if (message.kind === PHONE_PING) {
       return toVisitor(lane, streamId, seat, { kind: PHONE_PONG });
+    }
+    if (provenPhone(seat) && elsewhere?.says(message, (text) => toVisitor(lane, streamId, seat, JSON.parse(text)))) {
+      return;
     }
     if (!phoneMaySay(message.kind)) {
       return;

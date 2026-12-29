@@ -3,6 +3,7 @@ import { hostname, networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { sealedWire } from '../share/sealed-wire';
 import type { Device, DeviceBook } from './device-book';
+import type { Elsewhere } from './elsewhere';
 import { PAIRING_TTL_MS, type Pairing } from './pairing';
 import { PhoneSession, SessionKind, type Peer } from './phone-session';
 import { Challenges } from './proof';
@@ -42,6 +43,7 @@ export type PhonePorts = {
   addresses?: () => string[];
   names?: () => string[];
   label?: () => string;
+  elsewhere?: Elsewhere;
 };
 
 const lanRows = () => Object.values(networkInterfaces()).flatMap((list) => list ?? []).filter((row) => row.family === 'IPv4' && !row.internal);
@@ -81,7 +83,7 @@ export function phoneServer(ports: PhonePorts): PhoneServer {
     const wire = sealedWire({ identity: ports.book.hostKey, hostId: ports.book.hostId });
     const send = (text: string) => socket.readyState === SOCKET_OPEN && socket.send(text);
     const session: PhoneSession = new PhoneSession(
-      { book: ports.book, pairing: ports.pairing, challenges, where, adopt: ports.adopt, refuse: (kind) => console.warn(`feega: phone message refused: ${kind}`) },
+      { book: ports.book, pairing: ports.pairing, challenges, where, adopt: ports.adopt, elsewhere: ports.elsewhere, refuse: (kind) => console.warn(`feega: phone message refused: ${kind}`) },
       modeOf(request),
       { say: (text) => wire.toVisitor(text, send), close: () => void setTimeout(() => socket.close(), CLOSE_AFTER_REFUSAL_MS) }
     );
