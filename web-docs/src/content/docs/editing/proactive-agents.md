@@ -7,6 +7,8 @@ sidebar:
 
 Agents normally work when you ask. Proactive agents notice when something changes in the project and ask you first. After your yes they do the work in a [page variant](/editing/page-variants/) and leave it as a [proposal](/editing/proposals/) for you to accept or discard. Nothing is committed to your branch and no file changes without your yes. When nothing changed, nothing happens and nothing notifies you.
 
+Projects in Feega Cloud can also [work by themselves](/editing/routines/#by-itself-in-feega-cloud).
+
 ## Ask first
 
 A wakeup does not run a model. For each waiting request the agent leaves one short message in its chat, for example `Noticed new commits on /. Want me to look into it? About 40k tokens.`, and the request is done. Answer yes and the agent does the work in a variant, within that budget. Answer no, or nothing, and nothing runs. The same signal is not asked again for 7 days. See [Agents ask first](/more/chat-with-your-agent/#agents-ask-first).

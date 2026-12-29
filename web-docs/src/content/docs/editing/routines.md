@@ -35,13 +35,29 @@ Ask an agent in chat: "every Monday at 9 check the home page", or "when a push l
 | `github` | When GitHub delivers the named event, such as `issues` or `issues.opened` |
 | `manual` | Only when an agent tries it (`feega_routines` try) |
 
-Routines run while the editor or `npx feega host` is running.
+Routines run while the editor or `npx feega host` is running. A project that lives in Feega Cloud can also run them [by itself](#by-itself-in-feega-cloud).
 
 ## Runs
 
 A routine that fires on its own, by schedule, signal, webhook or GitHub event, does not run the agent. It leaves one short question in the agent's chat with a token estimate, and runs after your yes. A run creates a proposal in the Overview, never a direct edit. Every run is appended to `.feega/routines/<id>.runs.jsonl`: trigger, input digest, agent, outcome, tokens and proposals. A question that was asked is logged as `asked` and does not count against `runsPerDay`. A routine stops at `runsPerDay` and `tokensPerDay`. Agent permissions in `.feega/governance.json` also apply.
 
 **routines** in the Feega menu opens a page inside the menu, with a back arrow: each routine with what it does, its trigger, agent, model, next run, runs today and last run. The one control is the on/off switch; ask an agent in chat to change anything else.
+
+## By itself in Feega Cloud
+
+For a project in Feega Cloud, a routine that is on runs at its time, in your time zone, even while the project is asleep. No yes is asked first.
+
+Connected apps are followed too, with no switch. News goes to the project's main agent, which answers, ignores it or hands it out. One piece of news reaches one project only. Feega also looks at the repository every three hours for new commits, issues and pull requests. News and checks wait for daytime, 8:00 to 20:00.
+
+Feega reads who, where, when and the subject or title of an event. It never reads the text of a message.
+
+To stop, disconnect the app, or ask in chat: "don't follow Gmail in this project".
+
+### Limits
+
+It needs a paid plan and someone who may spend the team's credits to open the project once. Each month a project spends at most 300 credits this way and a team 1,000. At the limit nothing more runs until the 1st, and nothing more is charged. A project runs at most 3 times a day, and a team 10.
+
+Projects on your computer work as before and ask first.
 
 ## Webhooks
 

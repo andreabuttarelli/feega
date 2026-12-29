@@ -133,7 +133,7 @@ import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record
 import { routineHost } from './routines/host';
 import { rowOf } from './routines/rows';
 import { eventNamesOf } from './routines/trigger-words';
-import { ROUTINES_DIR } from './routines/store';
+import { ROUTINES_DIR, loadMuted, loadRoutines, loadZone } from './routines/store';
 import { approveWake, wakePorts } from './wake/wake-host';
 import { askHost } from './ask-first/ask-host';
 import { fixesOffer, panelSend } from './ask-first/panel';
@@ -1388,7 +1388,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     projectFace = await faceNow.load();
     post({ kind: ToView.FeegoFace, look: projectFace });
   };
-  const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
+  const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown(), elsewhere: () => auto?.elsewhere() ?? false });
+  const auto = platform.auto?.({
+    routines: () => loadRoutines(root),
+    agents: async () => (await withTeam(root, firstProvider(), team)).map(({ slug, role }) => ({ id: slug, role })),
+    run: routinesNow.automatic,
+    tell: (agent, text) => ai.announce(agent, text),
+    changed: () => void routinesShown(),
+    muted: () => loadMuted(root),
+    timezone: () => loadZone(root)
+  });
   const signalsMemo = factsMemo();
   let projectVersion = () => 0;
   let signalsScanning = false;
@@ -3865,6 +3874,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       agentSourcesWatching.dispose();
       clearInterval(signalsTimer);
       routinesStop();
+      auto?.stop();
       routinesWatching.dispose();
       asksWatching.dispose();
       personasWatching.dispose();

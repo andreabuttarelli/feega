@@ -1,3 +1,8 @@
+export type FeegaEvent = { app: string; event: string; at: number; projectId: string; content: string };
+
+export const ANY_EVENT = 'ANY';
+
+const CONTENT_MAX = 600;
 const DEPTH_MAX = 6;
 const TEXT_MAX = 120;
 const LONG_TEXT_KEY = /body|html|raw|snippet|description|text|preview|content|payload|blocks|embeds|^message$|note|answer/i;
@@ -44,3 +49,24 @@ function cleaned(value: object, depth: number, keep: Keep): unknown {
 }
 
 export const withoutText = (value: unknown): unknown => (value !== null && typeof value === 'object' ? cleaned(value, 0, Keep.Short) : undefined);
+
+function lines(value: unknown, path: string): string[] {
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, each]) => lines(each, path ? `${path}.${key}` : key));
+  }
+
+  return value === undefined || value === null || value === '' ? [] : [`${path}: ${String(value)}`];
+}
+
+const titleOf = (slug: string): string => slug.toLowerCase().replace(/_trigger$/, '').replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase());
+
+export const contentOf = (event: string, payload: unknown): string => [titleOf(event), ...lines(withoutText(payload), '')].join('\n').slice(0, CONTENT_MAX);
+
+export type Assignment = { app: string; event: string; agent: string; routine: string; config: Record<string, unknown> };
+
+export const assignedTo = (assignments: Assignment[], event: Pick<FeegaEvent, 'app' | 'event'>): Assignment[] => {
+  const app = assignments.filter((one) => one.app === event.app);
+  const exact = app.filter((one) => one.event === event.event);
+
+  return exact.length ? exact : app.filter((one) => one.event === ANY_EVENT);
+};

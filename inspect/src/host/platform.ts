@@ -1,3 +1,4 @@
+import type { Auto, AutoHands } from './auto/auto';
 import type { NotifyOutcome, Outgoing } from './notify/notify-host';
 import type { Holder } from './awake/keeper';
 import type { PushEvent } from '../../../packages/share-protocol/src/push';
@@ -139,6 +140,8 @@ export type Platform = Transport & {
   browserSignIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown };
   agents?: () => AgentId[];
   adapterDir?: string;
+
+  auto?: (hands: AutoHands) => Auto;
   runsDir?: string;
   awakeHolder?: Holder;
   chatImagesDir?: string;

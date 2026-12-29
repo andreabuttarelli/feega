@@ -15,6 +15,7 @@ import { AppPresence } from '../../inspect/src/app-presence';
 import { isPlainFolder } from '../../inspect/src/host/plain-folder';
 import { isCrowded } from '../../inspect/src/host/crowded';
 import { friendlyReason } from '../../inspect/src/host/first-run';
+import { autoPilot, type AutoHands } from '../../inspect/src/host/auto/auto';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
 import type { Platform } from '../../inspect/src/host/platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
@@ -538,7 +539,8 @@ async function main(): Promise<number> {
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
-    const platform = { ...host, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message) }) };
+    const auto = sandboxed ? (hands: AutoHands) => autoPilot(hands, accountApi) : undefined;
+    const platform = { ...host, auto, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message) }) };
     const orphans = killOrphans(memoOf(platform));
     const editing = inspectSession(platform, root, sandboxed ? startAppOf(process.env) : null);
     session = editing;

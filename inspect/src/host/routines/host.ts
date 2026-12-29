@@ -15,11 +15,11 @@ const HISTORY_SHOWN = 20;
 
 export type RoutineView = { routine: Routine; next: number | null; runsToday: number; hook: Hook | null; history: Run[]; running: boolean };
 
-export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number; changed?: () => void };
+export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number; changed?: () => void; elsewhere?: () => boolean };
 
 const schedulesOf = (routines: Routine[]): Schedule[] => routines.flatMap((r) => (r.trigger.kind === TriggerKind.Cron ? [{ id: r.id, enabled: r.enabled, schedule: r.trigger.schedule }] : []));
 
-export function routineHost({ root, wake, ask, now = Date.now, changed = () => undefined }: RoutineHostDeps) {
+export function routineHost({ root, wake, ask, now = Date.now, changed = () => undefined, elsewhere = () => false }: RoutineHostDeps) {
   const working = new Set<string>();
   const marks = {
     began: (id: string) => void (working.add(id), changed()),
@@ -42,7 +42,7 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
       if (JSON.stringify(kept) !== JSON.stringify(planned.next) && Object.keys({ ...kept, ...planned.next }).length > 0) {
         await saveNext(root(), planned.next);
       }
-      for (const id of planned.fire) {
+      for (const id of elsewhere() ? [] : planned.fire) {
         await dispatch.event({ kind: TriggerKind.Cron, routineId: id, at: now() });
       }
       await dispatch.retry();
@@ -105,6 +105,8 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
 
       return routine ? runWith(routine, event, Stance.Direct) : null;
     },
+
+    automatic: (routine: Routine, event: RoutineEvent) => runWith(routine, event, Stance.Direct),
 
     async setEnabled(id: string, enabled: boolean): Promise<boolean> {
       const routine = (await loadRoutines(root())).find((one) => one.id === id);

@@ -1,3 +1,4 @@
+import type { AutoReply } from './auto/auto';
 import type { CloudAct, CloudWork } from '../cloud-work';
 import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/src/sync';
 import type { ShareVisibility } from './share-port';
@@ -244,6 +245,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     keysCode: (project: string, names: string[]) => call<{ code: string; expiresAtMs: number }>(Verb.Post, `/projects/${project}/env/send-code`, { names }),
     keysOpen: (code: string, repo: string) => call<{ project: string; names: string[] }>(Verb.Post, '/keys-send', { code, repo }),
     keysSend: (code: string, repo: string, vars: { key: string; value: string }[]) => call<{ names: string[] }>(Verb.Post, '/keys-send', { code, repo, vars }),
+    proactive: (body: Record<string, unknown>) => call<AutoReply>(Verb.Post, '/me/proactive', body),
     lease: (mode: 'use' | 'peek') => call<{ stopsInMs: number | null; because?: 'idle' | 'cap' }>(Verb.Post, '/me/lease', { mode }),
     work: (act: CloudAct) => call<CloudWork>(Verb.Post, '/me/work', { act }),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),

@@ -1,4 +1,5 @@
 import { HostAction, PROOF_HEADER, proofHeader } from '../../../packages/share-protocol/src/host-proof';
+import { ANY_EVENT } from '../../../inspect/src/host/events/app-event';
 import { passes } from '../../../inspect/src/host/routines/filter';
 import { loadHooks, saveHook, type Hook } from '../../../inspect/src/host/routines/hooks';
 import { TRIGGERS, TriggerKind, type Routine, type RoutineEvent } from '../../../inspect/src/host/routines/routine';
@@ -80,7 +81,7 @@ export function routineFeed({ id, privateKey, root, api, fire, now }: RoutineFee
   }
 
   async function tellApps(routines: Routine[]): Promise<void> {
-    const wanted: AppWanted[] = routines.filter(isApp).filter((routine) => routine.enabled).map(({ id: routine, trigger }) => ({ routine, app: trigger.app, event: trigger.event, config: trigger.config }));
+    const wanted: AppWanted[] = routines.filter(isApp).filter((routine) => routine.enabled && routine.trigger.event !== ANY_EVENT).map(({ id: routine, trigger }) => ({ routine, app: trigger.app, event: trigger.event, config: trigger.config }));
     const text = JSON.stringify(wanted);
     if (text === told) {
       return;

@@ -95,7 +95,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
     fires: (trigger, id, event) => trigger.kind === TriggerKind.Github && event.kind === TriggerKind.Github && forRoutine(trigger, id, event) && [event.event, `${event.event}.${event.action}`].includes(trigger.event)
   },
   [TriggerKind.App]: {
-    needs: 'app (the connected app, such as linear), event (the trigger slug the app offers, such as LINEAR_ISSUE_CREATED_TRIGGER), config (what the trigger needs, such as { "team_id": "..." }) and an optional filter ({ "data.labels": "design" } keeps only matching events, no model is used)',
+    needs: 'app (the connected app, such as linear), event (the trigger slug the app offers, such as LINEAR_ISSUE_CREATED_TRIGGER), config (what the trigger needs, such as { "team_id": "..." }) and an optional filter ({ "data.labels": "design" } keeps only matching events, no model is used). In Feega Cloud the event ANY hands every event of the app to the agent',
     stance: Stance.Ask,
     alone: true,
     fed: true,
