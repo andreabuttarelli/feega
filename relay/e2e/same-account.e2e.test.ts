@@ -183,7 +183,7 @@ describe('the same account on computer and phone connects with no code', () => {
 
   const connectByItself = async () => {
     const why: string[] = [];
-    await connectOwnComputer({ hosts: () => listHosts(apiFor(OWNER)), store, use: async (host) => void (phone = await open(host.id)), scanFirst: (note) => void why.push(note) });
+    await connectOwnComputer({ hosts: () => listHosts(apiFor(OWNER)), store, use: async (host) => void (phone = await open(host.id)), scanFirst: (note) => void why.push(note), still: () => true });
 
     return why;
   };
@@ -248,7 +248,7 @@ describe('the same account on computer and phone connects with no code', () => {
     relay?.stop();
     web?.close();
     web?.closeAllConnections();
-    scratch && rmSync(scratch, { recursive: true, force: true });
+    scratch && rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('shows the chats of the computer after sign in, with nothing scanned', async () => {

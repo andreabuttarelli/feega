@@ -3766,7 +3766,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
+    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.owns(id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), decided: async (id) => (await proposalsNow.decided()).some((one) => one.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;
