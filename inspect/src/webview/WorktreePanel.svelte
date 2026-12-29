@@ -20,6 +20,8 @@
   let { onclose }: { onclose: () => void } = $props();
 
   let expanded = $state<string[]>([]);
+  const LOOSE_SHOWN = 15;
+
   let closedOpen = $state(false);
   let composing = $state(false);
   let prompt = $state('');
@@ -32,6 +34,8 @@
   let scrolled = $state(0);
   let listHeight = $state(0);
 
+  const shownTrees = $derived((view?.trees ?? []).filter((tree) => tree.path !== null || looseShown.includes(tree.branch)));
+  const looseShown = $derived((view?.trees ?? []).filter((tree) => tree.path === null).slice(0, LOOSE_SHOWN).map((tree) => tree.branch));
   const closedRows = $derived(view?.closed ?? []);
   const windowed = $derived(closedRows.length > WINDOW_FROM_ROWS);
   const range = $derived(windowed ? rowRange({ top: scrolled - (closedBlock?.offsetTop ?? 0), height: listHeight }, closedRows.length) : { first: 0, last: closedRows.length });
@@ -126,7 +130,7 @@
         <div class="skeleton" data-testid="worktree-skeleton" aria-hidden="true"></div>
       {/each}
     {/if}
-    {#each view?.trees ?? [] as tree (tree.branch)}
+    {#each shownTrees as tree (tree.branch)}
       {@const open = expanded.includes(tree.branch)}
       <div class="row">
         <button type="button" class="branch" class:active={tree.current} aria-expanded={open} data-testid="worktree-branch" data-branch={tree.branch} onclick={() => pick(tree)}>

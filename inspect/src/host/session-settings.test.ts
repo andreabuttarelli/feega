@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { BranchOutcome, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
+import { gitWorktrees } from './agent-runs/git-worktrees';
 import { gitRepo } from './git-session/git-cli';
 import { nodeGit } from './node-git';
 import { memoryOnboardingStore } from './onboarding';
@@ -42,13 +43,14 @@ function setup() {
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     git: (root: string) => nodeGit(root, ENV),
+    peeks: (root: string) => gitWorktrees(root, ENV),
     sessionRepo: (root: string) => gitRepo(root, ENV),
     backupHome: home
   } as unknown as Platform;
   inspectSession(platform, dir);
   const backups = () => sent.filter((m) => m.kind === ToView.SettingsBackups).at(-1) as Extract<ViewMessage, { kind: ToView.SettingsBackups }>;
 
-  return { dir, home, backups, send: (m: HostMessage) => handle(m) };
+  return { dir, home, sent, backups, send: (m: HostMessage) => handle(m) };
 }
 
 describe('Feega settings through the session', () => {
@@ -81,6 +83,17 @@ describe('Feega settings through the session', () => {
     await send({ kind: ToHost.SettingsList });
 
     expect(backups().snapshots.map((s) => s.reason)).toContain('switch');
+  });
+
+  it('answers a branch choice that opened next to unsaved work', async () => {
+    const { dir, sent, send } = setup();
+    writeFileSync(join(dir, 'hero.txt'), 'unsaved\n');
+
+    await send({ kind: ToHost.GitSwitch, name: 'feat/hero' });
+
+    expect(sent.filter((m) => m.kind === ToView.GitBranchResult)).toEqual([expect.objectContaining({ outcome: BranchOutcome.Done })]);
+    expect(sent.filter((m) => m.kind === ToView.GitBranches).at(-1)).toMatchObject({ view: { branch: 'feat/hero' } });
+    expect(readFileSync(join(dir, 'hero.txt'), 'utf8')).toBe('unsaved\n');
   });
 
   it('shows the commit notice while .feega is untracked', async () => {

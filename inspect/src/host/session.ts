@@ -1750,6 +1750,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return switching(previewReady(path) ? () => undefined : treeMoving, null, () => useTree(dir === project ? null : dir));
   };
   const treeChats = () => ai.rows().map((row) => ({ id: row.id, title: row.title || 'New chat', at: row.updatedAt, running: row.running, cwd: row.cwd ?? root }));
+  const visitBranch = branchVisit({
+    git: gitHere,
+    inProject: () => workspace === project,
+    working: () => treeChats().filter((chat) => chat.running).map((chat) => chat.cwd),
+    dirty: localBranches.dirty,
+    switchHere: branchesNow.switchBranch,
+    copy: platform.peeks ? (branch) => platform.peeks!(project).checkoutOf(branch) : null,
+    open: openTree
+  });
+  const showBranch = async (branch: string) => {
+    const result = await treesNow.visit(branch);
+    await (result && branchesNow.tell(result));
+  };
   const treesNow = treesHost({
     git: gitHere,
     gh: ghHere,
@@ -1766,15 +1779,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await (run ? runsNow?.reject(run.id) : undefined);
     },
     open: openTree,
-    visit: branchVisit({
-      git: gitHere,
-      inProject: () => workspace === project,
-      working: () => treeChats().filter((chat) => chat.running).map((chat) => chat.cwd),
-      dirty: localBranches.dirty,
-      switchHere: branchesNow.switchBranch,
-      copy: platform.peeks ? (branch) => platform.peeks!(project).checkoutOf(branch) : null,
-      open: openTree
-    }),
+    visit: visitBranch,
     task: async (prompt, agent, placed) => {
       const text = prompt.trim();
       if (!text) {
@@ -3399,7 +3404,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
     [ToHost.GitFix]: (m) => agentFixes(m.agent),
     [ToHost.GitBranches]: () => branchesNow.show(),
-    [ToHost.GitSwitch]: (m) => guarded(Reason.Switch, () => treesNow.visit(m.name)),
+    [ToHost.GitSwitch]: (m) => guarded(Reason.Switch, () => showBranch(m.name)),
     [ToHost.GitBranchNew]: (m) => guarded(Reason.Switch, () => branchesNow.createBranch(m.name)),
     [ToHost.GitCheckoutCommit]: (m) => guarded(Reason.Switch, () => branchesNow.checkoutCommit(m.sha)),
     [ToHost.GitOpenWorktree]: (m) => branchesNow.openWorktree(m.path),

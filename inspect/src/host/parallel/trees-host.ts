@@ -145,6 +145,8 @@ export function treesHost(ports: TreesPorts) {
       inTurn(async () => {
         const result = await ports.visit(branch).catch((error: Error) => ({ outcome: BranchOutcome.Failed, text: error.message }));
         await (result ? settle(result) : show());
+
+        return result;
       }),
     review: (base: string, path: string) => inTurn(() => showReview(base, path)),
     merge: (base: string, path: string, mode: MergeMode) => inTurn(() => merge(base, path, mode)),
