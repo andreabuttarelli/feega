@@ -7,6 +7,14 @@ const memory = (): OutboxStore & { held: string | null } => {
   return store;
 };
 
+const shelf = () => {
+  const kept = new Map<string, string>();
+
+  return { kept, load: async (name: string) => kept.get(name) ?? null, save: async (name: string, text: string) => kept.set(name, text).size, remove: async (name: string) => void kept.delete(name) };
+};
+
+const PICTURE = { mimeType: 'image/jpeg', data: 'AAAA' };
+
 let n = 0;
 const newId = () => `m${++n}`;
 
@@ -27,45 +35,34 @@ describe('the outbox', () => {
     expect(outbox.waiting().map((entry) => entry.message.text)).toEqual(['a', 'b', 'c']);
   });
 
-  it('keeps the pictures of a message across a restart', async () => {
-    const store = memory();
+  it('keeps the pictures of a message across a restart, apart from the text', async () => {
+    const store = { ...memory(), pictures: shelf() };
     const first = await Outbox.open(store, newId);
     first.add({ kind: 'ai-send', text: 'plain', images: [] });
-    const withPictures = first.add({ kind: 'ai-send', text: 'look', images: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
+    first.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
     await first.saved();
-    const second = await Outbox.open(store, newId);
 
-    expect(second.waiting()).toEqual([{ cid: expect.any(String), message: { kind: 'ai-send', text: 'plain', images: [] } }, withPictures]);
-    expect(store.held).toContain('AAAA');
+    expect(await store.load()).not.toContain(PICTURE.data);
+    expect((await Outbox.open(store, newId)).waiting()).toEqual(first.waiting());
   });
 
   it('forgets the pictures once the message goes out', async () => {
-    const store = memory();
+    const store = { ...memory(), pictures: shelf() };
     const outbox = await Outbox.open(store, newId);
-    const entry = outbox.add({ kind: 'ai-send', text: 'look', images: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
-    await outbox.saved();
+    const entry = outbox.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
     outbox.ack(entry.cid);
     await outbox.saved();
 
-    expect(store.held).not.toContain('AAAA');
-    expect((await Outbox.open(store, newId)).waiting()).toEqual([]);
+    expect(store.pictures.kept.size).toBe(0);
   });
 
   it('keeps the text when the pictures cannot be saved', async () => {
-    const store = memory();
-    const save = store.save;
-    store.save = async (text) => {
-      if (text.includes('AAAA')) {
-        throw new Error('too big');
-      }
-      await save(text);
-    };
+    const store = { ...memory(), pictures: { ...shelf(), save: () => Promise.reject(new Error('disk full')) } };
     const outbox = await Outbox.open(store, newId);
-    outbox.add({ kind: 'ai-send', text: 'look', images: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
+    outbox.add({ kind: 'ai-send', text: 'look', images: [PICTURE] });
     await outbox.saved();
-    const restarted = await Outbox.open(store, newId);
 
-    expect(restarted.waiting().map((entry) => entry.message)).toEqual([{ kind: 'ai-send', text: 'look', images: [] }]);
+    expect((await Outbox.open(store, newId)).waiting().map((entry) => entry.message)).toEqual([{ kind: 'ai-send', text: 'look', images: [] }]);
   });
 
   it('survives quitting the app', async () => {

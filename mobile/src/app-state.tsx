@@ -19,7 +19,7 @@ import { forgetDeviceKey, loadDeviceKey } from './transport/device-key';
 import { mergeAddresses, socketUrls, type Computer, type PairingOffer } from './transport/host-pair';
 import { OfflineTransport, remembering, Snapshots } from './transport/offline';
 import { sealedShelf } from './transport/vault';
-import { clearDeviceFiles, deviceFiles } from './transport/device-files';
+import { clearDeviceFiles, deviceFiles, FilesRoot } from './transport/device-files';
 import type { Mirrors } from './transport/host';
 import { Outbox } from './transport/outbox';
 import { pairComputer } from './transport/pair-computer';
@@ -83,6 +83,7 @@ const emptyTransport = new EmptyTransport();
 const chunked = chunkedStorage(persisted);
 const DEFAULT_DEVICE_NAME = 'iPhone';
 const outboxKey = (id: string) => `feega.outbox.${id}`;
+const waitingPictures = (id: string) => sealedShelf(deviceFiles(id, FilesRoot.Outbox), persisted);
 const snapshotKey = (id: string) => `feega.snapshot.${id}`;
 
 const idOf = (connection: Connection): string => {
@@ -151,7 +152,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
 
     const opened = (async () => ({
-      outbox: await Outbox.open({ load: () => chunked.getItem(outboxKey(id)), save: (text) => chunked.setItem(outboxKey(id), text) }, newId),
+      outbox: await Outbox.open({ load: () => chunked.getItem(outboxKey(id)), save: (text) => chunked.setItem(outboxKey(id), text), pictures: waitingPictures(id) }, newId),
       snapshots: await chunked.removeItem(snapshotKey(id)).then(() => Snapshots.open(sealedShelf(deviceFiles(id), persisted)))
     }))();
     kept.current.set(id, opened);
@@ -429,6 +430,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (closing && !isTemporary(closing.connection)) {
         closing.host?.close();
         await chunked.removeItem(outboxKey(id));
+        await waitingPictures(id).clear();
         await (await keptFor(id)).snapshots.forget();
         kept.current.delete(id);
         mirrors.current.delete(id);
