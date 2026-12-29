@@ -37,6 +37,7 @@
   import { inSideChat } from './side-chat';
   import { faceSeed } from './chat-panels';
   import { openChats } from './open-chats.svelte';
+  import { PROMPT_PLACEHOLDER } from '../../../packages/chat-mirror/src/prompt';
   import OpenMark from './OpenMark.svelte';
   import PillFace from './PillFace.svelte';
   import FacePicker from './FacePicker.svelte';
@@ -57,7 +58,7 @@
   import { configsAfterSwitch } from './agent-configs';
   import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, menuChats, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
-  import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, phonePlaceholderOf, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
+  import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -118,7 +119,7 @@
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
 
@@ -1359,7 +1360,7 @@
         {/each}
       </ul>
     {/if}
-    <textarea rows="1" placeholder={phone ? phonePlaceholderOf(slug ? title ?? null : null) : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} onkeyup={(e) => pasted.track(e)} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
+    <textarea rows="1" placeholder={PROMPT_PLACEHOLDER} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} onkeyup={(e) => pasted.track(e)} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
     {/snippet}
     {#snippet toolRow()}
       <div class="tools">

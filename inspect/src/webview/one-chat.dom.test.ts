@@ -79,7 +79,7 @@ describe('only the main chat asks', () => {
 
     expect(main.querySelector('[data-testid="welcome"]')?.textContent).toBe(`Hi, I'm ${nameOf(ai.chats, 'a')}`);
     expect(side.querySelector('[data-testid="welcome"]')).toBeNull();
-    expect(side.querySelector('textarea')).not.toBeNull();
+    expect([main, side].map((chat) => chat.querySelector('textarea')?.placeholder)).toEqual(['ask me anything', 'ask me anything']);
   });
 
   it('keeps the asks of the app in the main chat', async () => {

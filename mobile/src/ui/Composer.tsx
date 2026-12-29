@@ -1,6 +1,7 @@
 import { ArrowUp, Square } from 'lucide-react-native';
 import { useEffect, useState, type ComponentRef, type Ref } from 'react';
 import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { PROMPT_PLACEHOLDER } from '../../../packages/chat-mirror/src/prompt';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dot } from '../state/feego-dot';
 import { color, face, font, radius, space } from '../theme';
@@ -81,7 +82,7 @@ export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSen
             onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
             value={value}
             onChangeText={onChange}
-            placeholder={placeholder ?? `ask ${name}`}
+            placeholder={placeholder ?? PROMPT_PLACEHOLDER}
             placeholderTextColor={color.text3}
             onSubmitEditing={submit}
             returnKeyType="send"

@@ -282,7 +282,7 @@
     gap: 10px;
     min-width: 0;
     line-height: 1.5;
-    scroll-margin-top: 48px;
+    scroll-margin-top: calc(var(--rail-top, 40px) + var(--header-fade, 8px));
   }
 
   p {
