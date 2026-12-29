@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { LOOK_AGAIN_MS } from '../../../inspect/src/host/phone/elsewhere';
 import { desktopSettingsPath } from '../../../inspect/src/host/home/recents';
 import { computerChats, hostChats } from './phone-chats';
 
@@ -39,5 +40,22 @@ describe('which chats of other projects a computer gives its phone', () => {
     const away = await hostChats([first, second, tmp()], first, async (dir) => dir);
 
     expect(titles(away)).toEqual(['Second root']);
+  });
+
+  it('finds a root that could not be read at the start', async () => {
+    vi.useFakeTimers();
+    const [first, second] = [project('First root'), project('Second root')];
+    let plugged = false;
+    const away = await hostChats([first, second], first, async (dir) => (dir === first || plugged ? dir : null));
+    const relist = vi.fn();
+    away.says({ kind: 'ai-list' }, { id: 'phone', paired: () => true, hear: () => undefined, tell: () => undefined, relist });
+    expect(titles(away)).toEqual([]);
+
+    plugged = true;
+    await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+
+    expect(relist).toHaveBeenCalledTimes(1);
+    expect(titles(away)).toEqual(['Second root']);
+    vi.useRealTimers();
   });
 });

@@ -73,7 +73,7 @@ const seats: AwayPhone[] = [];
 
 const seat = () => {
   const got: any[] = [];
-  const phone = { id: 'phone-1', paired: () => paired, hear: (text: string) => void got.push(JSON.parse(text)), tell: (message: object) => void got.push(message) };
+  const phone = { id: 'phone-1', paired: () => paired, hear: (text: string) => void got.push(JSON.parse(text)), tell: (message: object) => void got.push(message), relist: () => undefined };
 
   seats.push(phone);
 

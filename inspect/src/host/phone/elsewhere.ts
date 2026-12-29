@@ -25,7 +25,9 @@ const TAKEN_BACK = 'phone-taken-back';
 const CARRIED = [OPENS_LINE, 'ai-open', 'ai-image-get', 'ai-cancel', 'ai-answer', 'ai-queue-edit', 'ai-queue-remove', 'ai-mode', 'ai-config', 'ai-retry'];
 const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
-export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[] };
+export const LOOK_AGAIN_MS = 30_000;
+
+export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; settle?: () => Promise<unknown> };
 
 export type Elsewhere = {
   hears: (text: string | null) => string | null;
@@ -83,6 +85,9 @@ const indexReader = () => {
   const read = new Map<string, { stamp: string; rows: ChatRow[] }>();
 
   return (project: Project): ChatRow[] => {
+    if (real(project.dir) === null) {
+      return read.get(project.key)?.rows ?? [];
+    }
     const path = inside(project.chats, INDEX_FILE);
     if (!path) {
       return [];
@@ -90,13 +95,13 @@ const indexReader = () => {
 
     const { mtimeMs, size } = statSync(path);
     const stamp = `${mtimeMs}:${size}`;
-    const known = read.get(path);
+    const known = read.get(project.key);
     if (known?.stamp === stamp) {
       return known.rows;
     }
 
     const rows = newestOf(textOf(path) ?? '');
-    read.set(path, { stamp, rows });
+    read.set(project.key, { stamp, rows });
 
     return rows;
   };
@@ -121,14 +126,59 @@ const attempt = <T>(work: () => T, otherwise: T): T => {
 
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
-export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry }: ElsewhereDeps): Elsewhere {
+export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, settle }: ElsewhereDeps): Elsewhere {
   const rowsOf = indexReader();
   const lines = reach && awayLines(reach, retry);
 
+  const known = new Map<string, Project>();
+  const phones = new Set<AwayPhone>();
+  let looking: ReturnType<typeof setInterval> | undefined;
+
+  const lastSeen = (dir: string): Project | null => (real(dir) === null ? (known.get(dir) ?? null) : null);
+
   const others = (): Project[] => {
     const own = real(current);
+    const found = [...new Set(projects())].flatMap((dir) => projectAt(dir) ?? lastSeen(dir) ?? []);
+    found.forEach((project) => known.set(project.listed, project));
 
-    return [...new Set(projects())].flatMap((dir) => projectAt(dir) ?? []).filter((project) => project.dir !== own);
+    return found.filter((project) => project.dir !== own);
+  };
+
+  const readable = () =>
+    others()
+      .flatMap(({ dir }) => real(dir) ?? [])
+      .join('\n');
+
+  let seen = '';
+
+  const unwatch = (phone: AwayPhone) => {
+    phones.delete(phone);
+    if (phones.size > 0) {
+      return;
+    }
+    clearInterval(looking);
+    looking = undefined;
+  };
+
+  const lookAgain = async () => {
+    await settle?.();
+    [...phones].filter((phone) => !phone.paired()).forEach(unwatch);
+    const now = readable();
+    if (now === seen) {
+      return;
+    }
+    seen = now;
+    phones.forEach((phone) => phone.relist());
+  };
+
+  const watch = (phone: AwayPhone) => {
+    phones.add(phone);
+    if (looking) {
+      return;
+    }
+    seen = readable();
+    looking = setInterval(() => void lookAgain().catch(() => undefined), LOOK_AGAIN_MS);
+    looking.unref();
   };
 
   const chatsOf = (project: Project): ChatRow[] => {
@@ -214,7 +264,10 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
   };
 
   return {
-    gone: (phone) => lines?.gone(phone),
+    gone: (phone) => {
+      unwatch(phone);
+      lines?.gone(phone);
+    },
     hears: (text) => {
       if (!text?.includes(LIST_MARK)) {
         return text;
@@ -227,6 +280,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
       }, text);
     },
     says: (message, phone) => {
+      attempt(() => watch(phone), undefined);
       const chat = [message.chat, message.id].find(isAway);
       if (!chat) {
         return false;

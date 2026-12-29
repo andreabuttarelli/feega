@@ -288,7 +288,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       id: seat.deviceId!,
       paired: () => !seat.leg.retired && provenPhone(seat),
       hear: (text) => told(seat.leg, text),
-      tell: (message) => told(seat.leg, JSON.stringify(message))
+      tell: (message) => told(seat.leg, JSON.stringify(message)),
+      relist: () => seat.forward(JSON.stringify({ kind: ToHost.AiList }))
     });
 
   const forget = (seat: Seat) => seat.away && elsewhere?.gone(seat.away);

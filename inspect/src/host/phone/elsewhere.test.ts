@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stateDirFor } from '../state-dir';
-import { desktopProjects, elsewhere } from './elsewhere';
+import { desktopProjects, elsewhere, LOOK_AGAIN_MS } from './elsewhere';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-elsewhere-')));
 
@@ -30,7 +30,7 @@ const lane = () => elsewhere({ projects: () => listed, current: here, images: ()
 
 const listOf = (away = lane()) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }))!).chats as { id: string; title?: string; cwd?: string; away?: boolean }[];
 
-const phone = (hear: (text: string) => unknown) => ({ id: 'phone', paired: () => true, hear: (text: string) => void hear(text), tell: (message: object) => void hear(JSON.stringify(message)) });
+const phone = (hear: (text: string) => unknown) => ({ id: 'phone', paired: () => true, hear: (text: string) => void hear(text), tell: (message: object) => void hear(JSON.stringify(message)), relist: () => undefined });
 
 const ask = (message: object) => {
   const said: any[] = [];
@@ -122,6 +122,48 @@ describe('chats of the other opened projects', () => {
 
     expect(ask({ kind: 'ai-send', chat: row.id, text: 'go', cid: 'm1' })).toEqual({ taken: true, said: [{ kind: 'phone-held', chat: row.id, cid: 'm1' }] });
     expect(ask({ kind: 'ai-rename', id: row.id }).taken).toBe(true);
+  });
+
+  it('keeps the chats it has read while their disk is away', () => {
+    const away = lane();
+    listOf(away);
+    renameSync(there, `${there}-unplugged`);
+
+    expect(listOf(away)).toMatchObject([{ id: 'own' }, { title: 'Fix the header' }]);
+  });
+
+  it('asks the list again for a connected phone once a folder can be read', async () => {
+    vi.useFakeTimers();
+    renameSync(there, `${there}-unplugged`);
+    const away = lane();
+    const relist = vi.fn();
+    const connected = { ...phone(() => undefined), relist };
+    away.says({ kind: 'ai-list' }, connected);
+
+    await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+    expect(relist).not.toHaveBeenCalled();
+
+    renameSync(`${there}-unplugged`, there);
+    await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS * 3);
+    expect(relist).toHaveBeenCalledTimes(1);
+
+    away.gone(connected);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('asks nothing for a phone that is no longer paired, and stops looking', async () => {
+    vi.useFakeTimers();
+    renameSync(there, `${there}-unplugged`);
+    const relist = vi.fn();
+    lane().says({ kind: 'ai-list' }, { ...phone(() => undefined), paired: () => false, relist });
+
+    renameSync(`${there}-unplugged`, there);
+    await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+
+    expect(relist).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 
   it('leaves the current project to the current session', () => {

@@ -9,7 +9,17 @@ const thisComputer = (): Computer => ({ env: process.env, platform: process.plat
 export const computerChats = (current: string, { env, platform, home }: Computer = thisComputer(), reach?: Reach): Elsewhere => elsewhere({ projects: () => desktopProjects(env, platform, home), current, reach });
 
 export async function hostChats(roots: string[], current: string, appRootOf: (dir: string) => Promise<string | null>): Promise<Elsewhere> {
-  const found = (await Promise.all(roots.map(appRootOf))).flatMap((root) => root ?? []);
+  const found = new Map<string, string>();
+  const settle = () =>
+    Promise.all(
+      roots
+        .filter((root) => !found.has(root))
+        .map(async (root) => {
+          const app = await appRootOf(root).catch(() => null);
+          app && found.set(root, app);
+        })
+    );
+  await settle();
 
-  return elsewhere({ projects: () => found, current });
+  return elsewhere({ projects: () => roots.flatMap((root) => found.get(root) ?? []), current, settle });
 }
