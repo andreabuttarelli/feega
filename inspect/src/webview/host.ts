@@ -96,7 +96,7 @@ function linkOf(): Link {
     const embedder = paneId === null ? embedderOf(window) : null;
     return embedder ? embeddedLink(socketLink(), window, embedder) : socketLink();
   }
-  const api = acquireVsCodeApi();
+  const api = acquireVsCodeApi!();
   return postMessageLink((message) => api.postMessage(plain(message)));
 }
 

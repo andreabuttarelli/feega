@@ -1027,26 +1027,6 @@
       {#if marquee}<div class="marquee" data-testid="board-marquee" style={`left:${marquee.x}px;top:${marquee.y}px;width:${marquee.w}px;height:${marquee.h}px`}></div>{/if}
     </div>
   {/snippet}
-  {#snippet itemActions(tile: Tile)}
-    {@const item = viewOf(tile.key)}
-    <span class="actions" data-testid="board-item-bar">
-          {#if item}
-    {#if views.using === tile.key}
-      <button type="button" class="on" data-testid="board-view-done" onclick={() => stopUsing(tile.key)}>Done</button>
-      <button type="button" data-testid="board-view-save" onclick={() => saveState(board.id, item)}>Save this state</button>
-    {:else}
-      <button type="button" data-testid="board-view-use" disabled={views.runs[tile.key]?.phase !== Phase.Ready} onclick={() => startUsing(item)}>Use the app</button>
-    {/if}
-    <button type="button" data-testid="board-view-reset" onclick={() => reset(tile.key)}>Reset</button>
-    <span class="sep" aria-hidden="true"></span>
-  {/if}
-  <button type="button" aria-expanded={exportOpen === tile.key} disabled={boards.exporting !== null} data-testid="board-export" onclick={() => (exportOpen = exportOpen === tile.key ? null : tile.key)}><Download size={14} />{boards.exporting === tile.key ? 'Exporting…' : 'Export'}</button>
-  {#if exportOpen === tile.key}
-    <button type="button" title="Export PNG at 1x" aria-label="Export PNG at 1x" disabled={boards.exporting !== null} data-testid="board-export-1" onclick={async () => (await onexport(tile.key, 1), (exportOpen = null))}>1x</button>
-    <button type="button" title="Export PNG at 2x" aria-label="Export PNG at 2x" disabled={boards.exporting !== null} data-testid="board-export-2" onclick={async () => (await onexport(tile.key, 2), (exportOpen = null))}>2x</button>
-  {/if}
-    </span>
-  {/snippet}
   {#snippet hud()}
     {#if people && !camera.moving}{@render people(camera.view)}{/if}
     {#if prototype && !alone}
@@ -1066,6 +1046,27 @@
     {/if}
   {/snippet}
 </CanvasShell>
+
+{#snippet itemActions(tile: Tile)}
+  {@const item = viewOf(tile.key)}
+  <span class="actions" data-testid="board-item-bar">
+        {#if item}
+  {#if views.using === tile.key}
+    <button type="button" class="on" data-testid="board-view-done" onclick={() => stopUsing(tile.key)}>Done</button>
+    <button type="button" data-testid="board-view-save" onclick={() => saveState(board.id, item)}>Save this state</button>
+  {:else}
+    <button type="button" data-testid="board-view-use" disabled={views.runs[tile.key]?.phase !== Phase.Ready} onclick={() => startUsing(item)}>Use the app</button>
+  {/if}
+  <button type="button" data-testid="board-view-reset" onclick={() => reset(tile.key)}>Reset</button>
+  <span class="sep" aria-hidden="true"></span>
+{/if}
+<button type="button" aria-expanded={exportOpen === tile.key} disabled={boards.exporting !== null} data-testid="board-export" onclick={() => (exportOpen = exportOpen === tile.key ? null : tile.key)}><Download size={14} />{boards.exporting === tile.key ? 'Exporting…' : 'Export'}</button>
+{#if exportOpen === tile.key}
+  <button type="button" title="Export PNG at 1x" aria-label="Export PNG at 1x" disabled={boards.exporting !== null} data-testid="board-export-1" onclick={async () => (await onexport(tile.key, 1), (exportOpen = null))}>1x</button>
+  <button type="button" title="Export PNG at 2x" aria-label="Export PNG at 2x" disabled={boards.exporting !== null} data-testid="board-export-2" onclick={async () => (await onexport(tile.key, 2), (exportOpen = null))}>2x</button>
+{/if}
+  </span>
+{/snippet}
 
 <style>
   .sheet {
