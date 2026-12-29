@@ -24,7 +24,7 @@
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Tick from '@lucide/svelte/icons/check';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
+  import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, feegoShown, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
   import { slideOutSheet } from './sheet-exit';
   import { NO_ANSWER_NOTE, Restore, refusalText, restoreFor } from './edit-refusal';
@@ -8352,6 +8352,10 @@ import { canvasSurface } from './canvas-surface';
   </div>
 {/snippet}
 
+{#snippet phoneRoutines(onask: () => void)}
+  <RoutinesPanel routines={routineRows} problems={routineProblems} note={routineNote} now={Date.now()} tohost={toHost} {onask} />
+{/snippet}
+
 {#snippet logoBlock(place: LogoPlace)}
   <LogoMenu bind:this={logoMenu} pages={{ [LogoPage.Goals]: goalsPage, [LogoPage.Routines]: routinesPage }} rows={logoRows({ memory: () => openMenuPage(LogoPage.Goals), connectors: openConnectors, routines: () => openMenuPage(LogoPage.Routines), github, ongithub: openGithub, teams, onteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }), onmanage: manageTeam, cloud: cloudNow(), oncloud: runCloud })} signIn={sign?.installed.length ? { status: statusOf(sign), synced: sign.synced !== null, ask: () => (signInAsked = true), rows: signInRows } : undefined} project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} summon={logoSummon} bare={Boolean(desktopShell?.ownsRail)} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings?.() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge?.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
 {/snippet}
@@ -8429,7 +8433,7 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if phone && feegoSeen}
       {@const def = chatDef()}
-      <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+      <PhoneFeego open={feegoShown(sheetOn)} over={sheetOn} onover={sheetsOpen} routines={phoneRoutines} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
       <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onfade={() => inApp?.haptic(Haptic.Select)} onheight={(px) => (elementPx = px)} onlift={reveal} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} />

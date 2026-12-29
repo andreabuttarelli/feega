@@ -29,6 +29,10 @@ The top bar has the way back to your projects, the page name and its state (`sav
 
 The bottom bar has **pages**, **boards**, **Feego** in the middle, **flows** and **more**. Pages, boards and flows open your project at that list. Feego opens the chat. More opens the sheet described below.
 
+## The chat
+
+The face and name at the top of a chat open its **avatar** (shape and colour) and **routines**, where you turn each one on or off. **+** in the message field adds files and pictures, connects apps and picks the provider and model.
+
 ## Your project
 
 Tap the page name, or **pages**, **boards** or **flows** in the bottom bar, to open your project. Each page, board and flow is a card, and the one you are on has an orange outline. A page shows a picture once you have opened it, and until then its name on the page's own colour. Under a page you see when it was last edited, or **working now** while an agent edits it; the address appears only when two pages share a name. Tap a card to open it. With more than twelve cards a search field appears. **new page** asks for a name and opens the page; **new board** opens an empty board.

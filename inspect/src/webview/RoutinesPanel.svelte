@@ -30,11 +30,11 @@
     {/each}
   </div>
   {#if routines.length}
-    <p class="fm-note">Ask the agent in chat to change this list</p>
+    <p class="fm-note">Ask Feego in chat to change this list</p>
   {:else}
-    <p class="fm-note" data-testid="routines-empty">No routines yet. Ask an agent to set one up.</p>
+    <p class="fm-note" data-testid="routines-empty">No routines yet. Ask Feego to set one up.</p>
     <div class="fm-group">
-      <button type="button" class="fm-row fm-go" data-testid="routines-ask" onclick={onask}>Ask the agent</button>
+      <button type="button" class="fm-row fm-go" data-testid="routines-ask" onclick={onask}>Ask Feego</button>
     </div>
   {/if}
 </div>

@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import type { FeegoLook } from '../../../packages/faces/src';
 import { ArrowDown } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -58,7 +59,6 @@ import { NewChatSheet } from './NewChatSheet';
 import { PhotoStrip } from './PhotoStrip';
 import { PictureViewer } from './PictureViewer';
 import { CameraScreen } from './CameraScreen';
-import { PlusSheet } from './PlusSheet';
 import { ReviewCard } from './ReviewCard';
 import { QueueList } from './QueueList';
 import { ChangesChip } from './ChangesChip';
@@ -118,9 +118,9 @@ const OPENING_NOTICE = 'Waiting for your computer…';
 const HELD_NOTICE = 'The project did not open yet. Still trying.';
 const TAKE_BACK = 'Take back';
 
-type Props = { id: string; project?: string; fixed?: boolean; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+type Props = { id: string; face?: FeegoLook; project?: string; fixed?: boolean; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
-export function ThreadView({ id, project, fixed = false, seed, onThread, onStatus }: Props) {
+export function ThreadView({ id, face: dressed, project, fixed = false, seed, onThread, onStatus }: Props) {
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
@@ -131,7 +131,6 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
   const [queue, setQueue] = useState<Queued[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [chips, setChips] = useState<Context[]>([]);
-  const [plus, setPlus] = useState(false);
   const [menu, setMenu] = useState(false);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -182,7 +181,7 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
   const [switchFailure, setSwitchFailure] = useState('');
   const [epoch, setEpoch] = useState(0);
   const who = useWho(info, target);
-  const speaker = useChatSpeaker(id, info, target);
+  const speaker = useChatSpeaker(id, info && dressed ? { ...info, face: dressed } : info, target);
   const heldFirst = useHeld();
   const waitingFirst = id === NEW_CHAT && project ? heldFirst[project] : undefined;
   const heard = useRef(false);
@@ -590,10 +589,9 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
             </>
           }
           inputRef={field}
-          speaker={speaker}
           onSend={send}
           onStop={() => transport.stop(id)}
-          onFace={() => setMenu(true)}
+          onAdd={() => setMenu(true)}
           working={working}
           placeholder={working ? 'Add a message' : undefined}
         />
@@ -604,21 +602,16 @@ export function ThreadView({ id, project, fixed = false, seed, onThread, onStatu
           info={info}
           target={target}
           setup={setup}
-          speaker={speaker}
-          onAdd={() => setTimeout(() => setPlus(true), SHEET_SETTLE_MS)}
+          add={{
+            chips,
+            photoRows: photoRows(id === NEW_CHAT ? null : (setup?.images ?? true)),
+            onPick: (chip) => setChips((current) => withChip(current, chip)),
+            onPhotos: (source) => (setMenu(false), setTimeout(() => (source === Source.Camera ? setShooting(true) : void photos.add(source)), SHEET_SETTLE_MS)),
+            onOpenChat: (chat) => router.push(`/thread/${chat}`)
+          }}
           onPickAgent={() => setTimeout(() => setPicking(true), SHEET_SETTLE_MS)}
           onSwitchAgent={() => setTimeout(() => (setSwitchFailure(''), setSwitching(true)), SHEET_SETTLE_MS)}
           onClose={() => setMenu(false)}
-        />
-      )}
-      {plus && (
-        <PlusSheet
-          chips={chips}
-          photoRows={photoRows(id === NEW_CHAT ? null : (setup?.images ?? true))}
-          onPick={(chip) => setChips((current) => withChip(current, chip))}
-          onPhotos={(source) => (setPlus(false), setTimeout(() => (source === Source.Camera ? setShooting(true) : void photos.add(source)), SHEET_SETTLE_MS))}
-          onClose={() => setPlus(false)}
-          onOpenChat={(chat) => router.push(`/thread/${chat}`)}
         />
       )}
     </KeyboardAvoidingView>

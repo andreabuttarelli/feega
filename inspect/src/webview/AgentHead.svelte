@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { ToHost, type HostMessage } from '../messages';
+  import type { HostMessage } from '../messages';
   import type { FeegoLook } from '../../../packages/faces/src';
   import { LIFT_PX } from './chat-drop';
   import { faceSeed } from './chat-panels';
+  import { dressChat } from './dress-chat';
   import { feegoFace } from './feego-face.svelte';
   import FeegoFaceMenu from './FeegoFaceMenu.svelte';
   import FeegoMark from './FeegoMark.svelte';
@@ -20,10 +21,7 @@
   const look = $derived(seed ? lookBook.lookOf(seed) : feegoFace.look);
   let from: { x: number; y: number } | null = null;
 
-  function choose(next: FeegoLook) {
-    chat === null && feegoFace.hear(next);
-    tohost({ kind: ToHost.FeegoFaceSet, look: next, ...(chat && { chat }) });
-  }
+  const choose = (next: FeegoLook) => dressChat(chat, next, tohost);
 
   function press(event: PointerEvent) {
     from = { x: event.clientX, y: event.clientY };

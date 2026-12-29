@@ -49,7 +49,7 @@ const ON_YES: Record<GoalOp, string> = {
 
 const costOf = (provider: string): string => (billingOf(provider as AcpId) === Billing.ByUse ? 'metered' : 'included');
 
-export const modelText = ({ provider, model }: GoalRoutine): string => (provider ? `${model ?? 'default model'} on ${provider}, ${costOf(provider)}` : (model ?? "the agent's model"));
+export const modelText = ({ provider, model }: GoalRoutine): string => (provider ? `${model ?? 'default model'} on ${provider}, ${costOf(provider)}` : (model ?? "Feego's model"));
 
 export const cadenceText = ({ trigger }: GoalRoutine): string => TRIGGERS[trigger.kind as TriggerKind]?.label(trigger as unknown as Trigger) ?? String(trigger.kind);
 

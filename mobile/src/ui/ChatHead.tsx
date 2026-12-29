@@ -10,7 +10,7 @@ type Props = { speaker: Speaker; project: string; status: ChatStatus; onPress: (
 
 export function ChatHead({ speaker, project, status, onPress }: Props) {
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${speaker.name}, ${project}. Switch agent`}>
+    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${speaker.name}, ${project}. Avatar and routines`}>
       <AgentFace look={speaker.look} size={FACE} status={status} />
       <View style={styles.text}>
         <Text style={styles.name} numberOfLines={1}>{speaker.name}</Text>
@@ -21,7 +21,7 @@ export function ChatHead({ speaker, project, status, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP, paddingRight: space.s2 },
+  row: { alignSelf: 'center', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP, paddingRight: space.s2 },
   pressed: { opacity: 0.6 },
   text: { flexShrink: 1 },
   name: { ...type.label, fontFamily: face.strong },

@@ -192,6 +192,18 @@ const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(messag
 
 const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);
 
+const LOOK_FIELDS = ['shape', 'color', 'face'];
+const MAX_LOOK = 40;
+
+const faceSet: Said = (message) => {
+  const look = message.look as Wire | null | undefined;
+  const whole = typeof look === 'object' && look !== null && LOOK_FIELDS.every((field) => isShort(look[field], MAX_LOOK));
+
+  return isId(message.chat) && whole ? { ...pick(message, ['kind', 'chat']), look: pick(look, LOOK_FIELDS) } : null;
+};
+
+const routineSwitch: Said = (message) => (isId(message.id) && !String(message.id).includes(PARENT) && typeof message.enabled === 'boolean' ? pick(message, ['kind', 'id', 'enabled']) : null);
+
 const MAX_RUN_FILES = 30;
 const MAX_DIFF_LINES = 200;
 const MAX_RUN_LINES = 2500;
@@ -247,6 +259,9 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-cancel': textFields([], ['chat']),
     'ai-queue-edit': queueEdit,
     'ai-rename': rename,
+    'feego-face-set': faceSet,
+    'routines-list': passing,
+    'routine-enable': routineSwitch,
     'ai-delete': textFields(['chat']),
     'files-find': find,
     boards: boardList,
@@ -281,6 +296,10 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
   },
   [PhoneSet.Editor]: {}
 };
+
+const ROUTINE_FIELDS = ['id', 'name', 'enabled', 'trigger', 'agent', 'prompt', 'model', 'next', 'runsToday', 'runsPerDay', 'needsHost', 'history', 'running'];
+
+const routines: Heard = (message) => ({ ...pick(message, ['kind', 'problems', 'note']), routines: asRows(message.routines).map((row) => pick(row, ROUTINE_FIELDS)) });
 
 const whole: Heard = (message) => message;
 
@@ -324,6 +343,7 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'ai-image-data': imageData,
     'phone-file-data': whole,
     'agent-runs': runs,
+    routines,
     settings: readable
   },
   [PhoneSet.Editor]: {}

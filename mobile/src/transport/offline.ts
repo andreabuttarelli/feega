@@ -2,7 +2,7 @@ import { isAway } from './away';
 import type { Outbox } from './outbox';
 import { sendMessage } from './send-message';
 import type { Run } from '../state/runs';
-import { EventKind, Route, type ThreadEvent, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
+import { EventKind, Route, type ThreadEvent, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type Subagent, type Thread, type Transport, Unreachable, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
 
 export type Shelf = {
   load: (name: string) => Promise<string | null>;
@@ -359,6 +359,18 @@ export class OfflineTransport implements Transport {
   }
 
   async retry(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async setFace(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async routines(): Promise<Routine[]> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async setRoutine(): Promise<Routine[]> {
     throw new Error(UNREACHABLE);
   }
 

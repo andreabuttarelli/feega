@@ -245,7 +245,14 @@ export type Unsubscribe = () => void;
 
 export type { Run } from '../state/runs';
 
+export type RoutineRun = { at: string; outcome: string; note?: string };
+
+export type Routine = { id: string; name: string; enabled: boolean; trigger: string; agent: string; prompt: string; model: string; next: number | null; runsToday: number; runsPerDay: number; needsHost: boolean; history: RoutineRun[]; running: boolean };
+
 export interface Transport {
+  setFace(threadId: string, look: FeegoLook): Promise<void>;
+  routines(threadId: string, project?: string): Promise<Routine[]>;
+  setRoutine(threadId: string, routineId: string, enabled: boolean, project?: string): Promise<Routine[]>;
   readonly route: Route;
   listThreads(): Promise<Thread[]>;
   history(threadId: string): Promise<Item[]>;

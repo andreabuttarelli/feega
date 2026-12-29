@@ -1,3 +1,4 @@
+import type { FeegoLook } from '../../../packages/faces/src';
 import { useCallback, useEffect, useState } from 'react';
 import { persisted } from '../persisted';
 import { speakerOf, type Speaker, type Voice } from '../state/speaker';
@@ -40,6 +41,11 @@ const keep = (found: Roster): void => {
 export const rememberVoices = (threads: Thread[]): void => {
   threads.forEach(({ id, agent, slug, project, persona, face }) => voices.set(id, { agent, slug, project, persona, face }));
   recent = [...threads].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.project ?? recent;
+};
+
+export const rememberFace = (chat: string, face: FeegoLook): void => {
+  const voice = voices.get(chat);
+  voice && voices.set(chat, { ...voice, face });
 };
 
 export const recentProject = (): string => recent;

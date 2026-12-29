@@ -1,5 +1,5 @@
 import type { Run } from '../state/runs';
-import { Route, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
+import { Route, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Routine, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict, type Comments, type Restored, type Versions } from './types';
 
 const NOT_CONNECTED = 'Connect a computer first.';
 
@@ -89,6 +89,18 @@ export class EmptyTransport implements Transport {
   }
 
   async retry(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async setFace(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async routines(): Promise<Routine[]> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async setRoutine(): Promise<Routine[]> {
     throw new Error(NOT_CONNECTED);
   }
 

@@ -500,3 +500,22 @@ describe('files an agent changes without asking us', () => {
     await t.session.stop();
   });
 });
+
+describe('the face of one chat', () => {
+  const look = { shape: 'hexagon', color: '#ff5100', face: 'happy' };
+  const kept = { id: 'c1', agent: AcpId.OpenCode, title: '', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+
+  it('never becomes the face of the project, and reaches a chat not loaded yet', async () => {
+    const saved: unknown[] = [];
+    const { send, exists, session } = setup(['/bin/opencode'], true, [], undefined, undefined, {
+      stored: ((key: string) => (key === Stored.AiChats ? [kept] : undefined)) as Platform['stored'],
+      store: (async (key: string, value: unknown) => void (key === Stored.AiChats && saved.push(value))) as Platform['store']
+    });
+
+    await send({ kind: ToHost.FeegoFaceSet, look, chat: 'c1' });
+
+    expect(exists('.feega/face.json')).toBe(false);
+    expect(saved.at(-1)).toEqual([expect.objectContaining({ id: 'c1', face: look })]);
+    await session.stop();
+  });
+});

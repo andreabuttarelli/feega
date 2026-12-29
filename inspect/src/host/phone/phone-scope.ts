@@ -9,8 +9,8 @@ type Wire = { kind?: unknown; [field: string]: unknown };
 
 const PARENT = '..';
 const NAMED_KINDS = ['phone-file', 'phone-show'];
-const CHAT_KINDS = ['ai-open', 'ai-cancel', 'ai-retry', 'ai-answer', 'ai-queue-remove', 'ai-queue-edit', 'ai-send', 'ai-delete', 'ai-rename', 'ai-switch'];
-const CHAT_REQUIRED = ['ai-delete', 'ai-rename', 'ai-switch'];
+const CHAT_KINDS = ['ai-open', 'ai-cancel', 'ai-retry', 'ai-answer', 'ai-queue-remove', 'ai-queue-edit', 'ai-send', 'ai-delete', 'ai-rename', 'ai-switch', 'feego-face-set'];
+const CHAT_REQUIRED = ['ai-delete', 'ai-rename', 'ai-switch', 'feego-face-set'];
 const CARD_KINDS = ['proposal-accept', 'proposal-discard', 'agent-run-approve', 'agent-run-reject', 'proposal-pictures'];
 
 const UNDO_KIND = 'proposal-undo';
