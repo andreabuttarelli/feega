@@ -17,7 +17,11 @@ const FORCED_MARK = / data-feega-force="[^"]*"/g;
 
 export const signatureOf = (doc) => doc.body.innerHTML.replace(FORCED_MARK, '');
 
-const Kind = { Click: 'click', Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Peek: 'peek', Locate: 'locate', Observe: 'observe', Go: 'go', Scrolls: 'scrolls', Restore: 'restore' };
+const Kind = { Click: 'click', Submit: 'submit', Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Peek: 'peek', Locate: 'locate', Observe: 'observe', Go: 'go', Scrolls: 'scrolls', Restore: 'restore' };
+
+const MASK = '••••';
+
+const MASK_SAMPLES = [[/mail/, 'test@example.com'], [/tel|phone/, '5551234567'], [/^/, 'Sample123!']];
 
 const MAX_ELEMENTS = 60;
 
@@ -135,6 +139,16 @@ export function typeInto(win, element, value) {
   element.dispatchEvent(new win.Event('change', { bubbles: true }));
 }
 
+function sampleOf(field) {
+  const kind = `${field.type} ${field.name}`.toLowerCase();
+  const sample = MASK_SAMPLES.find(([fits]) => fits.test(kind))[1];
+  const long = sample.padEnd(field.minLength ?? 0, sample);
+
+  return field.maxLength > 0 ? long.slice(0, field.maxLength) : long;
+}
+
+const wantedValue = (step, field) => (step.value === MASK ? sampleOf(field) : (step.value ?? ''));
+
 const PRESS_EVENTS = [['pointerdown', 'PointerEvent'], ['mousedown', 'MouseEvent'], ['pointerup', 'PointerEvent'], ['mouseup', 'MouseEvent']];
 
 function pressDown(win, element) {
@@ -160,7 +174,7 @@ function keepTyped(win, step, answer, done) {
   const check = () => {
     checks += 1;
     const field = targetOf(win.document, step);
-    const wanted = step.value ?? '';
+    const wanted = field ? wantedValue(step, field) : '';
     if (field && FIELDS.has(field.tagName) && field.value !== wanted) {
       typeInto(win, field, wanted);
       stable = 0;
@@ -279,7 +293,7 @@ export function performStep(win, step) {
     if (!FIELDS.has(element.tagName)) {
       return false;
     }
-    typeInto(win, element, step.value ?? '');
+    typeInto(win, element, wantedValue(step, element));
     return true;
   }
   if (step.kind === Kind.Hover) {
@@ -382,6 +396,10 @@ export function replayStep(win, step, done) {
   openMenuFor(win, step, () => replayOpened(win, step, done));
 }
 
+const submits = (step, target) => step.kind === Kind.Submit || target?.closest?.('button, input')?.type === 'submit';
+
+const nameOfField = (field) => field.labels?.[0]?.textContent.trim() || field.getAttribute('aria-label') || field.placeholder || field.name || field.type;
+
 function replayOpened(win, step, done) {
   if (step.kind === Kind.Observe) {
     done({ ok: true, url: `${win.location.pathname}${win.location.search}`, title: win.document.title, text: readable(win), elements: observeStep(win) });
@@ -405,10 +423,18 @@ function replayOpened(win, step, done) {
   const away = followed === null ? null : otherSiteOf(win, followed);
   let submitted = null;
   win.document.addEventListener('submit', (event) => (submitted = event), { capture: true, once: true });
+  let refused = null;
+  const onInvalid = (event) => (refused ??= event.target);
+  win.document.addEventListener('invalid', onInvalid, true);
   const ok = performStep(win, step);
+  win.document.removeEventListener('invalid', onInvalid, true);
   const loads = linked || (submitted !== null && !submitted.defaultPrevented);
   if (!ok) {
     reply({ ok, url: `${win.location.pathname}${win.location.search}` });
+    return;
+  }
+  if (refused && submitted === null && submits(step, target)) {
+    reply({ ok: false, error: `The form was not sent: ${nameOfField(refused)} is not valid`, url: `${win.location.pathname}${win.location.search}` });
     return;
   }
   if (away) {
