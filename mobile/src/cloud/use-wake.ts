@@ -4,11 +4,10 @@ import { persisted } from '../persisted';
 import { rememberFirst } from '../state/first-message';
 import { ownChatOf, projectChatId } from './chat-id';
 import { openCloud, realClock } from './open';
-import { wakeOf, type Wake } from './wake';
+import { startInCloud, wakeOf, type Wake } from './wake';
 import type { Transport } from '../transport/types';
 
 const STORE_KEY = 'feega.cloud-waiting';
-const DEFAULT_PROVIDER = 'claude';
 
 type Reach = Pick<ReturnType<typeof useApp>, 'api' | 'enterProject'> & { names: Map<string, string> };
 
@@ -27,7 +26,7 @@ export const wake = wakeOf({
       return chat;
     }
 
-    const made = projectChatId(projectId, await transport.start(text, { provider: DEFAULT_PROVIDER }, { context: null, files: [], mid }));
+    const made = projectChatId(projectId, await startInCloud(transport, text, mid));
     rememberFirst(made, text, mid);
 
     return made;

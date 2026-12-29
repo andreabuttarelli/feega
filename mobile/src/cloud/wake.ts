@@ -1,4 +1,5 @@
 import { Result, type Outcome } from './open';
+import type { Transport } from '../transport/types';
 
 export type Waiting = { mid: string; text: string; chat: string | null; at: number };
 
@@ -21,7 +22,10 @@ export type WakePorts = {
 
 const RETRY_LINE = 'Could not send yet. Try again.';
 const HIDDEN_WORDS = /machine|session|sandbox|server/i;
+const CLOUD_AGENT = 'feega';
 const EMPTY: Wake = { waiting: [], phase: Phase.Idle, line: '' };
+
+export const startInCloud = (transport: Pick<Transport, 'start'>, text: string, mid: string): Promise<string> => transport.start(text, { provider: CLOUD_AGENT }, { context: null, files: [], mid });
 
 const plain = (line: string): string => (!line || HIDDEN_WORDS.test(line) ? RETRY_LINE : line);
 
