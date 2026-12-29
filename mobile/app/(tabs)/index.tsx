@@ -22,6 +22,7 @@ import { EdgeFade } from '../../src/ui/kit/EdgeFade';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { NoticeButton } from '../../src/ui/NoticeButton';
+import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import type { CardHandle } from '../../src/ui/SwipeCard';
@@ -85,7 +86,6 @@ export default function Chats() {
         </HeaderAction>
       ]
     : [
-        <SwipesButton key="swipes" onPress={open} />,
         <HeaderAction key="new" label="New chat" onPress={() => router.push(project ? { pathname: '/thread/[id]', params: { id: 'new', project } } : '/thread/new')}>
           <Round>
             <Plus size={ICON} color={color.text} />
@@ -93,15 +93,15 @@ export default function Chats() {
         </HeaderAction>
       ];
 
-  const center = (
+  const searchTitle = <Text style={type.title} accessibilityRole="header">Search</Text>;
+  const homeLead = (
     <View style={styles.heading}>
-      {searching ? null : <AccountPill />}
-      <Text style={type.title} accessibilityRole="header">{searching ? 'Search' : 'Chats'}</Text>
+      <AccountPill />
     </View>
   );
 
   return (
-    <Screen lead={Lead.None} center={over ? deckTitle : center} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
+    <Screen lead={Lead.None} center={over ? deckTitle : searching ? searchTitle : homeLead} overlay={over || searching ? null : <SwipesButton onPress={open} />} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
       <View style={styles.chats} {...(over ? HIDDEN_FROM_READERS : {})}>
         <Centered width={Column.List}>
           {project && !searching ? (
@@ -113,7 +113,9 @@ export default function Chats() {
           {over ? null : <QuietLine />}
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <View style={styles.chats}>
-            <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
+            <ShownWhile shown={!over}>
+              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
+            </ShownWhile>
             <EdgeFade />
           </View>
         </Centered>
@@ -151,7 +153,7 @@ const styles = StyleSheet.create({
   pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
   hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  heading: { flexDirection: 'row' },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
   chipText: { ...type.label, color: color.text, maxWidth: 220 }
 });

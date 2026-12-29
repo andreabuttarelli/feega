@@ -16,6 +16,7 @@ import { ChatMenuSheet, DeleteSheet, RenameSheet } from './ChatSheets';
 import { HomeEmpty } from './HomeEmpty';
 import { SearchField } from './kit/Inputs';
 import { ImportSheet } from './ImportSheet';
+import { RowInView, useRowsInView } from './on-screen';
 import { ProjectFace } from './ProjectFace';
 import { useLooks } from './use-looks';
 import { StatusBanner } from './StatusBanner';
@@ -69,6 +70,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
   const [failure, setFailure] = useState('');
   const [importing, setImporting] = useState(false);
   const seen = useSeen(all);
+  const inView = useRowsInView();
   const query = given ?? typed;
   const panel = look === ListLook.Panel;
 
@@ -144,6 +146,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
         style={styles.fill}
         data={home.rows}
         keyExtractor={(row) => row.thread.id}
+        onViewableItemsChanged={inView.onViewableItemsChanged}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.list, { paddingBottom: inset }]}
@@ -162,7 +165,7 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
                 accessibilityRole="button"
                 accessibilityLabel={labelOf(row, unread)}
               >
-                {looks[item.project] ? <ProjectFace look={looks[item.project]} size={FACE} status={row.status} /> : <View style={{ width: FACE, height: FACE }} />}
+                {looks[item.project] ? <RowInView id={item.id} rows={inView}><ProjectFace look={looks[item.project]} size={FACE} status={row.status} /></RowInView> : <View style={{ width: FACE, height: FACE }} />}
                 <View style={styles.body}>
                   <View style={styles.head}>
                     <Text style={styles.title} numberOfLines={1}>{item.title}</Text>

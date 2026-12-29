@@ -1,3 +1,4 @@
+import type { Matrix } from './matrix';
 import { outlineOf, SHAPES, type ShapeRow } from './shapes';
 
 export const BALL = 40;
@@ -35,3 +36,5 @@ export const cellsFor = (size: number): number => {
 };
 
 export const fitTransform = (row: ShapeRow): string => `translate(${CENTRE} ${CENTRE + row.lift}) scale(${row.fit}) translate(${-CENTRE} ${-CENTRE})`;
+
+export const fitMatrix = (row: ShapeRow): Matrix => [row.fit, 0, 0, row.fit, CENTRE - row.fit * CENTRE, CENTRE + row.lift - row.fit * CENTRE];
