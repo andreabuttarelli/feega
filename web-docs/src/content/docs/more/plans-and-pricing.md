@@ -56,6 +56,10 @@ Adding an editor bills the rest of the current period, pro rata. Removing an edi
 
 For a limited time Feega Cloud is free for every team. Cloud sandboxes are paid.
 
+## Feega Cloud plan
+
+**Feega Cloud**, from €20/mo. AI credits and cloud machines in one plan. It is separate from Pro and works without it. See [Feega credits](/more/feega-credits/).
+
 ## Where to see your subscription
 
 Open `oh.feega.app/app/settings/billing` in your browser. It shows your plan, seats paid, editors, renewal date and billing interval. The page is being renamed **Subscription**. Coming soon.

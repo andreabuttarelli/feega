@@ -4,7 +4,7 @@
   import { primaryCta } from '../install';
   import PriceTag from './PriceTag.svelte';
   import EditorBands from './EditorBands.svelte';
-  import { FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, TRIAL_CTA, priceLabel, priceUnit, type CloudPlan } from './plan';
+  import { CLOUD_NAME, FREE_FOR, FREE_LINES, TEAM_FOR, TEAM_LINES, TRIAL_CTA, cloudLine, priceLabel, priceUnit, type CloudPlan } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
   let { plan, currency, details = 'hide' }: { plan: CloudPlan; currency: Currency; details?: 'show' | 'hide' } = $props();
@@ -37,6 +37,11 @@
 {#if details === 'show'}
   <EditorBands {currency} />
 {/if}
+
+<section class="cloud">
+  <h3>{CLOUD_NAME}</h3>
+  <p>{cloudLine(currency)}</p>
+</section>
 
 <a class="billing" href={`${DOCS_URL}/more/plans-and-pricing/`}>how billing works →</a>
 
@@ -102,6 +107,21 @@
     transform: rotate(-45deg);
   }
 
+
+  .cloud {
+    margin-top: 16px;
+    padding: 20px 24px;
+    border-radius: 10px;
+    background: #000;
+  }
+
+  .cloud h3 {
+    font-size: 20px;
+  }
+
+  .cloud p {
+    opacity: 0.7;
+  }
 
   .billing {
     display: inline-block;

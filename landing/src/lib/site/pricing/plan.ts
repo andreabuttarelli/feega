@@ -1,6 +1,6 @@
 import type { Currency } from '../../../../../packages/pricing/src/currency';
 import { TRIAL_DAYS } from '../../../../../packages/pricing/src/trial';
-import { priceCopy, type PriceCopy } from '../../../../../packages/pricing/src/prices';
+import { formatMoney, priceCopy, type PriceCopy } from '../../../../../packages/pricing/src/prices';
 
 export type CloudPlan = {
   name: string;
@@ -15,6 +15,12 @@ export const PLAN: CloudPlan = {
 export const priceLabel = (currency: Currency): string => priceCopy(currency).monthly;
 
 export const priceUnit = (): string => '/mo/seat';
+
+export const CLOUD_NAME = 'Feega Cloud';
+
+const CLOUD_FROM = 20;
+
+export const cloudLine = (currency: Currency): string => `from ${formatMoney(CLOUD_FROM, currency)}/mo · AI credits and cloud machines in one plan`;
 
 export const FREE_FOR = 'The editor, plus Feega Cloud in the browser for one editor.';
 

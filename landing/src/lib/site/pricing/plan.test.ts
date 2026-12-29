@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TRIAL_CTA, trialNote, PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit } from './plan';
+import { TRIAL_CTA, trialNote, PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, cloudLine } from './plan';
 import { TRIAL_DAYS } from '../../../../../packages/pricing/src/trial';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { priceCopy, priceCopyAny } from '../../../../../packages/pricing/src/prices';
+import { ADD_ON_PLANS } from '../../../../../src/lib/credit-plans';
 import { faqFor } from '../home';
 import { pricingMeta } from '../seo';
 import { homeJsonLd } from '../structured-data';
@@ -20,6 +21,13 @@ describe('the Pro price', () => {
 
   it('labels the price per seat a month', () => {
     expect(priceUnit()).toBe('/mo/seat');
+  });
+
+  it('starts the Cloud price at the cheapest plan the app sells, in the visitor currency', () => {
+    const cheapest = Math.min(...ADD_ON_PLANS.map((plan) => plan.price));
+
+    expect(cloudLine(Currency.Eur)).toContain(`from €${cheapest}/mo`);
+    expect(cloudLine(Currency.Usd)).toContain(`from $${cheapest}/mo`);
   });
 
   it('says the price in one currency only, never both, once the visitor is known', () => {
