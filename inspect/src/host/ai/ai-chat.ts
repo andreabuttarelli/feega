@@ -1,4 +1,4 @@
-import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
+import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
 import { identitiesOf, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
 import type { Proposed } from '../proposals/chat-route';
@@ -148,6 +148,7 @@ const signatureOf = (record: ChatRecord): string => `${record.updatedAt}:${recor
 const keyOf = (text: string): string => createHash('sha1').update(text).digest('hex');
 
 const fromPhone = (request?: string): boolean => request?.startsWith(PHONE_REQUEST_PREFIX) === true;
+const keepsActive = (request?: string): boolean => fromPhone(request) || request?.startsWith(RESYNC_REQUEST_PREFIX) === true;
 
 const holds = (chat: Chat, mid: string): boolean => [...chat.record.items.flatMap((item) => (item.kind === ItemKind.User ? [item] : [])), ...chat.queue.map((entry) => entry.by ?? {})].some((each) => (each as { mids?: string[] }).mids?.includes(mid));
 
@@ -1074,10 +1075,18 @@ export function aiChat(deps: AiChatDeps) {
     if (mids.some((mid) => taken.has(mid) || holds(chat, mid))) {
       return { reply: QUEUED_REPLY };
     }
-    mids.forEach((mid) => taken.add(mid));
     const input = { text, context, images, files, by, brief: mention ? [brief, mentionHint(mention)].filter(Boolean).join('\n') : brief, heard };
 
-    return chat.busy || chat.draining ? midTurn(chat, input) : sendIn(chat, withQueue(chat, input));
+    return inFlight(mids, () => (chat.busy || chat.draining ? midTurn(chat, input) : sendIn(chat, withQueue(chat, input))));
+  }
+
+  async function inFlight<T>(mids: string[], work: () => Promise<T>): Promise<T> {
+    mids.forEach((mid) => taken.add(mid));
+    try {
+      return await work();
+    } finally {
+      mids.forEach((mid) => taken.delete(mid));
+    }
   }
 
   const withQueue = (chat: Chat, input: Input): Input => {
@@ -1212,7 +1221,7 @@ export function aiChat(deps: AiChatDeps) {
       chat.interrupted = false;
       chat.queue = [];
       postQueue(chat);
-      await turnIn(chat, { ...all, ...(brief && { brief }), fromQueue: true });
+      await inFlight(all.by?.mids ?? [], () => turnIn(chat, { ...all, ...(brief && { brief }), fromQueue: true }));
     }
   }
 
@@ -2095,7 +2104,7 @@ export function aiChat(deps: AiChatDeps) {
       request && snapshot(undefined, request);
       return;
     }
-    active = fromPhone(request) ? active : id;
+    active = keepsActive(request) ? active : id;
     snapshot(chat, request, have);
     postChats();
   }

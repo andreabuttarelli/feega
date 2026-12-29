@@ -1,5 +1,5 @@
-import { applyChange, stillLocal, type Mirror } from '../../../packages/chat-mirror/src';
-import { AiState, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../messages';
+import { applyChange, RESYNC_REQUEST_PREFIX, stillLocal, type Mirror } from '../../../packages/chat-mirror/src';
+import { AiState, ToHost, ToView, type AiCredits, type ChatRow, type HostMessage, type ViewMessage } from '../messages';
 import { NO_COMPACT, type CompactSettings } from '../host/ai/auto-compact';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '../host/ai/agent-session';
@@ -33,6 +33,17 @@ export function chatState(): ChatState {
 const columns: ChatState[] = [];
 const requests = new Map<string, ChatState>();
 let requested = 0;
+
+let resend: (message: HostMessage) => void = () => undefined;
+
+export const aiResync = (send: (message: HostMessage) => void) => (resend = send);
+
+function askAgain(store: ChatState) {
+  store.mirror = null;
+  const request = `${RESYNC_REQUEST_PREFIX}${++requested}`;
+  requests.set(request, store);
+  resend({ kind: ToHost.AiOpen, chat: store.chat!, request });
+}
 
 export function claim(store: ChatState): string {
   if (!columns.includes(store)) {
@@ -94,7 +105,7 @@ function changeInto(store: ChatState, { epoch, change }: Extract<ViewMessage, { 
   }
   const next = applyChange($state.snapshot(store.mirror) as Mirror<Item>, epoch, change);
   if (!next) {
-    store.mirror = null;
+    askAgain(store);
     return;
   }
   store.items = [...next.items, ...stillLocal(store.items, next.items)];
@@ -121,6 +132,9 @@ export function aiHeard(message: ViewMessage) {
       return;
     }
     message.request && requests.delete(message.request);
+    if (message.request?.startsWith(RESYNC_REQUEST_PREFIX) && asked!.chat !== message.chat) {
+      return;
+    }
     const shown = asked ? [asked] : columns.filter((store) => store.chat === message.chat);
     shown.forEach((store) => snapshotInto(store, message));
     const foreign = message.elsewhere && ai.chat !== message.chat;

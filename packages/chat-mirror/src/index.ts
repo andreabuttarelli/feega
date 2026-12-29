@@ -1,4 +1,5 @@
 export const PHONE_REQUEST_PREFIX = 'phone-';
+export const RESYNC_REQUEST_PREFIX = 'resync-';
 export const CHANGES_KEPT = 500;
 
 const USER = 'user';

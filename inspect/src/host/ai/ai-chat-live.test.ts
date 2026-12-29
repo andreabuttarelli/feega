@@ -7,7 +7,7 @@ import { HostTransport, type HostLink, type Mirrors } from '../../../../mobile/s
 import { applyEvent } from '../../../../mobile/src/state/thread';
 import { EventKind, type Item as PhoneItem } from '../../../../mobile/src/transport/types';
 import { ToHost, ToView, type ViewMessage } from '../../messages';
-import { ai, aiHeard, aiSaid } from '../../webview/ai-state.svelte';
+import { ai, aiHeard, aiResync, aiSaid } from '../../webview/ai-state.svelte';
 import { panelSend } from '../ask-first/panel';
 import { phoneHears, phoneSays } from '../phone/phone-standing';
 import { Policy } from './permission-policy';
@@ -35,11 +35,12 @@ const until = async (check: () => boolean) => {
 const root = mkdtempSync(join(tmpdir(), 'ai-chat-live-'));
 
 function host(saved: ChatRecord[] = []) {
+  const faults = { start: false, changes: 0 };
   const phones = new Set<(message: Wire) => void>();
   let stored = saved;
   let ids = saved.length;
   let clock = 1000 + saved.length * 100;
-  const open: OpenAgent = (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps);
+  const open: OpenAgent = (_launch, deps) => (faults.start ? Promise.reject(new Error('not connected')) : openAcpAgent({ command: process.execPath, args: [FAKE] }, deps));
   const chat = aiChat({
     root: () => root,
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode', appName: '', extensions: [], feega: false }),
@@ -50,7 +51,8 @@ function host(saved: ChatRecord[] = []) {
     adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '', args: [], env: {} }), runtime: () => ({ kind: 'private' }) },
     post: (message: ViewMessage) => {
       const text = JSON.stringify(message);
-      aiHeard(JSON.parse(text));
+      const lost = message.kind === ToView.AiChange && faults.changes > 0;
+      lost ? faults.changes-- : aiHeard(JSON.parse(text));
       const forPhone = phoneHears(text);
       forPhone && phones.forEach((hear) => hear(JSON.parse(forPhone)));
     },
@@ -95,13 +97,16 @@ function host(saved: ChatRecord[] = []) {
     };
   };
 
+  const resyncs: Wire[] = [];
+  aiResync((m) => (resyncs.push(m as Wire), void heard['ai-open']!(m as Wire)));
+
   const desktopSays = async (text: string) => {
     const mid = `desk-${++clock}`;
     ai.state !== 'busy' && aiSaid(text, null, ai, mid);
     await panel({ kind: ToHost.AiSend, text, context: null, images: [], chat: ai.chat!, mid });
   };
 
-  return { chat, link, desktopSays, saved: () => stored };
+  return { chat, link, desktopSays, faults, resyncs, saved: () => stored };
 }
 
 async function phone(at: ReturnType<typeof host>, chat: string, mirrors: Mirrors) {
@@ -236,4 +241,43 @@ describe('one chat on a computer and a phone', () => {
     expect(count(one.chat.transcripts.of(id)!.items, 'hello')).toBe(1);
     one.chat.close();
   });
+
+  it('asks for the chat again, once, when the computer misses a number', async () => {
+    const at = host();
+    const id = (await at.chat.start(AcpId.OpenCode))!;
+    const mobile = await phone(at, id, new Map());
+    await mobile.says('one');
+    await until(() => idle() && replies(ai.items).length === 1);
+    void mobile.says('stream 4');
+    await until(() => replies(ai.items).length === 2);
+    at.faults.changes = 1;
+    await until(() => at.faults.changes === 0);
+    await until(idle);
+    await mobile.says('two');
+    await until(() => idle() && ai.items.some((item) => item.kind === 'user' && item.text === 'two'));
+    expect(shape(ai.items)).toEqual(shape(mobile.items()));
+    expect(at.resyncs).toHaveLength(1);
+    expect(at.chat.activeChat()).toBe(id);
+    at.chat.close();
+  }, 20_000);
+
+  it('takes the same message again when the first try never got in', async () => {
+    const first = host();
+    const id = (await first.chat.start(AcpId.OpenCode))!;
+    await first.chat.send('hello', null, [], id);
+    first.chat.close();
+
+    const at = host(first.saved());
+    at.chat.list();
+    at.chat.open(id);
+    at.faults.start = true;
+    const by = { mids: ['retried'] };
+    expect(await at.chat.send('again', null, [], id, by)).toHaveProperty('error');
+    at.faults.start = false;
+    await at.chat.send('again', null, [], id, by);
+    await at.chat.send('again', null, [], id, by);
+    await until(idle);
+    expect(count(ai.items, 'again')).toBe(1);
+    at.chat.close();
+  }, 20_000);
 });
