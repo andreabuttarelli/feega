@@ -38,6 +38,7 @@
     account: AccountView;
     onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void;
     facts: ReportFacts | null;
+    hidden?: SettingKey[];
     values: SettingsMap | null;
     onsetting: (key: SettingKey, value: SettingValue) => unknown;
     onsettings?: () => void;
@@ -55,7 +56,7 @@
     pages?: Partial<Record<LogoPage, Snippet>>;
   };
 
-  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [], pages = {} }: Props = $props();
+  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false, rows = [], pages = {}, hidden = [] }: Props = $props();
 
   let open = $state(false);
   let page = $state<LogoPage>(LogoPage.Root);
@@ -64,7 +65,7 @@
 
   const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
   const keysOf = (keys: string) => (isMac ? keys : keys.replace('⇧', 'Shift+').replace('⌘', 'Ctrl+'));
-  const groups = groupedSettings();
+  const groups = $derived(groupedSettings(hidden));
   const help = $derived(helpLinks(facts));
   const group = $derived(groups.find((one) => one.group === groupName));
   const choiceRow = $derived(groups.flatMap((one) => one.rows).find((row) => row.key === choiceKey));

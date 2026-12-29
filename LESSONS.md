@@ -2795,3 +2795,8 @@ positions every menu (`position`, `bottom`, `left`) and outranks each component'
 it stopped working. **Cause:** 0.9.1 lists chats per teammate (`slug`), a user item needs
 `context: null`, and a locally run `npx feega@0.9.1` updates itself. **Move:** seed
 `slug: 'designer'`, and prove it on screen with `FEEGA_NO_UPDATE=1` before opening a machine.
+
+## A phone web export from a worktree with symlinked node_modules bundles another worktree
+
+Signal: the export shows screens without your changes; grep of the bundle misses your strings.
+Move: give the worktree its own copy (`cp -cR <target> mobile/node_modules`, APFS clone) and export with `--clear`.

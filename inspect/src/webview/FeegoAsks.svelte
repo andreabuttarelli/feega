@@ -35,7 +35,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    margin: 8px 16px;
+    margin: 8px 0;
     padding: 16px 18px;
     border-radius: 24px;
     background: var(--sh-card);

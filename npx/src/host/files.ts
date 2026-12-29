@@ -16,6 +16,7 @@ export type HostConfig = {
 const DIR = '.feega';
 const KEY_FILE = 'host-key.json';
 const CONFIG_FILE = 'host.json';
+const REVOKED_FILE = 'host-revoked.json';
 const PRIVATE_FILE = 0o600;
 const PRIVATE_DIR = 0o700;
 
@@ -38,12 +39,15 @@ export type HostFiles = {
   read: () => Promise<HostConfig | null>;
   write: (config: HostConfig) => Promise<void>;
   forget: () => Promise<void>;
+  forbid: () => Promise<void>;
+  forbidden: () => Promise<boolean>;
 };
 
 export function hostFiles(home: string): HostFiles {
   const dir = join(home, DIR);
   const keyPath = join(dir, KEY_FILE);
   const configPath = join(dir, CONFIG_FILE);
+  const revokedPath = join(dir, REVOKED_FILE);
 
   const save = async (path: string, value: unknown) => {
     await mkdir(dir, { recursive: true, mode: PRIVATE_DIR });
@@ -67,10 +71,15 @@ export function hostFiles(home: string): HostFiles {
 
       return isConfig(kept) ? kept : null;
     },
-    write: (config) => save(configPath, config),
+    write: async (config) => {
+      await rm(revokedPath, { force: true });
+      await save(configPath, config);
+    },
     forget: async () => {
       await rm(keyPath, { force: true });
       await rm(configPath, { force: true });
-    }
+    },
+    forbid: () => save(revokedPath, {}),
+    forbidden: async () => (await jsonAt(revokedPath)) !== null
   };
 }

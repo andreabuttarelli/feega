@@ -27,6 +27,7 @@ export type HostApi = {
   token: (id: string, proof: string, body: TokenBody) => Promise<TokenReply>;
   revoke: (bearer: string, id: string) => Promise<boolean>;
   owner: (id: string, proof: string, ask: OwnerAsk) => Promise<OwnerAnswer>;
+  owns: (bearer: string, id: string) => Promise<boolean>;
 };
 
 enum Http {
@@ -89,6 +90,16 @@ export function hostApi(web: string, send: typeof fetch): HostApi {
       const response = await send(`${base}/api/v1/me/hosts/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${bearer}` } });
 
       return response.ok;
+    },
+    owns: async (bearer, id) => {
+      try {
+        const response = await send(`${base}/api/v1/hosts`, { method: 'GET', headers: { authorization: `Bearer ${bearer}` } });
+        const { machines } = await jsonOf(response);
+
+        return response.ok && Array.isArray(machines) && machines.some((machine) => machine.id === id && machine.isOwner === true);
+      } catch {
+        return false;
+      }
     },
     owner: async (id, proof, ask) => {
       try {
