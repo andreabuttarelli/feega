@@ -32,7 +32,7 @@
 <div class="raised">
 <main class="page site-wide">
   <h1>pricing</h1>
-  <p class="lead">Feega is free on your computer. Feega Cloud adds AI credits and cloud machines. Feega Teams adds collaboration.</p>
+  <p class="lead">Feega is free on your computer. Feega Cloud adds AI credits and projects that run in the cloud. Feega Teams adds collaboration.</p>
 
   <div class="currency"><CurrencySwitch {currency} onchoose={(next) => (chosen = next)} /></div>
 
