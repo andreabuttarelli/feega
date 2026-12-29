@@ -49,7 +49,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
     const outcome = await r.run();
 
     expect(outcome).toEqual({ result: Result.Ready, sid: 's-1' });
-    expect(r.said).toEqual(expect.arrayContaining(['Creating the machine', 'Fetching your repository', 'Installing and starting']));
+    expect(r.said).toEqual(expect.arrayContaining(['Getting the project ready', 'Getting your files', 'Almost there']));
     expect(callsTo(r, 'sandbox/open')).toHaveLength(1);
     expect(r.calls.every((call) => call.authorization === 'Bearer phone-token')).toBe(true);
   });
@@ -67,7 +67,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
     await r.run();
 
     expect(r.said.some((line) => /paused/i.test(line))).toBe(false);
-    expect(r.said).toContain('Starting the machine');
+    expect(r.said).toContain('Opening the project');
   });
 
   it('waits while the last machine is stopping, then opens again by itself without spending a retry', async () => {
@@ -97,7 +97,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it.each([
-    ['no_machines', 'Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.'],
+    ['no_machines', 'Cloud is busy right now. Your work is saved. Try again in a few minutes.'],
     ['out_of_credits', "You used this month's credits."]
   ])('says %s in plain words', async (why, line) => {
     const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why } }] });
@@ -131,7 +131,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
 
     const outcome = await r.run();
 
-    expect(outcome).toEqual({ result: Result.Failed, line: 'The machine could not start. Try again in a moment.' });
+    expect(outcome).toEqual({ result: Result.Failed, line: 'The project could not open. Try again in a moment.' });
     expect(callsTo(r, 'sandbox/open')).toHaveLength(AUTO_RETRIES + 1);
   });
 
@@ -163,7 +163,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
 
     const outcome = await r.run();
 
-    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking longer than expected. The machine is still starting, nothing was stopped. Try again to keep waiting.' });
+    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking longer than expected. The project is still opening. Try again to keep waiting.' });
     expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
     expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(OPEN_LIMIT_MS);
   });

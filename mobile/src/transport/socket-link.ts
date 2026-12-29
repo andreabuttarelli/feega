@@ -112,7 +112,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       listen,
       close: drop,
       watching,
-      acks: target.phone !== undefined || target.owner !== undefined,
+      acks: target.acks === true || target.phone !== undefined || target.owner !== undefined,
       ...(target.owner && target.seal && { limit: SEALED_PLAIN_LIMIT }),
       closed: (handle) => {
         if (shut) {
