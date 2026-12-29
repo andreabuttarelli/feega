@@ -108,7 +108,7 @@ import { NO_PROJECT_TIP, NoProject, dashboardLine, homeLine, isHome, noProjectRo
 import { Entry, Outcome as Entered, Route, detectedOf, entryOutcome, routeOf } from './project-choice';
 import { pickLine } from './menu';
 import { homeLanding, type EditResult } from '../../inspect/src/host/home/landing';
-import { desktopSettingsPath } from '../../inspect/src/host/home/recents';
+import { desktopSettingsText } from '../../inspect/src/host/home/recents';
 import { keptMid } from '../../inspect/src/host/peer/kept';
 import { homeRowSource } from '../../inspect/src/host/home/rows-source';
 import { nodeScanFs } from '../../inspect/src/host/home/scan';
@@ -260,7 +260,7 @@ const say = markingPrint({ print: (line: string) => console.log(line), file: pro
 
 const prompts = () => ({ terminal: process.stdin.isTTY ? Terminal.Tty : Terminal.None, say, ask: askLine });
 
-const settingsText = () => readFile(desktopSettingsPath(process.platform, process.env, homedir()), 'utf8').catch(() => null);
+const settingsText = async () => desktopSettingsText(process.platform, process.env, homedir());
 
 const homeRows = homeRowSource({ home: homedir(), settingsText, fs: nodeScanFs, now: Date.now, rules: SCAN, scanned: (bucket) => void usageOnce(UsageKind.HomeScan, { found_bucket: bucket }) });
 
