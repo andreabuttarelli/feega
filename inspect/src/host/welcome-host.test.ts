@@ -1,10 +1,11 @@
-import { mkdtempSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Onboarding } from '../messages';
 import { Goal, Phase, StepId, type Welcome } from '../welcome/welcome';
-import { eachProjectStore, memoryOnboardingStore, personOnboardingStore } from './onboarding';
+import { eachProjectStore, memoryOnboardingStore, personOnboardingStore, welcomeClaim } from './onboarding';
 import { welcomeHost, type SavedWelcome, type WelcomeDeps } from './welcome-host';
 
 const NO_AI = { line: "Feega's AI is not switched on for your team yet. You can do all of this by hand.", buyUrl: null };
@@ -25,6 +26,7 @@ function deps(over: Partial<WelcomeDeps> = {}) {
     setup: async () => ({ reply: '' }),
     exchange: async () => undefined,
     shown: (welcome) => void shown.push(welcome),
+    claim: () => () => undefined,
     ...over
   };
 
@@ -103,16 +105,47 @@ describe('the welcome of a person who opens a project', () => {
   });
 });
 
+const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid!;
+
+const windowOn = (root: string) => deps({ onboarding: personOnboardingStore(root, 'ada'), claim: welcomeClaim(root, 'ada') });
+
 describe('two windows on the same project', () => {
   it('shows the welcome in one window only', async () => {
     const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
-    const first = deps({ onboarding: personOnboardingStore(root, 'ada') });
-    const second = deps({ onboarding: personOnboardingStore(root, 'ada') });
+    const first = windowOn(root);
+    const second = windowOn(root);
 
     await Promise.all([first.host.open(), second.host.open()]);
 
     const showing = [first, second].filter(({ shown }) => shown.some((welcome) => welcome.phase === Phase.New));
     expect(showing).toHaveLength(1);
+  });
+
+  it('shows it again when the window closes half way and opens again', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
+    const first = windowOn(root);
+    await first.host.open();
+    first.host.release();
+    const again = windowOn(root);
+
+    await again.host.open();
+
+    expect(first.shown.at(-1)?.phase).toBe(Phase.New);
+    expect(again.shown.at(-1)?.phase).toBe(Phase.New);
+  });
+
+  it('takes over the welcome of a window that died', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
+    const first = windowOn(root);
+    await first.host.open();
+    const dir = join(root, '.feega', 'welcomed');
+    const claim = readdirSync(dir).find((name) => name.endsWith('.claim'))!;
+    writeFileSync(join(dir, claim), String(deadPid()));
+    const second = windowOn(root);
+
+    await second.host.open();
+
+    expect(second.shown.at(-1)?.phase).toBe(Phase.New);
   });
 });
 

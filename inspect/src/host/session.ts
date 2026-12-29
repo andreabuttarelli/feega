@@ -3838,6 +3838,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       remoteWatching.stop();
       forgetOauth();
       close();
+      [welcome, ...welcomes.values()].forEach((each) => each.release());
       ai.close();
       awake.release();
       await runsNow?.closeAll(outlivesEditor);
