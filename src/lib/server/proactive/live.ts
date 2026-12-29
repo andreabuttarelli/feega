@@ -85,17 +85,23 @@ const maySpend = async (orgId: string, userId: string): Promise<boolean> => {
   return role !== null && can(role, OrgAction.Billing);
 };
 
-async function facts(project: Project): Promise<Facts> {
+async function facts(project: Project): Promise<Facts | null> {
   const found = await teamProject(project.projectId);
   const hub = found?.repo ? await hubForOrg(project.orgId) : null;
   const github = found?.repo ? await githubFactsOf(hub, found.repo, found.branch) : null;
-  if (!found?.repo || !github) {
+  if (!found?.repo) {
     return { head: null, news: [] };
+  }
+  if (!github) {
+    return null;
   }
 
   const since = new Date(project.lookedAt).toISOString();
-  const response = await fetch(`https://api.github.com/repos/${found.repo}/issues?state=all&since=${since}&per_page=${ISSUES_SHOWN}`, { headers: { authorization: `Bearer ${github.githubToken}`, accept: 'application/vnd.github+json' } });
-  const issues = response.ok ? ((await response.json()) as { number: number; title: string; state: string; pull_request?: unknown }[]) : [];
+  const response = await fetch(`https://api.github.com/repos/${found.repo}/issues?state=all&since=${since}&per_page=${ISSUES_SHOWN}`, { headers: { authorization: `Bearer ${github.githubToken}`, accept: 'application/vnd.github+json' } }).catch(() => null);
+  if (!response?.ok) {
+    return null;
+  }
+  const issues = (await response.json()) as { number: number; title: string; state: string; pull_request?: unknown }[];
   const commits = github.sha && project.head && github.sha !== project.head ? ['new commits on the main branch'] : [];
 
   return { head: github.sha, news: [...commits, ...issues.map((one) => `${one.pull_request ? 'pull request' : 'issue'} #${one.number} ${one.state}: ${one.title.slice(0, RULES.lineChars)}`)] };
@@ -179,7 +185,7 @@ async function home(sandboxId: string): Promise<Home | null> {
   const row = (await sandboxStore(proactiveDb()).live()).find((one) => one.id === sandboxId);
   const project = row ? await teamProject(row.projectId) : null;
 
-  return row && project ? { projectId: row.projectId, name: project.name, repo: project.repo } : null;
+  return row && project ? { orgId: row.orgId, projectId: row.projectId, name: project.name, repo: project.repo } : null;
 }
 
 async function subscribe(orgId: string): Promise<void> {

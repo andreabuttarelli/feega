@@ -1396,6 +1396,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     run: routinesNow.automatic,
     tell: (agent, text) => ai.announce(agent, text),
     news: (agent, from, text, runId) => ai.news({ agent, from, text, runId }),
+    stop: (runId) => ai.stopRun(runId),
     changed: () => void routinesShown(),
     muted: async () => (await loadFollows(root)).muted,
     choices: async () => (await loadFollows(root)).choices,

@@ -212,7 +212,7 @@ $$;
 
 create or replace function public.proactive_claim_look(
   _org uuid, _project uuid, _at timestamptz, _slot text, _since timestamptz, _project_cap int, _team_cap int,
-  _month timestamptz, _project_credits int, _team_credits int, _look_credits int
+  _month timestamptz, _project_credits int, _team_credits int, _run_credits int, _look_credits int
 ) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -222,7 +222,7 @@ declare
 begin
   perform pg_advisory_xact_lock(hashtextextended('proactive:' || _org::text, 0));
 
-  select project, team into month_project, month_team from public.proactive_month(_org, _project, _month, 0, _look_credits);
+  select project, team into month_project, month_team from public.proactive_month(_org, _project, _month, _run_credits, _look_credits);
   if month_project + _look_credits > _project_credits or month_team + _look_credits > _team_credits then
     return false;
   end if;
@@ -243,11 +243,11 @@ revoke all on function public.proactive_month(uuid, uuid, timestamptz, int, int)
 revoke all on function public.proactive_hold_ai(uuid, text, int, int) from public, anon, authenticated;
 revoke all on function public.proactive_settle_ai(text, int) from public, anon, authenticated;
 revoke all on function public.proactive_claim_run(uuid, timestamptz, timestamptz, int, int, int, int, int, int, int, int, timestamptz, int, int, int, int) from public, anon, authenticated;
-revoke all on function public.proactive_claim_look(uuid, uuid, timestamptz, text, timestamptz, int, int, timestamptz, int, int, int) from public, anon, authenticated;
+revoke all on function public.proactive_claim_look(uuid, uuid, timestamptz, text, timestamptz, int, int, timestamptz, int, int, int, int) from public, anon, authenticated;
 grant execute on function public.proactive_month(uuid, uuid, timestamptz, int, int) to service_role;
 grant execute on function public.proactive_hold_ai(uuid, text, int, int) to service_role;
 grant execute on function public.proactive_settle_ai(text, int) to service_role;
 grant execute on function public.proactive_claim_run(uuid, timestamptz, timestamptz, int, int, int, int, int, int, int, int, timestamptz, int, int, int, int) to service_role;
-grant execute on function public.proactive_claim_look(uuid, uuid, timestamptz, text, timestamptz, int, int, timestamptz, int, int, int) to service_role;
+grant execute on function public.proactive_claim_look(uuid, uuid, timestamptz, text, timestamptz, int, int, timestamptz, int, int, int, int) to service_role;
 
 commit;

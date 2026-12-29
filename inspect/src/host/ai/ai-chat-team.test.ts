@@ -560,6 +560,17 @@ describe('news from a connected app', () => {
     expect(own.items.flatMap((item) => (item.kind === ItemKind.Peer ? [item.from.name] : item.kind === ItemKind.Agent ? ['reply'] : []))).toEqual(['gmail', 'reply', 'slack', 'reply']);
   });
 
+  it('can be stopped while it works', async () => {
+    const t = setup(TEAM, [], feega);
+    const { chat } = t;
+    const running = chat.news({ agent: 'gone', from: 'gmail', text: 'park', runId: 'r1' });
+    await parked(t, 1);
+
+    await chat.stopRun('r1');
+
+    await expect(running).resolves.toEqual({ error: expect.any(String) });
+  });
+
   it('leaves the chats free as soon as its work is done', async () => {
     const { chat, records } = setup(TEAM, [], feega);
     await news(chat);

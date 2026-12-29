@@ -15,7 +15,7 @@ export type TickDeps = {
   store: ProactiveStore;
   now: () => number;
   mayRun: (project: Project) => Promise<Wake>;
-  facts: (project: Project) => Promise<Facts>;
+  facts: (project: Project) => Promise<Facts | null>;
   ask: (project: Project) => Ask;
   start: (project: Project) => Promise<Started>;
   notify: (project: Project, run: Run) => Promise<void>;
@@ -146,6 +146,9 @@ async function periodicCheck(deps: TickDeps, project: Project): Promise<Project>
   }
   await silentCheck(deps, project);
   const facts = await deps.facts(project);
+  if (!facts) {
+    return project;
+  }
   const slot = `check:${Math.floor(now / RULES.checkEveryMs)}`;
   if (facts.news.length && !(await judge(deps, project, { news: facts.news.join('\n'), wokeBy: CHECK_WOKE, key: slot, slot }))) {
     return project;

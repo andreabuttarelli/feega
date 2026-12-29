@@ -4,7 +4,7 @@ export type Settings = { muted: string[]; runsPerDay: number };
 
 export type Limits = { since: number; projectRuns: number; teamRuns: number; projectMinutes: number; teamMinutes: number; runMinutes: number; projectTokens: number; teamTokens: number; runTokens: number; month: number; projectCredits: number; teamCredits: number; runCredits: number; lookCredits: number };
 
-export type LookLimits = { since: number; project: number; team: number; month: number; projectCredits: number; teamCredits: number; lookCredits: number };
+export type LookLimits = { since: number; project: number; team: number; month: number; projectCredits: number; teamCredits: number; runCredits: number; lookCredits: number };
 
 export type Spent = { project: number; team: number };
 

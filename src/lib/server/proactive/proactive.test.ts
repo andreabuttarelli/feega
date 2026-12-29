@@ -42,13 +42,14 @@ function world() {
   const delivered: { agent: string; from: string; text: string }[] = [];
   const questions: { agent: string; text: string; brief: string }[] = [];
   const leases: number[] = [];
-  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, answer: 'Drafted a reply.', connected: ['gmail', 'github', 'zorblax', 'quux'], choices: {} as Record<string, Record<string, string>>, running: 0, tokens: 100, minutes: 1, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
+  const stopped: string[] = [];
+  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, answer: 'Drafted a reply.', connected: ['gmail', 'github', 'zorblax', 'quux'], choices: {} as Record<string, Record<string, string>>, running: 0, tokens: 100, minutes: 1, hangs: false, homeOrg: ORG, unread: false, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
 
   const ticking: TickDeps = {
     store,
     now: () => clock.at,
     mayRun: async (project) => (!state.member || !state.spenders.includes(project.userId) ? Wake.No : state.paying ? Wake.Yes : Wake.Unpaid),
-    facts: async () => ({ head: 'abc', news: state.news }),
+    facts: async () => (state.unread ? null : { head: 'abc', news: state.news }),
     ask: () => async (_system, text) => (asked.push(text), await state.onAsk(), state.reply),
     start: async (project) => (starts.push(project.projectId), state.start),
     notify: async (_project, run) => void pushed.push(run),
@@ -59,7 +60,7 @@ function world() {
     on: true,
     store,
     now: () => clock.at,
-    home: async () => ({ projectId: 'p1', name: 'Shop', repo: 'acme/shop' }),
+    home: async () => ({ orgId: state.homeOrg, projectId: 'p1', name: 'Shop', repo: 'acme/shop' }),
     canEdit: async () => state.member,
     maySpend: async (_org, userId) => state.member && state.spenders.includes(userId),
     connected: async () => state.connected,
@@ -91,7 +92,8 @@ function world() {
         tell: async (agent, text) => void told.push({ agent, text }),
         ask: async (agent, text, brief) => void questions.push({ agent, text, brief }),
         choices: async () => state.choices,
-        news: async (agent, from, text) => (delivered.push({ agent, from, text }), { reply: state.answer }),
+        news: async (agent, from, text) => (delivered.push({ agent, from, text }), state.hangs ? new Promise<never>(() => undefined) : { reply: state.answer }),
+        stop: async (runId) => void stopped.push(runId),
         changed: () => undefined,
         muted: async () => state.muted,
         timezone: async () => ZONE
@@ -116,7 +118,7 @@ function world() {
   };
   const runs = () => store.runsSince(ORG, 0);
 
-  return { clock, store, starts, asked, pushed, told, ran, delivered, questions, leases, state, tick, enable, event, runs, pilot };
+  return { clock, store, starts, asked, pushed, told, ran, delivered, questions, leases, stopped, api, state, tick, enable, event, runs, pilot };
 }
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout'] }));
@@ -568,5 +570,44 @@ describe('an app routine a computer already receives', () => {
     w.state.hosted = ['mail'];
 
     expect(await w.event('zorblax', 'ZORBLAX_PINGED', {})).toBe(0);
+  });
+});
+
+describe('what the outside review found', () => {
+  it('stops news that does not end within the minutes of a run', async () => {
+    const w = world();
+    w.state.hangs = true;
+    (await w.enable()).stop();
+    await w.event('zorblax', 'ZORBLAX_PINGED', {});
+    w.clock.at += 3 * MINUTE;
+    await w.tick();
+    await w.tick();
+
+    const machine = w.pilot();
+    await vi.waitFor(() => expect(w.delivered).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(RULES.minutesPerRun * MINUTE);
+    await vi.waitFor(async () => expect((await w.runs())[0]).toMatchObject({ state: RunState.Failed }));
+    machine.stop();
+
+    expect(w.stopped).toEqual([(await w.runs())[0].id]);
+  });
+
+  it('keeps the moment of its last look when GitHub could not be read', async () => {
+    const w = world();
+    (await w.enable()).stop();
+    const before = (await w.store.project('p1'))!.lookedAt;
+    w.state.unread = true;
+    w.clock.at += RULES.checkEveryMs;
+
+    await w.tick();
+
+    expect((await w.store.project('p1'))!.lookedAt).toBe(before);
+  });
+
+  it('refuses a machine whose project belongs to another team', async () => {
+    const w = world();
+    w.state.homeOrg = 'other';
+
+    expect(await w.api.proactive({ act: 'sync' })).toEqual({ error: 'not_running' });
   });
 });

@@ -13,7 +13,7 @@ enum Http {
   Gone = 410
 }
 
-export type Home = { projectId: string; name: string; repo: string | null };
+export type Home = { orgId: string; projectId: string; name: string; repo: string | null };
 
 export type MachinePorts = {
   auth: MachineAuth;
@@ -200,7 +200,7 @@ export async function proactiveHandler(request: Request, ports: MachinePorts): P
     return json({ error: 'invalid_act' }, { status: Http.BadRequest });
   }
 
-  if (!home) {
+  if (!home || home.orgId !== caller.orgId) {
     return json({ error: 'not_running' }, { status: Http.Gone });
   }
   if (!(await ports.canEdit(caller.orgId, caller.userId))) {

@@ -4,6 +4,7 @@ import { TriggerKind, type Routine, type RoutineEvent } from '../routines/routin
 import { Outcome, type Run } from '../routines/store';
 
 export const AUTO_TICK_MS = 30_000;
+export const NEWS_LIMIT_MS = 15 * 60_000;
 
 const NOTHING_NEW = 'Nothing new.';
 const NEWS_PROMPT = `New activity arrived while the person was away. Look at what it means for this project and prepare what would help. If it is a teammate's job, send it to them with a message. To read from a connected app use feega_app_tools with action find, then read. Send, post, comment, merge, publish, delete and buy nothing: draft it and ask here. If there is nothing to do, answer only: ${NOTHING_NEW}`;
@@ -22,6 +23,7 @@ export type AutoHands = {
   run: (routine: Routine, event: RoutineEvent, runId: string) => Promise<Run | null>;
   tell: (agent: string, text: string) => Promise<unknown>;
   news: (agent: string, from: string, text: string, runId: string) => Promise<{ reply: string } | { error: string }>;
+  stop: (runId: string) => Promise<unknown>;
   changed: () => unknown;
   muted: () => Promise<string[]>;
   ask: (agent: string, text: string, brief: string) => Promise<unknown>;
@@ -88,7 +90,11 @@ export function autoPilot(hands: AutoHands, api: AutoApi, now: () => number = Da
   }
 
   async function delivered(job: Job): Promise<{ result: Result }> {
-    const outcome = await hands.news(job.agent, job.wokeBy, [NEWS_PROMPT, ...untrustedLines(job.content)].join('\n\n'), job.id);
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<{ error: string }>((resolve) => {
+      limit = setTimeout(() => void hands.stop(job.id).finally(() => resolve({ error: 'too_long' })), NEWS_LIMIT_MS);
+    });
+    const outcome = await Promise.race([hands.news(job.agent, job.wokeBy, [NEWS_PROMPT, ...untrustedLines(job.content)].join('\n\n'), job.id), late]).finally(() => clearTimeout(limit));
     if ('error' in outcome) {
       return { result: Result.Failed };
     }

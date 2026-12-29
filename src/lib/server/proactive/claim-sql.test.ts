@@ -32,7 +32,7 @@ const run = async (at: number) => {
 
 const claim = async (runId: string, projectCredits = 300000, teamCredits = 1000000) => (await db.query<{ ok: boolean }>('select public.proactive_claim_run($1, $2, $3, 3, 10, 45, 120, 15, 300000, 1000000, 100000, $4, $5, $6, 57000, 1000) as ok', [runId, NOON, SINCE, MONTH, projectCredits, teamCredits])).rows[0].ok;
 
-const look = async (at: number, slot: string) => (await db.query<{ ok: boolean }>('select public.proactive_claim_look($1, $2, $3, $4, $5, 20, 60, $6, 300000, 1000000, 1000) as ok', [ORG, id(at), NOON, slot, SINCE, MONTH])).rows[0].ok;
+const look = async (at: number, slot: string) => (await db.query<{ ok: boolean }>('select public.proactive_claim_look($1, $2, $3, $4, $5, 20, 60, $6, 300000, 1000000, 57000, 1000) as ok', [ORG, id(at), NOON, slot, SINCE, MONTH])).rows[0].ok;
 
 beforeAll(async () => {
   await db.exec(STUBS);
@@ -70,6 +70,16 @@ describe('the money of the month in SQL', () => {
     const claimed = await Promise.all([claim(first, 300000, room), claim(second, 300000, room)]);
 
     expect(claimed.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('keeps the reserve of a working run out of what a look may spend', async () => {
+    await db.exec('delete from public.proactive_runs; delete from public.proactive_looks');
+    await project(25);
+    const working = await run(25);
+    await db.query(`update public.proactive_runs set state = 'running' where id = $1`, [working]);
+    const { rows } = await db.query<{ ok: boolean }>('select public.proactive_claim_look($1, $2, $3, $4, $5, 20, 60, $6, 57500, 1000000, 57000, 1000) as ok', [ORG, id(25), NOON, 'check:25', SINCE, MONTH]);
+
+    expect(rows[0].ok).toBe(false);
   });
 
   it('refuses an AI request past the reserve of the run and keeps the real charge', async () => {

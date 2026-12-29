@@ -91,7 +91,7 @@ export function memoryStore(): ProactiveStore {
     async claimLook(orgId, projectId, at, slot, limits) {
       const recent = looks.filter((one) => one.orgId === orgId && one.at >= limits.since);
       const full = recent.length >= limits.team || recent.filter((one) => one.projectId === projectId).length >= limits.project;
-      const spent = monthOf(orgId, projectId, limits.month, 0, limits.lookCredits);
+      const spent = monthOf(orgId, projectId, limits.month, limits.runCredits, limits.lookCredits);
       if (spent.project + limits.lookCredits > limits.projectCredits || spent.team + limits.lookCredits > limits.teamCredits) {
         return false;
       }

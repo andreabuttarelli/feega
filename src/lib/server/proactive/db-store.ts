@@ -136,7 +136,7 @@ export function proactiveStoreOf(db: SupabaseClient): ProactiveStore {
         })
       ) as boolean,
 
-    claimLook: async (orgId, projectId, at, slot, limits) => check(await db.rpc('proactive_claim_look', { _org: orgId, _project: projectId, _at: iso(at), _slot: slot, _since: iso(limits.since), _project_cap: limits.project, _team_cap: limits.team, _month: iso(limits.month), _project_credits: limits.projectCredits, _team_credits: limits.teamCredits, _look_credits: limits.lookCredits })) as boolean,
+    claimLook: async (orgId, projectId, at, slot, limits) => check(await db.rpc('proactive_claim_look', { _org: orgId, _project: projectId, _at: iso(at), _slot: slot, _since: iso(limits.since), _project_cap: limits.project, _team_cap: limits.team, _month: iso(limits.month), _project_credits: limits.projectCredits, _team_credits: limits.teamCredits, _run_credits: limits.runCredits, _look_credits: limits.lookCredits })) as boolean,
 
     lease: async (projectId, now, until) => (check(await db.from('proactive_projects').update({ lease_until: iso(until) }).eq('project_id', projectId).or(`lease_until.is.null,lease_until.lte.${iso(now)}`).select('project_id')) as unknown[]).length > 0,
 

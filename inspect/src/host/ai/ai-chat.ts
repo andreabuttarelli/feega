@@ -2082,6 +2082,11 @@ export function aiChat(deps: AiChatDeps) {
     return settled;
   }
 
+  async function stopRun(runId: string) {
+    const working = [...chats.values()].filter((chat) => chat.turn?.run.mark === runId);
+    await Promise.all(working.map((chat) => cancel(chat.record.id)));
+  }
+
   async function cancel(id?: string) {
     const chat = target(id);
     const run = chat?.turn?.run;
@@ -2531,6 +2536,7 @@ export function aiChat(deps: AiChatDeps) {
     announce,
     ask,
     news,
+    stopRun,
     takeBack,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,
