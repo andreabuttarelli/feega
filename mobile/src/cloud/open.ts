@@ -39,16 +39,16 @@ export type Opening = { api: Api; projectId: string; app?: string; say(line: str
 
 type Reply = { status: number; body: Record<string, unknown> } | null;
 
-const STARTING = 'Starting the machine';
+const STARTING = 'Opening the project';
 const TRYING_AGAIN = 'Trying again';
 const OPENING_EDITOR = 'Opening the project';
-const COULD_NOT_START = 'The machine could not start. Try again in a moment.';
-const TOO_LONG = 'This is taking longer than expected. The machine is still starting, nothing was stopped. Try again to keep waiting.';
+const COULD_NOT_START = 'The project could not open. Try again in a moment.';
+const TOO_LONG = 'This is taking longer than expected. The project is still opening. Try again to keep waiting.';
 
 const STAGE_LINE: Record<string, string> = {
-  creating: 'Creating the machine',
-  installing: 'Fetching your repository',
-  starting: 'Installing and starting',
+  creating: 'Getting the project ready',
+  installing: 'Getting your files',
+  starting: 'Almost there',
   stopping: 'Saving your last changes, then opening'
 };
 
@@ -64,7 +64,7 @@ const REFUSAL_LINE: Record<string, string> = {
   unconfigured: 'Feega Cloud is not set up yet, so no project can open.',
   cap_daily: 'Your team reached its daily Cloud limit. Try again tomorrow.',
   cloud_full: 'Cloud is full for today.',
-  no_machines: 'Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.',
+  no_machines: 'Cloud is busy right now. Your work is saved. Try again in a few minutes.',
   out_of_credits: "You used this month's credits.",
   cap_monthly: 'Your team reached its monthly Cloud limit.',
   email_unconfirmed: 'Confirm your email to open a project in Cloud.',
