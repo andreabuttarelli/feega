@@ -527,8 +527,8 @@ export function aiChat(deps: AiChatDeps) {
   const startFailed = new Set<string>();
   const probing = new Map<string, { reason: string; stop: AbortController }>();
 
-  let lastRefusal = '';
-  const failed = (reason: string, chat?: string) => ((lastRefusal = reason), chat && probing.has(chat) ? void (probing.get(chat)!.reason = reason) : post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat, local: true }));
+  const refusals = new Map<string, string>();
+  const failed = (reason: string, chat?: string) => (chat && refusals.set(chat, reason), chat && probing.has(chat) ? void (probing.get(chat)!.reason = reason) : post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat, local: true }));
 
   const workdirOf = (chat: Chat): string | null => deps.runs?.dirOf(chat.record.id) ?? null;
 
@@ -836,6 +836,7 @@ export function aiChat(deps: AiChatDeps) {
       return true;
     } catch (error) {
       chat.opening = false;
+      refusals.set(chat.record.id, messageOf(error));
       deliver(chat, { kind: AgentEventKind.Failed, reason: messageOf(error) });
       return false;
     }
@@ -1462,9 +1463,9 @@ export function aiChat(deps: AiChatDeps) {
     await untilOpened(chat);
     await isolate(chat, typed);
     const refs = await deps.images.save(images);
-    lastRefusal = `${labelOf(record.agent)} could not start.`;
+    refusals.delete(record.id);
     if (!chat.live && !(await connect(chat))) {
-      by?.mids?.length && kept(chat, said(record.items, typed, context, refs, by), lastRefusal);
+      by?.mids?.length && kept(chat, said(record.items, typed, context, refs, by), refusals.get(record.id) ?? `${labelOf(record.agent)} could not start.`);
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };
     }
