@@ -1327,9 +1327,8 @@ export function aiChat(deps: AiChatDeps) {
     const { record } = chat;
     const compactTool = { id: `compact-${record.id}`, title: COMPACT_TITLE, kind: COMPACT_KIND, status: ToolStatus.Running, diffs: [] };
 
-    await gate.hold(() => undefined);
+    await gate.hold(() => void (chat.busy = true));
     record.items = record.items.slice(0, from).concat(record.items.slice(from).filter((item) => item.kind !== ItemKind.Error));
-    chat.busy = true;
     if (record.id === active) {
       snapshot(chat);
     }
@@ -1447,7 +1446,6 @@ export function aiChat(deps: AiChatDeps) {
 
       return { error: capped };
     }
-    await gate.hold(() => undefined);
     const resumedFresh = !chat.live;
     chat.unchecked = null;
     chat.checking = check ?? null;
@@ -1461,6 +1459,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     const { text, body } = await bodyOf(chat, { text: typed, context, images, files, peer, brief });
     const prompted = await framed(chat, body);
+    await gate.hold(() => void (chat.busy = true));
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
     keepFace(record);
@@ -1468,7 +1467,6 @@ export function aiChat(deps: AiChatDeps) {
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
     chat.quiet = peer !== undefined && record.id !== active;
-    chat.busy = true;
     workdirOf(chat) && deps.runs?.began(record.id);
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: images[i]!.data }));
     if (record.id === active && (resumedFresh || from === 0 || refs.length || peer || by || fromQueue)) {
