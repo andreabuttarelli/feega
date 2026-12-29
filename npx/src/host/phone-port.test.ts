@@ -125,9 +125,9 @@ describe('the phone button in the editor', () => {
 });
 
 describe('who the phone link lets in', () => {
-  const opened = async () => {
+  const opened = async (over: Partial<PhonePortDeps> = {}) => {
     let door: Door | null = null;
-    const made = await rig({ link: async (opening) => ((door = opening.door), new Promise<LinkEnd>(() => undefined)) });
+    const made = await rig({ ...over, link: async (opening) => ((door = opening.door), new Promise<LinkEnd>(() => undefined)) });
 
     return { ...made, door: (userId: string) => door!(userId) };
   };
@@ -149,6 +149,14 @@ describe('who the phone link lets in', () => {
     expect([door('ada'), door('eve')]).toEqual([Entry.Open, Entry.Closed]);
   });
 
+  it('opens nothing when the owner is not known', async () => {
+    const { port, door } = await opened({ account: async () => null });
+
+    await port.join();
+
+    expect(door('')).toBe(Entry.Closed);
+  });
+
   it('still gives a code with a phone already connected', async () => {
     const { port, gate } = await opened();
     await port.join();
@@ -158,5 +166,40 @@ describe('who the phone link lets in', () => {
 
     expect(parsePhoneLink(view.link!)).not.toBeNull();
     expect(view.phones).toHaveLength(1);
+  });
+});
+
+describe('the account changing while the computer registers', () => {
+  const slow = () => {
+    let done = (_config: HostConfig) => undefined as void;
+    const config = new Promise<HostConfig>((resolve) => void (done = resolve));
+
+    return { wait: () => config, done: () => done(CONFIG) };
+  };
+
+  it('opens no link for the old account after the code was asked for', async () => {
+    const register = slow();
+    const { port, calls } = await rig({ register: register.wait });
+    const shown = port.show();
+    await Promise.resolve();
+
+    port.close();
+    register.done();
+
+    expect((await shown).link).toBeUndefined();
+    expect(calls.link).toBe(0);
+  });
+
+  it('opens no link for the old account while connecting by itself', async () => {
+    const rejoin = slow();
+    const { port, calls } = await rig({ rejoin: rejoin.wait });
+    const joined = port.join();
+    await Promise.resolve();
+
+    port.close();
+    rejoin.done();
+
+    expect(await joined).toBe(false);
+    expect(calls.link).toBe(0);
   });
 });

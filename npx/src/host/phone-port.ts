@@ -41,6 +41,7 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
   let link: Linked | null = null;
   let joined: PhoneRow | null = null;
   let ended = false;
+  let generation = 0;
   let queue: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
   const tell = () => listeners.forEach((handle) => handle());
@@ -75,14 +76,18 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
     return prepared;
   };
 
-  const linkUp = async ({ config, gate, publicKey, privateKey }: Prepared, by: LinkedBy): Promise<void> => {
+  const linkUp = async ({ config, gate, publicKey, privateKey }: Prepared, by: LinkedBy, since: number): Promise<boolean> => {
     if (link) {
       link.by = by === LinkedBy.Person ? by : link.by;
 
-      return;
+      return true;
     }
 
     const owner = (await deps.account()) ?? '';
+    if (since !== generation) {
+      return false;
+    }
+
     const opened = { by, abort: new AbortController() };
     link = opened;
     const over = () => {
@@ -90,10 +95,13 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
       link = link === opened ? null : link;
     };
     void deps.link({ config, privateKey, publicKey, phones: gate, signal: opened.abort.signal, door: ownDoor(owner, () => opened.by === LinkedBy.Person) }).then(over, over);
+
+    return true;
   };
 
   const show = () =>
     inTurn(async (): Promise<PhoneView> => {
+      const since = generation;
       const config = await deps.register();
       if (!config) {
         return { state: PhoneState.SignIn, phones: [] };
@@ -102,7 +110,9 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
       deps.lease.claim();
       ended = false;
       const ready = await prepare(config);
-      await linkUp(ready, LinkedBy.Person);
+      if (!(await linkUp(ready, LinkedBy.Person, since))) {
+        return { state: PhoneState.Unavailable, phones: [] };
+      }
 
       return { state: PhoneState.Ready, link: phoneLinkOf(config.web, { hostId: config.id, keyPrint: hostKeyPrint(ready.publicKey), token: ready.gate.open() }), phones: phonesOf(ready.gate) };
     });
@@ -117,14 +127,13 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
         return false;
       }
 
+      const since = generation;
       const config = await deps.rejoin();
       if (!config) {
         return false;
       }
 
-      await linkUp(await prepare(config), LinkedBy.Itself);
-
-      return true;
+      return linkUp(await prepare(config), LinkedBy.Itself, since);
     });
 
   const watch = () =>
@@ -143,6 +152,7 @@ export function phonePort(deps: PhonePortDeps): AutoPhonePort {
   };
 
   const close = () => {
+    generation += 1;
     unlink();
     joined = null;
     ended = false;

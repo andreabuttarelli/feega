@@ -27,7 +27,7 @@ describe('choosing the computer to connect to', () => {
 });
 
 describe('connecting by itself after sign in', () => {
-  const ports = (use: (chosen: Host) => Promise<void>) => ({ hosts: async () => [host('a')], store: memory(), use: vi.fn(use), scanFirst: vi.fn() });
+  const ports = (use: (chosen: Host) => Promise<void>) => ({ hosts: async () => [host('a')], store: memory(), use: vi.fn(use), scanFirst: vi.fn(), still: () => true });
 
   it('connects the computer that is on', async () => {
     const p = ports(async () => undefined);
@@ -46,6 +46,15 @@ describe('connecting by itself after sign in', () => {
 
     expect(p.scanFirst).toHaveBeenCalledOnce();
     expect(await leftComputers(p.store).all()).toEqual(['a']);
+  });
+
+  it('connects nothing when the account changed while the computers were listed', async () => {
+    let signedIn = true;
+    const p = { ...ports(async () => undefined), still: () => signedIn, hosts: async () => ((signedIn = false), [host('a')]) };
+
+    await connectOwnComputer(p);
+
+    expect(p.use).not.toHaveBeenCalled();
   });
 
   it('says nothing when no computer is on', async () => {

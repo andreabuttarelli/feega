@@ -32,13 +32,14 @@ export type JoinPorts = {
   store: Store;
   use: (host: Host) => Promise<void>;
   scanFirst: (why: string) => void;
+  still: () => boolean;
 };
 
-export async function connectOwnComputer({ hosts, store, use, scanFirst }: JoinPorts): Promise<void> {
+export async function connectOwnComputer({ hosts, store, use, scanFirst, still }: JoinPorts): Promise<void> {
   const left = leftComputers(store);
   const listed = await hosts().catch(() => []);
   const host = pickComputer(listed, await store.get(LAST_HOST_KEY), await left.all());
-  if (!host) {
+  if (!host || !still()) {
     return;
   }
 

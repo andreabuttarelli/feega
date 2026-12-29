@@ -147,6 +147,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const latestUse = useRef<(connection: Connection) => Promise<unknown>>(async () => undefined);
   const latestJoin = useRef<() => Promise<void>>(async () => undefined);
   const joining = useRef(false);
+  const signedIn = useRef<string | null>(null);
+  signedIn.current = session?.user.id ?? null;
 
   const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: webFetch } : null), [session]);
 
@@ -360,8 +362,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const owner = signedIn.current;
     joining.current = true;
     await connectOwnComputer({
+      still: () => signedIn.current === owner,
       hosts: () => listHosts(current),
       store: persisted,
       use: async (host) => void (await use({ kind: ConnectionKind.Remote, hostId: host.id, name: host.name })),
