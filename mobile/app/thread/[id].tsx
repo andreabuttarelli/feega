@@ -1,22 +1,42 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ChatStatus } from '../../src/state/status';
 import type { Thread } from '../../src/transport/types';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { ChatEditorButton } from '../../src/ui/ChatEditorButton';
+import { ChatHead } from '../../src/ui/ChatHead';
+import { ProjectChatsSheet } from '../../src/ui/ProjectChatsSheet';
 import { ThreadHeader } from '../../src/ui/ThreadHeader';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useOpenChat } from '../../src/ui/use-open-chat';
+import { usePhone } from '../../src/ui/use-phone';
+import { recallVoice, useTeam } from '../../src/ui/use-team';
+
+type Params = { id: string; project?: string; draft?: string; scroll?: string };
 
 export default function ThreadScreen() {
-  const { id, project, draft, scroll } = useLocalSearchParams<{ id: string; project?: string; draft?: string; scroll?: string }>();
+  const params = useLocalSearchParams<Params>();
+
+  return <Chat key={params.id} {...params} />;
+}
+
+function Chat({ id, project, draft, scroll }: Params) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [status, setStatus] = useState(ChatStatus.Idle);
+  const [switching, setSwitching] = useState(false);
+  const phone = usePhone();
+  const { speak } = useTeam();
   useOpenChat(id === 'new' ? null : id);
 
+  const voice = thread ?? recallVoice(id);
+  const where = voice?.project ?? project ?? '';
+  const swap = (params: Params) => (setSwitching(false), router.setParams({ project: undefined, draft: undefined, scroll: undefined, ...params }));
+  const head = phone && voice ? <ChatHead speaker={speak(voice)} project={where} status={status} onPress={() => setSwitching(true)} /> : <ThreadHeader id={id} thread={thread} status={status} />;
+
   return (
-    <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} project={thread?.project} />]} center={<ThreadHeader id={id} thread={thread} status={status} />}>
+    <Screen body={Body.Fixed} actions={[<ChatEditorButton key="editor" chat={id} project={where} />]} center={head}>
       <ThreadView id={id} project={project} seed={{ draft, scroll: scroll ? Number(scroll) : undefined }} onThread={setThread} onStatus={setStatus} />
+      {switching ? <ProjectChatsSheet project={where} current={id} onPick={(chat) => swap({ id: chat })} onNew={() => swap({ id: 'new', project: where })} onClose={() => setSwitching(false)} /> : null}
     </Screen>
   );
 }

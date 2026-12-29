@@ -23,6 +23,8 @@ import { CardKind, type Proposal } from '../transport/types';
 import { BriefFacts } from './BriefFacts';
 import { BriefSheet } from './BriefSheet';
 import { ProjectFace } from './ProjectFace';
+import { AgentFace } from './AgentFace';
+import { useCardSpeaker } from './use-chat-speaker';
 import { AnswerWord } from './deck/Answer';
 import { paletteFor } from './deck/palette';
 import { FallbackStage, StagePictures, StageUrlCompare, TextChangeCard } from './deck/StageCompare';
@@ -91,6 +93,7 @@ export function SwipeCard({ card: model, proposal, onDecide, dragX, look, ref }:
   const fallbackLooks = useLooks(projectList);
   const projectLook = look ?? fallbackLooks[projectKey];
   const colors = paletteFor(projectLook);
+  const speaker = useCardSpeaker(model.agent, proposal?.chat ?? null);
 
   useEffect(() => {
     if (!dragX) {
@@ -258,8 +261,8 @@ export function SwipeCard({ card: model, proposal, onDecide, dragX, look, ref }:
       >
         <View style={styles.topRow}>
           <View style={styles.who}>
-            <ProjectFace look={projectLook} size={stageSize.avatar} />
-            <Text style={styles.agent} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>{model.agent}</Text>
+            {speaker ? <AgentFace look={speaker.look} size={stageSize.avatar} /> : <ProjectFace look={projectLook} size={stageSize.avatar} />}
+            <Text style={styles.agent} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>{speaker?.name ?? model.agent}</Text>
             {projectLabel !== '' ? (
               <Text style={styles.project} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>{projectLabel}</Text>
             ) : null}

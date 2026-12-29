@@ -5,6 +5,7 @@ import { chipOf } from '../state/models';
 import { POLICY_ROWS } from '../state/policy';
 import { usedPercent } from '../state/usage';
 import { DETAIL_RULES } from '../state/detail';
+import type { Speaker } from '../state/speaker';
 import type { Choice } from '../state/new-chat';
 import { UpgradePhase, type ChatSetup, type Thread } from '../transport/types';
 import { color } from '../theme';
@@ -30,7 +31,7 @@ enum Page {
   Comments = 'comments'
 }
 
-type Props = { thread: string | null; info: Thread | null; target: Choice | null; setup: ChatSetup | null; onAdd: () => void; onPickAgent: () => void; onSwitchAgent: () => void; onClose: () => void };
+type Props = { thread: string | null; info: Thread | null; target: Choice | null; setup: ChatSetup | null; onAdd: () => void; onPickAgent: () => void; onSwitchAgent: () => void; onClose: () => void; speaker?: Speaker };
 
 export function useFeegoDot(setup: ChatSetup | null): Dot {
   const [policy] = usePolicy();
@@ -38,7 +39,7 @@ export function useFeegoDot(setup: ChatSetup | null): Dot {
   return dotOf({ percent: setup?.usage ? usedPercent(setup.usage) : 0, policy, upgrade: setup?.upgrade.phase ?? UpgradePhase.None });
 }
 
-export function FeegoMenu({ thread, info, target, setup, onAdd, onPickAgent, onSwitchAgent, onClose }: Props) {
+export function FeegoMenu({ thread, info, target, setup, onAdd, onPickAgent, onSwitchAgent, onClose, speaker }: Props) {
   const [page, setPage] = useState(Page.Root);
   const [policy, choosePolicy] = usePolicy();
   const [level] = useDetail();
@@ -87,5 +88,5 @@ export function FeegoMenu({ thread, info, target, setup, onAdd, onPickAgent, onS
     return <CommentsSheet thread={thread} onClose={leave} />;
   }
 
-  return <FeegoSheet rows={rows} onClose={onClose} />;
+  return <FeegoSheet title={speaker?.name} rows={rows} onClose={onClose} />;
 }

@@ -4,7 +4,9 @@ import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dot } from '../state/feego-dot';
 import { color, face, font, radius, space } from '../theme';
+import { AgentFace } from './AgentFace';
 import { FeegoFace } from './FeegoFace';
+import type { Speaker } from '../state/speaker';
 
 const KNOB = 44;
 const PILL = 52;
@@ -35,9 +37,11 @@ type Props = {
   placeholder?: string;
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
   inset?: Inset;
+  speaker?: Speaker;
 };
 
-export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSend, onStop, working = false, placeholder = 'ask Feego', inputRef, inset = Inset.Safe }: Props) {
+export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSend, onStop, working = false, placeholder, inputRef, inset = Inset.Safe, speaker }: Props) {
+  const name = speaker?.name ?? 'Feego';
   const [typing, setTyping] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
   const { bottom } = useSafeAreaInsets();
@@ -67,8 +71,8 @@ export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSen
       <View style={styles.pill}>
         {above}
         <View style={styles.row}>
-          <Pressable style={styles.face} onPress={onFace} accessibilityRole="button" accessibilityLabel={dot === Dot.Shown ? 'Feego menu, needs a look' : 'Feego menu'}>
-            <FeegoFace size={FACE} />
+          <Pressable style={styles.face} onPress={onFace} accessibilityRole="button" accessibilityLabel={dot === Dot.Shown ? `${name} menu, needs a look` : `${name} menu`}>
+            {speaker ? <AgentFace look={speaker.look} size={FACE} /> : <FeegoFace size={FACE} />}
             {dot === Dot.Shown ? <View style={styles.dot} /> : null}
           </Pressable>
           <TextInput
@@ -77,7 +81,7 @@ export function Composer({ value, onChange, above, dot = Dot.None, onFace, onSen
             onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
             value={value}
             onChangeText={onChange}
-            placeholder={placeholder}
+            placeholder={placeholder ?? `ask ${name}`}
             placeholderTextColor={color.text3}
             onSubmitEditing={submit}
             returnKeyType="send"

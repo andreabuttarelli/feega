@@ -53,6 +53,7 @@ import { RowContext } from './rows/env';
 import { PlaceLine } from './PlaceLine';
 import { Viewer } from './Viewer';
 import { useDetail } from './use-detail';
+import { useChatSpeaker } from './use-chat-speaker';
 import { usePhotos } from './use-photos';
 import { useReviews } from './use-reviews';
 import { useWork, useWorkActions } from './use-work';
@@ -152,6 +153,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   const [switchFailure, setSwitchFailure] = useState('');
   const [epoch, setEpoch] = useState(0);
   const who = useWho(info, target);
+  const speaker = useChatSpeaker(id, info, target);
   const heard = useRef(false);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -427,7 +429,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
               <Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
-          ListEmptyComponent={loaded && !working ? <EmptyChat onSuggest={setDraft} /> : undefined}
+          ListEmptyComponent={loaded && !working ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
@@ -467,6 +469,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
           </>
         }
         inputRef={field}
+        speaker={speaker}
         onSend={send}
         onStop={() => transport.stop(id)}
         onFace={() => setMenu(true)}
@@ -479,6 +482,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
           info={info}
           target={target}
           setup={setup}
+          speaker={speaker}
           onAdd={() => setTimeout(() => setPlus(true), SHEET_SETTLE_MS)}
           onPickAgent={() => setTimeout(() => setPicking(true), SHEET_SETTLE_MS)}
           onSwitchAgent={() => setTimeout(() => (setSwitchFailure(''), setSwitching(true)), SHEET_SETTLE_MS)}

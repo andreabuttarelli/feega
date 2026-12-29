@@ -3,7 +3,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { AvatarFace } from '../../../packages/faces/src';
-  import { BALL, FEEGO_SEED, fitTransform, shapeOf } from '../../../packages/faces/src';
+  import { BALL, FEEGO_SEED, fitTransform, grainSeedOf, shapeOf } from '../../../packages/faces/src';
   import GrainBody from '../../../packages/faces/src/GrainBody.svelte';
   import LivingFace from '../../../packages/faces/src/LivingFace.svelte';
   import { lookBook } from './look-book.svelte';
@@ -12,8 +12,6 @@
 
   let { seed, size = 22, label = '', face, color, busy = false, react }: Props = $props();
 
-  const HASH_PRIME = 31;
-  const SEED_BUCKETS = 14;
   const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
   let popped = $state(false);
@@ -21,7 +19,7 @@
   const look = $derived(lookBook.lookOf(seed));
   const fill = $derived(color ?? look.color);
   const row = $derived(shapeOf(look.shape));
-  const grain = $derived(lookBook.isFeego(seed) ? FEEGO_SEED : [...seed].reduce((sum, char) => (sum * HASH_PRIME + char.charCodeAt(0)) % SEED_BUCKETS, 0));
+  const grain = $derived(lookBook.isFeego(seed) ? FEEGO_SEED : grainSeedOf(seed));
 
   const pop = () => {
     if (window.matchMedia?.(REDUCED_MOTION).matches) {
