@@ -23,6 +23,14 @@ vi.mock('$lib/server/billing-readiness', () => ({
 }));
 vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://feega.test' }));
 
+const sale = vi.hoisted(() => ({ on: true }));
+vi.mock('$lib/credit-ladder', async (original) => ({
+	...(await original<typeof import('$lib/credit-ladder')>()),
+	get TOP_UPS_ON() {
+		return sale.on;
+	}
+}));
+
 import { POST } from './+server';
 import { openOrg, checkApiKeyWriteAccess } from '$lib/server/cli-auth';
 
@@ -52,6 +60,7 @@ function call(body: unknown = { credits: 1200 }) {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	sale.on = true;
 	vi.mocked(openOrg).mockResolvedValue({
 		call: { supabase: {}, user: { id: 'user-1', email: 'ana@example.com' }, orgId: 'org-1', apiKey: undefined }
 	} as never);
@@ -93,6 +102,16 @@ describe('POST /api/v1/org/billing/checkout/one-time', () => {
 			name: 'Acme',
 			stripe_customer_id: null
 		}, 'ana@example.com');
+	});
+
+	it('refuses every purchase while top-ups are paused', async () => {
+		sale.on = false;
+
+		const { res, body } = await call({ credits: 1200 });
+
+		expect(res.status).toBe(409);
+		expect(body.error).toBe('top_ups_paused');
+		expect(createOneTimeCreditCheckout).not.toHaveBeenCalled();
 	});
 
 	it('rejects an amount that is not a top-up, an old ladder step included, before touching Stripe', async () => {

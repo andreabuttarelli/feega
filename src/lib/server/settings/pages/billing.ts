@@ -9,7 +9,7 @@ import type { Currency } from '../../../../../packages/pricing/src/currency';
 import { currencyOfRequest } from '$lib/server/currency';
 import { sellableCurrencies } from '$lib/server/cloud-price-env';
 import { overviewOf, type SubscriptionOverview } from '$lib/server/subscription/manage';
-import { creditCurrencyOf, topUpsIn } from '$lib/credit-ladder';
+import { creditCurrencyOf, topUpsOnSale } from '$lib/credit-ladder';
 import { orgCreditBuckets } from '$lib/server/credits';
 import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { addOnView } from '$lib/server/ai-credits/addon-subscription';
@@ -47,7 +47,7 @@ async function creditsOrNull(db: Db, orgId: string, requested: string) {
       balance: buckets.monthly + buckets.extra,
       ...buckets,
       currency,
-      packs: topUpsIn(currency),
+      packs: topUpsOnSale(currency),
       plans: plansOf(AddOnKind.AiCredits),
       plansOpen: offered(),
       plan

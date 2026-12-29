@@ -29,6 +29,10 @@ export const topUpsIn = (currency: CreditCurrency): readonly TopUp[] => TOP_UP_P
 
 export const TOP_UPS: readonly TopUp[] = topUpsIn(CreditCurrency.Eur);
 
+export const TOP_UPS_ON: boolean = false;
+
+export const topUpsOnSale = (currency: CreditCurrency): readonly TopUp[] => (TOP_UPS_ON ? topUpsIn(currency) : []);
+
 export const RETIRED_PLANS: readonly Plan[] = [8, 16, 32, 64, 128, 256].map((price) => ({
   price,
   credits: price * CREDITS_PER_USD_GRANT,

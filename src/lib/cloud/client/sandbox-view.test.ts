@@ -142,7 +142,7 @@ describe('trying again by itself after a failed start', () => {
     const refusal = problemOf({ status: 200, body: { outcome: 'refused', why: 'out_of_credits' } }, 'p1', 'shop')!;
 
     expect(refusal).toMatchObject({ phase: Phase.Blocked, message: "You used this month's credits.", action: Action.BuyCredits, href: '/app/settings/billing' });
-    expect(bootOf(refusal, 0)!.problem!.action).toEqual({ kind: 'link', label: 'Buy more credits', href: '/app/settings/billing' });
+    expect(bootOf(refusal, 0)!.problem!.action).toEqual({ kind: 'link', label: 'See plans', href: '/app/settings/billing' });
   });
 
   it('tries again after a server error, which a retry can fix', () => {

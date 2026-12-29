@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsAction, CreditsLevel, Dot, shownBlock, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsLevel, Dot, shownBlock, creditsOfferOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, isStarting, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -54,7 +54,7 @@ describe('what the editor says about machines when the credits run out', () => {
 describe('one block when the credits run out', () => {
   const NOTICE = 'Your credits are out.';
 
-  it('hides the out of credits block while the machines notice speaks, so there is one Top up', () => {
+  it('hides the out of credits block while the machines notice speaks, so there is one plans button', () => {
     expect(shownBlock(SendBlock.OutOfCredits, NOTICE)).toBeNull();
   });
 
@@ -74,26 +74,19 @@ describe('one block when the credits run out', () => {
   });
 });
 
-describe('what the editor offers when the credits run out', () => {
-  const base = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing#top-up', planUrl: 'https://oh.test/app/settings/billing#ai-credits-plan', enabled: true };
+describe('the offer when credits run short', () => {
+  const base = { balance: 0, buyUrl: 'https://oh.test/b', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true };
 
-  it('offers the plan first and the top up second', () => {
-    expect(creditsOffersOf({ ...base, plan: true })).toEqual([
-      { action: CreditsAction.ChangePlan, label: 'Change plan', url: base.planUrl },
-      { action: CreditsAction.TopUp, label: 'Top up', url: base.buyUrl }
-    ]);
+  it('is the plans for a team without one', () => {
+    expect(creditsOfferOf(base)).toEqual({ label: 'See plans', url: base.planUrl });
   });
 
-  it('names the second offer after what the team can do', () => {
-    expect(creditsOffersOf({ ...base, plan: false })[0].label).toBe('Monthly plans');
+  it('is a plan change for a team with one', () => {
+    expect(creditsOfferOf({ ...base, plan: true })).toEqual({ label: 'Change plan', url: base.planUrl });
   });
 
-  it('offers only the top up when the server knows no plans', () => {
-    expect(creditsOffersOf({ balance: 0, buyUrl: base.buyUrl, enabled: true }).map((offer) => offer.action)).toEqual([CreditsAction.TopUp]);
-  });
-
-  it('offers nothing before the balance is known', () => {
-    expect(creditsOffersOf(null)).toEqual([]);
+  it('still opens the billing page when the server names no plans link', () => {
+    expect(creditsOfferOf({ balance: 0, buyUrl: base.buyUrl, enabled: true })?.url).toBe(base.buyUrl);
   });
 });
 
