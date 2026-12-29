@@ -2,7 +2,7 @@ import type { Roster, Thread } from '../transport/types';
 
 export type Who = { name: string; seed: string };
 
-const MODE_FALLBACK = 'Agent';
+const MODE_FALLBACK = 'Feego';
 const CHAT_NAME = 'Feego';
 
 export const modeTitle = (agent: string): string => `${agent || MODE_FALLBACK} mode`;

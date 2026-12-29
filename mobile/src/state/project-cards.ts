@@ -8,7 +8,7 @@ export type ProjectCard = { id: string; name: string; framework: string | null; 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 export function statusLine({ working, waiting }: { working: number; waiting: number }): string {
-  const parts = [working > 0 ? `${plural(working, 'agent', 'agents')} working` : '', waiting > 0 ? `${plural(waiting, 'swipe', 'swipes')} waiting` : ''].filter(Boolean);
+  const parts = [working > 0 ? `${plural(working, 'Feego', 'Feegos')} working` : '', waiting > 0 ? `${plural(waiting, 'swipe', 'swipes')} waiting` : ''].filter(Boolean);
 
   return parts.length > 0 ? parts.join(' · ') : 'Quiet';
 }
