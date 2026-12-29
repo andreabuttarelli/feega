@@ -84,7 +84,7 @@ function world(visibility = Visibility.Private) {
     if (oldImage.missesHost && script.includes('feega-host-new.tgz ] || exit')) {
       return { exitCode: 42, stdout: '', stderr: '' };
     }
-    const onDisk = !command.detached && [PRIVATE_LIST, PRIVATE_FILE, CHATS_FILE, 'write-tree', 'ls-files', 'cat-file', 'feega-machine-made', 'rev-parse'].some((part) => script.includes(part));
+    const onDisk = !command.detached && [PRIVATE_LIST, PRIVATE_FILE, CHATS_FILE, 'write-tree', 'ls-files', 'cat-file', 'feega-machine-made', 'rev-parse', 'update-delta'].some((part) => script.includes(part));
 
     return onDisk ? { exitCode: 0, stdout: await diskOf(name).run(script), stderr: '' } : faked;
   };
@@ -266,6 +266,66 @@ describe('a rebuild takes the work from the old disk', () => {
 
     expect(read(disk, '.env')).toBe('KEY=1\n');
     expect(read(disk, '.env.secret')).toBe('S=1\n');
+  });
+});
+
+describe('edits made on the web while the machine sleeps', () => {
+  const NOTE = '.feega/boards/plan/note.txt';
+
+  const webEdit = async (w: ReturnType<typeof world>, text: string, before: string) => {
+    const row = await w.row();
+    const now = (await w.saved.get(PROJECT))!;
+    const from = now.lastSha ?? (row.baseSha as string);
+    const tree = await w.hub.tree(REPO, await w.hub.baseTree(REPO, from), [{ path: NOTE, mode: '100644', type: 'blob', sha: await w.hub.blob(REPO, Buffer.from(text).toString('base64')) }]);
+    const lastSha = await w.hub.commit(REPO, { message: 'x', tree, parent: from });
+    const was = await w.hub.blob(REPO, Buffer.from(before).toString('base64'));
+    await w.saved.put(PROJECT, { ...now, lastSha, web: { [NOTE]: was }, autosave: { ...now.autosave, savedTree: null, seenTree: null } });
+  };
+
+  const slept = async (w: ReturnType<typeof world>) => {
+    w.upstream({ [NOTE]: 'old' });
+    const { disk } = await w.open();
+    disk.write(NOTE, 'old');
+    disk.markBaseline();
+    await w.autosaved(disk);
+    await w.stop();
+
+    return disk;
+  };
+
+  it('arrive on the disk it kept', async () => {
+    const w = world();
+    const disk = await slept(w);
+    await webEdit(w, 'from the web', 'old');
+    w.pass(2 * HOUR);
+
+    await openSandbox(w.deps, w.input());
+
+    expect(read(disk, NOTE)).toBe('from the web');
+    expect((await w.saved.get(PROJECT))!.web).toBeNull();
+  });
+
+  it('are not lost when the machine is rebuilt', async () => {
+    const w = world();
+    await slept(w);
+    await webEdit(w, 'from the web', 'old');
+
+    await w.rebuild();
+
+    expect(w.hub.show((await w.saved.get(PROJECT))!.lastSha as string, NOTE)?.toString()).toBe('from the web');
+  });
+
+  it('stand beside what the disk never saved', async () => {
+    const w = world();
+    const disk = await slept(w);
+    disk.write(NOTE, 'on the machine');
+    await webEdit(w, 'from the web', 'old');
+    w.pass(2 * HOUR);
+
+    await openSandbox(w.deps, w.input());
+
+    expect(read(disk, NOTE)).toBe('on the machine');
+    expect(read(disk, '.feega/boards/plan/note.from-github.txt')).toBe('from the web');
   });
 });
 

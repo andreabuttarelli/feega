@@ -8,6 +8,7 @@ import type { SandboxRow } from './ledger-db';
 import { holdsPrivate, privateOf, type Private } from './machine-private';
 import { KEEPS_DISK, RunState, type SandboxProvider } from './provider';
 import { change } from './saved-claim';
+import { bringWebEdits } from './web-edits';
 import { HeldReason } from '../../../../packages/carry-on/src/secrets';
 
 const START_WAIT_ATTEMPTS = 240;
@@ -112,7 +113,8 @@ export async function diskOf(deps: MachineDeps, row: SandboxRow, name: string): 
 export async function takeDisk(deps: MachineDeps, row: SandboxRow): Promise<Taken> {
   const taken = await onDisk(deps.provider, row.providerName, async (run): Promise<Taken> => {
     const kept = await privateOf(run);
-    const stored = await isStored(deps, row, run)
+    const stored = await bringWebEdits(deps, row)
+      .then(() => isStored(deps, row, run))
       .then(async (already) => already || (await saveNow(deps, row), isStored(deps, row, run)))
       .catch(() => (console.warn(JSON.stringify({ event: 'sandbox_disk_unproven', providerName: row.providerName })), false));
 

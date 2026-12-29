@@ -11,7 +11,7 @@ let draw: Drawing | null = null;
 
 const keyOf = (board: string, id: string): string => `${board}/${id}`;
 
-const pageNonce = (): string => document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce ?? '';
+const pageNonce = (): string => document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce || crypto.randomUUID();
 
 const read = async (path: string): Promise<string | null> => {
   const reply = await readSource(path);
