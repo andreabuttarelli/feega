@@ -1,19 +1,22 @@
 <script lang="ts">
   import Dialog from './Dialog.svelte';
+  import CtaButton from './CtaButton.svelte';
+  import { CtaLook } from './cta-look';
   import { DialogSize } from './dialog';
+  import type { Replacement } from '../host/design-data/apply';
 
-  let { replaced, onanswer }: { replaced: string[]; onanswer: (yes: boolean) => void } = $props();
+  let { replaced, onanswer }: { replaced: Replacement[]; onanswer: (yes: boolean) => void } = $props();
 </script>
 
 <Dialog label="The import replaces existing work" testid="import-replace-dialog" size={DialogSize.Small} onescape={() => onanswer(false)} onclose={() => onanswer(false)}>
   <h2>The import replaces existing work</h2>
   <p>Feego wants to change these. One Undo brings them back.</p>
   <ul data-testid="import-replaced">
-    {#each replaced as line (line)}<li title={line}>{line}</li>{/each}
+    {#each replaced as { title, detail } (detail + title)}<li title={detail}>{title}<small>{detail}</small></li>{/each}
   </ul>
   <footer>
-    <button type="button" class="cancel" data-testid="import-replace-no" onclick={() => onanswer(false)}>Cancel</button>
-    <button type="button" class="confirm" data-testid="import-replace-yes" onclick={() => onanswer(true)}>Replace</button>
+    <CtaButton data-testid="import-replace-no" onclick={() => onanswer(false)}>Cancel</CtaButton>
+    <CtaButton look={CtaLook.Main} data-testid="import-replace-yes" onclick={() => onanswer(true)}>Replace</CtaButton>
   </footer>
 </Dialog>
 
@@ -47,29 +50,15 @@
     overflow-wrap: anywhere;
   }
 
+  small {
+    display: block;
+    color: var(--ui-text-2, var(--ui-text));
+    font-size: var(--ui-text-sm, 12px);
+  }
+
   footer {
     display: flex;
     justify-content: flex-end;
     gap: var(--ui-space-3);
-  }
-
-  button {
-    height: 30px;
-    padding: 0 var(--ui-space-4);
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .cancel {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .confirm {
-    background: var(--ui-text);
-    color: var(--ui-panel);
-    font-weight: 500;
   }
 </style>

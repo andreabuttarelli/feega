@@ -9,6 +9,7 @@ import { figmaData } from './figma';
 import { findItem, outlineOf, treeOf } from './outline';
 import { parsePen, pencilData, readPen } from './pencil';
 import { penpotData } from './penpot';
+import { shelvesOf } from './shelves';
 import { DesignKind, DesignRefusal, type DesignData } from './types';
 
 export enum DesignOp {
@@ -132,8 +133,9 @@ export function designImport(deps: DesignDeps) {
 
   async function outline(data: DesignData): Promise<DesignReply> {
     const components = data.components();
+    const boards = (await shelvesOf(await deps.project(), deps.read)).map(({ layout }) => layout.title);
 
-    return { file: data.name, items: outlineOf(data.items), components: components.length, tokens: (await data.tokens()).length, ...(data.note && { note: data.note }) };
+    return { file: data.name, items: outlineOf(data.items), components: components.length, tokens: (await data.tokens()).length, ...(boards.length && { boards }), ...(data.note && { note: data.note }) };
   }
 
   const itemIn = (data: DesignData, id: string | undefined) => {

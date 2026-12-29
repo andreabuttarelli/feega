@@ -90,6 +90,7 @@ import type { Consent } from '../../packages/carry-on/src/consent';
 import type { Keep } from '../../packages/carry-on/src/bring-in';
 import type { FigmaView, PickEdit } from './host/figma-view';
 import type { EnvConsent, PenpotView } from './host/penpot/penpot-view';
+import type { Replacement } from './host/design-data/apply';
 import type { DesignHandoff, HandoffAsk } from './host/design-data/handoff';
 import type { AppFilter, AppsView } from './host/apps-view';
 import type { AnswerInput, InviteResult, ProfileView } from './host/onboarding-profile';
@@ -1811,7 +1812,7 @@ export type ViewMessage =
   | { kind: ToView.Penpot; view: PenpotView }
   | { kind: ToView.DesignHandoff; handoff: DesignHandoff }
   | { kind: ToView.DesignFiles; files: string[] }
-  | { kind: ToView.DesignAsk; id: number; replaced: string[] }
+  | { kind: ToView.DesignAsk; id: number; replaced: Replacement[] }
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }

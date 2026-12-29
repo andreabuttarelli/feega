@@ -332,6 +332,7 @@ import { carrySession } from './carry-session';
 import { githubHost } from './github-account';
 import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
 import { designsHost } from './designs-host';
+import type { Replacement } from './design-data/apply';
 import { designImport, penFiles } from './design-data/host';
 import { handoffOf } from './design-data/handoff';
 import { readPenpot } from './penpot/read-file';
@@ -2512,7 +2513,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     present: (tokens, source, note) => figma.present(DesignTool.Penpot, tokens, async () => source, note),
     shown: (view) => post({ kind: ToView.Penpot, view })
   });
-  const replaceAsks = userAsk<string[]>({ post: (id, replaced) => void post({ kind: ToView.DesignAsk, id, replaced }) });
+  const replaceAsks = userAsk<Replacement[]>({ post: (id, replaced) => void post({ kind: ToView.DesignAsk, id, replaced }) });
   const penpotReads = { credentials: penpotCredentials({ vars: () => projectVars(root), keys: fileAccessKeys(), trusted: fileTrustedHosts() }), read: penpotFile };
   const designFiles = designImport({
     ...designDeps(),

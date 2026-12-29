@@ -15,7 +15,7 @@ const ITEM = z.object({
   id: z.string().describe('Item id from the outline, or component id from components'),
   into: z.nativeEnum(Into).describe('page: a new page at route. update: replace the page that exists at route. board: a frame on a board. component: a component of the project'),
   route: z.string().optional().describe('For page and update, such as /pricing'),
-  board: z.string().optional().describe('For board: name of the board. Items with the same name share one board'),
+  board: z.string().optional().describe('For board: an existing board from the outline to add to, or the name of a new one. Items with the same name share one board'),
   name: z.string().optional().describe('Name of the screen; defaults to the item name'),
   use: z.string().optional().describe('For component: file of an existing project component to link instead of writing a new one'),
   also: z.array(z.string()).optional().describe('Ids of the other sizes of the same screen, such as its phone frame')
@@ -71,7 +71,7 @@ export function designTools(ask: Ask): Record<string, Tool> {
       }
     },
     feega_designs_apply: {
-      description: 'Write the agreed import in one step, undone with one undo: items converted faithfully into new pages, updates of pages, boards or components, plus chosen tokens. Call it only after the person agreed to your proposal. Existing files are never replaced except by into "update" or tokens "change", and then the person is asked.',
+      description: 'Write the agreed import in one step, undone with one undo: items converted faithfully into new pages, updates of pages, boards or components, plus chosen tokens. Boards are the first choice; pages, components and tokens change the app and come second. Call it only after the person agreed to your proposal. Existing files are never replaced except by into "update" or tokens "change", and then the person is asked.',
       input: { ...input, items: z.array(ITEM).optional(), tokens: TOKENS.optional() },
       run: (request: Request) => sent('apply', request)
     }

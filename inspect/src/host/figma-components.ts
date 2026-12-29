@@ -14,7 +14,7 @@ import type { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode, figmaScreens, routeSlug, type FrameSource, type ScreenSource } from '@feega/figma-components/page-plan';
 import { slug } from '@feega/figma-components/safe';
 import { PropKind, type DesignComponent, type DesignFile } from '@feega/figma-components/tree';
-import { boardDrafts } from './figma-board';
+import { boardDrafts, type Shelf } from './figma-board';
 import type { ExistingEntry } from './existing-components';
 import { EditOp, type ComponentRow, type ComponentsView, type ImageReport, type LinkTarget, type MapRow, type PageMade, type BoardMade, type PickEdit, type ScreenRow, type ScreenShot } from './figma-view';
 
@@ -74,6 +74,7 @@ export type Offer = {
   routes: Map<string, string>;
   shots: Map<string, ScreenShot[]>;
   boardTitles: Map<string, string>;
+  shelves: Map<string, Shelf>;
 };
 
 const ROUTE_ROOT = '/';
@@ -174,7 +175,7 @@ export async function openDesign(source: DesignSource, project: ProjectView, sto
   const routes = new Map(screens.map((screen) => [screen.id, firstRoute(screen, project)]));
   const shots = new Map(screens.map((screen) => [screen.id, shotsOf(screen, project, components, assets)]));
 
-  return { source, design, project, stored, components, picks, previews, assets, failed, screens, modes, routes, shots, boardTitles: new Map() };
+  return { source, design, project, stored, components, picks, previews, assets, failed, screens, modes, routes, shots, boardTitles: new Map(), shelves: new Map() };
 }
 
 const entryOf = (offer: Offer, file: string | null) => offer.project.existing.find((entry) => entry.file === file);
@@ -319,7 +320,7 @@ function boardsOf(offer: Offer, plan: ImportPlan): Draft[] {
     const board = planBoard({ sources: offer.screens, tokens: offer.project.tokens, framework, componentDir: directory, boardDir: `.feega/boards/${together[0]!.slug}`, resolve: (id) => plan.refs[id], screens: together.map(({ id }) => id) });
     const generated = new Set(plan.matches.filter((match) => match.action === Proposal.Add).map((match) => match.component.id));
     const items = componentItems(offer.components.filter((component) => generated.has(component.id)), (component) => plan.refs[component.id]?.name ?? null).map((item) => ({ ...item, file: `${directory}/${item.export}.${ext}`, export: framework === Framework.React ? item.export : '' }));
-    const made = boardDrafts({ title, taken, frames: board.frames, components: items });
+    const made = boardDrafts({ onto: offer.shelves.get(title), title, taken, frames: board.frames, components: items });
     taken.push(made.board);
 
     return made.drafts;

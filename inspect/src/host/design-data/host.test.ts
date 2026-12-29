@@ -13,7 +13,7 @@ import { DesignKind } from './types';
 const FIXTURE = join(__dirname, 'fixtures/studio.pen');
 const PRICING_PAGE = 'src/routes/pricing/+page.svelte';
 
-const project = (taken: string[]): ProjectView => ({ tokens: [], existing: [], framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/lib/components/figma', publicDir: 'static', pages: { routing: Routing.SvelteKit, routesDir: 'src/routes', taken, boards: [], root: RootPage.Yours } });
+const project = (taken: string[], boards: string[] = []): ProjectView => ({ tokens: [], existing: [], framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/lib/components/figma', publicDir: 'static', pages: { routing: Routing.SvelteKit, routesDir: 'src/routes', taken, boards, root: RootPage.Yours } });
 
 const depsFor = (root: string, write: DesignDeps['write']): DesignDeps => ({
   root: () => root,
@@ -124,7 +124,7 @@ describe('applying what Feego chose', () => {
     const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'pricing', into: Into.Update, route: '/pricing' }] });
 
     expect(out.error).toBeUndefined();
-    expect(confirm).toHaveBeenCalledWith([PRICING_PAGE]);
+    expect(confirm).toHaveBeenCalledWith([{ title: 'pricing', detail: PRICING_PAGE }]);
     expect(written(write).map((draft) => draft.path)).toContain(PRICING_PAGE);
   });
 
@@ -181,5 +181,40 @@ describe('the other sources', () => {
     expect(await design.run(DesignOp.Outline, penpot)).toMatchObject({ items: [{ id: 'card', size: '80x40' }] });
     expect((await design.run(DesignOp.Apply, { ...penpot, items: [{ id: 'card', into: Into.Board }] })).error).toBeUndefined();
     expect(written(write).map((draft) => draft.path)).toContain('.feega/boards/card/board.json');
+  });
+});
+
+describe('boards', () => {
+  const BOARD_JSON = '.feega/boards/quotes/board.json';
+  const held = JSON.stringify({ title: 'Quotes', items: [{ id: 'frame-quote-card', kind: 'frame', x: 0, y: 0, w: 280, h: 160, author: 'Ada', source: 'frame-quote-card.svelte', name: 'Quote card' }] });
+
+  it('adds to an existing board without asking and without covering what is there', async () => {
+    const { root, write } = await setup();
+    const confirm = vi.fn(async () => false);
+    const design = designImport({ ...depsFor(root, write), confirm, project: async () => project([], ['quotes']), read: async (path) => (path === BOARD_JSON ? { text: held, base64: '' } : null) });
+
+    const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'quote-card', into: Into.Board, board: 'Quotes' }] });
+
+    expect(out.error).toBeUndefined();
+    expect(confirm).not.toHaveBeenCalled();
+    const layout = JSON.parse(written(write).find((draft) => draft.path === BOARD_JSON)!.content) as { title: string; items: { id: string; source: string; y: number }[] };
+    expect(layout.title).toBe('Quotes');
+    expect(layout.items.map(({ source }) => source)).toEqual(['frame-quote-card.svelte', 'frame-quote-card-2.svelte']);
+    expect(layout.items[1]!.y).toBeGreaterThan(160);
+  });
+
+  it('lists the boards the project has in the outline', async () => {
+    const { root, write } = await setup();
+    const design = designImport({ ...depsFor(root, write), project: async () => project([], ['quotes']), read: async () => ({ text: held, base64: '' }) });
+
+    expect(await design.run(DesignOp.Outline, pen)).toMatchObject({ boards: ['Quotes'] });
+  });
+
+  it('gives a small loose item no device name', async () => {
+    const { design, write } = await setup({ taken: [], files: {} });
+
+    await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'quote-card', into: Into.Board }] });
+
+    expect(written(write).map((draft) => draft.path)).toContain('.feega/boards/quote-card/frame-quote-card.svelte');
   });
 });

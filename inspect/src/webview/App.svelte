@@ -317,6 +317,7 @@
   import type { SetupAsk } from '../host/welcome-host';
   import type { Team } from '../host/teams';
   import RevertDialog from './RevertDialog.svelte';
+  import type { Replacement } from '../host/design-data/apply';
   import ImportReplaceDialog from './ImportReplaceDialog.svelte';
   import { DesignKind } from '../host/design-data/types';
   import type { DesignHandoff, HandoffAsk } from '../host/design-data/handoff';
@@ -1096,7 +1097,7 @@ import { canvasSurface } from './canvas-surface';
   let penpot = $state<PenpotView | null>(null);
   let penFiles = $state<string[]>([]);
   let handoffError = $state<string | null>(null);
-  let replaceAsk = $state<{ id: number; replaced: string[] } | null>(null);
+  let replaceAsk = $state<{ id: number; replaced: Replacement[] } | null>(null);
 
   function handOff(ask: HandoffAsk) {
     handoffError = null;

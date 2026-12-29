@@ -10,6 +10,9 @@ import type { WriteResult } from '../figma-import';
 import type { DesignTool } from '../design-tool';
 import { DesignRefusal, type DesignData, type ScreenAsk } from './types';
 import { findItem } from './outline';
+import { shelfNamed, shelvesOf } from './shelves';
+import { BOARDS_DIR, LAYOUT_FILE } from '@feega/boards/model';
+import type { Shelf } from '../figma-board';
 
 export enum Into {
   Page = 'page',
@@ -24,13 +27,15 @@ export type TokenAsk = { add?: string[] | 'all'; change?: string[] };
 
 export type ApplyAsk = { items?: Decision[]; tokens?: TokenAsk };
 
+export type Replacement = { title: string; detail: string };
+
 export type ApplyDeps = {
   project: () => Promise<ProjectView | null>;
   stored: () => Promise<Links>;
   scan: () => Promise<Item[]>;
   read: (path: string) => Promise<{ text: string; base64: string } | null>;
   download: Download;
-  confirm: (replaced: string[]) => Promise<boolean>;
+  confirm: (replaced: Replacement[]) => Promise<boolean>;
   write: (rows: ImportRow[], drafts: Draft[], fonts: string[], from: DesignTool) => Promise<WriteResult>;
 };
 
@@ -45,6 +50,8 @@ export type Applied = {
 const NO_PROJECT = 'Feega converts designs into React and Svelte projects. This project is neither.';
 const NOTHING = 'Nothing to write. Give items, tokens or both.';
 const DECLINED = 'The person did not agree to replace those files. Nothing was written.';
+
+const HOME_NAME = 'home';
 
 const PAGE_INTO = new Set([Into.Page, Into.Update]);
 const SCREEN_INTO = new Set([Into.Page, Into.Update, Into.Board]);
@@ -105,12 +112,17 @@ function checkedRoutes(project: ProjectView, items: Decision[]): Set<string> {
   return updated;
 }
 
-function chooseAll(offer: Offer, screens: (ScreenAsk & { decision: Decision })[], items: Decision[]) {
+function chooseAll(offer: Offer, screens: (ScreenAsk & { decision: Decision })[], items: Decision[], shelves: Shelf[]) {
   for (const { id, decision } of screens) {
     const board = decision.into === Into.Board;
     editOffer(offer, id, { op: EditOp.Screen, id, mode: board ? ScreenMode.Board : ScreenMode.Page });
     !board && editOffer(offer, id, { op: EditOp.Route, id, route: decision.route! });
-    board && decision.board && offer.boardTitles.set(id, decision.board);
+    if (board && decision.board) {
+      const shelf = shelfNamed(shelves, decision.board);
+      const title = shelf?.layout.title ?? decision.board;
+      offer.boardTitles.set(id, title);
+      shelf && offer.shelves.set(title, shelf);
+    }
   }
   const components = new Map(items.filter(({ into }) => into === Into.Component).map((decision) => [decision.id, decision]));
 
@@ -129,7 +141,7 @@ function chooseAll(offer: Offer, screens: (ScreenAsk & { decision: Decision })[]
   }
 }
 
-async function checkedDrafts(deps: ApplyDeps, drafts: Draft[], replaceable: Set<string>): Promise<{ fresh: Draft[]; replaced: string[] }> {
+async function checkedDrafts(deps: ApplyDeps, drafts: Draft[], replaceable: Set<string>, appended: Set<string>): Promise<{ fresh: Draft[]; replaced: string[] }> {
   const fresh: Draft[] = [];
   const replaced: string[] = [];
   const refused: string[] = [];
@@ -143,7 +155,7 @@ async function checkedDrafts(deps: ApplyDeps, drafts: Draft[], replaceable: Set<
     if ((draft.encoding === 'base64' ? before.base64 : before.text) === draft.content) {
       continue;
     }
-    if (draft.path !== LINKS_FILE && !replaceable.has(draft.path)) {
+    if (!appended.has(draft.path) && !replaceable.has(draft.path)) {
       refused.push(draft.path);
       continue;
     }
@@ -179,28 +191,33 @@ export async function applyDesign(data: DesignData, ask: ApplyAsk, deps: ApplyDe
   const source = data.source({ screens, components: items.filter(({ into }) => into === Into.Component).map(({ id }) => id) });
   const free = project.pages && { ...project.pages, taken: project.pages.taken.filter((route) => !updated.has(route)) };
   const offer = await openDesign(source, { ...project, directory: project.directory.replace(/figma$/, data.kind), ...(free && { pages: free }) }, await deps.stored(), data.download ?? deps.download);
-  chooseAll(offer, screens, items);
+  chooseAll(offer, screens, items, await shelvesOf(project, deps.read));
 
   const plan = planOf(offer);
   const planned = new Map(plan.pages.map((page) => [page.screen, page]));
   const replaceable = new Set<string>();
+  const titles = new Map<string, string>();
   for (const { name, decision } of screens.filter(({ decision }) => decision.into === Into.Update)) {
     const files = planned.get(name)!.files.map((file) => file.path);
     if (!(await deps.read(files[0]!))) {
       throw new DesignRefusal(`Nothing was written: the page at ${decision.route} is not in ${files[0]}. Edit that page by hand.`);
     }
-    files.forEach((path) => replaceable.add(path));
+    for (const path of files) {
+      replaceable.add(path);
+      titles.set(path, planned.get(name)!.route || HOME_NAME);
+    }
   }
 
   const drafts = items.length ? draftsOf(offer) : [];
-  const { fresh, replaced } = await checkedDrafts(deps, drafts, replaceable);
+  const appended = new Set([LINKS_FILE, ...[...offer.shelves.values()].map(({ board }) => `${BOARDS_DIR}/${board}/${LAYOUT_FILE}`)]);
+  const { fresh, replaced } = await checkedDrafts(deps, drafts, replaceable, appended);
   const { chosen, skipped } = tokenRows(diffTokens(await data.tokens(), await deps.scan()), ask.tokens);
   if (!fresh.length && !chosen.length) {
     throw new DesignRefusal(skipped.length ? `${NOTHING} ${skipped.join('; ')}` : NOTHING);
   }
 
   const changed = chosen.filter((row) => row.action === DiffAction.Update);
-  const replacing = [...replaced, ...changed.map((row) => `${row.name}: ${row.code} becomes ${row.figma}`)];
+  const replacing = [...replaced.map((path) => ({ title: titles.get(path)!, detail: path })), ...changed.map((row) => ({ title: row.name, detail: `${row.code} becomes ${row.figma}` }))];
   if (replacing.length && !(await deps.confirm(replacing))) {
     throw new DesignRefusal(DECLINED);
   }

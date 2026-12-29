@@ -5,15 +5,15 @@ sidebar:
   order: 3
 ---
 
-Feego reads your design file and your project, then proposes what to do with each thing in it: a new page, an update of a page you already have, a board, a component or your own one, tokens, or nothing.
+Feego reads your design file and your project, then proposes where each thing goes. Boards come first, because they leave your app's code untouched. A new page, an update of a page, a component or tokens come second, when you ask or the project gives a clear reason. It can add to a board you already have or start a new one.
 
 ## Hand it over
 
 1. Click **Pencil**, **Figma** or **Penpot** under **bring in a design**.
 2. For Pencil, pick a `.pen` file of your project, or choose one from your computer. For Figma and Penpot, give the file link.
 3. Click **Hand to Feego**. **Review it myself** keeps the review you go through yourself, for Figma and Penpot.
-4. Read Feego's proposal. Say ok, or say what to change in your own words.
-5. Feego applies it once.
+4. Read Feego's proposal. Say ok, say what to change in your own words, or ask for something as a real page.
+5. Feego writes nothing before your ok, then applies it once.
 
 Feega asks you before it replaces a page you already have or changes the value of a token. **Undo** or the **Changes** list reverts the whole import at once.
 
