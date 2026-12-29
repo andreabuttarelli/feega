@@ -70,7 +70,7 @@ export function chatFiles(root: string) {
     return id;
   };
 
-  const pathOf = (id: string): string => `${DIR}/${safe(id)}.jsonl`;
+  const pathOf = (id: string): string => join(root, DIR, `${safe(id)}.jsonl`);
 
   const index = async (): Promise<Record<string, ChatRow>> => {
     try {
@@ -81,14 +81,14 @@ export function chatFiles(root: string) {
   };
 
   async function read(id: string): Promise<Item[]> {
-    const text = await readFile(join(root, pathOf(id)), 'utf8').catch(() => '');
+    const text = await readFile(pathOf(id), 'utf8').catch(() => '');
 
     return text.split('\n').flatMap((each) => (each ? [JSON.parse(each) as Item] : []));
   }
 
   async function writeTranscript(id: string, items: Item[]): Promise<void> {
     await writeAtomic(join(root, DIR, '.gitignore'), SELF_IGNORE);
-    await writeAtomic(join(root, pathOf(id)), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
+    await writeAtomic(pathOf(id), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
   }
 
   const remember = async (metas: ChatMeta[], archived: boolean | null): Promise<void> => {
