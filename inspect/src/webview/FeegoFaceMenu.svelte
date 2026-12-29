@@ -16,12 +16,18 @@
 
   let open = $state(false);
   let picking = $state(false);
+  let menu = $state<HTMLElement | null>(null);
+
+  function focusMenu(event: Event) {
+    event.preventDefault();
+    menu?.focus({ preventScroll: true });
+  }
 </script>
 
 <Popover.Root bind:open onOpenChange={() => (picking = false)}>
   <Popover.Trigger class="feego-face-trigger" aria-label={label} data-testid="feego-face" {...place === FaceMenuPlace.Below ? { 'data-chat-agent': '' } : {}}>{@render children()}</Popover.Trigger>
   <Popover.Portal>
-    <Popover.Content class="feego-face-menu fm-kit fmenu" side={place} align="center" sideOffset={8} collisionPadding={8} data-testid="feego-face-menu">
+    <Popover.Content bind:ref={menu} tabindex={-1} onOpenAutoFocus={focusMenu} class="feego-face-menu fm-kit fmenu" side={place} align="center" sideOffset={8} collisionPadding={8} data-testid="feego-face-menu">
       {#if picking}
         <button type="button" class="fm-row" data-testid="face-back" onclick={() => (picking = false)}><ChevronLeft size={16} /><span class="fm-name">avatar</span></button>
         <FacePicker {look} {onchoose} />
@@ -53,6 +59,7 @@
     width: var(--sh-menu-w);
     max-height: calc(100vh - 24px);
     overflow-y: auto;
+    outline: none;
     padding: var(--sh-menu-pad);
     border-radius: var(--sh-r-menu);
     background: var(--sh-card);

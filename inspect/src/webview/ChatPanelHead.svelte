@@ -42,6 +42,7 @@
 
 <style>
   .chat-head {
+    --grip-room: 8px;
     position: relative;
     display: grid;
     flex: 1;
@@ -50,8 +51,8 @@
     gap: 6px;
     box-sizing: border-box;
     min-width: 0;
-    height: var(--sh-head);
-    padding: 0 14px;
+    height: calc(var(--sh-head) + var(--grip-room));
+    padding: var(--grip-room) 14px 0;
   }
 
   .chat-head:hover :global([data-chat-grip]) {
