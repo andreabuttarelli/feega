@@ -7,14 +7,9 @@ import { Wordmark } from './Brand';
 import { Centered } from './Centered';
 import { Body, Screen } from './kit/Screen';
 
-export enum ArtFit {
-  Hug = 'hug',
-  Fill = 'fill'
-}
+type Props = { title: string; note?: string; art?: ReactNode; actions?: ReactNode[]; children: ReactNode };
 
-type Props = { title: string; note?: string; art?: ReactNode; fit?: ArtFit; actions?: ReactNode[]; children: ReactNode };
-
-export function Stage({ title, note, art, fit = ArtFit.Hug, actions, children }: Props) {
+export function Stage({ title, note, art, actions, children }: Props) {
   const { bottom } = useSafeAreaInsets();
 
   return (
@@ -22,7 +17,7 @@ export function Stage({ title, note, art, fit = ArtFit.Hug, actions, children }:
       <Centered width={Column.Form}>
         <ScrollView style={styles.fill} contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottom, space.s4) }]} keyboardShouldPersistTaps="handled">
           <View style={styles.hero}>
-            <View style={fit === ArtFit.Fill && styles.fill}>{art}</View>
+            <View>{art}</View>
             <View style={styles.copy}>
               <Text style={styles.title}>{title}</Text>
               {note ? <Text style={styles.note}>{note}</Text> : null}

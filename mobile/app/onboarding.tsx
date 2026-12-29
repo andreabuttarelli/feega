@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useApp } from '../src/app-state';
+import { useApple } from '../src/auth/use-apple';
 import { listProjects } from '../src/projects';
 import { Next, nextOf } from '../src/state/first-run';
-import { Button } from '../src/ui/Button';
-import { FirstChat } from '../src/ui/FirstChat';
-import { ArtFit, Stage } from '../src/ui/Stage';
+import { Button, ButtonLook } from '../src/ui/Button';
+import { FirstChange, useChange } from '../src/ui/FirstChange';
+import { StartStage } from '../src/ui/StartStage';
 
 const NEXT: Record<Next, { label: string; to: '/' | '/connect' }> = {
   [Next.Waiting]: { label: 'One moment', to: '/' },
@@ -16,6 +17,8 @@ const NEXT: Record<Next, { label: string; to: '/' | '/connect' }> = {
 export default function Onboarding() {
   const { finishOnboarding, api, linked } = useApp();
   const router = useRouter();
+  const apple = useApple();
+  const { version, mood } = useChange();
   const [projects, setProjects] = useState<number | null>();
   const next = nextOf({ projects, machines: linked.length });
   const { label, to } = NEXT[next];
@@ -29,8 +32,9 @@ export default function Onboarding() {
   }, []);
 
   return (
-    <Stage title="ask, see, approve" note="On your real site. You decide what stays." art={<FirstChat />} fit={ArtFit.Fill}>
-      <Button label={label} disabled={next === Next.Waiting} onPress={go} />
-    </Stage>
+    <StartStage title={'ask, see,\napprove'} note="On your real site. You decide what stays." mood={mood}>
+      <FirstChange version={version} rows={apple ? 3 : 2} />
+      <Button label={label} look={ButtonLook.Light} disabled={next === Next.Waiting} onPress={go} />
+    </StartStage>
   );
 }
