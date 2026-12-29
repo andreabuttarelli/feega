@@ -54,7 +54,7 @@
   <div class="grid" role="list">
     {#if kind === PickKind.Library}
       {#each entries as item (item.id)}
-        <PickCard name={item.name} tag={item.tier === PRO_TIER ? 'pro' : undefined} dragType={LIBRARY_DRAG_TYPE} dragData={item.id} testid="picker-card" onpick={() => onlibrary(item)}>
+        <PickCard name={item.name} tag={item.tier === PRO_TIER ? 'teams' : undefined} dragType={LIBRARY_DRAG_TYPE} dragData={item.id} testid="picker-card" onpick={() => onlibrary(item)}>
           {#snippet thumb(width)}
             <LibraryThumb {item} {width} />
           {/snippet}
