@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { access, readFile, readdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NOT_LOOKED } from '../agents/canvas-shot';
 import { Viewport } from '../../../packages/share-protocol/src/ask';
 import type { Rendered } from './share/host-answers';
 
@@ -26,7 +27,7 @@ const BROWSER_ENV = 'FEEGA_CHROMIUM';
 const BROWSERS_PATH_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
 const BROWSER_CACHES: readonly string[] = [join('.cache', 'ms-playwright'), join('Library', 'Caches', 'ms-playwright')];
 const BROWSER_BINARIES: readonly string[] = ['chrome-headless-shell', 'headless_shell'];
-export const NO_BROWSER = 'Tell the person only: "I could not check how it looks." Do not mention browsers, paths or settings.';
+const NO_BROWSER = NOT_LOOKED;
 const NO_SERVER = 'Your app is not running.';
 const WRONG_ROUTE = 'The route must be a path of the app, like /about.';
 const LAST_LINE = /[^\n]+(?=\n*$)/;

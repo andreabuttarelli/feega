@@ -1,6 +1,7 @@
 import { bridgeRules, type CheckReport } from '../../webview/site-issues';
 import { launchChrome, type Chrome, type ChromePage } from './chrome';
-import { installedBrowser, NO_BROWSER } from '../render-page';
+import { installedBrowser } from '../render-page';
+import { NOT_LOOKED } from '../../agents/canvas-shot';
 import { Device } from './frames';
 import type { RawOutline } from './outline-view';
 
@@ -52,7 +53,7 @@ export function pageProbe(binary: () => Promise<string | null> = installedBrowse
   const chrome = (): Promise<Chrome> => {
     started ??= binary().then((path) => {
       if (!path) {
-        throw new Error(NO_BROWSER);
+        throw new Error(NOT_LOOKED);
       }
 
       return launchChrome(path);

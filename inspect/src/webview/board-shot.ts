@@ -1,4 +1,4 @@
-import type { CanvasShotReply } from '../agents/canvas-shot';
+import { NOT_LOOKED, type CanvasShotReply } from '../agents/canvas-shot';
 import { parseLink } from '../../../packages/boards/src/kinds';
 import { ItemKind, hull, type Board, type Item } from '../../../packages/boards/src/model';
 
@@ -62,23 +62,30 @@ function write(context: CanvasRenderingContext2D, text: string, x: number, y: nu
 
 export type FrameShot = (item: Item) => Promise<string | null>;
 
-async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: FrameShot) {
+enum Painted {
+  Drawn = 'drawn',
+  Missing = 'missing'
+}
+
+async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: FrameShot): Promise<Painted> {
   const inner = { x: item.x + PAD, y: item.y + PAD, w: item.w - PAD * 2, h: item.h - PAD * 2 };
   if (item.kind === ItemKind.Text) {
-    return write(context, item.content, item.x, item.y, item.w, item.h, BODY_PX, INK);
+    write(context, item.content, item.x, item.y, item.w, item.h, BODY_PX, INK);
+
+    return Painted.Drawn;
   }
   if (item.kind === ItemKind.Image) {
     const image = await load(item.content);
     image && context.drawImage(image, item.x, item.y, item.w, item.h);
 
-    return;
+    return Painted.Drawn;
   }
   if (item.kind === ItemKind.Frame || item.kind === ItemKind.View || item.kind === ItemKind.Component) {
     const png = await frameShot(item);
     const image = png ? await load(png.startsWith('data:') ? png : `${PNG_PREFIX}${png}`) : null;
     image && context.drawImage(image, item.x, item.y, item.w, item.h);
 
-    return;
+    return image ? Painted.Drawn : Painted.Missing;
   }
   if (item.kind === ItemKind.Link) {
     const link = parseLink(item.content);
@@ -88,13 +95,15 @@ async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: F
     write(context, link?.title || link?.domain || 'Broken link', item.x, item.y + top + 8, item.w, item.h - top, BODY_PX, INK);
     write(context, link?.domain ?? '', item.x, item.y + top + 8 + BODY_PX * LINE_GAP, item.w, SMALL_PX * 2, SMALL_PX, MUTED);
 
-    return;
+    return Painted.Drawn;
   }
   context.fillStyle = SURFACE;
   context.strokeStyle = EDGE;
   context.fillRect(item.x, item.y, item.w, item.h);
   context.strokeRect(item.x, item.y, item.w, item.h);
   write(context, item.content.replace(/^#+\s*/gm, ''), inner.x, inner.y, inner.w, inner.h, SMALL_PX + 2, INK);
+
+  return Painted.Drawn;
 }
 
 export async function boardShot(board: Board | null, focus: string | null, frameShot: FrameShot, noteOf: (item: Item) => string = () => ''): Promise<CanvasShotReply> {
@@ -121,8 +130,12 @@ export async function boardShot(board: Board | null, focus: string | null, frame
   context.fillStyle = BACKDROP;
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
+  const painted: Painted[] = [];
   for (const item of items) {
-    await paint(context, item, frameShot);
+    painted.push(await paint(context, item, frameShot));
+  }
+  if (painted.every((one) => one === Painted.Missing)) {
+    return { png: null, note: NOT_LOOKED };
   }
 
   const notes = items.map(noteOf).filter((note) => note !== '');
