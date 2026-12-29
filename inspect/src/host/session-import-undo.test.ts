@@ -185,7 +185,7 @@ describe('when the chat cannot undo the turn', () => {
     const notes = t.sent.flatMap((m) => (m.kind === ToView.AiChat ? [m.items] : [])).at(-1)!.flatMap((item) => (item.kind === ItemKind.Note ? [item.text] : []));
 
     expect(t.takeBack()).toBeFalsy();
-    expect(notes).toContain('This turn cannot be undone from the chat. Use Undo: it takes the import back in one step.');
+    expect(notes).toContain('To take this import back, use Undo in the page toolbar. Later changes can stop it.');
     await t.session.stop();
   });
 });
