@@ -50,7 +50,7 @@
     <a href={categoryPath(template.category)}>{lower(CATEGORY_COPY[template.category].label)}</a>
   </p>
   <h1>{lower(template.name)}</h1>
-  <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · <span data-collection={template.collection}>{COLLECTIONS[template.collection].label}</span> · {isPro ? 'Included in Feega Cloud' : 'Free'} · Svelte, React, Vue, Astro, HTML</p>
+  <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · <span data-collection={template.collection}>{COLLECTIONS[template.collection].label}</span> · {isPro ? 'Included in Feega Teams' : 'Free'} · Svelte, React, Vue, Astro, HTML</p>
   <p class="intro lede">{template.description}</p>
   <p class="meta-row">
     {#each template.tags as tag (tag)}<span class="tag">{tag}</span>{/each}
@@ -66,7 +66,7 @@
     <h2>{lower('Code')}</h2>
     {#if isPro}
       <div class="pro-note">
-        <Callout item={{ tone: CalloutTone.Note, title: 'Included in Feega Cloud', text: 'This template is part of the Pro library in Feega Cloud. The preview above runs it live; the code is available to Cloud teams.' }} />
+        <Callout item={{ tone: CalloutTone.Note, title: 'Included in Feega Teams', text: 'This template is part of the Teams library in Feega Teams. The preview above runs it live; the code is available to Teams.' }} />
       </div>
     {:else}
       <CodeTabs id={template.id} code={data.code} initial={Framework.Svelte} />

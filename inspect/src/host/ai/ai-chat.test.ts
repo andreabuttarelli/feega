@@ -11,7 +11,7 @@ import { AcpId } from './acp-agents';
 import { FindingKind } from '@feega/live-edit/turn-findings';
 import { WriteRoute } from '../proposals/chat-route';
 import { chatFiles, type ChatFiles } from '../chats/chat-files';
-import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type AiChatDeps, type ChatRuns, type GatewayAccess } from './ai-chat';
+import { aiChat, LIVE_CHATS, MAX_LIVE, StartKind, type ChatRecord, type AiChatDeps, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles } from './attachment-files';
@@ -504,7 +504,7 @@ describe('what the agent can see', () => {
 
   it('starts a chat in the project it is given', () => {
     const t = setup({ projects: ['/work/landing'] });
-    const id = t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing');
+    const id = t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing', StartKind.NewChat);
 
     expect(t.chat.rows().find((row) => row.id === id)?.cwd).toBe('/work/landing');
     t.chat.close();
@@ -512,7 +512,7 @@ describe('what the agent can see', () => {
 
   it('keeps the project of a chat after a restart', () => {
     const t = setup({ projects: ['/work/landing'] });
-    t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing');
+    t.chat.hold(AcpId.OpenCode, null, undefined, '/work/landing', StartKind.NewChat);
 
     expect(t.saved().map((record) => record.cwd)).toEqual(['/work/landing']);
     t.chat.close();
@@ -520,7 +520,7 @@ describe('what the agent can see', () => {
 
   it('starts a chat in the workspace root when no project is given', () => {
     const t = setup({ projects: ['/work/landing'] });
-    const id = t.chat.hold(AcpId.OpenCode);
+    const id = t.chat.hold(AcpId.OpenCode, null, undefined, undefined, StartKind.NewChat);
 
     expect(t.chat.rows().find((row) => row.id === id)?.cwd).toBe(t.root);
     t.chat.close();

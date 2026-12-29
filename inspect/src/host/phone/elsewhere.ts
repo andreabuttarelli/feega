@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { ChatRow } from '../chats/chat-files';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import { keptChats } from '../peer/kept';
-import { DESKTOP_SETTINGS_ENV, desktopSettingsPath, recentsOf } from '../home/recents';
+import { desktopSettingsText, recentsOf } from '../home/recents';
 import { stateDirFor } from '../state-dir';
 import type { Wire } from './phone-standing';
 
@@ -37,13 +37,7 @@ type Project = { dir: string; listed: string; chats: string; key: string };
 
 export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH);
 
-export const desktopProjects = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = homedir()): string[] => {
-  try {
-    return recentsOf(readFileSync(env[DESKTOP_SETTINGS_ENV] || desktopSettingsPath(platform, env, home), 'utf8')).map((recent) => recent.dir);
-  } catch {
-    return [];
-  }
-};
+export const desktopProjects = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = homedir()): string[] => recentsOf(desktopSettingsText(platform, env, home)).map((recent) => recent.dir);
 
 const real = (path: string): string | null => {
   try {

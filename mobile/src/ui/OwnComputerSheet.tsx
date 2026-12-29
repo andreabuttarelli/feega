@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   column: { gap: space.s3 },
   help: { ...type.body, color: color.text2 },
   status: { ...type.body, color: color.text2 },
-  problem: { color: color.statusInk },
+  problem: { color: color.errorInk },
   dot: { width: DOT, height: DOT, borderRadius: radius.full, backgroundColor: color.offline },
   on: { backgroundColor: color.accent },
   field: { backgroundColor: color.tile },

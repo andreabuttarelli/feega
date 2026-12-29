@@ -43,7 +43,7 @@ Feega runs every source on your machine. The page never sees a connection string
 
 Values are read from `.env`, `.env.development`, `.env.local` and `.env.development.local` in the app folder. Feega never reads the variables of your shell.
 
-In a Feega Cloud sandbox, the names resolve from the Environment variables of the project, the same values your app gets. They win over `.env` files. Nothing else of the sandbox is readable by a view.
+In Feega Cloud, the names resolve from the Environment variables of the project, the same values your app gets. They win over `.env` files. Nothing else of the project is readable by a view.
 
 ## Keys and least privilege
 
@@ -128,7 +128,7 @@ Rules for secrets:
 - Never write a connection string, key or password into a view file or anywhere in the repository. Name the variable only.
 - Use the least privilege that works. A Postgres view gets a read-only database role, never the owner. A Supabase view gets the anon key with RLS policies, never the service role key.
 - Prefer a public endpoint or a file in the repository over a direct database connection.
-- On this machine the variable lives in .env. In a Feega Cloud sandbox it comes from the project's Environment variables, which are encrypted and write-only: I add them on the Environment page of the project. For a client's remote setup, use those, or an endpoint of the agency's own such as /api/cms.
+- On this machine the variable lives in .env. In Feega Cloud it comes from the project's Environment variables, which are encrypted and write-only: I add them on the Environment page of the project. For a client's remote setup, use those, or an endpoint of the agency's own such as /api/cms.
 
 After I pick, write the view files. Follow the format above. If a variable is missing, tell me which one to add and where. When you are done, tell me to switch to CMS in the Feega top bar and pick the view in the collections on the left.
 ```

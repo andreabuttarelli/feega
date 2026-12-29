@@ -35,8 +35,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingHorizontal: space.s3, paddingVertical: space.s2, borderBottomWidth: 1, borderBottomColor: color.divider },
   path: { flex: 1, color: color.text2, fontFamily: MONO, fontSize: font.small },
   added: { color: color.accent, fontFamily: MONO, fontSize: font.small },
-  removed: { color: color.statusInk, fontFamily: MONO, fontSize: font.small },
+  removed: { color: color.errorInk, fontFamily: MONO, fontSize: font.small },
   line: { paddingHorizontal: space.s3, color: color.text3, fontFamily: MONO, fontSize: font.small, lineHeight: leading.m },
   addedLine: { color: color.text, backgroundColor: color.accentSoft },
-  removedLine: { color: color.text, backgroundColor: color.statusBg }
+  removedLine: { color: color.text, backgroundColor: color.errorBg }
 });

@@ -27,7 +27,7 @@ const BROWSERS_PATH_ENV = 'PLAYWRIGHT_BROWSERS_PATH';
 const BROWSER_CACHES: readonly string[] = [join('.cache', 'ms-playwright'), join('Library', 'Caches', 'ms-playwright')];
 const BROWSER_BINARIES: readonly string[] = ['chrome-headless-shell', 'headless_shell'];
 const NO_BROWSER = 'No headless browser is installed here, so the page cannot be rendered.';
-const NO_SERVER = 'The dev server is not running.';
+const NO_SERVER = 'Your app is not running.';
 const WRONG_ROUTE = 'The route must be a path of the app, like /about.';
 const LAST_LINE = /[^\n]+(?=\n*$)/;
 

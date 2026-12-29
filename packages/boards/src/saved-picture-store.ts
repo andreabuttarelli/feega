@@ -21,11 +21,9 @@ async function componentSourceOf(root: string, item: Item): Promise<string> {
   return spec ? readFile(join(root, spec.file), 'utf8').catch(() => '') : '';
 }
 
-async function stampOf(root: string, item: Item): Promise<string> {
-  const drawnFrom = JSON.stringify([item.content, await componentSourceOf(root, item), item.w, item.h]);
+export const stampFor = (item: Item, componentSource: string): string => createHash('sha1').update(JSON.stringify([item.content, componentSource, item.w, item.h])).digest('hex').slice(0, STAMP_LENGTH);
 
-  return createHash('sha1').update(drawnFrom).digest('hex').slice(0, STAMP_LENGTH);
-}
+const stampOf = async (root: string, item: Item): Promise<string> => stampFor(item, await componentSourceOf(root, item));
 
 async function shotIn(root: string, board: string, files: string[], item: Item): Promise<SavedShot> {
   const stamp = await stampOf(root, item);

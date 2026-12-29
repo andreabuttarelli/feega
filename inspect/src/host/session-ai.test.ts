@@ -219,6 +219,30 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('keeps an opened agent out of the chat list until a message is sent', async () => {
+    const { send, sent, events, session } = setup();
+    const lists = () => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(lists().at(-1) ?? []).toHaveLength(0);
+
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    expect(lists().at(-1)).toHaveLength(1);
+    await session.stop();
+  });
+
+  it('lists a chat at once when the person asks for a new one', async () => {
+    const { send, sent, session } = setup();
+    const lists = () => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer', newChat: true });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(lists().at(-1)).toHaveLength(1);
+    await session.stop();
+  });
+
   it('creates the chat without starting the agent until someone writes', async () => {
     const { send, events, states, session } = setup();
 
