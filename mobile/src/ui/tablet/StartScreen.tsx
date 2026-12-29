@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Folder, GitBranch, Layers } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
@@ -9,7 +9,7 @@ import { useApp } from '../../app-state';
 import { chatOf, surfaceHost } from '../../editor/wide';
 import { Column } from '../../layout';
 import { Home } from '../../projects';
-import { repositoriesOf, type Repository } from '../../state/tablet-home';
+import { hostOfProject, repositoriesOf, type Repository } from '../../state/tablet-home';
 import { countOf } from '../../swipes/count';
 import { TAP, color, face, radius, space, type } from '../../theme';
 import { ChatList, ListLook, RowGap, TIGHT_ROW } from '../ChatList';
@@ -18,6 +18,8 @@ import { useDeck } from '../DeckProvider';
 import { FeegoFace } from '../FeegoFace';
 import { Edge, EdgeFade } from '../kit/EdgeFade';
 import { AccountRow, SideBrand, SideRow } from '../Sidebar';
+import { useThreads } from '../use-crew';
+import { useOpenProject } from '../use-open-project';
 import { useProjects } from '../use-projects';
 import { wholeRows } from './fit';
 import { ProjectChat } from './ProjectChat';
@@ -69,10 +71,20 @@ export function StartScreen() {
   const { top, bottom } = useSafeAreaInsets();
   const { waiting, visit } = useDeck();
   const projects = useProjects();
+  const threads = useThreads();
+  const cloud = useOpenProject();
+  const asked = useLocalSearchParams<{ project?: string }>().project;
   const [swiping, setSwiping] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
   const [listRoom, setListRoom] = useState(0);
   const listHeight = listRoom > 0 ? wholeRows(listRoom, TIGHT_ROW) : undefined;
+
+  useEffect(() => {
+    if (asked) {
+      setStarted(asked);
+      router.setParams({ project: undefined });
+    }
+  }, [asked]);
 
   const swipe = () => (visit(), setSwiping(true));
 
@@ -90,12 +102,19 @@ export function StartScreen() {
 
   const openRepository = ({ project: row }: Repository) => {
     if (row.where === Home.Cloud) {
-      router.navigate('/projects');
+      cloud.open(row);
 
       return;
     }
 
-    setStarted(row.name);
+    const host = hostOfProject(row.name, threads, linked);
+    if (!host) {
+      setStarted(row.name);
+
+      return;
+    }
+
+    router.push({ pathname: '/editor', params: { host, where: row.name } });
   };
 
   return (
@@ -131,6 +150,7 @@ export function StartScreen() {
           ) : null}
         </View>
       )}
+      {cloud.sheet}
       {swiping ? <SwipesOverlay column={Column.Form} onClose={() => setSwiping(false)} /> : null}
     </View>
   );
