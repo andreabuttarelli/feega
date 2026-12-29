@@ -190,7 +190,8 @@ export class PhoneSession {
       id,
       paired: () => this.stage === Stage.Open && Boolean(this.deps.book.find(id)),
       hear: (text: string) => this.say(phoneHears(text)),
-      tell: (message) => this.tell(message as Wire)
+      tell: (message) => this.tell(message as Wire),
+      relist: () => this.heard({ kind: 'ai-list' })
     };
 
     return this.away;

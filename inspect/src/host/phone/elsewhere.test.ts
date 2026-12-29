@@ -1,14 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stateDirFor } from '../state-dir';
-import { desktopProjects, elsewhere } from './elsewhere';
+import { desktopProjects, elsewhere, LOOK_AGAIN_MS } from './elsewhere';
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'feega-elsewhere-')));
 
-const fill = (dir: string, chats: Record<string, string>) => {
+const project = (name: string, chats: Record<string, string>) => {
+  const dir = join(tmp(), name);
   mkdirSync(join(dir, '.feega/chats'), { recursive: true });
   const index = Object.fromEntries(Object.keys(chats).map((id, at) => [id, { id, agent: 'claude', slug: null, title: chats[id], createdAt: at, updatedAt: at + 1 }]));
   writeFileSync(join(dir, '.feega/chats/index.json'), JSON.stringify(index));
@@ -16,8 +17,6 @@ const fill = (dir: string, chats: Record<string, string>) => {
 
   return dir;
 };
-
-const project = (name: string, chats: Record<string, string>) => fill(join(tmp(), name), chats);
 
 const PNG = Buffer.from('picture');
 const HASH = createHash('sha256').update(PNG).digest('hex');
@@ -31,7 +30,7 @@ const lane = () => elsewhere({ projects: () => listed, current: here, images: ()
 
 const listOf = (away = lane()) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }))!).chats as { id: string; title?: string; cwd?: string; away?: boolean }[];
 
-const phone = (hear: (text: string) => unknown) => ({ id: 'phone', paired: () => true, hear: (text: string) => void hear(text), tell: (message: object) => void hear(JSON.stringify(message)) });
+const phone = (hear: (text: string) => unknown) => ({ id: 'phone', paired: () => true, hear: (text: string) => void hear(text), tell: (message: object) => void hear(JSON.stringify(message)), relist: () => undefined });
 
 const ask = (message: object) => {
   const said: any[] = [];
@@ -71,10 +70,10 @@ describe('chats of the other opened projects', () => {
     expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header', last: 'Fix the header', cwd: there, away: true, running: false }]);
   });
 
-  it('lists a folder that is gone by its name, with no chats', () => {
+  it('skips a listed folder that is gone', () => {
     rmSync(there, { recursive: true });
 
-    expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'there', last: '', cwd: there, away: true }]);
+    expect(listOf()).toHaveLength(1);
   });
 
   it('reads a chat by the id it issued, without opening the project', () => {
@@ -125,6 +124,34 @@ describe('chats of the other opened projects', () => {
     expect(ask({ kind: 'ai-rename', id: row.id }).taken).toBe(true);
   });
 
+  it('keeps the chats it has read while their disk is away', () => {
+    const away = lane();
+    listOf(away);
+    renameSync(there, `${there}-unplugged`);
+
+    expect(listOf(away)).toMatchObject([{ id: 'own' }, { title: 'Fix the header' }]);
+  });
+
+  it('asks the list again for a connected phone once a folder can be read', async () => {
+    vi.useFakeTimers();
+    renameSync(there, `${there}-unplugged`);
+    const away = lane();
+    const relist = vi.fn();
+    const connected = { ...phone(() => undefined), relist };
+    away.says({ kind: 'ai-list' }, connected);
+
+    await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+    expect(relist).not.toHaveBeenCalled();
+
+    renameSync(`${there}-unplugged`, there);
+    await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS * 3);
+    expect(relist).toHaveBeenCalledTimes(1);
+
+    away.gone(connected);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
   it('leaves the current project to the current session', () => {
     expect(ask({ kind: 'ai-send', chat: 'own', text: 'go' }).taken).toBe(false);
     expect(ask({ kind: 'ai-image-get', image: { hash: HASH, mimeType: 'image/png' } }).taken).toBe(false);
@@ -163,51 +190,6 @@ describe('chats of the other opened projects', () => {
     expect(broken.hears('not json "ai-chats"')).toBe('not json "ai-chats"');
     expect(broken.says({ kind: 'ai-open', chat: row.id }, phone((text) => said.push(text)))).toBe(true);
     expect(said[0]).toContain('message-refused');
-  });
-
-  it('tells a connected phone when an unreadable folder becomes readable', async () => {
-    vi.useFakeTimers();
-    try {
-      const missing = join(tmp(), 'External disk');
-      listed = [here, missing];
-      const got: any[] = [];
-      const phone = { id: 'phone', paired: () => true, hear: (text: string) => void got.push(JSON.parse(text)), tell: () => undefined };
-      const away = elsewhere({ projects: () => listed, current: here });
-      away.says({ kind: 'ai-list' }, phone);
-      away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }));
-      fill(missing, { c1: 'Back again' });
-
-      await vi.advanceTimersByTimeAsync(60_000);
-
-      expect(got.at(-1)).toMatchObject({ kind: 'ai-chats', chats: [{ id: 'own' }, { title: 'Back again' }] });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('tries an unreadable folder again by itself and stops when it is back', async () => {
-    vi.useFakeTimers();
-    try {
-      let calls = 0;
-      const away = elsewhere({ projects: () => ((calls += 1), listed), current: here });
-      expect(listOf(away)).toHaveLength(2);
-      rmSync(there, { recursive: true });
-      expect(listOf(away)).toHaveLength(2);
-
-      const started = calls;
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(calls).toBeGreaterThan(started);
-
-      fill(there, { c1: 'Fix the header' });
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(listOf(away)).toHaveLength(2);
-
-      const settled = calls;
-      await vi.advanceTimersByTimeAsync(180_000);
-      expect(calls).toBe(settled);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('sees a change to a list it has already read', () => {

@@ -8,6 +8,7 @@ export type AwayPhone = {
   paired: () => boolean;
   hear: (text: string) => void;
   tell: (message: object) => void;
+  relist: () => void;
 };
 
 export type Reach = { present: () => boolean; reach: (key: string) => Promise<ReachAt | null> };
