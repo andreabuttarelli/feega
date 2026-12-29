@@ -7,6 +7,7 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const CHANGELOG_MODULE = 'virtual:changelog-entries';
+const BOARD_RENDER_MODULE = 'virtual:board-render';
 const CHANGELOG_DIR = resolve(import.meta.dirname, '../src/lib/content/changelog');
 const PACKAGES_DIR = resolve(import.meta.dirname, '../packages');
 const INSPECT_WEBVIEW_DIR = resolve(import.meta.dirname, '../inspect/src');
@@ -69,6 +70,16 @@ function landingHost(): Plugin {
   };
 }
 
+function noBoardRender(): Plugin {
+  const resolvedId = `\0${BOARD_RENDER_MODULE}`;
+
+  return {
+    name: 'no-board-render',
+    resolveId: (id) => (id === BOARD_RENDER_MODULE ? resolvedId : null),
+    load: (id) => (id === resolvedId ? "export default '';" : null)
+  };
+}
+
 const LATEST_EXTENSION_URL = 'https://open-vsx.org/api/AndreaButtarelli/feega/latest';
 const FALLBACK_VERSION = '0.2.4';
 
@@ -85,7 +96,7 @@ async function latestVersion(): Promise<string> {
 export default defineConfig(async () => ({
   define: { __FEEGA_VERSION__: JSON.stringify(await latestVersion()), __OG_IMAGE_VERSION__: JSON.stringify(ogImageVersion()) },
   esbuild: { tsconfigRaw: '{}' },
-  plugins: [landingHost(), sveltekit(), changelogEntries()],
+  plugins: [landingHost(), sveltekit(), changelogEntries(), noBoardRender()],
   resolve: {
     alias: [
       { find: /^@feega\/([^/]+)\/(.+\.(?:svelte|css))$/, replacement: `${PACKAGES_DIR}/$1/src/$2` },
