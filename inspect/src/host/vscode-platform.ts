@@ -17,7 +17,7 @@ import { gitEditTrees } from './edit-destination/git-edit-trees';
 import { catalogFile } from './library';
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { machineAgents } from './agents';
-import { deviceOnboardingStore, globalStateOnboardingStore } from './onboarding';
+import { deviceOnboardingStore, eachProjectStore, globalStateOnboardingStore } from './onboarding';
 import { fileProfileStore } from './profile-store';
 import { globalStateSupportStore } from './support';
 import { WATCHED, relativeOf, type Watch } from './file-watch';
@@ -222,7 +222,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     projects: accountApi,
     carry: accountApi.carry,
     teams: accountApi,
-    onboarding: deviceOnboardingStore(globalStateOnboardingStore(context.globalState)),
+    onboarding: eachProjectStore(deviceOnboardingStore(globalStateOnboardingStore(context.globalState))),
     profile: fileProfileStore(),
     notices: { store: globalStateNoticeStore(context.globalState), entries: changelogFile(join(dirname(host.launcher), 'changelog.json')), subscribe: subscribeAt(process.env[WEB_URL_VAR] ?? CLOUD_BASE) },
     support: globalStateSupportStore(context.globalState),
