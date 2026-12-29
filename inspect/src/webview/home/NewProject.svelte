@@ -183,7 +183,7 @@
     padding: 0;
   }
 
-  .ask :global(:is([data-testid='menu-row-chats'], [data-testid='menu-row-history'], [data-testid='menu-row-branch'], [data-testid='menu-row-shot'])) {
+  .ask :global([data-testid='menu-row-shot']) {
     display: none;
   }
 
@@ -242,6 +242,10 @@
     background: none;
     color: var(--ui-text-2);
     cursor: pointer;
+  }
+
+  .ask:has(:global([data-testid='ai-mic'])):has(:global([data-testid='ai-send'])) .clip {
+    right: calc(56px + var(--sh-knob));
   }
 
   .under {

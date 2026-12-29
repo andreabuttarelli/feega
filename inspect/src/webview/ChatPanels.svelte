@@ -16,6 +16,7 @@
   import { EDGE, PANEL_MIN, PanelMode, PanelSide, RAIL_PX, canDock, close, dockedInsets, forgetChat, front, move, onePlace, retarget, rectsOf, resize, setMode, setSide, type Panel, type PanelRect, type Viewport, dropPanel, dockHint, type Point } from './chat-panels';
   import { Edge, resizeRect } from './window-geometry';
   import { lockSelect } from './no-select';
+  import { LIFT_PX, NOT_DRAG } from './chat-drop';
   import { chatPanels } from './chat-panels-state.svelte';
   import { openChats } from './open-chats.svelte';
 
@@ -24,11 +25,9 @@
   let { shared, defs, fallback, chats, listed, main }: Props = $props();
 
   const PANEL_SIDE = { [ChatSide.Left]: PanelSide.Left, [ChatSide.Right]: PanelSide.Right };
-  const DRAG_PX = 4;
   const DIVIDER_W = 14;
   const DIVIDER_INSET = 3;
   const GRIP = '[data-chat-grip]';
-  const NOT_DRAG = 'button, a, input, textarea, select, [role="button"]';
   markSideChat();
 
   let width = $state(0);
@@ -159,7 +158,6 @@
       return;
     }
     event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     chatPanels.held.add(panel.key);
     unlockSelect?.();
     unlockSelect = lockSelect();
@@ -175,10 +173,11 @@
       return;
     }
     if (!dragging.moved) {
-      if (Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < DRAG_PX) {
+      if (Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < LIFT_PX) {
         return;
       }
       dragging = { ...dragging, moved: true };
+      (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     }
     chatPanels.set(move(setMode(chatPanels.layout, dragging.key, PanelMode.Overlay), dragging.key, atPointer(event)));
     const side = sideAt(event);
@@ -266,6 +265,8 @@
     >
       <header role="toolbar" tabindex="-1" onpointerdown={(event) => grab(panel, event)} onpointermove={drag} onpointerup={(event) => drop(panel, event)} onpointercancel={(event) => drop(panel, event)}>
         <ChatPanelHead
+          chat={panel.chat}
+          tohost={shared.tohost}
           name={titleOf(panel.chat)}
           side={panel.side}
           docked={panel.mode === PanelMode.Docked}

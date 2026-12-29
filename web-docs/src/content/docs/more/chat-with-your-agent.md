@@ -252,7 +252,7 @@ Tell any agent in chat, in any language, never to suggest something again, or ch
 
 ## Dictation
 
-On macOS, Windows and Linux, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
+On macOS, Windows and Linux, a mic button takes the place of send while the message box is empty, and sits beside it once you type. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
 
 The language is detected from your voice, so you can speak Italian, English or a mix without choosing anything. There is no language setting.
 
@@ -274,7 +274,7 @@ A choice applies the next time an agent starts; chats already running keep their
 
 ## Feego's look
 
-Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. Click Feego in the chat, then **Avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **routines** opens your routines.
 
 ## Several chats at once
 

@@ -29,7 +29,7 @@ const tap = (selector: string) => {
 };
 
 describe('a chat open at the side', () => {
-  it('cannot be chosen again from the main chat menu', () => {
+  it('cannot be chosen again from the list of chats', () => {
     Object.assign(ai, { chats: [row('a'), row('b')], listed: true });
     const store = chatState();
     Object.assign(store, { chat: 'a', agent: 'claude', state: AiState.Ready });
@@ -39,13 +39,9 @@ describe('a chat open at the side', () => {
     mounted = mount(ChatColumn, { target: document.body, props: { def: { name: 'Feego', slug: 'feego', role: 'lead' } as never, store, project: 'site', folders: [], panels: true, ...shared } });
     flushSync();
 
-    const main = '[data-testid="chat-column"]';
-    tap(`${main} [data-testid="ai-more"]`);
-    const history = [...document.querySelectorAll<HTMLButtonElement>(`${main} [data-testid="feego-menu"] button`)].find((one) => one.textContent?.trim().startsWith('chats'))!;
-    history.click();
-    flushSync();
+    tap('[data-testid="all-chats-open"]');
 
-    const [current, side] = ['a', 'b'].map((id) => document.querySelector<HTMLButtonElement>(`${main} [data-chat="${id}"] .fm-chat-open`)!);
+    const [current, side] = ['a', 'b'].map((id) => document.querySelector<HTMLButtonElement>(`[data-testid="all-chats-row"][data-chat="${id}"]`)!);
     expect(side.disabled).toBe(true);
     expect(side.getAttribute('aria-disabled')).toBe('true');
     expect(side.textContent).toContain('open');

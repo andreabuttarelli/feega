@@ -20,3 +20,7 @@ export function ghostStyle(side: ChatSide, dockPx: number, barPx = 0): string {
 
   return `left: ${left}; top: ${top}; width: ${width}; height: calc(100% - ${top} - var(--sh-gap))`;
 }
+
+export const LIFT_PX = 4;
+
+export const NOT_DRAG = 'button:not([data-chat-agent]), a, input, textarea, select, [role="button"]';
