@@ -46,7 +46,7 @@ function CardPictures({ id, title }: { id: string; title: string }) {
 
 type ActionsProps = { direction: Direction; doing: Doing; onAct: (act: Act) => void };
 
-function Actions({ direction, doing, onAct }: ActionsProps) {
+export function Actions({ direction, doing, onAct }: ActionsProps) {
   const mine = doing.phase !== Phase.Idle && doing.id === direction.id;
   const busy = doing.phase === Phase.Pending;
   const labelOf = (act: Act, label: string) => (doing.phase === Phase.Failed && mine && doing.act === act ? AGAIN : label);

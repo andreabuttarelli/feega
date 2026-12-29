@@ -5,7 +5,7 @@ import { listProjects } from '../src/projects';
 import { Next, nextOf } from '../src/state/first-run';
 import { Button } from '../src/ui/Button';
 import { FirstChat } from '../src/ui/FirstChat';
-import { Stage } from '../src/ui/Stage';
+import { ArtFit, Stage } from '../src/ui/Stage';
 
 const NEXT: Record<Next, { label: string; to: '/' | '/connect' }> = {
   [Next.Waiting]: { label: 'One moment', to: '/' },
@@ -29,7 +29,7 @@ export default function Onboarding() {
   }, []);
 
   return (
-    <Stage title="ask, see, approve" note="On your real site. You decide what stays." art={<FirstChat />}>
+    <Stage title="ask, see, approve" note="On your real site. You decide what stays." art={<FirstChat />} fit={ArtFit.Fill}>
       <Button label={label} disabled={next === Next.Waiting} onPress={go} />
     </Stage>
   );

@@ -9,7 +9,7 @@ import { finish } from '../src/auth/finish';
 import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
-import { color, space, type } from '../src/theme';
+import { color, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { FeegoFace } from '../src/ui/FeegoFace';
 import { LegalLine } from '../src/ui/LegalLine';
@@ -87,19 +87,13 @@ export default function Login() {
   };
 
   return (
-    <Stage title={'design your site\nby talking'} note="You ask, Feego changes, you approve." art={<View style={styles.face}><FeegoFace size={faceSize} /></View>}>
+    <Stage title={'design in\nyour codebase'} note="You ask, Feego changes, you approve." art={<View style={styles.face}><FeegoFace size={faceSize} /></View>}>
       {entering ? <Text style={styles.entering} accessibilityLiveRegion="polite">{ENTERING}</Text> : null}
       {note ? <Text style={styles.note} accessibilityRole="alert">{note}</Text> : null}
       {apple ? <Button label="Continue with Apple" look={ButtonLook.Light} icon={<AppleLogo fill={color.paperInk} />} disabled={entering} onPress={() => void withApple()} /> : null}
       <Button label="Continue with Google" look={ButtonLook.Secondary} icon={<GoogleLogo />} disabled={entering} onPress={() => void oauth('google')} />
-      <View style={styles.pair}>
-        <View style={styles.half}>
-          <Button label="GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} disabled={entering} onPress={() => void oauth('github')} />
-        </View>
-        <View style={styles.half}>
-          <Button label="Email" look={ButtonLook.Secondary} icon={<Mail size={MAIL_ICON} color={color.text} />} disabled={entering} onPress={() => router.push('/email')} />
-        </View>
-      </View>
+      <Button label="Continue with GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} disabled={entering} onPress={() => void oauth('github')} />
+      <Button label="Continue with email" look={ButtonLook.Secondary} icon={<Mail size={MAIL_ICON} color={color.text} />} disabled={entering} onPress={() => router.push('/email')} />
       <QuietLinks
         links={[{ label: 'Continue without an account', onPress: () => router.push('/connect') }]}
       />
@@ -111,7 +105,5 @@ export default function Login() {
 const styles = StyleSheet.create({
   note: { ...type.body, color: color.statusInk },
   entering: { ...type.body, color: color.text2, textAlign: 'center' },
-  face: { alignItems: 'center' },
-  pair: { flexDirection: 'row', gap: space.s2 },
-  half: { flex: 1 }
+  face: { alignItems: 'center' }
 });
