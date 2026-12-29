@@ -7,6 +7,6 @@ export enum Say {
   Done = 'done'
 }
 
-export type ToWorker = { say: Say.Render; id: number; file: string } | { say: Say.File; ask: number; text: string | null };
+export type ToWorker = { say: Say.Render; file: string } | { say: Say.File; ask: number; text: string | null };
 
-export type FromWorker = { say: Say.Read; ask: number; path: string } | { say: Say.Done; id: number; result: Rendered };
+export type FromWorker = { say: Say.Read; ask: number; path: string } | { say: Say.Done; result: Rendered };

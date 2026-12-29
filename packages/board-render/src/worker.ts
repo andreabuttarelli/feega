@@ -1,8 +1,10 @@
 import stylesheet from 'tailwindcss/index.css';
 import { Say, type FromWorker, type ToWorker } from './protocol';
-import { renderFrame, type Tools } from './render-frame';
+import { renderFrame, type Runtime, type Tools } from './render-frame';
 
-const scope = self as unknown as { postMessage: (message: FromWorker) => void; onmessage: ((event: MessageEvent<ToWorker>) => void) | null; location: { href: string } };
+declare const __RUNTIMES__: Record<Runtime, string>;
+
+const scope = self as unknown as { postMessage: (message: FromWorker) => void; onmessage: ((event: MessageEvent<ToWorker>) => void) | null };
 
 const waiting = new Map<number, (text: string | null) => void>();
 let asked = 0;
@@ -13,18 +15,11 @@ const read = (path: string): Promise<string | null> =>
     scope.postMessage({ say: Say.Read, ask: asked, path });
   });
 
-const runtimes = new Map<string, Promise<string>>();
-
 const tools: Tools = {
   typescript: async () => (await import('typescript')).default,
   svelte: async () => (await import('svelte/compiler')).compile,
   tailwind: async () => ({ compile: (await import('tailwindcss')).compile as never, stylesheet }),
-  runtime: (kind) => {
-    const known = runtimes.get(kind) ?? fetch(new URL(`runtime-${kind}.js`, scope.location.href)).then((response) => response.text());
-    runtimes.set(kind, known);
-
-    return known;
-  }
+  runtime: async (kind) => __RUNTIMES__[kind]
 };
 
 scope.onmessage = async ({ data }) => {
@@ -34,5 +29,5 @@ scope.onmessage = async ({ data }) => {
     return;
   }
 
-  scope.postMessage({ say: Say.Done, id: data.id, result: await renderFrame(data.file, read, tools) });
+  scope.postMessage({ say: Say.Done, result: await renderFrame(data.file, read, tools) });
 };

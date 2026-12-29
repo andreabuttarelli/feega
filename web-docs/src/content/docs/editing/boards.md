@@ -45,7 +45,7 @@ A new frame is named after its main heading. Double-click its row in the tree, o
 
 With the frame selected, `1x` and `2x` next to it export a PNG. The button shows `Exporting…` until it ends, then a line says where the file went or why it could not be made. The desktop app asks where to save, starting in Downloads, and the line has a `Show in folder` button. VS Code and the browser copy it to your Downloads folder. Either way a copy also goes into `exports/` in the board folder, which agents read. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
-Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running to be drawn. Without a dev server they show their [saved picture](#pictures-without-a-server), and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
+Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running to be drawn. Without a dev server they show their [saved picture](#pictures-without-a-server), or are [drawn from their source](#frames-drawn-from-their-source), and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
 
 ## One frame in its own tab
 
@@ -56,7 +56,7 @@ In the layout with the chat on the left, one item of a board can have a tab of i
 - In the chat, click the link an agent gives to a frame.
 - An agent opens it with `feega_show`: `{"action":"open","kind":"board","target":"posters","frame":"launch"}`.
 
-Editing works as on the board, except for what needs the other items: moving, stacking and adding. The arrow with the board's name, top left, goes back to the whole board. The arrow on the tab lists the other frames of the board. If the frame is deleted, the tab says so and offers the board. Graphic frames need your app running, as on the board.
+Editing works as on the board, except for what needs the other items: moving, stacking and adding. The arrow with the board's name, top left, goes back to the whole board. The arrow on the tab lists the other frames of the board. If the frame is deleted, the tab says so and offers the board. A graphic frame in its own tab behaves as on the board.
 
 ## Components
 
@@ -86,6 +86,11 @@ Components use the same mount route as frames: React, Vue and Svelte. A componen
 While a board is open and your app runs, Feega saves a picture of each graphic frame, app view and component, one at a time and only while the board is still. Without a dev server the board shows these pictures at once, and you can zoom, pan, move, select and comment as usual. Editing what is inside an item needs the app. A picture drawn before the item or its component file changed says **Older picture**. When the app is back, the live item replaces its picture.
 
 Pictures are WebP files, at most 1600 px on the long side, in the `pictures/` folder of the board. Commit them with the board. A picture is written again only when what it is drawn from changes (the item, its size, or the component file), not each time you open the board. A change elsewhere, a global style for example, does not count. Deleting an item or a board deletes its pictures. Feega never wakes a Cloud machine to take one.
+
+## Frames drawn from their source
+
+When your app is off and a React, Svelte or HTML graphic frame has no up to date picture, Feega draws it from its files. The drawing is still: effects and mount hooks do not run. A frame that needs an image or font file, a package of its own, data, the browser while it renders, a shader, a Tailwind config or app providers is not drawn, and shows its older picture or its name. Frame code runs isolated, without network access.
+
 
 ## Arranging items
 

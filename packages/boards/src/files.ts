@@ -30,11 +30,12 @@ export type Ask =
   | { op: 'remove'; board: string; ids: string[] }
   | { op: 'unfurl'; board: string; id: string }
   | { op: 'tree'; board: string; id: string }
+  | { op: 'source'; path: string }
   | { op: 'pictures'; board: string }
   | { op: 'picture'; board: string; id: string; stamp: string; webp: string }
   | { op: 'export'; board: string; id: string; scale: number; png: string; downloads?: boolean };
 
-export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; saved?: string; tree?: Stamped; stamp?: string; conflict?: string; shots?: Record<string, SavedShot> } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; saved?: string; tree?: Stamped; stamp?: string; conflict?: string; shots?: Record<string, SavedShot>; source?: string | null } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -380,7 +381,7 @@ async function pictured(root: string, board: string, id: string, stamp: string, 
   return { ok: true };
 }
 
-const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
+const run = async (root: string, ask: Ask, { fetcher, sources }: Ports): Promise<Reply> => {
   switch (ask.op) {
     case 'list':
       return { ok: true, boards: await list(root), frames: await supportAt(root) };
@@ -410,6 +411,8 @@ const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
       return unfurled(root, ask.board, ask.id, fetcher);
     case 'tree':
       return innerTree(root, ask.board, ask.id);
+    case 'source':
+      return { ok: true, source: await sources(ask.path) };
     case 'pictures':
       return pictures(root, ask.board);
     case 'picture':
@@ -458,11 +461,18 @@ const BOX_FIELDS = ['x', 'y', 'w', 'h'] as const;
 
 const pickBox = (box: Partial<Box>): Partial<Box> => Object.fromEntries(BOX_FIELDS.flatMap((field) => (Number.isFinite(box[field]) ? [[field, box[field]]] : [])));
 
+export type Sources = (path: string) => Promise<string | null>;
+
+type Ports = { fetcher: Fetch; sources: Sources };
+
 const noNetwork: Fetch = () => Promise.reject(new Error('offline'));
 
-const UNLOCKED = new Set<Ask['op']>(['list', 'tree', 'pictures', 'picture']);
+const UNLOCKED = new Set<Ask['op']>(['list', 'tree', 'source', 'pictures', 'picture']);
 
-export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork): Promise<Reply> {
+const noSources: Sources = async () => null;
+
+export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork, sources: Sources = noSources): Promise<Reply> {
+  const ports = { fetcher, sources };
   const board = boardOf(ask);
   if (board !== null && !isSafeId(board)) {
     return fail(UNSAFE);
@@ -471,8 +481,8 @@ export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork)
     return fail(UNSAFE);
   }
   if (UNLOCKED.has(ask.op)) {
-    return run(root, ask, fetcher).catch((error) => fail(error instanceof Error ? error.message : String(error)));
+    return run(root, ask, ports).catch((error) => fail(error instanceof Error ? error.message : String(error)));
   }
 
-  return serial(`${root}:${board ?? 'boards'}`, lockOf(root, board), () => run(root, ask, fetcher)).catch((error) => fail(error instanceof Error ? error.message : String(error)));
+  return serial(`${root}:${board ?? 'boards'}`, lockOf(root, board), () => run(root, ask, ports)).catch((error) => fail(error instanceof Error ? error.message : String(error)));
 }

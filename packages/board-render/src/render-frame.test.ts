@@ -24,15 +24,15 @@ describe('renderFrame', () => {
     });
 
     expect(result).toMatchObject({ ok: true });
-    expect(result.ok && result.document).toContain("default-src 'none'");
-    expect(result.ok && result.document).toContain('.big_');
-    expect(result.ok && result.document).toContain('runtime:react');
+    expect(result.ok && result.styles).toContain('.big_');
+    expect(result.ok && result.script).toContain('runtime:react');
+    expect(result.ok && result.script).toContain('renderToStaticMarkup');
   });
 
   it('marks a stylesheet as a module so its default import is the class map', async () => {
     const result = await render(`${FRAME}.tsx`, { [`${FRAME}.tsx`]: `import css from './a.module.css';\nexport default () => <div className={css.x} />;`, '.feega/boards/posters/a.module.css': '.x { color: red }' });
 
-    expect(result.ok && result.document).toContain('exports.__esModule = true');
+    expect(result.ok && result.script).toContain('exports.__esModule = true');
   });
 
   it('keeps a Tailwind theme variable that only a style attribute reads', async () => {
@@ -42,13 +42,13 @@ describe('renderFrame', () => {
       'src/index.css': '@theme { --font-display: Georgia; }\n@import "tailwindcss";'
     });
 
-    expect(result.ok && result.document).toContain('--font-display: Georgia');
+    expect(result.ok && result.styles).toContain('--font-display: Georgia');
   });
 
   it('links a Svelte frame', async () => {
     const result = await render(`${FRAME}.svelte`, { [`${FRAME}.svelte`]: `<script>\n  let { n = 2 } = $props();\n</script>\n<div>{n}</div>` });
 
-    expect(result.ok && result.document).toContain('runtime:svelte');
+    expect(result.ok && result.script).toContain('runtime:svelte');
   });
 
   it.each([
@@ -63,9 +63,9 @@ describe('renderFrame', () => {
     expect(result).toEqual({ ok: false, reason: expect.stringContaining(reason) });
   });
 
-  it('keeps a script that closes its own tag inside the script', async () => {
-    const result = await render(`${FRAME}.tsx`, { [`${FRAME}.tsx`]: `export default () => <div>{'</script><b>'}</div>;` });
+  it('cannot draw a shader, which needs a page', async () => {
+    const result = await render(`${FRAME}.html`, { [`${FRAME}.html`]: '<div data-feega-shader="stars"></div>' });
 
-    expect(result.ok && result.document).not.toContain('</script><b>');
+    expect(result).toMatchObject({ ok: false });
   });
 });

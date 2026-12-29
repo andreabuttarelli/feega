@@ -1,18 +1,16 @@
 import { Cannot, cannot } from './cannot';
-import { documentOf } from './document';
 import { Lib, checkSource, link, type Compilers, type Linked } from './modules';
 import type { ReadFile } from './project';
 import { compiled, projectStyles, type Tailwind } from './styles';
 
 export enum Runtime {
   React = 'react',
-  Svelte = 'svelte',
-  Posts = 'posts'
+  Svelte = 'svelte'
 }
 
 export type Tools = Compilers & { tailwind: () => Promise<Tailwind>; runtime: (kind: Runtime) => Promise<string> };
 
-export type Rendered = { ok: true; document: string } | { ok: false; reason: string };
+export type Rendered = { ok: true; styles: string; script: string } | { ok: false; reason: string };
 
 const HTML_STYLE = 'body { font-family: system-ui, sans-serif; }';
 const SHADER = 'data-feega-shader';
@@ -24,10 +22,12 @@ const FLAVORS: [RegExp, Lib | null][] = [
 const RUNTIMES: Record<Lib, Runtime> = { [Lib.React]: Runtime.React, [Lib.Svelte]: Runtime.Svelte };
 const SCRIPTS = /<script\b/i;
 
-const MOUNT: Record<Lib, (entry: string) => string> = {
-  [Lib.React]: (entry) => `__feegaLibs['react-dom/client'].createRoot(document.getElementById('root')).render(__feegaLibs.react.createElement(require(${entry}).default));`,
-  [Lib.Svelte]: (entry) => `__feegaLibs.svelte.mount(require(${entry}).default, { target: document.getElementById('root') });`
+const MARKUP: Record<Lib, (entry: string) => string> = {
+  [Lib.React]: (entry) => `__feegaLibs['react-dom/server'].renderToStaticMarkup(__feegaLibs.react.createElement(require(${entry}).default))`,
+  [Lib.Svelte]: (entry) => `((out) => out.head + out.body)(__feegaLibs['svelte/server'].render(require(${entry}).default))`
 };
+
+const answerWith = (markup: string): string => `self.postMessage(${markup});`;
 
 const bootOf = ({ modules }: Linked, entry: string, lib: Lib): string => {
   const defs = Object.entries(modules)
@@ -45,32 +45,34 @@ const bootOf = ({ modules }: Linked, entry: string, lib: Lib): string => {
     return module.exports;
   };
   const require = load;
-  ${MOUNT[lib](JSON.stringify(entry))}
+  ${answerWith(MARKUP[lib](JSON.stringify(entry)))}
 })();`;
 };
 
-const POSTS_BOOT = "__feegaPosts(window, document.getElementById('root'));";
+const checkShaders = (code: string): void => {
+  if (code.includes(SHADER)) {
+    cannot('the frame draws a shader');
+  }
+};
 
-async function postsFor(text: string, tools: Tools): Promise<string[]> {
-  return text.includes(SHADER) ? [await tools.runtime(Runtime.Posts), POSTS_BOOT] : [];
-}
-
-async function htmlDocument(source: string, tools: Tools): Promise<string> {
+function htmlFrame(source: string): { styles: string; script: string } {
   checkSource(source, 'the frame');
+  checkShaders(source);
   if (SCRIPTS.test(source)) {
     cannot('the frame has its own script');
   }
 
-  return documentOf({ styles: [HTML_STYLE], body: source, scripts: await postsFor(source, tools) });
+  return { styles: HTML_STYLE, script: answerWith(JSON.stringify(source)) };
 }
 
-async function appDocument(file: string, source: string, lib: Lib, read: ReadFile, tools: Tools): Promise<string> {
+async function appFrame(file: string, source: string, lib: Lib, read: ReadFile, tools: Tools): Promise<{ styles: string; script: string }> {
   const global = await projectStyles(read);
   const linked = await link(file, source, read, tools);
   const styles = [await compiled(global, linked.sources, tools.tailwind), ...linked.styles];
   const boot = bootOf(linked, file, lib);
+  checkShaders(boot);
 
-  return documentOf({ styles, body: '', scripts: [await tools.runtime(RUNTIMES[lib]), boot, ...(await postsFor(boot, tools))] });
+  return { styles: styles.join('\n'), script: `${await tools.runtime(RUNTIMES[lib])}\n${boot}` };
 }
 
 export async function renderFrame(file: string, read: ReadFile, tools: Tools): Promise<Rendered> {
@@ -79,7 +81,7 @@ export async function renderFrame(file: string, read: ReadFile, tools: Tools): P
     const source = (await read(file)) ?? cannot(`missing frame ${file}`);
     const lib = flavor[1];
 
-    return { ok: true, document: lib ? await appDocument(file, source, lib, read, tools) : await htmlDocument(source, tools) };
+    return { ok: true, ...(lib ? await appFrame(file, source, lib, read, tools) : htmlFrame(source)) };
   } catch (error) {
     return { ok: false, reason: error instanceof Cannot ? error.message : `cannot compile: ${String((error as Error).message ?? error)}` };
   }

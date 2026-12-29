@@ -16,9 +16,8 @@ export enum Lib {
 const LIBS: Record<string, Lib> = {
   react: Lib.React,
   'react/jsx-runtime': Lib.React,
-  'react-dom/client': Lib.React,
   svelte: Lib.Svelte,
-  'svelte/internal/client': Lib.Svelte,
+  'svelte/internal/server': Lib.Svelte,
   'svelte/internal/disclose-version': Lib.Svelte,
   'svelte/internal/flags/legacy': Lib.Svelte
 };
@@ -53,7 +52,7 @@ async function svelteToJs(code: string, path: string, compilers: Compilers): Pro
   }
   const compile = await compilers.svelte();
 
-  return compile(code, { filename: path, css: 'injected', generate: 'client', discloseVersion: false }).js.code;
+  return compile(code, { filename: path, css: 'injected', generate: 'server', discloseVersion: false }).js.code;
 }
 
 async function commonJs(code: string, path: string, compilers: Compilers): Promise<string> {
