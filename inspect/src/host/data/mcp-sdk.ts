@@ -12,7 +12,7 @@ type Answer = { structuredContent?: unknown; content?: Content[]; isError?: bool
 function dataOf(answer: Answer): unknown {
   const text = (answer.content ?? []).flatMap((part) => (part.type === 'text' && part.text ? [part.text] : [])).join('\n');
   if (answer.isError) {
-    throw new Error(text || 'The server refused the call');
+    throw new Error(text || 'The call was refused');
   }
   if (answer.structuredContent !== undefined) {
     return answer.structuredContent;

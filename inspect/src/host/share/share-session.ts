@@ -75,7 +75,7 @@ const DEFAULT_VISIBILITY: ShareVisibility = 'link';
 
 const NO_EDITOR = 'The editor is not running';
 
-const NO_APP = 'The app does not answer. Check its dev server, then share again.';
+const NO_APP = 'The app does not answer. Check that it is running, then share again.';
 
 const needsUpgrade = (failure: unknown): boolean => failure instanceof CloudError && NEEDS_UPGRADE[failure.failure];
 

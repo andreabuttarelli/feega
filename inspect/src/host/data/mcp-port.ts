@@ -13,7 +13,7 @@ export const mcpPort =
     const found = all.find((entry) => entry.name === server);
     if (!found) {
       const known = all.length ? `The agent has: ${all.map((entry) => entry.name).join(', ')}` : 'The agent has none, add one to .mcp.json';
-      throw new Error(`No MCP server named "${server}". ${known}`);
+      throw new Error(`No MCP named "${server}". ${known}`);
     }
     const session = await connect(found);
     try {

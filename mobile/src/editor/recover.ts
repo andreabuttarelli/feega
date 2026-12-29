@@ -10,7 +10,7 @@ const BOOTING: ReadonlySet<string> = new Set(['creating', 'installing', 'startin
 const SIGN_IN_AGAIN = 'Sign in again to open this project.';
 
 export const STUCK_LINE = 'The editor did not open. Try again in a moment.';
-const GONE_LINE = 'The machine stopped before the project opened. Try again.';
+const GONE_LINE = 'The app stopped before the project opened. Try again.';
 const ENDED_LINE = 'This session ended. Try again.';
 
 export enum Check {

@@ -36,7 +36,7 @@ const MOUNT_ERROR_NOTICE: Record<string, string> = {
 const NOTICE: Record<SnapshotReason, (detail?: string) => string> = {
   [SnapshotReason.Turbopack]: () => 'Snapshot: Turbopack cannot mount components',
   [SnapshotReason.MountError]: (detail) => MOUNT_ERROR_NOTICE[detail ?? ''] ?? MOUNT_ERROR_DEFAULT,
-  [SnapshotReason.NoAdapter]: () => 'Snapshot: the dev server has no Feega mount page',
+  [SnapshotReason.NoAdapter]: () => 'Snapshot: your app has no Feega mount page',
   [SnapshotReason.Timeout]: () => 'Snapshot: it rendered nothing in time',
   [SnapshotReason.UnsupportedFramework]: () => 'Snapshot: this framework cannot mount alone'
 };

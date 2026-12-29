@@ -13,4 +13,4 @@ export type RemotePorts = {
 export type Secrets = { value: (name: string) => string; scrub: (text: string) => string };
 
 export const NO_COMPOSIO = 'Connected apps are not available here. Sign in to Feega and connect the app in Connectors';
-export const NO_MCP = 'MCP servers are not available here';
+export const NO_MCP = 'MCP is not available here';
