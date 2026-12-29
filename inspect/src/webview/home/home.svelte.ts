@@ -12,13 +12,8 @@ import { agentBrief, parseAgentReply } from './agent-reply';
 import type { Arrival, DesignSource, HomeAgent, HomeView, Landing, Line, OpenAnswer } from './home-bridge';
 import { matchIntent, type Step } from './intent';
 import { openStart } from './new-project.svelte';
+import { Place } from './place';
 import { product, productTalk, type ProductTalk } from './product/product.svelte';
-
-export enum Place {
-  Home = 'home',
-  Coming = 'coming',
-  Project = 'project'
-}
 
 export enum Asking {
   Nothing = 'nothing',
