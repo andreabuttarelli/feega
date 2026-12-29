@@ -8,7 +8,7 @@ import type { WipPlace } from './visibility';
 
 const TABLE = 'cloud_saved_work';
 
-type Row = { org_id: string; base_sha: string; autosave_ref: string; last_sha: string | null; state: Autosave & { clashes?: Clash[]; wip?: WipPlace | null; aside?: SavedWork['aside']; fewMeantAt?: string | null; claim?: Claim | null }; held: Held[]; last_error: string | null; visible_branch: string | null; visible_sha: string | null; pull_url: string | null; archive_path: string | null; archive_expires_at: string | null; alerted_at: string | null; archive_downloaded_at: string | null; archive_mailed_at: string | null; archive_warned_at: string | null; updated_at?: string };
+type Row = { org_id: string; base_sha: string; autosave_ref: string; last_sha: string | null; state: Autosave & { clashes?: Clash[]; wip?: WipPlace | null; aside?: SavedWork['aside']; fewMeantAt?: string | null; claim?: Claim | null; keptIdleAtMs?: number | null; taken?: string[] }; held: Held[]; last_error: string | null; visible_branch: string | null; visible_sha: string | null; pull_url: string | null; archive_path: string | null; archive_expires_at: string | null; alerted_at: string | null; archive_downloaded_at: string | null; archive_mailed_at: string | null; archive_warned_at: string | null; updated_at?: string };
 
 const msOf = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
 const isoOf = (ms: number | null | undefined): string | null => (ms ? new Date(ms).toISOString() : null);
@@ -16,7 +16,7 @@ const isoOf = (ms: number | null | undefined): string | null => (ms ? new Date(m
 const COLUMNS = 'org_id, base_sha, autosave_ref, last_sha, state, held, last_error, visible_branch, visible_sha, pull_url, archive_path, archive_expires_at, archive_downloaded_at, archive_mailed_at, archive_warned_at, alerted_at, updated_at';
 const UNIQUE_VIOLATION = '23505';
 
-const fromRow = ({ state: { clashes = [], wip = null, aside = null, fewMeantAt = null, claim = null, ...autosave }, ...row }: Row): SavedWork => ({ ...(wip && { wip }), ...(aside && { aside }), ...(fewMeantAt && { fewMeantAt }), ...(claim && { claim }), orgId: row.org_id, baseSha: row.base_sha, ref: row.autosave_ref, lastSha: row.last_sha, autosave, clashes, held: row.held, lastError: row.last_error, visible: row.visible_branch && row.visible_sha ? { branch: row.visible_branch, sha: row.visible_sha, pullUrl: row.pull_url } : null, copy: row.archive_path && row.archive_expires_at ? { path: row.archive_path, expiresAtMs: Date.parse(row.archive_expires_at), downloadedAtMs: msOf(row.archive_downloaded_at), mailedAtMs: msOf(row.archive_mailed_at), warnedAtMs: msOf(row.archive_warned_at) } : null, alertedAtMs: row.alerted_at ? Date.parse(row.alerted_at) : null });
+const fromRow = ({ state: { clashes = [], wip = null, aside = null, fewMeantAt = null, claim = null, keptIdleAtMs = null, taken = [], ...autosave }, ...row }: Row): SavedWork => ({ ...(wip && { wip }), ...(aside && { aside }), ...(fewMeantAt && { fewMeantAt }), ...(claim && { claim }), ...(keptIdleAtMs && { keptIdleAtMs }), ...(taken.length && { taken }), orgId: row.org_id, baseSha: row.base_sha, ref: row.autosave_ref, lastSha: row.last_sha, autosave, clashes, held: row.held, lastError: row.last_error, visible: row.visible_branch && row.visible_sha ? { branch: row.visible_branch, sha: row.visible_sha, pullUrl: row.pull_url } : null, copy: row.archive_path && row.archive_expires_at ? { path: row.archive_path, expiresAtMs: Date.parse(row.archive_expires_at), downloadedAtMs: msOf(row.archive_downloaded_at), mailedAtMs: msOf(row.archive_mailed_at), warnedAtMs: msOf(row.archive_warned_at) } : null, alertedAtMs: row.alerted_at ? Date.parse(row.alerted_at) : null });
 
 export function supabaseSaved(supabase: SupabaseClient): SavedStore {
   const versions = new WeakMap<SavedWork, string>();
@@ -81,7 +81,7 @@ export function supabaseSaved(supabase: SupabaseClient): SavedStore {
         base_sha: saved.baseSha,
         autosave_ref: saved.ref,
         last_sha: saved.lastSha,
-        state: { ...saved.autosave, clashes: saved.clashes ?? [], wip: saved.wip ?? null, ...(saved.aside && { aside: saved.aside }), ...(saved.fewMeantAt && { fewMeantAt: saved.fewMeantAt }), ...(saved.claim && { claim: saved.claim }) },
+        state: { ...saved.autosave, clashes: saved.clashes ?? [], wip: saved.wip ?? null, ...(saved.aside && { aside: saved.aside }), ...(saved.fewMeantAt && { fewMeantAt: saved.fewMeantAt }), ...(saved.claim && { claim: saved.claim }), ...(saved.keptIdleAtMs && { keptIdleAtMs: saved.keptIdleAtMs }), ...(saved.taken?.length && { taken: saved.taken }) },
         held: saved.held,
         last_error: saved.lastError,
         visible_branch: saved.visible?.branch ?? null,

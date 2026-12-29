@@ -1,8 +1,8 @@
 import { stampSources } from './framework-meta.js';
-import { hoverOn } from './hover.js';
+import { hoverOff, hoverOn } from './hover.js';
 import { waitQuiet } from './quiet.js';
 import { SOURCE_ATTR } from './runtime.js';
-import { describeStep, matchCandidates, matchStep, nameOf } from './step-match.js';
+import { describeStep, matchCandidates, matchStep, nameOf, selectorOf } from './step-match.js';
 import { isRendered, menuToggleFor } from './rendered.js';
 import { leavesPage, otherSiteOf, waitArrival } from './navigation.js';
 
@@ -176,9 +176,95 @@ function keepTyped(win, step, answer, done) {
   win.setTimeout(check, TYPING_RECHECK_MS);
 }
 
+const DRAG_MOVES = 6;
+const POINTER_ID = 1;
+
+function pressKeys(win, element, keys) {
+  const doc = win.document;
+  element?.focus?.({ preventScroll: true });
+  for (const key of keys) {
+    const on = element && !element.contains(doc.activeElement) ? element : (doc.activeElement ?? doc.body);
+    const event = (type) => new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true });
+    if (on.dispatchEvent(event('keydown')) && key === 'Escape') {
+      const dialog = on.closest('dialog[open]') ?? doc.querySelector('dialog[open]');
+      dialog?.requestClose ? dialog.requestClose() : dialog?.close?.();
+    }
+    on.dispatchEvent(event('keyup'));
+  }
+}
+
+function touchAt(win, element, type, x, y) {
+  if (!win.Touch || !win.TouchEvent) {
+    return;
+  }
+  const touch = new win.Touch({ identifier: POINTER_ID, target: element, clientX: x, clientY: y });
+  const held = type === 'touchend' ? [] : [touch];
+  element.dispatchEvent(new win.TouchEvent(type, { bubbles: true, cancelable: true, touches: held, targetTouches: held, changedTouches: [touch] }));
+}
+
+function dragAcross(win, element, { dx, dy, pointer, from }) {
+  const box = element.getBoundingClientRect();
+  const start = { x: box.left + box.width * (from?.x ?? 0.5), y: box.top + box.height * (from?.y ?? 0.5) };
+  const send = (types, share, buttons) => {
+    const at = { clientX: start.x + dx * share, clientY: start.y + dy * share };
+    for (const [type, constructor] of types) {
+      const Event = win[constructor] ?? win.MouseEvent;
+      element.dispatchEvent(new Event(type, { bubbles: true, cancelable: true, button: 0, buttons, pointerId: POINTER_ID, pointerType: pointer, isPrimary: true, view: win, ...at }));
+    }
+  };
+  const touching = (type, share) => pointer === 'touch' && touchAt(win, element, type, start.x + dx * share, start.y + dy * share);
+
+  send([['pointerdown', 'PointerEvent'], ['mousedown', 'MouseEvent']], 0, 1);
+  touching('touchstart', 0);
+  for (let move = 1; move <= DRAG_MOVES; move++) {
+    send([['pointermove', 'PointerEvent'], ['mousemove', 'MouseEvent']], move / DRAG_MOVES, 1);
+    touching('touchmove', move / DRAG_MOVES);
+  }
+  send([['pointerup', 'PointerEvent'], ['mouseup', 'MouseEvent']], 1, 0);
+  touching('touchend', 1);
+}
+
+const hovered = new WeakMap();
+
+function leaveHover(win, element) {
+  const last = hovered.get(win.document);
+  if (last && !(last.parentElement ?? last).contains(element)) {
+    hovered.delete(win.document);
+    hoverOff(win, last);
+  }
+}
+
+const GESTURES = {
+  hover: (win, element) => {
+    hovered.set(win.document, element);
+    hoverOn(win, element);
+    return true;
+  },
+  key: (win, element, gesture) => {
+    pressKeys(win, element, gesture.keys);
+    return true;
+  },
+  scroll: (win, element, gesture) => {
+    const container = bySelector(win.document, gesture.within);
+    container?.scrollTo({ top: gesture.top, left: gesture.left, behavior: 'instant' });
+    return container !== null;
+  },
+  drag: (win, element, gesture) => {
+    if (element) {
+      dragAcross(win, element, gesture);
+    }
+    return element !== null;
+  }
+};
+
 export function performStep(win, step) {
   if (step.kind === Kind.Navigate) {
     return true;
+  }
+  const gesture = GESTURES[step.gesture?.type];
+  if (gesture) {
+    stampSources(win.document);
+    return gesture(win, elementFor(win.document, step), step.gesture);
   }
   if (step.kind === Kind.Scroll) {
     win.scrollBy({ top: step.by ?? 0, behavior: 'smooth' });
@@ -200,6 +286,7 @@ export function performStep(win, step) {
     hoverOn(win, element);
     return true;
   }
+  leaveHover(win, element);
   pressDown(win, element);
   element.click();
 
@@ -220,7 +307,7 @@ function menuToOpen(win, step) {
 }
 
 function openMenuFor(win, step, then) {
-  const toggle = [Kind.Click, Kind.Hover].includes(step.kind) ? menuToOpen(win, step) : null;
+  const toggle = !step.gesture && [Kind.Click, Kind.Hover].includes(step.kind) ? menuToOpen(win, step) : null;
   if (!toggle) {
     then();
     return;
@@ -245,20 +332,6 @@ function peekAt(win, step, done) {
 }
 
 const MAX_SCROLLERS = 20;
-
-function selectorOf(win, element) {
-  const parts = [];
-  for (let node = element; node && node.nodeType === 1 && node !== node.ownerDocument.body; node = node.parentElement) {
-    if (node.id) {
-      parts.unshift(`#${(win.CSS?.escape ?? ((raw) => raw))(node.id)}`);
-      break;
-    }
-    const same = [...(node.parentElement?.children ?? [])].filter((one) => one.tagName === node.tagName);
-    parts.unshift(`${node.tagName.toLowerCase()}:nth-of-type(${same.indexOf(node) + 1})`);
-  }
-
-  return parts.join(' > ');
-}
 
 export function scrollsOf(win) {
   const { body, documentElement } = win.document;
@@ -302,7 +375,7 @@ export function replayStep(win, step, done) {
     peekAt(win, step, done);
     return;
   }
-  if (step.kind === Kind.Scroll && step.scroll !== undefined) {
+  if (step.kind === Kind.Scroll && !step.gesture && step.scroll !== undefined) {
     scrollTo(win, step, done);
     return;
   }
@@ -327,8 +400,9 @@ function replayOpened(win, step, done) {
   const target = elementFor(win.document, step);
   const hit = target === null ? null : hitOf(target);
   const reply = (answer) => done(hit ? { ...answer, hit } : answer);
-  const linked = target !== null && leavesPage(win, target);
-  const away = target === null ? null : otherSiteOf(win, target);
+  const followed = step.gesture ? null : target;
+  const linked = followed !== null && leavesPage(win, followed);
+  const away = followed === null ? null : otherSiteOf(win, followed);
   let submitted = null;
   win.document.addEventListener('submit', (event) => (submitted = event), { capture: true, once: true });
   const ok = performStep(win, step);

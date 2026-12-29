@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Image } from './image';
 import { API_URL } from './stack';
 import { anonKey, fakeGithubAppKey, GOTRUE_JWT_SECRET, secretNamed, serviceKey } from './keys';
 import { Port, ROOT, VERCEL_OUTPUT, urlOf } from './paths';
@@ -14,7 +15,7 @@ export type AppSettings = {
   archiveOrigin: string;
   supabaseOrigin: string;
   worldUrl: string;
-  templateLetter: string;
+  image: Image;
   extra: Record<string, string | null>;
 };
 
@@ -62,10 +63,6 @@ export function buildApp(): void {
   writeFileSync(BUILT_FROM, stamp);
 }
 
-const hostPackageOf = (letter: string): string => `/vercel/feega-host-0.9.1-${letter}.tgz`;
-
-export const templateOf = (letter: string): string => `feega-base-0-9-1-${letter}`;
-
 function envOf(settings: AppSettings): Record<string, string> {
   return {
     PUBLIC_SUPABASE_URL: settings.supabaseOrigin,
@@ -83,8 +80,8 @@ function envOf(settings: AppSettings): Record<string, string> {
     SANDBOX_PROVIDER: 'agent37',
     AGENT37_API_KEY: secretNamed('AGENT37_API_KEY'),
     AGENT37_REGION: 'eu',
-    AGENT37_TEMPLATE: templateOf(settings.templateLetter),
-    SANDBOX_HOST_PACKAGE: hostPackageOf(settings.templateLetter),
+    AGENT37_TEMPLATE: settings.image.template,
+    SANDBOX_HOST_PACKAGE: settings.image.hostPackage,
     SANDBOX_SAVE_OUT: '1',
     SANDBOX_ORG_IDS: settings.orgId,
     SANDBOX_ARCHIVE_ORIGIN: settings.archiveOrigin,

@@ -190,7 +190,7 @@ const replay = async () => {
   const out: { broken: number; failed: string[] }[] = [];
   for (let i = 0; i < buttons; i++) {
     await page.locator('[data-testid=flow-replay]').nth(i).evaluate((el) => (el as HTMLElement).click());
-    await page.waitForFunction((n) => document.querySelectorAll('[data-testid=flow-replay]')[n]?.textContent === 'Replay', i, { timeout: 120_000 }).catch(() => undefined);
+    await page.waitForFunction((n) => document.querySelectorAll('[data-testid=flow-replay]')[n]?.textContent === 'Check again', i, { timeout: 120_000 }).catch(() => undefined);
     out.push({ broken: await page.locator('[data-testid=flow-broken]').count(), failed: await page.locator('[data-testid=flow-broken]').allInnerTexts() });
   }
 

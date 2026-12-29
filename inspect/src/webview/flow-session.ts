@@ -1,7 +1,7 @@
 import { placement } from './flow-fold';
-import { StepKind, boxOf, imagePath, labelOf, uniqueSlug, type Flow, type FlowFork, type Step, type StepRect, type Viewport } from '../host/flow-record';
+import { StepKind, boxOf, imagePath, labelOf, stepLabel, uniqueSlug, type Flow, type Gesture, type FlowFork, type Step, type StepRect, type Viewport } from '../host/flow-record';
 
-export type Action = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number; scroll?: number; view?: View };
+export type Action = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number; scroll?: number; view?: View; gesture?: Gesture };
 
 export type View = { scroll: number; image: string | null };
 
@@ -15,7 +15,9 @@ export type Finished = { flow: Flow; images: { path: string; data: string }[] };
 
 export const begin = (url: string, viewport: Viewport, from?: FlowFork): Recording => ({ start: url, viewport, screens: [], actions: [], waiting: true, ...(from ? { from } : {}) });
 
-export const onStep = ({ view, ...rec }: Recording, action: Action): Recording => ({ ...rec, actions: [...rec.actions, view?.image ? { ...action, view } : action], waiting: true });
+const unpictured = (rec: Recording, url: string): Screen[] => (rec.actions.length > 0 && rec.screens.length <= rec.actions.length ? [...rec.screens, { url, image: null }] : rec.screens);
+
+export const onStep = ({ view, ...rec }: Recording, action: Action): Recording => ({ ...rec, screens: unpictured(rec, action.url), actions: [...rec.actions, view?.image ? { ...action, view } : action], waiting: true });
 
 const movedLate = (rec: Recording): boolean => rec.screens.length >= 2 && rec.screens.at(-1)?.url === rec.screens.at(-2)?.url && rec.actions.at(-1)?.kind === StepKind.Click;
 
@@ -52,8 +54,7 @@ export function onImage(rec: Recording, index: number, data: string): Recording 
 }
 
 export function finish(rec: Recording, name: string, taken: string[]): Finished | null {
-  const shown = rec.screens.filter((screen) => screen.image !== null);
-  const count = Math.min(rec.actions.length, shown.length - 1);
+  const count = Math.min(rec.actions.length, rec.screens.findLastIndex((screen) => screen.image !== null));
   if (count < 1) {
     return null;
   }
@@ -62,7 +63,7 @@ export function finish(rec: Recording, name: string, taken: string[]): Finished 
   const images: Finished['images'] = [];
 
   for (let i = 0; i <= count; i++) {
-    const screen = shown[i];
+    const screen = rec.screens[i];
     const action = rec.actions[i];
     const path = imagePath(slug, steps.length);
     const base = { url: screen.url, image: path };
@@ -81,7 +82,7 @@ export function finish(rec: Recording, name: string, taken: string[]): Finished 
       images.push({ path, data: screen.image as string });
     }
     const own = seen?.scrollTo != null ? { url: screen.url, image: imagePath(slug, steps.length) } : base;
-    steps.push({ ...own, kind: action.kind, label: labelOf(action.kind, action.text), src: action.src, box: boxOf(seen?.rect, rec.viewport), ...(action.value === undefined ? {} : { value: action.value }), ...(action.nth === undefined ? {} : { nth: action.nth }), ...(action.text ? { name: action.text } : {}) });
+    steps.push({ ...own, kind: action.kind, label: stepLabel(action.kind, action.text, action.gesture), ...(action.gesture ? { gesture: action.gesture } : {}), src: action.src, box: boxOf(seen?.rect, rec.viewport), ...(action.value === undefined ? {} : { value: action.value }), ...(action.nth === undefined ? {} : { nth: action.nth }), ...(action.text ? { name: action.text } : {}) });
     if (picture !== null) {
       images.push({ path: own.image, data: picture });
     }

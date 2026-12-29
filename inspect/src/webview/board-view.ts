@@ -109,7 +109,7 @@ const REPLAYABLE = new Set<string>([StepKind.Click, StepKind.Submit, StepKind.In
 export function viewFromFlow(flow: Pick<Flow, 'start' | 'steps'>, index: number, device: string | null): ViewState {
   const before = flow.steps.slice(0, index);
   const scrolled = [...before].reverse().find((step) => step.kind === StepKind.Scroll)?.scroll ?? 0;
-  const steps = before.filter((step) => REPLAYABLE.has(step.kind)).map((step) => ({ kind: step.kind as unknown as ViewStepKind, label: step.label, src: step.src, ...(step.name && { name: step.name }), ...(step.nth !== undefined && { nth: step.nth }), ...(step.value !== undefined && { value: step.value }) }));
+  const steps = before.filter((step) => REPLAYABLE.has(step.kind) && !step.gesture).map((step) => ({ kind: step.kind as unknown as ViewStepKind, label: step.label, src: step.src, ...(step.name && { name: step.name }), ...(step.nth !== undefined && { nth: step.nth }), ...(step.value !== undefined && { value: step.value }) }));
 
   return { route: flow.start, device, scroll: { top: scrolled, inner: [] }, steps };
 }

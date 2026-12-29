@@ -83,7 +83,7 @@ assert.equal(await page.locator('[data-testid=flow-scroll-mark]').count(), 1, 'o
 write('.feega/flows/hidden.json', JSON.stringify(hidden));
 await page.waitForTimeout(SETTLE_MS);
 await page.locator('[data-testid=flow-row]', { hasText: 'Hidden link' }).first().waitFor({ timeout: 30_000 });
-await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=flow-replay]')].every((b) => !(b as HTMLButtonElement).disabled && b.textContent !== 'Replaying…'), undefined, { timeout: 40_000, polling: 1000 }).catch(async (error) => {
+await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=flow-replay]')].every((b) => !(b as HTMLButtonElement).disabled && b.textContent !== 'Checking…'), undefined, { timeout: 40_000, polling: 1000 }).catch(async (error) => {
   await page.screenshot({ path: join(SHOTS, 'stuck2.png') });
   console.log(await page.locator('[data-testid=flow-replay]').evaluateAll((bs) => bs.map((b) => `${b.textContent}:${(b as HTMLButtonElement).disabled}`)), readdirSync(flowsDir));
   throw error;
@@ -91,7 +91,7 @@ await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=flo
 const alreadyOpened = () => (JSON.parse(readFileSync(join(flowsDir, 'hidden.json'), 'utf8')).steps as { kind: string }[]).some((s) => s.kind === 'open');
 if (!alreadyOpened()) {
   await page.locator('[data-testid=flow-row]', { hasText: 'Hidden link' }).locator('[data-testid=flow-replay]').first().click();
-  await page.waitForFunction(() => ![...document.querySelectorAll('[data-testid=flow-replay]')].some((b) => b.textContent === 'Replaying…'), undefined, { timeout: 120_000 });
+  await page.waitForFunction(() => ![...document.querySelectorAll('[data-testid=flow-replay]')].some((b) => b.textContent === 'Checking…'), undefined, { timeout: 120_000 });
 }
 await page.waitForTimeout(8000);
 const menu = JSON.parse(readFileSync(join(flowsDir, 'hidden.json'), 'utf8'));

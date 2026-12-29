@@ -30,7 +30,7 @@ export const waitLimitRuns = ({ bridged, server }: { bridged: boolean; server: S
 
 const EMPTY_TEXT: Record<Preview, string> = {
   [Preview.Loading]: 'Waiting for the page to load…',
-  [Preview.PageNotLoaded]: 'The page did not load. Check that the dev server answers in your browser, then reload the preview.',
+  [Preview.PageNotLoaded]: 'The page did not load. Check that the dev server answers in your browser, then try again.',
   [Preview.Ready]: 'Click anything in the page to edit it',
   [Preview.NoBridge]: 'The page has no Feega source map: element picking needs the feega-source-map plugin.'
 };

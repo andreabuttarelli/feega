@@ -1912,6 +1912,7 @@ describe('reopening a stopped machine that kept its disk', () => {
     deps.host = { spec: '/vercel/feega-host-new.tgz' };
     provider.answer('cat /vercel/.feega-private.list', { exitCode: 0, stdout: '5 .feega/chats/a.json\n', stderr: '' });
     provider.answer('.feega/chats', { exitCode: 0, stdout: '0\n', stderr: '' });
+    provider.answer('chat-images', { exitCode: 0, stdout: '0\n', stderr: '' });
 
     await openSandbox(deps, input());
 

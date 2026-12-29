@@ -1,9 +1,10 @@
 import { loadavg } from 'node:os';
 import { appendFileSync } from 'node:fs';
-import { agent37World, newLedger, spentUsd, COST_CAP_USD } from './agent37-world';
-import { buildApp, restartApp, sourceStamp, startApp, stopApp, templateOf, type AppSettings } from './app';
+import { agent37World, capGuard, newLedger, spentUsd, COST_CAP_USD } from './agent37-world';
+import { buildApp, restartApp, sourceStamp, startApp, stopApp, type AppSettings } from './app';
 import { closeBrowsers, skipIntro, visit, Device } from './browser';
 import { githubWebWorld, codeloadWorld, githubWorld } from './github-world';
+import type { Image } from './image';
 import { JOURNEYS, type Journey } from './journeys';
 import { boxNamed, exec, removeAllJourneyBoxes } from './machines';
 import { ensureDirs, LOGS, Port, urlOf } from './paths';
@@ -13,6 +14,7 @@ import { startRelay } from './relay';
 import { githubWithRepo, TEST_BRANCH, TEST_REPO } from './repo';
 import { REGISTRY } from './registry';
 import { sandboxOf, type Stage } from './stage';
+import type { Ledger } from './agent37-world';
 import { ensureDatabase } from './stack';
 import { Verdict, tableOf, type Result } from './table';
 import { closeTunnels, openTunnel, wssOf } from './tunnels';
@@ -75,9 +77,18 @@ async function runOne(journey: Journey, stage: Stage, failures: string[]): Promi
   }
 }
 
-type Rig = { stage: Stage; settings: AppSettings; closeWorld: () => Promise<void> };
+export type Rig = { stage: Stage; settings: AppSettings; closeWorld: () => Promise<void> };
 
-async function rigUp(templateLetter: string): Promise<Rig> {
+const CAP_CHECK_MS = 5000;
+
+function watchCap(ledger: Ledger): () => void {
+  const tick = capGuard({ ledger, capUsd: COST_CAP_USD, nowMs: Date.now, removeAll: removeAllJourneyBoxes });
+  const timer = setInterval(() => void tick().then((tripped) => tripped && (console.log(`cost cap of ${COST_CAP_USD} USD reached, machines removed`), clearInterval(timer))), CAP_CHECK_MS);
+
+  return () => clearInterval(timer);
+}
+
+export async function rigUp(image: Image): Promise<Rig> {
   ensureDirs();
   ensureDatabase();
   await removeAllJourneyBoxes();
@@ -106,7 +117,7 @@ async function rigUp(templateLetter: string): Promise<Rig> {
     worldLog
   );
 
-  const settings: AppSettings = { orgId: '', archiveOrigin: appTunnel, supabaseOrigin: supabaseTunnel, worldUrl: urlOf(Port.World), templateLetter, extra: {} };
+  const settings: AppSettings = { orgId: '', archiveOrigin: appTunnel, supabaseOrigin: supabaseTunnel, worldUrl: urlOf(Port.World), image, extra: {} };
   buildApp();
   await startApp(settings);
 
@@ -128,12 +139,15 @@ async function rigUp(templateLetter: string): Promise<Rig> {
     person, api, orgId, projectId, repo: TEST_REPO, settings, ledger, github, appTunnel, relayTunnel,
     restart: async (change) => {
       settings.extra = change.extra ?? settings.extra;
-      settings.templateLetter = change.template ?? settings.templateLetter;
+      settings.image = change.image ?? settings.image;
       await restartApp(settings);
     }
   };
 
-  return { stage, settings, closeWorld: world.close };
+  const unwatch = watchCap(ledger);
+  const closeWorld = async (): Promise<void> => (unwatch(), world.close());
+
+  return { stage, settings, closeWorld };
 }
 
 const CLOSE_TUNNELS = 'yes';
@@ -159,17 +173,17 @@ const loadLine = (): string => `load average ${loadavg().map((value) => value.to
 
 const selected = (id: number): boolean => ONLY.length === 0 || ONLY.includes(id);
 
-export async function run(templateLetter: string): Promise<number> {
+export async function run(image: Image): Promise<number> {
   const failures: string[] = [];
   const results: Result[] = [];
   let rig: Rig | null = null;
   let stage: Stage | null = null;
   let header = `served app ${sourceStamp()}`;
   try {
-    rig = await rigUp(templateLetter);
+    rig = await rigUp(image);
     stage = rig.stage;
     console.log(loadLine());
-    console.log(`template ${templateOf(templateLetter)}, repo ${TEST_REPO}, relay build 15/12/2026, tunnels ${stage.appTunnel} ${stage.relayTunnel}`);
+    console.log(`template ${image.template}, repo ${TEST_REPO}, relay build 15/12/2026, tunnels ${stage.appTunnel} ${stage.relayTunnel}`);
     for (const journey of inOrder()) {
       if (!selected(journey.id)) {
         results.push({ id: journey.id, name: journey.name, verdict: Verdict.NotRun, ms: 0, shot: null, note: 'not selected for this run' });

@@ -1,7 +1,7 @@
-import { runTemplateLetter } from './run-template';
+import { runImage } from './run-template';
 import { ArchiveMode, pushCommit } from './github-world';
 import { Device, editHeading, editorReady, shot, visit, watchOpening, projectPageUrl } from './browser';
-import { templateOf } from './app';
+import { imageOf } from './image';
 import { boxNamed, exec, journeyBoxes } from './machines';
 import { backOnPaidPlan, putOnFreePlan, registerProject } from './person';
 import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
@@ -65,27 +65,27 @@ export const newCommits: Step = async (stage) => {
 };
 
 export const olderTemplate: Step = async (stage) => {
-  const current = runTemplateLetter();
+  const current = runImage();
   await stopViaProduct(stage);
   await resetProject(stage);
-  await stage.restart({ template: OLD_TEMPLATE });
+  await stage.restart({ image: imageOf(OLD_TEMPLATE) });
   try {
     const first = await openToEditor(stage, stage.projectId, 'j06-old', OLD_MACHINE_EDIT);
     const oldBox = (await machineOf(stage)) ?? fail('no machine on the old template');
-    oldBox.template === templateOf(OLD_TEMPLATE) || fail(`expected a machine on ${templateOf(OLD_TEMPLATE)}, got ${oldBox.template}`);
+    oldBox.template === imageOf(OLD_TEMPLATE).template || fail(`expected a machine on ${imageOf(OLD_TEMPLATE).template}, got ${oldBox.template}`);
     await stopViaProduct(stage);
 
-    await stage.restart({ template: current });
+    await stage.restart({ image: current });
     const second = await openToEditor(stage, stage.projectId, 'j06-new');
     const boxes = await journeyBoxes();
     const now = (await machineOf(stage)) ?? fail('no machine after the reopen');
-    now.template === templateOf(current) || fail(`after the reopen the machine is on ${now.template}, not ${templateOf(current)}`);
+    now.template === current.template || fail(`after the reopen the machine is on ${now.template}, not ${current.template}`);
     second.heading === OLD_MACHINE_EDIT || fail(`the work done on the old machine did not come to the new one: the heading is "${second.heading}"`);
     boxes.length === 1 || fail(`${boxes.length} machines after the reopen: ${boxes.map((box) => `${box.name} ${box.status}`).join(', ')}`);
 
-    return { note: `old ${first.seconds.toFixed(0)} s, reopened on ${templateOf(current)} in ${second.seconds.toFixed(0)} s, one machine left, heading "${second.heading}" carried over`, shot: second.shot };
+    return { note: `old ${first.seconds.toFixed(0)} s, reopened on ${current.template} in ${second.seconds.toFixed(0)} s, one machine left, heading "${second.heading}" carried over`, shot: second.shot };
   } finally {
-    await stage.restart({ template: current });
+    await stage.restart({ image: current });
   }
 };
 
