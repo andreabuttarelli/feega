@@ -16,7 +16,7 @@ A fix for a published version while `main` is ahead. The tags go on a branch cut
 - Both build the tagged commit and take the version from the tag: all four surfaces carry one version.
 - `ci.yml`, `deploy.yml` and `inspect-os.yml` run on `main` only. A tag push starts none of them.
 - `verify` dispatches `deploy.yml` for `feega-landing` on `main`.
-- `cloud-image` builds the Cloud machine image from the published npm version, checks it on a short paid machine, sets `AGENT37_TEMPLATE` and `SANDBOX_HOST_PACKAGE` in production and dispatches `deploy.yml` for the app. If the image fails, Cloud keeps the previous one and the run ends red. The deploy ships what is on `main`.
+- `cloud-image` builds the Cloud machine image from the published npm version, checks it on a short paid machine, then, only when the repository variable `CLOUD_FOLLOWS_RELEASE` is `on`, sets `AGENT37_TEMPLATE` and `SANDBOX_HOST_PACKAGE` in production and dispatches `deploy.yml` for the app. If the image fails, Cloud keeps the previous one and the run ends red. The deploy ships what is on `main`.
 - Publishing skips what already exists. A failed run is re-run, never re-tagged.
 - Local tags go stale when a tag was moved. Trust `origin`.
 

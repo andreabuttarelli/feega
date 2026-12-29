@@ -91,17 +91,6 @@ Pictures are WebP files, at most 1600 px on the long side, in the `pictures/` fo
 
 When your app is off and a React, Svelte or HTML graphic frame has no up to date picture, Feega draws it from its files. The drawing is still: effects and mount hooks do not run. A frame that needs an image or font file, a package of its own, data, the browser while it renders, a shader, a Tailwind config or app providers is not drawn, and shows its older picture or its name. Frame code runs isolated, without network access.
 
-## Viewing boards on oh.feega.app
-
-Open **Boards** on a project card on oh.feega.app to see its boards without starting Feega Cloud. Each board is read from your team's GitHub connection and opens read-only: pan and zoom to look around, and use **All boards** to go back to the list.
-
-Choose **Edit** from the list or inside a board to open the project and make changes. Only **Edit** starts Feega Cloud.
-
-- Graphic frames show their saved picture, or are drawn from their files when no up to date picture exists. An outdated picture says **Older picture**.
-- An item that cannot be drawn here says **Choose Edit to see this one**. An item too large to load says **Too large to show here**.
-- Without a GitHub connection, the page says **Connect this project** and offers **Connect GitHub**.
-
-
 ## Arranging items
 
 The bottom bar holds Talk and Ask, the board's tools (text, image, link, doc, app view, graphic frame, component), then undo, redo and Zoom to fit. When the window is narrow the least used tools move under the three dots, never into a second row. Select items and a small bar floats above the selection, below it when there is no room above. With two or more items it aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo. `Cmd` or `Ctrl` with `C` copies the selected items and `V` pastes them into any board, keeping how they sit against each other.
@@ -152,7 +141,7 @@ An agent or a teammate that edits these files changes the open board within a se
 
 ## In the browser, without starting Cloud
 
-Boards also open at [oh.feega.app](https://oh.feega.app). Choose **Boards** on a project's card, then a board, on a computer or a phone. Nothing has to start first.
+Boards also open at [oh.feega.app](https://oh.feega.app). Choose **Boards** on a project's card, then a board, on a computer or a phone. Nothing has to start first. Feega reads each board through your team's GitHub connection.
 
 - Everybody who can see the project can look at its boards. People who can edit it can also move, resize, arrange, add, change and delete texts, notes, links and images, rename the board, make a new one, and undo and redo.
 - Changes save by themselves. The words beside the title say **Saved**, **Saving…** or **Not saved yet**. If you close the page, lose the connection or get signed out first, the changes stay in that browser and Feega offers to put them back.
