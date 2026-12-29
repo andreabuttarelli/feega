@@ -9,7 +9,7 @@ import { nextDue } from './clock';
 import { hearEvent } from './events';
 import { proactiveHandler, type MachinePorts } from './machine-api';
 import { memoryStore } from './memory-store';
-import { mayWake, RULES } from './rules';
+import { wakeOf, Wake, RULES } from './rules';
 import { RunKind, RunState, type Run } from './store';
 import { OrgRoleName } from '$lib/org-roles';
 import { PlanState } from '../cloud/plan';
@@ -45,7 +45,7 @@ function world() {
   const ticking: TickDeps = {
     store,
     now: () => clock.at,
-    mayRun: async (project) => state.member && state.paying && state.spenders.includes(project.userId),
+    mayRun: async (project) => (!state.member || !state.spenders.includes(project.userId) ? Wake.No : state.paying ? Wake.Yes : Wake.Unpaid),
     facts: async () => ({ head: 'abc', news: state.news }),
     ask: () => async (_system, text) => (asked.push(text), await state.onAsk(), state.reply),
     start: async (project) => (starts.push(project.projectId), state.start),
@@ -175,6 +175,20 @@ describe('a due routine of a sleeping Cloud project', () => {
     await w.tick();
 
     expect(w.starts).toEqual([]);
+  });
+
+  it('says once, quietly, that nothing ran for lack of credits', async () => {
+    const w = world();
+    (await w.enable()).stop();
+    w.state.paying = false;
+    w.clock.at = NOON + 31 * MINUTE;
+
+    await w.tick();
+    w.clock.at += HOUR;
+    await w.tick();
+
+    expect((await w.runs()).map((run) => [run.kind, run.line])).toEqual([[RunKind.Tell, expect.stringContaining('credits plan')]]);
+    expect(w.pushed).toHaveLength(1);
   });
 
   it('gives a refused start back to the queue and gives up on one nobody claims', async () => {
@@ -472,14 +486,14 @@ describe('spend', () => {
   });
 
   it.each([
-    ['a paid team', { state: PlanState.TeamPaid }, true],
-    ['a team whose subscription ended, credits or not', { state: PlanState.TeamUnpaid, onCloudPlan: false }, false],
-    ['a free team', { state: PlanState.SoloFree, onCloudPlan: false }, false],
-    ['a paid team out of credits', { state: PlanState.TeamPaid, outOfCredits: true }, false],
-    ['a consent holder who may no longer spend', { role: OrgRoleName.Developer }, false],
-    ['too few credits for one run', { balance: 0 }, false]
+    ['a paid team', { state: PlanState.TeamPaid }, Wake.Yes],
+    ['a team whose subscription ended, credits or not', { state: PlanState.TeamUnpaid, onCloudPlan: false }, Wake.Unpaid],
+    ['a free team', { state: PlanState.SoloFree, onCloudPlan: false }, Wake.Unpaid],
+    ['a paid team out of credits', { state: PlanState.TeamPaid, outOfCredits: true }, Wake.Unpaid],
+    ['a consent holder who may no longer spend', { role: OrgRoleName.Developer }, Wake.No],
+    ['too few credits for one run', { balance: 0 }, Wake.Unpaid]
   ])('wakes %s: %s', (_who, change, wakes) => {
-    expect(mayWake({ role: OrgRoleName.Owner, state: PlanState.TeamPaid, onCloudPlan: true, outOfCredits: false, balance: 100, ...change }, 5)).toBe(wakes);
+    expect(wakeOf({ role: OrgRoleName.Owner, state: PlanState.TeamPaid, onCloudPlan: true, outOfCredits: false, balance: 100, ...change }, 5)).toBe(wakes);
   });
 });
 

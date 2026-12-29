@@ -30,7 +30,7 @@ import type { Ask } from './decide';
 import { proactiveDb, proactiveStoreOf } from './db-store';
 import type { Home, MachinePorts } from './machine-api';
 import { pushOf } from './notice';
-import { RULES, mayWake, runCredits, switchedOn } from './rules';
+import { RULES, Wake, runCredits, switchedOn, wakeOf } from './rules';
 import type { Project, Run } from './store';
 import { Started, type Facts, type TickDeps } from './tick';
 import { watchesFor } from './watches';
@@ -67,14 +67,14 @@ async function allowanceFor(orgId: string) {
   return { state, allowance };
 }
 
-async function mayRun(project: Project): Promise<boolean> {
+async function mayRun(project: Project): Promise<Wake> {
   if (!(await teamProject(project.projectId))) {
-    return false;
+    return Wake.No;
   }
   const { state, allowance } = await allowanceFor(project.orgId);
   const standing = { role: await roleOf(project.orgId, project.userId), state, onCloudPlan: allowance.onCloudPlan, outOfCredits: Boolean(allowance.outOfCredits), balance: await creditLedger().balance(project.orgId) };
 
-  return mayWake(standing, runCredits);
+  return wakeOf(standing, runCredits);
 }
 
 const maySpend = async (orgId: string, userId: string): Promise<boolean> => {

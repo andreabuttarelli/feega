@@ -1,6 +1,6 @@
 import { isQuiet, nextDue } from './clock';
 import { Verdict, decide, type Ask } from './decide';
-import { DAY_MS, MILLI, RULES, monthStart, runCredits } from './rules';
+import { DAY_MS, MILLI, RULES, Wake, monthStart, runCredits } from './rules';
 import { Result, RunKind, RunState, type HeldEvent, type Limits, type NewRun, type ProactiveStore, type Project, type Run } from './store';
 
 export enum Started {
@@ -14,7 +14,7 @@ export type Facts = { head: string | null; news: string[] };
 export type TickDeps = {
   store: ProactiveStore;
   now: () => number;
-  mayRun: (project: Project) => Promise<boolean>;
+  mayRun: (project: Project) => Promise<Wake>;
   facts: (project: Project) => Promise<Facts>;
   ask: (project: Project) => Ask;
   start: (project: Project) => Promise<Started>;
@@ -25,6 +25,7 @@ export type TickDeps = {
 const CHECK_WOKE = 'a periodic check';
 const CEILING_WOKE = 'this month';
 const CEILING_LINE = 'Working by itself reached this month\'s limit of credits. It starts again on the 1st. Nothing more is charged.';
+const UNPAID_LINE = 'Nothing ran by itself: in Cloud it uses Feega credits, from the credits plan.';
 
 export const limitsOf = (runsPerDay: number, now = Date.now()): Limits => ({
   since: now - DAY_MS,
@@ -186,6 +187,15 @@ async function noteCeiling(deps: TickDeps, project: Project): Promise<void> {
   await addRun(deps, project, { key: `ceiling:${limits.month}`, kind: RunKind.Tell, agent: project.agents[0]?.id ?? '', wokeBy: CEILING_WOKE, content: '', line: CEILING_LINE });
 }
 
+async function noteUnpaid(deps: TickDeps, project: Project): Promise<void> {
+  const now = deps.now();
+  const due = project.routines.some((one) => one.nextAt !== null && one.nextAt <= now) || (await deps.store.events(project.projectId)).length > 0;
+  if (!due) {
+    return;
+  }
+  await addRun(deps, project, { key: `unpaid:${monthStart(now)}`, kind: RunKind.Tell, agent: project.agents[0]?.id ?? '', wokeBy: CEILING_WOKE, content: '', line: UNPAID_LINE });
+}
+
 async function startWork(deps: TickDeps, project: Project): Promise<void> {
   const now = deps.now();
   await settleStale(deps, await deps.store.open(project.projectId));
@@ -223,7 +233,11 @@ async function startWork(deps: TickDeps, project: Project): Promise<void> {
 }
 
 async function tickProject(deps: TickDeps, found: Project): Promise<void> {
-  if (!(await deps.mayRun(found))) {
+  const wake = await deps.mayRun(found);
+  if (wake === Wake.Unpaid) {
+    await noteUnpaid(deps, found);
+  }
+  if (wake !== Wake.Yes) {
     return;
   }
 

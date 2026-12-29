@@ -65,5 +65,16 @@ export type Standing = { role: OrgRole | null; state: PlanState; onCloudPlan: bo
 
 const PAID_STATES: ReadonlySet<PlanState> = new Set([PlanState.TeamPaid, PlanState.Bypass]);
 
-export const mayWake = ({ role, state, onCloudPlan, outOfCredits, balance }: Standing, runCredits: number): boolean =>
-  role !== null && can(role, OrgAction.Billing) && PAID_STATES.has(state) && onCloudPlan && !outOfCredits && balance >= runCredits;
+export enum Wake {
+  Yes = 'yes',
+  Unpaid = 'unpaid',
+  No = 'no'
+}
+
+export function wakeOf({ role, state, onCloudPlan, outOfCredits, balance }: Standing, runCredits: number): Wake {
+  if (role === null || !can(role, OrgAction.Billing)) {
+    return Wake.No;
+  }
+
+  return PAID_STATES.has(state) && onCloudPlan && !outOfCredits && balance >= runCredits ? Wake.Yes : Wake.Unpaid;
+}
