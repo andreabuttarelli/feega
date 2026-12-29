@@ -6,6 +6,8 @@ import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
 import { CHECKPOINT_REF } from '../checkpoints/snapshot';
 import { HOME_DIR, isPeekPath, peekIdOf } from './peek-path';
 import { UNSAVED_REFS_GLOB, unsavedRefOf } from './unsaved-base';
+
+const MUST_BE_NEW = '';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
 const FALLBACK_IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: 'noreply@feega.app', GIT_COMMITTER_NAME: 'Feega', GIT_COMMITTER_EMAIL: 'noreply@feega.app' };
@@ -111,8 +113,11 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     const home = await homeOf(id);
     const branch = `${branchRoot}${id}`;
     const unsaved = Number(await text(root, ['rev-list', '--count', rev, '--not', `--exclude=${branchRoot}*`, '--branches', '--remotes', '--tags', 'HEAD'])) > 0;
-    unsaved && (await must(root, ['update-ref', unsavedRefOf(branch), rev]));
-    await must(root, ['worktree', 'add', '-q', '-b', branch, home, rev]);
+    unsaved && (await must(root, ['update-ref', unsavedRefOf(branch), rev, MUST_BE_NEW]));
+    await must(root, ['worktree', 'add', '-q', '-b', branch, home, rev]).catch(async (error) => {
+      unsaved && (await run(root, ['update-ref', '-d', unsavedRefOf(branch)]));
+      throw error;
+    });
     const dir = join(home, await prefix());
     const origin = await top();
     await linkSiblings(origin, dirname(home));

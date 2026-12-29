@@ -9,7 +9,7 @@ import type { OpenAgent } from '../ai/agent-session';
 import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
 
-const UNSAVED_REFS = 'refs/feega/unsaved/';
+export const UNSAVED_REFS = 'refs/feega/unsaved/';
 const TITLE = 'Unsaved changes when the agent started';
 const NESTED_REPO = '/';
 const NAMED_AT_MOST = 20;
@@ -88,8 +88,8 @@ export async function missingNote(root: string, copy: string): Promise<string | 
   return missing.length ? `You work in a copy of the project. These files exist in the project but are not in your copy: ${missing.slice(0, NAMED_AT_MOST).join(', ')}${more > 0 ? ` and ${more} more` : ''}. Their absence is not a bug.` : null;
 }
 
-export async function shellEnvOf(copy: string): Promise<Record<string, string>> {
-  if (!(await markOf(copy))) {
+export async function shellEnvOf(copy: string, branch: string): Promise<Record<string, string>> {
+  if (!(await gitAt(copy)(['for-each-ref', unsavedRefOf(branch)])).trim()) {
     return {};
   }
 
@@ -100,6 +100,9 @@ export async function shellEnvOf(copy: string): Promise<Record<string, string>> 
 }
 
 export const keptLocal =
-  (open: OpenAgent, isCopy: (chat: string) => boolean): OpenAgent =>
-  async (launch, deps) =>
-    open(isCopy(deps.chat) ? { ...launch, env: { ...launch.env, ...(await shellEnvOf(deps.cwd)) } } : launch, deps);
+  (open: OpenAgent, branchOf: (chat: string) => string | null): OpenAgent =>
+  async (launch, deps) => {
+    const branch = branchOf(deps.chat);
+
+    return open(branch ? { ...launch, env: { ...launch.env, ...(await shellEnvOf(deps.cwd, branch)) } } : launch, deps);
+  };

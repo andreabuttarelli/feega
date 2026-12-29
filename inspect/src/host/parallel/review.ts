@@ -37,12 +37,13 @@ export function treeReview(git: GitRun) {
     }
 
     const ref = tree.branch ?? tree.head;
-    const fork = (await unsavedBaseOf(tree.branch)) ?? (await git(['merge-base', base, ref])).out.trim();
+    const unsaved = await unsavedBaseOf(tree.branch);
+    const fork = unsaved ?? (await git(['merge-base', base, ref])).out.trim();
     const files = parseNumstat((await at(path, ['diff', '--numstat', '--no-renames', fork])).out);
-    const [behind, ahead] = (await git(['rev-list', '--left-right', '--count', `${base}...${ref}`])).out.trim().split(/\s+/).map(Number);
+    const [behind, ahead] = (await git(['rev-list', '--left-right', '--count', `${base}...${ref}`, ...(unsaved ? [`^${unsaved}`] : [])])).out.trim().split(/\s+/).map(Number);
     const clean = !(await hasChanges(path));
 
-    return { base, path, branch: tree.branch ?? ref.slice(0, SHORT_SHA), files, ahead: ahead ?? 0, behind: behind ?? 0, clean, canFastForward: behind === 0 };
+    return { base, path, branch: tree.branch ?? ref.slice(0, SHORT_SHA), files, ahead: ahead ?? 0, behind: behind ?? 0, clean, canFastForward: behind === 0 && !unsaved };
   }
 
   async function merge(base: string, path: string, mode: MergeMode): Promise<Result> {

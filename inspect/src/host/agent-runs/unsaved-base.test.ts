@@ -188,27 +188,94 @@ describe('an agent copy of a folder with unsaved work', () => {
     expect(sh(remote, 'for-each-ref')).toBe('');
   });
 
+  async function pushedCopy() {
+    const { top, root, head } = repo();
+    const { remote, host } = remoteOf(top);
+    midEdit(root);
+    const { worktrees, checkout } = await copyOf(root);
+    const work = async (name: string) => {
+      writeFileSync(join(checkout.dir, 'src', name), `${name}\n`);
+      await worktrees.delta(checkout);
+    };
+    await work('agent.txt');
+
+    return { top, root, head, remote, host: host(root), checkout, work };
+  }
+
+  it('shows only the work of the agent after it merges newer commits', async () => {
+    const { head, remote, host, checkout } = await pushedCopy();
+    const tree = sh(checkout.dir, 'rev-parse', `${head}^{tree}`);
+    const newer = sh(checkout.dir, 'commit-tree', tree, '-p', head, '-m', 'newer');
+    sh(checkout.dir, 'merge', '-q', '--no-edit', newer);
+
+    expect((await host.open(checkout, 'main', 'title', 'body')).ok).toBe(true);
+    expect(sh(remote, 'merge-base', newer, checkout.branch)).toBe(newer);
+    expect(sh(remote, 'diff', '--name-only', newer, checkout.branch)).toBe('src/agent.txt');
+  });
+
+  it('sends nothing new when the agent did nothing new', async () => {
+    const { remote, host, checkout } = await pushedCopy();
+    await host.open(checkout, 'main', 'title', 'body');
+    const first = sh(remote, 'rev-parse', checkout.branch);
+    await host.push(checkout);
+
+    expect(sh(remote, 'rev-parse', checkout.branch)).toBe(first);
+  });
+
+  it('never undoes a commit that somebody else added to the pull request', async () => {
+    const { remote, host, checkout, work } = await pushedCopy();
+    await host.open(checkout, 'main', 'title', 'body');
+    const first = sh(remote, 'rev-parse', checkout.branch);
+    const theirs = sh(remote, 'commit-tree', `${first}^{tree}`, '-p', first, '-m', 'theirs');
+    sh(remote, 'update-ref', `refs/heads/${checkout.branch}`, theirs);
+    sh(checkout.dir, 'fetch', '-q', 'origin');
+    await work('later.txt');
+    await host.push(checkout);
+
+    expect(sh(remote, 'rev-parse', checkout.branch)).toBe(theirs);
+  });
+
+  it('sends nothing when the copy took in the unsaved work of another copy', async () => {
+    const { root, remote, host, checkout } = await pushedCopy();
+    writeFileSync(join(root, 'src/private.txt'), 'private\n');
+    const other = await gitWorktrees(root, ENV).add('other', await unsavedBase(root));
+    sh(checkout.dir, 'merge', '-q', '--no-edit', '-X', 'ours', other.branch);
+
+    expect((await host.open(checkout, 'main', 'title', 'body')).ok).toBe(false);
+    expect(sh(remote, 'for-each-ref')).toBe('');
+  });
+
+  it('leaves no mark when the copy cannot be made', async () => {
+    const { root } = repo();
+    midEdit(root);
+    sh(root, 'branch', 'feega/agent-taken');
+
+    await expect(gitWorktrees(root, ENV).add('taken', await unsavedBase(root))).rejects.toThrow();
+    expect(sh(root, 'for-each-ref', 'refs/feega')).toBe('');
+  });
+
   it.each([null, 'explicit'])('cannot be pushed from the shell of the agent (push address: %s)', async (address) => {
     const { top, root } = repo();
     const { remote } = remoteOf(top);
     address && sh(top, 'remote', 'set-url', '--push', 'origin', remote);
     midEdit(root);
     const { checkout } = await copyOf(root);
-    const env = { ...ENV, ...(await shellEnvOf(checkout.dir)) };
+    const env = { ...ENV, ...(await shellEnvOf(checkout.dir, checkout.branch)) };
 
     expect(() => execFileSync('git', ['push', '-u', 'origin', 'HEAD'], { cwd: checkout.dir, env, stdio: 'pipe' })).toThrow(/unsaved-changes-stay-on-this-computer/);
     expect(sh(remote, 'for-each-ref')).toBe('');
   });
 
-  it.each(['a shorter push rule of the person', 'another branch in the copy'])('stays blocked with %s', async (how) => {
+  it.each(['a shorter push rule of the person', 'another branch in the copy', 'a rebased copy'])('stays blocked with %s', async (how) => {
     const { top, root } = repo();
     const { remote } = remoteOf(top);
     sh(top, 'config', `url.${join(remote, '..')}/.pushInsteadOf`, `${join(remote, '..')}/`);
     midEdit(root);
     const { checkout } = await copyOf(root);
     how.startsWith('another') && sh(checkout.dir, 'checkout', '-q', '-b', 'mine');
+    how.includes('rebased') && sh(checkout.dir, 'commit', '-q', '--amend', '--no-edit', '-m', 'rewritten');
     let env: Record<string, string> = {};
-    const open = keptLocal(async (launch) => ((env = launch.env ?? {}), {} as never), () => true);
+    const open = keptLocal(async (launch) => ((env = launch.env ?? {}), {} as never), () => checkout.branch);
     await open({ command: 'agent', args: [] }, { chat: 'one', cwd: checkout.dir } as never);
 
     expect(() => execFileSync('git', ['push', 'origin', 'HEAD:refs/heads/x'], { cwd: checkout.dir, env: { ...ENV, ...env }, stdio: 'pipe' })).toThrow(/unsaved-changes-stay-on-this-computer/);
@@ -219,7 +286,7 @@ describe('an agent copy of a folder with unsaved work', () => {
     const { root } = repo();
     const { checkout } = await copyOf(root);
 
-    expect(await shellEnvOf(checkout.dir)).toEqual({});
+    expect(await shellEnvOf(checkout.dir, checkout.branch)).toEqual({});
   });
 
   it('protects two copies that start from the same work in the same second', async () => {
