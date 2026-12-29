@@ -41,4 +41,10 @@ describe('the agent at the top of a phone chat', () => {
     expect((await hub.setRoutine('mac|c1', 'daily', false))[0].enabled).toBe(false);
     expect(sent).toContainEqual({ kind: 'routine-enable', id: 'daily', enabled: false });
   });
+
+  it('lists the face the computer kept after the app opens again', async () => {
+    const { port } = link({ 'ai-list': { kind: 'ai-chats', chats: [{ id: 'c1', agent: 'claude', title: 'Hero', updatedAt: 1, createdAt: 1, running: false, face: look }] } });
+
+    expect((await new HostTransport(port).listThreads())[0].face).toEqual(look);
+  });
 });

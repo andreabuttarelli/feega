@@ -15,7 +15,7 @@ import { useTransport } from '../../src/transport/context';
 import { isAway } from '../../src/transport/away';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { usePhone } from '../../src/ui/use-phone';
-import { recallVoice, recentProject, rememberVoices, useTeam } from '../../src/ui/use-team';
+import { recallVoice, recentProject, rememberFace, useTeam } from '../../src/ui/use-team';
 
 enum Sheet {
   None = 'none',
@@ -52,7 +52,7 @@ function Chat({ id, project, draft, scroll, fixed }: Params) {
     setFailure('');
     setDressed(look);
     transport.setFace(id, look).then(
-      () => thread && rememberVoices([{ ...thread, face: look }]),
+      () => rememberFace(id, look),
       (error) => (setDressed(before), setFailure(String(error.message ?? error)))
     );
   };

@@ -15,13 +15,13 @@
   import Smile from '@lucide/svelte/icons/smile';
   import type { Snippet } from 'svelte';
   import type { FeegoLook } from '../../../packages/faces/src';
-  import { ToHost } from '../messages';
   import FacePicker from './FacePicker.svelte';
   import FeegoMark from './FeegoMark.svelte';
   import PhoneFrame from './PhoneFrame.svelte';
   import { ai } from './ai-state.svelte';
   import { nameOf } from './chat-face';
   import { faceSeed } from './chat-panels';
+  import { dressChat } from './dress-chat';
   import { feegoFace } from './feego-face.svelte';
   import { lookBook } from './look-book.svelte';
   import { SheetKind } from './phone';
@@ -100,7 +100,7 @@
     MOVES[heightAfterPull(height, moved)]();
   };
 
-  const chat = $derived(store?.chat ?? null);
+  const chat = $derived((store ?? ai).chat);
   const name = $derived((chat && nameOf(ai.chats, chat)) || def?.name || 'Feego');
   const seed = $derived(chat ? faceSeed(chat) : def?.slug);
   const look = $derived(seed ? lookBook.lookOf(seed) : feegoFace.look);
@@ -110,10 +110,7 @@
     over === SheetKind.FeegoAgent || (agentPage = ROOT_PAGE);
   });
 
-  const dress = (next: FeegoLook) => {
-    chat === null && feegoFace.hear(next);
-    shared.tohost({ kind: ToHost.FeegoFaceSet, look: next, ...(chat && { chat }) });
-  };
+  const dress = (next: FeegoLook) => dressChat(chat, next, shared.tohost);
 
   const openAgent = () => onover(SheetKind.FeegoAgent);
   const adding = () => over === SheetKind.FeegoAdd;

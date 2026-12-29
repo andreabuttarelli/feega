@@ -5,7 +5,7 @@ import type { Speaker } from '../state/speaker';
 import { color } from '../theme';
 import { AvatarPicker } from './AvatarPicker';
 import { RoutineDetail, RoutineList, useRoutines } from './RoutinesScreen';
-import { Sheet, SheetSize } from './Sheet';
+import { Sheet, SheetSize, TitleCase } from './Sheet';
 import { SheetNote, SheetRow } from './SheetRow';
 
 enum Page {
@@ -27,7 +27,7 @@ export function AgentSheet({ thread, speaker, onDress, failure, onChats, onClose
   const back = () => (routine ? setOpen(null) : setPage(Page.Root));
 
   return (
-    <Sheet title={titles[page]} size={page === Page.Root ? undefined : SheetSize.Tall} onBack={page === Page.Root ? undefined : back} onClose={onClose}>
+    <Sheet title={titles[page]} titleCase={page === Page.Root || routine ? TitleCase.Kept : TitleCase.Lower} size={page === Page.Root ? undefined : SheetSize.Tall} onBack={page === Page.Root ? undefined : back} onClose={onClose}>
       {page === Page.Root && (
         <>
           {onDress && <SheetRow lead={<Smile size={ICON} color={color.text2} />} title="Avatar" chevron onPress={() => setPage(Page.Avatar)} />}

@@ -5,6 +5,8 @@ import { AcpId } from '../host/ai/acp-agents';
 import PhoneFeego from './PhoneFeego.svelte';
 import { ai } from './ai-state.svelte';
 import { chatFaces } from './chat-faces.svelte';
+import { faceSeed } from './chat-panels';
+import { lookBook } from './look-book.svelte';
 import { SheetKind } from './phone';
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -78,5 +80,26 @@ describe('the agent at the top of the phone chat', () => {
     const rows = [...find('phone-add').querySelectorAll('[data-testid^="menu-row-"]')].map((row) => row.getAttribute('data-testid')!.replace('menu-row-', ''));
 
     expect(rows).toEqual(expect.arrayContaining(['files', 'apps', 'provider', 'model', 'reasoning', 'asks']));
+  });
+});
+
+describe('a chat on a phone before anything else', () => {
+  const dressHexagon = () => (click('phone-agent-avatar'), click('face-shape-hexagon'));
+
+  it('keeps the name and face of the chat when the project has no lead agent', () => {
+    mounted = mount(PhoneFeego, { target: document.body, props: { open: true, def: null, store: null, over: SheetKind.FeegoAgent, onover, routines, tohost, capture: async () => null, context: null, onsee: () => undefined, onclose: () => undefined } as never });
+    flushSync();
+
+    expect(find('phone-agent-head').textContent).toContain('Margherita');
+    dressHexagon();
+    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.FeegoFaceSet, chat: 'c1' }));
+  });
+
+  it('wears the picked face while the chat has no messages', () => {
+    ai.chat = 'draft';
+    show(SheetKind.FeegoAgent);
+    dressHexagon();
+
+    expect(lookBook.lookOf(faceSeed('draft')).shape).toBe('hexagon');
   });
 });

@@ -14,9 +14,14 @@ export enum SheetSize {
 
 const HEIGHT: Record<SheetSize, `${number}%`> = { [SheetSize.Short]: '55%', [SheetSize.Tall]: '88%' };
 
-type Props = { title: string; onClose: () => void; onBack?: () => void; size?: SheetSize; children: ReactNode };
+export enum TitleCase {
+  Lower = 'lower',
+  Kept = 'kept'
+}
 
-export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children }: Props) {
+type Props = { titleCase?: TitleCase; title: string; onClose: () => void; onBack?: () => void; size?: SheetSize; children: ReactNode };
+
+export function Sheet({ title, onClose, onBack, size = SheetSize.Short, titleCase = TitleCase.Lower, children }: Props) {
   const { bottom } = useSafeAreaInsets();
   const swipe = useMemo(
     () =>
@@ -42,7 +47,7 @@ export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children
                 <ChevronLeft size={20} color={color.text2} />
               </Pressable>
             )}
-            <Text style={styles.title} numberOfLines={2}>{title.toLowerCase()}</Text>
+            <Text style={styles.title} numberOfLines={2}>{titleCase === TitleCase.Kept ? title : title.toLowerCase()}</Text>
             <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
               <X size={18} color={color.text2} />
             </Pressable>
