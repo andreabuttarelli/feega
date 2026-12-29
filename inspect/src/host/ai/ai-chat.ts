@@ -1542,8 +1542,25 @@ export function aiChat(deps: AiChatDeps) {
     };
     const next = chat.line.then(job);
     chat.line = next;
+    const { run } = peer.turn;
+    run.mark && inRun.set(run, (inRun.get(run) ?? new Set()).add(chat));
 
     return next;
+  };
+
+  const inRun = new WeakMap<Run, Set<Chat>>();
+
+  const finish = async (run: Run): Promise<void> => {
+    const members = (): Chat[] => [...(inRun.get(run) ?? [])];
+    let seen: Promise<unknown>[] = [];
+    let lines = members().map((chat) => chat.line);
+    while (lines.length !== seen.length || lines.some((line, at) => line !== seen[at])) {
+      seen = lines;
+      await Promise.all(seen);
+      lines = members().map((chat) => chat.line);
+    }
+    delete run.mark;
+    members().forEach((chat) => relay.mark(chat.record.id, undefined));
   };
 
   const waiting = new Map<string, string>();
@@ -1567,16 +1584,6 @@ export function aiChat(deps: AiChatDeps) {
 
   const hiredAs = (def: AgentDef, agents: AgentDef[], mark: string | undefined): Promise<Chat | string> => hired(mark ? { ...def, provider: AcpId.Feega } : def, agents);
 
-  const linesDone = async (): Promise<void> => {
-    let seen: Promise<unknown>[] = [];
-    let lines = [...chats.values()].map((c) => c.line);
-    while (lines.some((line, at) => line !== seen[at])) {
-      seen = lines;
-      await Promise.all(seen);
-      lines = [...chats.values()].map((c) => c.line);
-    }
-  };
-
   async function news(ask: { agent: string; from: string; text: string; runId: string }): Promise<Outcome> {
     load();
     await deps.credits?.();
@@ -1588,8 +1595,9 @@ export function aiChat(deps: AiChatDeps) {
     }
     const chat = chatFor(def.slug, ask.runId) ?? quiet({ ...def, provider: AcpId.Feega }, agents);
     const from: PeerFrom = { slug: NEWS_SENDER, name: ask.from, provider: AcpId.Feega };
-    const outcome = await converse(chat, { from, kind: PeerKind.Message, turn: { run: { messages: 0, stopped: false, mark: ask.runId }, chain: [def.slug] } }, ask.text);
-    await linesDone();
+    const run: Run = { messages: 0, stopped: false, mark: ask.runId };
+    const outcome = await converse(chat, { from, kind: PeerKind.Message, turn: { run, chain: [def.slug] } }, ask.text);
+    await finish(run);
 
     return outcome;
   }

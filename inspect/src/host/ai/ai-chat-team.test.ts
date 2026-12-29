@@ -560,13 +560,25 @@ describe('news from a connected app', () => {
     expect(own.items.flatMap((item) => (item.kind === ItemKind.Peer ? [item.from.name] : item.kind === ItemKind.Agent ? ['reply'] : []))).toEqual(['gmail', 'reply', 'slack', 'reply']);
   });
 
-  it('is handed on only by message, to a teammate that also works on Feega credits', async () => {
+  it('leaves the chats free as soon as its work is done', async () => {
     const { chat, records } = setup(TEAM, [], feega);
     await news(chat);
     const [own] = records('ui-polisher');
 
     const delegated = await chat.delegate({ from: own.id, task: 'x', isolation: Isolation.Project } as never);
+
+    expect(delegated.ok).toBe(true);
+  });
+
+  it('is handed on while it runs only by message, to a teammate that also works on Feega credits', async () => {
+    const { chat, records } = setup(TEAM, [], feega);
+    const running = news(chat);
+    await eventually(() => (records('ui-polisher')[0]?.items.length ?? 0) > 0);
+    const [own] = records('ui-polisher');
+
+    const delegated = await chat.delegate({ from: own.id, task: 'x', isolation: Isolation.Project } as never);
     await chat.message({ from: own.id, to: 'copy-editor', text: 'yours', reply: ReplyTo.Thread });
+    await running;
 
     expect(delegated.ok).toBe(false);
     expect(records('copy-editor').map((record) => record.agent)).toEqual([AcpId.Feega]);

@@ -366,7 +366,7 @@ describe('the look at what is new', () => {
     expect(w.questions).toHaveLength(1);
   });
 
-  it('looks once a day, in daytime, at apps that send no events', async () => {
+  it('looks once a week, in daytime, at apps that send no events', async () => {
     const w = world();
     w.state.routines = [];
     w.state.connected = ['slack', 'gmail'];
@@ -374,12 +374,17 @@ describe('the look at what is new', () => {
     w.clock.at = NOON + 4 * HOUR;
 
     await w.tick();
-    w.clock.at += 4 * HOUR;
+    w.clock.at += 24 * HOUR;
     await w.tick();
 
     const runs = await w.runs();
     expect(runs).toMatchObject([{ wokeBy: 'slack', routineId: null, agent: 'growth', content: expect.stringContaining('slack') }]);
     expect(runs).toHaveLength(1);
+
+    w.clock.at += 7 * 24 * HOUR;
+    await w.tick();
+
+    expect((await w.runs()).filter((run) => run.wokeBy === 'slack')).toHaveLength(2);
   });
 
   it('only notifies when the news is worth knowing but not acting on', async () => {

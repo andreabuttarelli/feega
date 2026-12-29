@@ -1,4 +1,4 @@
-import { ToolRefusal, type AppTool, type AppsPort } from '../mcp/ports';
+import { PolicyRefusal, ToolRefusal, type AppTool, type AppsPort } from '../mcp/ports';
 
 const BASE = 'https://backend.composio.dev/api/v3.1';
 const SEARCH_LIMIT = 10;
@@ -48,10 +48,10 @@ export function composioApps({ apiKey, fetcher = fetch }: Config): AppsPort {
     async read(orgId, tool, args, apps) {
       const found = await call<{ toolkit?: { slug?: string }; tags?: string[] }>(`/tools/${encodeURIComponent(tool)}`);
       if (!apps.includes(found.toolkit?.slug ?? '')) {
-        throw new ToolRefusal(NOT_FOLLOWED);
+        throw new PolicyRefusal(NOT_FOLLOWED);
       }
       if (!onlyReads(found.tags)) {
-        throw new ToolRefusal(NOT_READ_ONLY);
+        throw new PolicyRefusal(NOT_READ_ONLY);
       }
 
       return run(orgId, tool, args);

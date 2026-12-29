@@ -136,7 +136,7 @@ async function silentCheck(deps: TickDeps, project: Project): Promise<void> {
     return;
   }
   const names = apps.join(', ');
-  await addRun(deps, project, { key: `apps:${Math.floor(deps.now() / DAY_MS)}`, agent, wokeBy: names, content: `These connected apps send no events. Look at what is new in them with their read tools: ${names}`, line: '' });
+  await addRun(deps, project, { key: `apps:${Math.floor(deps.now() / RULES.silentAppsEveryMs)}`, agent, wokeBy: names, content: `These connected apps send no events. Look at what is new in them with their read tools: ${names}`, line: '' });
 }
 
 async function periodicCheck(deps: TickDeps, project: Project): Promise<Project> {

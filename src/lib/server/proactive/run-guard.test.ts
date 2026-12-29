@@ -18,10 +18,14 @@ vi.mock('$lib/server/proactive/live', () => ({
   machineRead: (reader: Reader, tool: string, args: Record<string, unknown>) => readForRun({ read: port().read, log: memoryStore().logRead, now: Date.now }, reader, tool, args)
 }));
 
+let said: string | undefined;
+
 const call = async (tags: string[], reader: Reader | null) => {
   Object.assign(state, { tags, reader, executed: [] });
   const request = new Request('https://oh.test/api/v1/apps/run', { method: 'POST', body: JSON.stringify({ tool: 'ZORBLAX_THING' }) });
   const answer = await POST({ request, url: new URL(request.url) } as never);
+
+  said = ((await answer.json()) as { error?: string }).error;
 
   return [answer.status, state.executed.length];
 };
@@ -31,6 +35,13 @@ const run = { orgId: 'org', runId: 'run1', apps: ['zorblax'] };
 describe('running an app tool while an automatic run is open', () => {
   it('refuses anything that is not only reading', async () => {
     expect(await call(['createHint'], run)).toEqual([400, 0]);
+    expect(said).toBe('I am finishing something for the project, try again in a few minutes.');
+  });
+
+  it('says the same for an app the run does not follow', async () => {
+    await call(['createHint'], { ...run, apps: [] });
+
+    expect(said).toBe('I am finishing something for the project, try again in a few minutes.');
   });
 
   it('lets a read through', async () => {

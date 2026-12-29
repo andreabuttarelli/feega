@@ -121,3 +121,5 @@ export type McpPorts = { apps: AppsPort; projects: ProjectsPort; repo: RepoPort;
 export type Caller = { userId: string; orgIds: string[]; editOrgIds: string[]; client?: string; grant?: Level };
 
 export class ToolRefusal extends Error {}
+
+export class PolicyRefusal extends ToolRefusal {}
