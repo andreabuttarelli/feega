@@ -8,6 +8,8 @@ import { stampedTree, type Reader, type Stamped } from './frame-tree';
 import { compilerOf, readHtmlTree, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { pictureSize, sizeAsked } from './picture';
+import type { SavedShot } from './saved-picture';
+import { forgetPictures, savePicture, savedShots } from './saved-picture-store';
 import { markOf, type DirectionMark } from './prototype';
 import { unfurl,type Fetch } from './unfurl';
 import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
@@ -28,9 +30,11 @@ export type Ask =
   | { op: 'remove'; board: string; ids: string[] }
   | { op: 'unfurl'; board: string; id: string }
   | { op: 'tree'; board: string; id: string }
+  | { op: 'pictures'; board: string }
+  | { op: 'picture'; board: string; id: string; stamp: string; webp: string }
   | { op: 'export'; board: string; id: string; scale: number; png: string; downloads?: boolean };
 
-export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; saved?: string; tree?: Stamped; stamp?: string; conflict?: string } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; saved?: string; tree?: Stamped; stamp?: string; conflict?: string; shots?: Record<string, SavedShot> } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -301,6 +305,7 @@ async function removeItems(root: string, board: string, ids: string[]): Promise<
   return edit(root, board, async (layout) => {
     const gone = layout.items.filter((one) => ids.includes(one.id));
     await Promise.all(gone.map((one) => rm(join(dirOf(root, board), one.source), { force: true })));
+    await forgetPictures(root, board, gone.map((one) => one.id));
 
     return { ...layout, items: layout.items.filter((one) => !ids.includes(one.id)) };
   });
@@ -358,6 +363,23 @@ async function innerTree(root: string, board: string, id: string): Promise<Reply
   return { ok: true, tree, stamp: tree.stamp };
 }
 
+async function pictures(root: string, board: string): Promise<Reply> {
+  const read = await loadBoard(root, board);
+
+  return read ? { ok: true, shots: await savedShots(root, board, read.items) } : fail(UNKNOWN_BOARD);
+}
+
+async function pictured(root: string, board: string, id: string, stamp: string, webp: string): Promise<Reply> {
+  const read = await loadBoard(root, board);
+  const item = read?.items.find((one) => one.id === id);
+  if (!item) {
+    return fail(read ? 'This item does not exist' : UNKNOWN_BOARD);
+  }
+  await savePicture(root, board, item, stamp, webp);
+
+  return { ok: true };
+}
+
 const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
   switch (ask.op) {
     case 'list':
@@ -388,6 +410,10 @@ const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
       return unfurled(root, ask.board, ask.id, fetcher);
     case 'tree':
       return innerTree(root, ask.board, ask.id);
+    case 'pictures':
+      return pictures(root, ask.board);
+    case 'picture':
+      return pictured(root, ask.board, ask.id, ask.stamp, ask.webp);
     case 'export':
       return exported(root, ask.board, ask.id, ask.scale, ask.png, ask.downloads === true);
   }
@@ -434,6 +460,8 @@ const pickBox = (box: Partial<Box>): Partial<Box> => Object.fromEntries(BOX_FIEL
 
 const noNetwork: Fetch = () => Promise.reject(new Error('offline'));
 
+const UNLOCKED = new Set<Ask['op']>(['list', 'tree', 'pictures', 'picture']);
+
 export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork): Promise<Reply> {
   const board = boardOf(ask);
   if (board !== null && !isSafeId(board)) {
@@ -442,7 +470,7 @@ export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork)
   if (ask.op === 'add' && ask.item.id !== undefined && !isSafeId(ask.item.id)) {
     return fail(UNSAFE);
   }
-  if (ask.op === 'list' || ask.op === 'tree') {
+  if (UNLOCKED.has(ask.op)) {
     return run(root, ask, fetcher).catch((error) => fail(error instanceof Error ? error.message : String(error)));
   }
 

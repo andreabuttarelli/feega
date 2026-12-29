@@ -112,6 +112,7 @@ import { ghHost } from './agent-runs/gh-host';
 import { gitEditTrees } from './edit-destination/git-edit-trees';
 import { reviewNote } from './proposals/review-note';
 import { watchUnder } from './variants-watch';
+import { isSavedPicture } from '../../../packages/boards/src/saved-picture';
 import { Reason } from './settings-safe/settings-backup';
 import { settingsGuard, type SettingsGuard } from './settings-safe/settings-guard';
 import { settingsUntracked } from './settings-safe/settings-tracking';
@@ -1487,7 +1488,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const routinesStop = routinesNow.start();
   let proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
   const boardsMoved = () => void post({ kind: ToView.BoardsChanged });
-  let boardsWatching = watchUnder(BOARDS_DIR)(root, boardsMoved);
+  let boardsWatching = watchUnder(BOARDS_DIR, isSavedPicture)(root, boardsMoved);
   let asksWatching = watchUnder(SIGNALS_DIR)(root, proposalsHeard);
   proposalsHeard();
   const pageVariantsMoved = async () => {
@@ -2682,7 +2683,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     proposalsWatching.dispose();
     proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
     boardsWatching.dispose();
-    boardsWatching = watchUnder(BOARDS_DIR)(root, boardsMoved);
+    boardsWatching = watchUnder(BOARDS_DIR, isSavedPicture)(root, boardsMoved);
     routinesWatching.dispose();
     routinesWatching = watchUnder(ROUTINES_DIR)(root, () => void routinesShown());
     asksWatching.dispose();

@@ -114,8 +114,6 @@ export function viewFromFlow(flow: Pick<Flow, 'start' | 'steps'>, index: number,
   return { route: flow.start, device, scroll: { top: scrolled, inner: [] }, steps };
 }
 
-const APP_NOTES: Partial<Record<ServerState, string>> = { [ServerState.Stopped]: "The app isn't running.", [ServerState.Restarting]: 'The app is restarting.' };
+const APP_DOWN = new Set<ServerState>([ServerState.Stopped, ServerState.Restarting]);
 
-export const appNote = (state: ServerState): string | null => APP_NOTES[state] ?? null;
-
-export const appIsDown = (state: ServerState): boolean => appNote(state) !== null;
+export const appIsDown = (state: ServerState): boolean => APP_DOWN.has(state);

@@ -8,11 +8,13 @@ const SETTLE_MS = 120;
 
 const inside = (dir: string, name: string) => `${name}${sep}`.startsWith(`${dir}${sep}`);
 
-export const watchUnder = (dir: string): Watch => (root, changed) => {
+const nothing = (): boolean => false;
+
+export const watchUnder = (dir: string, skipped: (name: string) => boolean = nothing): Watch => (root, changed) => {
   let timer: NodeJS.Timeout | undefined;
   try {
     const handle = watch(root, { recursive: process.platform !== 'linux' || !isCrowded(root), persistent: false }, (_, name) => {
-      if (!name || !inside(dir, String(name))) {
+      if (!name || !inside(dir, String(name)) || skipped(String(name).split(sep).join('/'))) {
         return;
       }
       clearTimeout(timer);

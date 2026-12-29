@@ -5,14 +5,13 @@
   import { untrack } from 'svelte';
   import { BRIDGE_READY } from '../messages';
   import { Size } from './sizes';
-  import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf, viewOf as viewStateOf } from './board-view';
+  import { Phase, appIsDown, boxOfDevice, holdsPicture, noteOf, viewOf as viewStateOf } from './board-view';
   import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, retryTree, woke, reset, returned, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
   import { type FrameSize } from '../../../packages/boards/src/frame';
   import { sourceOf } from '../../../packages/boards/src/frame-flavor';
   import { extOfImage } from '../../../packages/boards/src/kinds';
   import { toHost } from './host';
-  import { ServerAction, ServerState, ToHost } from '../messages';
-  import { ACTION_LABEL } from './server-look';
+  import { ServerState, ToHost } from '../messages';
   import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
   import type { Pick } from '../messages';
   import CanvasShell from './CanvasShell.svelte';
@@ -61,6 +60,8 @@
   import PrototypeBar from './PrototypeBar.svelte';
   import PrototypeNotes from './PrototypeNotes.svelte';
   import { judged, variantUrlsOf, NO_REVIEW, type Reviewing } from './prototype-view';
+  import { Drawn, PICTURED_KINDS, drawnFrom, pictureScale } from '../../../packages/boards/src/saved-picture';
+  import { keepPicture, loadPictures, nextToPicture, pictures, savedOf, skipPicture, whenIdle } from './board-pictures.svelte';
 
   type Props = { review?: Reviewing; phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null };
 
@@ -83,7 +84,7 @@
   const MOVE_THRESHOLD_PX = 3;
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; fitStart: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
+  let shell = $state<{ revealed: (key: string) => boolean; reported: (key: string) => boolean; photograph: (key: string, scale: number) => Promise<string | null>; focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; fitStart: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -411,7 +412,63 @@
 
   const serverDown = $derived(appIsDown(app));
 
-  const holding = (tile: Tile): boolean => holdsPicture({ run: views.runs[tile.key], pictured: shell?.pictured(tile.key) === true, down: serverDown });
+  const pictureOfTile = (tile: Tile) => savedOf(board.id, tile.key)?.picture ?? null;
+
+  const drawnOf = (tile: Tile): Drawn => drawnFrom({ live: !serverDown && tile.target !== null, picture: pictureOfTile(tile) !== null });
+
+  const mountPending = (tile: Tile): boolean => tile.item.kind !== ItemKind.View && shell?.reported(tile.key) !== true;
+
+  const holding = (tile: Tile): boolean => holdsPicture({ run: views.runs[tile.key], pictured: shell?.pictured(tile.key) === true, down: serverDown }) || (pictureOfTile(tile) !== null && (drawnOf(tile) === Drawn.Picture || mountPending(tile)));
+
+  const offline = (tile: Tile): boolean => tile.target === null || (serverDown && shell?.revealed(tile.key) !== true);
+
+  const viewDrawn = (tile: Tile): boolean => views.runs[tile.key]?.phase === Phase.Ready && !variantUrls[tile.key];
+
+  const liveDrawn = (tile: Tile): boolean => shell?.revealed(tile.key) === true && (tile.item.kind === ItemKind.View ? viewDrawn(tile) : shell.reported(tile.key));
+
+  const stillBoard = $derived(!camera.moving && !gesturing && marquee === null && editingId === null && boards.inside === null && views.using === null && !serverDown);
+
+  const picturedShape = $derived(JSON.stringify(items.filter((one) => PICTURED_KINDS.has(one.kind)).map((one) => [one.id, one.content, one.w, one.h])));
+
+  $effect(() => {
+    void changed;
+    const id = board.id;
+    picturedShape === '[]' || gesturing || untrack(() => void loadPictures(id));
+  });
+
+  const DRAWING_LIMIT_MS = 20000;
+  let picturing = $state<string | null>(null);
+
+  $effect(() => {
+    if (!stillBoard || pictures.busy || picturing !== null) {
+      return;
+    }
+    const tile = nextToPicture(board.id, tiles);
+
+    return tile ? whenIdle(() => (picturing = tile.key)) : undefined;
+  });
+
+  $effect(() => {
+    const key = picturing;
+    if (key === null) {
+      return;
+    }
+    const id = board.id;
+    const limit = setTimeout(() => (skipPicture(id, key), (picturing = null)), DRAWING_LIMIT_MS);
+
+    return () => clearTimeout(limit);
+  });
+
+  $effect(() => {
+    const tile = picturing === null ? null : tileOf(picturing);
+    if (!tile || !stillBoard || pictures.busy || !liveDrawn(tile)) {
+      return;
+    }
+    const id = board.id;
+    const photograph = async () => (await shell?.photograph(tile.key, pictureScale(tile.width, tile.height))) ?? null;
+
+    return whenIdle(() => void keepPicture(id, tile.key, photograph).finally(() => (picturing = null)));
+  });
 
   $effect(() => {
     if (serverDown) {
@@ -824,14 +881,18 @@
   reload={views.reload}
   {generation}
   editing={views.using}
-  pinned={views.using ? [views.using] : []}
+  pinned={[views.using ?? picturing].filter((key) => key !== null)}
   onclose={() => (boards.selected = [])}
   onempty={sweep}
   labelRoom={(tile) => labelRoom(tile.item, items)}
 >
   {#snippet card(tile: Tile, state: CardState, reason: string)}
-    {#if tile.target === null}
-      <span class="note" data-testid="board-frame-offline">Start the app to see this frame</span>
+    {@const saved = savedOf(board.id, tile.key)}
+    {#if saved?.picture && (state !== CardState.Failed || serverDown)}
+      <img class="saved" src={saved.picture} alt="" draggable="false" decoding="async" data-testid="board-frame-picture" />
+      {#if saved.older && drawnOf(tile) === Drawn.Picture}<span class="older" data-testid="board-frame-older">Older picture</span>{/if}
+    {:else if offline(tile)}
+      <span class="note" data-testid="board-frame-placeholder">{VIEWS[tile.item.kind].name(tile.item)}</span>
     {:else if state === CardState.Failed && tile.item.kind === ItemKind.Component}
       {@const note = missingNote(VIEWS[tile.item.kind].name(tile.item), reason, componentView.controls[tile.key] ?? null)}
       <span class="note missing" data-testid="board-component-missing" title={reason}><strong>{note.title}</strong>{note.detail}<br />{note.hint}</span>
@@ -952,9 +1013,6 @@
     {#if prototype && !alone}
       <PrototypeBar {prototype} {directions} picked={boards.selected.length === 1 ? boards.selected[0] : null} stale={review.stale} refused={review.refused} onpick={(id) => ((boards.selected = [id]), revealItem(id))} onbring={review.onbring} onundo={review.onundo} onload={review.onload} onopen={review.onopen} onask={review.onask} />
     {/if}
-    {#if serverDown}
-      <div class="offline" role="status" data-testid="board-app-offline"><span>{appNote(app)}</span>{#if app === ServerState.Stopped}<button type="button" data-testid="board-app-start" onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.Start })}>{ACTION_LABEL[ServerAction.Start]}</button>{/if}</div>
-    {/if}
     {#if board.items.length === 0 && !pagesShown()}
       <BoardStart onpick={addFrame} />
     {:else if board.items.length === 0}
@@ -988,6 +1046,33 @@
     .sheet {
       animation: none;
     }
+  }
+
+  :global(.card:has(.saved)) {
+    outline: none;
+    animation: none;
+  }
+
+  .saved {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    object-position: top left;
+    border-radius: inherit;
+  }
+
+  .older {
+    position: absolute;
+    right: calc(6px / var(--zoom, 1));
+    bottom: calc(6px / var(--zoom, 1));
+    padding: calc(2px / var(--zoom, 1)) calc(6px / var(--zoom, 1));
+    border-radius: calc(4px / var(--zoom, 1));
+    background: var(--ui-bg, #0f0f0f);
+    color: var(--ui-text-2, #8f8f8f);
+    font-size: calc(11px / var(--zoom, 1));
   }
 
   .label-rename {
@@ -1165,34 +1250,7 @@
     font-weight: 600;
   }
 
-  .offline {
-    position: absolute;
-    bottom: 72px;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 4px 4px 12px;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    border-radius: var(--ui-radius-lg);
-    background: var(--ui-panel);
-    box-shadow: 0 0 0 1px var(--ui-accent), 0 4px 18px color-mix(in srgb, #000 12%, transparent);
-    color: var(--ui-text);
-    font-size: var(--ui-text-sm);
-    pointer-events: auto;
-  }
 
-  .offline button {
-    height: 28px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent);
-    color: #fff;
-    font: inherit;
-    cursor: pointer;
-  }
 
   .actions {
     display: flex;
