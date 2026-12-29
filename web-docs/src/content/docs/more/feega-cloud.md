@@ -5,11 +5,11 @@ sidebar:
   order: 7
 ---
 
-Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.app/app](https://oh.feega.app/app), the projects page of your team. Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. Live links are part of the paid plan. A link that opens an app in the browser is a **Cloud link**.
+Feega Cloud runs your app and the Feega editor in a browser tab, from [oh.feega.app/app](https://oh.feega.app/app), the projects page of your team. Nothing is installed on your computer. Any signed-in user can open it. It is in early development, can be unstable and supports only some apps: the first time you open it, Feega says so. For the full experience use Feega on your computer, and share a **Live link** from there to collaborate in real time. Live links are part of Feega Teams. A link that opens an app in the browser is a **Cloud link**.
 
 ## Price
 
-For a limited time Feega Cloud is free for every team, any number of editors and viewers: opening apps in the browser, inviting editors, Live links, Cloud links, collaborators-only sharing and client previews. Cloud sandboxes stay a paid feature. Feega shows a notice in Feega Cloud during the last 14 days. Afterwards, opening an app in the browser is free while your team has one editor, and Live links and real-time collaboration need a subscription, a seat for every editor who shares: €15 per editor per month or €12 on the annual plan (in US dollars: $15 or $12), and promotion codes work at checkout. Content editors and viewers are always free. Until a team with several editors subscribes, only its owner can use Feega Cloud, and the other developers see a screen asking the owner to subscribe. See [Collaborate live](/editing/collaborate-live/) for how this applies to sharing.
+Feega Cloud is a subscription for one person: €20, €50 or €100 a month (in US dollars: $20, $50 or $100). It adds AI credits and projects that run in the cloud. Live links and real-time collaboration are part of Feega Teams: from €15 per editor per month or €12 on the annual plan (in US dollars: $15 or $12) after a 7-day free trial, a seat for every editor who shares, and promotion codes work at checkout. Content editors and viewers are always free. See [Collaborate live](/editing/collaborate-live/) for how this applies to sharing.
 
 ## Open a repo
 
@@ -65,7 +65,7 @@ Edits live in the browser tab until you download a patch or open a pull request.
 
 - **Use with local agent**, in the Feega menu, gives a command for your computer: see [Use Feega Cloud with your local agent](/more/cloud-with-local-agent/).
 - **Share** in the editor creates a Live link, not a Cloud link, and needs a subscription: see [Collaborate live](/editing/collaborate-live/).
-- A client preview is a signed, expiring link to a static build, made from **Share** > **Client preview** > **Make client link**. It is part of Feega Cloud: without a subscribed team the section is disabled and shows **Needs Feega Cloud**, a link to your team page. Links you already made keep working until they expire.
+- A client preview is a signed, expiring link to a static build, made from **Share** > **Client preview** > **Make client link**. It is part of Feega Teams: without a subscribed team the section is disabled and shows **Needs Feega Teams**, a link to your team page. Links you already made keep working until they expire.
 - It builds Vite apps, SvelteKit apps with any adapter and Next.js apps with `output: 'export'`. For SvelteKit, Feega builds inside the VM with `@sveltejs/adapter-static` and a single-page fallback, so your `package.json` and `svelte.config.js` stay as they are. Pages without a server still work. Server load functions, form actions and API routes cannot run in a static preview: the link comes with a notice listing which of them your app uses.
 
 On a phone the editor switches to a phone layout, with the settings in a sheet. A phone does not keep the installed dependencies for the next open, so a repeat open installs again.
@@ -76,10 +76,10 @@ If the browser closes the tab because a project needs more memory than it gives,
 
 Open [oh.feega.app/app/team](https://oh.feega.app/app/team), or choose **Team** in the account menu.
 
-- For a limited time every team uses Feega Cloud for free, with any number of editors. Afterwards one editor opens apps in Feega Cloud for free. Live links and real-time collaboration need a seat for every editor, €15 a month each, or €12 on the annual plan (US dollars: $15 or $12). Content editors and viewers are free and unlimited.
+- Feega Teams lets a team collaborate: live links and real-time collaboration need a seat for every editor, from €15 a month each, or €12 on the annual plan (US dollars: $15 or $12) after a 7-day free trial. Content editors and viewers are free and unlimited.
 - **Invite by email** with a role: **Viewer**, **Content editor**, **Developer** or **Admin**. See [Team roles](/more/team-roles/). The invite expires in 7 days. **Resend** sends it again with a new link, **Revoke** cancels it.
 - **Invite link** lets anyone with the link join as a viewer. The link is shown once, when you create it. Create a new one or turn it off at any time.
 - Owners and admins rename the team, change roles and remove members. Admins manage billing; only the owner can make someone else the owner. The GitHub connection belongs to the team: an admin connects it once and everyone in the team uses it, see [Team GitHub](/more/team-github/).
 - Anyone except the owner can leave a team.
 
-Once the free period is over, inviting a second editor to a free team asks you to start the Team plan first. If an invite link is expired, revoked or already used, the sign-in page says which, and the person asks the team for a new one.
+Inviting a second editor to a free team asks you to start Feega Teams first. If an invite link is expired, revoked or already used, the sign-in page says which, and the person asks the team for a new one.

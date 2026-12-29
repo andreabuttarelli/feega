@@ -13,7 +13,7 @@ export const CLAUDE_DESIGN: Rich = {
       ['Uses an AI model', 'Yes, it is the product', 'None for hand edits; your own agent can use Feega over MCP, with no credits'],
       ['What your repo receives', 'Nothing directly; Claude Code builds the result', 'A diff in your source files'],
       ['Other outputs', 'Prototypes, slides, PDF', 'None; it edits the running app'],
-      ['Cost', 'Included in every Claude plan, shares its usage', 'Editor free, open source (Apache-2.0). Cloud €15 per editor a month after a free period'],
+      ['Cost', 'Included in every Claude plan, shares its usage', 'Editor free, open source (Apache-2.0). Feega Teams from €15 per editor a month after a 7-day free trial'],
       ['Where it runs', 'claude.ai/design, moving into Claude Code', 'VS Code extension, or npx feega']
     ]
   ),
@@ -54,7 +54,7 @@ export const CLAUDE_DESIGN: Rich = {
     heading: 'What each one costs you',
     paragraphs: [
       'Claude Design is included in every Claude plan and draws on that plan’s usage, so heavy design sessions share a budget with everything else you do in Claude. If you already pay for Claude, it adds no seat.',
-      'Feega’s editor is free and open source under Apache-2.0, runs locally and needs no account. Feega Cloud is free for a limited time, then €15 per editor a month, with content editors and viewers free. The tradeoff is the one above: it edits, it does not generate.'
+      'Feega’s editor is free and open source under Apache-2.0, runs locally and needs no account. Feega Teams is from €15 per editor a month after a 7-day free trial, with content editors and viewers free. The tradeoff is the one above: it edits, it does not generate.'
     ]
   },
   stepsHeading: 'Try Feega on your own app in five steps',

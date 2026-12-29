@@ -1,17 +1,19 @@
 ---
 title: Plans and pricing
-description: Free and Pro, what a seat is, what it costs and how billing works.
+description: Free, Feega Cloud and Feega Teams, what a seat is, what it costs and how billing works.
 sidebar:
   order: 3
 ---
 
-Feega has two plans. Free and Pro.
+Feega has three plans: Free, Feega Cloud and Feega Teams.
 
-## Free and Pro
+## Free, Feega Cloud and Feega Teams
 
-**Free** is the local editor. The VS Code extension, `npx feega` and the desktop app. Every edit is written to your code. Feega Cloud in the browser is free for one editor, in beta.
+**Free** is the editor on your computer: the VS Code extension, `npx feega` and the desktop app, with your own AI agent. It is free, with no time limit, and every edit is written to your code.
 
-**Pro** is for teams that design in the same codebase. It adds Live links, real-time collaboration, comments, collaborators-only links, team roles and GitHub sync.
+**Feega Cloud** is a subscription for one person: €20, €50 or €100 a month. It adds AI credits and projects that run in the cloud.
+
+**Feega Teams** is for teams that design in the same codebase. From €15 per editor a month, or €12 on the annual plan, with a 7-day free trial. It adds live links, real-time collaboration, Studio, shared drafts, comments, roles, GitHub sync, sections and the Teams templates. Viewers and content editors are free, and AI credits are not included.
 
 The local editor stays free for everyone, forever.
 
@@ -23,7 +25,7 @@ Clients who edit content in Studio are free. Viewers are free. You can invite as
 
 ## Price
 
-Pro is priced per editor in bands. Each editor costs the price of the band they fall in, so every editor pays and each extra editor is cheaper as the team grows.
+Feega Teams is priced per editor in bands. Each editor costs the price of the band they fall in, so every editor pays and each extra editor is cheaper as the team grows.
 
 | Editors | Price per editor |
 |---|---|
@@ -40,7 +42,7 @@ Clients and viewers are always free.
 
 ## The 7-day trial
 
-Pro starts with a 7-day free trial. You pay nothing for 7 days, and you can cancel before it ends.
+Feega Teams starts with a 7-day free trial. You pay nothing for 7 days, and you can cancel before it ends.
 
 ## How seats are billed
 
@@ -48,17 +50,13 @@ Adding an editor bills the rest of the current period, pro rata. Removing an edi
 
 ## Canceling and failed payments
 
-- **Canceling** keeps Pro on until the end of the period you paid. Open **manage billing** on the billing page.
+- **Canceling** keeps Feega Teams on until the end of the period you paid. Open **manage billing** on the billing page.
 - **Resuming** a canceled plan before it ends. Coming soon.
-- **A failed payment** shows a notice on the billing page. A grace period follows, then Pro features lock. The grace period and the lock are coming soon. The local editor always stays free.
+- **A failed payment** shows a notice on the billing page. A grace period follows, then Feega Teams features lock. The grace period and the lock are coming soon. The local editor always stays free.
 
 ## Feega Cloud
 
-For a limited time Feega Cloud is free for every team. Cloud sandboxes are paid.
-
-## Feega Cloud plan
-
-**Feega Cloud**, from €20/mo. AI credits and cloud machines in one plan. It is separate from Pro and works without it. See [Feega credits](/more/feega-credits/).
+Feega Cloud is a subscription for one person: €20, €50 or €100 a month. It adds AI credits and projects that run in the cloud. It is separate from Feega Teams and works without it. See [Feega credits](/more/feega-credits/).
 
 ## Where to see your subscription
 
