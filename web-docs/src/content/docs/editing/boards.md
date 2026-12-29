@@ -156,6 +156,7 @@ Boards also open at [oh.feega.app](https://oh.feega.app). Choose **Boards** on a
 
 - Everybody who can see the project can look at its boards. People who can edit it can also move, resize, arrange, add, change and delete texts, notes, links and images, rename the board, make a new one, and undo and redo.
 - Changes save by themselves. The words beside the title say **Saved**, **Saving…** or **Not saved yet**. If you close the page, lose the connection or get signed out first, the changes stay in that browser and Feega offers to put them back.
+- People on the same board see each other beside the title, with their pointer, what they selected and their changes as they happen. People who can only look see the changes too. Undo touches only your own.
 - If two people change the same text, both versions stay on the board.
 - While the project is open in Cloud its boards are read only here. Change them there, or come back when it closes.
 - Asking Feego, graphic frames, components, app views and exports need the project. **Open project** opens it, and your board changes are there.

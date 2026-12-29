@@ -466,11 +466,15 @@ export function writeContent(boardId: string, id: string, content: string) {
   contentTimers.set(key, { timer: setTimeout(run, CONTENT_DELAY_MS), run });
 }
 
+export function flushContents() {
+  [...contentTimers.values()].forEach(({ timer, run }) => (clearTimeout(timer), run()));
+}
+
 export function flushBoards() {
   placeTimer && clearTimeout(placeTimer);
   placeTimer = null;
   [...placeTimers.keys()].forEach(flushPlacements);
-  [...contentTimers.values()].forEach(({ timer, run }) => (clearTimeout(timer), run()));
+  flushContents();
 }
 
 export function closeBoards() {

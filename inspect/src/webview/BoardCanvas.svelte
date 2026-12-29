@@ -21,6 +21,7 @@
   import { insideTile, tilesOf, type Tile } from './board-frame';
   import { labelRoom } from './board-label';
   import type { Bounds } from './canvas-layout';
+  import type { Snippet } from 'svelte';
   import type { CanvasView } from './canvas-view';
   import { GRIPS, Grip, dragged, draggedKeeping, type Resize } from './board-drag';
   import { naturalOf, visibleBox } from './board-picture';
@@ -65,9 +66,9 @@
   import { keepPicture, loadPictures, nextToPicture, pictures, savedOf, skipPicture, whenIdle } from './board-pictures.svelte';
   import { drawFrame, drawingOf, drawings, needsDrawing, redrawFrames } from './board-drawings.svelte';
 
-  type Props = { review?: Reviewing; phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null; reach?: BoardReach; sealed?: string[]; fitFile?: (file: File) => Promise<File> };
+  type Props = { review?: Reviewing; phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null; reach?: BoardReach; sealed?: string[]; fitFile?: (file: File) => Promise<File>; people?: Snippet<[CanvasView]>; onpoint?: (at: { x: number; y: number } | null) => void };
 
-  let { review = NO_REVIEW, phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null, reach = BoardReach.Project, sealed = [], fitFile = async (file) => file }: Props = $props();
+  let { review = NO_REVIEW, phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null, reach = BoardReach.Project, sealed = [], fitFile = async (file) => file, people, onpoint = () => undefined }: Props = $props();
 
   const hosted = $derived(reach === BoardReach.Project);
   const PRIMARY_BUTTON = 0;
@@ -654,6 +655,7 @@
     const { over, clientX, clientY } = trackPending;
     trackPending = null;
     pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=strip]') ? worldOf({ clientX, clientY }) : null;
+    onpoint(pointer);
     boards.inside && lit(tileOf(boards.inside));
   }
 
@@ -1046,6 +1048,7 @@
     </span>
   {/snippet}
   {#snippet hud()}
+    {#if people && !camera.moving}{@render people(camera.view)}{/if}
     {#if prototype && !alone}
       <PrototypeBar {prototype} {directions} picked={boards.selected.length === 1 ? boards.selected[0] : null} stale={review.stale} refused={review.refused} onpick={(id) => ((boards.selected = [id]), revealItem(id))} onbring={review.onbring} onundo={review.onundo} onload={review.onload} onopen={review.onopen} onask={review.onask} />
     {/if}

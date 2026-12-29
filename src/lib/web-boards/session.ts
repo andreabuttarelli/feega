@@ -1,5 +1,7 @@
-import { Notice, Saving, openDesk, type Desk, type PeerEdits, type State } from './desk';
+import { Notice, Saving, openDesk, type Desk, type State } from './desk';
+import { boardRoom } from './board-room';
 import { browserKeeper, type Keeper, type Kept } from './keeper';
+import { openLive, type Live, type LivePerson, type MovedBox } from './live';
 import { boardUrlOf, pushBoard, readBoard } from './save-wire';
 import { boardFileUrl, type BoardSources, type OpenBoard } from './types';
 
@@ -8,9 +10,21 @@ const LEAVE_SAVES = 3;
 
 type Who = { user: string; project: string };
 
-type Heard = { changed: () => void; flush: () => void; say: (state: State) => void; tell: (notice: Notice, item: string) => void; share?: (mine: PeerEdits) => void };
+type Heard = { changed: () => void; flush: () => void; say: (state: State) => void; tell: (notice: Notice, item: string) => void; moved: (boxes: MovedBox[]) => void; people: (people: LivePerson[]) => void };
 
-export type Session = { desk: Desk; left: () => Promise<number>; putBack: () => Promise<void>; discard: () => Promise<void>; leave: () => Promise<void>; close: () => void };
+export type Session = { desk: Desk; at: Live['at']; left: () => Promise<number>; putBack: () => Promise<void>; discard: () => Promise<void>; leave: () => Promise<void>; close: () => void };
+
+function after(ms: number, run: () => void): () => void {
+  const timer = setTimeout(run, ms);
+
+  return () => clearTimeout(timer);
+}
+
+function frame(run: () => void): () => void {
+  const next = requestAnimationFrame(run);
+
+  return () => cancelAnimationFrame(next);
+}
 
 const dataUrlOf = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -62,7 +76,8 @@ export function startSession(first: OpenBoard, { user, project }: Who, heard: He
         () => void (kept = false)
       )
   };
-  const desk = openDesk(first, {
+  let live: Live | null = null;
+  const desk: Desk = openDesk(first, {
     push: (ask) => pushBoard(fetch, project, board, ask),
     read: () => readBoard(fetch, project, board),
     sources: () => sourcesOf(project, board),
@@ -71,24 +86,27 @@ export function startSession(first: OpenBoard, { user, project }: Who, heard: He
     keeper: watched,
     key,
     now: () => Date.now(),
-    after(ms, run) {
-      const timer = setTimeout(run, ms);
-
-      return () => clearTimeout(timer);
-    },
+    after,
     changed: heard.changed,
     say(state) {
       saving = state.saving;
       heard.say(state);
     },
     tell: heard.tell,
-    share: heard.share
+    share: (mine) => live?.edits(mine)
   });
+  live = openLive({ join: boardRoom(project, board), desk, moved: heard.moved, people: heard.people, after, frame, now: () => performance.now() });
 
   const save = () => (heard.flush(), desk.flush());
 
   function seen() {
-    document.visibilityState === 'hidden' ? void save() : void desk.reread().then(() => desk.flush());
+    if (document.visibilityState === 'hidden') {
+      live?.hide();
+      void save();
+
+      return;
+    }
+    void desk.reread().then(() => desk.flush());
   }
 
   function warn(e: BeforeUnloadEvent) {
@@ -125,6 +143,7 @@ export function startSession(first: OpenBoard, { user, project }: Who, heard: He
 
   return {
     desk,
+    at: live.at,
     left: async () => (await leftBehind()).length,
     async putBack() {
       const rows = await leftBehind();
@@ -135,6 +154,7 @@ export function startSession(first: OpenBoard, { user, project }: Who, heard: He
     leave: () => Promise.race([saveAll(), new Promise<void>((resolve) => setTimeout(resolve, LEAVE_MS))]),
     close() {
       heard.flush();
+      live?.close();
       void desk.flush().finally(release);
       desk.close();
       document.removeEventListener('visibilitychange', seen);

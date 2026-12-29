@@ -3,10 +3,13 @@
   import BoardBar from '$lib/components/app/BoardBar.svelte';
   import BoardEditor from '$lib/components/app/BoardEditor.svelte';
   import BoardNote from '$lib/components/app/BoardNote.svelte';
+  import BoardWatch from '$lib/components/app/BoardWatch.svelte';
   import BoardsState from '$lib/components/app/BoardsState.svelte';
   import { LoadState, loadBoards } from '$lib/web-boards/load';
   import { loadReader } from '$lib/web-boards/reader';
-  import { BOARDS_API, Editing, type BoardSources } from '$lib/web-boards/types';
+  import { BOARDS_API, Editing, type BoardSources, type OpenBoard } from '$lib/web-boards/types';
+
+  type Board = OpenBoard['board'];
 
   let { data } = $props();
 
@@ -22,10 +25,26 @@
 
 <svelte:head><title>{open?.board.title ?? 'Board'} · Feega</title></svelte:head>
 
+{#snippet reader(from: OpenBoard, board: Board)}
+  {#await loadReader() then Reader}
+    {#key board.id}
+      <Reader {board} shots={from.shots} tooLarge={from.tooLarge} read={filesReader} />
+    {/key}
+  {:catch}
+    <BoardsState state={LoadState.Failed} />
+  {/await}
+{/snippet}
+
 <div class="full">
   {#if open?.editing?.how === Editing.Here}
     {#key open}
       <BoardEditor project={data.id} user={data.profile.email} {open} />
+    {/key}
+  {:else if open?.editing?.how === Editing.Off}
+    {#key open}
+      <BoardWatch project={data.id} user={data.profile.email} {open}>
+        {#snippet children(board: Board)}{@render reader(open!, board)}{/snippet}
+      </BoardWatch>
     {/key}
   {:else}
     <BoardBar project={data.id} open={open?.project.edit ?? null}>
@@ -38,13 +57,7 @@
       {#if data.open.state !== LoadState.Ready}
         <BoardsState state={data.open.state} />
       {:else if open}
-        {#await loadReader() then Reader}
-          {#key open.board.id}
-            <Reader board={open.board} shots={open.shots} tooLarge={open.tooLarge} read={filesReader} />
-          {/key}
-        {:catch}
-          <BoardsState state={LoadState.Failed} />
-        {/await}
+        {@render reader(open, open.board)}
       {/if}
     </main>
   {/if}

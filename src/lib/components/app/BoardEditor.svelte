@@ -3,9 +3,11 @@
   import { _ } from 'svelte-i18n';
   import BoardBar from './BoardBar.svelte';
   import BoardNote from './BoardNote.svelte';
+  import BoardPeople from './BoardPeople.svelte';
   import BoardsState from './BoardsState.svelte';
   import { loginPathFor } from '$lib/return-path';
   import { Notice, Saving, type State } from '$lib/web-boards/desk';
+  import { coloursOf, presentOf, type LivePerson } from '$lib/web-boards/live';
   import { fitPicture } from '$lib/web-boards/fit-picture';
   import { LoadState } from '$lib/web-boards/load';
   import { loadPanel } from '$lib/web-boards/reader';
@@ -26,9 +28,11 @@
   let title = $state('');
   let left = $state(0);
   let notice = $state.raw<{ what: Notice | 'project'; item: string } | null>(null);
+  let people = $state.raw<LivePerson[]>([]);
   let leaving = $state(false);
   let hush: ReturnType<typeof setTimeout> | undefined;
 
+  const present = $derived(people.map(presentOf));
   const troubled = $derived(status.why !== null && status.why !== Why.Later);
 
   function tell(what: Notice | 'project', item = '') {
@@ -52,7 +56,7 @@
           return;
         }
         panel = loaded;
-        session = startSession(open, { user, project }, { changed, flush: loaded.flush, say: (next) => (status = next), tell });
+        session = startSession(open, { user, project }, { changed, flush: loaded.flush, say: (next) => (status = next), tell, moved: (boxes) => loaded.moved(open.board.id, boxes), people: (now) => (people = now) });
         left = await session.left();
       },
       () => (failed = true)
@@ -85,8 +89,13 @@
 </script>
 
 <BoardBar {project} open={open.project.edit} onopen={leaveFor}>
-  <input class="title" aria-label={$_('app.boards.name')} data-testid="board-title" maxlength="120" bind:value={title} onblur={rename} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-  <span class="state" role="status" data-testid="board-saving" data-state={status.saving}>{leaving ? $_('app.boards.saving.saving') : $_(`app.boards.saving.${status.saving}`)}</span>
+  <div class="named">
+    <input class="title" aria-label={$_('app.boards.name')} data-testid="board-title" maxlength="120" bind:value={title} onblur={rename} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+    <span class="state" role="status" data-testid="board-saving" data-state={status.saving}>{leaving ? $_('app.boards.saving.saving') : $_(`app.boards.saving.${status.saving}`)}</span>
+  </div>
+  {#if people.length}
+    <BoardPeople {people} onshow={(item) => panel?.reveal(item)} />
+  {/if}
 </BoardBar>
 
 {#if left > 0}
@@ -115,11 +124,19 @@
   {#if failed}
     <BoardsState state={LoadState.Failed} />
   {:else if panel && session}
-    <panel.Desk id={open.board.id} answer={session.desk.ask} sealed={open.tooLarge} fitFile={fitPicture} onproject={() => tell('project')} onselect={(ids) => void session?.desk.wanted(ids)} />
+    <panel.Desk id={open.board.id} answer={session.desk.ask} sealed={open.tooLarge} fitFile={fitPicture} onproject={() => tell('project')} onselect={(ids) => void session?.desk.wanted(ids)} people={present} colours={coloursOf(people)} onat={session.at} />
   {/if}
 </main>
 
 <style>
+  .named {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: inherit;
+    min-width: 0;
+  }
+
   .title {
     flex: 0 1 auto;
     min-width: 0;
@@ -160,10 +177,23 @@
   }
 
   @media (max-width: 767.98px) {
+    .named {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+    }
+
     .title {
-      max-width: 34vw;
-      padding: 6px 4px;
+      max-width: 100%;
+      padding: 0 4px;
       font-size: 16px;
+    }
+
+    .state {
+      flex: none;
+      max-width: 100%;
+      padding: 0 5px;
+      font-size: 12px;
     }
   }
 </style>
