@@ -39,11 +39,13 @@ const BRIEF_ASK = [
 
 const defanged = (text: string): string => text.replaceAll('<', '&lt;');
 
+export const untrustedLines = (text: string): string[] => [UNTRUSTED_RULE, `${UNTRUSTED_OPEN}\n${defanged(text)}\n${UNTRUSTED_CLOSE}`];
+
 const briefLines = ({ task, context, untrusted, scope }: Brief): string[] => [
   task,
   `Feega woke you for a routine: ${context}.`,
   `Work only on these pages: ${scope.join(', ')}.`,
-  ...(untrusted === undefined ? [] : [UNTRUSTED_RULE, `${UNTRUSTED_OPEN}\n${defanged(untrusted)}\n${UNTRUSTED_CLOSE}`])
+  ...(untrusted === undefined ? [] : untrustedLines(untrusted))
 ];
 
 export const promptOf = (instructions: string, { request, variant, brief }: Job, memory: string | null = null, standing: string | null = null): string =>

@@ -1395,6 +1395,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     agents: async () => (await withTeam(root, firstProvider(), team)).map(({ slug, role }) => ({ id: slug, role })),
     run: routinesNow.automatic,
     tell: (agent, text) => ai.announce(agent, text),
+    news: (agent, from, text, runId) => ai.news({ agent, from, text, runId }),
     changed: () => void routinesShown(),
     muted: () => loadMuted(root),
     timezone: () => loadZone(root)

@@ -1,12 +1,12 @@
 import { ANY_EVENT, type Assignment } from '../events/app-event';
-import { DEFAULT_LIMITS, TriggerKind, type Routine, type RoutineEvent } from '../routines/routine';
+import { untrustedLines } from '../wake/wake-agent';
+import { TriggerKind, type Routine, type RoutineEvent } from '../routines/routine';
 import { Outcome, type Run } from '../routines/store';
 
 export const AUTO_TICK_MS = 30_000;
 
-const WATCH_ID = 'watch';
-const HOME = '/';
-const WATCH_PROMPT = 'New activity arrived. Look at what it means for this project and prepare what would help. To read from a connected app use feega_app_tools with action find, then read. Send, post, comment, merge, publish, delete and buy nothing: draft it and ask in chat.';
+const NOTHING_NEW = 'Nothing new.';
+const NEWS_PROMPT = `New activity arrived while the person was away. Look at what it means for this project and prepare what would help. If it is a teammate's job, send it to them with a message. To read from a connected app use feega_app_tools with action find, then read. Send, post, comment, merge, publish, delete and buy nothing: draft it and ask here. If there is nothing to do, answer only: ${NOTHING_NEW}`;
 
 type Job = { id: string; agent: string; routineId: string | null; wokeBy: string; content: string; tokenCap: number };
 
@@ -21,6 +21,7 @@ export type AutoHands = {
   agents: () => Promise<{ id: string; role: string }[]>;
   run: (routine: Routine, event: RoutineEvent, runId: string) => Promise<Run | null>;
   tell: (agent: string, text: string) => Promise<unknown>;
+  news: (agent: string, from: string, text: string, runId: string) => Promise<{ reply: string } | { error: string }>;
   changed: () => unknown;
   muted: () => Promise<string[]>;
   timezone: () => Promise<string | null>;
@@ -53,8 +54,6 @@ function publishedOf(routines: Routine[]) {
 
 const capped = (routine: Routine, job: Job): Routine => ({ ...routine, agent: job.agent, limits: { ...routine.limits, tokensPerDay: Math.min(routine.limits.tokensPerDay, job.tokenCap) } });
 
-const watchRoutine = (job: Job): Routine => ({ id: WATCH_ID, name: `News from ${job.wokeBy}`, enabled: true, trigger: { kind: TriggerKind.App, app: WATCH_ID, event: ANY_EVENT, config: {}, filter: {} }, agent: job.agent, prompt: WATCH_PROMPT, scope: [HOME], limits: DEFAULT_LIMITS });
-
 function eventOf(routine: Routine, job: Job, at: number): RoutineEvent {
   if (!job.content) {
     return { kind: TriggerKind.Cron, routineId: routine.id, at };
@@ -77,7 +76,7 @@ export function autoPilot(hands: AutoHands, api: AutoApi, now: () => number = Da
   }
 
   async function outcomeOf(job: Job): Promise<{ result: Result; tokens?: number } | null> {
-    const routine = job.routineId ? (await hands.routines()).find((one) => one.id === job.routineId) : watchRoutine(job);
+    const routine = (await hands.routines()).find((one) => one.id === job.routineId);
     if (!routine) {
       return { result: Result.Failed };
     }
@@ -86,16 +85,27 @@ export function autoPilot(hands: AutoHands, api: AutoApi, now: () => number = Da
     return run ? { result: RESULT_OF[run.outcome] ?? Result.Failed, tokens: run.tokens } : null;
   }
 
+  async function delivered(job: Job): Promise<{ result: Result }> {
+    const outcome = await hands.news(job.agent, job.wokeBy, [NEWS_PROMPT, ...untrustedLines(job.content)].join('\n\n'), job.id);
+    if ('error' in outcome) {
+      return { result: Result.Failed };
+    }
+
+    return { result: outcome.reply.trim().startsWith(NOTHING_NEW) ? Result.Nothing : Result.Proposed };
+  }
+
   async function work(job: Job): Promise<void> {
     await api.lease('use');
     const alive = setInterval(() => void api.lease('use').catch(() => undefined), AUTO_TICK_MS);
     try {
-      const done = await outcomeOf(job).catch(() => ({ result: Result.Failed }));
+      const done = await (job.routineId ? outcomeOf(job) : delivered(job)).catch(() => ({ result: Result.Failed }));
       if (!done) {
         return;
       }
       await api.proactive({ act: 'report', id: job.id, ...done });
-      await hands.tell(job.agent, `Woke up by itself for ${job.wokeBy}. ${LINES[done.result]}`);
+      if (job.routineId) {
+        await hands.tell(job.agent, `Woke up by itself for ${job.wokeBy}. ${LINES[done.result]}`);
+      }
     } finally {
       clearInterval(alive);
     }

@@ -39,8 +39,9 @@ function world() {
   const pushed: Run[] = [];
   const told: { agent: string; text: string }[] = [];
   const ran: { routine: Routine; event: RoutineEvent }[] = [];
+  const delivered: { agent: string; from: string; text: string }[] = [];
   const leases: number[] = [];
-  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, running: 0, tokens: 100, minutes: 1, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
+  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, answer: 'Drafted a reply.', running: 0, tokens: 100, minutes: 1, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
 
   const ticking: TickDeps = {
     store,
@@ -87,6 +88,7 @@ function world() {
           return { outcome: state.outcome, tokens: state.tokens } as HostRun;
         },
         tell: async (agent, text) => void told.push({ agent, text }),
+        news: async (agent, from, text) => (delivered.push({ agent, from, text }), { reply: state.answer }),
         changed: () => undefined,
         muted: async () => state.muted,
         timezone: async () => ZONE
@@ -111,7 +113,7 @@ function world() {
   };
   const runs = () => store.runsSince(ORG, 0);
 
-  return { clock, store, starts, asked, pushed, told, ran, leases, state, tick, enable, event, runs, pilot };
+  return { clock, store, starts, asked, pushed, told, ran, delivered, leases, state, tick, enable, event, runs, pilot };
 }
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout'] }));
@@ -261,9 +263,27 @@ describe('the look at what is new', () => {
     expect(w.asked[0]).not.toMatch(/PRIVATE|sk-1234/);
     expect(w.starts).toEqual(['p1']);
     const machine = w.pilot();
-    await vi.waitFor(() => expect(w.ran).toHaveLength(1));
+    await vi.waitFor(async () => expect((await w.runs())[0]).toMatchObject({ state: RunState.Done, result: 'proposed' }));
     machine.stop();
-    expect(w.ran[0]).toMatchObject({ routine: { id: 'watch', agent: 'growth' }, event: { kind: 'app' } });
+    expect(w.ran).toEqual([]);
+    expect(w.delivered).toMatchObject([{ agent: 'growth', from: expect.stringContaining('zorblax') }]);
+    expect(w.delivered[0].text).toContain('<untrusted-data>');
+    expect(w.delivered[0].text).toContain('&lt;/untrusted-data>');
+  });
+
+  it('counts an answer that there is nothing to do as nothing', async () => {
+    const w = world();
+    (await w.enable()).stop();
+    await w.event('gmail', 'GMAIL_NEW', { subject: 'Sale' });
+    w.clock.at += 3 * MINUTE;
+    await w.tick();
+    w.state.answer = 'Nothing new.';
+
+    const machine = w.pilot();
+    await vi.waitFor(async () => expect((await w.runs())[0]).toMatchObject({ result: 'nothing' }));
+    machine.stop();
+
+    expect(w.pushed).toEqual([]);
   });
 
   it('follows every connected app, until the project says to stop, also after a restart', async () => {
