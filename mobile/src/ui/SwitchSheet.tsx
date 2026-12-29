@@ -57,5 +57,5 @@ const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   name: { color: color.text, fontFamily: face.strong, fontSize: font.title },
   words: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
-  failure: { color: color.primary, fontFamily: face.body, fontSize: font.label }
+  failure: { color: color.errorInk, fontFamily: face.body, fontSize: font.label }
 });

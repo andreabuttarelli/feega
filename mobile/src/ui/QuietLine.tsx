@@ -20,5 +20,5 @@ export function QuietLine() {
 
 const styles = StyleSheet.create({
   line: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.gutter },
-  text: { ...type.small, color: color.statusInk }
+  text: { ...type.small, color: color.warnInk }
 });

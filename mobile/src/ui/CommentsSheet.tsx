@@ -100,5 +100,5 @@ const styles = StyleSheet.create({
   nested: { paddingLeft: space.s4, borderLeftWidth: 1, borderLeftColor: color.divider },
   answer: { gap: space.s3 },
   input: { minHeight: 96, padding: space.s3, borderWidth: 1, borderColor: color.fieldBorder, borderRadius: radius.lg, backgroundColor: color.input, color: color.text, fontFamily: face.body, fontSize: font.body, textAlignVertical: 'top' },
-  failure: { ...type.small, color: color.statusInk }
+  failure: { ...type.small, color: color.errorInk }
 });

@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   text: { flex: 1, paddingVertical: space.s2, gap: space.s1 },
   note: { ...type.small, color: color.text3 },
   value: { ...type.body, color: color.text2, flexShrink: 1 },
-  danger: { color: color.statusInk },
+  danger: { color: color.errorInk },
   section: { gap: space.s1 },
   sectionTitle: { ...type.small, color: color.text3 }
 });
