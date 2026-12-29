@@ -75,7 +75,7 @@
 <svelte:window onkeydowncapture={keydown} />
 
 <button type="button" class="scrim" aria-label="Close worktrees" data-testid="switcher-scrim" onclick={(event) => (onclose(), void goOn(event))}></button>
-<section class="switcher" data-testid="worktree-switcher" aria-label="Switch worktree">
+<section class="switcher fm-kit" data-testid="worktree-switcher" aria-label="Switch worktree">
   <header><span>Worktrees</span><kbd title="Next and previous worktree. {COMPARE_KEY_LABEL} compares with {currentBranch()}">⌥[ ⌥]  {COMPARE_KEY_LABEL}</kbd></header>
   <input class="search" type="text" placeholder="Search branches" aria-label="Search branches" data-testid="switcher-search" bind:value={query} />
   {#if trees.view === null}
@@ -87,7 +87,7 @@
     {@const url = thumbs.includes(row.path ?? '') ? thumbOf(trees.previews, row.path) : null}
     {@const doing = row.path ? activity.latest[row.path] : undefined}
     <div class="item">
-    <button type="button" class="row" class:current={row.current} data-testid="switcher-row" data-branch={row.branch} data-live={isLive(row, ai.chats) ? 'on' : 'off'} onclick={() => pick(row)}>
+    <button type="button" class="fm-row" class:current={row.current} data-testid="switcher-row" data-branch={row.branch} data-live={isLive(row, ai.chats) ? 'on' : 'off'} onclick={() => pick(row)}>
       <span class="thumb" use:visible={row.path ?? ''} data-testid="switcher-thumb">
         {#if url}<iframe {...canvasFrame} title="{row.branch} preview" src={url} tabindex="-1" loading="lazy" style={`width:${THUMB_WIDTH}px;height:${THUMB_HEIGHT}px;transform:scale(${THUMB_SCALE})`}></iframe>{:else}<GitBranch size={14} />{/if}
       </span>
@@ -144,21 +144,6 @@
 
   kbd {
     font: inherit;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 6px 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text-2);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
   }
 
   .search {
@@ -223,14 +208,13 @@
     color: var(--ui-text);
   }
 
-  .row:hover {
-    background: var(--ui-hover);
-    color: var(--ui-text);
+  section.switcher .item > .fm-row {
+    width: 100%;
+    padding-block: 8px;
   }
 
-  .row.current {
-    background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
-    color: var(--ui-text);
+  section.switcher .item > .fm-row.current {
+    background: var(--sh-hover);
   }
 
   .thumb {
