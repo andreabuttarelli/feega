@@ -169,6 +169,7 @@
   let query = $state('');
   let strip = $state<HTMLElement | null>(null);
   let slugFor = $state<string | null>(null);
+  let slugAt = $state({ x: 0, y: 0 });
   let slugQuery = $state('');
   let context = $state<{ id: string; x: number; y: number } | null>(null);
   let unfolded = $state<string | null>(null);
@@ -312,6 +313,15 @@
   });
 
   $effect(() => {
+    const el = slugEl ?? ctxEl;
+    const wanted = slugEl ? slugAt.x : context?.x;
+    if (!el || wanted === undefined) {
+      return;
+    }
+    el.style.left = `${Math.max(MENU_EDGE, Math.min(wanted, window.innerWidth - MENU_EDGE - el.offsetWidth))}px`;
+  });
+
+  $effect(() => {
     if (!menu && !slugFor && !context) {
       return;
     }
@@ -396,7 +406,7 @@
           </span>
           <span class="name">{tab.title}</span>
           {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
-          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugAt = underItem(event.currentTarget.closest('.tab')!)), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
         {/if}
       </div>
     {/each}
@@ -493,7 +503,7 @@
   </button>{/if}
 
   {#if slugTab && (slugList || actionsOf(slugTab).length)}
-    <div class="fmenu menu slug" data-testid="slug-menu" bind:this={slugEl}>
+    <div class="fmenu menu slug" style:left="{slugAt.x}px" style:top="{slugAt.y}px" data-testid="slug-menu" bind:this={slugEl}>
       {#if slugList}
         <!-- svelte-ignore a11y_autofocus -->
         <input class="fm-search" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
@@ -761,7 +771,7 @@
   }
 
   .menu.slug {
-    left: 16px;
+    position: fixed;
   }
 
   .menu.ctx {
