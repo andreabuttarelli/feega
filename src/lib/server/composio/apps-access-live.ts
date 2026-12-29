@@ -4,7 +4,7 @@ import { sandboxStore } from '../cloud-sandbox/ledger-db';
 import { machineAuth } from '../cloud-sandbox/machine-auth-db';
 import { sandboxDb } from '../cloud-sandbox/service-db';
 import { SandboxState } from '../cloud-sandbox/states';
-import { appsAccessOf, type AppsAccessPorts, type Member } from './apps-access';
+import { appsAccessOf, type AppsAccessPorts, type Member, type Who } from './apps-access';
 
 const RUNNING: ReadonlySet<SandboxState> = new Set([SandboxState.Running, SandboxState.Warning]);
 const NO_NAME = 'a teammate';
@@ -34,4 +34,4 @@ async function member(orgId: string, userId: string): Promise<Member | null> {
 
 const ports = (): AppsAccessPorts => ({ auth: machineAuth(), home, member, person: teamAccessOf });
 
-export const appsAccess = (request: Request, url: URL, action: OrgAction | null) => appsAccessOf(request, url, action, ports());
+export const appsAccess = (request: Request, url: URL, action: OrgAction | null, who?: Who) => appsAccessOf(request, url, action, ports(), who);

@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { OrgAction, can } from '$lib/org-roles';
+import { Who } from '$lib/server/composio/apps-access';
 import { appsAccess } from '$lib/server/composio/apps-access-live';
 import { Category } from '$lib/server/composio/categories';
 import { toolkitsPort } from '$lib/server/composio/instance';
@@ -61,7 +62,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 };
 
 export const DELETE: RequestHandler = async ({ request, url }) => {
-  const access = await appsAccess(request, url, OrgAction.ManageApps);
+  const access = await appsAccess(request, url, OrgAction.ManageApps, Who.Person);
   if (access instanceof Response) {
     return access;
   }

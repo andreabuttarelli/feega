@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrgAction, OrgRoleName } from '$lib/org-roles';
 import { mintCredential } from '../cloud-sandbox/machine-credential';
-import { appsAccessOf, type AppsAccessPorts } from './apps-access';
+import { Who, appsAccessOf, type AppsAccessPorts } from './apps-access';
 
 const SECRET = 'relay-secret';
 const NOW = Date.parse('2026-12-29T11:00:00Z');
@@ -48,6 +48,14 @@ describe('a Cloud machine asking for connected apps', () => {
 
     expect(access).toMatchObject({ role: allowed });
     expect(await asked({ sub: 'dev', action: OrgAction.Billing })).toBe(403);
+  });
+
+  it('cannot disconnect an app of the team', async () => {
+    const request = new Request('https://oh.test/api/v1/apps?toolkit=gmail', { method: 'DELETE', headers: { authorization: `Bearer ${await mintCredential({ sbx: 's1', org: 'org', sub: 'ada' }, SECRET, NOW)}` } });
+
+    const answer = (await appsAccessOf(request, new URL(request.url), OrgAction.ManageApps, ports, Who.Person)) as Response;
+
+    expect([answer.status, await answer.json()]).toEqual([403, { error: 'disconnect_in_account' }]);
   });
 
   it('leaves a signed-in person to the usual check', async () => {
