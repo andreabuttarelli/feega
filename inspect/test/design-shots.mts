@@ -21,7 +21,6 @@ const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`
 const settle = (ms: number) => page.waitForTimeout(ms);
 
 await settle(6000);
-await page.locator('[data-testid=first-run-skip]').click({ timeout: 2000 }).catch(() => undefined);
 await settle(1000);
 await shot('1-bring-in-row');
 

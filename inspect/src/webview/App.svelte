@@ -191,11 +191,8 @@
   import { rolesState } from './roles-state.svelte';
   import { differences, exceptionKey, fixRequest, loadExceptions, looksByRoute, rulesBlock, rulesOf, saveExceptions, type Looks, differenceLine } from './design-roles';
   import { Face, TABS, column, showFace } from './chat-registry.svelte';
-  import { newProjectFlowOn } from '../../../packages/home-ui/src/new-project/flag';
-  import { Opens as FirstOpens, failingLine, firstRun, firstRunDone } from './first-run.svelte';
   import { beforeAfter, closeBeforeAfter, pagesAre } from './before-after/before-after.svelte';
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
-  import { pickedRequest, startChoices } from './swipes/choices.svelte';
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
   import { ControlsKind, controlsKindOf, pointerOf, savedWidth } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
@@ -327,6 +324,7 @@
   import { cardsOf } from './plugin-browser';
   import ProfileAsk from './ProfileAsk.svelte';
   import WelcomeCard from './WelcomeCard.svelte';
+  import { welcomeDismissed, welcomeUp } from './welcome-spot';
   import { isShown, shownAfter } from './board-area-shown';
   import { boardOffer, postAsks } from './board-offer';
   import { openConnectors } from './connectors.svelte';
@@ -3385,7 +3383,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    if (prefsHeard && welcome.phase === WelcomePhase.New && roster.defs.length > 0 && !wins.list.some((one) => one.slug === QUICK_ASK_SLUG)) {
+    if (welcomeDismissed({ chatLayout, phase: welcome.phase, prefsHeard, defs: roster.defs, windows: wins.list })) {
       toHost({ kind: ToHost.WelcomeClose });
     }
   });
@@ -5788,7 +5786,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   function weighProposal() {
-    if (!chatLayout || proposal || rolesState.asked || column.face === Face.FirstRun) {
+    if (!chatLayout || proposal || rolesState.asked) {
       return;
     }
     const observed = {
@@ -5917,32 +5915,6 @@ import { canvasSurface } from './canvas-surface';
     rolesState.exceptions = rolesState.exceptions.filter((one) => one !== key);
     saveExceptions(project || 'project', new Set(rolesState.exceptions));
   }
-
-  let firstRunStarted = false;
-
-  $effect(() => {
-    if (hasHome || !chatLayout || !chatLead || firstRunStarted || !prefsHeard || firstRunDone(project || 'project')) {
-      return;
-    }
-    firstRunStarted = true;
-    const FIRST_OPEN: Record<FirstOpens, () => void> = {
-      [FirstOpens.Deck]: () => showFace(Face.Swipes),
-      [FirstOpens.Canvas]: () => pickSideTab(SideTab.Page)
-    };
-    firstRun.context = {
-      project: project || 'project',
-      findings: [...(failingLine(siteChecks.reports) ? [failingLine(siteChecks.reports)!] : []), ...(mismatch ? [`${mismatch}. Make them one`] : [])],
-      newProjectOn: newProjectFlowOn(),
-      ask: draftForAgent,
-      choose: async (what) => {
-        const { firstStep, nextStep } = await import('./swipes/choice-stub');
-        startChoices(await firstStep(), nextStep, (picked) => draftForAgent(pickedRequest(what, picked)));
-      },
-      open: (opens) => FIRST_OPEN[opens](),
-      leave: () => ((firstRun.context = null), column.face === Face.FirstRun && showFace(Face.Chat))
-    };
-    showFace(Face.FirstRun);
-  });
 
   const pinActive = $derived<NavTarget | null>(editorMode === EditorMode.Data && dataAt ? { kind: dataAt.kind === DataKind.Table ? NavTargetKind.Table : NavTargetKind.View, id: dataAt.id } : null);
 
@@ -8422,9 +8394,9 @@ import { canvasSurface } from './canvas-surface';
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
   {#if hasHome && slug === QUICK_ASK_SLUG}<HomeAsks talk={greeter} />{/if}
-  {#if slug === QUICK_ASK_SLUG && !chatLayout && pagesShown()}
+  {#if welcomeUp({ slug, chatLayout, pagesShown: pagesShown() })}
   <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} agent={setupAgent} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} asks={postAsks(staticRoutes)} onask={(text) => toChat((store) => aiDraft(text, store))} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} onfigma={openFigma} arrived={figma?.step === FigmaStep.Applied ? (figma.applied?.kinds ?? null) : null} />
-  <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened && !fromRequest ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
+  {#if !chatLayout}<ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened && !fromRequest ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />{/if}
   {/if}
 {/snippet}
 {#snippet appPage()}
@@ -8741,14 +8713,14 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null || panelUp}
-  <ChatColumn panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !(wide && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !(wide && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} adds={soloFrame === null} onchat={chatBoard} />{/snippet}
 
 {#snippet homeHead()}
-  {#if atHome && !product.flow}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
+  {#if atHome && !product.flow && (!home.hello || home.talked)}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
   {#if atHome && product.flow}<ProductHead onleave={() => greeter.maker()?.leave()} oncancel={() => greeter.maker()?.cancel()} onfill={(text) => aiDraft(text, firstStore)} />{/if}
 {/snippet}
 
@@ -9031,7 +9003,7 @@ import { canvasSurface } from './canvas-surface';
 {@render centreBody()}
 </main>
 <div class="win-gap" style:width="{phone ? 0 : wins.insets.right}px" aria-hidden="true"></div>
-<AreaBoundary><ChatWindows windows={wins} {phone} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New && pagesShown()} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
+<AreaBoundary><ChatWindows windows={wins} {phone} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
 {/if}
 <WorktreeFrame oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
 {#if beforeAfter.shown}

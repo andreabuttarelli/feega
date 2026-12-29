@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Onboarding } from '../messages';
-import { Phase, type Welcome } from '../welcome/welcome';
+import { Goal, Phase, StepId, type Welcome } from '../welcome/welcome';
 import { memoryOnboardingStore, personOnboardingStore } from './onboarding';
-import { welcomeHost, type WelcomeDeps } from './welcome-host';
+import { welcomeHost, type SavedWelcome, type WelcomeDeps } from './welcome-host';
 
 const NO_AI = { line: "Feega's AI is not switched on for your team yet. You can do all of this by hand.", buyUrl: null };
 
@@ -59,6 +59,18 @@ describe('the welcome of a person who opens a project', () => {
 
     expect(shown.at(-1)?.phase).toBe(Phase.Closed);
     expect(await onboarding.read()).toBe(Onboarding.Met);
+  });
+
+  it('stays gone after the person said later', async () => {
+    let kept: SavedWelcome | undefined;
+    const store = { load: () => kept, save: (saved: SavedWelcome) => void (kept = saved) };
+    const step = { id: StepId.Flows, label: 'Map', folder: '.feega/flows/', count: 1 };
+    await deps({ store }).host.later({ goals: [Goal.Paths], steps: [step], facts: null as never, wish: '' });
+    const { host, shown } = deps({ store });
+
+    await host.open();
+
+    expect(shown.at(-1)?.phase).toBe(Phase.Closed);
   });
 
   it('says in one line what the AI needs when it cannot run, and still welcomes', async () => {

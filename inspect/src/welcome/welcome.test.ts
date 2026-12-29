@@ -10,6 +10,7 @@ describe('the first question', () => {
     expect(foundLine(facts())).toBe('I found a SvelteKit project with 3 pages and 1 component.');
     expect(foundLine(facts({ pages: ['/'] }))).toBe('I found a SvelteKit project with 1 component.');
     expect(foundLine(facts({ framework: null, pages: [], components: [] }))).toBe('I see your project, with no pages yet.');
+    expect(foundLine(facts({ framework: null, pages: ['/'], components: [] }))).toBe('I see your project.');
   });
 
   it('offers no page work without pages, and no map while the app is down', () => {

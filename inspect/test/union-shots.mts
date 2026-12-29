@@ -25,7 +25,6 @@ const text = async () => (await page.locator('body').innerText()).replace(/\n+/g
 
 await settle(6000);
 await shot('1-first-start');
-await page.locator('[data-testid=first-run-skip]').click({ timeout: 2000 }).catch(() => undefined);
 await settle(1500);
 await shot('2-chat');
 console.log('ids', (await page.locator('[data-testid]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).join(','));
