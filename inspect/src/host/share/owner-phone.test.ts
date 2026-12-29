@@ -9,6 +9,7 @@ import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import { openBook, type BookStorage } from '../phone/device-book';
 import { Pairing } from '../phone/pairing';
 import { Challenges, proofText } from '../phone/proof';
+import { ATTACH_VERSION, AttachKind } from '../../../../packages/share-protocol/src/attach';
 import { shareClient } from './client';
 import { ownDoor, type Door } from './door';
 import { OwnerKind, OwnerReply, type OwnerAsk, type OwnerAnswer } from './owner-device';
@@ -518,5 +519,23 @@ describe('a link that Feega opened by itself', () => {
     await opened.relay.send(page('ada'));
 
     expect((await answered(opened)).type).toBe(FrameType.ResHead);
+  });
+});
+
+describe('a phone the computer lets go of', () => {
+  it('is forgotten by the other projects when the link closes, also mid attach', async () => {
+    const gone: string[] = [];
+    const opened = await rig(GRANTS, { ...away, gone: (phone?: { id: string }) => void gone.push(phone!.id) } as never);
+    rigs.push(opened);
+    const { seat } = await enroll(opened);
+    expect(await seat.hear()).toEqual({ kind: OwnerKind.Ready });
+    await seat.say({ kind: AttachKind.Hello, version: ATTACH_VERSION });
+    expect(await seat.hear()).toMatchObject({ kind: AttachKind.Ready });
+    await seat.say({ kind: 'ai-open', chat: 'away:k:c1' });
+    expect(await seat.hear()).toMatchObject({ kind: 'ai-chat' });
+
+    opened.client.close();
+
+    expect(gone).toHaveLength(1);
   });
 });

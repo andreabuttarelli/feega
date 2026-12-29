@@ -588,6 +588,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   function discard(leg: Leg) {
     leg.retired = true;
+    forget(leg.seat);
     leg.held?.expire && clearTimeout(leg.held.expire);
     leg.enrolled?.leave();
     leg.local.terminate();
