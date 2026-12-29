@@ -129,6 +129,21 @@
       "useOwnDevice": "use your own device",
       "openRepo": "open a project from GitHub"
     },
+    "boards": {
+      "title": "Boards",
+      "allBoards": "All boards",
+      "edit": "Edit",
+      "connect": "Connect GitHub",
+      "back": "Back to projects",
+      "retry": "Try again",
+      "count": "{count, plural, one {# item} other {# items}}",
+      "state": {
+        "empty": { "title": "No boards yet", "body": "Boards made in this project show up here." },
+        "no-connection": { "title": "Connect this project", "body": "Feega needs your team's GitHub connection to show the boards." },
+        "not-found": { "title": "Not here", "body": "This board or project was moved or removed." },
+        "failed": { "title": "Boards did not load", "body": "Something went wrong on the way. Try again." }
+      }
+    },
     "projects": {
       "title": "Projects",
       "empty": "No projects yet. Start with new project.",
