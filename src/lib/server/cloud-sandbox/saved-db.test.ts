@@ -39,6 +39,20 @@ describe('saved work in the database', () => {
     expect((await store.get('p1'))?.autosave).toEqual(saved().autosave);
   });
 
+  it('remembers that an idle machine was already kept', async () => {
+    const { store } = storeOver();
+    await store.put('p1', saved({ keptIdleAtMs: 7_000 }));
+
+    expect((await store.get('p1'))?.keptIdleAtMs).toBe(7_000);
+  });
+
+  it('remembers which old disks were read in full', async () => {
+    const { store } = storeOver();
+    await store.put('p1', saved({ taken: ['fs-a'] }));
+
+    expect((await store.get('p1'))?.taken).toEqual(['fs-a']);
+  });
+
   it('replaces the row of the same project on the next save', async () => {
     const { store } = storeOver();
     await store.put('p1', saved());

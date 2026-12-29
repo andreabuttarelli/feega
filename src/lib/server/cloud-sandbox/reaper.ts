@@ -5,7 +5,7 @@ import { ALERT_RUNNING_MS, BOOT_STALL_MS, CAP_GRACE_MS, DAY_WINDOW_MS, HOLD_FOR_
 import { bookSession } from './cost';
 import { NotReady, type SandboxRow, type SessionRecord } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
-import { RunState, type ProviderSandbox, type ProviderView } from './provider';
+import { RunState, type ProviderSandbox, type ProviderView, KEEPS_DISK, ProviderKind } from './provider';
 import { ReconcileAction } from './reconcile';
 import { refreshCredentials } from './credential-delivery';
 import { Alert, tell } from './backstop';
@@ -13,6 +13,8 @@ import { Holder, holderOf } from './saved-proof';
 import { DUE, Due, lastLifeOf, startOf } from './due';
 import { ranInMs } from './time-ran';
 import { carriedOver, StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
+import { change } from './saved-claim';
+import { provenBefore } from './disk-take';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number; shares: number };
@@ -97,6 +99,16 @@ const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; rea
 
 const heldTooLong = (deps: Deps, dueAtMs: number): boolean => deps.nowMs() - dueAtMs > HOLD_FOR_SAVE_MS;
 
+async function removeUnowned(deps: Deps, name: string): Promise<StopResult | void> {
+  if (KEEPS_DISK[deps.kind ?? ProviderKind.Vercel]) {
+    console.warn(JSON.stringify({ event: 'sandbox_orphan_kept', providerName: name }));
+
+    return StopResult.Kept;
+  }
+
+  await deps.provider.remove(name);
+}
+
 const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise<unknown>> = {
   [Verdict.Close]: (deps, row) => closeRow(deps, row),
   [Verdict.Fail]: (deps, row) => fail(deps, row, FAILED_STAGE_STUCK),
@@ -107,7 +119,7 @@ const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise
   [Verdict.Cap]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Capped),
   [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Idle, Due.Idle),
   [Verdict.Restop]: (deps, row) => stopSandbox(deps, row, StopCause.Restop),
-  [Verdict.Orphan]: (deps, _row, name) => deps.provider.remove(name),
+  [Verdict.Orphan]: (deps, _row, name) => removeUnowned(deps, name),
   [Verdict.OrphanStop]: (deps, _row, name) => deps.provider.stop(name),
   [Verdict.Second]: (deps, _row, name) => deps.provider.remove(name),
   [Verdict.Stray]: (deps, row) => stopSandbox(deps, row, StopCause.Stray)
@@ -246,7 +258,10 @@ async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: stri
 
   const workKept = holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None;
 
-  return { second: true, proven: workKept && (await carriedOver(deps, owner.providerName)) };
+  const read = provenBefore(owner, (await deps.saved?.get(owner.projectId)) ?? null, name);
+  const kept = KEEPS_DISK[owner.provider] ? read : workKept;
+
+  return { second: true, proven: kept && (await carriedOver(deps, owner.providerName)) };
 }
 
 async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number, inTime: InTime): Promise<void> {
@@ -319,6 +334,16 @@ async function reapShares(deps: Deps, tally: Tally, nowMs: number): Promise<void
   }
 }
 
+async function keepDisk(deps: Deps, row: SandboxRow): Promise<void> {
+  const saved = await deps.saved?.get(row.projectId);
+  if (!deps.saved || !saved || saved.keptIdleAtMs) {
+    return;
+  }
+
+  await change(deps.saved, row.projectId, (now) => ({ ...(now ?? saved), keptIdleAtMs: deps.nowMs() }));
+  await noteReconcile(deps, ReconcileAction.KeepUnsaved, { row, providerName: row.providerName }, 'idle past the retention period, nothing proves its disk is stored elsewhere');
+}
+
 async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime): Promise<void> {
   for (const row of await deps.store.idle(nowMs - IDLE_DELETE_MS)) {
     if (!inTime()) {
@@ -330,6 +355,12 @@ async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime)
       const holder = holderOf((await deps.saved?.get(row.projectId)) ?? null, row.lastActivityAtMs ?? 0);
       if (holder === Holder.None) {
         (await tell(deps, row, Alert.NotSaved)) && (await noteReconcile(deps, ReconcileAction.KeepUnsaved, { row, providerName: row.providerName }, 'idle past the retention period, its work is not saved'));
+
+        return;
+      }
+
+      if (KEEPS_DISK[row.provider]) {
+        await keepDisk(deps, row);
 
         return;
       }
