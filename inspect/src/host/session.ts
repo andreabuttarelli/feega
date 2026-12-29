@@ -76,7 +76,7 @@ import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
 import { ShowSource, type Seeing, type StepResult, type Who } from '../agents/show-steps';
 
 const SHOW_ANSWER_MS = 12000;
-import { AiState, AccountState, Browser, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AiState, AccountState, Browser, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { AgentEventKind } from './ai/agent-session';
 import { LayoutChoice, SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
@@ -141,12 +141,11 @@ import { externalPages } from './external-pages';
 import { externalFront } from './external-front';
 import { variantPreviews } from './variant-proxy';
 import type { DynamicChoice, SharedChoice } from './variant-choice';
-import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
-import { problemOf } from './start-problem';
+import { problemOf, type StartProblem } from './start-problem';
 import { siteNode } from './own-node';
-import { StopNext, stopNotice, type Exit } from './server-stop';
+import { revival } from './revival';
 import { commentsHost } from './comments';
 import { appendDesignRule } from './design-rule';
 import { agentLog } from './share/agent-log';
@@ -394,7 +393,6 @@ const STREAM_EVERY_MS = 400;
 const APPLE_RETRY_MS = 30_000;
 const WARM_UP_SAMPLES = 16_000;
 const CHAT_IMAGES_MAX_BYTES = 200 * 1024 * 1024;
-const START_WITH_FEEGA = 'Start with Feega';
 const PICK_TIMEOUT_MS = 3000;
 const DATE_CHARS = 10;
 const CONTENT_AUTHOR = 'Feega client';
@@ -489,6 +487,11 @@ const NO_APP_YET = 'there is no app in this folder yet.';
 const APP_BEING_MADE = 'pages show up here when the app runs.';
 const SETTING_UP = [WelcomePhase.New, WelcomePhase.Working];
 
+enum Asking {
+  Aloud = 'aloud',
+  Quiet = 'quiet'
+}
+
 const NO_RUNS = 'Agent worktrees are not available in this editor.';
 const MONOREPO_WORKTREE = 'A monorepo is one checkout: edit the other project inside your own worktree.';
 
@@ -559,10 +562,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let route = startRoute;
   let lastError = '';
   let lastOutput = '';
-  let lastExit: Exit | null = null;
-  let stopShown: DevStop | null = null;
   const logs = logBuffer();
-  const phases = phaseFeed((text) => void post({ kind: ToView.Phase, text }));
   let startedAt = 0;
   let nextPick = 0;
   const picks = new Map<number, (pick: Pick | null) => void>();
@@ -1557,7 +1557,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const componentsListed = versioned<Awaited<ReturnType<typeof listComponents>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
   const componentsNow = () => componentsListed(() => listComponents(appRootNow(), usersOfFile));
   let componentScans = 0;
-  const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => (void runtime.touched(files).catch(() => undefined), files.some((file) => !file.startsWith(FEEGA_FILES)) && arrival?.heard()) });
+  const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => (void runtime.touched(files).catch(() => undefined), files.some((file) => !file.startsWith(FEEGA_FILES)) && (revived.edited(), arrival?.heard())) });
   projectVersion = live.version;
 
   async function routesShown(): Promise<void> {
@@ -2223,7 +2223,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const published = platform
     .localBridge?.(workspace, {
       edit: agentEditing,
-      starting: () => running === null && stopShown === null,
+      starting: () => running === null && !revived.failing(),
       root: () => root,
       selection: () => agentContext,
       where: () => viewNow,
@@ -2592,7 +2592,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (added.length) {
       void post({ kind: ToView.Logs, mode: LogsMode.Append, lines: added });
     }
-    phases.line(line);
     lastOutput = tailOf(lastOutput, line);
     if (ERROR.test(line)) {
       lastError = tailOf(lastError, line);
@@ -2898,24 +2897,25 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     why && (await showPresence(why));
   }
 
+  const revived = revival(() => void startServer(Attach.IfRunning, Install.Ask, running ? portOf(running) : null, Asking.Quiet));
   let serverStarts = 0;
   const restarts = new RestartWatch();
   const nodeOfSite = siteNode();
 
-  function showStop(stop: DevStop | null) {
-    stopShown = stop;
-    post({ kind: ToView.DevStopped, stop });
-  }
-
-
   const portOf = (started: Running) => Number(new URL(started.upstream).port) || null;
 
+  const troubleOf = (cause: StartCause | undefined, log: string): StartProblem | undefined => (revived.failed(cause) ? problemOf(log) : undefined);
+
+  const STEP_EFFECTS: Partial<Record<Step, (started: Running) => StartProblem | undefined>> = {
+    [Step.Restarting]: (started) => (started.attached ? troubleOf(StartCause.Unreachable, lastOutput) : undefined),
+    [Step.Respawn]: (started) => (void startServer(Attach.IfRunning, Install.Ask, portOf(started), Asking.Quiet), undefined),
+    [Step.Backoff]: () => troubleOf(StartCause.Exited, lastOutput),
+    [Step.Reload]: () => (revived.starting(), undefined)
+  };
+
   function carryOut(step: Step, started: Running) {
-    const shown = shownFor(step, { info: infoOf(started), output: lastOutput, exit: lastExit, upstream: started.upstream, attached: started.attached });
-    shown.forEach((m) => (m.kind === ToView.DevStopped ? showStop(m.stop) : post(m)));
-    if (step === Step.Respawn) {
-      void startServer(Attach.IfRunning, Install.Ask, portOf(started));
-    }
+    const problem = STEP_EFFECTS[step]?.(started);
+    shownFor(step, { info: infoOf(started), output: lastOutput, upstream: started.upstream, attached: started.attached, problem }).forEach(post);
   }
 
   function adopt(started: Running, current: () => boolean) {
@@ -2929,8 +2929,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     started.onLogin?.((path) => void browserSession.loginSeen(path));
     projects.start();
     carry.start();
-    started.exited((exit) => {
-      lastExit = exit;
+    started.exited(() => {
       if (started.pid) {
         forget(pids, started.pid);
       }
@@ -2941,7 +2940,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     void watchServer({ started, restarts, current: () => current() && running === started, act: (step) => carryOut(step, started) });
   }
 
-  async function startServer(attach = Attach.IfRunning, install = Install.Ask, port: number | null = null): Promise<Running | Refused> {
+  async function startServer(attach = Attach.IfRunning, install = Install.Ask, port: number | null = null, asking = Asking.Aloud): Promise<Running | Refused> {
+    revived.starting();
     destination && (await resumed);
     await openFirstProject();
     await showProjects();
@@ -2971,19 +2971,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const signal = (cancel = new AbortController()).signal;
     lastError = '';
     lastOutput = '';
-    phases.begin();
     await showPresence();
     post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
       log: logLine,
       installing: (text: string) => current() && post({ kind: ToView.Server, state: ServerState.Installing, reason: text }),
-      waiting: (text: string) => current() && phases.show(text),
+      waiting: () => undefined,
       spawned: (pid: number) => remember(pids, pid, root),
       declined: (text: string) => void platform.warn(text),
       install: install === Install.Yes ? InstallPolicy.Auto : installPolicyOf(process.env, platform.settings()[SettingKey.AutoInstall]),
       signal
     };
-    const started = (await nodeOfSite.ready((text) => current() && phases.show(text))) ?? (await startDevNow(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port));
+    const started = (await nodeOfSite.ready(() => undefined)) ?? (await startDevNow(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port));
     if (!current()) {
       if (!('refused' in started)) {
         started.stop();
@@ -2994,21 +2993,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const remembered = started.apps?.length ? rememberedApp(started.apps) : null;
       if (remembered !== null) {
         await useApp(remembered);
-        return startServer(attach, install, port);
+        return startServer(attach, install, port, asking);
       }
-      if (started.apps?.length && (await chooseApp(started.apps)) !== null) {
-        return startServer(attach, install, port);
+      if ((await ASKED_WHEN_REFUSED[asking](started)) === Recovered.Yes) {
+        return startServer(attach, install, port, asking);
       }
-      if ((await recovered(started)) === Recovered.Yes) {
-        return startServer(attach, install, port);
-      }
-      nodeOfSite.later(() => current() && void startServer(attach, install, port));
-      showRefusal(started);
+      nodeOfSite.later(() => current() && void startServer(attach, install, port, Asking.Quiet));
+      showRefusal(started, asking);
       if (started.apps?.length) {
         await offerApps();
-      }
-      if (stopShown) {
-        showStop(stopNotice(StopNext.GaveUp, friendlyReason(started), lastOutput));
       }
       return started;
     }
@@ -3019,16 +3012,15 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await useApp(owner);
     }
     adopt(started, current);
-    phases.show(COMPILING_FIRST_PAGE);
     await showApp();
     return started;
   }
 
-  function showRefusal(refused: Refused) {
-    phases.finish();
-    startFailed(refused);
+  function showRefusal(refused: Refused, asking = Asking.Aloud) {
+    asking === Asking.Aloud && startFailed(refused);
     const refusal = refusedReason(friendlyReason(refused), lastOutput);
-    post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
+    post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: troubleOf(refused.cause, refusal) });
+    live.watch();
   }
 
   function refuseLate(started: Running, refused: Refused, dir: string, path: string) {
@@ -3062,7 +3054,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   };
 
-  const recovered = (refused: Refused) => RECOVERIES[recoveryOf(refused.cause)](refused);
+  const ASKED_WHEN_REFUSED: Record<Asking, (refused: Refused) => Promise<Recovered>> = {
+    [Asking.Aloud]: async (refused) => (refused.apps?.length && (await chooseApp(refused.apps)) !== null ? Recovered.Yes : RECOVERIES[recoveryOf(refused.cause)](refused)),
+    [Asking.Quiet]: async () => Recovered.No
+  };
 
   async function appForUrl(url: string): Promise<string | null | undefined> {
     const apps = appsIn(await factsOf(workspace));
@@ -3098,8 +3093,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       startFailed(started);
     }
     if ('refused' in started && started.attachRefused) {
-      refuse(started.refused);
-      return (await platform.warn(started.refused, START_WITH_FEEGA)) ? startServer(Attach.Never) : started;
+      logLine(started.refused);
+      return startServer(Attach.Never);
     }
     if ('refused' in started) {
       return refuse(started.refused);
@@ -3119,16 +3114,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   function refuse(reason: string): Refused {
     post({ kind: ToView.Server, state: ServerState.Stopped, reason });
+    revived.failed(StartCause.Unreachable);
     return { refused: reason };
   }
 
   async function installPlugin() {
     const out = await addPlugin(join(root, running?.plan.appDir ?? ''));
+    out.ok && out.files.length && running && !running.attached && void startServer(Attach.Never);
     usage?.track(out.ok ? UsageKind.SetupApplied : UsageKind.SetupFailed);
-    await post({ kind: ToView.Status, text: out.ok ? (out.files.length ? `Added the Feega plugin to ${out.files.join(', ')}. Install dependencies and restart the dev server.` : 'The Feega plugin is already set up.') : out.reason });
+    await post({ kind: ToView.Status, text: out.ok ? (out.files.length ? `Added the Feega plugin to ${out.files.join(', ')}.` : 'The Feega plugin is already set up.') : out.reason });
   }
 
   function close() {
+    revived.starting();
     leaving.abort();
     arrival?.stop();
     folder?.stop();
@@ -3147,6 +3145,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function stopServer() {
+    revived.halted();
     running?.stop();
     running = null;
     post({ kind: ToView.Server, state: ServerState.Stopped, reason: 'stopped' });
@@ -3197,8 +3196,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
-    [ServerAction.Start]: () => startServer(),
-    [ServerAction.Restart]: () => startServer(),
+    [ServerAction.Start]: () => (revived.reset(), startServer()),
+    [ServerAction.Restart]: () => (revived.reset(), startServer()),
     [ServerAction.Stop]: stopServer,
     [ServerAction.ReloadPage]: () => showApp(),
     [ServerAction.ClearCache]: clearCache,
@@ -3217,7 +3216,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
     [ToHost.ChatReady]: () => void firstRequestHandedOff(),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), revived.opened(), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -3550,7 +3549,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       out && !out.ok && platform.notify(out.reason);
     },
     [ToHost.PluginDryRunDone]: (m) => pluginDry.done(m.request, m.report),
-    [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
+    [ToHost.PreviewReady]: () => usage?.previewReady(),
     [ToHost.PickApp]: (m) => pickApp(m.app, m.route),
     [ToHost.PreviewStalled]: (m) => usage?.track(START_FAILURES[m.cause], { error_class: m.cause }),
     [ToHost.NoSource]: () => logLine(terminalLine(running?.plan.framework ?? null)),

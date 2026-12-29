@@ -76,11 +76,6 @@ const toCommentsFor: Filter = (message, _origin, visitor) => {
   return { text: JSON.stringify({ kind: ToView.Comments, enabled, comments, ...(error !== undefined && { error }) }) };
 };
 
-const toVisitorStop = (message: View): Filtered => {
-  const stop = message.stop as Record<string, unknown> | null;
-  return { text: JSON.stringify({ ...message, stop: stop && { ...stop, detail: '', output: '', action: null } }) };
-};
-
 type Filter = (message: View, origin: string, visitor: VisitorInfo, webUrl: string, host: string | undefined, standing: Standing) => Filtered;
 
 enum Show {
@@ -101,7 +96,6 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Preview]: toAuthor,
   [ToView.PropsPreview]: toAuthor,
   [ToView.Peers]: toOthers,
-  [ToView.DevStopped]: toVisitorStop,
   [ToView.Motion]: Show.Everyone,
   [ToView.Status]: Show.Everyone,
   [ToView.Edited]: Show.Everyone,
@@ -115,7 +109,6 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Typography]: Show.Everyone,
   [ToView.Pick]: Show.Everyone,
   [ToView.Change]: Show.Everyone,
-  [ToView.Phase]: Show.Everyone,
   [ToView.Presence]: Show.Everyone,
   [ToView.IconResults]: Show.Everyone,
   [ToView.IconPreview]: Show.Everyone,

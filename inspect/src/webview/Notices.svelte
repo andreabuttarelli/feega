@@ -3,12 +3,11 @@
   import { PAGE_HEIGHT_NOTICE } from './page-height';
   import CloseButton from './CloseButton.svelte';
   import type { WhatsNew } from '../host/whats-new';
-  import type { DevStop, ServerAction } from '../messages';
   import { NoticeKind, closeNotice, openNotices, peekOf, peekTotalPx, testIdOf } from './notice-stack';
 
-  type Props = { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null; askEmail: boolean; devStop: DevStop | null; heavyPages: boolean; onheight: (fixed: boolean) => void; onserver: (action: ServerAction) => void; onlink: (url: string) => void; onemail: (email: string | null) => void };
+  type Props = { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null; askEmail: boolean; heavyPages: boolean; onheight: (fixed: boolean) => void; onlink: (url: string) => void; onemail: (email: string | null) => void };
 
-  let { whatsNew, update, updateHow, askEmail, devStop, heavyPages, onheight, onserver, onlink, onemail }: Props = $props();
+  let { whatsNew, update, updateHow, askEmail, heavyPages, onheight, onlink, onemail }: Props = $props();
 
   const LEAVE_MS = 160;
   const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
@@ -18,7 +17,7 @@
   let thanked = $state(false);
   let frontHeight = $state(0);
 
-  const kinds = $derived(openNotices({ whatsNew, update, askEmail, devStop, heavyPages, closed }));
+  const kinds = $derived(openNotices({ whatsNew, update, askEmail, heavyPages, closed }));
   const stackHeight = $derived(frontHeight + peekTotalPx(kinds.length));
   const leave = () => ({ duration: matchMedia(REDUCED_MOTION).matches ? 0 : LEAVE_MS });
   const close = (kind: NoticeKind) => (closed = closeNotice(closed, kind));
@@ -47,12 +46,7 @@
         out:fade={leave()}
         bind:clientHeight={() => 0, (h) => depth === 0 && (frontHeight = h)}
       >
-        {#if kind === NoticeKind.DevServer && devStop}
-          <div class="head"><b>{devStop.headline}</b></div>
-          <span class="muted">{devStop.detail}</span>
-          {#if devStop.output}<pre class="output">{devStop.output}</pre>{/if}
-          {#if devStop.action}{@const action = devStop.action}<button type="button" class="send" onclick={() => onserver(action.kind)}>{action.label}</button>{/if}
-        {:else if kind === NoticeKind.Update}
+        {#if kind === NoticeKind.Update}
           <div class="head"><b>Feega {update} is out</b><CloseButton onclose={() => close(kind)} /></div>
           {#if updateHow}<span class="muted">{updateHow}</span>{/if}
         {:else if kind === NoticeKind.WhatsNew && whatsNew}
@@ -125,17 +119,6 @@
 
   .actions .link {
     align-self: center;
-  }
-
-  .output {
-    margin: 0;
-    max-height: 96px;
-    overflow: auto;
-    white-space: pre-wrap;
-    word-break: break-word;
-    font-family: var(--ui-mono, monospace);
-    font-size: var(--ui-text-xs, 11px);
-    color: var(--ui-muted, inherit);
   }
 
   .head {

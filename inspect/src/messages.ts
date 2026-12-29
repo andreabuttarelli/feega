@@ -316,8 +316,6 @@ export enum ServerAction {
   LookAgain = 'look-again'
 }
 
-export type DevStop = { headline: string; detail: string; output: string; action: { kind: ServerAction; label: string } | null };
-
 export type ServerInfo ={ url: string; framework: string; command: string; pid: number | null; port: number; attached: boolean; startedAt: number; lastError: string; keptMinutes: number };
 
 export type Wiring = { link: LinkRead | null; events: EventHandler[]; routes: string[]; offsets: OffsetSide[]; layers: StyleLayer[]; variants: TextVariants | null };
@@ -1133,7 +1131,6 @@ export enum ToView {
   Change = 'change',
   Server = 'server',
   BrowserSignIn = 'browser-sign-in',
-  Phase = 'phase',
   Presence = 'presence',
   Settings = 'settings',
   History = 'history',
@@ -1184,7 +1181,6 @@ export enum ToView {
   PluginDryRun = 'plugin-dry-run',
   Reload = 'reload',
   PageReady = 'page-ready',
-  DevStopped = 'dev-stopped',
   Impact = 'impact',
   Preview = 'preview',
   PropsPreview = 'props-preview',
@@ -1775,7 +1771,6 @@ export type ViewMessage =
   | { kind: ToView.BrowserSignIn; sign: SignInView }
   | { kind: ToView.Server; state: ServerState; reason?: string; problem?: StartProblem; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
-  | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Presence; presence: AppPresence; line: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }
   | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
@@ -1880,7 +1875,6 @@ export type ViewMessage =
   | { kind: ToView.PluginDryRun; request: number; manifest: Manifest; code: string }
   | { kind: ToView.Reload }
   | { kind: ToView.PageReady; route: string }
-  | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }

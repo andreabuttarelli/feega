@@ -7,7 +7,6 @@
   import Play from '@lucide/svelte/icons/play';
   import { escapeHeldByLayer, noteEscape } from './escape-layer';
   import { BrowserWhere, browserUrlOf, pageUrlOf, routeOf } from './app-address';
-  import { ACTION_LABEL, actionsOf, serverLook } from './server-look';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
@@ -50,7 +49,7 @@
   import { Company } from './flow-picks';
   import { keepAnchor, rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, selectionFrom, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { BRIDGE_READY, GitState, DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { BRIDGE_READY, GitState, DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, hurryLink, inCloud, inVscode, onLinkState, onWrite, request, toHost, paneId, voice } from './host';
   import { setPendingErrorSink } from './pending';
   import SessionEnded from './SessionEnded.svelte';
@@ -212,7 +211,8 @@
   import { mountShow, showSteps, view as shownByAgent } from './view-actions.svelte';
   import { APP_READY, app, lookAgain, modeShown, pagesShown, pieceShown, presenceHeard, kindShown } from './app-state.svelte';
   import { showsPages, type AppPresence } from '../app-presence';
-  import { ProblemAction as StartAction, type StartProblem } from '../host/start-problem';
+  import type { StartProblem } from '../host/start-problem';
+  import { fixAsk, troubleAfter } from './app-trouble';
   import { Piece, SHELL, Zone } from './shell-plan';
   import { firstStoreOf, takeFirst } from './first-chat.svelte';
   import { keepDraft } from './home/keep-draft';
@@ -267,7 +267,6 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
-  import PhoneServerCard from './PhoneServerCard.svelte';
   import PhoneFeego from './PhoneFeego.svelte';
   import { Where as FeegoWhere } from './phone-gate';
   import PhoneTop from './PhoneTop.svelte';
@@ -598,7 +597,7 @@ import { canvasSurface } from './canvas-surface';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
-  import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, loadingTextOf, Preview, previewOf, serverAfterLoad, stallCause, waitLimitRuns } from './preview-load';
+  import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, LOADING_LINE, Preview, previewOf, serverAfterLoad, stallCause, waitLimitRuns } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
@@ -719,7 +718,6 @@ import { canvasSurface } from './canvas-surface';
     }
   });
   const goTyped = (path: string) => go(withLocaleOf(path, route, localeCodes), Arrival.Typed);
-  let attachAddress = $state('');
   let styling = $state(Styling.Tailwind);
   let breakpoints = $state<Breakpoints>(DEFAULT_BREAKPOINTS);
   let scales = $state<Scales | null>(null);
@@ -729,7 +727,6 @@ import { canvasSurface } from './canvas-surface';
   const homeReach = (of: AppShell) => (chatLayout || writesOf(of) === Writes.Base ? ALL_SIZES : FOLLOW);
   let reach = $state(FOLLOW);
   let server = $state(ServerState.Detecting);
-  let restarting = $state(false);
   let serverReason = $state('');
   let serverReach = $state(ServerReach.Any);
   let serverInfo = $state<ServerInfo | null>(null);
@@ -774,7 +771,6 @@ import { canvasSurface } from './canvas-surface';
   }
   const noteLoad = () => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++);
   let graceOver = $state(false);
-  let phase = $state<string | null>(null);
   let mode = $state(Mode.Design);
   let editing = $state(false);
   let canvasPointerAt = $state(0);
@@ -1435,8 +1431,6 @@ import { canvasSurface } from './canvas-surface';
     agentsAsked = swarmDock.asked;
     pickSwitch(SwitchMode.Flows);
   });
-  let devStop = $state<DevStop | null>(null);
-  const devStopShown = $derived(boardUp ? null : devStop);
   let thanking = $state(false);
   let savedEdits = $state(0);
   const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
@@ -2667,7 +2661,6 @@ import { canvasSurface } from './canvas-surface';
     });
   });
 
-  const STARTING_SITE = 'starting your site';
   const STAGE_FADE_MS = 150;
   const STAGE_LOOK_MS = 50;
   const STAGE_GIVE_UP_MS = 12_000;
@@ -4002,14 +3995,12 @@ import { canvasSurface } from './canvas-surface';
       rebindPage();
     }
     everBridged = true;
-    phase = null;
     if (injected) {
       bridge.preview(injected.source, injected.css, injected.inner, injected.state);
     }
     toHost({ kind: ToHost.PreviewReady });
     untrack(() => motion.open && (toHost({ kind: ToHost.MotionScan }), bridge.motionRead(motion.focus)));
     server = ServerState.Running;
-    restarting = false;
     visited(routeOf(path, url));
     askLocales();
     untrack(() => focus && ((reopening = true), bridge.focus(focus.source, viewing === View.Focus, focus.index, focus.alone)));
@@ -5174,13 +5165,12 @@ import { canvasSurface } from './canvas-surface';
         size = preset;
       }
     },
-    [ToView.Server]: (m) => ((startProblem = m.problem ?? null), (server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Server]: (m) => ((trouble = troubleAfter(trouble, m)), (server = m.state), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
     [ToView.Logs]: logsHeard,
     [ToView.Checkpoints]: checkpointsHeard,
     [ToView.TitleUpdated]: titleHeard,
     [ToView.CheckpointBack]: backHeard,
     [ToView.ChangeUndone]: undoneHeard,
-    [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Presence]: (m) => presenceNow(m),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
@@ -5412,7 +5402,6 @@ import { canvasSurface } from './canvas-surface';
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
     [ToView.Carry]: (m) => (carry = m.view),
-    [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
     [ToView.ExternalShot]: (m) => externalShots.answer(m.id, m.shot),
     [ToView.IconResults]: (m) => iconsFound({ id: m.id, library: m.library, hits: m.hits, error: m.error ?? '' }),
@@ -6617,34 +6606,17 @@ import { canvasSurface } from './canvas-surface';
     oninstall: () => toHost({ kind: ToHost.DesignAuditInstall }),
     onshow: () => toHost({ kind: ToHost.AuditPaths })
   });
-  let startProblem = $state<StartProblem | null>(null);
-
-  const START_FIX: Record<StartAction, (problem: StartProblem) => void> = {
-    [StartAction.Install]: () => toHost({ kind: ToHost.Server, action: ServerAction.ReinstallDeps }),
-    [StartAction.Open]: ({ action }) => action.at && toHost({ kind: ToHost.Open, at: action.at }),
-    [StartAction.OtherPort]: () => toHost({ kind: ToHost.Server, action: ServerAction.ChangeCommand }),
-    [StartAction.Retry]: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }),
-    [StartAction.Logs]: () => openLogs(true),
-    [StartAction.Link]: ({ action }) => action.url && external.link(action.url)
-  };
-
-  const fixStart = (problem: StartProblem) => START_FIX[problem.action.do](problem);
+  let trouble = $state.raw<StartProblem | null>(null);
 
   const SHOW_LOGS = { label: 'show logs', run: () => openLogs(true) };
   const TRY_AGAIN = { label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) };
-
-  const startHelp = $derived.by(() => {
-    const known = startProblem;
-
-    return known ? { line: known.sentence, fix: { label: known.action.label, run: () => fixStart(known) } } : { line: 'the project does not start.', fix: TRY_AGAIN };
-  });
 
   function syncAsk(id: string, ask: Parameters<typeof askFromApp> | null) {
     untrack(() => (ask ? askFromApp(...ask) : withdrawAsk(id)));
   }
 
   $effect(() => {
-    syncAsk('nosource', chatLayout && noSource && !noSourceDismissed ? [{ id: 'nosource', text: 'Feega cannot edit this app yet.', actions: matchedGuess ? [{ label: 'ask Feego', run: openAgents }] : [{ label: 'let Feega start the server', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) }], dismiss: { label: 'not now', run: () => (noSourceDismissed = true) } }] : null);
+    syncAsk('nosource', chatLayout && noSource && !noSourceDismissed ? [{ id: 'nosource', text: 'Feega cannot edit this app yet.', actions: [{ label: 'ask Feego', run: openAgents }], dismiss: { label: 'not now', run: () => (noSourceDismissed = true) } }] : null);
   });
 
   $effect(() => {
@@ -6653,7 +6625,8 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    syncAsk('server', chatLayout && url && server === ServerState.Stopped ? [{ id: 'server', text: startHelp.line, actions: [startHelp.fix, SHOW_LOGS].filter((one, at, all) => all.findIndex((other) => other.label === one.label) === at), dismiss: { label: 'not now', run: () => undefined } }] : null);
+    const broken = trouble;
+    syncAsk('server', broken ? [{ id: 'server', text: broken.sentence, actions: [{ label: 'ask Feego to fix it', run: () => askAiAbout(fixAsk(broken)) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
   });
 
   $effect(() => {
@@ -8492,7 +8465,7 @@ import { canvasSurface } from './canvas-surface';
         {#if url && frameUp}<AppFrame generation={previewGeneration} bind:frame={liveFrame} mounted={mountLive} loaded={noteLoad} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`} />{/if}
         {#if mode === Mode.Design && bridged && shown !== ViewKind.PagesCanvas}<AgentCursors cursors={agentCursorsScaled} clock={spots.clock} />{/if}
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
-        {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{loadingTextOf({ phase, server })}</span></div>{/if}
+        {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{LOADING_LINE}</span></div>{/if}
         {#if !canvasUp}{@render notLoaded()}{/if}
         {#if cms && bridged}
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} followed={cmsHover} ontrack={(source) => ((cmsHover = null), bridge.track(CMS_HOVER_SLOT, source))} />
@@ -8524,7 +8497,6 @@ import { canvasSurface } from './canvas-surface';
         </div>
         {#if deviceFrame}<DeviceChrome frame={deviceFrame} scale={fit.scale} landscape={fit.width > fit.height} />{/if}
         </div>
-        {#if restarting}<div class="restarting" data-testid="restarting" role="status"><span class="server-dot-inline amber"></span>Restarting dev server…</div>{/if}
         {#if size !== Size.Full}
           <span class="handle left" role="separator" aria-label="Resize" title="Drag to resize, Shift for 10px, double-click for Full" onpointerdown={(e) => startDrag(e, -1)} ondblclick={() => pickSize(Size.Full)}></span>
           <span class="handle right" role="separator" aria-label="Resize" title="Drag to resize, Shift for 10px, double-click for Full" onpointerdown={(e) => startDrag(e, 1)} ondblclick={() => pickSize(Size.Full)}></span>
@@ -8532,26 +8504,7 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </div>
 
-      {#if !url && !chatLayout && phone}
-        <PhoneServerCard {server} {phase} reason={serverReason} actions={actionsOf(server, false, serverReach)} fix={server === ServerState.Stopped && startProblem ? startHelp.fix : null} onact={(action) => toHost({ kind: ToHost.Server, action })} onattach={serverReach === ServerReach.Any ? (address) => toHost({ kind: ToHost.AttachUrl, url: address }) : null} bind:address={attachAddress} />
-      {:else if !url && !chatLayout}
-        <div class="server-card" data-testid="server-card" data-state={server}>
-          <p class="server-label"><span class="server-dot-inline {serverLook(server).dot}"></span>{serverLook(server).label}</p>
-          {#if phase}<p class="server-phase">{phase}</p>{/if}
-          {#if serverReason}<pre class="server-reason">{serverReason}</pre>{/if}
-          <div class="server-actions">
-            {#each actionsOf(server, false, serverReach) as action (action)}
-              <button type="button" class="action" data-action={action} onclick={() => toHost({ kind: ToHost.Server, action })}>{ACTION_LABEL[action]}</button>
-            {/each}
-          </div>
-          {#if serverReach === ServerReach.Any}
-            <form class="attach" onsubmit={(e) => (e.preventDefault(), attachAddress.trim() && toHost({ kind: ToHost.AttachUrl, url: attachAddress }))}>
-              <input bind:value={attachAddress} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
-              <button type="submit" class="action">Attach to a running server</button>
-            </form>
-          {/if}
-        </div>
-      {/if}
+      {#if !url && !chatLayout}<StageWait line="" picture={home.arrival?.stage} keyFor={stageKeyFor} />{/if}
       {#if shown !== ViewKind.PagesCanvas}{@render structureMenu()}{/if}
       {#if pluginPopover}
         {@const open = pluginPopover}
@@ -8593,7 +8546,6 @@ import { canvasSurface } from './canvas-surface';
               <button type="button" class="link" data-action="ask-agent" onclick={openAgents}>Ask the agent</button>
             {:else}
               <button type="button" class="link" data-action="add-plugin" onclick={() => toHost({ kind: ToHost.AddPlugin })}>Add the Feega plugin</button>
-              <button type="button" class="link" data-action={ServerAction.RestartUnderFeega} onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega })}>Let Feega start the server</button>
             {/if}
           </div>
         {/if}
@@ -8779,7 +8731,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet notLoaded()}
   {#if url && previewState === Preview.PageNotLoaded}
-    <div class="not-loaded" data-testid="preview-not-loaded" role="alert"><EmptyState line={emptyText(previewState)} action={server === ServerState.Stopped ? startHelp.fix.label : TRY_AGAIN.label} onaction={server === ServerState.Stopped ? startHelp.fix.run : retryPage} /></div>
+    <div class="not-loaded" data-testid="preview-not-loaded" role="alert"><EmptyState line={emptyText(previewState)} action={TRY_AGAIN.label} onaction={retryPage} /></div>
   {/if}
 {/snippet}
 
@@ -8789,12 +8741,8 @@ import { canvasSurface } from './canvas-surface';
   {:else if home.place !== HomePlace.Project}
     <StageWait />
     {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
-  {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : server !== ServerState.Stopped && !stalled)}
-    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={(url ? loadingTextOf({ phase, server }) : (phase ?? (app.heard ? STARTING_SITE : ''))).toLowerCase()} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
-  {:else if !url && sideTab === SideTab.Page}
-    <div class="tab-view" data-testid="project-start">
-        <EmptyState line={startHelp.line} action={startHelp.fix.label} onaction={startHelp.fix.run}>{#if startHelp.fix.label !== SHOW_LOGS.label}<button type="button" class="start-logs" data-testid="project-start-logs" onclick={SHOW_LOGS.run}>show logs</button>{/if}</EmptyState>
-    </div>
+  {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : true)}
+    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={url ? LOADING_LINE.toLowerCase() : ''} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
   {/if}
   {#if row.centre === Centre.Cms}{@render centreBody()}{/if}
     {#if workTabs.length === 0}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}
@@ -8919,7 +8867,7 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if !hides(Part.Address)}
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
-      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
+      <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} onattach={serverReach === ServerReach.Any ? (address) => toHost({ kind: ToHost.AttachUrl, url: address }) : null} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
       <ChecksMenu bind:open={checksOpen} {...checks} seo={seoEditor} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={openPicked} onadd={typedExample} />{/if}
@@ -8992,7 +8940,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Content>
     </Tabs.Root>
     {/if}
-    {#if notices || devStopShown || heavyInStack}<NoticesStack heavyPages={heavyInStack} onheight={answerHeight} whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
+    {#if notices || heavyInStack}<NoticesStack heavyPages={heavyInStack} onheight={answerHeight} whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </AreaBoundary>
   </aside>
@@ -9281,14 +9229,6 @@ import { canvasSurface } from './canvas-surface';
     pointer-events: none;
   }
 
-  .start-logs {
-    border: 0;
-    background: none;
-    color: var(--ui-text-3);
-    font: inherit;
-    font-size: var(--sh-t14);
-    cursor: pointer;
-  }
 
   .tab-view {
     position: absolute;
@@ -10470,23 +10410,7 @@ import { canvasSurface } from './canvas-surface';
     align-self: flex-start;
   }
 
-  .attach {
-    display: flex;
-    gap: 6px;
-    justify-content: center;
-  }
 
-  .attach input {
-    min-width: 0;
-    padding: 4px 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-float);
-    box-shadow: 0 0 0 1px var(--ui-divider);
-    color: inherit;
-    font: inherit;
-    font-size: var(--ui-text-sm);
-  }
 
   .style-note {
     margin: var(--ui-space-2) var(--ui-space-3);
@@ -11024,71 +10948,12 @@ import { canvasSurface } from './canvas-surface';
       transform: rotate(360deg);
     }
   }
-  .server-phase {
-    margin: 0;
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-sm);
-  }
-  .restarting {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    background: color-mix(in srgb, var(--ui-panel) 70%, transparent);
-    backdrop-filter: blur(2px);
-    color: var(--ui-text);
-    font-size: var(--ui-text-sm);
-    pointer-events: none;
-  }
-  .server-card {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    max-width: 420px;
-    margin: auto;
-    color: var(--ui-text);
-    text-align: center;
-  }
-
-  .server-label {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    margin: 0;
-    font-weight: 600;
-  }
-
-  .server-dot-inline {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--ui-radius-full);
-  }
-
-  .server-dot-inline.amber { background: #ff9f0a; }
-  .server-dot-inline.red { background: #ff453a; }
-  .server-dot-inline.green { background: #30d158; }
-  .server-dot-inline.grey { background: #8e8e93; }
 
 
-  .server-reason {
-    margin: 0;
-    color: var(--ui-text-2);
-    white-space: pre-wrap;
-    font-size: var(--ui-text-xs);
-  }
 
-  .server-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-  }
+
+
+
 
   .empty {
     padding: var(--ui-space-4);

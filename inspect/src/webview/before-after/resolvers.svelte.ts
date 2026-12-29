@@ -17,7 +17,7 @@ const PNG_PREFIX = 'data:image/png;base64,';
 const NOW = 'now';
 const NO_APP = 'The current page is not available. Start the app, or go back to the original if a variant is on.';
 const NO_VARIANT = 'This version is gone.';
-const NO_FRAME = 'This frame is gone, or the app is not running.';
+const NO_FRAME = 'This frame is gone.';
 const NO_PREVIEW = 'This version has no preview yet. Close another variant and try again.';
 const NO_PICTURE = 'No picture was taken for this change.';
 

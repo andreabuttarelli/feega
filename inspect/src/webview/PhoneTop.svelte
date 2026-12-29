@@ -5,20 +5,21 @@
   import PenTool from '@lucide/svelte/icons/pen-tool';
   import type { Snippet } from 'svelte';
   import { Mode } from '../messages';
-  import { SaveLine } from './phone';
+  import { headerLineOf, type SaveLine } from './phone';
 
   type Props = { name: string; line: SaveLine; mode: Mode; share: Snippet; onleave: () => void; onname: () => void; onmode: (mode: Mode) => void };
 
   let { name, line, mode, share, onleave, onname, onmode }: Props = $props();
 
   const editing = $derived(mode === Mode.Design);
+  const failure = $derived(headerLineOf(line));
 </script>
 
 <header class="top" data-testid="phone-top">
   <button type="button" class="round" aria-label="Back to your projects" data-testid="phone-leave" onclick={onleave}><ChevronLeft size={24} /></button>
   <button type="button" class="name" aria-label="Your project" data-testid="phone-name" onclick={onname}>
     <b>{name}<ChevronDown size={14} /></b>
-    <small class:failed={line === SaveLine.Failed} data-testid="phone-saved">{line}</small>
+    {#if failure}<small class="failed" data-testid="phone-saved">{failure}</small>{/if}
   </button>
   <button type="button" class="round" class:on={editing} role="switch" aria-checked={editing} aria-label={editing ? 'Editing. Tap to use the page' : 'Using. Tap to edit the page'} data-testid="phone-mode" onclick={() => onmode(editing ? Mode.Navigate : Mode.Design)}>
     {#if editing}<PenTool size={20} />{:else}<Hand size={20} />{/if}

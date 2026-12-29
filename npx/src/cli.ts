@@ -542,7 +542,7 @@ async function main(): Promise<number> {
       args.url && say(`feega: attaching to ${args.url}`);
       args.url || (await isPlainFolder(root)) || say('feega: starting its dev server…');
       const result = await (args.url ? editing.attachUrl(args.url) : editing.start());
-      if ('refused' in result && !result.attachRefused) {
+      if ('refused' in result) {
         say(`feega: ${friendlyReason(result)}`);
       }
       if (editing.presence() === AppPresence.None) {
@@ -560,10 +560,6 @@ async function main(): Promise<number> {
     const opening = sandboxed ? sandboxOpen({ say, share: () => editing.share(basename(root)), site: siteOf }) : null;
     const started = await (opening ? opening.site : siteOf());
     appUrlNow = 'refused' in started ? undefined : started.url;
-    if ('refused' in started && started.attachRefused) {
-      await editing.stop();
-      return false;
-    }
     say(readyLine(editor.url));
     const [shouldNotice, tip] = await Promise.all([
       noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env }),

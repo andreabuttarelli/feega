@@ -25,7 +25,7 @@ export function startupHint(framework: string | null): string {
   return `No source info in this ${name ? `${name} ` : ''}page, so clicks select nothing.`;
 }
 
-export const ATTACHED_NOTICE = "Attached to a dev server Feega didn't start: selecting works, editing needs Feega's plugin or Let Feega start it.";
+export const ATTACHED_NOTICE = "Attached to a dev server Feega didn't start: selecting works, editing needs Feega's plugin.";
 
 export const MATCHED_NOTICE = 'Elements here are matched to your files by text. Selecting works; edits go through the agent.';
 

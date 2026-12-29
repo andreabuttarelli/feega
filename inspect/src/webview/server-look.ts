@@ -39,7 +39,7 @@ export const actionsOf = (state: ServerState, attached: boolean, reach = ServerR
   ACTIONS[state][attached ? 'attached' : 'own'].filter((action) => !UNREACHABLE[reach].has(action));
 
 export const ACTION_LABEL: Record<ServerAction, string> = {
-  [ServerAction.Start]: 'Start with Feega',
+  [ServerAction.Start]: 'Start app',
   [ServerAction.Restart]: 'Restart app',
   [ServerAction.Stop]: 'Stop now',
   [ServerAction.ReloadPage]: 'Reload page',
@@ -47,10 +47,8 @@ export const ACTION_LABEL: Record<ServerAction, string> = {
   [ServerAction.ReinstallDeps]: 'Reinstall dependencies & restart',
   [ServerAction.ShowLogs]: 'Show logs',
   [ServerAction.ChangeCommand]: 'Change command…',
-  [ServerAction.RestartUnderFeega]: 'Restart under Feega',
+  [ServerAction.RestartUnderFeega]: 'Restart app',
   [ServerAction.Cancel]: 'Cancel',
   [ServerAction.ChooseApp]: 'Choose app…',
   [ServerAction.LookAgain]: 'My app is ready'
 };
-
-export const mainActionOf = (actions: ServerAction[]): ServerAction => (actions.includes(ServerAction.Start) ? ServerAction.Start : ServerAction.ShowLogs);

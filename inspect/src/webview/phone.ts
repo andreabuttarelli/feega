@@ -55,6 +55,15 @@ export function saveLineOf({ problem, pending, asking }: SaveFacts): SaveLine {
   return pending ? SaveLine.Saving : SaveLine.Saved;
 }
 
+const HEADER_LINES: Record<SaveLine, SaveLine | null> = {
+  [SaveLine.Saved]: null,
+  [SaveLine.Saving]: null,
+  [SaveLine.NotYet]: null,
+  [SaveLine.Failed]: SaveLine.Failed
+};
+
+export const headerLineOf = (line: SaveLine) => HEADER_LINES[line];
+
 export const openSheet = (stack: SheetKind[], kind: SheetKind) => (stack.at(-1) === kind ? stack : [...stack.filter((one) => one !== kind), kind]);
 
 export const closeTop = (stack: SheetKind[]) => stack.slice(0, -1);
