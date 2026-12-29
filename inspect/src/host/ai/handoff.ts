@@ -12,6 +12,8 @@ const DIGEST_SHARE = 3000;
 const DIGEST_ENTRIES = 8;
 const DIGEST_ENTRY_MAX = 160;
 const ELLIPSIS = '…';
+const OPENED = '<earlier_conversation>';
+const CLOSED = '</earlier_conversation>\nThe earlier conversation ends here and is already answered. Answer the new message below.';
 
 type Line = { at: number; text: string };
 
@@ -94,7 +96,7 @@ function digestOf(items: Item[], upTo: number): string[] {
 function headOf(from: string, transcript: string | null): string {
   const where = transcript ? ` The full raw transcript is ${transcript}, one JSON item per line, and #N below is line N of it. Read a line there for anything cut or left out.` : '';
 
-  return `This chat continues a conversation held with ${from}.${where}`;
+  return `This chat continues a conversation held with ${from}.${where}\n${OPENED}`;
 }
 
 export function handoffPrompt(from: string, items: Item[], transcript: string | null = null): string | null {
@@ -104,10 +106,11 @@ export function handoffPrompt(from: string, items: Item[], transcript: string | 
   }
 
   const head = headOf(from, transcript);
-  const room = HANDOFF_BUDGET - head.length - DIGEST_SHARE;
+  const space = HANDOFF_BUDGET - head.length - CLOSED.length - 1;
+  const room = space - DIGEST_SHARE;
   const everything = lines.reduce((sum, line) => sum + sizeOf(line), 0);
-  if (everything <= HANDOFF_BUDGET - head.length) {
-    return [head, ...lines.map(tagged)].join('\n');
+  if (everything <= space) {
+    return [head, ...lines.map(tagged), CLOSED].join('\n');
   }
 
   const kept: Line[] = [];
@@ -122,5 +125,5 @@ export function handoffPrompt(from: string, items: Item[], transcript: string | 
   const firstKept = kept[0]?.at ?? lines.at(-1)!.at;
   const digest = digestOf(items, firstKept - 1).join('\n').slice(0, DIGEST_SHARE);
 
-  return [head, digest, 'Recent:', ...kept.map(tagged)].join('\n');
+  return [head, digest, 'Recent:', ...kept.map(tagged), CLOSED].join('\n');
 }

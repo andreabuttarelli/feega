@@ -1655,6 +1655,8 @@ describe('importing a conversation', () => {
     const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
     expect(t.opened).toEqual([null]);
     expect(last).toContain('This chat continues a conversation held with ChatGPT');
+    expect(last.indexOf('</earlier_conversation>')).toBeGreaterThan(last.indexOf('Shrink the hero'));
+    expect(last.indexOf('keep going')).toBeGreaterThan(last.indexOf('Answer the new message below.'));
     expect(last).toContain('User: Shrink the hero');
     t.chat.close();
   });
