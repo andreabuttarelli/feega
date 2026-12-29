@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TRIAL_CTA, trialNote, PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, cloudLine } from './plan';
+import { TRIAL_CTA, trialNote, PLAN, TEAM_LINES, FREE_LINES, freeAnswer, priceLabel, priceUnit, cloudCards } from './plan';
 import { TRIAL_DAYS } from '../../../../../packages/pricing/src/trial';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { priceCopy, priceCopyAny } from '../../../../../packages/pricing/src/prices';
-import { ADD_ON_PLANS } from '../../../../../src/lib/credit-plans';
 import { faqFor } from '../home';
 import { pricingMeta } from '../seo';
 import { homeJsonLd } from '../structured-data';
@@ -23,11 +22,11 @@ describe('the Pro price', () => {
     expect(priceUnit()).toBe('/mo/seat');
   });
 
-  it('starts the Cloud price at the cheapest plan the app sells, in the visitor currency', () => {
-    const cheapest = Math.min(...ADD_ON_PLANS.map((plan) => plan.price));
-
-    expect(cloudLine(Currency.Eur)).toContain(`from €${cheapest}/mo`);
-    expect(cloudLine(Currency.Usd)).toContain(`from $${cheapest}/mo`);
+  it('shows the Cloud plans the app sells, in the visitor currency', () => {
+    expect(cloudCards(Currency.Eur).map((card) => card.price)).toEqual(['€20', '€50', '€100']);
+    expect(cloudCards(Currency.Eur)[0].lines[0]).toContain('2,000 credits');
+    expect(cloudCards(Currency.Usd)[0].price).toBe('$20');
+    expect(cloudCards(Currency.Usd)[0].lines[0]).toContain('1,800 credits');
   });
 
   it('says the price in one currency only, never both, once the visitor is known', () => {

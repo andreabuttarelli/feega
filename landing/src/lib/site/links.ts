@@ -4,6 +4,7 @@ export const SITE_URL = 'https://www.feega.app';
 export const APP_URL = 'https://oh.feega.app';
 export const SIGN_IN_URL = `${APP_URL}/login`;
 export const TEAM_URL = `${APP_URL}/app/team`;
+export const CLOUD_BILLING_URL = `${APP_URL}/app/settings/billing`;
 export const GITHUB_URL = 'https://github.com/andreabuttarelli/feega';
 export const DOCS_URL = 'https://docs.feega.app';
 export const DISCORD_URL = 'https://discord.gg/PUp37DG6vr';
