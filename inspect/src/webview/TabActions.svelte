@@ -25,7 +25,7 @@
 
   :global(.shell-bar) .actions {
     flex: none;
-    margin-left: 0;
+    margin-left: 12px;
     margin-right: 0;
   }
 
@@ -35,7 +35,7 @@
 
   .actions :global(.review-trigger),
   .actions :global(.publish-trigger) {
-    height: var(--sh-h32);
+    height: var(--bar-control-h, var(--sh-h32));
     padding: 0 14px;
     border: 0;
     border-radius: 16px;
@@ -47,7 +47,7 @@
 
   .actions :global(.review-trigger),
   :global(.shell-bar button.bar-pill) {
-    height: var(--sh-h32);
+    height: var(--bar-control-h);
     padding: 0 14px;
     border: 0;
     border-radius: 16px;

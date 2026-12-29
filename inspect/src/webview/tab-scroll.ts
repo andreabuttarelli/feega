@@ -35,3 +35,11 @@ export function revealTab(strip: Boxed & { scrollLeft: number }, tab: Boxed): vo
 
   strip.scrollLeft += Math.min(0, left - view.left) + Math.max(0, right - view.right);
 }
+
+export function fadesOf(extent: Extent, view: Span, open: Span | null, max: number): Record<Edge, number> {
+  const hidden = { [Edge.Start]: extent.scrollLeft, [Edge.End]: extent.scrollWidth - extent.clientWidth - extent.scrollLeft };
+  const clear = { [Edge.Start]: open ? open.left - view.left : max, [Edge.End]: open ? view.right - open.right : max };
+  const fade = (edge: Edge) => (hidden[edge] > ROUNDING_PX ? Math.max(0, Math.min(max, hidden[edge], clear[edge])) : 0);
+
+  return { [Edge.Start]: fade(Edge.Start), [Edge.End]: fade(Edge.End) };
+}

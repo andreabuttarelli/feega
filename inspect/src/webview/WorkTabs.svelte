@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { revealTab } from './tab-scroll';
+  import { Edge, fadesOf, revealTab } from './tab-scroll';
   import type { Snippet } from 'svelte';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import Boxes from '@lucide/svelte/icons/boxes';
@@ -89,15 +89,24 @@
   const widthKey = (tab: BarTab) => `${tab.id}|${tab.title}`;
 
   const SEGMENTED = '.shell-bar';
-  let before = $state(false);
-  let after = $state(false);
+  const FADE_PX = 32;
 
   function fade() {
     if (!strip) {
       return;
     }
-    before = strip.scrollLeft > 1;
-    after = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+    const open = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    const fades = fadesOf(strip, strip.getBoundingClientRect(), open?.getBoundingClientRect() ?? null, FADE_PX);
+    strip.style.setProperty('--fade-start', `${fades[Edge.Start]}px`);
+    strip.style.setProperty('--fade-end', `${fades[Edge.End]}px`);
+  }
+
+  function reveal() {
+    const open = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (strip && open) {
+      revealTab(strip, open);
+    }
+    fade();
   }
 
   let bar = $state<HTMLElement | null>(null);
@@ -121,7 +130,7 @@
     if (bar.closest(SEGMENTED)) {
       small = [];
       rest = [];
-      fade();
+      requestAnimationFrame(reveal);
       return;
     }
     for (const one of strip.querySelectorAll<HTMLElement>('[data-key]:not(.small)')) {
@@ -353,7 +362,7 @@
 
 <div class="bar" role="presentation" data-testid="tab-bar" bind:this={bar} ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
   <div class="track">
-  <div class="wt-strip" class:before class:after role="group" aria-label="Open views" bind:this={strip} onscroll={fade}>
+  <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip} onscroll={fade}>
     {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
       {@const slug = tab.views ? null : lists(tab)}
       <div
@@ -839,7 +848,7 @@
     gap: 2px;
     box-sizing: border-box;
     min-width: 0;
-    height: 36px;
+    height: var(--bar-control-h);
     margin: 0 auto;
     padding: 2px;
     border-radius: 999px;
@@ -851,16 +860,8 @@
     gap: 0;
   }
 
-  .wt-strip.before {
-    mask-image: linear-gradient(to right, transparent, #000 32px);
-  }
-
-  .wt-strip.after {
-    mask-image: linear-gradient(to left, transparent, #000 32px);
-  }
-
-  .wt-strip.before.after {
-    mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  :global(.shell-bar) .wt-strip {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px), #000 calc(100% - var(--fade-end, 0px)), transparent);
   }
 
   :global(.shell-bar) .tab,
@@ -870,6 +871,7 @@
     box-sizing: border-box;
     min-width: 128px;
     max-width: 220px;
+    height: calc(var(--bar-control-h) - 4px);
   }
 
   :global(.shell-bar) .tab.pinned {
@@ -888,11 +890,11 @@
 
   :global(.shell-bar) .tab:not(.on):not(:hover) + .tab:not(.on):not(:hover)::before {
     position: absolute;
-    top: 8px;
-    bottom: 8px;
+    top: 6px;
+    bottom: 6px;
     left: 0;
     width: 1px;
-    background: var(--ui-divider);
+    background: color-mix(in srgb, var(--ui-text) 16%, transparent);
     content: '';
   }
 
@@ -901,7 +903,8 @@
   }
 
   :global(.shell-bar) .add {
-    height: 28px;
+    width: calc(var(--bar-control-h) - 4px);
+    height: calc(var(--bar-control-h) - 4px);
   }
 
   .fresh {

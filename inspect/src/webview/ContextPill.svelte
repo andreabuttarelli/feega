@@ -10,7 +10,7 @@
 </script>
 
 <Popover.Root {open} onOpenChange={onopen}>
-  <Popover.Trigger class="bar-pill context-pill" aria-label="Project and branch" data-testid="context-pill">
+  <Popover.Trigger class="bar-pill context-pill" title={branch ? `${project} / ${branch}` : project} aria-label="Project and branch" data-testid="context-pill">
     <Folder size={14} /><span class="project" data-testid="project-name">{project}</span>{#if branch}<span class="slash">/</span><span class="branch">{branch}</span>{/if}<ChevronDown size={12} />
   </Popover.Trigger>
   <Popover.Portal>
@@ -22,6 +22,8 @@
 
 <style>
   :global(.context-pill) {
+    --project-max: 140px;
+    --branch-max: 112px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -35,10 +37,18 @@
 
   .project,
   .branch {
-    max-width: 160px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .project {
+    max-width: var(--project-max);
+  }
+
+  .branch {
+    max-width: var(--branch-max);
   }
 
   .slash {
@@ -52,6 +62,11 @@
     padding: 8px;
     overflow: auto;
     z-index: 90;
+  }
+
+  :global(body .context-popover .title) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   :global(body .context-popover .scrim) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { revealTab } from './tab-scroll';
+import { fadesOf, revealTab } from './tab-scroll';
 
 const box = (left: number, right: number) => ({ getBoundingClientRect: () => ({ left, right }) });
 
@@ -35,5 +35,17 @@ describe('showing the active tab', () => {
     revealTab(strip, tabAt(120, 200));
 
     expect(strip.scrollLeft).toBe(40);
+  });
+});
+
+describe('the soft fades at the ends of the tab track', () => {
+  const view = { left: 100, right: 500 };
+
+  it('fades only the side that hides something', () => {
+    expect(fadesOf({ scrollLeft: 0, clientWidth: 400, scrollWidth: 900 }, view, null, 32)).toEqual({ start: 0, end: 32 });
+  });
+
+  it('never covers the open tab', () => {
+    expect(fadesOf({ scrollLeft: 200, clientWidth: 400, scrollWidth: 900 }, view, { left: 100, right: 490 }, 32)).toEqual({ start: 0, end: 10 });
   });
 });

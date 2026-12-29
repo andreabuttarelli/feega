@@ -28,9 +28,9 @@
   }
 </script>
 
-{#snippet apps(chosen: string)}
+{#snippet apps(projects: Project[], chosen: string)}
         <ul class="list">
-          {#each workspace.projects as project (project.path)}
+          {#each projects as project (project.path)}
             {@const here = project.path === chosen}
             <li>
               <button type="button" class="row" class:current={here} disabled={here} data-testid="project-item" data-project={project.path} onclick={() => pick(project.path)}>
@@ -44,7 +44,7 @@
 {/snippet}
 
 {#if workspace && current && inline}
-  {@render apps(current.path)}
+  {@render apps(workspace.projects, current.path)}
 {:else if workspace && current}
   <Popover.Root bind:open>
     <Popover.Trigger class="project-trigger" title="Switch project" aria-label={`Project ${current.name}`} data-testid="project-button">
@@ -52,7 +52,7 @@
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content class="review-popover project-popover" align="start" sideOffset={4} data-testid="project-popover">
-        {@render apps(current.path)}
+        {@render apps(workspace.projects, current.path)}
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>

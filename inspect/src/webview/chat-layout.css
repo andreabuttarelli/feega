@@ -21,6 +21,7 @@ body:has(.shell.chat-layout) {
   --ui-accent: #1f5eff;
   --ui-orange: var(--sh-warm);
   --chat-surface: var(--sh-surface);
+  --bar-control-h: var(--sh-h32);
   --seg-h: var(--sh-h32);
   --seg-r: 16px;
   --seg-pad: var(--sh-row-pad);
