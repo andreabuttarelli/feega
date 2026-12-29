@@ -519,6 +519,19 @@ describe('sending to a computer that acknowledges', () => {
     expect(second.sent.map((m) => m.text)).toEqual(['while away']);
   });
 
+  it('sends a waiting message with its pictures after a restart', async () => {
+    const store = memoryStore();
+    const first = await Outbox.open(store, newId);
+    const before = ackingLink();
+    await new HostTransport(before.link, undefined, first).send('t1', 'look', { context: null, files: [], pictures: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
+    await first.saved();
+    const restarted = await Outbox.open(store, newId);
+    const after = ackingLink();
+    new HostTransport(after.link, undefined, restarted);
+
+    expect(after.sent).toEqual([{ kind: 'ai-send', text: 'look', context: null, images: [{ mimeType: 'image/jpeg', data: 'AAAA' }], chat: 't1', cid: before.sent[0].cid }]);
+  });
+
   it('sends in the order written', async () => {
     const outbox = await Outbox.open(memoryStore(), newId);
     const first = ackingLink();
@@ -1138,5 +1151,23 @@ describe('a message waiting for its project', () => {
     hear({ kind: 'phone-taken-back', cid: 'c1', chat: 'away:k:c1' });
     expect(events.slice(-2)).toEqual([{ kind: EventKind.Held, held: false }, { kind: EventKind.TakenBack, text: 'hello' }]);
     expect(outbox.waiting()).toEqual([]);
+  });
+
+  it('forgets the pictures when the computer takes the message back', async () => {
+    const held = { text: null as string | null };
+    const store = { load: async () => held.text, save: async (next: string) => void (held.text = next) };
+    const fake = fakeLink();
+    let id = 0;
+    const outbox = await Outbox.open(store, () => `c${++id}`);
+    const transport = new HostTransport({ ...fake.link, acks: true }, Route.Host, outbox);
+    await transport.send('away:k:c1', 'look', { context: null, files: [], pictures: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
+    await outbox.saved();
+    fake.hear({ kind: 'phone-held', cid: 'c1', chat: 'away:k:c1' });
+
+    transport.takeBack('away:k:c1');
+    fake.hear({ kind: 'phone-taken-back', cid: 'c1', chat: 'away:k:c1' });
+    await outbox.saved();
+
+    expect(held.text).not.toContain('AAAA');
   });
 });
