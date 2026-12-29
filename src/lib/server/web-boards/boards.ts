@@ -10,7 +10,7 @@ import { BoardsRefused } from './refused';
 import type { RepoFiles } from './repo-files';
 
 const PICTURE_MIME = 'image/webp';
-const REMOTE_IMAGE_ONLY = /!\[([^\]]*)\]\((?!https:\/\/)[^)]*\)/g;
+const LOCAL_IMAGE_MARK = /!+(?=\[[^\]]*\]\((?!https:\/\/))/g;
 const REMOTE = /^https:\/\//i;
 
 type Folder = Map<string, TreeEntry>;
@@ -83,7 +83,7 @@ const inertLink = (content: string): string => {
 
 const SHOWN_AS: Partial<Record<ItemKind, (content: string) => string>> = {
   [ItemKind.Link]: inertLink,
-  [ItemKind.Doc]: (content) => content.replace(REMOTE_IMAGE_ONLY, '$1')
+  [ItemKind.Doc]: (content) => content.replace(LOCAL_IMAGE_MARK, '')
 };
 
 type Contents = { items: Item[]; raw: Map<string, string>; tooLarge: string[] };

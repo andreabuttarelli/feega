@@ -168,7 +168,7 @@ describe('what a viewer sees', () => {
 
     expect(text).not.toContain(FAKE_TOKEN);
     expect(content.note).toBe('Ship on Friday');
-    expect(content.brief).not.toContain('/api/cloud/github/logout');
+    expect(content.brief).not.toContain('![x](');
     expect(content.brief).toContain('https://cdn.test/y.png');
     expect(JSON.parse(content.ref).image).toBe('');
     expect(content.logo).toBe(`/api/cloud/boards/launch/files/logo?project=${PROJECT}`);
@@ -219,6 +219,13 @@ describe('what a board cannot reach', () => {
   it('an item the board does not have', async () => {
     expect((await call(file, '/launch/files/nope', { board: 'launch', item: 'nope' })).status).toBe(404);
     expect((await call(file, '/launch/files/note', { board: 'launch', item: 'note' })).status).toBe(404);
+  });
+
+  it.each(['![a](/api/x)', '!![a](/api/x)', '!![](x)[a](/api/x)'])('a picture in a doc that would call this site, written %s', async (markdown) => {
+    serve(files({ [`${DIR}/brief.md`]: markdown }));
+    const { board } = await (await launch()).json();
+
+    expect(board.items.find((one: Item) => one.id === 'brief').content).not.toMatch(/!\[[^\]]*\]\(\//);
   });
 
   it('a file that is too large', async () => {
