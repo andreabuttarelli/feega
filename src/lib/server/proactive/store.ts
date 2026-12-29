@@ -1,5 +1,7 @@
 import type { Assignment, FeegaEvent } from '../../../../inspect/src/host/events/app-event';
 
+export type Need = { app: string; fields: string[]; labels: string[] };
+
 export type Settings = { muted: string[]; runsPerDay: number };
 
 export type Limits = { since: number; projectRuns: number; teamRuns: number; projectMinutes: number; teamMinutes: number; runMinutes: number; projectTokens: number; teamTokens: number; runTokens: number; month: number; projectCredits: number; teamCredits: number; runCredits: number; lookCredits: number };
@@ -29,7 +31,7 @@ export type Project = {
   agents: Agent[];
   watches: Watch[];
   choices?: Record<string, Record<string, string>>;
-  needs?: { app: string; fields: string[] }[];
+  needs?: Need[];
   silent?: string[];
   lookedAt: number;
   startedAt: number;

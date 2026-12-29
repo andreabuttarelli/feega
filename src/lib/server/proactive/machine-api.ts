@@ -152,7 +152,7 @@ async function handOver(ports: MachinePorts, project: Project, machineId: string
   const questions = (project.needs ?? []).filter((need) => !project.told.includes(askedKey(need.app)));
   for (const need of project.agents[0] ? questions : []) {
     const app = await ports.appName(need.app);
-    notes.push({ agent: project.agents[0].id, wokeBy: app, line: `Which ${app} ${(need.labels ?? need.fields).join(' and ')} should I follow?`, ask: askBrief(need) });
+    notes.push({ agent: project.agents[0].id, wokeBy: app, line: `Which ${app} ${need.labels.join(' and ')} should I follow?`, ask: askBrief(need) });
   }
 
   const waiting = (project.needs ?? []).map((need) => need.app);

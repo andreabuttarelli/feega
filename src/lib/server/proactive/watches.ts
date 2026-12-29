@@ -1,7 +1,7 @@
 import { ANY_EVENT, type Assignment } from '../../../../inspect/src/host/events/app-event';
 import type { TriggerPort } from '../app-events/trigger-port';
 import { RULES } from './rules';
-import type { Watch } from './store';
+import type { Need, Watch } from './store';
 
 type Schema = { required?: unknown; properties?: Record<string, { title?: string } | undefined> };
 
@@ -32,7 +32,7 @@ function filled(schema: unknown, repo: string | null, given: Record<string, unkn
 
 export type Choices = Record<string, Record<string, string>>;
 
-export type Need = { app: string; fields: string[]; labels: string[] };
+export type { Need };
 
 export type Following = { watches: Watch[]; needs: Need[]; silent: string[] };
 
