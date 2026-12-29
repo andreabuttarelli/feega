@@ -29,6 +29,10 @@ describe('OpenCode behind the Feega relay', () => {
     expect(Object.values(config.provider.feega.models).every((model) => (model as { attachment?: boolean }).attachment === true && (model as { modalities: { input: string[] } }).modalities.input.includes('image'))).toBe(true);
   });
 
+  it('says how much each model holds, so a long chat is compacted, within what the proxy answers', () => {
+    expect(Object.values(config.provider.feega.models).map((model) => (model as { limit: object }).limit)).toEqual(Array(8).fill({ context: 1_000_000, output: 64_000 }));
+  });
+
   it('starts on the model picked', () => {
     expect(config.model).toBe('feega/openai/gpt-6.2-sol');
   });
