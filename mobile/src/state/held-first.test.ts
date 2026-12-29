@@ -32,4 +32,16 @@ describe('a first message waiting for the computer', () => {
 
     expect(heldNow().blog).toMatchObject({ text: 'bigger title' });
   });
+
+  it('keeps what is written while the first message is on its way', async () => {
+    let arrive = (_chat: string) => undefined as void;
+    await hold('late', { text: 'first', mid: 'l1', at: 1 });
+    const going = sendHeld((project) => (project === 'late' ? new Promise<string>((done) => (arrive = done)) : Promise.reject(new Error('off'))));
+    await new Promise((done) => setTimeout(done));
+    await hold('late', { text: 'second', mid: 'l2', at: 2 });
+    arrive('chat');
+    await going;
+
+    expect(heldNow().late).toMatchObject({ text: 'second', mid: 'l2' });
+  });
 });
