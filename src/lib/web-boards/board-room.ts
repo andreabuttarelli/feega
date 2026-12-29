@@ -3,9 +3,11 @@ import type { Join, Room, RoomEvents } from './live';
 import { boardUrlOf } from './save-wire';
 import type { BoardTicket } from './types';
 
-const RENEW_MS = (BOARD_SEAT_S - 60) * 1000;
+const RENEW_MS = (BOARD_SEAT_S / 2) * 1000;
 const RETRY_MS = 15_000;
 const NO_CONTENT = 204;
+const TOO_OFTEN = 429;
+const FAILED = 500;
 
 enum Refusal {
   Refused = 'refused',
@@ -14,7 +16,7 @@ enum Refusal {
 
 async function ticketFor(url: string): Promise<BoardTicket | Refusal> {
   const response = await fetch(url, { method: 'POST' }).catch(() => null);
-  if (!response || response.status >= 500) {
+  if (!response || response.status === TOO_OFTEN || response.status >= FAILED) {
     return Refusal.Unreachable;
   }
 

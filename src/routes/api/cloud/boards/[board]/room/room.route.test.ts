@@ -7,7 +7,7 @@ const PROJECT = '11111111-1111-1111-1111-111111111111';
 const SECRET = 'relay-secret';
 const ORIGIN = 'https://oh.feega.app';
 
-const world = vi.hoisted(() => ({ role: 'developer' as string, unpaid: false }));
+const world = vi.hoisted(() => ({ role: 'developer' as string, unpaid: false, user: '' }));
 
 const relay = vi.hoisted(() => ({ env: {} as Record<string, string> }));
 
@@ -20,10 +20,10 @@ vi.mock('$lib/server/cloud-sandbox/edit-gate', () => ({ refusalOf: async () => (
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({
     call: {
-      user: { id: 'u1' },
+      user: { id: world.user },
       orgId: 'org-1',
       apiKey: null,
-      supabase: fakeDb({ team_projects: world.role ? [{ id: PROJECT, org_id: 'org-1', name: 'Shop', repo: 'acme/shop', branch: 'main' }] : [], orgs_members: [{ org_id: 'org-1', user_id: 'u1', role: world.role }] })
+      supabase: fakeDb({ team_projects: world.role ? [{ id: PROJECT, org_id: 'org-1', name: 'Shop', repo: 'acme/shop', branch: 'main' }] : [], orgs_members: [{ org_id: 'org-1', user_id: world.user, role: world.role }] })
     }
   })
 }));
@@ -37,15 +37,17 @@ async function ticketOf(response: Response) {
   return { url, role, claims: verdict.ok ? verdict.claims : null };
 }
 
-const enter = async ({ board = 'launch', origin = ORIGIN as string | null } = {}): Promise<Response> => {
-  const url = new URL(`${ORIGIN}/api/cloud/boards/${encodeURIComponent(board)}/room?project=${PROJECT}`);
+const enter = async ({ board = 'launch', project = PROJECT, origin = ORIGIN as string | null } = {}): Promise<Response> => {
+  const url = new URL(`${ORIGIN}/api/cloud/boards/${encodeURIComponent(board)}/room?project=${project}`);
   const headers = { get: (name: string) => (name === 'origin' ? origin : null) };
 
-  return (POST as unknown as (e: unknown) => Promise<Response>)({ url, params: { board }, request: { method: 'POST', headers, json: async () => ({}) }, cookies: { get: () => undefined }, locals: { safeGetSession: async () => ({ user: { id: 'u1', email: 'mara@bakery.example' }, session: { access_token: 't' } }), db: async () => ({}) } });
+  return (POST as unknown as (e: unknown) => Promise<Response>)({ url, params: { board }, request: { method: 'POST', headers, json: async () => ({}) }, cookies: { get: () => undefined }, locals: { safeGetSession: async () => ({ user: { id: world.user, email: 'mara@bakery.example' }, session: { access_token: 't' } }), db: async () => ({}) } });
 };
 
+let users = 0;
+
 beforeEach(() => {
-  Object.assign(world, { role: 'developer', unpaid: false });
+  Object.assign(world, { role: 'developer', unpaid: false, user: `user-${users++}` });
   relay.env = { RELAY_SIGNING_SECRET: SECRET, RELAY_HTTP_URL: 'https://relay.test' };
 });
 
@@ -56,9 +58,9 @@ describe('entering the room of a board', () => {
     expect(response.status).toBe(200);
     const { url, role, claims } = await ticketOf(response);
     expect({ url, role }).toEqual({ url: 'wss://relay.test/board', role: 'editor' });
-    expect(claims).toMatchObject({ role: 'editor', sub: 'u1', aud: Audience.Board, name: 'Mara' });
+    expect(claims).toMatchObject({ role: 'editor', sub: world.user, aud: Audience.Board, name: 'Mara' });
     expect(isSid(claims!.sid)).toBe(true);
-    expect(claims!.exp * 1000 - Date.now()).toBeLessThanOrEqual(5 * 60 * 1000);
+    expect(claims!.exp * 1000 - Date.now()).toBeLessThanOrEqual(2 * 60 * 1000);
   });
 
   it.each([{ role: 'viewer' }, { unpaid: true }])('lets %j look and nothing more', async (who) => {
@@ -72,6 +74,20 @@ describe('entering the room of a board', () => {
 
     expect(one.claims!.sid).not.toBe(other.claims!.sid);
     expect((await ticketOf(await enter())).claims!.sid).toBe(one.claims!.sid);
+  });
+
+  it('gives no ticket for a project that is not of this team', async () => {
+    expect((await enter({ project: '22222222-2222-2222-2222-222222222222' })).status).toBe(404);
+  });
+
+  it('gives no more tickets after too many in a minute', async () => {
+    const statuses: number[] = [];
+    for (let at = 0; at < 40; at++) {
+      statuses.push((await enter({ board: `board-${at}` })).status);
+    }
+
+    expect(statuses[0]).toBe(200);
+    expect(statuses.at(-1)).toBe(429);
   });
 
   it('stays quiet when live editing is not set up', async () => {

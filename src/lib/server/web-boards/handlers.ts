@@ -175,6 +175,9 @@ export const roomRoute: RequestHandler = (event) =>
     }
 
     const { supabase, project, user, canEdit } = opened;
+    if (!mayWrite(`room:${user.id}:${project.id}`, Date.now())) {
+      return refusedAs(new BoardsRefused(BoardsRefusal.TooOften));
+    }
     const mayChange = canEdit && !(await refusalOf(supabase, project.orgId, user.id));
     const person = await call.who?.();
     const seat = { project: project.id, org: project.orgId, board, user: user.id, role: mayChange ? BoardRole.Editor : BoardRole.Viewer, name: person?.name || call.login, avatar: person?.avatar };

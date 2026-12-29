@@ -1,5 +1,6 @@
-import { exports } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
+import { describe, expect, it, vi } from 'vitest';
 import { BOARD_PATH, BOARD_PROTOCOL, BoardRole, MAX_BOARD_MESSAGE_BYTES, fromBoardOf, type BoardPerson, type FromBoard } from '../../packages/share-protocol/src/board-room';
 import { Audience, type Claims } from '../../packages/share-protocol/src/token';
 import { BOARD_MESSAGE_BURST, MAX_BOARD_SEATS, MAX_BOARD_SEATS_PER_USER } from '../src/limits';
@@ -33,6 +34,8 @@ async function enter(board: string, sub: string, over: Partial<Claims> = {}) {
 
   return { socket, closes, people, said, say: (message: unknown) => socket.send(JSON.stringify({ kind: 'say', message })), renew: (token: string) => socket.send(JSON.stringify({ kind: 'renew', token })) };
 }
+
+const roomStub = (board: string) => env.BOARD.get(env.BOARD.idFromName(board));
 
 const names = (people: BoardPerson[]) => people.map((one) => one.name);
 
@@ -117,6 +120,43 @@ describe('people on one board', () => {
     await until(() => ada.closes.length + bo.closes.length === 2);
 
     expect([ada.closes.length, bo.closes.length]).toEqual([1, 1]);
+  });
+
+  it('reaches the others and keeps the alarm when one connection is broken', async () => {
+    const board = freshSid();
+    const [ada, , cleo] = [await enter(board, 'ada'), await enter(board, 'bo'), await enter(board, 'cleo')];
+    await until(() => cleo.people().length === 3);
+    const send = WebSocket.prototype.send;
+    const broken = vi.spyOn(WebSocket.prototype, 'send').mockImplementation(function (this: WebSocket, data) {
+      if ((this.deserializeAttachment() as { user?: string } | null)?.user === 'bo') {
+        throw new Error('broken');
+      }
+      send.call(this, data);
+    });
+    await runInDurableObject(roomStub(board), (_, state) => state.storage.deleteAlarm());
+    ada.say('hello');
+    await until(() => cleo.said().length > 0);
+    const dan = await enter(board, 'dan', { exp: nowS() + 60 });
+    await until(() => dan.people().length === 3);
+    const alarm = await runInDurableObject(roomStub(board), (_, state) => state.storage.getAlarm());
+    broken.mockRestore();
+
+    expect(cleo.said()).toHaveLength(1);
+    expect(names(dan.people())).toEqual(['ada', 'cleo', 'dan']);
+    expect(alarm).not.toBeNull();
+  });
+
+  it('still counts what was sent before the room slept', async () => {
+    const board = freshSid();
+    const [ada, bo] = [await enter(board, 'ada'), await enter(board, 'bo')];
+    const most = BOARD_MESSAGE_BURST - 5;
+    Array.from({ length: most }, (_, at) => ada.say(at));
+    await until(() => bo.said().length === most);
+    await evictDurableObject(roomStub(board));
+    Array.from({ length: most }, (_, at) => ada.say(at));
+    await until(() => ada.closes.length === 1);
+
+    expect(ada.closes).toHaveLength(1);
   });
 
   it('has a place for a limited number of people', async () => {

@@ -212,6 +212,18 @@ describe('saving a board from the page', () => {
     expect(server.sheet().items.map((one) => one.id)).toContain('image-new');
   });
 
+  it('tells the others about a picture without sending the picture', async () => {
+    const [server, time] = [hub(), clock()];
+    const told: PeerEdits[] = [];
+    const me = person(server, time, memoryKeeper(), (mine) => void told.push(mine));
+    add(me.desk, 'image-new', PICTURE, ItemKind.Image);
+    await time.pass(IDLE_MS);
+
+    expect(told.length).toBeGreaterThan(0);
+    expect(JSON.stringify(told)).toContain('image-new');
+    expect(JSON.stringify(told)).not.toContain(PICTURE);
+  });
+
   it('offers nothing back when the last save landed after all', async () => {
     const [server, time, keeper] = [hub(), clock(), memoryKeeper()];
     const before = person(server, time, keeper);

@@ -2,8 +2,8 @@ import { avatarUrlOf } from './visitor';
 
 export const BOARD_PATH = '/board';
 export const BOARD_PROTOCOL = 'feega-board';
-export const BOARD_SEAT_S = 5 * 60;
-export const MAX_BOARD_MESSAGE_BYTES = 512 * 1024;
+export const BOARD_SEAT_S = 2 * 60;
+export const MAX_BOARD_MESSAGE_BYTES = 64 * 1024;
 
 export enum BoardRole {
   Editor = 'editor',

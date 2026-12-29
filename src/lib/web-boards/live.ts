@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Present } from '../../../packages/share-protocol/src/frame';
+import { MAX_BOARD_MESSAGE_BYTES } from '../../../packages/share-protocol/src/board-room';
 import { colourTheRoom } from './colours';
 import type { Desk, PeerEdits } from './desk';
 import { MAX_POINT, editsShape, id, sha, version } from './edit-shape';
@@ -8,7 +9,8 @@ import { openGlide } from './glide';
 
 export enum LiveKind {
   Edits = 'edits',
-  At = 'at'
+  At = 'at',
+  Saved = 'saved'
 }
 
 export type Spot = { x: number; y: number };
@@ -45,7 +47,8 @@ export const GLIDE_MS = 90;
 export const GONE_MS = 10_000;
 export const REJOIN_MS = [2_000, 5_000, 15_000, 60_000, 300_000];
 const VIEWER = 'viewer';
-const MAX_MESSAGE_CHARS = 200_000;
+const ENVELOPE_BYTES = 256;
+const MAX_SAID_BYTES = MAX_BOARD_MESSAGE_BYTES - ENVELOPE_BYTES;
 const MAX_SELECTED = 200;
 const boxKey = (id: string) => `box/${id}`;
 const NOWHERE: Whereabouts = { cursor: null, selected: null, moving: [] };
@@ -57,10 +60,13 @@ const edits = editsShape(MAX_SELECTED);
 
 const message = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal(LiveKind.At), cursor: spot.nullable(), selected: id.nullable(), moving: z.array(box).max(MAX_SELECTED) }),
-  z.object({ kind: z.literal(LiveKind.Edits), done: edits.nullable(), edits, over: z.record(id, version), texts: z.record(sha, z.string()) })
+  z.object({ kind: z.literal(LiveKind.Edits), done: edits.nullable(), edits, over: z.record(id, version), texts: z.record(sha, z.string()) }),
+  z.object({ kind: z.literal(LiveKind.Saved) })
 ]);
 
-type Message = ({ kind: LiveKind.At } & Whereabouts) | ({ kind: LiveKind.Edits } & PeerEdits);
+type Message = ({ kind: LiveKind.At } & Whereabouts) | ({ kind: LiveKind.Edits } & PeerEdits) | { kind: LiveKind.Saved };
+
+const fits = (one: Message): boolean => new TextEncoder().encode(JSON.stringify(one)).length <= MAX_SAID_BYTES;
 
 const messageOf = (raw: unknown): Message | null => (message.safeParse(raw).data as Message | undefined) ?? null;
 
@@ -140,13 +146,15 @@ export function openLive({ join, desk, moved, people, after, frame, now }: LiveP
     });
   }
 
-  const tell = (one: Message) => known.size && room?.canWrite() && room.send(one);
+  const tell = (one: Message) => known.size && room?.canWrite() && fits(one) && room.send(one);
 
   function tellEdits(mine: PeerEdits) {
     atOut.flush();
     const full: Message = { kind: LiveKind.Edits, ...mine, done };
+    const smaller: Message[] = [full, { ...full, texts: {} }, ...(done ? [{ kind: LiveKind.Saved } as const] : [])];
+    const one = smaller.find(fits);
     done = null;
-    tell(JSON.stringify(full).length > MAX_MESSAGE_CHARS ? { ...full, texts: {} } : full);
+    one && tell(one);
   }
 
   const editsOut = paced<PeerEdits>(EDITS_MS, after, tellEdits);
@@ -202,6 +210,7 @@ export function openLive({ join, desk, moved, people, after, frame, now }: LiveP
       const boxes = boxesAt([...dragged].filter(([, by]) => !settled.has(by)).map(([one]) => one));
       boxes.length && moved(boxes);
     },
+    [LiveKind.Saved]: () => void desk.reread(),
     [LiveKind.At](from, { cursor, selected, moving }) {
       const person = known.get(from);
       if (!person) {

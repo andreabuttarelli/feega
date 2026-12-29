@@ -11,10 +11,11 @@ const HTTP_TOO_MANY = 429;
 const WS_SWITCHING = 101;
 const WS_POLICY = 1008;
 const WS_TOO_BIG = 1009;
+const WS_FAILED = 1011;
 const WS_OPEN_STATE = 1;
 const FALLBACK_NAME = 'Guest';
 
-type Seat = BoardPerson & { user: string; room: string; joinedMs: number; expMs: number };
+type Seat = BoardPerson & { user: string; room: string; joinedMs: number; expMs: number; bucket?: Bucket };
 
 export async function boardClaims(token: string, env: Env): Promise<Claims | null> {
   const verified = await verifyToken(token, keysOf(env));
@@ -27,9 +28,15 @@ const personIn = ({ name, avatar, role, exp }: Claims) => ({ name: name || FALLB
 
 const personOf = ({ id, name, role, avatar }: Seat): BoardPerson => ({ id, name, role, avatar });
 
-export class BoardRoom extends DurableObject<Env> {
-  private buckets = new Map<string, Bucket>();
+function deliver(socket: WebSocket, one: string) {
+  try {
+    socket.send(one);
+  } catch {
+    socket.close(WS_FAILED, 'connection lost');
+  }
+}
 
+export class BoardRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const [, token = ''] = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((part) => part.trim());
     const claims = await boardClaims(token, this.env);
@@ -82,8 +89,6 @@ export class BoardRoom extends DurableObject<Env> {
   }
 
   private gone(socket: WebSocket) {
-    const seat = socket.deserializeAttachment() as Seat | null;
-    seat && this.buckets.delete(seat.id);
     this.tellPeople(socket);
   }
 
@@ -99,15 +104,15 @@ export class BoardRoom extends DurableObject<Env> {
     return open.filter(([, seat]) => seat.expMs > now).sort(([, a], [, b]) => a.joinedMs - b.joinedMs);
   }
 
-  private isOverLimit(socket: WebSocket, { id }: Seat, raw: ArrayBuffer | string): boolean {
+  private isOverLimit(socket: WebSocket, seat: Seat, raw: ArrayBuffer | string): boolean {
     const size = typeof raw === 'string' ? new TextEncoder().encode(raw).length : raw.byteLength;
     if (size > MAX_BOARD_MESSAGE_BYTES) {
       socket.close(WS_TOO_BIG, 'message too big');
 
       return true;
     }
-    const taken = takeToken(this.buckets.get(id), Date.now(), BOARD_MESSAGE_BURST, BOARD_MESSAGES_PER_SECOND);
-    this.buckets.set(id, taken.bucket);
+    const taken = takeToken(seat.bucket, Date.now(), BOARD_MESSAGE_BURST, BOARD_MESSAGES_PER_SECOND);
+    socket.serializeAttachment({ ...seat, bucket: taken.bucket } satisfies Seat);
     taken.allowed || socket.close(WS_POLICY, 'too many messages');
 
     return !taken.allowed;
@@ -120,7 +125,7 @@ export class BoardRoom extends DurableObject<Env> {
     const said = JSON.stringify({ kind: 'said', by: seat.id, message } satisfies FromBoard);
     this.seats()
       .filter(([socket]) => socket !== from)
-      .forEach(([socket]) => socket.send(said));
+      .forEach(([socket]) => deliver(socket, said));
   }
 
   private async renew(socket: WebSocket, seat: Seat, token: string) {
@@ -130,16 +135,17 @@ export class BoardRoom extends DurableObject<Env> {
 
       return;
     }
-    const next = { ...seat, ...personIn(claims) };
+    const now = socket.deserializeAttachment() as Seat;
+    const next = { ...now, ...personIn(claims) };
     socket.serializeAttachment(next satisfies Seat);
-    JSON.stringify(personOf(next)) !== JSON.stringify(personOf(seat)) && this.tellPeople();
+    JSON.stringify(personOf(next)) !== JSON.stringify(personOf(now)) && this.tellPeople();
   }
 
   private tellPeople(without?: WebSocket) {
     const seats = this.seats(without);
     seats.forEach(([socket, { id, user }]) => {
       const people = seats.map(([, seat]) => ({ ...personOf(seat), ...(seat.user === user && { isYou: true as const }) }));
-      socket.send(JSON.stringify({ kind: 'people', self: id, people } satisfies FromBoard));
+      deliver(socket, JSON.stringify({ kind: 'people', self: id, people } satisfies FromBoard));
     });
   }
 }

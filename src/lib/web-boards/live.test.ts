@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AT_MS, GLIDE_MS, GONE_MS, REJOIN_MS, STILL_MS, openLive, type Join, type LivePerson, type MovedBox, type RoomEvents } from './live';
+import { MAX_BOARD_MESSAGE_BYTES } from '../../../packages/share-protocol/src/board-room';
 import type { PeerEdits } from './desk';
 import { EditKind } from './edits';
 
@@ -197,6 +198,24 @@ describe('people on one board', () => {
     expect(ada.heard).toEqual([]);
     expect(ada.moved).toEqual([]);
     expect(ada.people()).toMatchObject([{ name: 'Vic', cursor: null }]);
+  });
+
+  it('never sends more than the room takes, and points to the saved board instead', async () => {
+    const [room, time] = [channel(), clock()];
+    const ada = person(room, time, room.join('Ada', true));
+    const bo = person(room, time, room.join('Bo', true));
+    await time.pass(1_000);
+    const long = { ...typed, texts: { [SHA]: 'è'.repeat(50_000) } };
+    const many = { items: Array.from({ length: 390 }, (_, n) => ({ kind: EditKind.Remove as const, id: `note-with-a-rather-long-name-indeed-to-fill-the-space-of-one-message-${n}`, content: SHA })) };
+    ada.live.edits(long);
+    await time.pass(1_000);
+    expect(bo.heard.at(-1)).toMatchObject({ ...typed, texts: {} });
+    const reads = bo.reads.length;
+    ada.live.edits({ ...NONE, done: many, edits: many });
+    await time.pass(1_000);
+
+    expect(bo.reads).toHaveLength(reads + 1);
+    room.sent.forEach(({ message }) => expect(new TextEncoder().encode(JSON.stringify({ kind: 'say', message })).length).toBeLessThanOrEqual(MAX_BOARD_MESSAGE_BYTES));
   });
 
   it('ignores a message it cannot read', async () => {
