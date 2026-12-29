@@ -8,7 +8,7 @@ import { contentsStore } from './contents';
 import { EditKind, applyEdits, diffSheets, isEmpty, placedWith, type BoardEdits, type ChangeEdit, type Conflict, type Fields, type Sheet } from './edits';
 import type { Kept, Keeper } from './keeper';
 import { Why, type Outcome } from './save-wire';
-import { against, batchOf, caughtUp, contentIds, outdone, oversOf, ownEdits, placementOf, shasOf, withoutContent, writtenIn, type Overs } from './sheets';
+import { against, batchOf, caughtUp, contentIds, outdone, oversOf, ownEdits, placementOf, shasOf, withoutContent, writtenIn, type Overs, type Written } from './sheets';
 import { rawOf, shownOf } from './shown';
 import { Editing, type OpenBoard, type SaveAsk, type SavedBoard } from './types';
 
@@ -76,7 +76,7 @@ export type Desk = {
   close: () => void;
 };
 
-const sheetOf = ({ board, editing }: OpenBoard): Sheet => ({ title: board.title, items: board.items.map(placementOf), versions: editing?.how === Editing.Here ? editing.versions : {} });
+const sheetOf = ({ board, editing }: OpenBoard): Sheet => ({ title: board.title, items: board.items.map(placementOf), versions: editing && editing.how !== Editing.InCloud ? editing.versions : {} });
 
 const flagsOf = ({ name, hidden, locked }: { name?: string; hidden?: boolean; locked?: boolean }): Partial<Fields> => ({ ...(name !== undefined && { name: name.trim().slice(0, MAX_NAME) || null }), ...(hidden !== undefined && { hidden }), ...(locked !== undefined && { locked }) });
 
@@ -104,7 +104,7 @@ export function openDesk(first: OpenBoard, ports: DeskPorts): Desk {
 
   function learnOpen({ board, editing, tooLarge }: OpenBoard) {
     fixed = new Set(tooLarge);
-    if (editing?.how !== Editing.Here) {
+    if (!editing || editing.how === Editing.InCloud) {
       return;
     }
     const { versions, raw } = editing;
@@ -425,7 +425,7 @@ export function openDesk(first: OpenBoard, ports: DeskPorts): Desk {
 
   async function reread() {
     const found = outgoing || busy ? null : await ports.read();
-    if (!found || outgoing || busy || found.editing?.how !== Editing.Here) {
+    if (!found || outgoing || busy || !found.editing || found.editing.how === Editing.InCloud) {
       return;
     }
     learnOpen(found);
@@ -438,8 +438,21 @@ export function openDesk(first: OpenBoard, ports: DeskPorts): Desk {
     ports.changed();
   }
 
-  function fold(peer: string, theirs: PeerEdits) {
-    const missing = writtenIn(theirs.done ?? NOTHING).some(({ kind, sha }) => kind !== ItemKind.Image && contents.textOf(sha) === null);
+  function readable({ kind, sha }: Written): boolean {
+    const text = contents.textOf(sha);
+
+    return kind === ItemKind.Image || (text !== null && KINDS[kind].valid(text));
+  }
+
+  function onlyReadable(edits: BoardEdits): BoardEdits {
+    const unread = edits.items.filter((one) => writtenIn({ items: [one] }).some((written) => !readable(written)));
+
+    return unread.length ? withoutContent(edits, contentIds({ items: unread })) : edits;
+  }
+
+  function fold(peer: string, sent: PeerEdits) {
+    const missing = writtenIn(sent.done ?? NOTHING).some((written) => !readable(written));
+    const theirs = { ...sent, done: sent.done && onlyReadable(sent.done), edits: onlyReadable(sent.edits) };
     const mine = pending();
     const lost = outdone(mine, theirs.over);
     peers.set(peer, theirs.edits);

@@ -318,6 +318,19 @@ describe('editing a board together', () => {
     expect(ben.text('a')).toBe('hello');
   });
 
+  it('keeps showing the text it knows when the new one did not arrive', () => {
+    const { join } = team();
+    const ana = join('ana');
+    const before = ana.text('a');
+    write(ana.desk, 'a', 'hello');
+    add(ana.desk, 'text-new', 'fresh');
+    const late = team().join('cleo');
+    late.desk.heard('ana', { ...ana.desk.mine(), texts: {} });
+
+    expect(late.text('a')).toBe(before);
+    expect(late.desk.board().items.map(({ id }) => id)).not.toContain('text-new');
+  });
+
   it('gives someone who joins late what is not saved yet', () => {
     const { server, join } = team();
     const ana = join('ana');

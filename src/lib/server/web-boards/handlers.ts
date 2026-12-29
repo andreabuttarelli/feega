@@ -13,16 +13,19 @@ import { githubAppIdOf, githubAppRepo } from '$lib/server/mcp/github-repo';
 import { ToolRefusal, type Snapshot } from '$lib/server/mcp/ports';
 import { BoardsRefusal, Editing, boardFileUrl, type BoardsProject } from '$lib/web-boards/types';
 import { isSafeId } from '../../../../packages/boards/src/model';
+import { BoardRole } from '../../../../packages/share-protocol/src/board-room';
 import { boardFile, frameFiles, listBoards, openBoard } from './boards';
 import { editFactsOf, missingContents } from './edit-facts';
 import { askedOf, titleOf } from './edit-input';
 import { BoardsRefused } from './refused';
 import { repoFiles, type RepoFiles } from './repo-files';
 import { createBoard, saveBoard, type Saving } from './save';
+import { roomTicket } from './room-ticket';
 import { shownWork } from './shown-work';
 import { sourcesOf } from './sources';
 import { mayWrite } from './write-rate';
 
+const NO_CONTENT = 204;
 const JSON_TYPE = 'application/json';
 const APP_ORIGIN = 'https://oh.feega.app';
 const DEFAULT_REF = 'HEAD';
@@ -133,7 +136,7 @@ export const openRoute = boardsRoute(async ({ files, project, shown, how }, { pa
   const board = params.board ?? '';
   const opened = await openBoard(files, board, (item) => boardFileUrl(project.id, board, item));
 
-  const editing = how === Editing.Here ? await editFactsOf(files, opened.board) : { how };
+  const editing = how === Editing.InCloud ? { how } : await editFactsOf(files, opened.board, how);
 
   return json({ project: shown, ...opened, editing }, { headers: PRIVATE });
 });
@@ -156,5 +159,28 @@ export const saveRoute = boardsWrite(async (ask, { params }, body) => {
 
   return json({ ...sheet, conflicts, contents: await missingContents(sheet, asked, read) }, { headers: PRIVATE });
 });
+
+export const roomRoute: RequestHandler = (event) =>
+  cloudRoute(async (call, url) => {
+    if (event.request.headers.get('origin') !== url.origin) {
+      return refusedAs(new BoardsRefused(BoardsRefusal.Forbidden));
+    }
+    const board = event.params.board ?? '';
+    const opened = await openProject(call.sessionToken, url.searchParams.get('project'), OrgAction.View);
+    if (opened instanceof Response) {
+      return opened;
+    }
+    if (!isSafeId(board)) {
+      return refusedAs(new BoardsRefused(BoardsRefusal.NotFound));
+    }
+
+    const { supabase, project, user, canEdit } = opened;
+    const mayChange = canEdit && !(await refusalOf(supabase, project.orgId, user.id));
+    const person = await call.who?.();
+    const seat = { project: project.id, org: project.orgId, board, user: user.id, role: mayChange ? BoardRole.Editor : BoardRole.Viewer, name: person?.name || call.login, avatar: person?.avatar };
+    const ticket = await roomTicket(seat, new Date());
+
+    return ticket ? json(ticket, { headers: PRIVATE }) : new Response(null, { status: NO_CONTENT, headers: PRIVATE });
+  }, OrgAction.View)(event);
 
 export const createRoute = boardsWrite(async (ask, _event, body) => json({ id: await createBoard(ask, titleOf(body)) }, { headers: PRIVATE }));

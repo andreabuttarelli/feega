@@ -1,41 +1,18 @@
 import { z } from 'zod';
+import { MAX_TITLE, editsShape, id, sha, version } from '$lib/web-boards/edit-shape';
 import { EditKind, type BoardEdits, type ChangeEdit, type ItemEdit, type Sheet } from '$lib/web-boards/edits';
 import { BoardsRefusal, type SaveAsk } from '$lib/web-boards/types';
 import { FrameFlavor, extOfFlavor } from '../../../../packages/boards/src/frame-flavor';
 import { KINDS } from '../../../../packages/boards/src/kinds';
-import { ItemKind, MAX_NAME, isSafeId, parseLayout, type Placement } from '../../../../packages/boards/src/model';
+import { ItemKind, parseLayout, type Placement } from '../../../../packages/boards/src/model';
 import { LIMITS } from './limits';
 import { BoardsRefused } from './refused';
 import { shaOf } from './work-files';
 
-const FAR = 1_000_000;
-const MAX_SIDE = 20_000;
-const MAX_TITLE = 120;
-const MAX_AUTHOR = 80;
-const SHA = /^[0-9a-f]{40}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-const id = z.string().refine(isSafeId);
-const sha = z.string().regex(SHA);
-const version = z.union([sha, z.literal('')]);
-const spot = z.number().finite().min(-FAR).max(FAR);
-const side = z.number().finite().positive().max(MAX_SIDE);
-const name = z.string().max(MAX_NAME);
-const author = z.string().max(MAX_AUTHOR).nullable();
-const direction = z.unknown().optional();
-
-const placement = z.object({ id, kind: z.nativeEnum(ItemKind), x: spot, y: spot, w: side, h: side, author, source: z.string(), name: name.optional(), hidden: z.literal(true).optional(), locked: z.literal(true).optional(), direction });
-
-const fields = z.object({ x: spot, y: spot, w: side, h: side, name: name.nullable(), hidden: z.boolean(), locked: z.boolean() }).partial();
-
-const edit = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal(EditKind.Add), item: placement, content: sha }),
-  z.object({ kind: z.literal(EditKind.Change), id, now: fields, content: z.object({ was: version, now: sha }).optional(), item: placement.optional(), mark: z.object({ author, direction }).optional() }),
-  z.object({ kind: z.literal(EditKind.Remove), id, content: version })
-]);
-
 const askShape = z.object({
-  edits: z.object({ title: z.string().trim().min(1).max(MAX_TITLE).optional(), order: z.array(id).max(LIMITS.items).optional(), items: z.array(edit).max(2 * LIMITS.items) }),
+  edits: editsShape(LIMITS.items),
   contents: z.record(sha, z.string().regex(BASE64)),
   have: z.record(id, version)
 });

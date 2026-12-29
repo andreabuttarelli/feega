@@ -17,11 +17,11 @@ async function factOf(files: RepoFiles, board: string, item: Item): Promise<{ id
   return { id: item.id, sha: entry.sha, raw: raw === item.content ? null : raw };
 }
 
-export async function editFactsOf(files: RepoFiles, board: Board): Promise<EditFacts> {
+export async function editFactsOf(files: RepoFiles, board: Board, how: Editing.Here | Editing.Off): Promise<EditFacts> {
   const facts = (await Promise.all(board.items.map((item) => factOf(files, board.id, item)))).filter((one) => one !== null);
 
   return {
-    how: Editing.Here,
+    how,
     versions: Object.fromEntries(facts.map(({ id, sha }) => [id, sha])),
     raw: Object.fromEntries(facts.flatMap(({ id, raw }) => (raw === null ? [] : [[id, raw]])))
   };

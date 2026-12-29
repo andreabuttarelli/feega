@@ -190,6 +190,15 @@ describe('a save is refused', () => {
     await refused(put(asked), 403);
   });
 
+  it('from someone who lost the right after an earlier save went through', async () => {
+    expect((await put(rewritten(await sheetNow(), 'a', 'while allowed'))).status).toBe(200);
+    const late = rewritten(await sheetNow(), 'a', 'too late');
+    world.role = 'viewer';
+
+    expect((await put(late)).status).toBe(403);
+    expect((await wordsOf()).a).toBe('while allowed');
+  });
+
   it('from a member without a paid seat', async () => {
     world.unpaid = true;
     await refused(put(rewritten(await sheetNow(), 'a', 'x')), 403, 'read_only');

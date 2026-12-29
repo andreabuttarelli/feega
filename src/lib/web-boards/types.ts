@@ -1,3 +1,4 @@
+import type { BoardRole } from '../../../packages/share-protocol/src/board-room';
 import type { Board, Placement } from '../../../packages/boards/src/model';
 import type { BoardEdits, Conflict } from './edits';
 
@@ -27,7 +28,7 @@ export type BoardList = { project: BoardsProject; boards: BoardSummary[] };
 
 export type Shot = { picture: string | null; older: boolean };
 
-export type EditFacts = { how: Editing.Here; versions: Record<string, string>; raw: Record<string, string> } | { how: Editing.InCloud | Editing.Off };
+export type EditFacts = { how: Editing.Here | Editing.Off; versions: Record<string, string>; raw: Record<string, string> } | { how: Editing.InCloud };
 
 export type OpenBoard = { project: BoardsProject; board: Board; shots: Record<string, Shot>; tooLarge: string[]; editing?: EditFacts };
 
@@ -40,3 +41,5 @@ export type BoardSources = { files: Record<string, string> };
 export const BOARDS_API = '/api/cloud/boards';
 
 export const boardFileUrl = (project: string, board: string, item: string): string => `${BOARDS_API}/${board}/files/${item}?${new URLSearchParams({ project })}`;
+
+export type BoardTicket = { url: string; token: string; role: BoardRole };
