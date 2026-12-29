@@ -33,8 +33,8 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(hook).not.toMatch(/wake\.(send|retry)\(/);
   });
 
-  it('opens a project machine only from the projects screen press', () => {
-    expect(using('useOpenProject(').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/ui/use-open-project.tsx']);
+  it('opens a project machine only from a project or repository press', () => {
+    expect(using('useOpenProject(').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/ui/tablet/StartScreen.tsx', 'src/ui/use-open-project.tsx']);
   });
 
   it('calls the hook from a press handler, never from an effect', () => {
