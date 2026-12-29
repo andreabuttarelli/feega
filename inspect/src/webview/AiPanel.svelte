@@ -42,23 +42,20 @@
   import CtaButton from './CtaButton.svelte';
   import { CtaLook } from './cta-look';
   import PillFace from './PillFace.svelte';
-  import FacePicker from './FacePicker.svelte';
   import FeegoFaceMenu from './FeegoFaceMenu.svelte';
   import { feegoFace } from './feego-face.svelte';
   import { openRoutines } from './routines-port';
   import { lookBook } from './look-book.svelte';
   import { nameOf } from './chat-face';
-  import Smile from '@lucide/svelte/icons/smile';
-  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import type { FeegoLook } from '../../../packages/faces/src';
   import { Life } from './glance';
   import { GateAction, Where, phoneGate } from './phone-gate';
   import ProviderChoice from './ProviderChoice.svelte';
-  import { FeegoPage } from './feego-menu';
-  import FeegoBranches from './FeegoBranches.svelte';
+  import { PillDraw, composerEnd } from './composer-end';
+  import { dictation } from './dictation.svelte';
   import { holdOpen } from './open-panels';
   import { configsAfterSwitch } from './agent-configs';
-  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, menuChats, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -102,7 +99,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { AiState, DictationState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { FileKind, fileKindOf } from '../file-kind';
   import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
@@ -114,8 +111,6 @@
   import { Kind, admit, kindOf, unreadable, type Attached } from '../attachments';
   import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
   import FileIcon from '@lucide/svelte/icons/file';
-  import GitBranch from '@lucide/svelte/icons/git-branch';
-  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Cpu from '@lucide/svelte/icons/cpu';
   import Upload from '@lucide/svelte/icons/upload';
@@ -156,8 +151,6 @@
   const COLUMN_ONE_LINE_PX = 26;
   const INSTALL_HINTS = 2;
   const PAGE_CHIP_NAME = 'Page';
-  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.History]: 'chats', [FeegoPage.Branch]: 'branch', [FeegoPage.Avatar]: 'avatar' };
-  const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
@@ -202,15 +195,13 @@
     }
 
     return holdOpen({
-      close: () => ((more = false), (fpage = FeegoPage.Root)),
-      back: () => (fpage === FeegoPage.Root ? false : ((fpage = FeegoPage.Root), true)),
+      close: () => (more = false),
       inside: () => menuEl,
       ignore: () => [menuEl?.closest('.ai')?.querySelector('[data-testid=ai-more]') ?? null]
     });
   });
   let wrapped = $state(false);
   let inputWidth = $state(0);
-  let fpage = $state<FeegoPage>(FeegoPage.Root);
   let rowPage = $state<string | null>(null);
   const AGENT_PAGE = 'model';
   const LIST_PAGES = new Set([AGENT_PAGE, 'provider', 'reasoning']);
@@ -218,7 +209,6 @@
   $effect(() => {
     more || (rowPage = null);
   });
-  let micHost = $state<HTMLElement>();
   const ONE_LINE_PX = 44;
   let dropped = $state<string | null>(null);
   let pictures = $state<Picture[]>([]);
@@ -400,7 +390,6 @@
   const knownConfigs = $derived(knownModels(store.agent));
   const menuModel = $derived(model ?? pickerOf(knownConfigs, ConfigCategory.Model));
   const menuEffort = $derived(effort ?? pickerOf(knownConfigs, ConfigCategory.Effort));
-  const menuChatList = $derived(menuChats(ai.chats.filter((chat) => slug === undefined || chat.slug === slug), chatQuery));
 
   $effect(() => {
     store.agent && rememberModels(store.agent, store.configs);
@@ -487,6 +476,15 @@
   const WORKTREE_ID_CHARS = 4;
   const asking = $derived(ai.run && store.agent !== null);
   const ownedElsewhere = $derived(slug != null && ai.chats.some((row) => row.id === store.chat && row.slug !== slug));
+  const DICTATING = new Set([DictationState.Preparing, DictationState.Listening, DictationState.Transcribing]);
+  const holds = () => Boolean(sendable || files.length || pictures.length || previews.attached.length);
+  let filledBefore = $state(false);
+
+  $effect.pre(() => {
+    if (!DICTATING.has(dictation.state)) {
+      filledBefore = holds();
+    }
+  });
   const startsChat = $derived(asking && (busy || ownedElsewhere));
   const runsHere = $derived(store.chat === null ? [] : ai.runs.filter((run) => run.chat === store.chat));
   $effect(() => {
@@ -527,30 +525,21 @@
     const modelName = menuModel ? valueName(menuModel) : '';
     const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
-      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'picture', icon: ImageIcon, run: closing(chooseImages) }]),
-      { kind: RowKind.Action, id: 'file', label: 'file', icon: FileIcon, run: closing(() => fileInput?.click()) },
+      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'photos', label: 'photos', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'files', label: 'files', icon: FileIcon, run: closing(() => fileInput?.click()) },
       ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
       ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
     ];
 
     return [
-      [
-        { kind: RowKind.Page, id: 'add', label: 'add', icon: Plus, groups: [adds] },
-        { kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) },
-        { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
-      ],
+      adds,
+      [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
         { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
-      ],
-      [
-        { kind: RowKind.Action, id: 'avatar', label: 'avatar', icon: Smile, run: () => (fpage = FeegoPage.Avatar) },
-        { kind: RowKind.Action, id: 'routines', label: 'routines', icon: CalendarClock, run: closing(openRoutines) }
-      ],
-      [{ kind: RowKind.Action, id: 'history', label: 'chats', icon: History, run: () => (fpage = FeegoPage.History) }],
-      [{ kind: RowKind.Action, id: 'branch', label: 'branch', icon: GitBranch, run: () => (fpage = FeegoPage.Branch) }]
+      ]
     ];
   });
 
@@ -1535,67 +1524,36 @@
         {/if}
       </div>
     {/snippet}
+    {#snippet stop()}
+        <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
+    {/snippet}
+    {#snippet sending()}
+        <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!sendable} onclick={send}><ArrowUp size={14} /></button>
+    {/snippet}
     {#snippet submit()}
-        {#if busy}
-          <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
-        {/if}
-        {#if !busy || sendable}
-          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!sendable} onclick={send}><ArrowUp size={14} /></button>
-        {/if}
+        {#if busy}{@render stop()}{/if}
+        {#if !busy || sendable}{@render sending()}{/if}
+    {/snippet}
+    {#snippet voiced()}
+        {@const end = composerEnd({ busy, filled: DICTATING.has(dictation.state) ? filledBefore : holds(), sendable, mic: dictation.state !== DictationState.Unavailable })}
+        <MicButton bind:text {tohost} />
+        {#if end.stop}{@render stop()}{/if}
+        {#if end.send}{@render sending()}{/if}
     {/snippet}
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} draws={feegoMenu && !home ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if !side && voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}
         {@render field()}
-        {@render submit()}
+        {#if feegoMenu}{@render voiced()}{:else}{@render submit()}{/if}
       </div>
       {#if more && feegoMenu}
         <div class="fm-anchor">
-        <div class="fmenu" role="menu" data-testid="feego-menu" data-page={fpage} bind:this={menuEl}>
-          <span class="fm-mic" bind:this={micHost} aria-hidden="true"><MicButton bind:text {tohost} /></span>
-          {#if fpage === FeegoPage.Root}
-            <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
-          {:else}
-            <div class="fm-head"><button type="button" class="fm-back" aria-label="back" data-testid="fm-back" onclick={() => (fpage = FeegoPage.Root)}><ChevronLeft size={20} /></button><span>{FEEGO_TITLES[fpage]}</span></div>
-            <div class="fm-group fm-scroll">
-              {#if fpage === FeegoPage.History}
-                <button type="button" class="fm-row" role="menuitem" data-testid="fm-new" onclick={() => ((more = false), (fpage = FeegoPage.Root), newChat())}><MessageSquarePlus size={20} /><span class="fm-name">new chat</span></button>
-                {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
-                {#if !menuChatList.length}<p class="fm-note" data-testid="ai-chat-none">{chatQuery ? 'no match' : 'no chats yet'}</p>{/if}
-                {#each menuChatList as chat (chat.id)}
-                  <div class="fm-chat" data-testid="ai-chat-row" data-chat={chat.id}>
-                    {#if renaming === chat.id}
-                      <input class="fm-rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
-                    {:else}
-                      {@const elsewhere = openChats.taken(chat.id, store.chat)}
-                      <button type="button" class="fm-row fm-chat-open" role="menuitemradio" aria-checked={chat.id === store.chat} disabled={elsewhere} aria-disabled={elsewhere} onclick={() => ((more = false), (fpage = FeegoPage.Root), openChat(chat.id))}>
-                        {#if chat.row.parent}{@render glyph(chat.row.agent, ai.agents.find((each) => each.id === chat.row.agent)?.label ?? chat.row.agent, 16)}{/if}
-                        <span class="fm-name">{nameOf(ai.chats, chat.id)}</span>
-                        {#if chat.row.parent && chat.row.model}<span class="fm-ago" data-testid="ai-chat-model" title={chat.row.asked ? `Asked for ${chat.row.asked.join(', ')}. The provider is running ${chat.row.model}.` : undefined}>{chat.row.asked ? '≠ ' : ''}{chat.row.model}{chat.row.effort ? ` · ${chat.row.effort}` : ''}</span>{/if}
-                        {#if chat.row.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
-                        <span class="fm-ago">{agoOf(now, chat.row.updatedAt)}</span>
-                        {#if elsewhere}<OpenMark />{/if}
-                        {#if chat.id === store.chat}<Check size={18} />{/if}
-                      </button>
-                      <span class="fm-chat-tools">
-                        <button type="button" class="fm-chat-act" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={14} /></button>
-                        <button type="button" class="fm-chat-act" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={14} /></button>
-                      </span>
-                    {/if}
-                  </div>
-                {/each}
-                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
-              {:else if fpage === FeegoPage.Avatar}
-                <FacePicker look={shownFace} onchoose={chooseFace} />
-              {:else if fpage === FeegoPage.Branch}
-                <FeegoBranches onclose={() => ((more = false), (fpage = FeegoPage.Root))} />
-              {/if}
-            </div>
-          {/if}
+        <div class="fmenu" role="menu" data-testid="feego-menu" bind:this={menuEl}>
+          <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
         </div>
         </div>
       {:else if more}

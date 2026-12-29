@@ -1,11 +1,12 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AiState, ToHost } from '../messages';
+import { AiState, DictationState, ToHost } from '../messages';
 import { AcpId } from '../host/ai/acp-agents';
 import { ConfigCategory } from '../host/ai/agent-session';
 import AiPanel from './AiPanel.svelte';
 import { ai } from './ai-state.svelte';
 import { closeConnectors, connectors } from './connectors.svelte';
+import { dictation } from './dictation.svelte';
 import { rememberModels } from './feego-pages';
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -35,6 +36,7 @@ afterEach(() => {
   mounted && unmount(mounted);
   mounted = null;
   document.body.innerHTML = '';
+  dictation.state = DictationState.Unavailable;
 });
 
 const tapMore = () => {
@@ -127,5 +129,34 @@ describe('AiPanel provider, model, and reasoning menus', () => {
 
     expect(document.querySelector('[data-testid="menu-note-models-none"]')?.textContent).toContain('managed by Grok Build');
     expect(document.querySelector('[data-testid="menu-note-models-loading"]')).toBeNull();
+  });
+
+  it('lists what to add, the apps and the model on one page', () => {
+    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready });
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost: vi.fn(), capture: async () => null } });
+    flushSync();
+    tapMore();
+
+    const rows = [...document.querySelectorAll('[data-testid="feego-menu"] [data-testid^="menu-row-"]')].map((row) => row.getAttribute('data-testid')!.replace('menu-row-', ''));
+
+    expect(rows.filter((row) => row !== 'photos' && row !== 'shot' && row !== 'selection')).toEqual(['files', 'apps', 'provider', 'model', 'reasoning', 'asks']);
+  });
+
+  it('gives the send place to the mic until there is something to send', () => {
+    dictation.state = DictationState.Ready;
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost: vi.fn(), capture: async () => null } });
+    flushSync();
+    const find = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+
+    expect(find('ai-mic')).not.toBeNull();
+    expect(find('ai-send')).toBeNull();
+
+    const input = find('ai-input') as HTMLTextAreaElement;
+    input.value = 'hello';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+
+    expect(find('ai-mic')).not.toBeNull();
+    expect(find('ai-send')).not.toBeNull();
   });
 });
