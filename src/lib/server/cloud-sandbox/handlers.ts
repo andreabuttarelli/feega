@@ -7,7 +7,6 @@ import { openProject } from '$lib/server/cloud/project-access';
 import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf, TIER_LADDER } from '$lib/server/cloud/plan';
 import { boughtTierOf } from '$lib/server/cloud/bought-tier';
 import { env } from '$env/dynamic/private';
-import { grantProTry } from '$lib/server/subscription/pro-credits';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
 import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
@@ -103,7 +102,7 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
 
   const { state } = await planOf(supabase, project.orgId);
   if (state === PlanState.TeamPaid && creditsSwitchOf(env) === CreditsSwitch.On) {
-    await grantProTry(supabase, project.orgId, deps.nowMs());
+    await deps.proTry?.(project.orgId).catch((error) => console.error('[cloud] pro hours not granted', error));
   }
   const facts = await githubFactsOf(call.hub, project.repo, project.branch);
   if (deps.saved) {

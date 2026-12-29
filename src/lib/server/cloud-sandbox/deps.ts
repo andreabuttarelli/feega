@@ -18,6 +18,7 @@ import { supabaseCopies } from './copy';
 import { sendEmail } from '$lib/server/email';
 import { hubForOrg } from '$lib/server/site-edit/live-hub';
 import type { Deps } from './service';
+import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
 import { sharesDb } from './shares-db';
 import { ticketStore } from './tarball-live';
@@ -59,6 +60,7 @@ export function sandboxDeps(): Deps | null {
     region: env.SANDBOX_REGION || DEFAULT_REGION,
     baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,
     spend: globalGate(),
+    proTry: (orgId) => grantProTry(db, orgId, Date.now()),
     credential: async (row) => ({ token: await mintCredential({ sbx: row.id, org: row.orgId, sub: row.createdBy }, secret, Date.now()), expiresAtMs: Date.now() + CREDENTIAL_TTL_MS }),
     ownerAlert: (kind, text) => alertOwner(ownerAlertPort(), kind, text, Date.now()),
     webOrigin: env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN,

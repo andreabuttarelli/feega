@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const CREATED_LONG_AGO = '2026-01-01T00:00:00Z';
 
-const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0, tier: null as unknown }));
+const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0, tier: null as unknown, env: {} as Record<string, string> }));
+
+vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: mocks.user, orgId: 'org-1' } })
@@ -80,6 +82,31 @@ beforeEach(() => {
   mocks.user = { id: 'ada', email_confirmed_at: CREATED_LONG_AGO, created_at: CREATED_LONG_AGO };
   mocks.plan = 'team_paid';
   mocks.trialCredits = 0;
+  delete mocks.env.FEEGA_AI_ENABLED;
+});
+
+describe('the free hours of a Pro team', () => {
+  it('are granted by the server, not by the person who opens', async () => {
+    const granted: string[] = [];
+    Object.assign(mocks.env, { FEEGA_AI_ENABLED: 'on', AI_GATEWAY_API_KEY: 'k' });
+    const { deps } = world();
+    deps.proTry = async (orgId) => void granted.push(orgId);
+
+    expect((await openHandler(call, { project: PROJECT })).status).toBe(200);
+    expect(granted).toEqual([ORG]);
+  });
+});
+
+describe('a gift of free hours that fails', () => {
+  it('never stops Cloud from opening', async () => {
+    Object.assign(mocks.env, { FEEGA_AI_ENABLED: 'on', AI_GATEWAY_API_KEY: 'k' });
+    const { deps } = world();
+    deps.proTry = async () => {
+      throw new Error('ledger down');
+    };
+
+    expect((await openHandler(call, { project: PROJECT })).status).toBe(200);
+  });
 });
 
 describe('reopening after the machine was killed', () => {
