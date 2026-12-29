@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { ChatRow } from '../chats/chat-files';
 import { awayLines, heldNotice, type AwayPhone, type Reach } from '../peer/away-lines';
 import { keptChats } from '../peer/kept';
@@ -18,6 +18,7 @@ const INDEX_FILE = 'index.json';
 const IMAGES_DIR = 'chat-images';
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const LIST_MARK = '"ai-chats"';
+const PROJECT_CHAT = 'project';
 const HASH = /^[0-9a-f]{64}$/;
 const OPENS_LINE = 'ai-send';
 const TAKE_BACK = 'phone-take-back';
@@ -27,15 +28,16 @@ const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': '
 
 export const RETRY_MS = 30_000;
 
-export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; retryMs?: number };
+export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach; retry?: number[]; retryMs?: number; pending?: () => boolean };
 
 export type Elsewhere = {
   hears: (text: string | null) => string | null;
   says: (message: Wire, phone: AwayPhone) => boolean;
   gone: (phone: AwayPhone) => void;
+  refresh: () => void;
 };
 
-type Project = { dir: string; listed: string; chats: string; key: string };
+type Project = { dir: string; listed: string; chats: string; key: string; ghost?: true };
 
 export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH);
 
@@ -75,6 +77,8 @@ const projectAt = (dir: string): Project | null => {
 
   return root && chats ? { dir: root, listed: dir, chats, key: projectKey(root) } : null;
 };
+
+const ghostOf = (dir: string): Project => ({ dir, listed: dir, chats: join(dir, CHATS_DIR), key: projectKey(dir), ghost: true });
 
 const newestOf = (text: string): ChatRow[] => {
   try {
@@ -135,10 +139,13 @@ const attempt = <T>(work: () => T, otherwise: T): T => {
 
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
-export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, retryMs = RETRY_MS }: ElsewhereDeps): Elsewhere {
+export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach, retry, retryMs = RETRY_MS, pending }: ElsewhereDeps): Elsewhere {
   const rowsOf = indexReader();
   const lines = reach && awayLines(reach, retry);
   const known = new Map<string, Project>();
+  const phones = new Set<AwayPhone>();
+  let base: object | null = null;
+  let presented = '';
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function retryLater(unreadable: boolean): void {
@@ -153,11 +160,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     }
     timer = setTimeout(() => {
       timer = null;
-      try {
-        others();
-      } catch {
-        timer = null;
-      }
+      attempt(refresh, undefined);
     }, retryMs);
     timer.unref?.();
   }
@@ -175,6 +178,12 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
       }
       if (real(dir) === null) {
         unreadable = true;
+        if (dir === current) {
+          return [];
+        }
+        const kept = known.get(dir);
+
+        return kept && kept.dir !== own ? [kept] : [ghostOf(dir)];
       }
       const kept = known.get(dir);
 
@@ -182,7 +191,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     });
     const wanted = new Set(dirs);
     [...known.keys()].filter((dir) => !wanted.has(dir)).forEach((dir) => known.delete(dir));
-    retryLater(unreadable);
+    retryLater(unreadable || Boolean(pending?.()));
 
     return found;
   }
@@ -194,10 +203,36 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     return kept ? rows.filter((row) => row.archived || kept.has(row.id)) : rows;
   };
 
-  const listed = () =>
-    others().flatMap((project) =>
-      chatsOf(project).map(({ id, agent, slug, title, createdAt, updatedAt, archived }) => ({ id: [AWAY, project.key, id].join(SEPARATOR), agent, slug, parent: null, title, last: title, createdAt, updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !archived && { reachable: true }) }))
-    );
+  const ghostRow = (project: Project) => ({ id: [AWAY, project.key, PROJECT_CHAT].join(SEPARATOR), agent: '', slug: null, parent: null, title: basename(project.dir), last: '', createdAt: 0, updatedAt: 0, running: false, waiting: false, queued: 0, cwd: project.dir, away: true });
+
+  const listedOf = (found: Project[]): object[] =>
+    found.flatMap((project): object[] => {
+      const rows = chatsOf(project);
+      if (project.ghost && rows.length === 0) {
+        return [ghostRow(project)];
+      }
+
+      return rows.map(({ id, agent, slug, title, createdAt, updatedAt, archived }) => ({ id: [AWAY, project.key, id].join(SEPARATOR), agent, slug, parent: null, title, last: title, createdAt, updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !archived && { reachable: true }) }));
+    });
+
+  const listed = () => listedOf(others());
+
+  function refresh(): void {
+    const rows = listed();
+    const snapshot = JSON.stringify(rows);
+    if (snapshot === presented) {
+      return;
+    }
+    presented = snapshot;
+    if (phones.size === 0) {
+      return;
+    }
+    const text = hears(JSON.stringify(base ?? { kind: 'ai-chats', chats: [] }));
+    if (text === null) {
+      return;
+    }
+    [...phones].filter((phone) => phone.paired()).forEach((phone) => phone.hear(text));
+  }
 
   const resolve = (chat: string): { project: Project; id: string } | null => {
     const [, key, id, ...rest] = chat.split(SEPARATOR);
@@ -269,32 +304,44 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     phone.hear(JSON.stringify({ kind: 'message-refused', of: message.kind, ...(typeof message.cid === 'string' && { cid: message.cid }) }));
   };
 
-  return {
-    gone: (phone) => lines?.gone(phone),
-    hears: (text) => {
-      if (!text?.includes(LIST_MARK)) {
+  const hears = (text: string | null): string | null => {
+    if (!text?.includes(LIST_MARK)) {
+      return text;
+    }
+
+    return attempt(() => {
+      const message = JSON.parse(text) as { kind?: string; chats?: object[] };
+      if (message.kind !== 'ai-chats') {
         return text;
       }
+      base = { ...message, chats: Array.isArray(message.chats) ? message.chats : [] };
+      const away = listed();
+      presented = JSON.stringify(away);
 
-      return attempt(() => {
-        const message = JSON.parse(text) as { kind?: string; chats?: object[] };
+      return JSON.stringify({ ...message, chats: [...(message.chats ?? []), ...away] });
+    }, text);
+  };
 
-        return message.kind === 'ai-chats' ? JSON.stringify({ ...message, chats: [...(message.chats ?? []), ...listed()] }) : text;
-      }, text);
-    },
-    says: (message, phone) => {
-      const chat = [message.chat, message.id].find(isAway);
-      if (!chat) {
-        return false;
-      }
-      if (takenBack(message, chat, phone) || attempt(() => chat === message.chat && carried(message, chat, phone), false)) {
-        return true;
-      }
-
-      const answer = attempt(() => ANSWERS[String(message.kind)]?.(chat, message), null);
-      answer ? phone.hear(JSON.stringify(answer)) : unsent(message, chat, phone);
-
+  const says = (message: Wire, phone: AwayPhone): boolean => {
+    phones.add(phone);
+    const chat = [message.chat, message.id].find(isAway);
+    if (!chat) {
+      return false;
+    }
+    if (takenBack(message, chat, phone) || attempt(() => chat === message.chat && carried(message, chat, phone), false)) {
       return true;
     }
+
+    const answer = attempt(() => ANSWERS[String(message.kind)]?.(chat, message), null);
+    answer ? phone.hear(JSON.stringify(answer)) : unsent(message, chat, phone);
+
+    return true;
   };
+
+  const gone = (phone: AwayPhone): void => {
+    phones.delete(phone);
+    lines?.gone(phone);
+  };
+
+  return { hears, says, gone, refresh };
 }

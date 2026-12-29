@@ -57,14 +57,34 @@ describe('which chats of other projects a computer gives its phone', () => {
         return existsSync(dir) ? dir : null;
       });
 
-      expect(titles(away)).toEqual([]);
-      fill(second, 'Second root');
-      await vi.advanceTimersByTimeAsync(60_000);
       expect(titles(away)).toEqual(['Second root']);
+      fill(second, 'Back again');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(titles(away)).toEqual(['Back again']);
 
       const settled = tries;
       await vi.advanceTimersByTimeAsync(180_000);
       expect(tries).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tells a connected phone when an unreadable root becomes readable', async () => {
+    vi.useFakeTimers();
+    try {
+      const first = project('First root');
+      const second = join(tmp(), 'Second root');
+      const away = await hostChats([first, second], first, async (dir) => dir);
+      const got: any[] = [];
+      const phone = { id: 'phone', paired: () => true, hear: (text: string) => void got.push(JSON.parse(text)), tell: () => undefined };
+      away.says({ kind: 'ai-list' }, phone);
+      away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }));
+      fill(second, 'Back again');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(got.at(-1)).toMatchObject({ kind: 'ai-chats', chats: [{ id: 'own' }, { title: 'Back again' }] });
     } finally {
       vi.useRealTimers();
     }

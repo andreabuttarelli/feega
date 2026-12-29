@@ -71,10 +71,10 @@ describe('chats of the other opened projects', () => {
     expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'Fix the header', last: 'Fix the header', cwd: there, away: true, running: false }]);
   });
 
-  it('skips a listed folder that is gone', () => {
+  it('lists a folder that is gone by its name, with no chats', () => {
     rmSync(there, { recursive: true });
 
-    expect(listOf()).toHaveLength(1);
+    expect(listOf()).toMatchObject([{ id: 'own' }, { title: 'there', last: '', cwd: there, away: true }]);
   });
 
   it('reads a chat by the id it issued, without opening the project', () => {
@@ -163,6 +163,26 @@ describe('chats of the other opened projects', () => {
     expect(broken.hears('not json "ai-chats"')).toBe('not json "ai-chats"');
     expect(broken.says({ kind: 'ai-open', chat: row.id }, phone((text) => said.push(text)))).toBe(true);
     expect(said[0]).toContain('message-refused');
+  });
+
+  it('tells a connected phone when an unreadable folder becomes readable', async () => {
+    vi.useFakeTimers();
+    try {
+      const missing = join(tmp(), 'External disk');
+      listed = [here, missing];
+      const got: any[] = [];
+      const phone = { id: 'phone', paired: () => true, hear: (text: string) => void got.push(JSON.parse(text)), tell: () => undefined };
+      const away = elsewhere({ projects: () => listed, current: here });
+      away.says({ kind: 'ai-list' }, phone);
+      away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }));
+      fill(missing, { c1: 'Back again' });
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(got.at(-1)).toMatchObject({ kind: 'ai-chats', chats: [{ id: 'own' }, { title: 'Back again' }] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('tries an unreadable folder again by itself and stops when it is back', async () => {
