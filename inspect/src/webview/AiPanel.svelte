@@ -632,7 +632,7 @@
     const agent = startingAgent(store.agent ?? '', ai.agents);
     chatsOpen = false;
     if (agent) {
-      tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined });
+      tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined, newChat: true });
     }
   }
 
