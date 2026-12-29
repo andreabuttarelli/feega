@@ -6,6 +6,7 @@ export * from './features';
 export * from './feego';
 export * from './identity';
 export * from './looks';
+export * from './matrix';
 export * from './morph';
 export * from './names';
 export * from './shapes';
