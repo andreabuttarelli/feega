@@ -163,6 +163,38 @@ describe('whether the person has written', () => {
   });
 });
 
+describe('a question waiting for the person', () => {
+  it.each(['Want Team as a real page too?', 'Reply "ok" to put both on the board.'])('keeps an offer out of the chat after %s', async (question) => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    t.chat.exchange(chat, 'Bring in my design.', question);
+
+    expect(await t.chat.offer('ui-polisher', 'Found 1 thing on /. Fix it?')).toBe(false);
+    expect(t.chat.lastSaid('ui-polisher')).toBe(question);
+    t.chat.close();
+  });
+
+  it('reads what was last said in the chat the person is in', async () => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    t.chat.exchange(chat, 'Bring in my design.', 'Board or page?');
+    t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+
+    expect(t.chat.lastSaid('ui-polisher', chat)).toBe('Board or page?');
+    t.chat.close();
+  });
+
+  it('lets the offer in once nothing is asked', async () => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    t.chat.exchange(chat, 'ok', 'Both are on the board.');
+
+    expect(await t.chat.offer('ui-polisher', 'Found 1 thing on /. Fix it?')).toBe(true);
+    expect(t.chat.lastSaid('ui-polisher')).toBe('Found 1 thing on /. Fix it?');
+    t.chat.close();
+  });
+});
+
 describe('agents Feega cannot hold', () => {
   const OTHERS = Object.values(AcpId).filter((id) => holdOf(id) !== Hold.Proved);
 
