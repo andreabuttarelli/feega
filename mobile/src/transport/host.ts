@@ -47,7 +47,7 @@ const REFUSED_AS: Record<string, string> = {
   'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
   'phone-show': 'Your computer would not open that file.',
   'never-again-add': 'Your computer would not save that rule.',
-  'ai-switch': 'Your computer would not switch the agent. It is not installed or turned on.'
+  'ai-switch': 'Your computer would not switch. It is not installed or turned on.'
 };
 
 const RUNS_WAIT_MS = 4000;
@@ -64,7 +64,7 @@ class PrivateFile extends Error {
 }
 const ACCEPT_WAIT_MS = 30_000;
 const SWITCH_WAIT_MS = 15_000;
-const SWITCH_FAILED = 'The agent was not switched. Wait for the reply to end and try again.';
+const SWITCH_FAILED = 'Nothing was switched. Wait for the reply to end and try again.';
 const REVIEW_WAIT_MS = 30_000;
 const PICTURES_WAIT_MS = 60_000;
 const NOT_SHARED = 'The shared session ended. The answer was not sent.';

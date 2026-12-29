@@ -1,5 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
+import { cloudTarget } from './cloud/enter';
+import { projectLinkId } from './cloud/chat-id';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as Foreground } from 'react-native';
 import { fetchAccount, Reach, type AccountReach } from './account';
@@ -66,7 +68,8 @@ type AppState = {
   setProject: (project: string | null) => void;
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
-  use: (connection: Connection) => Promise<void>;
+  use: (connection: Connection) => Promise<unknown>;
+  enterProject: (projectId: string, name: string) => Promise<Transport>;
   reconnect: () => void;
   pairWith: (offer: PairingOffer) => Promise<void>;
   pairWithCode: (text: string) => Promise<void>;
@@ -87,12 +90,18 @@ const idOf = (connection: Connection): string => {
     return connection.computer.id;
   }
 
+  if (connection.kind === ConnectionKind.Project) {
+    return projectLinkId(connection.projectId);
+  }
+
   return connection.kind === ConnectionKind.Link ? `link-${connection.name}` : connection.hostId;
 };
 
 const nameOf = (connection: Connection): string => (connection.kind === ConnectionKind.Lan ? connection.computer.label : connection.name);
 
 const isTemporary = (connection: Connection): connection is Extract<Connection, { kind: ConnectionKind.Link }> => connection.kind === ConnectionKind.Link;
+
+const isProject = (connection: Connection): boolean => connection.kind === ConnectionKind.Project;
 
 const isLan = (connection: Connection): connection is Extract<Connection, { kind: ConnectionKind.Lan }> => connection.kind === ConnectionKind.Lan;
 
@@ -131,7 +140,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const kept = useRef(new Map<string, Promise<Kept>>());
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
-  const latestUse = useRef<(connection: Connection) => Promise<void>>(async () => undefined);
+  const latestUse = useRef<(connection: Connection) => Promise<unknown>>(async () => undefined);
 
   const api = useCallback((): Api | null => (session ? { base: API_BASE, token: session.access_token, send: webFetch } : null), [session]);
 
@@ -215,6 +224,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         return { ...target, owner: { ...target.owner!, device, claimed } };
       },
       link: (link) => relayLinkOf(link, webFetch),
+      project: async (projectId) => {
+        const current = api();
+        if (!current) {
+          throw new Error('Sign in first.');
+        }
+
+        return cloudTarget(current, projectId);
+      },
       open: openSocket
     }),
     [api, learned]
@@ -223,7 +240,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const linkedProject = useCallback(
     async (connection: Connection): Promise<string | null> => {
       const current = api();
-      if (!current || isTemporary(connection) || isLan(connection)) {
+      if (!current || isTemporary(connection) || isLan(connection) || connection.kind === ConnectionKind.Project) {
         return null;
       }
 
@@ -245,7 +262,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     async (connection: Connection) => {
       const id = idOf(connection);
       const { outbox, snapshots } = await keptFor(id);
-      const source: Source = { id, label: nameOf(connection), project: null, reachable: false, transport: new OfflineTransport(snapshots, outbox) };
+      const source: Source = { id, label: nameOf(connection), project: isProject(connection) ? nameOf(connection) : null, scoped: isProject(connection), reachable: false, transport: new OfflineTransport(snapshots, outbox) };
       setLinks((current) => (current.some((link) => link.id === id) ? current : [...current, { id, label: nameOf(connection), connection, host: null, source }]));
     },
     [keptFor]
@@ -297,7 +314,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const held = mirrors.current.get(id) ?? new Map();
       mirrors.current.set(id, held);
       const host = await connect(connection, ports(), lan?.outbox ?? null, held);
-      const project = await linkedProject(connection);
+      const project = connection.kind === ConnectionKind.Project ? connection.name : await linkedProject(connection);
       const transport = lan ? remembering(host, lan.snapshots) : host;
       const label = nameOf(connection);
       const replaced = linksNow.current.filter((existing) => existing.id !== id && isLan(existing.connection) && isLan(connection) && sameHost(existing.connection.computer, connection.computer));
@@ -307,17 +324,28 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setLinks((current) => {
         const known = current.find((existing) => existing.id === id);
         const latest = known && isLan(known.connection) && isLan(connection) ? { ...connection, computer: known.connection.computer } : connection;
-        const next = [...current.filter((existing) => existing.id !== id && !replaced.some((old) => old.id === existing.id)),{ id, label, connection: latest, host, source: { id, label, project, transport } }];
+        const next = [...current.filter((existing) => existing.id !== id && !replaced.some((old) => old.id === existing.id)),{ id, label, connection: latest, host, source: { id, label, project, scoped: isProject(connection), transport } }];
         void remember(next);
 
         return next;
       });
       host.closed(() => lost(connection, host));
+
+      return transport;
     },
     [ports, remember, linkedProject, keptFor, lost, mark]
   );
 
   latestUse.current = use;
+
+  const enterProject = useCallback(
+    async (projectId: string, name: string): Promise<Transport> => {
+      const open = linksNow.current.find((link) => link.id === projectLinkId(projectId) && link.host !== null);
+
+      return open ? open.source.transport : use({ kind: ConnectionKind.Project, projectId, name });
+    },
+    [use]
+  );
 
   const pairWith = useCallback(
     async (offer: PairingOffer) => {
@@ -375,7 +403,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     (async () => {
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
-      await Promise.allSettled(saved.filter((connection) => !isLan(connection)).map((connection) => use(connection)));
+      await Promise.allSettled(saved.filter((connection) => !isLan(connection)).map((connection) => (isProject(connection) ? hold(connection) : use(connection))));
     })();
   }, [session]);
 
@@ -453,7 +481,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       connected: hub !== null,
       openChat,
       setOpenChat,
-      linked: links.map((link) => {
+      linked: links.filter((link) => !isProject(link.connection)).map((link) => {
         const now = status[link.id] ?? { state: LinkState.Connected, note: '' };
         const apart = apartLabels(links.map((other) => ({ id: other.id, label: connectionLabel(other.connection), port: isLan(other.connection) ? other.connection.computer.port : null })));
 
@@ -467,6 +495,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setOnboarded(true);
       },
       use,
+      enterProject,
       reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
       pairWith,
       pairWithCode,
@@ -481,7 +510,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, pairWith, pairWithCode, drop, leaveRemote]
+    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
