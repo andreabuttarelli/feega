@@ -29,9 +29,11 @@ const lane = () => elsewhere({ projects: () => listed, current: here, images: ()
 
 const listOf = (away = lane()) => JSON.parse(away.hears(JSON.stringify({ kind: 'ai-chats', chats: [{ id: 'own' }] }))!).chats as { id: string; title?: string; cwd?: string; away?: boolean }[];
 
+const phone = (hear: (text: string) => unknown) => ({ id: 'phone', paired: () => true, hear: (text: string) => void hear(text), tell: () => undefined });
+
 const ask = (message: object) => {
   const said: any[] = [];
-  const taken = lane().says(message as never, (text) => said.push(JSON.parse(text)));
+  const taken = lane().says(message as never, phone((text) => said.push(JSON.parse(text))));
 
   return { taken, said };
 };
@@ -113,7 +115,7 @@ describe('chats of the other opened projects', () => {
     const away = elsewhere({ projects: () => listed, current: here, images: (dir) => join(state, dir.split('/').pop()!) });
     const said: any[] = [];
     const [, row] = listOf();
-    away.says({ kind: 'ai-image-get', chat: row.id, image: { hash: HASH, mimeType: 'image/png' } }, (text) => said.push(JSON.parse(text)));
+    away.says({ kind: 'ai-image-get', chat: row.id, image: { hash: HASH, mimeType: 'image/png' } }, phone((text) => said.push(JSON.parse(text))));
 
     expect(said).toEqual([{ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', data: PNG.toString('base64') }]);
   });
@@ -138,7 +140,7 @@ describe('chats of the other opened projects', () => {
 
     expect(broken.hears(list)).toBe(list);
     expect(broken.hears('not json "ai-chats"')).toBe('not json "ai-chats"');
-    expect(broken.says({ kind: 'ai-open', chat: row.id }, (text) => said.push(text))).toBe(true);
+    expect(broken.says({ kind: 'ai-open', chat: row.id }, phone((text) => said.push(text)))).toBe(true);
     expect(said[0]).toContain('message-refused');
   });
 

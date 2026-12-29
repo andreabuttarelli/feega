@@ -209,7 +209,7 @@ const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
 
     return event ? [event] : [];
   },
-  'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }],
+  'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY, ...(message.opening === true && { opening: true }) }],
   'ai-queue': (message) => [{ kind: EventKind.Queue, queue: queueOf(message.queue) }],
   'ai-chat': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }, { kind: EventKind.Queue, queue: queueOf(message.queue ?? []) }]
 };
@@ -311,7 +311,7 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '' }))
+        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '', ...(chat.reachable === true && { reachable: true }) }))
     );
   }
 

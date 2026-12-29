@@ -257,6 +257,8 @@ app.whenReady().then(() => {
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
     closed: (id) => (alerts.closed(id), dock.closed(id)),
+    recents: () => settings.get().recents.map((recent) => recent.dir),
+    busy: (id) => Boolean(summaries.get(id)?.working || summaries.get(id)?.waiting),
     log,
     home: {
       on: chatNow,
@@ -577,6 +579,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(Channel.ForgetRecent, (_event, dir: string) => {
     settings.forget(dir);
+    tabs.forget(dir);
     publish();
   });
   ipcMain.handle(Channel.QueueAsk, (_event, id: string, text: string) => {

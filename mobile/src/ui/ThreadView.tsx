@@ -23,7 +23,7 @@ import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import { choicesOf, suggested, type Choice } from '../state/new-chat';
-import { AWAY_NOTICE, isAway } from '../transport/away';
+import { AWAY_NOTICE, isAway, readOnly } from '../transport/away';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
@@ -99,6 +99,8 @@ export type DevSeed = { draft?: string; scroll?: number };
 
 const SEED_SCROLL_MS = 1500;
 
+const OPENING_NOTICE = 'Waiting for your computer…';
+
 type Props = { id: string; project?: string; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
 export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
@@ -107,6 +109,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   const [consenting, setConsenting] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [queue, setQueue] = useState<Queued[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [chips, setChips] = useState<Context[]>([]);
@@ -175,6 +178,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     !same && (setItems([]), setLoaded(false));
     !same && transport.kept?.(id).then((saved) => !live && saved.length > 0 && (setItems(saved), setLoaded(true)));
     setQueue([]);
+    setOpening(false);
     setPending([]);
     setChips([]);
     photos.set([]);
@@ -192,6 +196,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
         heard.current = true;
         setWorking(event.kind === EventKind.Working && event.working);
+        setOpening(event.kind === EventKind.Working && event.opening === true);
       }
 
       if (event.kind === EventKind.Queue) {
@@ -444,7 +449,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
               {reviews.map((set) => (
                 <ReviewCard key={set.id} set={set} />
               ))}
-              <Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
+              <Text style={styles.working}>{opening ? OPENING_NOTICE : working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
           ListEmptyComponent={loaded && !working && !isAway(id) ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
@@ -476,7 +481,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       )}
       {aboveLine === AboveLine.Place && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
       {aboveLine === AboveLine.Upgrade && <UpgradeLine thread={id} setup={setup} />}
-      {isAway(id) ? (
+      {readOnly(id, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : (
         <Composer

@@ -1,6 +1,9 @@
 import { session, WebContentsView, webFrameMain, type BrowserWindow, type WebContents } from 'electron';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { ReachAt } from '../../../inspect/src/host/peer/desk-lines';
+import { projectKey } from '../../../inspect/src/host/phone/elsewhere';
+import { idleWatch } from './behind';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
 import { projectRootAt } from './app-tree';
 import { startCli, type CliOptions } from './cli-process';
@@ -43,15 +46,19 @@ const ARRIVED_TIMEOUT_MS = 1200;
 const FLUSH_TIMEOUT_MS = 600;
 const QUIT_LIMIT_MS = 6000;
 const NO_DIR = '';
+const LOOK_MS = 30_000;
+const READY_POLL_MS = 250;
+const READY_LIMIT_MS = 75_000;
 
 type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null };
-type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null };
+type Line = { secret: string; reached: (at: ReachAt) => void };
+type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null; line?: Line; behind?: boolean; peers?: number };
 
 const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, arrival: null };
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom; recents: () => string[]; busy: (id: string) => boolean };
 
 export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
@@ -138,7 +145,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
   const remember = () => {
     if (!quitting) {
-      config.opened(listed().map((t) => t.info.dir), (active && tabs.get(active)?.info.dir) || null);
+      config.opened(listed().filter((t) => !t.behind).map((t) => t.info.dir), (active && tabs.get(active)?.info.dir) || null);
     }
   };
 
@@ -152,7 +159,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     spare = spare === id ? null : spare;
     if (active === id && !quitting) {
       active = null;
-      activate(order.at(-1) ?? null);
+      activate(order.filter((each) => !tabs.get(each)?.behind).at(-1) ?? null);
     }
     remember();
     layout();
@@ -322,6 +329,11 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
         window.focus();
       },
       onHealth: ({ event, data }) => config.log(event, data),
+      onReach: (key) => void reach(id, key),
+      onPeers: (count) => {
+        const tab = tabs.get(id);
+        tab && (tab.peers = count);
+      },
       onExit: (tail, how) => {
         const info = tabs.get(id)?.info;
         if (!info) {
@@ -352,6 +364,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const tab = tabs.get(id);
     if (tab && cli) {
       tab.stop = cli.stop;
+      tab.line = { secret: cli.secret, reached: cli.reached };
       if (root === null) {
         tab.give = cli.give;
         handOver(id);
@@ -417,6 +430,85 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     return view;
   };
 
+  const add = (dir: string): { id: string; view: WebContentsView } => {
+    const id = `tab-${++next}`;
+    const view = viewOf(id);
+    const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', views: [], view: ViewKind.Editor };
+    tabs.set(id, { ...EMPTY_SEAT, root: null, info, view, stop: async () => undefined, origins: null });
+    order.push(id);
+    window.contentView.addChildView(view);
+
+    return { id, view };
+  };
+
+  const startBehind = async (dir: string) => {
+    const root = await projectRootAt(dir);
+    if (root !== dir || !existsSync(dir)) {
+      return;
+    }
+    const known = listed().find((tab) => tab.info.dir === dir);
+    if (known?.view) {
+      return;
+    }
+    if (known) {
+      const view = viewOf(known.info.id);
+      known.view = view;
+      window.contentView.addChildView(view);
+      patch(known.info.id, { status: TabStatus.Starting, message: 'starting dev server' });
+      void run(known.info.id, root, view);
+      return;
+    }
+    const { id, view } = add(dir);
+    tabs.get(id)!.behind = true;
+    tabs.get(id)!.root = root;
+    layout();
+    changed();
+    void run(id, root, view);
+  };
+
+  const readyAt = async (dir: string): Promise<Tab | null> => {
+    for (let waited = 0; waited < READY_LIMIT_MS; waited += READY_POLL_MS) {
+      const tab = listed().find((each) => each.info.dir === dir);
+      if (!tab || tab.info.status === TabStatus.Failed) {
+        return null;
+      }
+      if (tab.info.status === TabStatus.Ready && tab.line) {
+        return tab;
+      }
+      await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+    }
+
+    return null;
+  };
+
+  const keyOf = (dir: string) => (existsSync(dir) ? projectKey(realpathSync(dir)) : null);
+
+  const starting = new Map<string, Promise<void>>();
+
+  const openBehind = async (dir: string): Promise<Tab | null> => {
+    const pending = starting.get(dir) ?? startBehind(dir).finally(() => starting.delete(dir));
+    starting.set(dir, pending);
+    await pending;
+
+    return readyAt(dir);
+  };
+
+  const reach = async (asker: string, key: string) => {
+    const dir = config.recents().find((each) => keyOf(each) === key);
+    const tab = dir ? await openBehind(dir).catch(() => null) : null;
+    const open = tab && config.recents().includes(tab.info.dir);
+    tabs.get(asker)?.line?.reached({ key, url: open ? tab.info.url : null, secret: open ? tab.line!.secret : '' });
+  };
+
+  const quiet = idleWatch();
+  const look = setInterval(() => {
+    const behind = [...tabs.values()].filter((tab) => tab.behind).map((tab) => ({ id: tab.info.id, quiet: !tab.peers && !config.busy(tab.info.id) && tab.info.status !== TabStatus.Starting }));
+    quiet(Date.now(), behind).forEach((id) => void close(id));
+  }, LOOK_MS);
+  look.unref?.();
+
+  const forget = (dir: string) => [...tabs.values()].filter((tab) => tab.behind && tab.info.dir === dir).forEach((tab) => void close(tab.info.id));
+
   const open = async (dir: string): Promise<OpenAnswer> => {
     if (homeOn()) {
       return openHere(dir);
@@ -427,12 +519,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       return { ok: true };
     }
 
-    const id = `tab-${++next}`;
-    const view = viewOf(id);
-    const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', views: [], view: ViewKind.Editor };
-    tabs.set(id, { ...EMPTY_SEAT, root: null, info, view, stop: async () => undefined, origins: null });
-    order.push(id);
-    window.contentView.addChildView(view);
+    const { id, view } = add(dir);
     active = id;
     remember();
     layout();
@@ -462,6 +549,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       return;
     }
     active = wanted ? id : null;
+    wanted && (wanted.behind = false);
     cover = null;
     active === null && ensureSpare();
     remember();
@@ -513,6 +601,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     send: (id: string, channel: string, ...args: unknown[]) => tabs.get(id)?.view?.webContents.send(channel, ...args),
     open,
     close,
+    forget,
     relayout: layout,
     reloadAll: () => tabs.forEach((tab) => tab.info.url && void tab.view?.webContents.loadURL(tab.info.url)),
     retry: async (id: string) => {
@@ -540,6 +629,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     },
     closeAll: () => {
       quitting = true;
+      clearInterval(look);
       return Promise.race([Promise.all([...tabs.keys()].map(close)), new Promise((resolve) => setTimeout(resolve, QUIT_LIMIT_MS))]);
     }
   };

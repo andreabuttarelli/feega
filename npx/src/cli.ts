@@ -85,6 +85,8 @@ import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
 import type { Elsewhere } from '../../inspect/src/host/phone/elsewhere';
 import { computerChats, hostChats } from './host/phone-chats';
+import { deskLink } from '../../inspect/src/host/peer/desk';
+import { peersLine } from '../../inspect/src/host/peer/desk-lines';
 import { PhoneGate } from '../../inspect/src/host/share/phone-gate';
 import { fileStorage, openBook, phoneBookPath } from '../../inspect/src/host/phone/device-book';
 import { linkPorts, Pairing } from '../../inspect/src/host/phone/pairing';
@@ -305,6 +307,8 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
   return { editorUrl: editor.url, appUrl, routines: editing.routines, post: (message: ViewMessage) => void transport.send(message), close: async () => (await editing.stop(), await editor.close()) };
 }
 
+const desk = deskLink((line) => say(line));
+
 function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => string | undefined; post: (message: ViewMessage) => void }): PhonePort | undefined {
   if (!phoneQrOn(process.env[PHONE_QR_SWITCH])) {
     return undefined;
@@ -335,7 +339,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: computerChats(root), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       })
   });
 }
@@ -518,7 +522,7 @@ async function main(): Promise<number> {
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found));
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: (count) => say(peersLine(count)) });
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);
@@ -604,6 +608,7 @@ async function main(): Promise<number> {
     whenParentGone(stop);
   }
   if (process.env[STOP_ON_STDIN_END]) {
+    desk.listen(process.stdin);
     process.stdin.once('end', stop).resume();
   }
 

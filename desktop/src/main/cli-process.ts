@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -8,11 +9,13 @@ import { awakeBlocker, type PowerBlocker } from './awake-blocker';
 import { type EnvOptions } from './cli-env';
 import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
 import { folderLine } from '../../../npx/src/folder-line';
+import { peersIn, reachedLine, reachIn, secretLine, type ReachAt } from '../../../inspect/src/host/peer/desk-lines';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
 
 const EDITOR_URL = /editor (?:up|ready) on (https?:\/\/\S+)/;
 const PREVIEW_OF = /preview of (https?:\/\/\S+) on (https?:\/\/\S+)/;
+const SECRET_BYTES = 32;
 const GRACE_MS = 4000;
 const TAIL_LINES = 4;
 
@@ -27,6 +30,8 @@ export type CliEvents = {
   onLine: (line: string) => void;
   onHealth: (health: Health) => void;
   onExit: (tail: string, how: HostExit) => void;
+  onReach: (key: string) => void;
+  onPeers: (count: number) => void;
 };
 
 const MAX_PORT = 65535;
@@ -74,6 +79,9 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
     pids.add({ pid: child.pid, command: [shell.program, ...args].join(' ') });
   }
 
+  const secret = randomBytes(SECRET_BYTES).toString('hex');
+  child.stdin.write(secretLine(secret));
+
   const awake = awakeBlocker(shell.blocker);
   const lines: string[] = [];
   let exited = false;
@@ -86,6 +94,16 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
     buffer = parts.pop() ?? '';
     for (const line of parts.map((l) => l.trim()).filter(Boolean)) {
       if (awake.heard(line)) {
+        continue;
+      }
+      const key = reachIn(line);
+      if (key) {
+        events.onReach(key);
+        continue;
+      }
+      const peers = peersIn(line);
+      if (peers !== null) {
+        events.onPeers(peers);
         continue;
       }
       const health = healthOf(line);
@@ -135,6 +153,8 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
 
   return {
     pid: child.pid,
+    secret,
+    reached: (at: ReachAt) => void (exited || child.stdin.write(reachedLine(at))),
     give: (root: string) => void (exited || child.stdin.write(folderLine({ dir: root, path: process.env.PATH ?? '' }))),
     stop: () =>
       new Promise<void>((resolve) => {

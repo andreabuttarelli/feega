@@ -35,7 +35,8 @@ async function setup() {
 
       return message?.kind === 'ai-chats' && message.chats ? JSON.stringify({ ...message, chats: [{ id: 'away:k:c1' }, ...message.chats] }) : text;
     },
-    says: (message: { kind?: unknown; chat?: unknown }, reply: (text: string) => void) => message.chat === 'away:k:c1' && (reply(JSON.stringify({ kind: 'ai-chat', chat: 'away:k:c1', items: [] })), true)
+    gone: () => undefined,
+    says: (message: { kind?: unknown; chat?: unknown }, phone: { hear: (text: string) => void }) => message.chat === 'away:k:c1' && (phone.hear(JSON.stringify({ kind: 'ai-chat', chat: 'away:k:c1', items: [] })), true)
   };
   const session = (kind: SessionKind, deviceId = '') =>
     new PhoneSession(

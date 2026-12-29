@@ -175,13 +175,13 @@ export type ThreadEvent =
   | { kind: EventKind.Answered; id: string }
   | { kind: EventKind.Failed; text: string; local?: true }
   | { kind: EventKind.Notice; text: string }
-  | { kind: EventKind.Working; working: boolean }
+  | { kind: EventKind.Working; working: boolean; opening?: boolean }
   | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished }
   | { kind: EventKind.Refused; of: string; text: string }
   | { kind: EventKind.Unsent; text: string };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string; reachable?: boolean };
 
 export enum ConfigCategory {
   Model = 'model',

@@ -3,6 +3,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatRow } from '../chats/chat-files';
+import { awayLines, type AwayPhone, type Reach } from '../peer/away-lines';
 import { desktopSettingsPath, recentsOf } from '../home/recents';
 import { stateDirFor } from '../state-dir';
 import type { Wire } from './phone-standing';
@@ -17,16 +18,21 @@ const IMAGES_DIR = 'chat-images';
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const LIST_MARK = '"ai-chats"';
 const HASH = /^[0-9a-f]{64}$/;
+const OPENS_LINE = 'ai-send';
+const CARRIED = [OPENS_LINE, 'ai-open', 'ai-image-get', 'ai-cancel', 'ai-answer', 'ai-queue-edit', 'ai-queue-remove', 'ai-mode', 'ai-config', 'ai-retry'];
 const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
-export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string };
+export type ElsewhereDeps = { projects: () => string[]; current: string; images?: (dir: string) => string; reach?: Reach };
 
 export type Elsewhere = {
   hears: (text: string | null) => string | null;
-  says: (message: Wire, reply: (text: string) => void) => boolean;
+  says: (message: Wire, phone: AwayPhone) => boolean;
+  gone: (phone: AwayPhone) => void;
 };
 
-type Project = { dir: string; chats: string; key: string };
+type Project = { dir: string; listed: string; chats: string; key: string };
+
+export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH);
 
 export const desktopProjects = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = homedir()): string[] => {
   try {
@@ -62,7 +68,7 @@ const projectAt = (dir: string): Project | null => {
   const root = real(dir);
   const chats = root && inside(root, CHATS_DIR);
 
-  return root && chats ? { dir: root, chats, key: createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH) } : null;
+  return root && chats ? { dir: root, listed: dir, chats, key: projectKey(root) } : null;
 };
 
 const newestOf = (text: string): ChatRow[] => {
@@ -118,8 +124,9 @@ const attempt = <T>(work: () => T, otherwise: T): T => {
 
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
-export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR) }: ElsewhereDeps): Elsewhere {
+export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR), reach }: ElsewhereDeps): Elsewhere {
   const rowsOf = indexReader();
+  const lines = reach && awayLines(reach);
 
   const others = (): Project[] => {
     const own = real(current);
@@ -129,7 +136,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
 
   const listed = () =>
     others().flatMap((project) =>
-      rowsOf(project).map(({ id, agent, slug, title, createdAt, updatedAt }) => ({ id: [AWAY, project.key, id].join(SEPARATOR), agent, slug, parent: null, title, last: title, createdAt, updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true }))
+      rowsOf(project).map(({ id, agent, slug, title, createdAt, updatedAt, archived }) => ({ id: [AWAY, project.key, id].join(SEPARATOR), agent, slug, parent: null, title, last: title, createdAt, updatedAt, running: false, waiting: false, queued: 0, cwd: project.dir, away: true, ...(reach?.present() && !archived && { reachable: true }) }))
     );
 
   const resolve = (chat: string): { project: Project; id: string } | null => {
@@ -168,7 +175,23 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     'ai-image-get': (chat, message) => picture(chat, (message.image ?? {}) as { hash?: unknown; mimeType?: unknown })
   };
 
+  const carried = (message: Wire, chat: string, phone: AwayPhone): boolean => {
+    const found = resolve(chat);
+    const kind = String(message.kind);
+    if (!lines || !reach?.present() || !found || !CARRIED.includes(kind) || !phone.paired()) {
+      return false;
+    }
+    const { project, id } = found;
+    if (kind !== OPENS_LINE && !lines.carries(phone, project.key)) {
+      return false;
+    }
+    lines.send(phone, message, { key: project.key, chat: id, away: chat, listed: () => projects().includes(project.listed) });
+
+    return true;
+  };
+
   return {
+    gone: (phone) => lines?.gone(phone),
     hears: (text) => {
       if (!text?.includes(LIST_MARK)) {
         return text;
@@ -180,14 +203,17 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
         return message.kind === 'ai-chats' ? JSON.stringify({ ...message, chats: [...(message.chats ?? []), ...listed()] }) : text;
       }, text);
     },
-    says: (message, reply) => {
+    says: (message, phone) => {
       const chat = [message.chat, message.id].find(isAway);
       if (!chat) {
         return false;
       }
+      if (attempt(() => chat === message.chat && carried(message, chat, phone), false)) {
+        return true;
+      }
 
       const answer = attempt(() => ANSWERS[String(message.kind)]?.(chat, message), null);
-      reply(JSON.stringify(answer ?? { kind: 'message-refused', of: message.kind, ...(typeof message.cid === 'string' && { cid: message.cid }) }));
+      phone.hear(JSON.stringify(answer ?? { kind: 'message-refused', of: message.kind, ...(typeof message.cid === 'string' && { cid: message.cid }) }));
 
       return true;
     }

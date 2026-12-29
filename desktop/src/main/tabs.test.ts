@@ -62,7 +62,9 @@ async function subframeFail(frames: FrameLookup | undefined) {
   const host = tabHost(window as never, () => undefined, {} as never, {
     options: () => ({}) as never,
     opened: () => undefined,
-    closed: () => undefined
+    closed: () => undefined,
+    recents: () => [],
+    busy: () => false
   });
   await host.open(join(tmpdir(), 'feega-frame-gone'));
   const fail = electron.listeners.get('did-fail-load');

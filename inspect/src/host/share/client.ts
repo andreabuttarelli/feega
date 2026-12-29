@@ -24,6 +24,7 @@ import { Transport } from './p2p/transport';
 import { appMessageAllowed } from './app-socket';
 import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
 import type { Elsewhere } from '../phone/elsewhere';
+import type { AwayPhone } from '../peer/away-lines';
 import { PhoneRefusal, type PhoneGate } from './phone-gate';
 import { CLOSE_POLICY, OWNER_MISSED_CHECKS, OWNER_RECHECK_MS, OwnerKind, OwnerRefusal, OwnerReply, deliveryLedger, grantLedger, type OwnerCheck } from './owner-device';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
@@ -91,7 +92,7 @@ type Leg = { local: WebSocket; forward: (payload: string | Buffer) => void; enro
 
 type Proving = { grant: string; deviceId: string; challenge: string };
 
-type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving };
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving; away?: AwayPhone };
 
 const DETACHED_PER_USER = 8;
 const TAKEN_OVER = 'replaced by a new connection';
@@ -282,6 +283,16 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   const provenPhone = (seat: Seat) => seat.owner && seat.deviceId !== undefined && Boolean(phones?.knows(seat.deviceId));
 
+  const asAway = (seat: Seat): AwayPhone =>
+    (seat.away ??= {
+      id: seat.deviceId!,
+      paired: () => !seat.leg.retired && provenPhone(seat),
+      hear: (text) => told(seat.leg, text),
+      tell: (message) => told(seat.leg, JSON.stringify(message))
+    });
+
+  const forget = (seat: Seat) => seat.away && elsewhere?.gone(seat.away);
+
   const ownerRefusal = (seat: Seat, grant: unknown): OwnerRefusal | null => {
     if (!owner) {
       return OwnerRefusal.NotConfigured;
@@ -404,6 +415,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
         return;
       }
 
+      forget(seat);
       sendJson(seat.leg.lane, seat.leg.streamId, FrameType.WsClose, { code: CLOSE_POLICY, reason: 'phone removed' } satisfies WsClose);
       release(key);
     });
@@ -429,7 +441,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     if (message.kind === PHONE_PING) {
       return toVisitor(lane, streamId, seat, { kind: PHONE_PONG });
     }
-    if (provenPhone(seat) && elsewhere?.says(message, (text) => toVisitor(lane, streamId, seat, JSON.parse(text)))) {
+    if (provenPhone(seat) && elsewhere?.says(message, asAway(seat))) {
       return;
     }
     if (!phoneMaySay(message.kind)) {
@@ -519,6 +531,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
     const { seat, lane, streamId } = leg;
     seat.stopWatch();
+    forget(seat);
     leg.enrolled?.leave();
     if (leg.held) {
       leg.held.expire && clearTimeout(leg.held.expire);
