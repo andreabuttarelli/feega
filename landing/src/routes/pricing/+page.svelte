@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { PLAN } from '$lib/site/pricing/plan';
   import PriceGrid from '$lib/site/pricing/PriceGrid.svelte';
   import PricingFaq from '$lib/site/pricing/PricingFaq.svelte';
   import CurrencySwitch from '$lib/site/pricing/CurrencySwitch.svelte';
@@ -33,11 +32,11 @@
 <div class="raised">
 <main class="page site-wide">
   <h1>pricing</h1>
-  <p class="lead">Feega is free, and for a limited time so is all of Feega Cloud for every team. Cloud sandboxes are paid. Afterwards live share and collaboration are part of Pro, {price.monthly} per editor a month, and viewers are free.</p>
+  <p class="lead">Feega is free on your computer. Feega Cloud adds AI credits and projects that run in the cloud. Feega Teams adds collaboration.</p>
 
   <div class="currency"><CurrencySwitch {currency} onchoose={(next) => (chosen = next)} /></div>
 
-  <PriceGrid plan={PLAN} {currency} details="show" />
+  <PriceGrid {currency} />
 
   <PricingFaq items={faq} />
 </main>

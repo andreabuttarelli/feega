@@ -27,23 +27,26 @@ import { topicPath } from './topics/topic';
 import { priceCopyAny } from '../../../../packages/pricing/src/prices';
 import { Currency } from '../../../../packages/pricing/src/currency';
 import { bandsCopy } from './pricing/bands';
+import { cloudCards } from './pricing/plan';
 
 const PRICE = priceCopyAny();
+const CLOUD_COPY = cloudCards(Currency.Eur).map((card) => `${card.name} ${card.price} a month`).join(', ');
 const BANDS_COPY = bandsCopy(Object.values(Currency));
 
-const SUMMARY = `Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. Bring your own agent, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud: free for a limited time, then the browser editor is free for one editor, and live share and collaboration are part of Pro from ${PRICE.monthly} per editor a month, with content editors and viewers free.`;
+const SUMMARY = `Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. Bring your own agent, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud plans add AI credits and projects that run in the cloud. Live share and collaboration are part of Feega Teams, from ${PRICE.monthly} per editor a month, with content editors and viewers free.`;
 
 const SURFACES = [
   '- VS Code extension: the same editor inside VS Code, and inside VS Code-based editors Cursor, Windsurf and VSCodium. VS Code installs from the Visual Studio Marketplace; Cursor, Windsurf and VSCodium install from Open VSX. macOS, Windows and Linux.',
   '- Terminal: `npx feega` in the app folder opens the same editor in your browser, no IDE needed. It finds the app, starts its dev server and opens the editor.',
   '- Desktop app: macOS, Windows (beta) and Linux, at https://www.feega.app/download. A standalone app, one tab per folder, no editor needed. It updates itself. The macOS build is signed and notarized.',
-  `- Feega Cloud: the browser editor is free for one editor, and for a limited time Cloud is free for every team (Cloud links that edit in the browser, in beta, for some apps only). Live share and collaboration need Pro: from ${PRICE.monthly} per editor a month, viewers free and unlimited. Pro is graduated by editor count: ${BANDS_COPY}. Pro starts with a 7-day free trial. It adds Live links from your computer, real-time collaboration, comments, collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Pro templates. Early users: code EARLY, 40% off forever, until 3 March 2027.`
+  `- Feega Cloud: ${CLOUD_COPY}. Each plan is one subscription for AI credits and projects that run in the cloud.`,
+  `- Feega Teams: from ${PRICE.monthly} per editor a month, viewers free and unlimited. Feega Teams is graduated by editor count: ${BANDS_COPY}. It starts with a 7-day free trial. It adds Live links from your computer, real-time collaboration, comments, collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Teams templates. Early users: code EARLY, 40% off forever, until 3 March 2027.`
 ].join('\n');
 
 const LIVE_SHARE = [
   '- Share the app you are editing with a link: teammates open it in the browser, with nothing to install.',
   '- People who open the link are viewers by default. The host makes a signed-in person an editor; guests always stay viewers. Viewers are free and unlimited.',
-  '- Starting a live link and editing together are part of Feega Cloud, with a seat for every editor who shares.',
+  '- Starting a live link and editing together are part of Feega Teams, with a seat for every editor who shares.',
   '- A teammate\'s edit lands in the host\'s source files as a diff in Changes, which the host can review and undo.'
 ].join('\n');
 
