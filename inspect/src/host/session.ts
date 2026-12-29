@@ -1402,6 +1402,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   signalsScanned();
   const signalsTimer = setInterval(signalsScanned, SIGNAL_SCAN_MS);
   signalsTimer.unref();
+  const zonedRoutines = async (zone?: string) => {
+    if (zone && process.env[HOST_ENV] === CLOUD_SANDBOX_HOST) {
+      await routinesNow.zoned(zone);
+    }
+
+    return routinesShown();
+  };
   const routinesShown = async (note?: string) => {
     const names = eventNamesOf(await platform.teams?.apps?.triggers?.().catch(() => null));
     const routines = (await routinesNow.list()).map((view) => rowOf(view, names));
@@ -3513,7 +3520,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PageVariantDiscard]: (m) => pageVariantChosen(() => pageVariantsNow.discard(m.id)),
     [ToHost.PageVariantShare]: (m) => pageVariantShared(m.id, m.shared),
     [ToHost.ProposalsList]: () => proposalsShown(),
-    [ToHost.RoutinesList]: () => routinesShown(),
+    [ToHost.RoutinesList]: (m) => zonedRoutines(m.zone),
     [ToHost.FeegoFaceGet]: () => faceShown(),
     [ToHost.FeegoFaceSet]: async (m) => {
       const look = parseFeego(m.look);

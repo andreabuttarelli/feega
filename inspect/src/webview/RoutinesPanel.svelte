@@ -9,7 +9,7 @@
 
   let { routines, problems = [], note = null, now, tohost, onask }: Props = $props();
 
-  $effect(() => tohost({ kind: ToHost.RoutinesList }));
+  $effect(() => tohost({ kind: ToHost.RoutinesList, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
 </script>
 
 <div class="fm-kit">

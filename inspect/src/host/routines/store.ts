@@ -11,8 +11,9 @@ export { Outcome };
 export const ROUTINES_DIR = join('.feega', 'routines');
 
 const NEXT_FILE = '.next.json';
+const ZONE_FILE = '.zone';
 const IGNORE_FILE = '.gitignore';
-const IGNORED = `${NEXT_FILE}\n.hooks.json\n*.runs.jsonl\n`;
+const IGNORED = `${NEXT_FILE}\n${ZONE_FILE}\n.hooks.json\n*.runs.jsonl\n`;
 const SUFFIX = '.json';
 const RUNS_SUFFIX = '.runs.jsonl';
 const DAY_CHARS = 10;
@@ -70,6 +71,15 @@ export async function loadNext(root: string): Promise<NextRuns> {
 export async function saveNext(root: string, next: NextRuns): Promise<void> {
   await ignoreLocal(root);
   await writeAtomic(fileOf(root, NEXT_FILE), `${JSON.stringify(next)}\n`);
+}
+
+export async function loadZone(root: string): Promise<string | null> {
+  return readFile(fileOf(root, ZONE_FILE), 'utf8').catch(() => null);
+}
+
+export async function saveZone(root: string, zone: string): Promise<void> {
+  await ignoreLocal(root);
+  await writeAtomic(fileOf(root, ZONE_FILE), zone);
 }
 
 export async function appendRun(root: string, id: string, run: Run): Promise<void> {
