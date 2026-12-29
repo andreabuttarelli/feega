@@ -50,7 +50,7 @@ export function ConnectCards({ apps }: { apps: ConnectAction[] }) {
 }
 
 const styles = StyleSheet.create({
-  group: { borderRadius: GROUP_RADIUS, borderWidth: 1, borderColor: color.divider, backgroundColor: color.card, paddingHorizontal: space.s3 },
+  group: { borderRadius: GROUP_RADIUS, backgroundColor: color.card, paddingHorizontal: space.s3 },
   row: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
   title: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s1 },

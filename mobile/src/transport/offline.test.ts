@@ -180,3 +180,17 @@ it('shows no chat as working when the computer cannot be asked', async () => {
 
   expect((await new OfflineTransport(snapshots, null).listThreads())[0].running).toBe(false);
 });
+
+it('drops the saved chats of a project the computer no longer lists', async () => {
+  const snapshots = await Snapshots.open(memory());
+  snapshots.keepThreads([thread('away:k:c1'), thread('own')]);
+  snapshots.keepHistory('away:k:c1', [item('theirs')]);
+  snapshots.keepHistory('own', [item('mine')]);
+  await snapshots.saved();
+
+  snapshots.keepThreads([thread('own')]);
+  await snapshots.saved();
+
+  expect(await snapshots.history('away:k:c1')).toEqual([]);
+  expect(await snapshots.history('own')).toEqual([item('mine')]);
+});

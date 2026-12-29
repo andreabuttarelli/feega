@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatRow } from '../chats/chat-files';
@@ -15,6 +15,7 @@ const CHATS_DIR = join('.feega', 'chats');
 const INDEX_FILE = 'index.json';
 const IMAGES_DIR = 'chat-images';
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
+const LIST_MARK = '"ai-chats"';
 const HASH = /^[0-9a-f]{64}$/;
 const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
@@ -64,11 +65,9 @@ const projectAt = (dir: string): Project | null => {
   return root && chats ? { dir: root, chats, key: createHash('sha256').update(root).digest('hex').slice(0, KEY_LENGTH) } : null;
 };
 
-const rowsOf = (project: Project): ChatRow[] => {
+const newestOf = (text: string): ChatRow[] => {
   try {
-    const stored = JSON.parse(textOf(inside(project.chats, INDEX_FILE)) ?? '') as Record<string, ChatRow>;
-
-    return Object.values(stored)
+    return Object.values(JSON.parse(text) as Record<string, ChatRow>)
       .filter((row) => SAFE_ID.test(row.id))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, CHATS_PER_PROJECT);
@@ -77,9 +76,51 @@ const rowsOf = (project: Project): ChatRow[] => {
   }
 };
 
+const indexReader = () => {
+  const read = new Map<string, { stamp: string; rows: ChatRow[] }>();
+
+  return (project: Project): ChatRow[] => {
+    const path = inside(project.chats, INDEX_FILE);
+    if (!path) {
+      return [];
+    }
+
+    const { mtimeMs, size } = statSync(path);
+    const stamp = `${mtimeMs}:${size}`;
+    const known = read.get(path);
+    if (known?.stamp === stamp) {
+      return known.rows;
+    }
+
+    const rows = newestOf(textOf(path) ?? '');
+    read.set(path, { stamp, rows });
+
+    return rows;
+  };
+};
+
+const itemsOf = (text: string): object[] =>
+  text.split('\n').flatMap((line) => {
+    try {
+      return line ? [JSON.parse(line) as object] : [];
+    } catch {
+      return [];
+    }
+  });
+
+const attempt = <T>(work: () => T, otherwise: T): T => {
+  try {
+    return work();
+  } catch {
+    return otherwise;
+  }
+};
+
 const isAway = (value: unknown): value is string => typeof value === 'string' && value.startsWith(`${AWAY}${SEPARATOR}`);
 
 export function elsewhere({ projects, current, images = (dir) => join(stateDirFor(dir), IMAGES_DIR) }: ElsewhereDeps): Elsewhere {
+  const rowsOf = indexReader();
+
   const others = (): Project[] => {
     const own = real(current);
 
@@ -106,9 +147,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
       return null;
     }
 
-    const items = text.split('\n').flatMap((line) => (line ? [JSON.parse(line) as object] : []));
-
-    return { kind: 'ai-chat', request, chat, agent: row.agent, state: 'idle', items, modes: [], mode: null, configs: [] };
+    return { kind: 'ai-chat', request, chat, agent: row.agent, state: 'idle', items: itemsOf(text), modes: [], mode: null, configs: [] };
   };
 
   const picture = (chat: string, image: { hash?: unknown; mimeType?: unknown }): object | null => {
@@ -131,13 +170,15 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
 
   return {
     hears: (text) => {
-      if (text === null) {
-        return null;
+      if (!text?.includes(LIST_MARK)) {
+        return text;
       }
 
-      const message = JSON.parse(text) as { kind?: string; chats?: object[] };
+      return attempt(() => {
+        const message = JSON.parse(text) as { kind?: string; chats?: object[] };
 
-      return message.kind === 'ai-chats' ? JSON.stringify({ ...message, chats: [...(message.chats ?? []), ...listed()] }) : text;
+        return message.kind === 'ai-chats' ? JSON.stringify({ ...message, chats: [...(message.chats ?? []), ...listed()] }) : text;
+      }, text);
     },
     says: (message, reply) => {
       const chat = [message.chat, message.id].find(isAway);
@@ -145,7 +186,7 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
         return false;
       }
 
-      const answer = ANSWERS[String(message.kind)]?.(chat, message);
+      const answer = attempt(() => ANSWERS[String(message.kind)]?.(chat, message), null);
       reply(JSON.stringify(answer ?? { kind: 'message-refused', of: message.kind, ...(typeof message.cid === 'string' && { cid: message.cid }) }));
 
       return true;

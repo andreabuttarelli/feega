@@ -1,5 +1,6 @@
 import type { Run } from '../state/runs';
 import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict, type Comment, type Comments, type DirectionSet, type Restored, type Versions } from './types';
+import { isAway, withoutCopies } from './away';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
@@ -15,6 +16,8 @@ const within = <T,>(ms: number, work: Promise<T>): Promise<T> =>
 const join = (source: string, id: string) => `${source}${SEPARATOR}${id}`;
 
 const projectOf = (source: Source, reported: string): string => source.project || reported || source.label;
+
+const projectFor = (source: Source, { id, project }: Thread): string => (isAway(id) ? project : projectOf(source, project));
 
 export const inProject = <T extends { project: string }>(items: T[], project: string | null): T[] => (project === null ? items : items.filter((item) => item.project === project));
 
@@ -52,9 +55,9 @@ export class Hub implements Transport {
   }
 
   async listThreads(): Promise<Thread[]> {
-    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectOf(source, thread.project), parent: thread.parent ? join(source.id, thread.parent) : null })));
+    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectFor(source, thread), parent: thread.parent ? join(source.id, thread.parent) : null })));
 
-    return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+    return withoutCopies(rows).sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   private first(): Source {

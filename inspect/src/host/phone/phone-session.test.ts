@@ -175,6 +175,18 @@ describe('a phone session', () => {
     expect(heard).toEqual([]);
   });
 
+  it('gives an unpaired phone nothing more of the other projects', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    await session.receive({ kind: 'phone-unpair' });
+    const said = s.sent.length;
+
+    await session.receive({ kind: 'ai-open', chat: 'away:k:c1' });
+    s.adopted[0].send(JSON.stringify({ kind: 'ai-chats', chats: [] }));
+
+    expect(s.sent).toHaveLength(said);
+  });
+
   it('answers a refused message so the app can show it', async () => {
     const s = await setup();
     const { session } = await authed(s);

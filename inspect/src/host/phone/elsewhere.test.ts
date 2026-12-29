@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -116,5 +116,39 @@ describe('chats of the other opened projects', () => {
     away.says({ kind: 'ai-image-get', chat: row.id, image: { hash: HASH, mimeType: 'image/png' } }, (text) => said.push(JSON.parse(text)));
 
     expect(said).toEqual([{ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', data: PNG.toString('base64') }]);
+  });
+
+  it('reads a chat the other project is in the middle of writing', () => {
+    const [, row] = listOf();
+    writeFileSync(join(there, '.feega/chats/c1.jsonl'), `${JSON.stringify({ kind: 'user', text: 'whole' })}\n{"kind":"agent","te`);
+
+    expect(ask({ kind: 'ai-open', chat: row.id, request: 'r' }).said).toMatchObject([{ items: [{ text: 'whole' }] }]);
+  });
+
+  it('answers and passes through whatever happens underneath', () => {
+    const [, row] = listOf();
+    const broken = elsewhere({
+      projects: () => {
+        throw new Error('gone');
+      },
+      current: here
+    });
+    const said: string[] = [];
+    const list = JSON.stringify({ kind: 'ai-chats', chats: [] });
+
+    expect(broken.hears(list)).toBe(list);
+    expect(broken.hears('not json "ai-chats"')).toBe('not json "ai-chats"');
+    expect(broken.says({ kind: 'ai-open', chat: row.id }, (text) => said.push(text))).toBe(true);
+    expect(said[0]).toContain('message-refused');
+  });
+
+  it('sees a change to a list it has already read', () => {
+    const away = lane();
+    listOf(away);
+    const index = join(there, '.feega/chats/index.json');
+    writeFileSync(index, JSON.stringify({ c1: { id: 'c1', agent: 'claude', slug: null, title: 'Renamed', createdAt: 1, updatedAt: 9 } }));
+    utimesSync(index, new Date(), new Date(Date.now() + 5000));
+
+    expect(listOf(away)[1].title).toBe('Renamed');
   });
 });

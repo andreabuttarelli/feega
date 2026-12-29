@@ -1,4 +1,4 @@
-# 0009 A paired phone reads the chats of other opened projects
+# 0010 A paired phone reads the chats of other opened projects
 
 ## Status
 

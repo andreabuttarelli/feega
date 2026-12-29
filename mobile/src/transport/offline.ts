@@ -1,3 +1,4 @@
+import { isAway } from './away';
 import type { Outbox } from './outbox';
 import { sendMessage } from './send-message';
 import type { Run } from '../state/runs';
@@ -88,8 +89,16 @@ export class Snapshots {
       return;
     }
 
+    const listed = new Set(threads.map((thread) => thread.id));
+    const gone = this.index.threads.filter((thread) => isAway(thread.id) && !listed.has(thread.id));
     this.index.threads = threads;
-    this.queue(() => this.saveIndex());
+    gone.forEach(({ id }) => this.fresh.delete(id));
+    this.queue(async () => {
+      for (const { id } of gone) {
+        await this.drop(nameOf(Stored.Chat, id));
+      }
+      await this.saveIndex();
+    });
   }
 
   keepHistory(id: string, items: Item[]): void {
@@ -132,6 +141,11 @@ export class Snapshots {
     };
     this.cooling.set(id, setTimeout(next, WRITE_EVERY_MS));
     this.queue(() => this.writeChat(id));
+  }
+
+  private async drop(name: string): Promise<void> {
+    await this.shelf.remove(name);
+    delete this.index.entries[name];
   }
 
   private async writeChat(id: string): Promise<void> {

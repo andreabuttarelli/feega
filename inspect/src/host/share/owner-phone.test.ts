@@ -312,4 +312,16 @@ describe('a phone on the owner seat of a host that pairs phones', () => {
 
     await expect(Promise.race([seat.hear(), new Promise((resolve) => setTimeout(() => resolve('nothing'), 100))])).resolves.not.toMatchObject({ chats: [{ id: 'away:k:c1' }] });
   });
+
+  it('cuts a removed phone off the other projects', async () => {
+    const opened = await started();
+    const { seat, deviceId } = await enroll(opened);
+    await seat.hear();
+
+    opened.phones.remove(deviceId);
+    await seat.closed();
+    await seat.say({ kind: 'ai-open', chat: 'away:k:c1' });
+
+    await expect(Promise.race([seat.hear(), new Promise((resolve) => setTimeout(() => resolve('nothing'), 100))])).resolves.toBe('nothing');
+  });
 });

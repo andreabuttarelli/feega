@@ -83,7 +83,8 @@ import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
-import { desktopProjects, elsewhere, type Elsewhere } from '../../inspect/src/host/phone/elsewhere';
+import type { Elsewhere } from '../../inspect/src/host/phone/elsewhere';
+import { computerChats, hostChats } from './host/phone-chats';
 import { PhoneGate } from '../../inspect/src/host/share/phone-gate';
 import { fileStorage, openBook, phoneBookPath } from '../../inspect/src/host/phone/device-book';
 import { linkPorts, Pairing } from '../../inspect/src/host/phone/pairing';
@@ -278,8 +279,6 @@ async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
 
 const HEARTBEAT_MS = 60_000;
 
-const computerChats = (current: string) => elsewhere({ projects: () => desktopProjects(), current });
-
 const healthNow = () => hostHealth({ env: process.env, print: say, complain: (line) => console.error(line), events: process });
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -379,8 +378,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         return LinkEnd.Refused;
       }
 
-      const rooted = await Promise.all(config.roots.map((dir) => rootOf(dir)));
-      const away = elsewhere({ projects: () => rooted.flatMap((dir) => dir ?? []), current: root });
+      const away = await hostChats(config.roots, root, rootOf);
       const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), hostPusher({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), away);
       say(`feega host: serving ${root}`);
       const feeding = new AbortController();

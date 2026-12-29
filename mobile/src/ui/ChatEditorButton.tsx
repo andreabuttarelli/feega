@@ -8,7 +8,8 @@ import { chatOf } from '../editor/wide';
 import { Reach, changedSince, editorFor } from '../state/editor-link';
 import { markSeen, type Seen } from '../state/seen';
 import { persisted } from '../persisted';
-import { color, radius, space, type } from '../theme';
+import { isAway } from '../transport/away';
+import { TAP, color, radius, space, type } from '../theme';
 import { Button } from './Button';
 import { HeaderAction } from './kit/Header';
 import { PageThumb } from './PageThumb';
@@ -32,7 +33,9 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
   const [route, setRoute] = useState<string | undefined>(undefined);
   const [off, setOff] = useState(false);
   const phone = usePhone();
-  const shot = usePageShot(phone ? project : '');
+  const taken = usePageShot(phone ? project : '');
+  const [broken, setBroken] = useState<string | null>(null);
+  const shot = taken === broken ? null : taken;
 
   useEffect(() => {
     if (link.reach === Reach.Unknown) {
@@ -50,7 +53,7 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
     return () => clearInterval(timer);
   }, [transport, chat, link.reach]);
 
-  if (link.reach === Reach.Unknown) {
+  if (link.reach === Reach.Unknown || isAway(chat)) {
     return null;
   }
 
@@ -68,9 +71,9 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
 
   return (
     <>
-      {phone ? (
-        <Pressable onPress={press} accessibilityRole="button" accessibilityLabel={labelOf(changed)}>
-          <PageThumb uri={shot} changed={changed} />
+      {shot ? (
+        <Pressable style={styles.thumb} onPress={press} accessibilityRole="button" accessibilityLabel={labelOf(changed)}>
+          <PageThumb uri={shot} changed={changed} onBroken={() => setBroken(shot)} />
         </Pressable>
       ) : (
         <HeaderAction label={labelOf(changed)} onPress={press}>
@@ -91,6 +94,7 @@ export function ChatEditorButton({ chat, project = '' }: { chat: string; project
 }
 
 const styles = StyleSheet.create({
+  thumb: { minWidth: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', top: -space.s1, right: -space.s1, width: DOT, height: DOT, borderRadius: radius.full, backgroundColor: color.primary, borderWidth: 2, borderColor: color.panel },
   note: { ...type.body, color: color.text2, paddingBottom: space.s4 }
 });
