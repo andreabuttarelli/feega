@@ -1,6 +1,6 @@
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AiState, ToHost, ToView } from '../messages';
+import { AiState, ToHost, ToView, type HostMessage } from '../messages';
 import { ai, aiHeard, chatState } from './ai-state.svelte';
 import ChatColumn from './ChatColumn.svelte';
 import { chatPanels } from './chat-panels-state.svelte';
@@ -56,7 +56,7 @@ describe('a chat open at the side', () => {
 });
 
 describe('only the main chat asks', () => {
-  const welcomed = createRawSnippet((_slug: () => string | null, name: () => string) => ({ render: () => `<p data-testid="welcome">Hi, I'm ${name?.()}</p>` }));
+  const welcomed = createRawSnippet((_slug: () => string | null, name: () => string | null) => ({ render: () => `<p data-testid="welcome">Hi, I'm ${name?.()}</p>` }));
   const later = { label: 'not now', run: () => undefined };
 
   async function beside() {
@@ -64,7 +64,7 @@ describe('only the main chat asks', () => {
     const store = chatState();
     Object.assign(store, { chat: 'a', agent: 'claude', state: AiState.Ready });
     chatPanels.set(open(EMPTY_PANELS, 'b'));
-    const tohost = vi.fn((message: { kind: ToHost; request?: string }) => message.kind === ToHost.AiOpen && aiHeard({ kind: ToView.AiChat, chat: 'b', agent: 'claude', state: AiState.Ready, items: [], modes: [], mode: null, configs: [], request: message.request } as never));
+    const tohost = vi.fn((message: HostMessage) => message.kind === ToHost.AiOpen && aiHeard({ kind: ToView.AiChat, chat: 'b', agent: 'claude', state: AiState.Ready, items: [], modes: [], mode: null, configs: [], request: message.request } as never));
     const shared = { context: null, focusTick: 0, tohost, onsee: () => undefined, capture: async () => null, opening: welcomed, greeting: true };
     mounted = mount(ChatColumn, { target: document.body, props: { def: { name: 'Designer', slug: 'feego', role: 'lead' } as never, store, defs: [{ name: 'Designer', slug: 'feego', role: 'lead' } as never], project: 'site', folders: [], panels: true, ...shared } });
     flushSync();
