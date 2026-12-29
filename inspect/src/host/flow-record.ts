@@ -34,7 +34,7 @@ export type Gesture =
   | { type: 'scroll'; within: string; top: number; left: number }
   | { type: 'drag'; dx: number; dy: number; pointer?: string; from?: { x: number; y: number } };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number; endpoint?: string; detail?: string; lost?: boolean; gesture?: Gesture };
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; link?: true; nth?: number; name?: string; scroll?: number; endpoint?: string; detail?: string; lost?: boolean; gesture?: Gesture };
 
 export const isHeadlessStep = (step: Pick<Step, 'kind'>): boolean => step.kind === StepKind.Tool || step.kind === StepKind.Api;
 

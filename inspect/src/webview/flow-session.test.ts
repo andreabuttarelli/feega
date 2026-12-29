@@ -51,3 +51,12 @@ test('a gesture keeps what was done and says it', () => {
 
   expect([step.label, step.gesture]).toEqual(["Hover 'Menu'", { type: 'hover' }]);
 });
+
+test('a recorded link stays a link in the flow', () => {
+  let rec = settled(begin('/', VIEWPORT), '/', 'top');
+  rec = settled(onStep(rec, { ...click, text: 'Order', scroll: 0, link: true }), '/order', 'order');
+
+  const { flow } = finish(rec, 'f', [])!;
+
+  expect(flow.steps[0].link).toBe(true);
+});

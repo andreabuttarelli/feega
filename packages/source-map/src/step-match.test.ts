@@ -154,3 +154,49 @@ describe('describeStep', () => {
     expect(describeStep({ src: 'a.svelte:4:2' })).toBe('element at a.svelte:4:2');
   });
 });
+
+describe('matchStep when the recorded line now holds something else', () => {
+  const submit = { src: 'a.svelte:18:5', kind: 'submit', name: 'Reserve' };
+
+  it('finds the button that moved down when a line was added above it', () => {
+    const doc = page('<form><label data-feega-src="a.svelte:18:5">Notes <input name="notes"></label><button data-feega-src="a.svelte:19:5" id="send">Reserve</button></form>');
+
+    expect(matchStep(doc, submit)?.element.id).toBe('send');
+  });
+
+  it('keeps the only submit button of a form renamed in place', () => {
+    const doc = page('<form><button data-feega-src="a.svelte:18:5" id="send">Book</button></form>');
+
+    expect(matchStep(doc, submit)).toMatchObject({ by: Matched.Renamed });
+  });
+
+  it('does not guess between two submit buttons', () => {
+    const doc = page('<form><button data-feega-src="a.svelte:18:5">Delete</button><button>Save draft</button></form>');
+
+    expect(matchStep(doc, submit)).toBeNull();
+  });
+
+  it('finds nothing when the button was removed', () => {
+    const doc = page('<form><label data-feega-src="a.svelte:18:5">Notes <input name="notes"></label></form>');
+
+    expect(matchStep(doc, submit)).toBeNull();
+  });
+
+  it('does not click a differently named neighbour that shares only the role', () => {
+    const doc = page('<button data-feega-src="a.svelte:18:5">Delete</button>');
+
+    expect(matchStep(doc, { src: 'a.svelte:18:5', role: 'button', name: 'Save' })).toBeNull();
+  });
+
+  it('knows a field by its name attribute, as the recorder does', () => {
+    const doc = page('<input data-feega-src="a.svelte:3:1" name="email" id="e">');
+
+    expect(matchStep(doc, { src: 'a.svelte:3:1', kind: 'input', name: 'email' })?.element.id).toBe('e');
+  });
+
+  it('knows an input button by its value', () => {
+    const doc = page('<input type="submit" value="Send it" id="s">');
+
+    expect(matchStep(doc, { src: null, kind: 'submit', name: 'Send it' })?.element.id).toBe('s');
+  });
+});

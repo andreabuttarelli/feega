@@ -1,7 +1,7 @@
 import { placement } from './flow-fold';
 import { StepKind, boxOf, imagePath, labelOf, stepLabel, uniqueSlug, type Flow, type Gesture, type FlowFork, type Step, type StepRect, type Viewport } from '../host/flow-record';
 
-export type Action = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number; scroll?: number; view?: View; gesture?: Gesture };
+export type Action = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; link?: true; nth?: number; scroll?: number; view?: View; gesture?: Gesture };
 
 export type View = { scroll: number; image: string | null };
 
@@ -82,7 +82,7 @@ export function finish(rec: Recording, name: string, taken: string[]): Finished 
       images.push({ path, data: screen.image as string });
     }
     const own = seen?.scrollTo != null ? { url: screen.url, image: imagePath(slug, steps.length) } : base;
-    steps.push({ ...own, kind: action.kind, label: stepLabel(action.kind, action.text, action.gesture), ...(action.gesture ? { gesture: action.gesture } : {}), src: action.src, box: boxOf(seen?.rect, rec.viewport), ...(action.value === undefined ? {} : { value: action.value }), ...(action.nth === undefined ? {} : { nth: action.nth }), ...(action.text ? { name: action.text } : {}) });
+    steps.push({ ...own, kind: action.kind, label: stepLabel(action.kind, action.text, action.gesture), ...(action.gesture ? { gesture: action.gesture } : {}), src: action.src, box: boxOf(seen?.rect, rec.viewport), ...(action.value === undefined ? {} : { value: action.value }), ...(action.nth === undefined ? {} : { nth: action.nth }), ...(action.link ? { link: true as const } : {}), ...(action.text ? { name: action.text } : {}) });
     if (picture !== null) {
       images.push({ path: own.image, data: picture });
     }
