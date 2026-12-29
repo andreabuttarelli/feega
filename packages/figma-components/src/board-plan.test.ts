@@ -5,6 +5,8 @@ import { Styling } from './emit-style';
 import { studioScreens } from './fixtures-screens';
 import { Framework, planImport } from './import-plan';
 import { planBoard } from './board-plan';
+import { PageKind, type PageNode } from './page-tree';
+import { WidthClass } from './screens';
 import { figmaScreens } from './page-plan';
 import { screensOf } from './screens';
 
@@ -33,3 +35,16 @@ describe('a Figma frame as a board frame', () => {
     expect(mismatchOf(flavor, desktop!.content)).toBeNull();
   });
 });
+
+describe('a board frame inside an app with global element styles', () => {
+  const screen = (): PageNode => ({ kind: PageKind.Box, tag: 'main', name: 'main', key: 'a', decls: [], media: {}, children: [{ kind: PageKind.Box, tag: 'header', name: 'header', key: 'b', decls: [], media: {}, children: [] }] });
+  const source = { id: 's', name: 'Home', slug: 'home', frames: [{ width: 800, height: 600, widthClass: WidthClass.Desktop, doc: () => ({ name: 'Home', slug: 'home', classes: [], root: screen(), warnings: [] }) }] };
+
+  it.each([Framework.React, Framework.Svelte])('%s: uses no landmark tag the app may style', (framework) => {
+    const { frames } = planBoard({ sources: [source], tokens: [], framework, componentDir: 'c', boardDir: '.feega/boards/home', resolve: () => undefined, screens: ['s'] });
+
+    expect(frames[0]!.content).toContain('<div');
+    expect(frames[0]!.content).not.toMatch(/<\/?(main|header|footer|nav|section|article|aside)\b/);
+  });
+});
+
