@@ -359,6 +359,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const active = next === 'active';
       linksNow.current.forEach((link) => link.host?.watching(active));
       active && [...pendingSleep.values()].forEach((wake) => wake());
+      !active && kept.current.forEach((opened) => void opened.then((one) => one.snapshots.flush()));
     });
 
     return () => {

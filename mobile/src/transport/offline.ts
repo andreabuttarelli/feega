@@ -19,6 +19,8 @@ type Entry = { kind: Stored; bytes: number; at: number };
 
 type Index = { threads: Thread[]; entries: Record<string, Entry> };
 
+export const WRITE_EVERY_MS = 5000;
+
 const INDEX = 'index';
 const CAP_BYTES = 200 * 1024 * 1024;
 const UNREACHABLE = "Can't reach your computer.";
@@ -34,6 +36,10 @@ const empty = (): Index => ({ threads: [], entries: {} });
 export class Snapshots {
   private writing: Promise<void> = Promise.resolve();
   private fresh = new Map<string, Item[]>();
+  private cooling = new Map<string, ReturnType<typeof setTimeout>>();
+  private changed = new Set<string>();
+  private indexStale = false;
+  private indexSavedAt = 0;
   private age: number;
 
   private constructor(
@@ -78,30 +84,36 @@ export class Snapshots {
   }
 
   keepThreads(threads: Thread[]): void {
+    if (JSON.stringify(threads) === JSON.stringify(this.index.threads)) {
+      return;
+    }
+
     this.index.threads = threads;
     this.queue(() => this.saveIndex());
   }
 
   keepHistory(id: string, items: Item[]): void {
-    const waiting = this.fresh.has(id);
     this.fresh.set(id, items);
-    !waiting &&
-      this.queue(async () => {
-        const latest = this.fresh.get(id);
-        if (!latest) {
-          return;
-        }
-
-        await this.put(Stored.Chat, id, JSON.stringify(latest));
-        this.fresh.get(id) === latest ? this.fresh.delete(id) : this.again(id);
-      });
+    this.cooling.has(id) ? this.changed.add(id) : this.write(id);
   }
 
   keepPicture(hash: string, uri: string): void {
     this.queue(() => this.put(Stored.Picture, hash, uri));
   }
 
+  flush(): Promise<void> {
+    [...this.fresh.keys()].forEach((id) => this.queue(() => this.writeChat(id)));
+    this.queue(async () => {
+      this.indexStale && (await this.saveIndex());
+    });
+
+    return this.writing;
+  }
+
   forget(): Promise<void> {
+    this.cooling.forEach(clearTimeout);
+    this.cooling.clear();
+    this.changed.clear();
     this.fresh.clear();
     this.index = empty();
     this.queue(() => this.shelf.clear());
@@ -113,10 +125,23 @@ export class Snapshots {
     return this.writing;
   }
 
-  private again(id: string): void {
-    const latest = this.fresh.get(id)!;
-    this.fresh.delete(id);
-    this.keepHistory(id, latest);
+  private write(id: string): void {
+    const next = () => {
+      this.cooling.delete(id);
+      this.changed.delete(id) && this.write(id);
+    };
+    this.cooling.set(id, setTimeout(next, WRITE_EVERY_MS));
+    this.queue(() => this.writeChat(id));
+  }
+
+  private async writeChat(id: string): Promise<void> {
+    const latest = this.fresh.get(id);
+    if (!latest) {
+      return;
+    }
+
+    await this.put(Stored.Chat, id, JSON.stringify(latest));
+    this.fresh.get(id) === latest && this.fresh.delete(id);
   }
 
   private queue(work: () => Promise<unknown>): void {
@@ -129,32 +154,43 @@ export class Snapshots {
   private async put(kind: Stored, id: string, text: string): Promise<void> {
     const name = nameOf(kind, id);
     const bytes = await this.shelf.save(name, text);
+    const added = !this.index.entries[name];
     this.index.entries[name] = { kind, bytes, at: ++this.age };
-    await this.trim(name);
-    await this.saveIndex();
+    this.indexStale = true;
+    const dropped = await this.trim(name);
+    const due = added || dropped || Date.now() - this.indexSavedAt >= WRITE_EVERY_MS;
+    due && (await this.saveIndex());
   }
 
-  private async trim(newest: string): Promise<void> {
+  private async trim(newest: string): Promise<boolean> {
     let total = Object.values(this.index.entries).reduce((sum, entry) => sum + entry.bytes, 0);
     const oldest = Object.entries(this.index.entries)
       .filter(([name]) => name !== newest)
       .sort(([, a], [, b]) => DROPPED_FIRST[a.kind] - DROPPED_FIRST[b.kind] || a.at - b.at);
+    let dropped = false;
 
     for (const [name, entry] of oldest) {
       if (total <= this.cap) {
-        return;
+        break;
       }
 
       await this.shelf.remove(name);
       delete this.index.entries[name];
       total -= entry.bytes;
+      dropped = true;
     }
+
+    return dropped;
   }
 
   private async saveIndex(): Promise<void> {
     await this.shelf.save(INDEX, JSON.stringify(this.index));
+    this.indexStale = false;
+    this.indexSavedAt = Date.now();
   }
 }
+
+const endsTurn = (event: ThreadEvent): boolean => event.kind === EventKind.Finished || (event.kind === EventKind.Working && !event.working);
 
 const REMEMBERED: Record<string, (target: Transport, snapshots: Snapshots) => unknown> = {
   listThreads: (target, snapshots) => async () => {
@@ -172,6 +208,7 @@ const REMEMBERED: Record<string, (target: Transport, snapshots: Snapshots) => un
   watch: (target, snapshots) => (id: string, onEvent: (event: ThreadEvent) => void) =>
     target.watch(id, (event) => {
       event.kind === EventKind.Mirrored && snapshots.keepHistory(id, event.items);
+      endsTurn(event) && void snapshots.flush();
       onEvent(event);
     }),
   image: (target, snapshots) => async (id: string, ref: ImageRef) => {

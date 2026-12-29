@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Outbox } from './outbox';
-import { OfflineTransport, remembering, Snapshots, type Shelf } from './offline';
+import { OfflineTransport, remembering, Snapshots, WRITE_EVERY_MS, type Shelf } from './offline';
 import { EventKind, ItemKind, Route, type ThreadEvent, type Item, type Thread, type Transport } from './types';
 
 const thread = (id: string): Thread => ({ id, agent: 'claude', title: `chat ${id}`, last: 'hi', updatedAt: 1, running: false, project: 'site' });
@@ -127,5 +127,49 @@ describe('what the phone shows when the computer cannot be reached', () => {
     const offline = new OfflineTransport(await Snapshots.open(memory()), null);
 
     await expect(offline.proposals()).rejects.toThrow("Can't reach your computer.");
+  });
+
+  it('tries again on the next change after a save failed', async () => {
+    vi.useFakeTimers();
+    const shelf = memory();
+    let full = true;
+    const snapshots = await Snapshots.open({ ...shelf, save: (name, text) => (full ? Promise.reject(new Error('disk full')) : shelf.save(name, text)) });
+    snapshots.keepHistory('a', [item('one')]);
+    await snapshots.saved();
+    full = false;
+    snapshots.keepHistory('a', [item('two')]);
+    await vi.advanceTimersByTimeAsync(WRITE_EVERY_MS);
+    vi.useRealTimers();
+    await snapshots.saved();
+
+    expect(await (await Snapshots.open(shelf)).history('a')).toEqual([item('two')]);
+  });
+
+  it('writes a streaming chat once every few seconds, and at once when asked', async () => {
+    vi.useFakeTimers();
+    const shelf = memory();
+    const written: string[] = [];
+    const snapshots = await Snapshots.open({ ...shelf, save: (name, text) => (written.push(name), shelf.save(name, text)) });
+    for (let i = 0; i < 30; i++) {
+      snapshots.keepHistory('a', [item(`chunk ${i}`)]);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+
+    expect(written.filter((name) => name === 'chat-a')).toHaveLength(1);
+    expect(written.filter((name) => name === 'index')).toHaveLength(1);
+    await snapshots.flush();
+    expect(written.filter((name) => name === 'chat-a')).toHaveLength(2);
+    expect(await (await Snapshots.open(shelf)).history('a')).toEqual([item('chunk 29')]);
+    vi.useRealTimers();
+  });
+
+  it('writes the whole turn when it ends', async () => {
+    const shelf = memory();
+    const snapshots = await Snapshots.open(shelf);
+    const turn = { ...live([], []), watch: (_: string, hear: (event: ThreadEvent) => void) => (hear({ kind: EventKind.Mirrored, items: [item('start')] }), hear({ kind: EventKind.Mirrored, items: [item('end')] }), hear({ kind: EventKind.Finished } as ThreadEvent), () => undefined) } as Transport;
+    remembering(turn, snapshots).watch('a', () => undefined);
+    await snapshots.saved();
+
+    expect(await (await Snapshots.open(shelf)).history('a')).toEqual([item('end')]);
   });
 });
