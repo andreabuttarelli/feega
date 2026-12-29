@@ -39,6 +39,9 @@ const memory = () => {
   return store;
 };
 
+const AI_CHATS = 'feegaInspect.aiChats';
+const MOVED = { id: 'moved', agent: 'feega', slug: null, role: null, title: 'moved', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, handoff: 'claude', items: [{ kind: 'user', text: 'make it bigger' }, { kind: 'agent', text: 'done' }] };
+
 describe('the phone and a stand-in Cloud project through the real relay', () => {
   let relay: Relay;
   let editor: EditorServer;
@@ -103,6 +106,8 @@ describe('the phone and a stand-in Cloud project through the real relay', () => 
       }
     } as never;
 
+    const account = memoryAccountStore();
+    await account.write({ access_token: 't', refresh_token: 't', expires_at: Math.floor(Date.now() / 1000) + HOUR_S, user: { id: 'ada', email: 'ada@local.test' } });
     const root = mkdtempSync(join(tmpdir(), 'feega-phone-cloud-e2e-'));
     cpSync(FIXTURE, root, { recursive: true });
     editor = await editorServer(root, 0, undefined, null, undefined, undefined, Place.CloudMachine);
@@ -121,17 +126,18 @@ describe('the phone and a stand-in Cloud project through the real relay', () => 
       send: editor.transport.send,
       receive: editor.transport.receive,
       settings: () => ({}),
-      stored: () => undefined,
       store: async () => undefined,
       log: () => undefined,
       confirm: async () => true,
-      account: memoryAccountStore(),
+      account,
+      teams: new Proxy({ gatewayUrl: 'http://127.0.0.1:9', credits: async () => ({ enabled: true }), teams: async () => [] } as Record<string, unknown>, { get: (held, key: string) => held[key] }),
+      stored: (key: string) => (key === AI_CHATS ? [MOVED] : undefined),
       onboarding: memoryOnboardingStore(),
       chatImagesDir: join(root, '.images'),
       awakeHolder: { hold: () => () => undefined },
       watchFiles: () => ({ dispose: () => undefined }),
       ai: {
-        env: () => ({ path: ['/bin'], home: '/home/none', exists: (path: string) => path === '/bin/claude', appName: '', extensions: [] }),
+        env: () => ({ path: ['/bin'], home: '/home/none', exists: (path: string) => path === '/bin/claude', appName: '', extensions: [], onlyFeega: true }),
         open: (_launch: unknown, deps: never) => openAcpAgent({ command: process.execPath, args: [FAKE, 'load'] }, deps),
         adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }) },
         home: mkdtempSync(join(tmpdir(), 'feega-phone-cloud-home-'))
@@ -209,5 +215,13 @@ describe('the phone and a stand-in Cloud project through the real relay', () => 
 
     expect(await replied(second, chat, 'echo after drop')).toBe(true);
     expect((await said(second, chat)).filter((text) => text === 'echo after drop')).toHaveLength(1);
+  });
+
+  it('gets a reply in a chat that was already in the project', async () => {
+    machineOn = true;
+    const transport = await enter(await newOutbox());
+    await transport.send('moved', 'echo from the phone', { context: null, files: [], mid: 'm9' });
+
+    expect(await replied(transport, 'moved', 'from the phone')).toBe(true);
   });
 });

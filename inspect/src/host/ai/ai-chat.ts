@@ -527,7 +527,8 @@ export function aiChat(deps: AiChatDeps) {
   const startFailed = new Set<string>();
   const probing = new Map<string, { reason: string; stop: AbortController }>();
 
-  const failed = (reason: string, chat?: string) => (chat && probing.has(chat) ? void (probing.get(chat)!.reason = reason) : post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat, local: true }));
+  let lastRefusal = '';
+  const failed = (reason: string, chat?: string) => ((lastRefusal = reason), chat && probing.has(chat) ? void (probing.get(chat)!.reason = reason) : post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat, local: true }));
 
   const workdirOf = (chat: Chat): string | null => deps.runs?.dirOf(chat.record.id) ?? null;
 
@@ -998,8 +999,9 @@ export function aiChat(deps: AiChatDeps) {
       .filter((r) => r.agent === agent && Object.keys(r.chosen).length)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.chosen ?? {};
 
-  function created(agent: AcpId, role: RoleStart | null, cwd?: string): Chat {
+  function created(asked: AcpId, role: RoleStart | null, cwd?: string): Chat {
     load();
+    const agent = deps.env().onlyFeega ? AcpId.Feega : asked;
     const now = deps.now();
     const chat = chatOf({ id: deps.newId(), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [], ...(cwd && { cwd }) }, true);
     chats.set(chat.record.id, chat);
@@ -1437,6 +1439,12 @@ export function aiChat(deps: AiChatDeps) {
     });
   }
 
+  const kept = (chat: Chat, items: Item[], why: string): void => {
+    chat.record.items = items;
+    deliver(chat, { kind: AgentEventKind.Notice, text: why });
+    persist();
+  };
+
   async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
     chat.draft = false;
@@ -1454,7 +1462,9 @@ export function aiChat(deps: AiChatDeps) {
     await untilOpened(chat);
     await isolate(chat, typed);
     const refs = await deps.images.save(images);
+    lastRefusal = `${labelOf(record.agent)} could not start.`;
     if (!chat.live && !(await connect(chat))) {
+      by?.mids?.length && kept(chat, said(record.items, typed, context, refs, by), lastRefusal);
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };
     }

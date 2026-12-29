@@ -526,6 +526,16 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
+  it('keeps a message sent from elsewhere when the agent cannot start, and says why', async () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.Feega, null, undefined, undefined, StartKind.NewChat);
+
+    await t.chat.send('from the phone', null, [], id, { mids: ['m1'] });
+
+    expect(t.chat.transcripts.of(id)?.items).toMatchObject([{ kind: 'user', text: 'from the phone' }, { text: expect.stringContaining('Feega') }]);
+    t.chat.close();
+  });
+
   it('starts the agent with the editor tools', async () => {
     const t = setup();
 

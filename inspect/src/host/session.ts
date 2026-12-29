@@ -634,7 +634,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const team = teamOf({ saved: platform.stored<Team>(Stored.Team), known: () => usesAgents(root, platform.stored(Stored.AiChats)) });
   let signedIn = false;
   let feegaModelsOn = false;
-  const agentEnv = (): AgentEnv => ({ ...(platform.ai?.env ?? (() => machineEnv()))(), feega: signedIn && feegaModelsOn });
+  const agentEnv = (): AgentEnv => {
+    const env = (platform.ai?.env ?? (() => machineEnv()))();
+
+    return { ...env, feega: env.onlyFeega === true || (signedIn && feegaModelsOn) };
+  };
   const firstProvider = (): string | null => acpAgents(agentEnv()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider(), team) });
   const importStates = () => platform.stored<Record<string, ImportState>>(Stored.AgentImports) ?? {};
