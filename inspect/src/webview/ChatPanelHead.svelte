@@ -23,9 +23,9 @@
 </script>
 
 <div class="chat-head" data-testid={IDS[kind].head}>
+  {#if onclose}<button type="button" aria-label="Close panel" data-testid="panel-close" onclick={onclose}><X size={14} /></button>{/if}
   <span class="name" data-testid={IDS[kind].name}>{name}</span>
   {@render extras?.()}
-  {#if onclose}<button type="button" aria-label="Close panel" data-testid="panel-close" onclick={onclose}><X size={14} /></button>{/if}
   {#if docked}
     <button type="button" title="Float over the page" aria-label="Float over the page" data-testid={IDS[kind].float} onclick={onfloat}><PictureInPicture2 size={14} /></button>
   {:else}

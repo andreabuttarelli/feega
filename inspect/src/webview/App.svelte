@@ -2563,6 +2563,7 @@ import { canvasSurface } from './canvas-surface';
   const railOn = $derived(chatLayout && !desktopShell?.ownsRail && !phone && !railHidden && (deskNow.state !== null || inBrowser));
   const barred = $derived(chatLayout && !phone && paneId === null);
   let chatList = $state(false);
+  let chatListAnchor = $state<HTMLElement | null>(null);
   const headerLogo = $derived(railOn || desktopShell?.ownsRail ? undefined : logoBlock);
   const usedPercent = $derived(creditsUsedPercent(ai.credits));
   $effect(() => desktopShell?.usage?.(usedPercent));
@@ -8702,7 +8703,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null || panelUp}
-  <ChatColumn {barred} floating={wide} onfloat={toggleWide} bind:allOpen={chatList} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn {barred} floating={wide} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
 
@@ -8716,7 +8717,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet topRow()}
   <div class="bar-lead">
     <ProjectLead project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} logo={headerLogo} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} />
-    <ChatsButton activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = true)} />
+    <span class="chats-anchor" bind:this={chatListAnchor}><ChatsButton activity={activityOf(ai.chats, leadStore.chat ?? null)} onchats={() => (chatList = !chatList)} /></span>
   </div>
   {@render workTabsRow()}
 {/snippet}

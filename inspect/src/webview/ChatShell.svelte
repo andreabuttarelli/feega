@@ -491,6 +491,10 @@
     display: flex;
   }
 
+  .shell-bar :global(.chats-anchor) {
+    display: flex;
+  }
+
   .shell-bar :global(.branch-chip svg) {
     flex: none;
   }
