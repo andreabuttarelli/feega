@@ -10,6 +10,14 @@ WEB_ORIGIN = "http://localhost:5173"
 name = "SESSION"
 class_name = "Session"
 
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "BoardRoom"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Session"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["BoardRoom"]

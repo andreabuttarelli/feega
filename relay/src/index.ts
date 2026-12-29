@@ -3,11 +3,14 @@ import { VISITOR_HEADER, encodeVisitor, isVisitorRole } from '../../packages/sha
 import { Audience, audienceOk, signToken, verifyToken, type Claims } from '../../packages/share-protocol/src/token';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { P2pPath } from '../../packages/share-protocol/src/p2p';
+import { boardClaims } from './board-room';
 import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, keysOf, signingKeyOf, type Env } from './env';
 import { LOADER_JS, WORKER_JS } from './generated/visitor-assets';
+import { BOARD_PROTOCOL } from '../../packages/share-protocol/src/board-room';
 import { commandOf } from '../../packages/share-protocol/src/admin';
 import { Route, fromOwnPage, isUpgrade, loginUrl, routeOf, safeNext, visitCookie, visitTokenOf } from './routing';
 
+export { BoardRoom } from './board-room';
 export { Session } from './session';
 
 const MS = 1000;
@@ -101,6 +104,22 @@ async function admin(request: Request, env: Env): Promise<Response> {
     return text(HTTP_BAD_REQUEST, 'unknown command');
   }
   return stubOf(env, verified.claims.sid).fetch(internalRequest(request, { [INTENT_HEADER]: Intent.Admin, [ADMIN_HEADER]: JSON.stringify(command) }));
+}
+
+async function board(request: Request, env: Env): Promise<Response> {
+  if (!isUpgrade(request)) {
+    return text(HTTP_UPGRADE_REQUIRED, 'websocket required');
+  }
+  if (request.headers.get('origin') !== env.WEB_ORIGIN) {
+    return text(HTTP_FORBIDDEN, 'foreign origin');
+  }
+  const [protocol, token = ''] = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((part) => part.trim());
+  const claims = protocol === BOARD_PROTOCOL ? await boardClaims(token, env) : null;
+  if (!claims) {
+    return text(HTTP_UNAUTHORIZED, 'invalid ticket');
+  }
+
+  return env.BOARD.get(env.BOARD.idFromName(claims.sid)).fetch(request);
 }
 
 async function auth(url: URL, sid: string, env: Env): Promise<Response> {
@@ -205,6 +224,9 @@ export default {
     }
     if (route.kind === Route.Admin) {
       return admin(request, env);
+    }
+    if (route.kind === Route.Board) {
+      return board(request, env);
     }
     if (route.kind === Route.Auth) {
       return auth(url, route.sid, env);
