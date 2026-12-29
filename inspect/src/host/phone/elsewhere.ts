@@ -151,8 +151,18 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
 
   let seen = '';
 
+  const unwatch = (phone: AwayPhone) => {
+    phones.delete(phone);
+    if (phones.size > 0) {
+      return;
+    }
+    clearInterval(looking);
+    looking = undefined;
+  };
+
   const lookAgain = async () => {
     await settle?.();
+    [...phones].filter((phone) => !phone.paired()).forEach(unwatch);
     const now = readable();
     if (now === seen) {
       return;
@@ -169,15 +179,6 @@ export function elsewhere({ projects, current, images = (dir) => join(stateDirFo
     seen = readable();
     looking = setInterval(() => void lookAgain().catch(() => undefined), LOOK_AGAIN_MS);
     looking.unref();
-  };
-
-  const unwatch = (phone: AwayPhone) => {
-    phones.delete(phone);
-    if (phones.size > 0) {
-      return;
-    }
-    clearInterval(looking);
-    looking = undefined;
   };
 
   const chatsOf = (project: Project): ChatRow[] => {

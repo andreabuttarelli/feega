@@ -152,6 +152,20 @@ describe('chats of the other opened projects', () => {
     vi.useRealTimers();
   });
 
+  it('asks nothing for a phone that is no longer paired, and stops looking', async () => {
+    vi.useFakeTimers();
+    renameSync(there, `${there}-unplugged`);
+    const relist = vi.fn();
+    lane().says({ kind: 'ai-list' }, { ...phone(() => undefined), paired: () => false, relist });
+
+    renameSync(`${there}-unplugged`, there);
+    await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS);
+
+    expect(relist).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
   it('leaves the current project to the current session', () => {
     expect(ask({ kind: 'ai-send', chat: 'own', text: 'go' }).taken).toBe(false);
     expect(ask({ kind: 'ai-image-get', image: { hash: HASH, mimeType: 'image/png' } }).taken).toBe(false);
