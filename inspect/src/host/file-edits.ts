@@ -497,7 +497,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return changes;
   }
 
-  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[], from: DesignTool): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
+  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[], from: DesignTool, mode: Commit): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
     const sources = await projectSources();
     const planned = rows.length ? await planImport(sources, rows, await homeOf(readNow())) : { changes: [], skipped: [] };
     const created = planned.changes.find((change) => change.before === '' && change.path.endsWith('.css'))?.path ?? null;
@@ -509,7 +509,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     meta = { at: '', prop: 'tokens', value: importLabel(rows.length, drafts.length, from), scope: DESIGN_SCOPE };
 
-    return { written: await writtenAll(changes, ''), skipped: planned.skipped, created };
+    return { written: await writtenAll(changes, '', undefined, mode), skipped: planned.skipped, created };
   }
 
   async function motionScanned() {
@@ -1136,7 +1136,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     scaleDrift: (exceptions: Exception[]) => inTurn(() => scanned(`scale${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedScales(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
-    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma) => inTurn(() => tokensImported(rows, drafts, fonts, from)),
+    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma, mode: Commit = Commit.Write) => inTurn(() => tokensImported(rows, drafts, fonts, from, mode)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

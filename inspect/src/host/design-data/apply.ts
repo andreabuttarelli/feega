@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { Proposal } from '@feega/figma-components/match';
 import { ScreenMode, routeSlug } from '@feega/figma-components/page-plan';
 import { LINKS_FILE, type Links } from '@feega/figma-components/links';
@@ -27,7 +28,12 @@ export type TokenAsk = { add?: string[] | 'all'; change?: string[] };
 
 export type ApplyAsk = { items?: Decision[]; tokens?: TokenAsk };
 
-export type Replacement = { title: string; detail: string };
+export enum Change {
+  Created = 'new',
+  Changed = 'changes'
+}
+
+export type Replacement = { title: string; detail: string; change: Change };
 
 export type ApplyDeps = {
   project: () => Promise<ProjectView | null>;
@@ -36,6 +42,7 @@ export type ApplyDeps = {
   read: (path: string) => Promise<{ text: string; base64: string } | null>;
   download: Download;
   confirm: (replaced: Replacement[]) => Promise<boolean>;
+  plan: (rows: ImportRow[], drafts: Draft[], fonts: string[], from: DesignTool) => Promise<{ path: string; before: string }[]>;
   write: (rows: ImportRow[], drafts: Draft[], fonts: string[], from: DesignTool) => Promise<WriteResult>;
 };
 
@@ -52,6 +59,7 @@ const NOTHING = 'Nothing to write. Give items, tokens or both.';
 const DECLINED = 'The person did not agree to replace those files. Nothing was written.';
 
 const HOME_NAME = 'home';
+const FEEGA_FOLDER = '.feega/';
 
 const PAGE_INTO = new Set([Into.Page, Into.Update]);
 const SCREEN_INTO = new Set([Into.Page, Into.Update, Into.Board]);
@@ -141,9 +149,8 @@ function chooseAll(offer: Offer, screens: (ScreenAsk & { decision: Decision })[]
   }
 }
 
-async function checkedDrafts(deps: ApplyDeps, drafts: Draft[], replaceable: Set<string>, appended: Set<string>): Promise<{ fresh: Draft[]; replaced: string[] }> {
+async function checkedDrafts(deps: ApplyDeps, drafts: Draft[], replaceable: Set<string>, appended: Set<string>): Promise<{ fresh: Draft[] }> {
   const fresh: Draft[] = [];
-  const replaced: string[] = [];
   const refused: string[] = [];
 
   for (const draft of drafts) {
@@ -159,14 +166,13 @@ async function checkedDrafts(deps: ApplyDeps, drafts: Draft[], replaceable: Set<
       refused.push(draft.path);
       continue;
     }
-    replaceable.has(draft.path) && replaced.push(draft.path);
     fresh.push(draft);
   }
   if (refused.length) {
     throw new DesignRefusal(`Nothing was written: these files already exist and differ: ${refused.join(', ')}. Choose another route or name, or link the existing component with "use".`);
   }
 
-  return { fresh, replaced };
+  return { fresh };
 }
 
 function tokenRows(rows: DiffRow[], ask: TokenAsk | undefined): { chosen: DiffRow[]; skipped: string[] } {
@@ -197,33 +203,42 @@ export async function applyDesign(data: DesignData, ask: ApplyAsk, deps: ApplyDe
   const planned = new Map(plan.pages.map((page) => [page.screen, page]));
   const replaceable = new Set<string>();
   const titles = new Map<string, string>();
-  for (const { name, decision } of screens.filter(({ decision }) => decision.into === Into.Update)) {
+  for (const { name, decision } of screens.filter(({ decision }) => PAGE_INTO.has(decision.into))) {
     const files = planned.get(name)!.files.map((file) => file.path);
-    if (!(await deps.read(files[0]!))) {
+    const updating = decision.into === Into.Update;
+    if (updating && !(await deps.read(files[0]!))) {
       throw new DesignRefusal(`Nothing was written: the page at ${decision.route} is not in ${files[0]}. Edit that page by hand.`);
     }
     for (const path of files) {
-      replaceable.add(path);
+      updating && replaceable.add(path);
       titles.set(path, planned.get(name)!.route || HOME_NAME);
     }
   }
 
   const drafts = items.length ? draftsOf(offer) : [];
   const appended = new Set([LINKS_FILE, ...[...offer.shelves.values()].map(({ board }) => `${BOARDS_DIR}/${board}/${LAYOUT_FILE}`)]);
-  const { fresh, replaced } = await checkedDrafts(deps, drafts, replaceable, appended);
+  const { fresh } = await checkedDrafts(deps, drafts, replaceable, appended);
   const { chosen, skipped } = tokenRows(diffTokens(await data.tokens(), await deps.scan()), ask.tokens);
   if (!fresh.length && !chosen.length) {
     throw new DesignRefusal(skipped.length ? `${NOTHING} ${skipped.join('; ')}` : NOTHING);
   }
 
   const changed = chosen.filter((row) => row.action === DiffAction.Update);
-  const replacing = [...replaced.map((path) => ({ title: titles.get(path)!, detail: path })), ...changed.map((row) => ({ title: row.name, detail: `${row.code} becomes ${row.figma}` }))];
-  if (replacing.length && !(await deps.confirm(replacing))) {
+  const writesApp = chosen.length > 0 || items.some(({ into }) => into !== Into.Board);
+  const fonts = writesApp ? [...chosen.filter(({ kind }) => kind === Kind.Font).map(({ figma }) => figma), ...(items.length ? offer.source.fonts : [])] : [];
+  const rows = chosen.map(({ name, figma, mode }) => ({ name, value: figma, mode }));
+  const writes = await deps.plan(rows, fresh, fonts, data.tool);
+  const shelved = new Set([...offer.shelves.values()].map(({ board }) => `${BOARDS_DIR}/${board}/${LAYOUT_FILE}`));
+  const asks: Replacement[] = [
+    ...writes.filter(({ path }) => !path.startsWith(FEEGA_FOLDER) || shelved.has(path)).map(({ path, before }) => ({ title: titles.get(path) ?? basename(path), detail: path, change: before ? Change.Changed : Change.Created })),
+    ...items.filter(({ use }) => use).map(({ use }) => ({ title: basename(use!), detail: `linked to ${use}`, change: Change.Changed })),
+    ...changed.map((row) => ({ title: row.name, detail: `${row.code} becomes ${row.figma}`, change: Change.Changed }))
+  ];
+  if (asks.length && !(await deps.confirm(asks))) {
     throw new DesignRefusal(DECLINED);
   }
 
-  const fonts = [...chosen.filter(({ kind }) => kind === Kind.Font).map(({ figma }) => figma), ...(items.length ? offer.source.fonts : [])];
-  const out = await deps.write(chosen.map(({ name, figma, mode }) => ({ name, value: figma, mode })), fresh, fonts, data.tool);
+  const out = await deps.write(rows, fresh, fonts, data.tool);
   if (!out.ok) {
     throw new DesignRefusal(out.reason);
   }

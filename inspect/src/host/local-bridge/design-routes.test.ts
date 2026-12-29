@@ -48,6 +48,7 @@ const depsFor = (dir: string): DesignDeps => ({
   download: async () => ({ ok: false, reason: 'offline' }),
   read: async () => null,
   confirm: async () => true,
+  plan: async () => [],
   write: async () => ({ ok: true, count: 0, skipped: [] })
 });
 

@@ -30,7 +30,7 @@ export const figmaScreenOf = (file: FigmaFile, screen: Screen, variables: Variab
   name: screen.name,
   slug: screen.slug,
   warnings: screen.warnings,
-  frames: screen.frames.map((frame) => ({ widthClass: frame.widthClass, width: frame.width, height: frame.node.absoluteBoundingBox!.height, doc: () => readScreen(file, { ...screen, frames: [frame] }, variables, images) })),
+  frames: screen.frames.map((frame) => ({ widthClass: frame.widthClass, width: frame.width, height: frame.node.absoluteBoundingBox?.height ?? 0, doc: () => readScreen(file, { ...screen, frames: [frame] }, variables, images) })),
   doc: () => readScreen(file, screen, variables, images)
 });
 

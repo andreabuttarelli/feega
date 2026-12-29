@@ -1,3 +1,4 @@
+import { DESIGN_GUIDE } from '../design-data/guide';
 import { leanActionsOf, leanEntryOf, word, type ToolFacts } from './action-class';
 
 export enum TaintSource {
@@ -33,5 +34,7 @@ const ROWS: Row[] = [
 ];
 
 export const taintOf = (tool: ToolFacts): TaintSource | null => ROWS.find((row) => row.test(tool))?.source ?? null;
+
+export const taintOfPrompt = (prompt: string): TaintSource | null => (prompt.includes(DESIGN_GUIDE) ? TaintSource.Design : null);
 
 export const tainting = (taint: TaintSource[], source: TaintSource): TaintSource[] => (taint.includes(source) ? taint : [...taint, source]);

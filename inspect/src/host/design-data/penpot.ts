@@ -1,6 +1,7 @@
 import { tokensOfPenpot } from '@feega/live-edit/penpot-tokens';
 import { DesignTool } from '../design-tool';
 import { penpotComponentOf, penpotDesignFile, penpotScreenOf } from '../penpot/penpot-components';
+import { withinLimits } from './limits';
 import { findItem } from './outline';
 import { DesignKind, DesignRefusal, type DesignData, type DesignItem } from './types';
 
@@ -37,6 +38,11 @@ function itemOf(objects: Json, id: string): DesignItem {
 export function penpotData(file: unknown): DesignData {
   const data = objectOf(objectOf(file).data);
   const pages = objectOf(data.pagesIndex);
+  withinLimits(file);
+  for (const page of Object.values(pages)) {
+    const objects = objectOf(objectOf(page).objects);
+    withinLimits(objects[ROOT_FRAME], (shape) => listOf(objectOf(shape).shapes).map((id) => objects[textOf(id)]));
+  }
   const pageOf = new Map<string, string>();
   const items = listOf(data.pages).flatMap((pageId) => {
     const objects = objectOf(objectOf(pages[textOf(pageId)]).objects);

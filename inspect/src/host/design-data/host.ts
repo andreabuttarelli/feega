@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import type { ImportToken } from '@feega/live-edit/import-kinds';
 import type { ImportedComponents, Download } from '../figma-components';
 import type { FigmaApi } from '../figma-import';
+import { withinLimits } from './limits';
 import { applyDesign, type ApplyAsk, type ApplyDeps, type Applied } from './apply';
 import { figmaData } from './figma';
 import { findItem, outlineOf, treeOf } from './outline';
@@ -49,6 +50,8 @@ const TOO_BIG = 'That file is over 20 MB.';
 
 const within = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}${sep}`);
 
+const real = (path: string): Promise<string> => realpath(path).catch(() => path);
+
 export async function penFiles(folder: string, depth = 0): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
   const found: string[] = [];
@@ -68,9 +71,9 @@ export async function penFiles(folder: string, depth = 0): Promise<string[]> {
 }
 
 export function designImport(deps: DesignDeps) {
-  const penPath = (file: string): string => {
-    const path = resolve(deps.root(), file);
-    if (!within(path, deps.root()) && !within(path, deps.kept)) {
+  const penPath = async (file: string): Promise<string> => {
+    const path = await real(resolve(deps.root(), file));
+    if (!within(path, await real(deps.root())) && !within(path, await real(deps.kept))) {
       throw new DesignRefusal(OUTSIDE);
     }
     if (!path.endsWith(PEN)) {
@@ -103,6 +106,7 @@ export function designImport(deps: DesignDeps) {
       throw new DesignRefusal(NO_LINK);
     }
     const imported: ImportedComponents = await api.components(link);
+    withinLimits(imported.file);
     let tokens: Promise<{ tokens: ImportToken[] }> | null = null;
 
     return figmaData({
@@ -116,9 +120,9 @@ export function designImport(deps: DesignDeps) {
     [DesignKind.Figma]: figma,
     [DesignKind.Penpot]: async (url) => penpotData(await deps.penpot(url)),
     [DesignKind.Pencil]: async (file) => {
-      const path = penPath(file!);
+      const path = await penPath(file!);
 
-      return pencilData(await readPen(path), path, deps.root());
+      return pencilData(await readPen(path), path, await real(deps.root()));
     }
   };
 

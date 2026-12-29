@@ -26,6 +26,7 @@ const depsFor = (root: string, write: DesignDeps['write']): DesignDeps => ({
   download: async () => ({ ok: false, reason: 'offline' }),
   read: async () => null,
   confirm: async () => true,
+  plan: async (_rows, drafts) => drafts.map(({ path }) => ({ path, before: '' })),
   write
 });
 
@@ -34,7 +35,7 @@ async function setup({ taken = ['pricing'], files = { [PRICING_PAGE]: '<h1>Old</
   await mkdir(join(root, 'design'));
   await cp(FIXTURE, join(root, 'design/studio.pen'));
   const write = vi.fn(async (_rows: unknown[], _drafts: Draft[]) => ({ ok: true as const, count: 0, skipped: [] }));
-  const confirm = vi.fn(async (_replaced: string[]) => agrees);
+  const confirm = vi.fn(async (_asked: unknown[]) => agrees);
   const deps: DesignDeps = { ...depsFor(root, write), project: async () => project(taken), read: async (path) => (files[path] === undefined ? null : { text: files[path], base64: Buffer.from(files[path]).toString('base64') }), confirm };
 
   return { root, design: designImport(deps), write, confirm };
@@ -101,7 +102,7 @@ describe('applying what Feego chose', () => {
 
     expect(out.error).toBeUndefined();
     expect(write).toHaveBeenCalledTimes(1);
-    expect(confirm).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledTimes(1);
     const paths = written(write).map((draft) => draft.path);
     expect(paths).toContain(PRICING_PAGE);
     expect(paths.filter((path) => path.endsWith('board.json'))).toEqual(['.feega/boards/pieces/board.json']);
@@ -124,7 +125,7 @@ describe('applying what Feego chose', () => {
     const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'pricing', into: Into.Update, route: '/pricing' }] });
 
     expect(out.error).toBeUndefined();
-    expect(confirm).toHaveBeenCalledWith([{ title: 'pricing', detail: PRICING_PAGE }]);
+    expect(confirm.mock.calls[0]![0]).toContainEqual(expect.objectContaining({ title: 'pricing', detail: PRICING_PAGE }));
     expect(written(write).map((draft) => draft.path)).toContain(PRICING_PAGE);
   });
 
@@ -188,15 +189,15 @@ describe('boards', () => {
   const BOARD_JSON = '.feega/boards/quotes/board.json';
   const held = JSON.stringify({ title: 'Quotes', items: [{ id: 'frame-quote-card', kind: 'frame', x: 0, y: 0, w: 280, h: 160, author: 'Ada', source: 'frame-quote-card.svelte', name: 'Quote card' }] });
 
-  it('adds to an existing board without asking and without covering what is there', async () => {
+  it('asks before adding to an existing board and without covering what is there', async () => {
     const { root, write } = await setup();
-    const confirm = vi.fn(async () => false);
+    const confirm = vi.fn(async () => true);
     const design = designImport({ ...depsFor(root, write), confirm, project: async () => project([], ['quotes']), read: async (path) => (path === BOARD_JSON ? { text: held, base64: '' } : null) });
 
     const out = await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'quote-card', into: Into.Board, board: 'Quotes' }] });
 
     expect(out.error).toBeUndefined();
-    expect(confirm).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledWith([expect.objectContaining({ detail: BOARD_JSON })]);
     const layout = JSON.parse(written(write).find((draft) => draft.path === BOARD_JSON)!.content) as { title: string; items: { id: string; source: string; y: number }[] };
     expect(layout.title).toBe('Quotes');
     expect(layout.items.map(({ source }) => source)).toEqual(['frame-quote-card.svelte', 'frame-quote-card-2.svelte']);

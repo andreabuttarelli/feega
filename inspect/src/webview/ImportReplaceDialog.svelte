@@ -8,15 +8,15 @@
   let { replaced, onanswer }: { replaced: Replacement[]; onanswer: (yes: boolean) => void } = $props();
 </script>
 
-<Dialog label="The import replaces existing work" testid="import-replace-dialog" size={DialogSize.Small} onescape={() => onanswer(false)} onclose={() => onanswer(false)}>
-  <h2>The import replaces existing work</h2>
-  <p>Feego wants to change these. One Undo brings them back.</p>
+<Dialog label="The import changes your app" testid="import-replace-dialog" size={DialogSize.Small} onescape={() => onanswer(false)} onclose={() => onanswer(false)}>
+  <h2>The import changes your app</h2>
+  <p>Feego wants to write these. One Undo takes all of it back.</p>
   <ul data-testid="import-replaced">
-    {#each replaced as { title, detail } (detail + title)}<li title={detail}>{title}<small>{detail}</small></li>{/each}
+    {#each replaced as { title, detail, change } (detail + title)}<li title={detail}>{title}<small>{change} · {detail}</small></li>{/each}
   </ul>
   <footer>
     <CtaButton data-testid="import-replace-no" onclick={() => onanswer(false)}>Cancel</CtaButton>
-    <CtaButton look={CtaLook.Main} data-testid="import-replace-yes" onclick={() => onanswer(true)}>Replace</CtaButton>
+    <CtaButton look={CtaLook.Main} data-testid="import-replace-yes" onclick={() => onanswer(true)}>Apply</CtaButton>
   </footer>
 </Dialog>
 

@@ -15,7 +15,9 @@ Feego reads your design file and your project, then proposes where each thing go
 4. Read Feego's proposal. Say ok, say what to change in your own words, or ask for something as a real page.
 5. Feego writes nothing before your ok, then applies it once.
 
-Feega asks you before it replaces a page you already have or changes the value of a token. **Undo** or the **Changes** list reverts the whole import at once.
+Boards need only your ok in the chat. Before anything is written into your app, or added to a board you already have, Feega lists the files and asks once. **Undo** or the **Changes** list reverts the whole import at once.
+
+A file that is too big is not read, and Feega says so.
 
 ## Pencil files
 

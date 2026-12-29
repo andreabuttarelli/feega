@@ -11,7 +11,7 @@ import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
 import { ActionClass, classOf, isMultiAction } from '../governance/action-class';
 import { ruleReviewer } from '../governance/auto-reviewer';
 import { isPolicyFile } from '../governance/decide';
-import { taintOf, tainting, type TaintSource } from '../governance/taint';
+import { taintOf, taintOfPrompt, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
 import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type ToolView } from './agent-session';
 import { pictureRef } from './picture-ref';
@@ -261,7 +261,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
       const tool = toolOf(update);
       deps.emit({ kind: AgentEventKind.Tool, tool });
       if (tool.status === ToolStatus.Running || tool.status === ToolStatus.Done) {
-        tainted(tool);
+        tainted(taintOf(tool));
       }
     } else if (update.sessionUpdate === 'current_mode_update') {
       modeChanged(update.currentModeId);
@@ -299,8 +299,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     });
   };
 
-  const tainted = (tool: ToolView) => {
-    const source = taintOf(tool);
+  const tainted = (source: TaintSource | null) => {
     if (source === null || taint.includes(source)) {
       return;
     }
@@ -458,6 +457,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   };
 
   const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
+        tainted(taintOfPrompt(prompt));
     const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<{ outcome?: string }>;
     const params = { sessionId, prompt: promptBlocks(prompt, images, takesImages), _meta: STEER_ONLY_WHILE_RUNNING };
 
@@ -472,6 +472,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     flush: emitter.flush,
     seen: () => 0,
     send: async (prompt, images = []) => {
+        tainted(taintOfPrompt(prompt));
       try {
         const done = await connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: promptBlocks(prompt, images, takesImages) });
         deps.emit({ kind: AgentEventKind.Done, reason: done.stopReason });

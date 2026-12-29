@@ -1,3 +1,4 @@
+import { nestedIn, withinLimits } from './limits';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
@@ -82,6 +83,23 @@ function extentOf(node: Json, side: 'width' | 'height', depth = 0): number | nul
   const along = (node.layout === 'vertical') === (side === 'height');
 
   return (along ? sizes.reduce((sum, size) => sum + size, 0) + numberOf(node.gap) * (sizes.length - 1) : Math.max(...sizes)) + padding;
+}
+
+function withinReach(file: unknown): void {
+  withinLimits(file);
+  const byId = new Map<string, unknown>();
+  const index = (node: unknown): void => {
+    const { id } = node as { id?: unknown };
+    typeof id === 'string' && byId.set(id, node);
+    nestedIn(node).forEach(index);
+  };
+  index(file);
+  withinLimits(file, (node) => {
+    const { type, ref } = node as { type?: unknown; ref?: unknown };
+    const target = type === 'ref' && typeof ref === 'string' ? byId.get(ref) : undefined;
+
+    return target ? [...nestedIn(node), target] : nestedIn(node);
+  });
 }
 
 function itemOf(node: Json, depth = 0): DesignItem {
@@ -192,6 +210,7 @@ export async function readPen(path: string): Promise<Json> {
 }
 
 export function pencilData(file: Json, path: string, root: string): DesignData {
+  withinReach(file);
   const items = childrenOf(file).map((node) => itemOf(node));
   const images = imagesIn(file);
   const urlsBy = Object.fromEntries([...images.keys()].map((url) => [refOf(url), `${IMAGE_SCHEME}${url}`]));

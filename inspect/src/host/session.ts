@@ -184,7 +184,7 @@ import { DEFAULT_DESTINATION, EditOutcome, type EditReply, isDestination } from 
 import { appliedText } from './git-session/view';
 import { Direction, nextOf, noteOf, type Reach } from './history-order';
 import { lookOf, patchOf } from './look';
-import { fileEdits, type Change, type Snapshot, type Written } from './file-edits';
+import { Commit, fileEdits, type Change, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
 import { classOf, classesAt, classIndex, knownNames, plainUses } from './classes';
 import { classImpactOf, holdReason, impactOf } from './impact';
@@ -2523,6 +2523,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     penpot: (url) => readPenpot(penpotReads, url),
     scan: reviewDeps.scan,
     write: reviewDeps.write,
+    plan: async (rows, drafts, fonts, from) => {
+      const { written } = await edits.tokensImport(rows, drafts, fonts, from, Commit.Preview);
+
+      return written.ok ? (written.changes ?? []) : [];
+    },
     confirm: replaceAsks.ask,
     read: async (path) => {
       const bytes = await readFile(join(appRootNow(), path)).catch(() => null);

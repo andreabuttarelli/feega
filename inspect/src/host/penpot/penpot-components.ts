@@ -125,9 +125,9 @@ function boardSize(file: unknown, id: string, pageId: string): { width: number; 
   return { width: Number(box.width) || 0, height: Number(box.height) || 0 };
 }
 
-function drawnOf(file: unknown, id: string, pageId: string, name: string): Drawn | null {
+function drawnOf(file: unknown, id: string, pageId: string, name: string, shapes: Shapes = Shapes.Boards): Drawn | null {
   const { width, height } = boardSize(file, id, pageId);
-  const scene = penpotScene(file, id, Naming.Plain, pageId, Shapes.Any);
+  const scene = penpotScene(file, id, Naming.Plain, pageId, shapes);
   const [first] = scene?.nodes ?? [];
   if (!scene || !first) {
     return null;
@@ -166,7 +166,7 @@ export function penpotScreens(file: unknown): ScreenSource[] {
 }
 
 export function penpotScreenOf(file: unknown, id: string, name: string, shapes: { id: string; pageId: string }[]): ScreenSource {
-  const drawn = shapes.flatMap((shape) => drawnOf(file, shape.id, shape.pageId, name) ?? []);
+  const drawn = shapes.flatMap((shape) => drawnOf(file, shape.id, shape.pageId, name, Shapes.Any) ?? []);
   if (!drawn.length) {
     throw new Error(`Nothing to convert for ${name}.`);
   }
@@ -175,7 +175,7 @@ export function penpotScreenOf(file: unknown, id: string, name: string, shapes: 
 }
 
 export function penpotComponentOf(file: unknown, id: string, name: string, pageId: string): DesignComponent {
-  const drawn = drawnOf(file, id, pageId, name);
+  const drawn = drawnOf(file, id, pageId, name, Shapes.Any);
   if (!drawn) {
     throw new Error(`Nothing to convert for ${name}.`);
   }
