@@ -1,3 +1,4 @@
+import { fileGreeting } from '../../../inspect/src/host/onboarding';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -60,7 +61,8 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     editors: editorSource({ platform: process.platform, env: process.env, home: homedir(), isFolder: existsSync }),
     send,
     arrival: (dir, root, lines) => arrivalOf({ dir, root, lines, agent: store.get().agent, env: env(), now: Date.now(), stage: null }),
-    channels
+    channels,
+    greeting: fileGreeting()
   });
 
   const handle = (channel: Channel, handler: (event: unknown, ...args: never[]) => unknown) => {

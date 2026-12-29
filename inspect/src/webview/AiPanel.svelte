@@ -1256,7 +1256,7 @@
         </span>
       </div>
     {/each}
-    {#if feegoAsking}<FeegoAsks empty={store.items.length === 0} face={emptyFace} />{/if}
+    {#if feegoAsking}<FeegoAsks empty={store.items.length === 0 && !greeting} face={emptyFace} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>

@@ -7,6 +7,7 @@ import type { EditorRecent } from '../../../desktop/src/main/editor-recents';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
 import type { Recent, settingsStore } from '../../../desktop/src/main/store';
 import { TabStatus } from '../../../desktop/src/main/types';
+import type { Greeting } from '../../../inspect/src/host/onboarding';
 import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject } from '../../../inspect/src/webview/project-menu';
 import { Order, type OrderOf, type deskService } from './desk';
@@ -37,6 +38,7 @@ export type HomeDeps = {
   send: (order: HomeOrder) => void;
   arrival: (dir: string, root: string, lines: Line[]) => Promise<Arrival>;
   channels: Channels;
+  greeting: Greeting;
 };
 
 const EDITOR_WINDOW = /^(home|project)-/;
@@ -44,7 +46,7 @@ const REFUSED = 'only an editor window may ask this';
 const FLUSH_TIMEOUT_MS = 600;
 const STUDIOS_PATH = '/app/studios';
 
-export function homeService({ store, desk, account, cloudProjects, editors, documents, web, agents, git, send, arrival, channels }: HomeDeps) {
+export function homeService({ store, desk, account, cloudProjects, editors, documents, web, agents, git, send, arrival, channels, greeting }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
@@ -80,7 +82,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       ...agents()
     };
 
-    return homeView(now, editors());
+    return { ...homeView(now, editors()), newcomer: greeting.due() };
   };
 
   const publish = () => {
@@ -125,6 +127,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
 
   const METHODS: Record<string, (label: string, ...args: never[]) => unknown> = {
     state: () => view(),
+    greeted: () => greeting.done(),
     open: (_label, dir: string, lines: Line[], follow: string) => {
       if (follow) {
         followsByDir.set(dir, [...(followsByDir.get(dir) ?? []), follow]);

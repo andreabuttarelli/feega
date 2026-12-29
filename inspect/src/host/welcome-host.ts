@@ -76,7 +76,7 @@ export function welcomeHost(deps: WelcomeDeps) {
     const welcome = await found(saved);
     const unfinished = Object.keys(welcome.missing).length > 0;
 
-    return saved.phase !== Phase.Closed && unfinished ? { ...welcome, phase: Phase.Partial } : CLOSED;
+    return saved.phase !== Phase.Closed && saved.phase !== Phase.Later && unfinished ? { ...welcome, phase: Phase.Partial } : CLOSED;
   }
 
   async function open(): Promise<void> {

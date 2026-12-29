@@ -3,9 +3,10 @@
   import { app as inApp } from './app-mode';
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
-  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
+  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, WHAT_YOU_CAN_DO, WITHOUT_AN_APP, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
   import { planLine, setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
+  import { pagesShown } from './app-state.svelte';
   import { BUILD_WITH_THEM, Lead, ORIGINS, ORIGIN_QUESTION, Origin, Resume, arrivedLine } from '../welcome/origin';
   import WelcomeChoices from './WelcomeChoices.svelte';
   import WelcomeOrigins from './WelcomeOrigins.svelte';
@@ -155,6 +156,7 @@
     {#if stage === Stage.Goals}
       <p>{helloOf(name)}</p>
       <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
+      <p>{pagesShown() ? WHAT_YOU_CAN_DO : WITHOUT_AN_APP}</p>
       {#if welcome.note}
         <p class="detail" data-testid="welcome-note">{welcome.note.line}</p>
         {#if welcome.note.buyUrl && inApp}
@@ -200,6 +202,10 @@
           </li>
         {/each}
       </ul>
+      {#if welcome.apps.length > 0}
+        <p class="detail">Optional. I can also work with these, only if you connect them.</p>
+        {@render offers()}
+      {/if}
       {#if !refusal}
         <p class="detail">I write only there. The code of your app stays as it is.{agent ? ` ${planLine(agent.id, agent.label)}` : ''}</p>
       {/if}
@@ -397,8 +403,7 @@
   }
 
   .choices .hint {
-    margin-right: auto;
-    align-self: center;
+    flex-basis: 100%;
   }
 
   .choices button,

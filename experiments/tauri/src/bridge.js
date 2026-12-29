@@ -93,6 +93,7 @@
     settings: () => send('settings'),
     checkUpdates: () => send('checkUpdates'),
     threadNow: (lines) => send('threadNow', lines),
+    greeted: () => send('greeted'),
     onProduct: (handle) => {
       startProduct = handle;
       productAsked && offerProduct();

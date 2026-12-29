@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { settingsStore } from '../../../desktop/src/main/store';
 import { cliSessionPath } from '../../../inspect/src/host/account';
+import { fileGreeting } from '../../../inspect/src/host/onboarding';
 import { homeService, type HomeDeps } from './screen';
 
 const WINDOW = 'home-1';
@@ -42,6 +43,7 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
     send: (order) => void sent.push(order),
     arrival: async () => ({ dir: '', name: '', work: null, first: null, stage: null }),
     channels: {},
+    greeting: fileGreeting(join(root, 'onboarding.json')),
     ...deps
   });
 };
@@ -67,6 +69,23 @@ beforeEach(async () => {
 afterEach(() => {
   web.close();
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('the hello on the home screen', () => {
+  const newcomer = async (home: ReturnType<typeof service>) => {
+    await call(home, 'state');
+
+    return (sent.at(-1) as { value: { newcomer?: boolean } }).value.newcomer;
+  };
+
+  it('is offered to a new person once, then never again', async () => {
+    const home = service();
+    expect(await newcomer(home)).toBe(true);
+
+    await call(home, 'greeted');
+
+    expect(await newcomer(service())).toBe(false);
+  });
 });
 
 describe('the recent folders on the home screen', () => {

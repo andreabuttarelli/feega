@@ -20,6 +20,26 @@ const ONBOARDING_FILE = join('.config', 'feega', 'onboarding.json');
 
 export const onboardingPath = (home: string = feegaHome()) => join(home, ONBOARDING_FILE);
 
+export type Greeting = { due: () => boolean; done: () => void };
+
+export const fileGreeting = (path: string = onboardingPath()): Greeting => {
+  const kept = (): { seen?: unknown; greeted?: unknown } => {
+    try {
+      return JSON.parse(readFileSync(path, 'utf8'));
+    } catch {
+      return {};
+    }
+  };
+
+  return {
+    due: () => stateOf(kept().seen) === Onboarding.Pending && !kept().greeted,
+    done: () => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, JSON.stringify({ ...kept(), greeted: true }));
+    }
+  };
+};
+
 export const memoryOnboardingStore = (): OnboardingStore => {
   let seen = Onboarding.Pending;
   return { read: async () => seen, markSeen: async () => void (seen = Onboarding.Met) };

@@ -28,6 +28,7 @@ export type HomeView = {
   signingIn: boolean;
   documents: string;
   agent: string | null;
+  newcomer?: boolean;
   agents: HomeAgent[];
   moreAgents: (HomeAgent & { install: string })[];
 };
@@ -57,6 +58,7 @@ export type HomeBridge = {
   checkUpdates: () => void;
   threadNow: (lines: Line[]) => void;
   onProduct: (handle: () => void) => void;
+  greeted?: () => void;
   product: ProductBridge;
   onFlush: (handle: () => void) => void;
   flushed: () => void;
