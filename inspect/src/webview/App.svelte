@@ -161,6 +161,7 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import { chatPanels } from './chat-panels-state.svelte';
+  import { openChats } from './open-chats.svelte';
   import WorkTabs from './WorkTabs.svelte';
   import SideRail from './SideRail.svelte';
   import RailPopover from './RailPopover.svelte';
@@ -5087,6 +5088,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const showChat = (chat: string) => {
+    if (openChats.bring(chat, null)) {
+      return;
+    }
     openAgents();
     toHost({ kind: ToHost.AiOpen, chat });
   };

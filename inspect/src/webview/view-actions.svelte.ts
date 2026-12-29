@@ -2,6 +2,7 @@ import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reac
 import { ai } from './ai-state.svelte';
 import { arranged } from './chat-panels';
 import { chatPanels } from './chat-panels-state.svelte';
+import { openChats } from './open-chats.svelte';
 import type { BarItem } from '../agents/top-bar';
 import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
@@ -221,12 +222,17 @@ const done = (action: ShowAction, note?: string): StepResult => ({ action, outco
 const no = (action: ShowAction, note: string): StepResult => ({ action, outcome: Outcome.NotPossible, note });
 
 const CHAT_SIDES: string[] = Object.values(ChatSide);
+const ALREADY_OPEN = 'that chat is already open, it is in front';
 const LONE_CANVAS = 'it is placed, but only one page or board is live at a time: the other shows a button to bring it back';
 
 function arrangeChat(step: ShowStep): StepResult {
   const { layout, problem } = arranged(chatPanels.layout, ai.chats, step, chatPanels.held);
   if (problem) {
     return no(step.action, problem);
+  }
+  const added = layout.panels.find((panel) => !chatPanels.layout.panels.some((one) => one.chat === panel.chat));
+  if (added && openChats.bring(added.chat, null)) {
+    return done(step.action, ALREADY_OPEN);
   }
   chatPanels.set(layout);
 

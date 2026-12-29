@@ -36,6 +36,8 @@
   import { provideChatFace } from './chat-face-context';
   import { inSideChat } from './side-chat';
   import { faceSeed } from './chat-panels';
+  import { openChats } from './open-chats.svelte';
+  import OpenMark from './OpenMark.svelte';
   import PillFace from './PillFace.svelte';
   import FacePicker from './FacePicker.svelte';
   import FeegoFaceMenu from './FeegoFaceMenu.svelte';
@@ -586,7 +588,7 @@
 
     autoPicked = true;
     store.agent = id;
-    const opening = slug ? latestOf(ai.chats, slug) : undefined;
+    const opening = slug ? latestOf(openChats.free(ai.chats, store.chat), slug) : undefined;
     if (opening) {
       tohost({ kind: ToHost.AiOpen, chat: opening.id });
       return;
@@ -645,6 +647,9 @@
   function openChat(id: string) {
     chatsOpen = false;
     renaming = null;
+    if (openChats.bring(id, store.chat)) {
+      return;
+    }
     tohost({ kind: ToHost.AiOpen, chat: id });
   }
 
@@ -987,12 +992,14 @@
           {#if renaming === chat.id}
             <input class="rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
           {:else}
-            <button type="button" class="chat-open" onclick={() => openChat(chat.id)}>
+            {@const elsewhere = openChats.taken(chat.id, store.chat)}
+            <button type="button" class="chat-open" disabled={elsewhere} aria-disabled={elsewhere} onclick={() => openChat(chat.id)}>
               {@render glyph(chat.agent, agent?.label ?? chat.agent, 14)}
               <span class="chat-title">{nameOf(ai.chats, chat.id)}</span>
               {#if chat.parent && chat.model}<span class="chat-model" data-testid="ai-chat-model" title={chat.asked ? `Asked for ${chat.asked.join(', ')}. The provider is running ${chat.model}.` : undefined}>{chat.asked ? '≠ ' : ''}{chat.model}{chat.effort ? ` · ${chat.effort}` : ''}</span>{/if}
               {#if chat.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
               <span class="chat-ago">{agoOf(now, chat.updatedAt)}</span>
+              {#if elsewhere}<OpenMark />{/if}
             </button>
             <button type="button" class="chat-action" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={12} /></button>
             <button type="button" class="chat-action" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={12} /></button>
@@ -1561,12 +1568,14 @@
                     {#if renaming === chat.id}
                       <input class="fm-rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
                     {:else}
-                      <button type="button" class="fm-row fm-chat-open" role="menuitemradio" aria-checked={chat.id === store.chat} onclick={() => ((more = false), (fpage = FeegoPage.Root), openChat(chat.id))}>
+                      {@const elsewhere = openChats.taken(chat.id, store.chat)}
+                      <button type="button" class="fm-row fm-chat-open" role="menuitemradio" aria-checked={chat.id === store.chat} disabled={elsewhere} aria-disabled={elsewhere} onclick={() => ((more = false), (fpage = FeegoPage.Root), openChat(chat.id))}>
                         {#if chat.row.parent}{@render glyph(chat.row.agent, ai.agents.find((each) => each.id === chat.row.agent)?.label ?? chat.row.agent, 16)}{/if}
                         <span class="fm-name">{nameOf(ai.chats, chat.id)}</span>
                         {#if chat.row.parent && chat.row.model}<span class="fm-ago" data-testid="ai-chat-model" title={chat.row.asked ? `Asked for ${chat.row.asked.join(', ')}. The provider is running ${chat.row.model}.` : undefined}>{chat.row.asked ? '≠ ' : ''}{chat.row.model}{chat.row.effort ? ` · ${chat.row.effort}` : ''}</span>{/if}
                         {#if chat.row.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
                         <span class="fm-ago">{agoOf(now, chat.row.updatedAt)}</span>
+                        {#if elsewhere}<OpenMark />{/if}
                         {#if chat.id === store.chat}<Check size={18} />{/if}
                       </button>
                       <span class="fm-chat-tools">
@@ -1915,6 +1924,16 @@
   .chat-row:hover,
   .chat-row.current {
     background: var(--ui-input-hover);
+  }
+
+  .chat-open:disabled,
+  .fm-chat-open:disabled {
+    cursor: default;
+  }
+
+  .chat-open:disabled > :global(:not(.open-mark)),
+  .fm-chat-open:disabled > :global(:not(.open-mark)) {
+    opacity: 0.35;
   }
 
   .chat-open {

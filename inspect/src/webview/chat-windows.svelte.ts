@@ -4,6 +4,7 @@ import { ItemKind } from '../host/ai/transcript';
 import { chatDock } from './chat-dock.svelte';
 import { WINDOW_STATES, Frame, RailMark } from './chat-window-states';
 import * as model from './chat-windows';
+import { openChats } from './open-chats.svelte';
 import type { ChatState } from './ai-state.svelte';
 import type { Edge, Rect, Side } from './window-geometry';
 
@@ -130,6 +131,9 @@ export function chatWindows({ tohost, chats, listed, area, avoid, changed, first
       flush();
     },
     openChat: (def: AgentDef, chat: string) => {
+      if (openChats.bring(chat, chatStores.store(def.slug)?.chat ?? null)) {
+        return;
+      }
       apply(model.open(windows, def.slug, clear()));
       chatStores.show(def, chat);
     },

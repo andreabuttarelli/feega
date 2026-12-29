@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, rectsOf, setMode, setSide, searchChats } from './chat-panels';
+import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, rectsOf, setMode, setSide, searchChats, onePlace } from './chat-panels';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
 const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
@@ -86,5 +86,13 @@ describe('the chat panels', () => {
 
     expect(after.panels.map((one) => one.chat).sort()).toEqual(['a', 'b', 'c', 'd']);
     expect(after.panels.find((one) => one.key === b.key)).toMatchObject({ mode: PanelMode.Docked, side: PanelSide.Right });
+  });
+});
+
+describe('a saved layout', () => {
+  it('keeps the main chat in the main column and one panel per chat', () => {
+    const saved = { panels: [open(EMPTY_PANELS, 'a').panels[0], { ...open(EMPTY_PANELS, 'b').panels[0], key: 2 }, { ...open(EMPTY_PANELS, 'b').panels[0], key: 3 }] };
+
+    expect(onePlace(saved, 'a').panels.map((one) => one.key)).toEqual([2]);
   });
 });
