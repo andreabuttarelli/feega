@@ -867,7 +867,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     write: agentWrote,
     roles: () => readRolesCache(rolesCacheFile(root)),
     review: async () => reviewNote(await listProposals(root), sessionStart, toldDecisions, (runsNow?.list() ?? []).filter((run) => run.status === RunStatus.Review)),
-    propose: { write: (chat, agent, path, content) => chatProposalsNow.write(chat, agent, path, content).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat), resume: (chat, id) => chatProposalsNow.resume(chat, id), read: (chat, path) => chatProposalsNow.read(chat, path), explain: (id, findings, why) => chatProposalsNow.explain(id, findings, why).finally(() => void proposalsShown()) },
+    propose: { write: (chat, agent, path, content, at) => chatProposalsNow.write(chat, agent, path, content, at).finally(() => void proposalsShown()), settle: (chat) => chatProposalsNow.settle(chat), begin: (chat) => chatProposalsNow.begin(chat), resume: (chat, id, at) => chatProposalsNow.resume(chat, id, at), read: (chat, path) => chatProposalsNow.read(chat, path), explain: (id, findings, why, at) => chatProposalsNow.explain(id, findings, why, at).finally(() => void proposalsShown()) },
     check: designCheck,
     record: async (path, before, after, agent) => {
       const out = await edits.agentRecord(path, before, after, agent);
