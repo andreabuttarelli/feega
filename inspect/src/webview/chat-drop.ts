@@ -12,9 +12,11 @@ export function dropSide(x: number, box: { x: number; w: number }): ChatSide | n
   return x > box.x + box.w - zone ? ChatSide.Right : null;
 }
 
-export function ghostStyle(side: ChatSide, dockPx: number): string {
+export function ghostStyle(side: ChatSide, dockPx: number, barPx = 0): string {
   const width = `min(${dockPx}px, var(--cl-chat-max))`;
   const left = side === ChatSide.Left ? 'var(--rail-gap)' : `calc(100% - var(--sh-gap) - ${width})`;
 
-  return `left: ${left}; top: var(--sh-gap); width: ${width}; height: calc(100% - 2 * var(--sh-gap))`;
+  const top = barPx > 0 ? `${barPx}px` : 'var(--sh-gap)';
+
+  return `left: ${left}; top: ${top}; width: ${width}; height: calc(100% - ${top} - var(--sh-gap))`;
 }

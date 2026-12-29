@@ -39,7 +39,7 @@
 }
 
 .shell.chat-layout.desk-pc .chat-shell:not(.chat-right) .strip:has([data-testid='tab-actions']) [data-testid='tab-bar'],
-.shell.chat-layout.desk-pc .chat-right:not(.floating) [data-testid='chat-header'],
+.shell.chat-layout.desk-pc [data-testid='shell-bar'],
 .shell.chat-layout.desk-pc .chat-right.floating .strip:has([data-testid='tab-actions']) [data-testid='tab-bar'] {
   padding-right: 150px;
 }
