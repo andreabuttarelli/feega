@@ -57,6 +57,18 @@ describe('no release job waits on a workflow that waits on it', () => {
   });
 });
 
+describe('a release reaches Cloud', () => {
+  const image = jobs.get('cloud-image') ?? '';
+
+  it('moves production only after the image was built and checked', () => {
+    const steps = ['scripts/cloud-image/build.ts', 'env update AGENT37_TEMPLATE', 'env update SANDBOX_HOST_PACKAGE', 'project=feega'].map((step) => image.indexOf(step));
+
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(image).not.toMatch(/continue-on-error|always\(\)/);
+  });
+});
+
 describe('the Mac app stays on Electron until the switch is turned', () => {
   const job = (name: string) => DESKTOP.split(`\n  ${name}:\n`)[1].split(/\n  [a-z-]+:\n/)[0];
 
