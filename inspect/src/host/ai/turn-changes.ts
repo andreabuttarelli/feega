@@ -28,7 +28,7 @@ export type TurnWatch = {
 
 export type HostWrite = { path: string; before: string | null; after: string };
 
-type Running = { alone: boolean; host: Map<string, HostWrite>; wrote: Map<string, string> };
+type Running = { alone: boolean; host: Map<string, HostWrite>; wrote: Map<string, string>; imports: Map<string, string> };
 
 const running = new Map<string, Set<Running>>();
 
@@ -37,6 +37,7 @@ export const spoilTurns = (root: string): void => running.get(root)?.forEach((tu
 const noted = (turn: Running, { path, before, after }: HostWrite): void => {
   turn.host.set(path, turn.host.get(path) ?? { path, before, after });
   turn.wrote.set(path, after);
+  turn.imports.set(path, after);
 };
 
 export const turnsImported = (root: string, writes: HostWrite[]): void => running.get(root)?.forEach((turn) => writes.forEach((write) => noted(turn, write)));
@@ -84,7 +85,7 @@ export function turnWatch(root: string): TurnWatch {
   let baseline = new Map<string, Seen>();
   const wrote = new Map<string, string>();
   const unkept = new Map<string, string>();
-  const turn: Running = { alone: true, host: new Map(), wrote };
+  const turn: Running = { alone: true, host: new Map(), wrote, imports: new Map() };
   let kept: UndoFile[] | null = null;
   let moved: ChangedFile[] = [];
 
@@ -104,6 +105,7 @@ export function turnWatch(root: string): TurnWatch {
     baseline = new Map();
     wrote.clear();
     turn.host.clear();
+    turn.imports.clear();
     unkept.clear();
     kept = null;
     moved = [];
@@ -146,6 +148,15 @@ export function turnWatch(root: string): TurnWatch {
     return (before ?? '') === after && (before === null) === (info === null) ? null : { path, before, after };
   };
 
+  const sinceImport = (file: UndoFile): ChangedFile[] => {
+    const imported = turn.imports.get(file.path);
+    if (imported === undefined) {
+      return [file];
+    }
+
+    return imported === file.after ? [] : [{ ...file, before: imported }];
+  };
+
   const changeOf = async (path: string): Promise<TurnChange | null> => {
     const was = baseline.get(path);
     const info = await stat(join(root, path)).catch(() => null);
@@ -170,7 +181,7 @@ export function turnWatch(root: string): TurnWatch {
     const unseen = [...wrote.keys()].some((path) => !paths.has(path));
     kept = turn.alone && !unseen && !net.includes('lost') ? files : null;
     running.get(root)?.delete(turn);
-    moved = files.filter((file) => turn.alone || wrote.has(file.path));
+    moved = files.filter((file) => turn.alone || wrote.has(file.path)).flatMap(sinceImport);
 
     return found.filter((change): change is TurnChange => change !== null);
   };
