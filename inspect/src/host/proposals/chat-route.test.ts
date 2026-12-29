@@ -63,3 +63,17 @@ it('keeps the chat that asked for the change, so the phone can show the card the
 
   expect((await listProposals(root)).map((proposal) => proposal.chat)).toEqual(['c1']);
 });
+
+it('keeps a proposal in the folder where it started when the person looks at another one', async () => {
+  const [project, other] = await Promise.all([mkdtemp(join(tmpdir(), 'chat-route-')), mkdtemp(join(tmpdir(), 'chat-route-'))]);
+  await mkdir(join(project, 'src'));
+  await writeFile(join(project, FILE), ON_DISK);
+  const proposals = chatProposals({ root: () => other, route: () => '/', supported: () => true, newId: () => 'p1', now: () => 'now' });
+
+  await proposals.write('chat', 'Claude', FILE, PROPOSED, project);
+
+  expect(await proposals.read('chat', FILE)).toBe(PROPOSED);
+  expect(await proposals.settle('chat')).toMatchObject({ changes: [{ before: ON_DISK, after: PROPOSED }] });
+  expect(await listProposals(project)).toHaveLength(1);
+  expect(await listProposals(other)).toEqual([]);
+});

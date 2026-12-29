@@ -1901,7 +1901,7 @@ describe('the design check at the end of a turn', () => {
     expect(asked(t)[1]!.text).toContain('src/a.svelte:3');
     expect(check).toHaveBeenCalledTimes(2);
     expect(propose.resume).toHaveBeenCalledWith('chat-1', 'p1');
-    expect(propose.explain).toHaveBeenCalledWith('p1', [invented], expect.any(String));
+    expect(propose.explain).toHaveBeenCalledWith('p1', [invented], expect.any(String), expect.any(String));
   });
 
   it('asks nothing when the turn holds', async () => {

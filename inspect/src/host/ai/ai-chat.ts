@@ -165,7 +165,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; undoIn?: Record<string, string>; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -182,6 +182,7 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
+const TURN_AWAY = 'This turn changed another version. Go back to it to undo.';
 const TURN_GONE = 'This turn can no longer be undone.';
 const INTERRUPTED_NOTE = 'Interrupted by a restart. It was not run again.';
 const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 1 ? 'helper' : 'helpers'}.`;
@@ -204,11 +205,11 @@ export type AiChatDeps = {
   review?: () => Promise<string | null>;
   roles?: () => Promise<string | null>;
   propose?: {
-    write: (chat: string, agent: string, path: string, content: string) => Promise<WriteRoute>;
+    write: (chat: string, agent: string, path: string, content: string, root: string) => Promise<WriteRoute>;
     settle: (chat: string, said: string) => Promise<Proposed | null>;
     resume: (chat: string, proposal: string) => Promise<void>;
     read: (chat: string, path: string) => Promise<string | null>;
-    explain: (proposal: string, findings: Finding[], why: string) => Promise<void>;
+    explain: (proposal: string, findings: Finding[], why: string, root: string) => Promise<void>;
   };
   check?: (root: string, changes: ChangedFile[]) => Promise<Finding[]>;
   record: (path: string, before: string, after: string, agent: string) => Promise<void>;
@@ -317,6 +318,7 @@ export function aiChat(deps: AiChatDeps) {
   const epoch = randomUUID();
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
+  const starting = new Map<string, number>();
   const taken = new Set<string>();
   let active: string | null = null;
   let loaded = false;
@@ -534,6 +536,8 @@ export function aiChat(deps: AiChatDeps) {
 
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.worksIn ?? deps.root();
 
+  const elsewhere = (chat: Chat): boolean => rootOf(chat) !== deps.root();
+
   const otherProjects = async (): Promise<string[]> => ((await deps.projects?.()) ?? []).filter((project) => project !== deps.root());
 
   const worktreesOf = (chat: Chat): string[] => (workdirOf(chat) ? (deps.runs?.dirsOf?.(chat.record.id) ?? [rootOf(chat)]) : [rootOf(chat)]);
@@ -546,11 +550,12 @@ export function aiChat(deps: AiChatDeps) {
     },
     write: async (path, content) => {
       const { root, rel } = placed(worktreesOf(chat), path);
-      if (workdirOf(chat)) {
+      if (!workdirOf(chat) && (await deps.propose?.write(chat.record.id, label(), rel, content, root)) === WriteRoute.Propose) {
+        return;
+      }
+      if (workdirOf(chat) || elsewhere(chat)) {
         await mkdir(dirname(join(root, rel)), { recursive: true });
         await writeFile(join(root, rel), content);
-      } else if ((await deps.propose?.write(chat.record.id, label(), rel, content)) === WriteRoute.Propose) {
-        return;
       } else {
         await deps.write(rel, content, label());
       }
@@ -567,10 +572,11 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     try {
-      for (const { path, before, after } of (await watch?.settle()) ?? []) {
+      const edited = (await watch?.settle()) ?? [];
+      for (const { path, before, after } of elsewhere(chat) ? [] : edited) {
         await deps.record(path, before, after, labelOf(chat.record.agent));
       }
-      watch && rootOf(chat) === deps.root() && (await offerTakeBack(chat, watch.takeBack()));
+      watch && (!elsewhere(chat) || !chat.record.cwd) && (await offerTakeBack(chat, watch.takeBack()));
       await checked(chat, proposed, watch?.changed() ?? [], said);
     } catch (error) {
       failed(error instanceof Error ? error.message : String(error), chat.record.id);
@@ -588,7 +594,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     const found = await deps.check(rootOf(chat), [...(proposed?.changes ?? []), ...written]);
     if (asked) {
-      asked.proposal && (await deps.propose?.explain(asked.proposal, found, said));
+      asked.proposal && (await deps.propose?.explain(asked.proposal, found, said, rootOf(chat)));
       return;
     }
     chat.unchecked = found.length ? { proposal: proposed?.proposal ?? null, findings: found } : null;
@@ -606,10 +612,15 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     const id = files && asked.takeBack === undefined ? `${TURN_ID}${chat.record.id}-${deps.now()}` : '';
-    id && (await keepTurnUndo(deps.root(), id, files!));
+    if (id) {
+      await keepTurnUndo(rootOf(chat), id, files!);
+      chat.record.undoIn = { ...chat.record.undoIn, [id]: rootOf(chat) };
+    }
     id && chat.timed && (chat.timed.undo = id);
     marked(chat, asked, id);
   };
+
+  const undoHome = (chat: Chat, id: string): string => chat.record.undoIn?.[id] ?? deps.root();
 
   const taking = new Set<string>();
 
@@ -620,12 +631,14 @@ export function aiChat(deps: AiChatDeps) {
       return null;
     }
     taking.add(id);
-    const files = await readUndo(deps.root(), id);
-    const out = files ? await apply(files) : { ok: false as const, reason: TURN_GONE };
+    const home = undoHome(chat, id);
+    const away = home !== deps.root();
+    const files = away ? null : await readUndo(home, id);
+    const out = files ? await apply(files) : { ok: false as const, reason: away ? TURN_AWAY : TURN_GONE };
     out.ok && turns.judge((each) => each.undo === id, TurnVerdict.Undone);
-    if (out.ok || !files) {
+    if (out.ok || (!files && !away)) {
       marked(chat, asked, undefined);
-      await dropUndo(deps.root(), id);
+      await dropUndo(home, id);
     }
     const last = chat.record.items.at(-1);
     if (!out.ok && !(last?.kind === ItemKind.Note && last.text === out.reason)) {
@@ -638,7 +651,7 @@ export function aiChat(deps: AiChatDeps) {
     return out;
   };
 
-  const dropTurns = (chat: Chat) => Promise.all(chat.record.items.map((item) => (item.kind === ItemKind.User && item.takeBack ? dropUndo(deps.root(), item.takeBack) : null)));
+  const dropTurns = (chat: Chat) => Promise.all(chat.record.items.map((item) => (item.kind === ItemKind.User && item.takeBack ? dropUndo(undoHome(chat, item.takeBack), item.takeBack) : null)));
 
   const runEnded = async (chat: Chat) => {
     if (!workdirOf(chat)) {
@@ -1449,7 +1462,17 @@ export function aiChat(deps: AiChatDeps) {
     persist();
   };
 
-  async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[] = []): Promise<Outcome> {
+  async function turnIn(chat: Chat, input: Input, tried: string[] = []): Promise<Outcome> {
+    const { id } = chat.record;
+    starting.set(id, (starting.get(id) ?? 0) + 1);
+    try {
+      return await runTurn(chat, input, tried);
+    } finally {
+      starting.set(id, starting.get(id)! - 1);
+    }
+  }
+
+  async function runTurn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[]): Promise<Outcome> {
     const { record } = chat;
     chat.draft = false;
     const capped = tried.length === 0 ? (deps.spend?.admit(whoOf(record)) ?? null) : null;
@@ -2364,6 +2387,7 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
+    working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || (starting.get(chat.record.id) ?? 0) > 0).map(rootOf),
     rows: () => (load(), rows()),
     activeChat: (): string | null => active,
     dropEmpty: (keep: string) => {
