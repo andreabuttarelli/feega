@@ -10,5 +10,6 @@ export const LIMITS = {
   boardTextBytes: 2 * MIB,
   fileBytes: 3 * MIB,
   sourceFiles: 100,
-  sourceBytes: 2 * MIB
+  sourceBytes: 2 * MIB,
+  sourceLookups: 400
 };

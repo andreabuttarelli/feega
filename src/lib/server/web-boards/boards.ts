@@ -113,25 +113,54 @@ async function contentsOf(files: RepoFiles, { folder, layout }: Loaded, imageUrl
   return made;
 }
 
-async function componentSourceOf(files: RepoFiles, item: Item): Promise<string> {
-  const spec = item.kind === ItemKind.Component ? parseComponent(item.content) : null;
-  const entry = spec ? await files.file(spec.file) : null;
+function makeSourceReader(files: RepoFiles): (item: Item) => Promise<string | null> {
+  const cache = new Map<string, string | null>();
+  let spent = 0;
 
-  return entry && entry.size <= LIMITS.textBytes ? (await files.blob(entry.sha)).toString('utf8') : '';
+  return async (item: Item): Promise<string | null> => {
+    const spec = item.kind === ItemKind.Component ? parseComponent(item.content) : null;
+    if (!spec) {
+      return '';
+    }
+    if (cache.has(spec.file)) {
+      return cache.get(spec.file) ?? null;
+    }
+    if (spent >= LIMITS.sourceBytes) {
+      return null;
+    }
+    const entry = await files.file(spec.file);
+    if (!entry) {
+      cache.set(spec.file, '');
+
+      return '';
+    }
+    if (entry.size > LIMITS.textBytes || spent + entry.size > LIMITS.sourceBytes) {
+      cache.set(spec.file, null);
+
+      return null;
+    }
+    spent += entry.size;
+    const text = (await files.blob(entry.sha)).toString('utf8');
+    cache.set(spec.file, text);
+
+    return text;
+  };
 }
 
 async function shotsOf(files: RepoFiles, folder: Folder, { items, raw }: Contents, url: (item: string) => string): Promise<Record<string, Shot>> {
-  const shots = await Promise.all(
-    items
-      .filter((item) => PICTURED_KINDS.has(item.kind))
-      .map(async (item): Promise<[string, Shot]> => {
-        const original = { ...item, content: raw.get(item.id) ?? '' };
-        const current = `${PICTURES_DIR}/${pictureFileOf(item.id, stampFor(original, await componentSourceOf(files, original)))}`;
-        const found = folder.has(current) || pictureIn(folder, item) !== null;
-
-        return [item.id, { picture: found ? url(item.id) : null, older: found && !folder.has(current) }];
-      })
-  );
+  const sourceOf = makeSourceReader(files);
+  const shots: [string, Shot][] = [];
+  for (const item of items) {
+    if (!PICTURED_KINDS.has(item.kind)) {
+      continue;
+    }
+    const original = { ...item, content: raw.get(item.id) ?? '' };
+    const source = await sourceOf(original);
+    const current = source === null ? '' : `${PICTURES_DIR}/${pictureFileOf(item.id, stampFor(original, source))}`;
+    const isCurrent = source !== null && folder.has(current);
+    const found = isCurrent || pictureIn(folder, item) !== null;
+    shots.push([item.id, { picture: found ? url(item.id) : null, older: found && !isCurrent }]);
+  }
 
   return Object.fromEntries(shots);
 }

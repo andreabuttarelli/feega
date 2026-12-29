@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { FAKE_TOKEN, fakeGithub, type Seeded } from '$lib/server/web-boards/fake-github';
+import { LIMITS } from '$lib/server/web-boards/limits';
 import { pictureFileOf } from '../../../../../packages/boards/src/saved-picture';
 import { stampFor } from '../../../../../packages/boards/src/saved-picture-store';
 import { ItemKind, type Item } from '../../../../../packages/boards/src/model';
@@ -242,6 +244,144 @@ describe('what a board cannot reach', () => {
     serve(files({ ...many, [`${DIR}/hero.tsx`]: Object.keys(many).map((path) => `import '../../../${path}';`).join('\n') }));
 
     expect(Object.keys(await sources()).length).toBeLessThanOrEqual(100);
+  });
+
+  it('reads each component file once and not in a burst', async () => {
+    const spec = JSON.stringify({ file: 'src/Button.tsx', export: 'default', variants: [{ name: 'Default', props: {} }] });
+    const count = 20;
+    const sharedItems = Array.from({ length: count }, (_, at) => ({
+      id: `c${at}`,
+      kind: ItemKind.Component,
+      x: 0,
+      y: at * 100,
+      w: 200,
+      h: 80,
+      author: null,
+      source: `c${at}.json`
+    }));
+    const sharedFiles = Object.fromEntries(sharedItems.map((item) => [`${DIR}/${item.source}`, spec]));
+    const buttonSha = createHash('sha1').update('src/Button.tsx').digest('hex');
+
+    serve(files({ [`${DIR}/board.json`]: layout(sharedItems), ...sharedFiles }));
+    await launch();
+
+    expect(github.asked.filter((path) => path.endsWith(`/git/blobs/${buttonSha}`)).length).toBe(1);
+
+    const distinctItems = Array.from({ length: count }, (_, at) => ({
+      id: `d${at}`,
+      kind: ItemKind.Component,
+      x: 0,
+      y: at * 100,
+      w: 200,
+      h: 80,
+      author: null,
+      source: `d${at}.json`
+    }));
+    const distinctFiles = Object.fromEntries(
+      distinctItems.flatMap((item, at) => [
+        [`${DIR}/${item.source}`, JSON.stringify({ file: `src/d${at}.tsx`, export: 'default', variants: [{ name: 'Default', props: {} }] })],
+        [`src/d${at}.tsx`, `export const D${at} = () => null;`]
+      ])
+    );
+
+    github = fakeGithub(files({ [`${DIR}/board.json`]: layout(distinctItems), ...distinctFiles }));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const wrapped = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      const isBlob = url.pathname.includes('/git/blobs/');
+      if (isBlob) {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await Promise.resolve();
+      }
+      try {
+        return await github.send(input);
+      } finally {
+        if (isBlob) {
+          inFlight -= 1;
+        }
+      }
+    }) as typeof fetch;
+    vi.stubGlobal('fetch', wrapped);
+
+    await launch();
+
+    expect(maxInFlight).toBeLessThanOrEqual(4);
+  });
+
+  it('treats component source past the total budget as unknown so existing pictures show as older', async () => {
+    const chunk = 'x'.repeat(400 * 1024);
+    const items = Array.from({ length: 6 }, (_, at) => ({
+      id: `c${at}`,
+      kind: ItemKind.Component,
+      x: 0,
+      y: at * 100,
+      w: 200,
+      h: 80,
+      author: null,
+      source: `c${at}.json`
+    }));
+    const lastSpec = JSON.stringify({ file: 'src/c5.tsx', export: 'default', variants: [{ name: 'Default', props: {} }] });
+    const lastItem: Item = { ...items[5], content: lastSpec };
+    const lastPicture = `${DIR}/pictures/${pictureFileOf('c5', stampFor(lastItem, ''))}`;
+    const seeded: Record<string, Seeded> = {
+      [`${DIR}/board.json`]: layout(items),
+      [lastPicture]: Buffer.from('RIFFwebp')
+    };
+    for (let at = 0; at < items.length; at += 1) {
+      seeded[`${DIR}/c${at}.json`] = JSON.stringify({ file: `src/c${at}.tsx`, export: 'default', variants: [{ name: 'Default', props: {} }] });
+      seeded[`src/c${at}.tsx`] = chunk;
+    }
+    const lastSha = createHash('sha1').update('src/c5.tsx').digest('hex');
+
+    serve(files(seeded));
+    const { shots } = await (await launch()).json();
+
+    expect(github.asked.filter((path) => path.endsWith(`/git/blobs/${lastSha}`)).length).toBe(0);
+    expect(shots.c5).toEqual({ picture: `/api/cloud/boards/launch/files/c5?project=${PROJECT}`, older: true });
+  });
+
+  it('stops looking up candidate paths once the source file limit is reached', async () => {
+    const real = Object.fromEntries(Array.from({ length: LIMITS.sourceFiles }, (_, at) => [`src/r${at}.ts`, '']));
+    const extraDirs = Object.fromEntries(Array.from({ length: 30 }, (_, at) => [`src/d${at}/keep.ts`, '']));
+    const imports = [...Object.keys(real), ...Array.from({ length: 30 }, (_, at) => `src/d${at}/missing.ts`)];
+    serve(files({ ...real, ...extraDirs, [`${DIR}/hero.tsx`]: imports.map((path) => `import '../../../${path}';`).join('\n') }));
+
+    await sources();
+
+    const dirShas = Array.from({ length: 30 }, (_, at) => createHash('sha1').update(`tree:src/d${at}/`).digest('hex'));
+    const askedTrees = github.asked.filter((path) => dirShas.some((sha) => path.endsWith(`/git/trees/${sha}`)));
+
+    expect(askedTrees).toEqual([]);
+  });
+
+  it('stops looking up candidate paths once the source byte limit is reached', async () => {
+    const chunk = 'y'.repeat(500 * 1024);
+    const big = Object.fromEntries(Array.from({ length: 5 }, (_, at) => [`src/b${at}.ts`, chunk]));
+    const extraDirs = Object.fromEntries(Array.from({ length: 20 }, (_, at) => [`src/d${at}/keep.ts`, '']));
+    const imports = [...Object.keys(big), ...Array.from({ length: 20 }, (_, at) => `src/d${at}/missing.ts`)];
+    serve(files({ ...big, ...extraDirs, [`${DIR}/hero.tsx`]: imports.map((path) => `import '../../../${path}';`).join('\n') }));
+
+    await sources();
+
+    const dirShas = Array.from({ length: 20 }, (_, at) => createHash('sha1').update(`tree:src/d${at}/`).digest('hex'));
+    const askedTrees = github.asked.filter((path) => dirShas.some((sha) => path.endsWith(`/git/trees/${sha}`)));
+
+    expect(askedTrees).toEqual([]);
+  });
+
+  it('caps total candidate path lookups when imports miss across many folders', async () => {
+    const extraDirs = Object.fromEntries(Array.from({ length: 500 }, (_, at) => [`src/d${at}/keep.ts`, '']));
+    const imports = Array.from({ length: 500 }, (_, at) => `src/d${at}/missing.ts`);
+    serve(files({ ...extraDirs, [`${DIR}/hero.tsx`]: imports.map((path) => `import '../../../${path}';`).join('\n') }));
+
+    await sources();
+
+    const dirShas = new Set(Array.from({ length: 500 }, (_, at) => createHash('sha1').update(`tree:src/d${at}/`).digest('hex')));
+    const askedTrees = github.asked.filter((path) => path.includes('/git/trees/') && dirShas.has(path.split('/').pop() ?? ''));
+
+    expect(askedTrees.length).toBeLessThan(500);
   });
 });
 

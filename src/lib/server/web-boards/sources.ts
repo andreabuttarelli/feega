@@ -19,18 +19,36 @@ const FOLLOWS: [RegExp, Follow][] = [
 
 export async function sourcesOf(files: RepoFiles, frames: string[]): Promise<Record<string, string>> {
   const read: Record<string, string> = {};
+  const checked = new Set<string>();
   let spent = 0;
+  let lookups = 0;
+  let full = false;
+
+  const limitReached = (): boolean => full || Object.keys(read).length >= LIMITS.sourceFiles || spent >= LIMITS.sourceBytes || lookups >= LIMITS.sourceLookups;
 
   async function take(candidates: string[]): Promise<{ path: string; text: string } | null> {
     for (const path of candidates) {
+      if (limitReached()) {
+        return null;
+      }
       if (path in read) {
         return null;
       }
+      if (checked.has(path)) {
+        continue;
+      }
+      checked.add(path);
+      lookups += 1;
       const entry = await files.file(path);
       if (!entry) {
         continue;
       }
-      if (entry.size > LIMITS.textBytes || spent + entry.size > LIMITS.sourceBytes || Object.keys(read).length >= LIMITS.sourceFiles) {
+      if (entry.size > LIMITS.textBytes) {
+        return null;
+      }
+      if (spent + entry.size > LIMITS.sourceBytes || Object.keys(read).length >= LIMITS.sourceFiles) {
+        full = true;
+
         return null;
       }
       spent += entry.size;
@@ -71,7 +89,7 @@ export async function sourcesOf(files: RepoFiles, frames: string[]): Promise<Rec
   }
 
   queue.push(...frames.map((frame) => [frame]));
-  for (let next = queue.shift(); next; next = queue.shift()) {
+  for (let next = queue.shift(); next && !limitReached(); next = queue.shift()) {
     await follow(next);
   }
 
