@@ -3,7 +3,7 @@
 </script>
 
 <aside class="banner" data-testid="cloud-free-banner">
-  <p>Feega Cloud is free for a limited time, {days === 1 ? 'one day' : `${days} days`} left. After that it needs a Team plan for more than one editor. Cloud sandboxes are paid.</p>
+  <p>Feega Teams is free for a limited time, {days === 1 ? 'one day' : `${days} days`} left. After that a team with more than one editor needs a plan. Cloud projects are paid.</p>
 </aside>
 
 <style>

@@ -31,7 +31,7 @@ export function shownFor(step: Step, ctx: ShownContext): ViewMessage[] {
     [Step.Restarting]: quiet,
     [Step.Respawn]: [state(ServerState.Restarting)],
     [Step.Reload]: [state(ServerState.Running), { kind: ToView.Reload }],
-    [Step.Backoff]: [state(ServerState.Stopped, ctx.output || 'the dev server keeps exiting')]
+    [Step.Backoff]: [state(ServerState.Stopped, ctx.output || 'the app keeps exiting')]
   };
   return shown[step];
 }

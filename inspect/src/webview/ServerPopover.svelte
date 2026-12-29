@@ -23,9 +23,9 @@
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content class="server-popover" align="start" sideOffset={8}>
-      <h3>Dev server</h3>
+      <h3>Your app</h3>
       <p class="status"><span class="dot {look.dot}"></span>{look.label}{uptime && server === ServerState.Running ? ` · ${uptime}` : ''}</p>
-      {#if info?.attached}<p class="note">Attached to a server Feega did not start.</p>{/if}
+      {#if info?.attached}<p class="note">Attached to an app Feega did not start.</p>{/if}
       {#if info && !info.attached && info.keptMinutes > 0}<p class="note" data-testid="kept-note">Keeps running {info.keptMinutes} min after the panel closes.</p>{/if}
       {#if error}<pre class="error">{error}</pre>{/if}
       {#if info}
@@ -47,8 +47,8 @@
       </div>
       {#if onattach}
         <form onsubmit={(event) => (event.preventDefault(), address.trim() && onattach(address))}>
-          <input bind:value={address} aria-label="Dev server address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
-          <button type="submit" class="action">Attach to a running server</button>
+          <input bind:value={address} aria-label="App address" data-testid="attach-url" placeholder="http://localhost:5173" spellcheck="false" />
+          <button type="submit" class="action">Attach to a running app</button>
         </form>
       {/if}
     </Popover.Content>

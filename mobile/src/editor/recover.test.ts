@@ -116,7 +116,7 @@ describe('after the editor stayed silent', () => {
     const decision = afterPatience(Check.Gone, false);
 
     expect(decision.move).toBe(Move.Fail);
-    expect(decision.line).toBe('The machine stopped before the project opened. Try again.');
+    expect(decision.line).toBe('The project stopped before it opened. Try again.');
   });
 
   it('keeps waiting when the status is unsure', () => {

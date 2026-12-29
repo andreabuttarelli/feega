@@ -135,7 +135,7 @@ export default function Paywall() {
                     <Text style={styles.figure}>{credits.toLocaleString()} credits</Text>
                     {multiple ? <Text style={styles.pill}>{multiple}</Text> : null}
                   </View>
-                  {hours ? <Text style={styles.unit}>about {hours} {plural(hours)} of cloud machine a month, or AI</Text> : null}
+                  {hours ? <Text style={styles.unit}>about {hours} {plural(hours)} in Cloud a month, or AI</Text> : null}
                 </View>
               ) : null}
               <View style={styles.ticks}>

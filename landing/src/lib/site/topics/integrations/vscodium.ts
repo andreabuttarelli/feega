@@ -21,7 +21,7 @@ export const VSCODIUM: Topic = {
       heading: 'Why the pairing makes sense',
       html: `<p>People choose VSCodium to keep their editor free of things they didn't ask for. Feega fits that. The licence is Apache-2.0 and the code is on GitHub. There's no account, and your code stays on your machine. It doesn't call an AI model either: every edit is a fixed mapping from a panel control to a class or a CSS rule, in code you can read.</p>
 <p>Feega does have one network feature: anonymous usage counts (how often it opens, how many edits, which framework and styling system), without code or file paths. They follow the editor's telemetry setting as well as Feega's own <code>feegaInspect.telemetry</code>. VSCodium turns telemetry off by default, so on a default install the counts are off too. Set <code>feegaInspect.telemetry</code> to false if you want to be sure.</p>
-<p>The dev server Feega starts is your own project's server, bound to the local loopback address on a free port. The preview panel loads it from there. Nothing about your app goes through a Feega server, because there isn't one: the extension is the whole product, and Feega Cloud, when it comes, will be a separate and optional thing.</p>`
+<p>The dev server Feega starts is your own project's server, bound to the local loopback address on a free port. The preview panel loads it from there. Nothing about your app goes through a Feega server, because there isn't one: the extension is the whole product, and Feega Cloud is a separate and optional thing.</p>`
     },
     {
       heading: 'What you get after install',

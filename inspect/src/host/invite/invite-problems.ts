@@ -19,7 +19,7 @@ export type ProblemView = { message: string; action: Action };
 
 export const RULES: Record<Problem, ProblemView> = {
   [Problem.Unreachable]: { message: "Can't reach Feega right now. Your project is fine. Try again in a moment.", action: Action.Retry },
-  [Problem.NotAvailable]: { message: "Client invites aren't available on this Feega server yet.", action: Action.None },
+  [Problem.NotAvailable]: { message: "Client invites aren't available in Feega yet.", action: Action.None },
   [Problem.SignedOut]: { message: 'Sign in to invite a client', action: Action.SignIn },
   [Problem.NoRemote]: { message: 'This project has no GitHub remote. Push it to GitHub, then open Invite client again.', action: Action.None },
   [Problem.NoAccountApi]: { message: "This editor can't reach Feega. Update the extension and try again.", action: Action.None },

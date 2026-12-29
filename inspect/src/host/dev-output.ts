@@ -49,7 +49,7 @@ export const FAILURES: Record<Failure, FailureRow> = {
   [Failure.Syntax]: { pattern: /SyntaxError/, message: () => 'The app has a syntax error', action: FailureAction.ShowLogs, fatal: false },
   [Failure.NeedsEnv]: { pattern: /Invalid environment variables|MissingSecret|Please define a [`'"]?secret|AUTH_SECRET|URL and Key are required|Missing required environment variable|environment variables? (?:is |are )?(?:required|missing|not set)/i, message: envMessage, action: FailureAction.ShowLogs, fatal: true },
   [Failure.BuildFailed]: { pattern: /Application bundle generation failed|Module build failed|Build failed with \d+ error|Failed to compile\b/i, message: () => 'The app failed to build', action: FailureAction.ShowLogs, fatal: true },
-  [Failure.ChildExited]: { pattern: /Command failed with exit code [1-9]|ELIFECYCLE|\bexited \([1-9]\d*\)|exited with code [1-9]/, message: () => 'A process of the dev server exited with an error', action: FailureAction.ShowLogs, fatal: true }
+  [Failure.ChildExited]: { pattern: /Command failed with exit code [1-9]|ELIFECYCLE|\bexited \([1-9]\d*\)|exited with code [1-9]/, message: () => 'A process of the app exited with an error', action: FailureAction.ShowLogs, fatal: true }
 };
 
 export const INSTALL_FAILURES: readonly Failure[] = [Failure.MissingDeps, Failure.PortInUse, Failure.MissingModule, Failure.Syntax];
