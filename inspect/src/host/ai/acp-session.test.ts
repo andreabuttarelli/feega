@@ -730,3 +730,46 @@ describe('a streamed reply', () => {
     expect(kinds.lastIndexOf(AgentEventKind.Thought)).toBeLessThan(kinds.indexOf(AgentEventKind.Text));
   });
 });
+
+describe('a file an import just wrote', () => {
+  const openSealed = async (yes: boolean) => {
+    const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+    const events: AgentEvent[] = [];
+    const written: string[] = [];
+    const asked: string[][] = [];
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE] },
+      { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Auto, emit: (event) => events.push(event), confirmChange: async (paths) => (asked.push(paths), yes), files: { read: async () => '', write: async (path) => void written.push(path) } }
+    );
+    sessions.push(session);
+
+    return { dir: realpathSync(dir), written, asked, session };
+  };
+
+  it('is not written again in the same turn without the person', async () => {
+    const { written, asked, session } = await openSealed(false);
+
+    await session.send('applied src/page.svelte', []);
+
+    expect(asked).toEqual([['src/page.svelte']]);
+    expect(written).toEqual([]);
+  });
+
+  it('is written when the person agrees', async () => {
+    const { written, session } = await openSealed(true);
+
+    await session.send('applied src/page.svelte', []);
+
+    expect(written).toHaveLength(1);
+  });
+
+  it('is an ordinary file again in the next turn', async () => {
+    const { dir, written, asked, session } = await openSealed(false);
+
+    await session.send('applied src/page.svelte', []);
+    await session.send(`write ${join(dir, 'src/page.svelte')}`, []);
+
+    expect(asked).toHaveLength(1);
+    expect(written).toHaveLength(1);
+  });
+});

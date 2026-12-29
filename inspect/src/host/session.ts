@@ -334,6 +334,7 @@ import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import'
 import { designsHost } from './designs-host';
 import type { Replacement } from './design-data/apply';
 import { designImport, penFiles } from './design-data/host';
+import { Change as ImportChange } from './design-data/change';
 import { handoffOf } from './design-data/handoff';
 import { readPenpot } from './penpot/read-file';
 import { waitForPage } from './route-answers';
@@ -795,6 +796,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const goals = goalsStore(() => root);
   const goalsShown = async () => post({ kind: ToView.Goals, goals: await goals.load() });
   const ai = aiChat({
+    confirmChange: (paths) => replaceAsks.ask(paths.map((path) => ({ title: basename(path), detail: path, change: ImportChange.Again }))),
     face: () => projectFace,
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {

@@ -4,13 +4,14 @@
   import { CtaLook } from './cta-look';
   import { DialogSize } from './dialog';
   import type { Replacement } from '../host/design-data/apply';
+  import { Change } from '../host/design-data/change';
 
   let { replaced, onanswer }: { replaced: Replacement[]; onanswer: (yes: boolean) => void } = $props();
 </script>
 
 <Dialog label="The import changes your app" testid="import-replace-dialog" size={DialogSize.Small} onescape={() => onanswer(false)} onclose={() => onanswer(false)}>
   <h2>The import changes your app</h2>
-  <p>Feego wants to write these. One Undo takes all of it back.</p>
+  <p>{replaced.some(({ change }) => change === Change.Again) ? 'Feego wants to change what the import just wrote.' : 'Feego wants to write these. One Undo takes all of it back.'}</p>
   <ul data-testid="import-replaced">
     {#each replaced as { title, detail, change } (detail + title)}<li title={detail}>{title}<small>{change} · {detail}</small></li>{/each}
   </ul>

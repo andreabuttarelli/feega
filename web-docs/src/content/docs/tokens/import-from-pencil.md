@@ -17,6 +17,8 @@ Feego reads your design file and your project, then proposes where each thing go
 
 Boards need only your ok in the chat. Before anything is written into your app, or added to a board you already have, Feega lists the files and asks once. **Undo** or the **Changes** list reverts the whole import at once.
 
+After an import into your app, Feego stops with a short summary. If it wants to change those files again in the same turn, Feega asks you first.
+
 A file that is too big is not read, and Feega says so.
 
 ## Pencil files

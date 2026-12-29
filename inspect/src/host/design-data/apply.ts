@@ -10,7 +10,9 @@ import { EditOp } from '../figma-view';
 import type { WriteResult } from '../figma-import';
 import type { DesignTool } from '../design-tool';
 import { DesignRefusal, type DesignData, type ScreenAsk } from './types';
+import { Change } from './change';
 import { findItem } from './outline';
+import { PLACED } from './placed';
 import { shelfNamed, shelvesOf } from './shelves';
 import { BOARDS_DIR, LAYOUT_FILE } from '@feega/boards/model';
 import type { Shelf } from '../figma-board';
@@ -27,11 +29,6 @@ export type Decision = { id: string; into: Into; route?: string; file?: string; 
 export type TokenAsk = { add?: string[] | 'all'; change?: string[] };
 
 export type ApplyAsk = { items?: Decision[]; tokens?: TokenAsk };
-
-export enum Change {
-  Created = 'new',
-  Changed = 'changes'
-}
 
 export type Replacement = { title: string; detail: string; change: Change };
 
@@ -51,6 +48,7 @@ export type Applied = {
   boards: { id: string; name: string }[];
   files: string[];
   wrote: string;
+  next?: string;
   tokens: { added: string[]; changed: string[]; skipped: string[] };
   warnings: string[];
 };
@@ -251,6 +249,7 @@ export async function applyDesign(data: DesignData, ask: ApplyAsk, deps: ApplyDe
     boards: (madeOf(offer, fresh).boards ?? []).map(({ id, name }) => ({ id, name })),
     files: wrote,
     wrote: `${WROTE} ${wrote.join(', ')}`,
+    ...(wrote.some((path) => !path.startsWith(FEEGA_FOLDER)) && { next: PLACED }),
     tokens: {
       added: chosen.filter((row) => row.action === DiffAction.Add).map((row) => row.name),
       changed: changed.map((row) => row.name),
