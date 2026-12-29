@@ -11,7 +11,8 @@ const RECOVERY: Record<ConnectionKind, Recovery> = {
   [ConnectionKind.Lan]: Recovery.Retry,
   [ConnectionKind.Remote]: Recovery.Retry,
   [ConnectionKind.Cloud]: Recovery.Retry,
-  [ConnectionKind.Link]: Recovery.Repair
+  [ConnectionKind.Link]: Recovery.Repair,
+  [ConnectionKind.Project]: Recovery.Retry
 };
 
 const FIRST_DELAY_MS = 1000;
@@ -42,7 +43,7 @@ export const STATE_LINE: Record<LinkState, string> = {
 };
 
 export type KeeperPorts = {
-  attempt: () => Promise<void>;
+  attempt: () => Promise<unknown>;
   sleep: (ms: number) => Promise<void>;
   onState: (state: LinkState, note: string) => void;
   stopped: () => boolean;
