@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { BALL, BEAT_MOVES, BODY_SHARE, CENTRE, PAD, VIEW, decalMatrix, fitMatrix, joined, morphArcPath, turned, type Matrix, type MorphFeature, type MoveOp, type ShapeRow } from '../../../packages/faces/src';
-import { useLivingFace, type Nudge } from './use-living-face';
+import { useLivingFace, type Mood, type Nudge } from './use-living-face';
 
 const INK = '#ffffff';
 const SMALL_FACE = 90;
@@ -50,10 +50,10 @@ function Shape({ feature, yaw, place }: { feature: MorphFeature; yaw: number; pl
   return <Rect transform={joined(place, decalMatrix(feature.x + yaw, feature.y), turned(feature.tilt))} x={-feature.w / 2} y={-feature.h / 2} width={feature.w} height={feature.h} rx={Math.min(feature.w, feature.h) / 2} fill={INK} />;
 }
 
-type Props = { start: string; row: ShapeRow; size: number };
+type Props = { start: string; row: ShapeRow; size: number; mood?: Mood };
 
-function Drawing({ start, row, drawSize, onNudge }: { start: string; row: ShapeRow; drawSize: number; onNudge: (nudge: Nudge | null) => void }) {
-  const spec = useLivingFace(start, drawSize < SMALL_FACE ? HALF_RATE_MS : FULL_RATE_MS, onNudge);
+function Drawing({ start, row, mood, drawSize, onNudge }: { start: string; row: ShapeRow; mood?: Mood; drawSize: number; onNudge: (nudge: Nudge | null) => void }) {
+  const spec = useLivingFace(start, drawSize < SMALL_FACE ? HALF_RATE_MS : FULL_RATE_MS, onNudge, mood);
   const place = joined(fitMatrix(row), turned(spec.roll, CENTRE, CENTRE));
 
   return (
@@ -65,14 +65,14 @@ function Drawing({ start, row, drawSize, onNudge }: { start: string; row: ShapeR
   );
 }
 
-export function LivingFeatures({ start, row, size }: Props) {
+export function LivingFeatures({ start, row, size, mood }: Props) {
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const unit = (size * BODY_SHARE) / BALL;
   const transform = useMove(nudge, unit);
 
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.centre, { transform }]}>
-      <Drawing start={start} row={row} drawSize={VIEW * unit} onNudge={setNudge} />
+      <Drawing start={start} row={row} mood={mood} drawSize={VIEW * unit} onNudge={setNudge} />
     </Animated.View>
   );
 }

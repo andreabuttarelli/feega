@@ -10,7 +10,7 @@ export function LegalLine() {
     <Text style={styles.line}>
       By continuing you agree to the{' '}
       <Text style={styles.link} accessibilityRole="link" onPress={open(LEGAL.terms)}>Terms</Text> and the{' '}
-      <Text style={styles.link} accessibilityRole="link" onPress={open(LEGAL.privacy)}>Privacy policy</Text>.
+      <Text style={styles.link} accessibilityRole="link" onPress={open(LEGAL.privacy)}>{'Privacy\u00a0policy'}</Text>.
     </Text>
   );
 }

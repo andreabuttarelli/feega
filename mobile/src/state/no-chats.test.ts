@@ -3,11 +3,11 @@ import { NoChatsAction, noChats } from './no-chats';
 
 describe('noChats', () => {
   it('connected: a button that starts a chat', () => {
-    expect(noChats({ connected: true, online: true })).toEqual({ title: 'No chats yet', note: 'Start one and an agent answers here.', action: NoChatsAction.StartChat });
+    expect(noChats({ connected: true, online: true })).toEqual({ title: 'No chats yet', note: 'Start one and Feego answers here.', action: NoChatsAction.StartChat });
   });
 
   it('nothing connected: a button that opens the start', () => {
-    expect(noChats({ connected: false, online: false })).toEqual({ title: 'No chats yet', note: 'Choose where Feega runs and your agents show up here.', action: NoChatsAction.ConnectComputer });
+    expect(noChats({ connected: false, online: false })).toEqual({ title: 'No chats yet', note: 'Choose where Feega runs and your chats show up here.', action: NoChatsAction.ConnectComputer });
   });
 
   it('paired but not reachable: says so and offers to try again, not to start a chat', () => {

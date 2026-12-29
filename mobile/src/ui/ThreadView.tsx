@@ -88,7 +88,7 @@ const FEEGA_ORIGIN = 'feega';
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
-const WAIT_NOTE = 'Still looking for your agents. Try again in a moment.';
+const WAIT_NOTE = 'Still getting ready. Try again in a moment.';
 const SHEET_SETTLE_MS = 450;
 
 type Sent = { text: string; chips: Context[]; photos: Photo[] };
@@ -495,7 +495,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
           onStop={() => transport.stop(id)}
           onFace={() => setMenu(true)}
           working={working}
-          placeholder={working ? 'Add a message for the agent' : undefined}
+          placeholder={working ? 'Add a message' : undefined}
         />
       )}
       {menu && (

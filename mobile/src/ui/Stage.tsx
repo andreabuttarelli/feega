@@ -16,10 +16,12 @@ export function Stage({ title, note, art, actions, children }: Props) {
     <Screen center={<Wordmark />} actions={actions} body={Body.Fixed}>
       <Centered width={Column.Form}>
         <ScrollView style={styles.fill} contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottom, space.s4) }]} keyboardShouldPersistTaps="handled">
-          <View style={styles.art}>{art}</View>
-          <View style={styles.copy}>
-            <Text style={type.large}>{title}</Text>
-            {note ? <Text style={styles.note}>{note}</Text> : null}
+          <View style={styles.hero}>
+            <View>{art}</View>
+            <View style={styles.copy}>
+              <Text style={styles.title}>{title}</Text>
+              {note ? <Text style={styles.note}>{note}</Text> : null}
+            </View>
           </View>
           <View style={styles.actions}>{children}</View>
         </ScrollView>
@@ -30,9 +32,10 @@ export function Stage({ title, note, art, actions, children }: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { flexGrow: 1, paddingHorizontal: space.gutter, gap: space.s6 },
-  art: { flex: 1 },
-  copy: { gap: space.s3 },
-  note: { ...type.body, color: color.text2 },
+  content: { flexGrow: 1, paddingHorizontal: space.gutter, gap: space.s4 },
+  hero: { flexGrow: 1, justifyContent: 'center', gap: space.s4 },
+  copy: { gap: space.s2 },
+  title: { ...type.large, textAlign: 'center' },
+  note: { ...type.body, color: color.text2, textAlign: 'center' },
   actions: { gap: space.s2 }
 });

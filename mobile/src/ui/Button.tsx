@@ -12,7 +12,7 @@ export enum ButtonLook {
 
 const LARGE_HEIGHT = 58;
 const PRIMARY_HEIGHT = 58;
-const REGULAR_HEIGHT = 54;
+export const BUTTON_HEIGHT = 54;
 const SMALL_HEIGHT = 32;
 const SMALL_SLOP = (TAP - SMALL_HEIGHT) / 2;
 
@@ -54,7 +54,7 @@ const ICON_BOX = 20;
 const PRESSED_OPACITY = 0.7;
 
 const styles = StyleSheet.create({
-  base: { minHeight: REGULAR_HEIGHT, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
+  base: { minHeight: BUTTON_HEIGHT, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
   large: { minHeight: LARGE_HEIGHT },
   small: { minHeight: SMALL_HEIGHT, height: SMALL_HEIGHT, paddingHorizontal: space.s4 },
   smallLabel: type.label,

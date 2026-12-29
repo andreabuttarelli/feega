@@ -26,7 +26,7 @@ function Routes() {
       <Stack.Protected guard={gate === Gate.NewPassword}>
         <Stack.Screen name="new-password" />
       </Stack.Protected>
-      <Stack.Protected guard={session === null}>
+      <Stack.Protected guard={session === null} redirectTo={landingOf(gate)}>
         <Stack.Screen name="login" />
         <Stack.Screen name="email" />
       </Stack.Protected>
