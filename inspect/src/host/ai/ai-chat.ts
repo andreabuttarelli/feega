@@ -188,7 +188,7 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; elsewhere: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
-const IMPORT_KEPT = 'This turn cannot be undone from the chat. Use Undo: it takes the import back in one step.';
+const IMPORT_KEPT = 'To take this import back, use Undo in the page toolbar. Later changes can stop it.';
 const TURN_AWAY = 'This turn changed another version. Go back to it to undo.';
 const TURN_GONE = 'This turn can no longer be undone.';
 const INTERRUPTED_NOTE = 'Interrupted by a restart. It was not run again.';
