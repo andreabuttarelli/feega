@@ -219,3 +219,15 @@ describe('boards', () => {
     expect(written(write).map((draft) => draft.path)).toContain('.feega/boards/quote-card/frame-quote-card.svelte');
   });
 });
+
+describe('who a board item says it came from', () => {
+  it('names the tool the design was read from', async () => {
+    const { design, write } = await setup({ taken: [], files: {} });
+
+    await design.run(DesignOp.Apply, { ...pen, items: [{ id: 'quote-card', into: Into.Board }] });
+
+    const layout = written(write).find((draft) => draft.path.endsWith('board.json'))!.content;
+    expect(layout).toContain('"author":"Pencil import"');
+  });
+});
+

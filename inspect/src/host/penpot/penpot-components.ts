@@ -6,6 +6,7 @@ import { camel, slug } from '@feega/figma-components/safe';
 import { NodeKind, PropKind, type BoxNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from '@feega/figma-components/tree';
 import { NodeKind as DrawnKind } from '../design-paste/design-node';
 import { nodeOf } from '../design-paste/drawn-tree';
+import { DesignTool } from '../design-tool';
 import type { DesignSource } from '../figma-components';
 import { boardsOf } from './file-outline';
 import { Naming, Shapes, penpotScene } from '../penpot-paste/penpot-scene';
@@ -196,4 +197,4 @@ function familiesOf(value: unknown): string[] {
   return Object.entries(value).flatMap(([key, each]) => (key === FONT_FAMILY_KEY && typeof each === 'string' && each ? [each] : familiesOf(each)));
 }
 
-export const penpotSource = (file: unknown): DesignSource => ({ images: {}, imageRefs: [], fonts: [...new Set(familiesOf(objectOf(file).data).map(fontFamilyOf).filter(Boolean))], read: () => ({ design: penpotDesignFile(file), screens: penpotScreens(file) }) });
+export const penpotSource = (file: unknown): DesignSource => ({ tool: DesignTool.Penpot, images: {}, imageRefs: [], fonts: [...new Set(familiesOf(objectOf(file).data).map(fontFamilyOf).filter(Boolean))], read: () => ({ design: penpotDesignFile(file), screens: penpotScreens(file) }) });
