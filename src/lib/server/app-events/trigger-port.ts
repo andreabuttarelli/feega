@@ -26,6 +26,7 @@ export type TriggerPort = {
   active: (connectedAccountIds: string[]) => Promise<ActiveTrigger[]>;
   kinds: (toolkits: string[]) => Promise<(EventKind & { toolkit: string })[]>;
   connected: (orgId: string) => Promise<string[]>;
+  appName: (slug: string) => Promise<string>;
   connectors: (orgId: string) => Promise<Record<string, string[]>>;
   accounts: (orgId: string) => Promise<string[]>;
 };

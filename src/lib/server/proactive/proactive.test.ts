@@ -23,10 +23,12 @@ const NOON = Date.parse('2026-12-29T11:00:00Z');
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-const kind = (toolkit: string, slug: string, required: string[] = []) => ({ toolkit, slug, name: slug, description: '', config: { required } });
+const kind = (toolkit: string, slug: string, required: string[] = [], titles: Record<string, string> = {}) => ({ toolkit, slug, name: slug, description: '', config: { required, properties: Object.fromEntries(Object.entries(titles).map(([field, title]) => [field, { title }])) } });
+
+const NAMES: Record<string, string> = { gmail: 'Gmail', quux: 'Quux', zorblax: 'Zorblax', discord: 'Discord' };
 
 const port = {
-  kinds: async (apps: string[]) => [kind('gmail', 'GMAIL_NEW'), kind('github', 'GITHUB_PR', ['owner', 'repo']), kind('zorblax', 'ZORBLAX_PINGED'), kind('quux', 'QUUX_MADE', ['team_id'])].filter((one) => apps.includes(one.toolkit))
+  kinds: async (apps: string[]) => [kind('gmail', 'GMAIL_NEW'), kind('github', 'GITHUB_PR', ['owner', 'repo']), kind('zorblax', 'ZORBLAX_PINGED'), kind('quux', 'QUUX_MADE', ['team_id']), kind('discord', 'DISCORD_NEW', ['guild_id', 'channel_id'], { guild_id: 'Server ID', channel_id: 'Channel Id' })].filter((one) => apps.includes(one.toolkit))
 } as unknown as TriggerPort;
 
 const routine = (over: Partial<Routine>): Routine => ({ id: 'weekly', name: 'Weekly check', enabled: true, trigger: { kind: TriggerKind.Cron, schedule: '30 12 * * *' }, agent: 'growth', prompt: 'Check pricing', scope: ['/'], limits: { runsPerDay: 3, tokensPerDay: 1000 }, ...over });
@@ -64,6 +66,7 @@ function world() {
     canEdit: async () => state.member,
     maySpend: async (_org, userId) => state.member && state.spenders.includes(userId),
     connected: async () => state.connected,
+    appName: async (app) => NAMES[app] ?? app,
     watches: (_org, apps, repo, assignments, choices) => followingOf(port, apps, repo, assignments, choices),
     subscribe: async () => undefined,
     notify: async (_project, run) => void pushed.push(run),
@@ -271,7 +274,7 @@ describe('the look at what is new', () => {
     await vi.waitFor(async () => expect((await w.runs())[0]).toMatchObject({ state: RunState.Done, result: 'proposed' }));
     machine.stop();
     expect(w.ran).toEqual([]);
-    expect(w.delivered).toMatchObject([{ agent: 'growth', from: expect.stringContaining('zorblax') }]);
+    expect(w.delivered).toMatchObject([{ agent: 'growth', from: 'Zorblax, Gmail' }]);
     expect(w.delivered[0].text).toContain('<untrusted-data>');
     expect(w.delivered[0].text).toContain('&lt;/untrusted-data>');
   });
@@ -349,6 +352,17 @@ describe('the look at what is new', () => {
     expect(w.told.filter((one) => one.text.includes('follow'))).toMatchObject([{ agent: 'growth', text: expect.stringContaining('gmail') }]);
   });
 
+  it('asks in the words of the app and of its fields', async () => {
+    const w = world();
+    w.state.routines = [];
+    w.state.connected = ['discord'];
+    const first = await w.enable();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    first.stop();
+
+    expect(w.questions).toMatchObject([{ text: 'Which Discord server and channel should I follow?' }]);
+  });
+
   it('asks once for what an app needs to be followed, and the answer switches it on', async () => {
     const w = world();
     w.state.routines = [];
@@ -357,7 +371,7 @@ describe('the look at what is new', () => {
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     first.stop();
 
-    expect(w.questions).toMatchObject([{ agent: 'growth', text: expect.stringContaining('quux'), brief: expect.stringContaining('team_id') }]);
+    expect(w.questions).toMatchObject([{ agent: 'growth', text: 'Which Quux team should I follow?', brief: expect.stringContaining('team_id') }]);
     expect((await w.store.project('p1'))!.watches).toEqual([]);
 
     w.state.choices = { quux: { team_id: 'T1', other: 'x' } };

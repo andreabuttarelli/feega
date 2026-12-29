@@ -8348,12 +8348,12 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet routinesPage()}
   <div data-testid="routines-panel">
-    <RoutinesPanel routines={routineRows} problems={routineProblems} note={routineNote} now={Date.now()} tohost={toHost} onask={askInChat} />
+    <RoutinesPanel routines={routineRows} agents={roster.defs} problems={routineProblems} note={routineNote} now={Date.now()} tohost={toHost} onask={askInChat} />
   </div>
 {/snippet}
 
 {#snippet phoneRoutines(onask: () => void)}
-  <RoutinesPanel routines={routineRows} problems={routineProblems} note={routineNote} now={Date.now()} tohost={toHost} {onask} />
+  <RoutinesPanel routines={routineRows} agents={roster.defs} problems={routineProblems} note={routineNote} now={Date.now()} tohost={toHost} {onask} />
 {/snippet}
 
 {#snippet logoBlock(place: LogoPlace)}

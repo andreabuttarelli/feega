@@ -9,7 +9,7 @@ export const NEWS_LIMIT_MS = 15 * 60_000;
 const NOTHING_NEW = 'Nothing new.';
 const NEWS_PROMPT = `New activity arrived while the person was away. Look at what it means for this project and prepare what would help. If it is a teammate's job, send it to them with a message. To read from a connected app use feega_app_tools with action find, then read. Send, post, comment, merge, publish, delete and buy nothing: draft it and ask here. If there is nothing to do, answer only: ${NOTHING_NEW}`;
 
-type Job = { id: string; agent: string; routineId: string | null; wokeBy: string; content: string; tokenCap: number };
+type Job = { id: string; agent: string; routineId: string | null; wokeBy: string; from?: string; content: string; tokenCap: number };
 
 type Note = { agent: string; wokeBy: string; line: string; ask?: string };
 
@@ -94,7 +94,7 @@ export function autoPilot(hands: AutoHands, api: AutoApi, now: () => number = Da
     const late = new Promise<{ error: string }>((resolve) => {
       limit = setTimeout(() => void hands.stop(job.id).finally(() => resolve({ error: 'too_long' })), NEWS_LIMIT_MS);
     });
-    const outcome = await Promise.race([hands.news(job.agent, job.wokeBy, [NEWS_PROMPT, ...untrustedLines(job.content)].join('\n\n'), job.id), late]).finally(() => clearTimeout(limit));
+    const outcome = await Promise.race([hands.news(job.agent, job.from ?? job.wokeBy, [NEWS_PROMPT, ...untrustedLines(job.content)].join('\n\n'), job.id), late]).finally(() => clearTimeout(limit));
     if ('error' in outcome) {
       return { result: Result.Failed };
     }
@@ -112,7 +112,7 @@ export function autoPilot(hands: AutoHands, api: AutoApi, now: () => number = Da
       }
       await api.proactive({ act: 'report', id: job.id, ...done });
       if (job.routineId) {
-        await hands.tell(job.agent, `Woke up by itself for ${job.wokeBy}. ${LINES[done.result]}`);
+        await hands.tell(job.agent, `Woke up by itself for ${job.from ?? job.wokeBy}. ${LINES[done.result]}`);
       }
     } finally {
       clearInterval(alive);

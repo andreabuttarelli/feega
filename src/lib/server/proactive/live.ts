@@ -29,7 +29,7 @@ import { RUN_HEADER } from '../../../../inspect/src/host/ai/credits-relay';
 import type { Ask } from './decide';
 import { proactiveDb, proactiveStoreOf } from './db-store';
 import type { Home, MachinePorts } from './machine-api';
-import { pushOf } from './notice';
+import { namedOf, pushOf } from './notice';
 import { appsAccess, runningHome } from '$lib/server/composio/apps-access-live';
 import { appsPort } from '$lib/server/composio/instance';
 import { RULES, Wake, runCredits, switchedOn, wakeOf } from './rules';
@@ -177,7 +177,12 @@ export async function recordConsent(orgId: string, toolkit: string, userId: stri
   }
 }
 
-const notify = async (project: Project, run: Run): Promise<void> => void (await pushToUsers({ store: dbNotifyStore, keys: vapidFromEnv() }, [project.userId], pushOf(run, `${WEB_ORIGIN}/app`)));
+const appName = (slug: string): Promise<string> => triggerPort().appName(slug);
+
+const notify = async (project: Project, run: Run): Promise<void> => {
+  const told = { ...run, wokeBy: await namedOf(appName, run.wokeBy, project.followed) };
+  await pushToUsers({ store: dbNotifyStore, keys: vapidFromEnv() }, [project.userId], pushOf(told, `${WEB_ORIGIN}/app`));
+};
 
 export const tickDeps = (): TickDeps => ({ store: proactiveStoreOf(proactiveDb()), now: Date.now, mayRun, facts, ask: askOf, start, notify, machineSpent });
 
@@ -203,6 +208,7 @@ export const machinePorts = (): MachinePorts => ({
   canEdit,
   maySpend,
   connected: async (orgId) => (eventsAvailable() ? triggerPort().connected(orgId) : []),
+  appName,
   watches: (_orgId, apps, repo, assignments, choices) => followingOf(triggerPort(), apps, repo, assignments, choices),
   subscribe,
   notify,

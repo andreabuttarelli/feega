@@ -5,6 +5,7 @@ import { memoryStore, type MemoryStore } from './memory-store';
 import { configKeyOf, type Subscription } from './store';
 import { applyApps } from './host-apps';
 import { Check, syncOrg } from './sync';
+import { composioTriggers } from './composio-triggers';
 import { TriggerError, TriggerFailure, type ActiveTrigger, type TriggerPort } from './trigger-port';
 
 const SECRET = 'whsec_test';
@@ -129,6 +130,7 @@ function fakePort(accounts: Record<string, string[]>) {
   let next = 0;
   const port: TriggerPort = {
     connected: async () => ['linear'],
+    appName: async (slug) => slug,
     connectors: async () => ({}),
     accounts: async (org) => accounts[org] ?? [],
     create: async (org, key) => {
@@ -304,5 +306,17 @@ describe('what a routine is given of an app event', () => {
     await handleAppEvent(post({ ...envelope(), data: { subject: 'Refund', message_text: 'PRIVATE' } }), deps(store));
 
     expect(store.queued[0].payload).toEqual({ subject: 'Refund' });
+  });
+});
+
+describe('the name of an app', () => {
+  const named = (fetcher: typeof fetch) => composioTriggers({ apiKey: 'k', fetcher }).appName('googlecalendar');
+
+  it('is the one the app gives itself', async () => {
+    expect(await named(async () => new Response(JSON.stringify({ name: 'Google Calendar' })))).toBe('Google Calendar');
+  });
+
+  it('starts with a capital when it cannot be read', async () => {
+    expect(await named(async () => new Response('', { status: 500 }))).toBe('Googlecalendar');
   });
 });

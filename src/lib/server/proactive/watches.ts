@@ -3,7 +3,7 @@ import type { TriggerPort } from '../app-events/trigger-port';
 import { RULES } from './rules';
 import type { Watch } from './store';
 
-type Schema = { required?: unknown };
+type Schema = { required?: unknown; properties?: Record<string, { title?: string } | undefined> };
 
 const REPO_FIELDS = ['owner', 'repo'] as const;
 
@@ -11,6 +11,12 @@ function requiredOf(schema: unknown): string[] {
   const required = (schema as Schema | null)?.required;
 
   return Array.isArray(required) ? (required as string[]) : [];
+}
+
+function labelOf(schema: unknown, field: string): string {
+  const title = (schema as Schema | null)?.properties?.[field]?.title ?? field;
+
+  return title.replace(/[\s_-]*\bids?$|_ids?$/i, '').replace(/[_-]+/g, ' ').trim().toLowerCase() || field;
 }
 
 const chosenFor = (schema: unknown, given: Record<string, string> = {}): Record<string, string> => Object.fromEntries(requiredOf(schema).flatMap((field) => (field in given ? [[field, given[field]]] : [])));
@@ -26,7 +32,7 @@ function filled(schema: unknown, repo: string | null, given: Record<string, unkn
 
 export type Choices = Record<string, Record<string, string>>;
 
-export type Need = { app: string; fields: string[] };
+export type Need = { app: string; fields: string[]; labels: string[] };
 
 export type Following = { watches: Watch[]; needs: Need[]; silent: string[] };
 
@@ -58,7 +64,7 @@ export async function followingOf(port: TriggerPort, apps: string[], repo: strin
   const needs = unwatched.flatMap((app) => {
     const kind = kinds.find((each) => each.toolkit === app);
 
-    return kind ? [{ app, fields: requiredOf(kind.config) }] : [];
+    return kind ? [{ app, fields: requiredOf(kind.config), labels: requiredOf(kind.config).map((field) => labelOf(kind.config, field)) }] : [];
   });
 
   return { watches, needs, silent: unwatched.filter((app) => !kinds.some((kind) => kind.toolkit === app)) };

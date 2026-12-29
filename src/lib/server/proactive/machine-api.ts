@@ -1,3 +1,4 @@
+import { namedOf, type AppName } from './notice';
 import { json } from '@sveltejs/kit';
 import type { Assignment } from '../../../../inspect/src/host/events/app-event';
 import { Caller, machineCallerOf, type MachineAuth } from '../cloud-sandbox/machine-auth';
@@ -23,6 +24,7 @@ export type MachinePorts = {
   home: (sandboxId: string) => Promise<Home | null>;
   canEdit: (orgId: string, userId: string) => Promise<boolean>;
   maySpend: (orgId: string, userId: string) => Promise<boolean>;
+  appName: AppName;
   connected: (orgId: string) => Promise<string[]>;
   watches: (orgId: string, apps: string[], repo: string | null, assignments: Assignment[], choices: Choices) => Promise<Following>;
   subscribe: (orgId: string) => Promise<void>;
@@ -140,21 +142,22 @@ async function handOver(ports: MachinePorts, project: Project, machineId: string
     const now = ports.now();
     const runnable = spending && run.state === RunState.Starting;
     if (runnable && !jobs.length && (await ports.store.move(run.id, run.state, { state: RunState.Running, movedAt: now, startedAt: now, machineId, machineFrom: await startOf(ports, project, machineId), charged: null, settled: false }))) {
-      jobs.push({ id: run.id, agent: run.agent, routineId: run.routineId, wokeBy: run.wokeBy, content: run.content, tokenCap: RULES.tokensPerRun });
+      jobs.push({ id: run.id, agent: run.agent, routineId: run.routineId, wokeBy: run.wokeBy, from: await namedOf(ports.appName, run.wokeBy, project.followed), content: run.content, tokenCap: RULES.tokensPerRun });
     }
     if (run.kind === RunKind.Tell && !run.inChat && (await ports.store.move(run.id, run.state, { inChat: true, content: '' }))) {
-      notes.push({ agent: run.agent, wokeBy: run.wokeBy, line: run.line });
+      notes.push({ agent: run.agent, wokeBy: await namedOf(ports.appName, run.wokeBy, project.followed), line: run.line });
     }
   }
 
   const questions = (project.needs ?? []).filter((need) => !project.told.includes(askedKey(need.app)));
   for (const need of project.agents[0] ? questions : []) {
-    notes.push({ agent: project.agents[0].id, wokeBy: need.app, line: `To follow what is new in ${need.app} I need one choice from you: ${need.fields.join(', ')}. Tell me here.`, ask: askBrief(need) });
+    const app = await ports.appName(need.app);
+    notes.push({ agent: project.agents[0].id, wokeBy: app, line: `Which ${app} ${(need.labels ?? need.fields).join(' and ')} should I follow?`, ask: askBrief(need) });
   }
 
   const unsaid = project.followed.filter((app) => !project.told.includes(app));
   if (unsaid.length && project.agents[0]) {
-    notes.push({ agent: project.agents[0].id, wokeBy: unsaid.join(', '), line: 'I now follow what is new there. Ask me to stop for this project, or disconnect the app.' });
+    notes.push({ agent: project.agents[0].id, wokeBy: await namedOf(ports.appName, unsaid.join(', '), unsaid), line: 'I now follow what is new there. Ask me to stop for this project, or disconnect the app.' });
   }
   if (project.agents[0] && (unsaid.length || questions.length)) {
     await ports.store.save({ ...project, told: [...project.told, ...unsaid, ...questions.map((need) => askedKey(need.app))] });

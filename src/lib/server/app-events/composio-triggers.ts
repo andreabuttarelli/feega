@@ -45,7 +45,15 @@ export function composioTriggers({ apiKey, fetcher = fetch }: Config): TriggerPo
 
   const accountsOf = async (orgId: string): Promise<RawAccount[]> => pages<RawAccount>('/connected_accounts', new URLSearchParams({ user_ids: orgId, statuses: 'ACTIVE' }));
 
+  const capitalized = (slug: string): string => slug.charAt(0).toUpperCase() + slug.slice(1);
+
   return {
+    appName: (slug) =>
+      call<{ name?: string }>(`/toolkits/${encodeURIComponent(slug)}`).then(
+        (toolkit) => toolkit.name ?? capitalized(slug),
+        () => capitalized(slug)
+      ),
+
     connected: async (orgId) => [...new Set((await accountsOf(orgId)).flatMap((account) => account.toolkit?.slug ?? []))],
 
     async connectors(orgId) {
