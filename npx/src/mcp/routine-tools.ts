@@ -4,7 +4,7 @@ import { loadAgents } from '../../../inspect/src/host/agent-files';
 import { DATA_AGENT } from '../../../inspect/src/host/data/data-agent';
 import { amend, compose, describeRoutine, nextText, type AppCatalog, type Changes } from '../../../inspect/src/host/routines/compose';
 import { TRIGGERS, TriggerKind, type Routine } from '../../../inspect/src/host/routines/routine';
-import { deleteRoutine, loadMuted, loadProblems, loadRoutines, loadZone, saveMuted, saveRoutine } from '../../../inspect/src/host/routines/store';
+import { deleteRoutine, loadFollows, loadProblems, loadRoutines, loadZone, saveFollows, saveRoutine } from '../../../inspect/src/host/routines/store';
 import type { Tool } from './tools';
 
 type Answer = (path: string, ask: { project?: string }, body?: unknown) => Promise<Record<string, unknown>>;
@@ -75,11 +75,12 @@ export function routineTools({ answer, cwd, now = Date.now }: RoutineDeps): Reco
   return {
     feega_app_follow: {
       description: 'Stop or restart following the news of a connected app in this project, when the person asks, for example "do not follow Gmail here". Following is on for every connected app.',
-      input: { app: z.string().describe('The app, as feega_routine_apps names it'), follow: z.boolean(), project: PROJECT },
-      run: async ({ app, follow, project }: { app: string; follow: boolean; project?: string }) => {
+      input: { app: z.string().describe('The app, as feega_routine_apps names it'), follow: z.boolean(), choices: z.record(z.string()).optional().describe('What the app needs to be followed, as asked in chat, such as a channel id'), project: PROJECT },
+      run: async ({ app, follow, choices, project }: { app: string; follow: boolean; choices?: Record<string, string>; project?: string }) => {
         const root = await rootOf(project);
-        const others = (await loadMuted(root)).filter((one) => one !== app);
-        await saveMuted(root, follow ? others : [...others, app]);
+        const kept = await loadFollows(root);
+        const others = kept.muted.filter((one) => one !== app);
+        await saveFollows(root, { muted: follow ? others : [...others, app], choices: { ...kept.choices, ...(choices && { [app]: choices }) } });
 
         return { app, followed: follow };
       }

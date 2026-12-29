@@ -133,7 +133,7 @@ import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record
 import { routineHost } from './routines/host';
 import { rowOf } from './routines/rows';
 import { eventNamesOf } from './routines/trigger-words';
-import { ROUTINES_DIR, loadMuted, loadRoutines, loadZone } from './routines/store';
+import { ROUTINES_DIR, loadFollows, loadRoutines, loadZone } from './routines/store';
 import { approveWake, wakePorts } from './wake/wake-host';
 import { askHost } from './ask-first/ask-host';
 import { fixesOffer, panelSend } from './ask-first/panel';
@@ -1397,7 +1397,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     tell: (agent, text) => ai.announce(agent, text),
     news: (agent, from, text, runId) => ai.news({ agent, from, text, runId }),
     changed: () => void routinesShown(),
-    muted: () => loadMuted(root),
+    muted: async () => (await loadFollows(root)).muted,
+    choices: async () => (await loadFollows(root)).choices,
+    ask: (agent, text, brief) => ai.ask(agent, text, brief),
     timezone: () => loadZone(root)
   });
   const signalsMemo = factsMemo();

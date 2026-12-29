@@ -169,7 +169,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting; aside?: string };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -1306,8 +1306,10 @@ export function aiChat(deps: AiChatDeps) {
     const standing = (await deps.standing?.()) || null;
     const role = record.handoff ? record.role : withRole(record.role, record.items);
     record.handoff = null;
+    const aside = record.aside;
+    delete record.aside;
 
-    return [role, memory, standing, workspace, skills, update, earlier, body].filter((part) => part !== null && part !== undefined).join('\n\n');
+    return [role, memory, standing, workspace, skills, update, earlier, aside, body].filter((part) => part !== null && part !== undefined).join('\n\n');
   }
 
   const outcomeOf = (chat: Chat, items: Item[]): Outcome => {
@@ -2033,6 +2035,20 @@ export function aiChat(deps: AiChatDeps) {
     return true;
   }
 
+  async function ask(slug: string, text: string, brief: string): Promise<boolean> {
+    load();
+    const busy = latestOf(slug);
+    busy && (await untilIdle(busy));
+    const told = await announce(slug, text);
+    const chat = latestOf(slug);
+    if (told && chat) {
+      chat.record.aside = brief;
+      persist();
+    }
+
+    return told;
+  }
+
   function exchange(id: string | undefined, typed: string, reply: string, by?: Sender) {
     const chat = target(id);
     if (!chat) {
@@ -2505,6 +2521,7 @@ export function aiChat(deps: AiChatDeps) {
     setup,
     endRun,
     announce,
+    ask,
     news,
     takeBack,
     exchange,

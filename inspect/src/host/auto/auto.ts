@@ -10,7 +10,7 @@ const NEWS_PROMPT = `New activity arrived while the person was away. Look at wha
 
 type Job = { id: string; agent: string; routineId: string | null; wokeBy: string; content: string; tokenCap: number };
 
-type Note = { agent: string; wokeBy: string; line: string };
+type Note = { agent: string; wokeBy: string; line: string; ask?: string };
 
 export type AutoReply = { on: boolean; next?: Record<string, number>; jobs?: Job[]; notes?: Note[] };
 
@@ -24,6 +24,8 @@ export type AutoHands = {
   news: (agent: string, from: string, text: string, runId: string) => Promise<{ reply: string } | { error: string }>;
   changed: () => unknown;
   muted: () => Promise<string[]>;
+  ask: (agent: string, text: string, brief: string) => Promise<unknown>;
+  choices: () => Promise<Record<string, Record<string, string>>>;
   timezone: () => Promise<string | null>;
 };
 
@@ -113,10 +115,10 @@ export function autoPilot(hands: AutoHands, api: AutoApi, now: () => number = Da
 
   async function sync(): Promise<void> {
     const timezone = await hands.timezone();
-    const reply = await api.proactive({ act: 'sync', ...(await published()), muted: await hands.muted(), ...(timezone && { timezone }) });
+    const reply = await api.proactive({ act: 'sync', ...(await published()), muted: await hands.muted(), choices: await hands.choices(), ...(timezone && { timezone }) });
     heard(reply);
     for (const note of reply.notes ?? []) {
-      await hands.tell(note.agent, `Worth knowing, from ${note.wokeBy}: ${note.line}`);
+      await (note.ask ? hands.ask(note.agent, note.line, note.ask) : hands.tell(note.agent, `Worth knowing, from ${note.wokeBy}: ${note.line}`));
     }
     for (const job of reply.jobs ?? []) {
       await work(job);

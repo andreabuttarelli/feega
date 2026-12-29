@@ -47,7 +47,7 @@ A routine that fires on its own, by schedule, signal, webhook or GitHub event, d
 
 For a project in Feega Cloud, a routine that is on runs at its time, in your time zone, even while the project is asleep. No yes is asked first.
 
-Connected apps are followed too, with no switch. News goes to the project's main agent, which answers, ignores it or hands it out. One piece of news reaches one project only. Feega also looks at the repository every three hours for new commits, issues and pull requests. News and checks wait for daytime, 8:00 to 20:00.
+Connected apps are followed too, with no switch. News arrives in the chat of the project's main agent, which answers there, ignores it or hands it out with a message. If that chat is busy, news waits. When an app needs a choice, such as a channel, the agent asks in chat once and your answer switches it on. Apps that send no events are looked at once a day. One piece of news reaches one project only. Feega also looks at the repository every three hours for new commits, issues and pull requests. News and checks wait for daytime, 8:00 to 20:00.
 
 Feega stores who, where, when and the subject or title of an event, not the text of a message. While it works, the agent may open things in the app with tools marked as only reading. It never sends, changes or deletes by itself: it prepares the action and asks you.
 

@@ -28,6 +28,9 @@ export type Project = {
   told: string[];
   agents: Agent[];
   watches: Watch[];
+  choices?: Record<string, Record<string, string>>;
+  needs?: { app: string; fields: string[] }[];
+  silent?: string[];
   lookedAt: number;
   startedAt: number;
   head: string | null;

@@ -572,3 +572,15 @@ describe('news from a connected app', () => {
     expect(records('copy-editor').map((record) => record.agent)).toEqual([AcpId.Feega]);
   });
 });
+
+describe('a question the person has not answered yet', () => {
+  it('is said in chat, and the agent learns what to do with the answer on the next turn only', async () => {
+    const { chat, records } = setup();
+
+    await chat.ask('ui-polisher', 'Which channel?', 'Save the channel with feega_app_follow.');
+    const [asked] = records('ui-polisher');
+
+    expect(asked.aside).toBe('Save the channel with feega_app_follow.');
+    expect(asked.items).toMatchObject([{ kind: ItemKind.Agent, text: 'Which channel?' }]);
+  });
+});

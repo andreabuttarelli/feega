@@ -3,6 +3,7 @@ import type { Assignment } from '../../../../inspect/src/host/events/app-event';
 import { Caller, machineCallerOf, type MachineAuth } from '../cloud-sandbox/machine-auth';
 import { nextDue, zoneOf } from './clock';
 import { RULES, billedMinutesPerRun } from './rules';
+import type { Choices, Following, Need } from './watches';
 import { Result, RunKind, RunState, type Agent, type Project, type ProactiveStore, type Run, type Scheduled, type Settings, type Watch } from './store';
 
 enum Http {
@@ -23,7 +24,7 @@ export type MachinePorts = {
   canEdit: (orgId: string, userId: string) => Promise<boolean>;
   maySpend: (orgId: string, userId: string) => Promise<boolean>;
   connected: (orgId: string) => Promise<string[]>;
-  watches: (orgId: string, apps: string[], repo: string | null, assignments: Assignment[]) => Promise<Watch[]>;
+  watches: (orgId: string, apps: string[], repo: string | null, assignments: Assignment[], choices: Choices) => Promise<Following>;
   subscribe: (orgId: string) => Promise<void>;
   notify: (project: Project, run: Run) => Promise<void>;
   machineSpent: (machineId: string) => Promise<{ minutes: number }>;
@@ -61,6 +62,21 @@ const agentsOf = (value: unknown): Agent[] => listOf(value).flatMap((one) => (is
 
 const namesOf = (value: unknown, kept: string[]): string[] => (Array.isArray(value) ? value.filter(isId).slice(0, MAX_LISTED) : kept);
 
+const CHOICE_CHARS = 200;
+
+function choicesOf(value: unknown, kept: Choices = {}): Choices {
+  if (!value || typeof value !== 'object') {
+    return kept;
+  }
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([app, fields]) => isId(app) && fields && typeof fields === 'object')
+      .slice(0, MAX_LISTED)
+      .map(([app, fields]) => [app, Object.fromEntries(Object.entries(fields as object).flatMap(([field, given]) => (isId(field) && typeof given === 'string' ? [[field, given.slice(0, CHOICE_CHARS)]] : [])))])
+  );
+}
+
 const fresh = (home: Home, orgId: string, userId: string, now: number): Project => ({ projectId: home.projectId, orgId, userId, name: home.name, repo: home.repo, timezone: 'UTC', settings: DEFAULT_SETTINGS, routines: [], assignments: [], followed: [], told: [], agents: [], watches: [], lookedAt: now, startedAt: 0, head: null });
 
 type Caller_ = { orgId: string; userId: string; machineId: string; home: Home };
@@ -82,7 +98,9 @@ async function sync(ports: MachinePorts, caller: Caller_, body: Record<string, u
   const settings: Settings = { ...zoned.settings, muted: namesOf(body.muted, zoned.settings.muted) };
   const assignments = assignmentsOf(body.assignments);
   const followed = connected.filter((app) => !settings.muted.includes(app));
-  const moved = JSON.stringify([followed, assignments]) !== JSON.stringify([base.followed, base.assignments]);
+  const choices = choicesOf(body.choices, zoned.choices);
+  const moved = JSON.stringify([followed, assignments, choices]) !== JSON.stringify([base.followed, base.assignments, base.choices ?? {}]);
+  const following = moved ? await ports.watches(caller.orgId, followed, caller.home.repo, assignments.filter((one) => followed.includes(one.app)), choices) : null;
   const project: Project = {
     ...zoned,
     settings,
@@ -91,7 +109,8 @@ async function sync(ports: MachinePorts, caller: Caller_, body: Record<string, u
     ...(spender && { userId: caller.userId }),
     routines: scheduledOf(body.routines, zoned, now),
     agents: agentsOf(body.agents),
-    watches: moved ? await ports.watches(caller.orgId, followed, caller.home.repo, assignments.filter((one) => followed.includes(one.app))) : zoned.watches
+    choices,
+    ...following
   };
   await ports.store.save(project);
   if (JSON.stringify(project.watches) !== JSON.stringify(base.watches)) {
@@ -107,6 +126,10 @@ async function startOf(ports: MachinePorts, project: Project, machineId: string)
 
   return used || minutes > billedMinutesPerRun ? minutes : 0;
 }
+
+const askedKey = (app: string): string => `ask:${app}`;
+
+const askBrief = ({ app, fields }: Need): string => `You asked the person for ${fields.join(', ')} so the news of ${app} can be followed. When they answer, find the exact values with feega_app_tools if needed, then call feega_app_follow with app "${app}", follow true and choices.`;
 
 async function handOver(ports: MachinePorts, project: Project, machineId: string) {
   const jobs = [];
@@ -124,10 +147,17 @@ async function handOver(ports: MachinePorts, project: Project, machineId: string
     }
   }
 
+  const questions = (project.needs ?? []).filter((need) => !project.told.includes(askedKey(need.app)));
+  for (const need of project.agents[0] ? questions : []) {
+    notes.push({ agent: project.agents[0].id, wokeBy: need.app, line: `To follow what is new in ${need.app} I need one choice from you: ${need.fields.join(', ')}. Tell me here.`, ask: askBrief(need) });
+  }
+
   const unsaid = project.followed.filter((app) => !project.told.includes(app));
   if (unsaid.length && project.agents[0]) {
     notes.push({ agent: project.agents[0].id, wokeBy: unsaid.join(', '), line: 'I now follow what is new there. Ask me to stop for this project, or disconnect the app.' });
-    await ports.store.save({ ...project, told: [...project.told, ...unsaid] });
+  }
+  if (project.agents[0] && (unsaid.length || questions.length)) {
+    await ports.store.save({ ...project, told: [...project.told, ...unsaid, ...questions.map((need) => askedKey(need.app))] });
   }
 
   return { jobs, notes };

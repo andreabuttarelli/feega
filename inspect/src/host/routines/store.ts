@@ -74,19 +74,21 @@ export async function saveNext(root: string, next: NextRuns): Promise<void> {
   await writeAtomic(fileOf(root, NEXT_FILE), `${JSON.stringify(next)}\n`);
 }
 
-export async function loadMuted(root: string): Promise<string[]> {
-  try {
-    const { muted } = JSON.parse(await readFile(join(root, FOLLOWS_FILE), 'utf8')) as { muted?: unknown };
+export type Follows = { muted: string[]; choices: Record<string, Record<string, string>> };
 
-    return Array.isArray(muted) ? muted.filter((one): one is string => typeof one === 'string') : [];
+export async function loadFollows(root: string): Promise<Follows> {
+  try {
+    const { muted, choices } = JSON.parse(await readFile(join(root, FOLLOWS_FILE), 'utf8')) as { muted?: unknown; choices?: unknown };
+
+    return { muted: Array.isArray(muted) ? muted.filter((one): one is string => typeof one === 'string') : [], choices: choices && typeof choices === 'object' ? (choices as Follows['choices']) : {} };
   } catch {
-    return [];
+    return { muted: [], choices: {} };
   }
 }
 
-export async function saveMuted(root: string, muted: string[]): Promise<void> {
+export async function saveFollows(root: string, follows: Follows): Promise<void> {
   await mkdir(join(root, '.feega'), { recursive: true });
-  await writeAtomic(join(root, FOLLOWS_FILE), `${JSON.stringify({ muted })}\n`);
+  await writeAtomic(join(root, FOLLOWS_FILE), `${JSON.stringify(follows)}\n`);
 }
 
 export async function loadZone(root: string): Promise<string | null> {

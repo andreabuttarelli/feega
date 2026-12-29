@@ -35,7 +35,7 @@ import { appsPort } from '$lib/server/composio/instance';
 import { RULES, Wake, runCredits, switchedOn, wakeOf } from './rules';
 import type { Project, Run } from './store';
 import { Started, type Facts, type TickDeps } from './tick';
-import { watchesFor } from './watches';
+import { followingOf } from './watches';
 
 const WEB_ORIGIN = 'https://oh.feega.app';
 const MODEL = 'claude-haiku-5-5';
@@ -197,7 +197,7 @@ export const machinePorts = (): MachinePorts => ({
   canEdit,
   maySpend,
   connected: async (orgId) => (eventsAvailable() ? triggerPort().connected(orgId) : []),
-  watches: (_orgId, apps, repo, assignments) => watchesFor(triggerPort(), apps, repo, assignments),
+  watches: (_orgId, apps, repo, assignments, choices) => followingOf(triggerPort(), apps, repo, assignments, choices),
   subscribe,
   notify,
   machineSpent

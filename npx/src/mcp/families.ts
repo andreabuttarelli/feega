@@ -198,7 +198,7 @@ export const FAMILIES: Family[] = [
       update: { tool: 'feega_routine_update', hint: 'change name, agent, prompt, trigger, scope or limits; needs id; never switches it on' },
       apps: { tool: 'feega_routine_apps', access: Access.Read, hint: 'connected apps and their events for a trigger of kind app; says when app events are not switched on' },
       try: { tool: 'feega_routine_try', hint: 'leave the question with a token estimate as if it fired; nothing runs before the person says yes; needs id and Feega open' },
-      follow: { tool: 'feega_app_follow', hint: 'stop or restart following a connected app in this project; needs app and follow' },
+      follow: { tool: 'feega_app_follow', hint: 'stop or restart following a connected app in this project, or save what it needs; needs app and follow, takes choices' },
       remove: { tool: 'feega_routine_remove', lean: LeanTool.Delete, hint: 'delete a routine and its history; needs id' }
     }
   },

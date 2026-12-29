@@ -7,9 +7,16 @@ type Schema = { required?: unknown };
 
 const REPO_FIELDS = ['owner', 'repo'] as const;
 
-function filled(schema: unknown, repo: string | null, given: Record<string, unknown>): Record<string, unknown> | null {
+function requiredOf(schema: unknown): string[] {
   const required = (schema as Schema | null)?.required;
-  const needed = Array.isArray(required) ? (required as string[]) : [];
+
+  return Array.isArray(required) ? (required as string[]) : [];
+}
+
+const chosenFor = (schema: unknown, given: Record<string, string> = {}): Record<string, string> => Object.fromEntries(requiredOf(schema).flatMap((field) => (field in given ? [[field, given[field]]] : [])));
+
+function filled(schema: unknown, repo: string | null, given: Record<string, unknown>): Record<string, unknown> | null {
+  const needed = requiredOf(schema);
   const [owner, name] = repo?.split('/') ?? [];
   const fromProject: Record<string, unknown> = { ...(owner && name && Object.fromEntries(REPO_FIELDS.map((field, at) => [field, [owner, name][at]]))) };
   const config = { ...Object.fromEntries(needed.filter((field) => field in fromProject).map((field) => [field, fromProject[field]])), ...given };
@@ -17,11 +24,17 @@ function filled(schema: unknown, repo: string | null, given: Record<string, unkn
   return needed.every((field) => field in config) ? config : null;
 }
 
-export async function watchesFor(port: TriggerPort, apps: string[], repo: string | null, assignments: Assignment[]): Promise<Watch[]> {
+export type Choices = Record<string, Record<string, string>>;
+
+export type Need = { app: string; fields: string[] };
+
+export type Following = { watches: Watch[]; needs: Need[]; silent: string[] };
+
+export async function followingOf(port: TriggerPort, apps: string[], repo: string | null, assignments: Assignment[], choices: Choices = {}): Promise<Following> {
   const toolkits = [...new Set([...apps, ...assignments.map((one) => one.app)])];
   const kinds = await port.kinds(toolkits);
 
-  return toolkits.flatMap((toolkit) => {
+  const watches = toolkits.flatMap((toolkit) => {
     const mine = kinds.filter((kind) => kind.toolkit === toolkit);
     const named = assignments.filter((one) => one.app === toolkit);
     const asked = named.flatMap((one) => {
@@ -34,11 +47,19 @@ export async function watchesFor(port: TriggerPort, apps: string[], repo: string
       return asked;
     }
     const open = mine.flatMap((kind) => {
-      const config = asked.some((one) => one.slug === kind.slug) ? null : filled(kind.config, repo, {});
+      const config = asked.some((one) => one.slug === kind.slug) ? null : filled(kind.config, repo, chosenFor(kind.config, choices[toolkit]));
 
       return config ? [{ toolkit, slug: kind.slug, config }] : [];
     });
 
     return [...asked, ...open.slice(0, RULES.triggersPerApp)];
   });
+  const unwatched = apps.filter((app) => !watches.some((one) => one.toolkit === app));
+  const needs = unwatched.flatMap((app) => {
+    const kind = kinds.find((each) => each.toolkit === app);
+
+    return kind ? [{ app, fields: requiredOf(kind.config) }] : [];
+  });
+
+  return { watches, needs, silent: unwatched.filter((app) => !kinds.some((kind) => kind.toolkit === app)) };
 }

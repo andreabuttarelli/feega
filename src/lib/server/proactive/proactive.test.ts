@@ -14,7 +14,7 @@ import { RunKind, RunState, type Run } from './store';
 import { OrgRoleName } from '$lib/org-roles';
 import { PlanState } from '../cloud/plan';
 import { limitsOf, Started, tickProactive, type TickDeps } from './tick';
-import { watchesFor } from './watches';
+import { followingOf } from './watches';
 
 const SECRET = 'relay-secret';
 const ORG = 'org1';
@@ -40,8 +40,9 @@ function world() {
   const told: { agent: string; text: string }[] = [];
   const ran: { routine: Routine; event: RoutineEvent }[] = [];
   const delivered: { agent: string; from: string; text: string }[] = [];
+  const questions: { agent: string; text: string; brief: string }[] = [];
   const leases: number[] = [];
-  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, answer: 'Drafted a reply.', running: 0, tokens: 100, minutes: 1, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
+  const state = { member: true, spenders: ['ada', 'mia'], opener: 'ada',  paying: true, start: Started.Started, reply: '{"verdict":"work","agents":["growth"],"line":"A customer wrote"}', news: [] as string[], routines: [routine({})], outcome: Outcome.Proposed, answer: 'Drafted a reply.', connected: ['gmail', 'github', 'zorblax', 'quux'], choices: {} as Record<string, Record<string, string>>, running: 0, tokens: 100, minutes: 1, muted: [] as string[], hosted: [] as string[], onAsk: async () => undefined as void };
 
   const ticking: TickDeps = {
     store,
@@ -61,8 +62,8 @@ function world() {
     home: async () => ({ projectId: 'p1', name: 'Shop', repo: 'acme/shop' }),
     canEdit: async () => state.member,
     maySpend: async (_org, userId) => state.member && state.spenders.includes(userId),
-    connected: async () => ['gmail', 'github', 'zorblax', 'quux', 'slack'],
-    watches: (_org, apps, repo, assignments) => watchesFor(port, apps, repo, assignments),
+    connected: async () => state.connected,
+    watches: (_org, apps, repo, assignments, choices) => followingOf(port, apps, repo, assignments, choices),
     subscribe: async () => undefined,
     notify: async (_project, run) => void pushed.push(run),
     machineSpent: async () => ({ minutes: state.minutes })
@@ -88,6 +89,8 @@ function world() {
           return { outcome: state.outcome, tokens: state.tokens } as HostRun;
         },
         tell: async (agent, text) => void told.push({ agent, text }),
+        ask: async (agent, text, brief) => void questions.push({ agent, text, brief }),
+        choices: async () => state.choices,
         news: async (agent, from, text) => (delivered.push({ agent, from, text }), { reply: state.answer }),
         changed: () => undefined,
         muted: async () => state.muted,
@@ -113,7 +116,7 @@ function world() {
   };
   const runs = () => store.runsSince(ORG, 0);
 
-  return { clock, store, starts, asked, pushed, told, ran, delivered, leases, state, tick, enable, event, runs, pilot };
+  return { clock, store, starts, asked, pushed, told, ran, delivered, questions, leases, state, tick, enable, event, runs, pilot };
 }
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout'] }));
@@ -342,6 +345,41 @@ describe('the look at what is new', () => {
     restarted.stop();
 
     expect(w.told.filter((one) => one.text.includes('follow'))).toMatchObject([{ agent: 'growth', text: expect.stringContaining('gmail') }]);
+  });
+
+  it('asks once for what an app needs to be followed, and the answer switches it on', async () => {
+    const w = world();
+    w.state.routines = [];
+    w.state.connected = ['quux'];
+    const first = await w.enable();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    first.stop();
+
+    expect(w.questions).toMatchObject([{ agent: 'growth', text: expect.stringContaining('quux'), brief: expect.stringContaining('team_id') }]);
+    expect((await w.store.project('p1'))!.watches).toEqual([]);
+
+    w.state.choices = { quux: { team_id: 'T1', other: 'x' } };
+    const after = w.pilot();
+    await vi.waitFor(async () => expect((await w.store.project('p1'))!.watches).toEqual([{ toolkit: 'quux', slug: 'QUUX_MADE', config: { team_id: 'T1' } }]));
+    after.stop();
+
+    expect(w.questions).toHaveLength(1);
+  });
+
+  it('looks once a day, in daytime, at apps that send no events', async () => {
+    const w = world();
+    w.state.routines = [];
+    w.state.connected = ['slack', 'gmail'];
+    (await w.enable()).stop();
+    w.clock.at = NOON + 4 * HOUR;
+
+    await w.tick();
+    w.clock.at += 4 * HOUR;
+    await w.tick();
+
+    const runs = await w.runs();
+    expect(runs).toMatchObject([{ wokeBy: 'slack', routineId: null, agent: 'growth', content: expect.stringContaining('slack') }]);
+    expect(runs).toHaveLength(1);
   });
 
   it('only notifies when the news is worth knowing but not acting on', async () => {

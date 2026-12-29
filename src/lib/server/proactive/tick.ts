@@ -129,11 +129,22 @@ async function arrivedEvents(deps: TickDeps, project: Project): Promise<void> {
   }
 }
 
+async function silentCheck(deps: TickDeps, project: Project): Promise<void> {
+  const apps = (project.silent ?? []).filter((app) => !project.settings.muted.includes(app));
+  const agent = project.agents[0]?.id;
+  if (!apps.length || !agent) {
+    return;
+  }
+  const names = apps.join(', ');
+  await addRun(deps, project, { key: `apps:${Math.floor(deps.now() / DAY_MS)}`, agent, wokeBy: names, content: `These connected apps send no events. Look at what is new in them with their read tools: ${names}`, line: '' });
+}
+
 async function periodicCheck(deps: TickDeps, project: Project): Promise<Project> {
   const now = deps.now();
   if (now - project.lookedAt < RULES.checkEveryMs || isQuiet(now, project.timezone)) {
     return project;
   }
+  await silentCheck(deps, project);
   const facts = await deps.facts(project);
   const slot = `check:${Math.floor(now / RULES.checkEveryMs)}`;
   if (facts.news.length && !(await judge(deps, project, { news: facts.news.join('\n'), wokeBy: CHECK_WOKE, key: slot, slot }))) {
