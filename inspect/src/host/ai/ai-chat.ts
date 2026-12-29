@@ -207,7 +207,8 @@ export type AiChatDeps = {
   propose?: {
     write: (chat: string, agent: string, path: string, content: string, root: string) => Promise<WriteRoute>;
     settle: (chat: string, said: string) => Promise<Proposed | null>;
-    resume: (chat: string, proposal: string) => Promise<void>;
+    begin?: (chat: string) => void;
+    resume: (chat: string, proposal: string, root: string) => Promise<void>;
     read: (chat: string, path: string) => Promise<string | null>;
     explain: (proposal: string, findings: Finding[], why: string, root: string) => Promise<void>;
   };
@@ -1307,7 +1308,7 @@ export function aiChat(deps: AiChatDeps) {
 
     const starting = record.handoff || !introduced(record.items);
     const workspace = starting ? await deps.workspace?.(rootOf(chat)) : null;
-    const skills = starting ? await deps.skills?.(record.agent, deps.root()) : null;
+    const skills = starting ? await deps.skills?.(record.agent, rootOf(chat)) : null;
     if (record.handoff) {
       await deps.archive?.save(metaOf(record), record.items).catch(() => undefined);
     }
@@ -1468,7 +1469,8 @@ export function aiChat(deps: AiChatDeps) {
     try {
       return await runTurn(chat, input, tried);
     } finally {
-      starting.set(id, starting.get(id)! - 1);
+      const left = starting.get(id)! - 1;
+      left ? starting.set(id, left) : starting.delete(id);
     }
   }
 
@@ -1485,8 +1487,11 @@ export function aiChat(deps: AiChatDeps) {
     const resumedFresh = !chat.live;
     chat.unchecked = null;
     chat.checking = check ?? null;
-    chat.worksIn = tried.length === 0 ? deps.root() : chat.worksIn;
-    check?.proposal && (await deps.propose?.resume(chat.record.id, check.proposal));
+    if (tried.length === 0) {
+      chat.worksIn = deps.root();
+      deps.propose?.begin?.(record.id);
+    }
+    check?.proposal && (await deps.propose?.resume(chat.record.id, check.proposal, rootOf(chat)));
     await untilOpened(chat);
     await isolate(chat, typed);
     const refs = await deps.images.save(images);
@@ -2387,7 +2392,7 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
-    working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || (starting.get(chat.record.id) ?? 0) > 0).map(rootOf),
+    working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     activeChat: (): string | null => active,
     dropEmpty: (keep: string) => {

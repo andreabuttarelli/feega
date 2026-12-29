@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FindingKind } from '@feega/live-edit/turn-findings';
 import { overrideOf } from '../../../../packages/source-map/src/variants-store';
-import { chatProposals } from './chat-route';
+import { chatProposals, WriteRoute } from './chat-route';
 import { listProposals } from './proposal-store';
 
 const FILE = 'src/Page.svelte';
@@ -76,4 +76,15 @@ it('keeps a proposal in the folder where it started when the person looks at ano
   expect(await proposals.settle('chat')).toMatchObject({ changes: [{ before: ON_DISK, after: PROPOSED }] });
   expect(await listProposals(project)).toHaveLength(1);
   expect(await listProposals(other)).toEqual([]);
+});
+
+it('still proposes when the other version is starting up at the first write', async () => {
+  const [project, other] = await Promise.all([mkdtemp(join(tmpdir(), 'chat-route-')), mkdtemp(join(tmpdir(), 'chat-route-'))]);
+  const screen = { root: project, route: '/pricing', supported: true };
+  const proposals = chatProposals({ root: () => screen.root, route: () => screen.route, supported: () => screen.supported, newId: () => 'p1', now: () => 'now' });
+  proposals.begin('chat');
+  Object.assign(screen, { root: other, route: '/', supported: false });
+
+  expect(await proposals.write('chat', 'Claude', FILE, PROPOSED, project)).toBe(WriteRoute.Propose);
+  expect((await listProposals(project))[0]).toMatchObject({ route: '/pricing' });
 });

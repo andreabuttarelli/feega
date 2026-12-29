@@ -36,6 +36,8 @@ type Deps = {
 
 type Turn = { root: string; proposal: string; files: Set<string> };
 
+type Seen = { root: string; route: string; supported: boolean };
+
 export type Proposed = { proposal: string; changes: ChangedFile[] };
 
 export type Fixed = { ok: true } | { ok: false; reason: string };
@@ -46,16 +48,26 @@ const lineOf = (files: Set<string>): string => (files.size === 1 ? `Edited ${bas
 
 export function chatProposals(deps: Deps) {
   const turns = new Map<string, Turn>();
+  const begun = new Map<string, Seen>();
+
+  const seenNow = (): Seen => ({ root: deps.root(), route: deps.route(), supported: deps.supported() });
+
+  const seenBy = (chat: string, root: string): Seen => {
+    const seen = begun.get(chat);
+
+    return seen?.root === root && root !== deps.root() ? seen : seenNow();
+  };
 
   async function open(chat: string, agent: string, path: string, root: string): Promise<Turn> {
+    const { route } = seenBy(chat, root);
     const id = deps.newId();
-    const made = await createVariant(root, { name: `${agent} ${id}`, routes: [deps.route()] });
+    const made = await createVariant(root, { name: `${agent} ${id}`, routes: [route] });
     const proposal: Proposal = {
       id,
       chat,
       agent,
       project: basename(root),
-      route: deps.route(),
+      route,
       line: lineOf(new Set([path])),
       variant: made.id,
       signal: { kind: CHAT_SIGNAL, fingerprint: made.id },
@@ -69,8 +81,10 @@ export function chatProposals(deps: Deps) {
 
   const proposalOf = async (id: string, root = deps.root()) => (await listProposals(root)).find((p) => p.id === id);
 
+  const begin = (chat: string): void => void begun.set(chat, seenNow());
+
   async function write(chat: string, agent: string, path: string, content: string, root = deps.root()): Promise<WriteRoute> {
-    if ((!turns.has(chat) && !deps.supported()) || routeOf(path) === WriteRoute.Direct) {
+    if ((!turns.has(chat) && !seenBy(chat, root).supported) || routeOf(path) === WriteRoute.Direct) {
       return WriteRoute.Direct;
     }
     const turn = turns.get(chat) ?? (await open(chat, agent, path, root));
@@ -106,9 +120,9 @@ export function chatProposals(deps: Deps) {
     return { proposal: current.id, changes: await changesOf(turn, current.variant) };
   }
 
-  async function resume(chat: string, id: string): Promise<void> {
-    const current = await proposalOf(id);
-    current && turns.set(chat, { root: deps.root(), proposal: id, files: new Set(await overridesOf(deps.root(), current.variant)) });
+  async function resume(chat: string, id: string, root = deps.root()): Promise<void> {
+    const current = await proposalOf(id, root);
+    current && turns.set(chat, { root, proposal: id, files: new Set(await overridesOf(root, current.variant)) });
   }
 
   async function read(chat: string, path: string): Promise<string | null> {
@@ -141,5 +155,5 @@ export function chatProposals(deps: Deps) {
     return { ok: true };
   }
 
-  return { write, settle, resume, read, explain, fix };
+  return { begin, write, settle, resume, read, explain, fix };
 }

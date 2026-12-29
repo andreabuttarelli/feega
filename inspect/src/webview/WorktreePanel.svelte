@@ -34,14 +34,14 @@
   let scrolled = $state(0);
   let listHeight = $state(0);
 
-  const shownTrees = $derived((view?.trees ?? []).filter((tree) => tree.path !== null || looseShown.includes(tree.branch)));
-  const looseShown = $derived((view?.trees ?? []).filter((tree) => tree.path === null).slice(0, LOOSE_SHOWN).map((tree) => tree.branch));
   const closedRows = $derived(view?.closed ?? []);
   const windowed = $derived(closedRows.length > WINDOW_FROM_ROWS);
   const range = $derived(windowed ? rowRange({ top: scrolled - (closedBlock?.offsetTop ?? 0), height: listHeight }, closedRows.length) : { first: 0, last: closedRows.length });
   const shownClosed = $derived(closedRows.slice(range.first, range.last));
 
   const view = $derived(trees.view);
+  const looseShown = $derived((view?.trees ?? []).filter((tree) => tree.path === null).slice(0, LOOSE_SHOWN).map((tree) => tree.branch));
+  const shownTrees = $derived((view?.trees ?? []).filter((tree) => tree.path !== null || looseShown.includes(tree.branch)));
   const base = $derived(view?.trees.find((tree) => tree.primary) ?? null);
   const agent = $derived(ai.agent ?? ai.agents.find((each) => each.installed)?.id ?? null);
   const RUN_LABEL: Record<RunPhase, string> = { [RunPhase.Working]: 'working', [RunPhase.Review]: 'review', [RunPhase.Other]: '' };
