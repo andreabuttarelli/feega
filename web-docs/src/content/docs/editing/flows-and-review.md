@@ -136,6 +136,8 @@ Check again runs the recorded steps in a hidden copy of your running app and ref
 
 When the control a step clicks is hidden behind a menu button, as on a phone, the check opens that menu as its own step, with its own snapshot, and then clicks the control. It waits for a link or form to land on its page before it judges the step, and finds a clicked control by its name when the recorded element belongs to a component library. If the check is sent to your login page and the project has a test account in `.env.example`, Feega signs in with it and runs again. A password field is recorded masked, and the check types the test account password there. Without a test account the flow stays broken at the login step.
 
+A step that submits a form really sends it in your running app, every time the flow is checked. If you do not want that, tell the agent: it is told to remember it for the project and to end flows before the form is sent.
+
 Each step ends as passed, broken or not run. A broken step has a red outline, and hovering it shows why:
 
 - `Element not found`: the element the step used is no longer on the page.

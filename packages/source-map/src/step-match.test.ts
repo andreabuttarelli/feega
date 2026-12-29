@@ -108,6 +108,39 @@ describe('matchStep on a source that belongs to a container', () => {
   });
 });
 
+describe('matchStep on a step that sends a form', () => {
+  const LINK = '<nav><a href="/contact" id="link">Contact us</a></nav>';
+  const step = { src: null, kind: 'submit', name: 'Contact us' };
+
+  it('presses the button of the form, not a menu link with the same name', () => {
+    const doc = page(`${LINK}<form><button id="send">Contact us</button></form>`);
+
+    expect(matchStep(doc, step)?.element.id).toBe('send');
+  });
+
+  it('prefers the button of a form over a button outside one', () => {
+    const doc = page('<button id="opener">Contact us</button><form><button id="send">Contact us</button></form>');
+
+    expect(matchStep(doc, step)?.element.id).toBe('send');
+  });
+
+  it('finds nothing when only a link has the name', () => {
+    expect(matchStep(page(LINK), step)).toBeNull();
+  });
+
+  it('looks for the same button when it only peeks', () => {
+    const doc = page(`${LINK}<form><button id="send">Contact us</button></form>`);
+
+    expect(matchStep(doc, { ...step, kind: 'peek', submits: true })?.element.id).toBe('send');
+  });
+
+  it('keeps a link the step names by its source', () => {
+    const doc = page('<a href="/sent" id="link" data-feega-src="a.tsx:1:1">Contact us</a>');
+
+    expect(matchStep(doc, { ...step, src: 'a.tsx:1:1' })?.element.id).toBe('link');
+  });
+});
+
 describe('describeStep', () => {
   it('names the role and the name', () => {
     expect(describeStep({ role: 'button', name: 'Add' })).toBe("button 'Add'");

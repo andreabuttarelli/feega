@@ -8,7 +8,7 @@ export enum ReplayKind {
   Peek = 'peek'
 }
 
-export type ReplayAction = { kind: StepKind | ReplayKind; src: string | null; value?: string; nth?: number; name?: string; until?: string; scroll?: number; gesture?: Step['gesture'] };
+export type ReplayAction = { kind: StepKind | ReplayKind; src: string | null; value?: string; nth?: number; name?: string; submits?: boolean; until?: string; scroll?: number; gesture?: Step['gesture'] };
 
 export type PageRect = { x: number; y: number; w: number; h: number };
 
@@ -37,7 +37,7 @@ const arrives = (step: Step) => step.kind === StepKind.Navigate || (step.kind ==
 
 const aimed = (step: Step) => !arrives(step) && step.kind !== StepKind.Scroll;
 
-const peekOf = (step: Step): ReplayAction => ({ kind: ReplayKind.Peek, src: step.src, nth: step.nth, name: nameOf(step) });
+const peekOf = (step: Step): ReplayAction => ({ kind: ReplayKind.Peek, src: step.src, nth: step.nth, name: nameOf(step), ...(step.kind === StepKind.Submit && { submits: true }) });
 
 const QUERY_OR_HASH = /[?#].*$/;
 
