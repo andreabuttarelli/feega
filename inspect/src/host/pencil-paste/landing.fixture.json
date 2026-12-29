@@ -1,0 +1,507 @@
+{
+  "version": "2.28",
+  "themes": {
+    "mode": ["light", "dark"]
+  },
+  "variables": {
+    "bg.page": {
+      "type": "color",
+      "value": [
+        { "value": "#f8fafc", "theme": { "mode": "light" } },
+        { "value": "#0f172a", "theme": { "mode": "dark" } }
+      ]
+    },
+    "bg.surface": {
+      "type": "color",
+      "value": [
+        { "value": "#ffffff", "theme": { "mode": "light" } },
+        { "value": "#1e293b", "theme": { "mode": "dark" } }
+      ]
+    },
+    "text.primary": {
+      "type": "color",
+      "value": [
+        { "value": "#0f172a", "theme": { "mode": "light" } },
+        { "value": "#f8fafc", "theme": { "mode": "dark" } }
+      ]
+    },
+    "text.muted": {
+      "type": "color",
+      "value": [
+        { "value": "#475569", "theme": { "mode": "light" } },
+        { "value": "#94a3b8", "theme": { "mode": "dark" } }
+      ]
+    },
+    "accent": {
+      "type": "color",
+      "value": [
+        { "value": "#2563eb", "theme": { "mode": "light" } },
+        { "value": "#60a5fa", "theme": { "mode": "dark" } }
+      ]
+    },
+    "border.subtle": {
+      "type": "color",
+      "value": [
+        { "value": "#e2e8f0", "theme": { "mode": "light" } },
+        { "value": "#334155", "theme": { "mode": "dark" } }
+      ]
+    },
+    "radius.card": {
+      "type": "number",
+      "value": 16
+    },
+    "space.section": {
+      "type": "number",
+      "value": 32
+    },
+    "opacity.subtle": {
+      "type": "number",
+      "value": 85
+    }
+  },
+  "children": [
+    {
+      "id": "page-components",
+      "type": "page",
+      "name": "Components",
+      "children": [
+        {
+          "id": "comp-button",
+          "type": "frame",
+          "name": "Button",
+          "reusable": true,
+          "layout": "horizontal",
+          "padding": [12, 24],
+          "gap": 8,
+          "justifyContent": "center",
+          "alignItems": "center",
+          "width": "fit_content",
+          "height": "fit_content",
+          "cornerRadius": 9999,
+          "fill": "$accent",
+          "effect": {
+            "type": "shadow",
+            "shadowType": "outer",
+            "offset": { "x": 0, "y": 4 },
+            "blur": 12,
+            "color": "#2563eb33"
+          },
+          "children": [
+            {
+              "id": "btn-label",
+              "type": "text",
+              "name": "Label",
+              "content": "Get started",
+              "fill": "#ffffff",
+              "fontFamily": "Inter",
+              "fontSize": 15,
+              "fontWeight": "600",
+              "lineHeight": 1.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page-landing",
+      "type": "page",
+      "name": "Landing",
+      "children": [
+        {
+          "id": "landing-frame",
+          "type": "frame",
+          "name": "Landing Page",
+          "layout": "vertical",
+          "width": 1200,
+          "height": "fit_content",
+          "fill": "$bg.page",
+          "gap": "$space.section",
+          "padding": [24, 48, 64, 48],
+          "children": [
+            {
+              "id": "header",
+              "type": "frame",
+              "name": "Header",
+              "layout": "horizontal",
+              "width": "fill_container",
+              "height": "fit_content",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "padding": [12, 0],
+              "children": [
+                {
+                  "id": "brand",
+                  "type": "frame",
+                  "name": "Brand",
+                  "layout": "horizontal",
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "brand-mark",
+                      "type": "path",
+                      "name": "Logo",
+                      "width": 28,
+                      "height": 28,
+                      "viewBox": [0, 0, 28, 28],
+                      "geometry": "M14 2L26 24H2Z",
+                      "fill": "$accent"
+                    },
+                    {
+                      "id": "brand-name",
+                      "type": "text",
+                      "name": "Brand Name",
+                      "content": "Orbit",
+                      "fill": "$text.primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 20,
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "id": "nav-actions",
+                  "type": "frame",
+                  "name": "Nav Actions",
+                  "layout": "horizontal",
+                  "gap": 24,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "nav-features",
+                      "type": "text",
+                      "name": "Nav Link",
+                      "content": "Features",
+                      "fill": "$text.muted",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "id": "nav-pricing",
+                      "type": "text",
+                      "name": "Nav Link",
+                      "content": "Pricing",
+                      "fill": "$text.muted",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "id": "header-cta",
+                      "type": "ref",
+                      "name": "Header CTA",
+                      "ref": "comp-button",
+                      "padding": [8, 16],
+                      "descendants": {
+                        "btn-label": {
+                          "content": "Sign in",
+                          "fontSize": 14
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hero",
+              "type": "frame",
+              "name": "Hero",
+              "layout": "vertical",
+              "width": "fill_container",
+              "height": "fit_content",
+              "padding": [64, 48],
+              "gap": 20,
+              "alignItems": "center",
+              "cornerRadius": 24,
+              "clip": true,
+              "fill": {
+                "type": "gradient",
+                "gradientType": "linear",
+                "rotation": 135,
+                "colors": [
+                  { "color": "#1d4ed8", "position": 0 },
+                  { "color": "#7c3aed", "position": 1 }
+                ]
+              },
+              "children": [
+                {
+                  "id": "hero-badge",
+                  "type": "group",
+                  "name": "Status Badge",
+                  "width": 12,
+                  "height": 12,
+                  "children": [
+                    {
+                      "id": "hero-dot",
+                      "type": "ellipse",
+                      "name": "Live Dot",
+                      "x": 0,
+                      "y": 0,
+                      "width": 12,
+                      "height": 12,
+                      "fill": "#4ade80"
+                    }
+                  ]
+                },
+                {
+                  "id": "hero-title",
+                  "type": "text",
+                  "name": "Hero Title",
+                  "content": "Design systems that ship to code",
+                  "textGrowth": "fixed-width",
+                  "width": 680,
+                  "textAlign": "center",
+                  "fill": "#ffffff",
+                  "fontFamily": "Inter",
+                  "fontSize": 48,
+                  "fontWeight": "700",
+                  "lineHeight": 1.1,
+                  "letterSpacing": -1
+                },
+                {
+                  "id": "hero-subtitle",
+                  "type": "text",
+                  "name": "Hero Subtitle",
+                  "content": "Inspect frames, preserve tokens, and emit clean markup in seconds.",
+                  "textGrowth": "fixed-width",
+                  "width": 560,
+                  "textAlign": "center",
+                  "fill": "#e2e8f0",
+                  "opacity": "$opacity.subtle",
+                  "fontFamily": "Inter",
+                  "fontSize": 18,
+                  "lineHeight": 1.5
+                },
+                {
+                  "id": "hero-buttons",
+                  "type": "frame",
+                  "name": "Hero Buttons",
+                  "layout": "horizontal",
+                  "gap": 16,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "id": "hero-primary",
+                      "type": "ref",
+                      "name": "Primary CTA",
+                      "ref": "comp-button",
+                      "fill": "#ffffff",
+                      "descendants": {
+                        "btn-label": {
+                          "content": "Start free",
+                          "fill": "#1d4ed8"
+                        }
+                      }
+                    },
+                    {
+                      "id": "hero-secondary",
+                      "type": "ref",
+                      "name": "Secondary CTA",
+                      "ref": "comp-button",
+                      "fill": "#ffffff1a",
+                      "stroke": "#ffffff66",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "descendants": {
+                        "btn-label": {
+                          "content": "Read docs",
+                          "fill": "#ffffff"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "cards-row",
+              "type": "frame",
+              "name": "Feature Cards",
+              "layout": "horizontal",
+              "width": "fill_container",
+              "height": "fit_content",
+              "gap": 24,
+              "children": [
+                {
+                  "id": "card-1",
+                  "type": "frame",
+                  "name": "Card Layout",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "height": "fit_content",
+                  "padding": 24,
+                  "gap": 12,
+                  "cornerRadius": "$radius.card",
+                  "fill": "$bg.surface",
+                  "stroke": "$border.subtle",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "offset": { "x": 0, "y": 2 },
+                    "blur": 8,
+                    "color": "#0f172a14"
+                  },
+                  "children": [
+                    {
+                      "id": "card-1-accent",
+                      "type": "rectangle",
+                      "name": "Accent Bar",
+                      "width": 36,
+                      "height": 4,
+                      "cornerRadius": 2,
+                      "fill": "$accent"
+                    },
+                    {
+                      "id": "card-1-title",
+                      "type": "text",
+                      "name": "Card Title",
+                      "content": "Flex layout",
+                      "fill": "$text.primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 20,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "card-1-body",
+                      "type": "text",
+                      "name": "Card Body",
+                      "content": "Maps horizontal and vertical frames with gap, padding, and container sizing.",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "fill": "$text.muted",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "id": "card-2",
+                  "type": "frame",
+                  "name": "Card Tokens",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "height": "fit_content",
+                  "padding": 24,
+                  "gap": 12,
+                  "cornerRadius": "$radius.card",
+                  "fill": "$bg.surface",
+                  "stroke": "$border.subtle",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "offset": { "x": 0, "y": 2 },
+                    "blur": 8,
+                    "color": "#0f172a14"
+                  },
+                  "children": [
+                    {
+                      "id": "card-2-accent",
+                      "type": "rectangle",
+                      "name": "Accent Bar",
+                      "width": 36,
+                      "height": 4,
+                      "cornerRadius": 2,
+                      "fill": "#10b981"
+                    },
+                    {
+                      "id": "card-2-title",
+                      "type": "text",
+                      "name": "Card Title",
+                      "content": "Themed variables",
+                      "fill": "$text.primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 20,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "card-2-body",
+                      "type": "text",
+                      "name": "Card Body",
+                      "content": "Resolves light and dark theme axes across colors, spacing, and opacity.",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "fill": "$text.muted",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "id": "card-3",
+                  "type": "frame",
+                  "name": "Card Components",
+                  "layout": "vertical",
+                  "width": "fill_container",
+                  "height": "fit_content",
+                  "padding": 24,
+                  "gap": 12,
+                  "cornerRadius": "$radius.card",
+                  "fill": "$bg.surface",
+                  "stroke": "$border.subtle",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "offset": { "x": 0, "y": 2 },
+                    "blur": 8,
+                    "color": "#0f172a14"
+                  },
+                  "children": [
+                    {
+                      "id": "card-3-icon",
+                      "type": "icon",
+                      "name": "Sparkle Icon",
+                      "library": "lucide",
+                      "icon": "sparkles",
+                      "width": 20,
+                      "height": 20,
+                      "fill": "$accent"
+                    },
+                    {
+                      "id": "card-3-title",
+                      "type": "text",
+                      "name": "Card Title",
+                      "content": "Component refs",
+                      "fill": "$text.primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 20,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "card-3-body",
+                      "type": "text",
+                      "name": "Card Body",
+                      "content": "Expands reusable components and applies nested descendant overrides safely.",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "fill": "$text.muted",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "lineHeight": 1.5
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "landing-dark",
+          "type": "ref",
+          "name": "Landing Page Dark",
+          "ref": "landing-frame",
+          "theme": { "mode": "dark" }
+        }
+      ]
+    }
+  ]
+}
