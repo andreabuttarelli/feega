@@ -282,6 +282,37 @@ describe('a machine unused for 30 days', () => {
     expect(ops(w, 'remove')).toHaveLength(0);
   });
 
+  it('is put back when the proof is gone once claimed', async () => {
+    const w = world(on);
+    await seeded(w);
+    const move = w.store.move;
+    w.store.move = async (id, from, to, patch, unchanged) => {
+      const moved = await move(id, from, to, patch, unchanged);
+      to === SandboxState.Deleted && (await w.saved.put(PROJECT, { ...(await w.saved.get(PROJECT))!, cleanAtMs: null }));
+
+      return moved;
+    };
+
+    await reap(w.deps);
+
+    expect(ops(w, 'remove')).toHaveLength(0);
+    expect(await stateOf(w)).toBe(SandboxState.Stopped);
+  });
+
+  it.each([
+    ['proven', {}],
+    ['unproven', { cleanAtMs: null }]
+  ])('is put back, never deleted on sight, after a %s deletion died half way', async (_what, seed) => {
+    const w = world();
+    const row = await seeded(w, seed);
+    await w.store.move(row.id, [SandboxState.Stopped], SandboxState.Deleted);
+
+    await reap(w.deps);
+
+    expect(ops(w, 'remove')).toHaveLength(0);
+    expect(await stateOf(w)).toBe(SandboxState.Stopped);
+  });
+
   it('is not woken, and its 30 days not renewed, by our own checks', async () => {
     const w = world();
     await seeded(w);

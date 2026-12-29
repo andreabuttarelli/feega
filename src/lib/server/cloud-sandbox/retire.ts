@@ -49,6 +49,10 @@ async function tellFirst(deps: Deps, row: SandboxRow, deleteOnMs: number): Promi
   await change(deps.saved!, row.projectId, (now) => (now ? { ...now, noticedAtMs: deps.nowMs() } : null));
 }
 
+export async function putBack(deps: Deps, row: SandboxRow, to: SandboxState): Promise<void> {
+  await deps.store.move(row.id, [SandboxState.Deleted], to);
+}
+
 async function remove(deps: Deps, row: SandboxRow): Promise<Retired> {
   if (!(await deps.store.move(row.id, [row.state], SandboxState.Deleted))) {
     return Retired.Kept;
@@ -56,13 +60,15 @@ async function remove(deps: Deps, row: SandboxRow): Promise<Retired> {
 
   const fresh = await deps.store.byProject(row.projectId);
   if (fresh?.state !== SandboxState.Deleted || lastLifeOf(fresh) !== lastLifeOf(row) || !(await provenOf(deps, fresh))) {
+    await putBack(deps, row, row.state);
+
     return Retired.Kept;
   }
 
   try {
     await deps.provider.remove(row.providerName);
   } catch (error) {
-    await deps.store.move(row.id, [SandboxState.Deleted], row.state);
+    await putBack(deps, row, row.state);
     throw error;
   }
   await noteReconcile(deps, ReconcileAction.DeleteIdle, { row, providerName: row.providerName }, 'unused for the retention period, nothing lived only on it');

@@ -14,7 +14,7 @@ import { DUE, Due, lastLifeOf, startOf } from './due';
 import { ranInMs } from './time-ran';
 import { carriedOver, StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { change } from './saved-claim';
-import { retire, Retired } from './retire';
+import { putBack, retire, Retired } from './retire';
 import { provenBefore } from './disk-take';
 import { SandboxState, isLive } from './states';
 
@@ -34,6 +34,7 @@ enum Verdict {
   Orphan = 'orphan',
   OrphanStop = 'orphan_stop',
   Second = 'second',
+  PutBack = 'put_back',
   Stray = 'stray'
 }
 
@@ -73,7 +74,8 @@ const STRAY_RULES: { when: (input: Found) => boolean; verdict: Verdict }[] = [
   { when: ({ row, view }) => row === null && BILLING.has(view.state), verdict: Verdict.OrphanStop },
   { when: ({ row, ageMs, second, proven }) => row === null && second && proven && ageMs >= SECOND_DELETE_AFTER_MS, verdict: Verdict.Second },
   { when: ({ row, ageMs, matched }) => row === null && ageMs >= ORPHAN_DELETE_AFTER_MS && !matched, verdict: Verdict.Orphan },
-  { when: ({ row, view }) => row !== null && !isLive(row.state) && BILLING.has(view.state), verdict: Verdict.Stray }
+  { when: ({ row, view }) => row !== null && !isLive(row.state) && BILLING.has(view.state), verdict: Verdict.Stray },
+  { when: ({ row, view }) => row?.state === SandboxState.Deleted && KEEPS_DISK[row.provider] && view.state === RunState.Stopped, verdict: Verdict.PutBack }
 ];
 
 const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
@@ -95,6 +97,7 @@ const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; rea
   [Verdict.Orphan]: { tally: 'orphans', action: ReconcileAction.RemoveOrphan, reason: 'no row knows it, and no project carries its name, for a day' },
   [Verdict.OrphanStop]: { tally: 'orphans', action: ReconcileAction.StopOrphan, reason: 'no row knows it' },
   [Verdict.Second]: { tally: 'leftovers', action: ReconcileAction.RemoveSecond, reason: 'the project runs on its other machine and its work is saved' },
+  [Verdict.PutBack]: { tally: 'held', action: ReconcileAction.KeepUnsaved, reason: 'read as deleted while its disk is still there' },
   [Verdict.Stray]: { tally: 'strays', action: ReconcileAction.StopStray, reason: 'running while its row is not live' }
 };
 
@@ -123,6 +126,7 @@ const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise
   [Verdict.Orphan]: (deps, _row, name) => removeUnowned(deps, name),
   [Verdict.OrphanStop]: (deps, _row, name) => deps.provider.stop(name),
   [Verdict.Second]: (deps, _row, name) => deps.provider.remove(name),
+  [Verdict.PutBack]: (deps, row) => putBack(deps, row, SandboxState.Stopped),
   [Verdict.Stray]: (deps, row) => stopSandbox(deps, row, StopCause.Stray)
 };
 
