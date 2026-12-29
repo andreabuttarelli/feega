@@ -32,7 +32,7 @@ export function consentCopy(provider: string): ConsentCopy {
 
   return {
     title: `Send your messages to ${agent.name}?`,
-    body: `${agent.name} on your computer sends your messages and pictures to ${agent.company}. If it runs on Feega credits, they go through Feega first.`
+    body: `${agent.name} on your computer sends your messages and pictures to ${agent.company}. If it runs on Feega credits, they pass through Feega's servers first.`
   };
 }
 

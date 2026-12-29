@@ -85,7 +85,7 @@ export const SETTINGS: SettingRow[] = [
       { value: StylingChoice.Css, label: 'CSS' }
     ]
   },
-  { key: SettingKey.DevCommand, group: SettingGroup.DevServer, label: 'App command', hint: 'Empty: detected from package.json.', fallback: '' },
+  { key: SettingKey.DevCommand, group: SettingGroup.DevServer, label: 'Start command', hint: 'Empty: detected from package.json.', fallback: '' },
   { key: SettingKey.AutoInstall, group: SettingGroup.DevServer, label: 'Install dependencies automatically', hint: 'When node_modules is missing, Feega installs with your package manager before starting your app. The FEEGA_NO_INSTALL=1 environment variable turns it off too.', fallback: true },
   {
     key: SettingKey.DefaultSize, group: SettingGroup.General,

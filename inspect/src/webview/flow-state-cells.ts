@@ -37,7 +37,7 @@ export enum Blocked {
 }
 
 export const REASONS: Record<Why | Blocked, string> = {
-  [Why.ServerOnly]: 'app only',
+  [Why.ServerOnly]: 'real app only',
   [Why.OwnFlag]: 'own flag',
   [Why.OwnCheck]: 'own check',
   [Why.NotFollowed]: 'code not followed',

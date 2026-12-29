@@ -127,7 +127,7 @@
         <button type="button" class="secondary danger" data-testid="share-stop" use:pending={() => ((open = false), onstop())}>Stop sharing</button>
       {:else if share}
         {#if share.notice}
-          <p class="note small" data-testid="share-notice">Sharing puts your app on the internet for the people you invite: every page, asset and file it serves is visible to them. Members of your team who sign in can edit, everyone else can only view until you make them an editor, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored by Feega, only a snapshot of the page when you stop.</p>
+          <p class="note small" data-testid="share-notice">Sharing puts your app on the internet for the people you invite: every page, asset and file it serves is visible to them. Members of your team who sign in can edit, everyone else can only view until you make them an editor, and with Only collaborators they must sign in and belong to your team. Nothing they do is stored on our servers, only a snapshot of the page when you stop.</p>
         {/if}
         {#if share.error}<p class="error" data-testid="share-error">{share.error}</p>{/if}
         <button type="button" class="primary big" data-testid="share-go" disabled={share.state === ShareState.Starting || !name.trim()} use:pending={() => onstart(name.trim(), chosen)}>{share.notice && share.state !== ShareState.Starting ? 'I understand, share' : cta}</button>

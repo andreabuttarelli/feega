@@ -43,13 +43,13 @@ If the connection drops, the editor says **You are not connected** and takes no 
 
 Click the status dot left of the address bar, the same menu as in the editor on your computer:
 
-In the chat layout, open **...** in the pill and choose **dev server**.
+In the chat layout, open **...** in the pill and choose **app**.
 
 - **Restart app** stops the dev server and starts it again. Your files and edits stay.
 - **Reinstall dependencies & restart** deletes `node_modules`, installs again and restarts. Use it when an install is broken.
 - **Show logs** opens the Logs panel with the output.
 
-The preview says **Restarting dev server…** until the app is back. If the VM itself misbehaves, **Reboot VM** in the Feega menu starts it again from the repository: what you saved stays, edits you did not save are lost.
+The preview says **Restarting your app…** until the app is back. If the VM itself misbehaves, **Reboot VM** in the Feega menu starts it again from the repository: what you saved stays, edits you did not save are lost.
 
 ## Keys of your site
 

@@ -14,5 +14,5 @@ export const serverRow = ({ state, reason, info, act }: ServerRows): MenuRow => 
   ];
   const actions: MenuGroup = actionsOf(state, info?.attached ?? false).map((action) => ({ kind: RowKind.Action, id: `server-${action}`, label: ACTION_LABEL[action].toLowerCase(), run: () => act(action) }));
 
-  return { kind: RowKind.Page, id: 'server', label: 'app', value: serverLook(state).label.toLowerCase().replace('your app ', '').replace('app ', ''), groups: [facts, actions] };
+  return { kind: RowKind.Page, id: 'server', label: 'app', value: serverLook(state).label.toLowerCase().replace('your app is ', ''), groups: [facts, actions] };
 };

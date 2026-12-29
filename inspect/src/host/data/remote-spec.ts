@@ -145,14 +145,14 @@ export function parseRemote(raw: Raw, at: string): Parsed<Remote> {
 
     return good({ kind, url: url.value, ...(secrets.value && { secrets: secrets.value }), ...reach.value });
   }
-  const tool = needed(raw, 'tool', at, kind === BlockSourceKind.Composio ? 'the slug of a Composio tool, such as STRIPE_LIST_SUBSCRIPTIONS' : 'the name of a tool of that MCP');
+  const tool = needed(raw, 'tool', at, kind === BlockSourceKind.Composio ? 'the slug of a Composio tool, such as STRIPE_LIST_SUBSCRIPTIONS' : 'the name of a tool of that MCP server');
   if (!tool.ok) {
     return tool;
   }
   if (kind === BlockSourceKind.Composio) {
     return good({ kind, tool: tool.value, ...withArgs, ...reach.value });
   }
-  const server = needed(raw, 'server', at, 'the name of an MCP the agent has');
+  const server = needed(raw, 'server', at, 'the name of an MCP server the agent has');
 
   return server.ok ? good({ kind, server: server.value, tool: tool.value, ...withArgs, ...reach.value }) : server;
 }
@@ -236,7 +236,7 @@ export function parseAction(raw: unknown, at: string, scope: BindScope): Parsed<
   if (kind === ActionKind.Composio) {
     return good({ kind, tool: tool.value, args: args.value ?? {}, ...safe });
   }
-  const server = needed(raw, 'server', at, 'the name of an MCP the agent has');
+  const server = needed(raw, 'server', at, 'the name of an MCP server the agent has');
 
   return server.ok ? good({ kind, server: server.value, tool: tool.value, args: args.value ?? {}, ...safe }) : server;
 }
