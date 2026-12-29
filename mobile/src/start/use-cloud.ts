@@ -1,26 +1,24 @@
 import { router } from 'expo-router';
 import { useApp } from '../app-state';
-import { useBilling } from '../purchases/billing';
-import { ofCloud } from '../transport/machines';
-import { CloudStep, cloudStepOf } from './cloud-step';
-import { Attempt, connectionTo, useAttach } from './use-attach';
-import { useMachines } from './use-machines';
+import { PlanState } from '../state/plan-state';
+import { CloudStep } from './cloud-step';
+import { usePlanState } from './use-plan-state';
 
-const NO_MACHINE = 'Your plan is on. Open a project in Feega Cloud and it shows up here.';
+const STEP: Record<PlanState, CloudStep> = {
+  [PlanState.On]: CloudStep.Open,
+  [PlanState.Loading]: CloudStep.Open,
+  [PlanState.Failed]: CloudStep.Open,
+  [PlanState.Off]: CloudStep.Checkout
+};
 
 export function useCloud() {
-  const { view } = useBilling();
   const { session } = useApp();
-  const [machine] = ofCloud(useMachines());
-  const { attempt, note, attach, say } = useAttach();
-  const step = cloudStepOf(view);
-
-  const open = () => (machine ? void attach(connectionTo(machine)) : say(NO_MACHINE));
+  const plan = usePlanState();
 
   const RUN: Record<CloudStep, () => void> = {
     [CloudStep.Checkout]: () => router.push(session ? '/paywall' : '/login'),
-    [CloudStep.Open]: open
+    [CloudStep.Open]: () => router.replace('/projects')
   };
 
-  return { step, note, busy: attempt === Attempt.Busy, go: RUN[step] };
+  return { step: plan === PlanState.On ? CloudStep.Open : CloudStep.Checkout, go: RUN[STEP[plan]] };
 }
