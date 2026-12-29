@@ -44,5 +44,5 @@ export async function appsAccessOf(request: Request, url: URL, action: OrgAction
     return refused();
   }
 
-  return { orgId: caller.orgId, ...found };
+  return { orgId: caller.orgId, userId: caller.userId, ...found };
 }

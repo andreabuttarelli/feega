@@ -4,6 +4,7 @@ import { OrgAction } from '$lib/org-roles';
 import { appsAccess } from '$lib/server/composio/apps-access-live';
 import { appsPort } from '$lib/server/composio/instance';
 import { ToolRefusal } from '$lib/server/mcp/ports';
+import { machineRead, machineReader } from '$lib/server/proactive/live';
 
 const BAD_REQUEST = 400;
 
@@ -18,7 +19,9 @@ export const POST: RequestHandler = async ({ request, url }) => {
   }
 
   try {
-    return json({ data: await appsPort().run(access.orgId, tool, args) });
+    const reader = await machineReader(request);
+
+    return json({ data: reader ? await machineRead(reader, tool, args) : await appsPort().run(access.orgId, tool, args) });
   } catch (error) {
     return error instanceof ToolRefusal ? json({ error: error.message }, { status: BAD_REQUEST }) : Promise.reject(error);
   }

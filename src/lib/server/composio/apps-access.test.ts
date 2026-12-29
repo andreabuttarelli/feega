@@ -28,7 +28,7 @@ const asked = async ({ sbx = 's1', org = 'org', sub = 'ada', query = '', action 
 
 describe('a Cloud machine asking for connected apps', () => {
   it('works for the team of its own project, as the person who opened it', async () => {
-    expect(await asked()).toEqual({ orgId: 'org', orgName: 'Acme', role: OrgRoleName.Owner, userName: 'ada' });
+    expect(await asked()).toEqual({ orgId: 'org', orgName: 'Acme', role: OrgRoleName.Owner, userName: 'ada', userId: 'ada' });
   });
 
   it.each([

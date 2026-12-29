@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { OrgAction, OrgRoleName } from '$lib/org-roles';
+import { appsAccessOf } from '$lib/server/composio/apps-access';
 import { mintCredential } from '$lib/server/cloud-sandbox/machine-credential';
 import { memoryStore } from './memory-store';
 import { readForRun, readerOf, type ReaderPorts } from './reading';
@@ -14,12 +16,14 @@ async function world() {
   await store.save({ projectId: 'p1', orgId: 'org', followed: ['zorblax'] } as Project);
   await store.save({ projectId: 'p2', orgId: 'org', followed: ['zorblax'] } as Project);
   const run = (await store.addRun({ projectId: 'p1', orgId: 'org', key: 'k', kind: RunKind.Work, state: RunState.Running, agent: 'a', wokeBy: 'x', routineId: null, content: '', line: '', createdAt: NOON }))!;
+  const auth = { secret: SECRET, nowMs: () => NOON, live: async (sandboxId: string) => ({ orgId: sandboxId === 's3' ? 'other' : 'org' }) };
+  const home = async (sandboxId: string) => ({ orgId: 'org', projectId: SANDBOXES[sandboxId] });
   const ports: ReaderPorts = {
-    auth: { secret: SECRET, nowMs: () => NOON, live: async (sandboxId) => ({ orgId: sandboxId === 's3' ? 'other' : 'org' }) },
+    auth,
     on: true,
     store,
-    canEdit: async () => true,
-    home: async (sandboxId) => ({ projectId: SANDBOXES[sandboxId] })
+    home,
+    access: (request) => appsAccessOf(request, new URL(request.url), OrgAction.ManageApps, { auth, home, member: async () => ({ role: OrgRoleName.Owner, orgName: 'Acme', userName: 'ada' }), person: async () => new Response(null, { status: 401 }) })
   };
   const asking = async (sbx: string, org = 'org') => new Request('https://oh.test', { headers: { authorization: `Bearer ${await mintCredential({ sbx, org, sub: 'ada' }, SECRET, NOON)}` } });
 

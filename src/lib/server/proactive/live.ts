@@ -30,6 +30,7 @@ import type { Ask } from './decide';
 import { proactiveDb, proactiveStoreOf } from './db-store';
 import type { Home, MachinePorts } from './machine-api';
 import { pushOf } from './notice';
+import { appsAccess, runningHome } from '$lib/server/composio/apps-access-live';
 import { appsPort } from '$lib/server/composio/instance';
 import { RULES, Wake, runCredits, switchedOn, wakeOf } from './rules';
 import type { Project, Run } from './store';
@@ -159,7 +160,8 @@ export async function cappedDeps(request: Request, deps: ProxyDeps): Promise<Pro
   return { ...deps, ledger: await runLedger(deps.ledger, proactiveStoreOf(proactiveDb()), project, mark) };
 }
 
-export const machineReader = (request: Request): Promise<Reader | null> => readerOf(request, { auth: machineAuth(), on: switchedOn(env), store: proactiveStoreOf(proactiveDb()), canEdit, home });
+export const machineReader = (request: Request): Promise<Reader | null> =>
+  readerOf(request, { auth: machineAuth(), on: switchedOn(env), store: proactiveStoreOf(proactiveDb()), home: runningHome, access: (asked) => appsAccess(asked, new URL(asked.url), OrgAction.ManageApps) });
 
 export const machineRead = (reader: Reader, tool: string, args: Record<string, unknown>) => readForRun({ read: appsPort().read, log: proactiveStoreOf(proactiveDb()).logRead, now: Date.now }, reader, tool, args);
 

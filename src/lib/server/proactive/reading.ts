@@ -1,4 +1,6 @@
 import { Caller, machineCallerOf, type MachineAuth } from '../cloud-sandbox/machine-auth';
+import { ownProjectOf } from '../cloud-sandbox/own-project';
+import type { TeamAccess } from '../figma/access';
 import { ToolRefusal, type AppsPort } from '../mcp/ports';
 import { RULES } from './rules';
 import { ReadOutcome, RunState, type ProactiveStore } from './store';
@@ -12,19 +14,19 @@ export type ReaderPorts = {
   auth: MachineAuth;
   on: boolean;
   store: Pick<ProactiveStore, 'project' | 'open'>;
-  canEdit: (orgId: string, userId: string) => Promise<boolean>;
-  home: (sandboxId: string) => Promise<{ projectId: string } | null>;
+  home: (sandboxId: string) => Promise<{ orgId: string; projectId: string } | null>;
+  access: (request: Request) => Promise<TeamAccess | Response>;
 };
 
 export type ReadPorts = { read: AppsPort['read']; log: ProactiveStore['logRead']; now: () => number };
 
-export async function readerOf(request: Request, { auth, on, store, canEdit, home }: ReaderPorts): Promise<Reader | null> {
+export async function readerOf(request: Request, { auth, on, store, home, access }: ReaderPorts): Promise<Reader | null> {
   const caller = await machineCallerOf(request, auth);
-  if (caller.kind !== Caller.Machine || !on || !(await canEdit(caller.orgId, caller.userId))) {
+  if (caller.kind !== Caller.Machine || !on || (await access(request)) instanceof Response) {
     return null;
   }
-  const projectId = (await home(caller.sandboxId))?.projectId;
-  const project = projectId ? await store.project(projectId) : null;
+  const found = await ownProjectOf(caller, home);
+  const project = found ? await store.project(found.projectId) : null;
   if (!project || project.orgId !== caller.orgId) {
     return null;
   }

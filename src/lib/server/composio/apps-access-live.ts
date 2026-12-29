@@ -9,7 +9,7 @@ import { appsAccessOf, type AppsAccessPorts, type Member, type Who } from './app
 const RUNNING: ReadonlySet<SandboxState> = new Set([SandboxState.Running, SandboxState.Warning]);
 const NO_NAME = 'a teammate';
 
-async function home(sandboxId: string) {
+export async function runningHome(sandboxId: string) {
   const row = (await sandboxStore(sandboxDb()).live()).find((one) => one.id === sandboxId);
   if (!row || !RUNNING.has(row.state)) {
     return null;
@@ -17,7 +17,7 @@ async function home(sandboxId: string) {
   const { data } = await sandboxDb().from('team_projects').select('org_id').eq('id', row.projectId).maybeSingle();
   const project = data as { org_id: string } | null;
 
-  return project ? { orgId: project.org_id } : null;
+  return project ? { orgId: project.org_id, projectId: row.projectId } : null;
 }
 
 async function member(orgId: string, userId: string): Promise<Member | null> {
@@ -32,6 +32,6 @@ async function member(orgId: string, userId: string): Promise<Member | null> {
   return role ? { role, orgName: (org.data as { name: string } | null)?.name ?? '', userName: (profile.data as { name: string | null } | null)?.name ?? NO_NAME } : null;
 }
 
-const ports = (): AppsAccessPorts => ({ auth: machineAuth(), home, member, person: teamAccessOf });
+const ports = (): AppsAccessPorts => ({ auth: machineAuth(), home: runningHome, member, person: teamAccessOf });
 
 export const appsAccess = (request: Request, url: URL, action: OrgAction | null, who?: Who) => appsAccessOf(request, url, action, ports(), who);
