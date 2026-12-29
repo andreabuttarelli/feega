@@ -3,6 +3,7 @@ import { hostname, networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { sealedWire } from '../share/sealed-wire';
 import type { Device, DeviceBook } from './device-book';
+import type { Elsewhere } from './elsewhere';
 import { PAIRING_TTL_MS, type Pairing } from './pairing';
 import { PhoneSession, SessionKind, type Peer } from './phone-session';
 import { Challenges } from './proof';
@@ -33,8 +34,6 @@ export type PhoneServer = {
   remove: (id: string) => Promise<void>;
   close: () => Promise<void>;
 };
-
-import type { Elsewhere } from './elsewhere';
 
 export type PhonePorts = {
   book: DeviceBook;

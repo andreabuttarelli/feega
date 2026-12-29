@@ -247,8 +247,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     seen.text !== null && standing === Standing.Owner && target === Target.Editor && (seen.text = chats.hears(visitor.userId, seen.text));
     const filtered: { text: string | null; appUrl?: string } = target === Target.Editor ? seen : { text: String(data) };
     filtered.appUrl && (app = new URL(filtered.appUrl));
-    const text = provenPhone(leg.seat) && target === Target.Editor ? elsewhere?.hears(filtered.text) : filtered.text;
-    typeof text === 'string' && told(leg, text);
+    const text = elsewhere && provenPhone(leg.seat) && target === Target.Editor ? elsewhere.hears(filtered.text) : filtered.text;
+    text !== null && told(leg, text);
   }
 
   const peerPeople = (): Present[] => {

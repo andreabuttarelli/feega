@@ -84,7 +84,7 @@ const away = {
   says: (message: { kind?: unknown; chat?: unknown }, reply: (text: string) => void) => message.chat === 'away:k:c1' && (reply(JSON.stringify({ kind: 'ai-chat', chat: 'away:k:c1' })), true)
 };
 
-async function rig(grants: Record<string, { userId: string; grantId: string }>) {
+async function rig(grants: Record<string, { userId: string; grantId: string }>, elsewhere: typeof away | null = away) {
   const editor = await editorServer();
   const relay = await relayServer();
   const identity = await hostKeyPair();
@@ -95,7 +95,7 @@ async function rig(grants: Record<string, { userId: string; grantId: string }>) 
 
     return found ? { reply: OwnerReply.Owner, userId: found.userId, ...('grant' in ask && { grantId: found.grantId }) } : { reply: OwnerReply.Refused };
   };
-  const client = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, visitorOrigin: 'https://abcdefghij.sessions.test', seal: { identity, hostId: HOST }, owner, phones, elsewhere: away });
+  const client = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, visitorOrigin: 'https://abcdefghij.sessions.test', seal: { identity, hostId: HOST }, owner, phones, elsewhere: elsewhere ?? undefined });
   await client.ready;
   let streams = 2;
 
@@ -323,5 +323,16 @@ describe('a phone on the owner seat of a host that pairs phones', () => {
     await seat.say({ kind: 'ai-open', chat: 'away:k:c1' });
 
     await expect(Promise.race([seat.hear(), new Promise((resolve) => setTimeout(() => resolve('nothing'), 100))])).resolves.toBe('nothing');
+  });
+
+  it('hears the editor on a host that serves no other project', async () => {
+    const opened = await rig(GRANTS, null);
+    rigs.push(opened);
+    const { seat } = await enroll(opened);
+    await seat.hear();
+
+    opened.editor.say({ kind: 'ai-chats', chats: [{ id: 'c1' }] });
+
+    expect(await seat.hear()).toMatchObject({ kind: 'ai-chats', chats: [{ id: 'c1' }] });
   });
 });
