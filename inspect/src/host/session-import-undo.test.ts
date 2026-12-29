@@ -25,6 +25,7 @@ const PRICING = 'src/routes/pricing/+page.svelte';
 const ABOUT = 'src/routes/about/+page.svelte';
 const OLD = '<h1>Old pricing</h1>\n';
 const MINE = '<h1>Mine</h1>\n';
+const FRAME = '.feega/boards/old/frame.svelte';
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -44,6 +45,8 @@ async function imported(during: (dir: string, send: Send) => unknown = () => und
   put('package.json', '{"devDependencies":{"svelte":"^5","@sveltejs/kit":"^2","vite":"^5"}}');
   put('src/routes/+page.svelte', '<h1>Home</h1>\n');
   put(PRICING, OLD);
+  put(FRAME, '<p>before</p>\n');
+  put('src/app.css', ':root {\n  --ink: #111111;\n  --muted: #555555;\n  --paper: #ffffff;\n  --color-brand: #d9480f;\n  --color-wash: #f4f4f4;\n  --spacing-3: 12px;\n  --spacing-6: 24px;\n  --text-lg: 18px;\n  --radius-md: 12px;\n}\n');
   mkdirSync(join(dir, 'design'));
   cpSync(PEN, join(dir, 'design/studio.pen'));
 
@@ -183,6 +186,39 @@ describe('when the chat cannot undo the turn', () => {
 
     expect(t.takeBack()).toBeFalsy();
     expect(notes).toContain('This turn cannot be undone from the chat. Use Undo: it takes the import back in one step.');
+    await t.session.stop();
+  });
+});
+
+describe('the design check after an import', () => {
+  const asked = (t: Awaited<ReturnType<typeof imported>>) =>
+    t.sent.flatMap((m) => (m.kind === ToView.AiChat ? [m.items] : [])).at(-1)!.flatMap((item) => (item.kind === ItemKind.User ? [item.text] : []));
+
+  it('leaves what the import wrote in its own colours', async () => {
+    const t = await imported();
+
+    expect(asked(t).filter((text) => text.startsWith('Design check'))).toEqual([]);
+    await t.undo();
+    untouched(t.read);
+    await t.session.stop();
+  });
+
+  it('still reads a file the agent edits after the import', async () => {
+    const t = await imported((dir) => writeFileSync(join(dir, PRICING), readFileSync(join(dir, PRICING), 'utf8') + '<p style="color: #111111">Mine</p>\n'));
+
+    await eventually(() => asked(t).some((text) => text.startsWith('Design check')));
+    expect(asked(t).find((text) => text.startsWith('Design check'))).toContain('#111111');
+    await t.session.stop();
+  });
+});
+
+describe('an agent edit of a board frame', () => {
+  it('is undone like any other edit', async () => {
+    const t = await imported((dir) => writeFileSync(join(dir, FRAME), '<p>after it</p>\n'));
+
+    await t.undo();
+
+    expect(t.read(FRAME)).toBe('<p>before</p>\n');
     await t.session.stop();
   });
 });

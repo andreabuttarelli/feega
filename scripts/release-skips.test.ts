@@ -67,6 +67,13 @@ describe('a release reaches Cloud', () => {
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
     expect(image).not.toMatch(/continue-on-error|always\(\)/);
   });
+
+  it('moves production only when the switch says so', () => {
+    const steps = image.split(/^(?=      - )/m).filter((step) => /env update AGENT37_TEMPLATE|project=feega/.test(step));
+
+    expect(steps).toHaveLength(2);
+    steps.forEach((step) => expect(step).toMatch(/^        if: \$\{\{ vars\.CLOUD_FOLLOWS_RELEASE == 'on' \}\}$/m));
+  });
 });
 
 describe('the Mac app stays on Electron until the switch is turned', () => {
