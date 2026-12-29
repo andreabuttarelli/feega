@@ -75,7 +75,7 @@ export function routineTools({ answer, cwd, now = Date.now }: RoutineDeps): Reco
   return {
     feega_app_follow: {
       description: 'Stop or restart following the news of a connected app in this project, when the person asks, for example "do not follow Gmail here". Following is on for every connected app.',
-      input: { app: z.string().describe('The app, as feega_routine_apps names it'), follow: z.boolean(), choices: z.record(z.string()).optional().describe('What the app needs to be followed, as asked in chat, such as a channel id'), project: PROJECT },
+      input: { app: z.string().describe('The app, as feega_routine_apps names it'), follow: z.boolean(), choices: z.record(z.string(), z.string()).optional().describe('What the app needs to be followed, as asked in chat, such as a channel id'), project: PROJECT },
       run: async ({ app, follow, choices, project }: { app: string; follow: boolean; choices?: Record<string, string>; project?: string }) => {
         const root = await rootOf(project);
         const kept = await loadFollows(root);

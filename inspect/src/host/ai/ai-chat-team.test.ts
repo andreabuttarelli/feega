@@ -565,8 +565,8 @@ describe('news from a connected app', () => {
     await news(chat);
     const [own] = records('ui-polisher');
 
-    const delegated = await chat.delegate({ from: own.id, task: 'x', isolation: Isolation.Shared } as never);
-    await chat.message({ from: own.id, to: 'copy-editor', text: 'yours', reply: ReplyTo.Push });
+    const delegated = await chat.delegate({ from: own.id, task: 'x', isolation: Isolation.Project } as never);
+    await chat.message({ from: own.id, to: 'copy-editor', text: 'yours', reply: ReplyTo.Thread });
 
     expect(delegated.ok).toBe(false);
     expect(records('copy-editor').map((record) => record.agent)).toEqual([AcpId.Feega]);
