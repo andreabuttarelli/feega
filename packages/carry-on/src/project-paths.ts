@@ -54,6 +54,7 @@ export const FEEGA_PLACES: Record<string, Row> = {
   talks: machine('voice talks; the host ignores them itself'),
   visual: machine('screen captures; the host ignores them itself'),
   'locks.json': machine('live field locks, dead with the session'),
+  'phone-link.lock': machine('which process holds the link, kept in the home folder'),
   backups: machine('settings backups kept per machine'),
   outbox: machine('messages being sent from this machine'),
   'proposals-undo': machine('undo copies of applied proposals'),

@@ -14,7 +14,7 @@
       "buildNumber": "1",
       "associatedDomains": ["applinks:oh.feega.app"],
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Feega connects to your computer on this network to chat with your agents.",
+        "NSLocalNetworkUsageDescription": "Feega connects to your computer on this network to chat about your projects.",
         "ITSAppUsesNonExemptEncryption": false,
         "UIRequiresFullScreen": false,
         "UISupportedInterfaceOrientations~ipad": [
@@ -154,15 +154,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Feega scans the code on your computer to pair with it, and takes photos to send to the agent on your computer.",
+          "cameraPermission": "Feega scans the code on your computer to pair with it, and takes photos to send to Feego on your computer.",
           "microphonePermission": "Feega uses the microphone when you talk to Feego in the editor."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Feega sends the photos you pick to the agent on your computer.",
-          "cameraPermission": "Feega scans the code on your computer to pair with it, and takes photos to send to the agent on your computer.",
+          "photosPermission": "Feega sends the photos you pick to Feego on your computer.",
+          "cameraPermission": "Feega scans the code on your computer to pair with it, and takes photos to send to Feego on your computer.",
           "microphonePermission": "Feega uses the microphone when you talk to Feego in the editor."
         }
       ],

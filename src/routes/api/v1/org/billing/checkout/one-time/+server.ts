@@ -3,7 +3,7 @@ import type { RequestHandler } from './$types';
 import { checkApiKeyWriteAccess, openOrg } from '$lib/server/cli-auth';
 import { mayBill, orgBillingById } from '$lib/server/org-billing';
 import { billingGrantsReady } from '$lib/server/billing-readiness';
-import { topUpFor } from '$lib/credit-ladder';
+import { TOP_UPS_ON, topUpFor } from '$lib/credit-ladder';
 import { BILLING_PATH, checkoutReturnUrls } from '$lib/billing-path';
 import { appOrigin } from '$lib/server/app-url';
 
@@ -17,6 +17,13 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
   const readOnly = checkApiKeyWriteAccess(apiKey);
   if (readOnly) return readOnly;
+
+  if (!TOP_UPS_ON) {
+    return json(
+      { error: 'top_ups_paused' },
+      { status: statusForFailure(ONE_TIME_CHECKOUT_LINK, 'top_ups_paused') }
+    );
+  }
 
   if (!(await billingGrantsReady(supabase))) {
     return json(

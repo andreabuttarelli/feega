@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import * as vscode from 'vscode';
@@ -11,7 +10,7 @@ import { Command, HOME_VIEW } from './commands';
 import { HOME_STYLES } from './home/home-html';
 import { homeLanding, type EditResult } from './home/landing';
 import { homePanelHtml, homeRequests, type PanelRequest } from './home/panel';
-import { desktopSettingsPath } from './home/recents';
+import { desktopSettingsText } from './home/recents';
 import { homeRowSource } from './home/rows-source';
 import { nodeScanFs } from './home/scan';
 import { SCAN } from './home/scan-table';
@@ -172,7 +171,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
     return { ok: true };
   };
 
-  const settingsText = () => readFile(desktopSettingsPath(process.platform, process.env, homedir()), 'utf8').catch(() => null);
+  const settingsText = async () => desktopSettingsText(process.platform, process.env, homedir());
   const landing = homeLanding({
     cwd: workspaceOf() ?? homedir(),
     home: homedir(),
@@ -198,7 +197,7 @@ async function openFromUrl(context: vscode.ExtensionContext) {
     vscode.window.showWarningMessage('Feega: open the folder of a web app first.');
     return;
   }
-  const typed = await vscode.window.showInputBox({ prompt: 'Address of the running dev server', placeHolder: 'http://localhost:5173', validateInput: (text) => (urlOf(text) ? null : 'Enter a web address, e.g. http://localhost:5173') });
+  const typed = await vscode.window.showInputBox({ prompt: 'Address of the running app', placeHolder: 'http://localhost:5173', validateInput: (text) => (urlOf(text) ? null : 'Enter a web address, e.g. http://localhost:5173') });
   const url = typed && urlOf(typed);
   if (!url) {
     return;
@@ -289,7 +288,7 @@ export function activate(context: vscode.ExtensionContext) {
       void vscode.env.openExternal(vscode.Uri.parse(link));
     }
   });
-  const output = vscode.window.createOutputChannel(`${TITLE}: dev server`);
+  const output = vscode.window.createOutputChannel(`${TITLE}: app`);
   host = { context, output, launcher: join(context.extensionPath, 'dist', 'launcher'), openFolder: (dir) => openDir(context, dir) };
   context.subscriptions.push(
     output,

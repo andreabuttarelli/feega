@@ -7,6 +7,8 @@ const SCANNED = ['app', 'src/ui'];
 const RAW = /\b(padding\w*|margin\w*|gap|rowGap|columnGap|fontSize|lineHeight|borderRadius|border\w*Radius|letterSpacing)\s*:\s*-?(?!0\b)\d/;
 
 const NOT_YET_ON_TOKENS: string[] = [];
+const PICTURES_OF_OTHER_SITES = ['src/ui/NoveSite.tsx'];
+const EXCEPTIONS = [...NOT_YET_ON_TOKENS, ...PICTURES_OF_OTHER_SITES];
 
 const filesUnder = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
@@ -25,10 +27,10 @@ const offenders = SCANNED.flatMap((dir) => filesUnder(join(ROOT, dir)))
 
 describe('style tokens', () => {
   it('no screen or part sets raw spacing, type or radius numbers', () => {
-    expect(offenders.filter((file) => !NOT_YET_ON_TOKENS.includes(file))).toEqual([]);
+    expect(offenders.filter((file) => !EXCEPTIONS.includes(file))).toEqual([]);
   });
 
-  it('the not-yet list only names files that still offend', () => {
-    expect(NOT_YET_ON_TOKENS.filter((file) => !offenders.includes(file))).toEqual([]);
+  it('the exception lists only name files that still offend', () => {
+    expect(EXCEPTIONS.filter((file) => !offenders.includes(file))).toEqual([]);
   });
 });

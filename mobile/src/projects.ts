@@ -5,12 +5,13 @@ export enum Home {
   Cloud = 'cloud'
 }
 
-export type ProjectRow = { id: string; name: string; framework: string | null; activity: string; by: string | null; where: Home; live: boolean };
+export type ProjectRow = { id: string; name: string; repo?: string | null; framework: string | null; activity: string; usedAt: number; by: string | null; where: Home; live: boolean };
 
 type Entry = {
   id: string;
   name: string;
   framework: string | null;
+  repo?: string | null;
   lastOpenedAt: string;
   lastEditedAt: string | null;
   lastEditedBy: { name: string } | null;
@@ -42,7 +43,9 @@ export const homeOf = (entries: Entry[], now: number): ProjectRow[] =>
     id: entry.id,
     name: entry.name,
     framework: entry.framework,
+    repo: entry.repo ?? null,
     activity: agoOf(now, latest(entry)),
+    usedAt: Date.parse(latest(entry)),
     by: entry.lastEditedBy?.name ?? null,
     where: entry.sandbox === null ? Home.Computer : Home.Cloud,
     live: entry.presence.length > 0

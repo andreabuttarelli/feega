@@ -483,7 +483,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
       const install = recover ? { dir: join(root, planned.installDir), argv: planned.install, app: planned.appDir || basename(root), why: planned.why } : undefined;
       return { refused: `${ready.message}: ${ready.line}`, failed: ready, cause: FAILURE_CAUSES[ready.failure], framework: planned.framework, install };
     }
-    return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
+    return { refused: exited ? `the app exited (${child.exitCode})` : `the app did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }
   const opened = await reachableLoopback(ready);
   time.mark('loopback');

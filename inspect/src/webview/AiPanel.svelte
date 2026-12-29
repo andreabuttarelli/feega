@@ -36,26 +36,28 @@
   import { provideChatFace } from './chat-face-context';
   import { inSideChat } from './side-chat';
   import { faceSeed } from './chat-panels';
+  import { openChats } from './open-chats.svelte';
+  import { PROMPT_PLACEHOLDER } from '../../../packages/chat-mirror/src/prompt';
+  import OpenMark from './OpenMark.svelte';
+  import CtaButton from './CtaButton.svelte';
+  import { CtaLook } from './cta-look';
   import PillFace from './PillFace.svelte';
-  import FacePicker from './FacePicker.svelte';
   import FeegoFaceMenu from './FeegoFaceMenu.svelte';
   import { feegoFace } from './feego-face.svelte';
   import { openRoutines } from './routines-port';
   import { lookBook } from './look-book.svelte';
   import { nameOf } from './chat-face';
-  import Smile from '@lucide/svelte/icons/smile';
-  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import type { FeegoLook } from '../../../packages/faces/src';
   import { Life } from './glance';
   import { GateAction, Where, phoneGate } from './phone-gate';
   import ProviderChoice from './ProviderChoice.svelte';
-  import { FeegoPage } from './feego-menu';
-  import FeegoBranches from './FeegoBranches.svelte';
+  import { PillDraw, composerEnd } from './composer-end';
+  import { dictation } from './dictation.svelte';
   import { holdOpen } from './open-panels';
   import { configsAfterSwitch } from './agent-configs';
-  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, menuChats, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
-  import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
+  import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -97,7 +99,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { AiState, DictationState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { FileKind, fileKindOf } from '../file-kind';
   import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
@@ -109,15 +111,14 @@
   import { Kind, admit, kindOf, unreadable, type Attached } from '../attachments';
   import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
   import FileIcon from '@lucide/svelte/icons/file';
-  import GitBranch from '@lucide/svelte/icons/git-branch';
-  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Cpu from '@lucide/svelte/icons/cpu';
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
+  import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
 
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -144,15 +145,13 @@
   import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean; more?: boolean; onagent?: () => void; addSheet?: Snippet<[Snippet]> };
 
   const COMPOSER_MAX_PX = 160;
   const COLUMN_MAX_PX = 192;
   const COLUMN_ONE_LINE_PX = 26;
   const INSTALL_HINTS = 2;
   const PAGE_CHIP_NAME = 'Page';
-  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.History]: 'chats', [FeegoPage.Branch]: 'branch', [FeegoPage.Avatar]: 'avatar' };
-  const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
@@ -165,11 +164,12 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true, more = $bindable(false), onagent, addSheet }: Props = $props();
 
-  const chatLook = $derived(column && feegoMenu && store.chat ? faceSeed(store.chat) : null);
+  const flatMenu = $derived(feegoMenu || Boolean(addSheet));
+  const chatLook = $derived(((column && feegoMenu) || addSheet) && store.chat ? faceSeed(store.chat) : null);
   const shownFace = $derived(chatLook ? lookBook.lookOf(chatLook) : feegoFace.look);
-  provideChatFace(() => chatLook);
+  provideChatFace(() => chatLook ?? (phone ? slug ?? null : null));
   const side = inSideChat();
   let text = $state(store.typed);
   const pasted = new PastedComposer(store);
@@ -188,24 +188,21 @@
   $effect(() => {
     store.typed = text;
   });
-  let more = $state(false);
   let menuEl = $state<HTMLElement | null>(null);
 
   $effect(() => {
-    if (!more) {
+    if (!more || addSheet) {
       return;
     }
 
     return holdOpen({
-      close: () => ((more = false), (fpage = FeegoPage.Root)),
-      back: () => (fpage === FeegoPage.Root ? false : ((fpage = FeegoPage.Root), true)),
+      close: () => (more = false),
       inside: () => menuEl,
       ignore: () => [menuEl?.closest('.ai')?.querySelector('[data-testid=ai-more]') ?? null]
     });
   });
   let wrapped = $state(false);
   let inputWidth = $state(0);
-  let fpage = $state<FeegoPage>(FeegoPage.Root);
   let rowPage = $state<string | null>(null);
   const AGENT_PAGE = 'model';
   const LIST_PAGES = new Set([AGENT_PAGE, 'provider', 'reasoning']);
@@ -213,7 +210,6 @@
   $effect(() => {
     more || (rowPage = null);
   });
-  let micHost = $state<HTMLElement>();
   const ONE_LINE_PX = 44;
   let dropped = $state<string | null>(null);
   let pictures = $state<Picture[]>([]);
@@ -361,13 +357,13 @@
   };
   const GATE_ACTIONS: Record<GateAction, () => void> = {
     [GateAction.Edit]: () => onedit(),
-    [GateAction.Credits]: () => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')
+    [GateAction.Credits]: () => openOffer(creditsOffer?.url ?? '')
   };
-  const offers = $derived(creditsOffersOf(ai.credits));
+  const creditsOffer = $derived(creditsOfferOf(ai.credits));
   const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const rules = $derived(DETAIL_RULES[chatDetail.level]);
-  const askedName = $derived((slug && title) || current?.label || null);
+  const askedName = $derived((column && store.chat && nameOf(ai.chats, store.chat)) || (slug && title) || current?.label || null);
   const setupAsked = $derived.by(() => {
     const asked = store.items.findLast((item) => item.kind === ItemKind.User);
 
@@ -395,7 +391,6 @@
   const knownConfigs = $derived(knownModels(store.agent));
   const menuModel = $derived(model ?? pickerOf(knownConfigs, ConfigCategory.Model));
   const menuEffort = $derived(effort ?? pickerOf(knownConfigs, ConfigCategory.Effort));
-  const menuChatList = $derived(menuChats(ai.chats.filter((chat) => slug === undefined || chat.slug === slug), chatQuery));
 
   $effect(() => {
     store.agent && rememberModels(store.agent, store.configs);
@@ -482,6 +477,15 @@
   const WORKTREE_ID_CHARS = 4;
   const asking = $derived(ai.run && store.agent !== null);
   const ownedElsewhere = $derived(slug != null && ai.chats.some((row) => row.id === store.chat && row.slug !== slug));
+  const DICTATING = new Set([DictationState.Preparing, DictationState.Listening, DictationState.Transcribing]);
+  const holds = () => Boolean(sendable || files.length || pictures.length || previews.attached.length);
+  let filledBefore = $state(false);
+
+  $effect.pre(() => {
+    if (!DICTATING.has(dictation.state)) {
+      filledBefore = holds();
+    }
+  });
   const startsChat = $derived(asking && (busy || ownedElsewhere));
   const runsHere = $derived(store.chat === null ? [] : ai.runs.filter((run) => run.chat === store.chat));
   $effect(() => {
@@ -499,7 +503,9 @@
       const pending = chosenEarly(config.category);
       const active = pending || config.current;
 
-      return config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) }));
+      const pick = (one: (typeof config.values)[number]): MenuRow => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) });
+
+      return groupsOf(config.values).flatMap(({ label, values }) => [...(label ? [{ kind: RowKind.Head as const, id: `maker-${label}`, label }] : []), ...values.map(pick)]);
     };
     const earlyPicks: MenuRow[] = plain.map((one) => ({ kind: RowKind.Pick, id: `early-${one.id}`, label: one.name, on: store.agent ? early[store.agent] === one.id : false, run: closing(() => store.agent && (early = { ...early, [store.agent]: one.id })) }));
     const upgrade: MenuRow[] = upgradeLine?.action === LineAction.Switch ? [{ kind: RowKind.Action, id: 'upgrade', label: `${upgradeLine.text.replace(/ ·$/, '')} · switch`, run: closing(() => tohost({ kind: ToHost.AiUpgradeSwitch })) }] : [];
@@ -522,30 +528,21 @@
     const modelName = menuModel ? valueName(menuModel) : '';
     const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
-      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'picture', icon: ImageIcon, run: closing(chooseImages) }]),
-      { kind: RowKind.Action, id: 'file', label: 'file', icon: FileIcon, run: closing(() => fileInput?.click()) },
+      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'photos', label: 'photos', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'files', label: 'files', icon: FileIcon, run: closing(() => fileInput?.click()) },
       ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
       ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
     ];
 
     return [
-      [
-        { kind: RowKind.Page, id: 'add', label: 'add', icon: Plus, groups: [adds] },
-        { kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) },
-        { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
-      ],
+      adds,
+      [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
         { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
-      ],
-      [
-        { kind: RowKind.Action, id: 'avatar', label: 'avatar', icon: Smile, run: () => (fpage = FeegoPage.Avatar) },
-        { kind: RowKind.Action, id: 'routines', label: 'routines', icon: CalendarClock, run: closing(openRoutines) }
-      ],
-      [{ kind: RowKind.Action, id: 'history', label: 'chats', icon: History, run: () => (fpage = FeegoPage.History) }],
-      [{ kind: RowKind.Action, id: 'branch', label: 'branch', icon: GitBranch, run: () => (fpage = FeegoPage.Branch) }]
+      ]
     ];
   });
 
@@ -586,7 +583,7 @@
 
     autoPicked = true;
     store.agent = id;
-    const opening = slug ? latestOf(ai.chats, slug) : undefined;
+    const opening = slug ? latestOf(openChats.free(ai.chats, store.chat), slug) : undefined;
     if (opening) {
       tohost({ kind: ToHost.AiOpen, chat: opening.id });
       return;
@@ -638,13 +635,16 @@
     const agent = startingAgent(store.agent ?? '', ai.agents);
     chatsOpen = false;
     if (agent) {
-      tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined });
+      tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined, newChat: true });
     }
   }
 
   function openChat(id: string) {
     chatsOpen = false;
     renaming = null;
+    if (openChats.bring(id, store.chat)) {
+      return;
+    }
     tohost({ kind: ToHost.AiOpen, chat: id });
   }
 
@@ -677,10 +677,13 @@
     if (sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
       return;
     }
+    const mid = crypto.randomUUID();
+    const prepared = asking ? ai.runContext : null;
+    const sentContext = prepared ?? (chip ? context : null);
     if (!busy) {
-      aiSaid(question, chip ? context : null, store);
+      aiSaid(question, sentContext, store, mid);
     }
-    const message = { kind: ToHost.AiSend as const, text: [question, ...takeAttachments()].join('\n\n'), context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
+    const message = { kind: ToHost.AiSend as const, mid, text: [question, ...takeAttachments()].join('\n\n'), context: sentContext, images: pictures, files };
     startsChat ? host({ ...message, run: store.agent as AcpId, slug: slug ?? undefined, request: claim(store) }) : tohost(message);
     ai.run = false;
     ai.runContext = null;
@@ -986,12 +989,14 @@
           {#if renaming === chat.id}
             <input class="rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
           {:else}
-            <button type="button" class="chat-open" onclick={() => openChat(chat.id)}>
+            {@const elsewhere = openChats.taken(chat.id, store.chat)}
+            <button type="button" class="chat-open" disabled={elsewhere} aria-disabled={elsewhere} onclick={() => openChat(chat.id)}>
               {@render glyph(chat.agent, agent?.label ?? chat.agent, 14)}
               <span class="chat-title">{nameOf(ai.chats, chat.id)}</span>
               {#if chat.parent && chat.model}<span class="chat-model" data-testid="ai-chat-model" title={chat.asked ? `Asked for ${chat.asked.join(', ')}. The provider is running ${chat.model}.` : undefined}>{chat.asked ? '≠ ' : ''}{chat.model}{chat.effort ? ` · ${chat.effort}` : ''}</span>{/if}
               {#if chat.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
               <span class="chat-ago">{agoOf(now, chat.updatedAt)}</span>
+              {#if elsewhere}<OpenMark />{/if}
             </button>
             <button type="button" class="chat-action" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={12} /></button>
             <button type="button" class="chat-action" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={12} /></button>
@@ -1002,8 +1007,27 @@
   </div>
 {/snippet}
 
+{#snippet agentFace(mark: Snippet<[string]>, text: string = '')}
+  {#if onagent}
+    <button type="button" class="feego-face-trigger" aria-label="{title}, avatar and routines" data-testid="feego-face" onclick={onagent}>{@render mark(text)}</button>
+  {:else}
+    <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}>{@render mark(text)}</FeegoFaceMenu>
+  {/if}
+{/snippet}
+
+{#snippet emptyMark()}<FeegoMark size={EMPTY_FACE_PX} life={Life.Alive} />{/snippet}
+{#snippet bigMark()}<FeegoMark size={96} life={Life.Alive} />{/snippet}
+{#snippet workingMark(text: string)}{@render statusFace(text, true)}{/snippet}
+{#snippet restingMark(text: string)}{@render statusFace(text, false)}{/snippet}
+
 {#snippet emptyFace()}
-  <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={EMPTY_FACE_PX} life={Life.Alive} /></FeegoFaceMenu>
+  {@render agentFace(emptyMark)}
+{/snippet}
+
+{#snippet addRows()}
+  <div class="fm-kit" role="menu" data-testid="feego-menu" bind:this={menuEl}>
+    <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+  </div>
 {/snippet}
 
 {#snippet statusFace(text: string, working: boolean)}
@@ -1013,7 +1037,7 @@
 {#snippet runStatus(text: string, working: boolean)}
   <p class="status" data-testid={working ? 'ai-activity' : 'ai-stopped'} aria-live="polite">
     {#if seed && lookBook.isFeego(seed)}
-      <FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}>{@render statusFace(text, working)}</FeegoFaceMenu>
+      {@render agentFace(working ? workingMark : restingMark, text)}
     {:else}
       {@render statusFace(text, working)}
     {/if}
@@ -1078,7 +1102,7 @@
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
-        <p>{available.length ? 'Choose the coding agent that will make your changes.' : 'Feega uses the agent installed on your machine, with your own login. None was found yet.'}</p>
+        <p>{available.length ? 'Choose the coding agent that will make your changes.' : 'Feega uses the agent installed on your computer, with your own login. None was found yet.'}</p>
         {#if available.length}
           <button type="button" class="connect" data-testid="ai-pick-agent" onclick={() => (menu = true)}>Choose an agent</button>
         {:else}
@@ -1089,7 +1113,7 @@
       <div class="empty" data-testid="ai-empty">
         {#if phone}
           <div class="empty-core">
-            {#if !feegoAsking}<FeegoFaceMenu look={shownFace} onchoose={chooseFace} onroutines={openRoutines}><FeegoMark size={96} life={Life.Alive} /></FeegoFaceMenu>{/if}
+            {#if !feegoAsking}{@render agentFace(bigMark)}{/if}
             {#if !feegoMenu}<p>{PHONE_ASK_LINE}</p>{/if}
           </div>
           {#if ready && !feegoMenu}
@@ -1173,8 +1197,8 @@
             {#if asked.quiet}<p class="permission-quiet">{asked.quiet}</p>{/if}
             {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
             <div class="choices">
-              {#if split.deny}<button type="button" data-testid="ai-option" onclick={() => answer(item.id, split.deny!.id, split.deny!.name)}>{PHONE_DENY}</button>{/if}
-              {#if split.allow}<button type="button" class="allow" data-testid="ai-option" onclick={() => answer(item.id, split.allow!.id, split.allow!.name)}>{PHONE_ALLOW}</button>{/if}
+              {#if split.deny}<CtaButton data-testid="ai-option" onclick={() => answer(item.id, split.deny!.id, split.deny!.name)}>{PHONE_DENY}</CtaButton>{/if}
+              {#if split.allow}<CtaButton look={CtaLook.Main} data-testid="ai-option" onclick={() => answer(item.id, split.allow!.id, split.allow!.name)}>{PHONE_ALLOW}</CtaButton>{/if}
             </div>
             {#if split.standing}<button type="button" class="standing" data-testid="ai-option" onclick={() => answer(item.id, split.standing!.id, split.standing!.name)}>always allow this</button>{/if}
           {:else if phone}
@@ -1237,9 +1261,9 @@
       </p>
     {/each}
     {#if choosing}
-      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
+      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
     {/if}
-    {@render opening?.(slug ?? null)}
+    {@render opening?.(slug ?? null, askedName)}
     {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span>{activity.replace('…', '').toLowerCase()}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
     {#each store.queue as queued (queued.id)}
@@ -1256,7 +1280,7 @@
         </span>
       </div>
     {/each}
-    {#if feegoAsking}<FeegoAsks empty={store.items.length === 0} face={emptyFace} />{/if}
+    {#if feegoAsking || phone}<FeegoAsks quiet={side} empty={feegoAsking && store.items.length === 0 && !greeting} face={emptyFace} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
@@ -1321,24 +1345,20 @@
     {#if feegaCredits?.notice}
       <div class="block low" role="status" data-testid="ai-credits-machines">
         <p>{feegaCredits.notice}</p>
-        <button type="button" class="buy-credits" data-testid="ai-buy-credits-machines" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
+        <button type="button" class="buy-credits" data-testid="ai-buy-credits-machines" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
     {#if feegaCredits?.level === CreditsLevel.Low}
       <div class="block low" role="status" data-testid="ai-credits-low">
         <p>Low on Feega credits: {ai.credits?.balance.toLocaleString('en-US')} left.</p>
-        <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
+        <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
       </div>
     {/if}
     {#if block && !choosing}
       <div class="block" role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
-          <div class="offers">
-            {#each offers as offer (offer.action)}
-              <button type="button" class="buy-credits" class:second={offer.action === CreditsAction.TopUp} data-testid={offer.action === CreditsAction.TopUp ? 'ai-buy-credits-block' : 'ai-change-plan-block'} onclick={() => openOffer(offer.url)}>{offer.label}</button>
-            {/each}
-          </div>
+          <button type="button" class="buy-credits" data-testid="ai-change-plan-block" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
         {/if}
         {#if block === SendBlock.NoAgent}
           {#each installHints as agent (agent.id)}
@@ -1355,7 +1375,7 @@
         {/each}
       </ul>
     {/if}
-    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} onkeyup={(e) => pasted.track(e)} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
+    <textarea rows="1" placeholder={PROMPT_PLACEHOLDER} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} onkeyup={(e) => pasted.track(e)} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
     {/snippet}
     {#snippet toolRow()}
       <div class="tools">
@@ -1453,10 +1473,10 @@
                   <span class="dot {agent.id === store.agent ? status.dot : 'green'}"></span>
                 </button>
                 {#if agent.id === FEEGA_AGENT && ai.credits && creditsLineOf(ai.credits).buy}
-                  <button type="button" class="agent-option buy" data-testid="ai-buy-credits" onclick={() => openOffer(ai.credits?.buyUrl ?? '')}>Top up</button>
+                  <button type="button" class="agent-option buy" data-testid="ai-buy-credits" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
                 {/if}
               {/each}
-              {#if !available.length}<p class="menu-note">No coding agent found on this machine.</p>{/if}
+              {#if !available.length}<p class="menu-note">No coding agent found on this computer.</p>{/if}
               {#if missing.length}
                 <p class="menu-label">Not installed ({missing.length})</p>
                 {#each missing as agent (agent.id)}
@@ -1474,35 +1494,42 @@
         {#if chipParts.length}
           <Popover.Root open={chipOpen} onOpenChange={(open) => ((chipOpen = open), (chipSheet = model ? Sheet.Models : Sheet.Effort))}>
             <Popover.Trigger class="model-chip" data-testid="ai-model-chip" aria-label="Model and reasoning">
-              {#each chipParts as part (part.text)}<span class:muted={part.muted}>{part.text}</span>{/each}
+              {#each chipParts as part (part.text)}{#if part.maker}{@render makerMark(part.maker)}{/if}<span class:muted={part.muted}>{part.text}</span>{/each}
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content class="agent-menu sheet" align="start" side="top" sideOffset={6} collisionPadding={8} data-testid="ai-model-menu">
                 {#if chipSheet === Sheet.Models && model}
                   <p class="sheet-title">Select a model</p>
+                  {#each groupsOf(highlighted.shown) as group (group.label ?? '')}
+                    {#if group.label}<p class="maker-title" data-testid="ai-model-maker">{@render makerMark(group.label)}<span>{group.label}</span></p>{/if}
+                    <div class="group">
+                      {#each group.values as value (value.id)}
+                        <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="grow"></span>
+                          {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
+                          <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  {/each}
+                  {#if highlighted.more.length}
                   <div class="group">
-                    {#each highlighted.shown as value (value.id)}
-                      <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                        <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
-                        <span class="grow"></span>
-                        {#if value.id === model.current}<Check size={14} />{/if}
-                      </button>
-                    {/each}
-                    {#if highlighted.more.length}
                       <button type="button" class="row" data-testid="ai-more-models" aria-expanded={moreModels} onclick={() => (moreModels = !moreModels)}>
                         <span class="grow">More models</span><ChevronRight size={12} />
                       </button>
-                    {/if}
                     {#if moreModels}
                       {#each highlighted.more as value (value.id)}
                         <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                          <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                           <span class="grow"></span>
-                          {#if value.id === model.current}<Check size={14} />{/if}
+                          {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
+                          <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>
                         </button>
                       {/each}
                     {/if}
                   </div>
+                  {/if}
                   {#if effort}
                     <div class="group">
                       <button type="button" class="row" data-testid="ai-effort-row" onclick={() => (chipSheet = Sheet.Effort)}>
@@ -1515,7 +1542,7 @@
                   <div class="group">
                     {#each effort.values as value (value.id)}
                       <button type="button" class="row stacked" data-testid="ai-config-option" data-category={effort.category} data-value={value.id} onclick={() => setConfig(effort.id, value.id)}>
-                        <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                        <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                         <span class="grow"></span>
                         {#if value.id === effort.current}<Check size={14} />{/if}
                       </button>
@@ -1528,65 +1555,38 @@
         {/if}
       </div>
     {/snippet}
+    {#snippet stop()}
+        <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
+    {/snippet}
+    {#snippet sending()}
+        <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!sendable} onclick={send}><ArrowUp size={14} /></button>
+    {/snippet}
     {#snippet submit()}
-        {#if busy}
-          <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
-        {/if}
-        {#if !busy || sendable}
-          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!sendable} onclick={send}><ArrowUp size={14} /></button>
-        {/if}
+        {#if busy}{@render stop()}{/if}
+        {#if !busy || sendable}{@render sending()}{/if}
+    {/snippet}
+    {#snippet voiced()}
+        {@const end = composerEnd({ busy, filled: DICTATING.has(dictation.state) ? filledBefore : holds(), sendable, mic: dictation.state !== DictationState.Unavailable })}
+        <MicButton bind:text {tohost} />
+        {#if end.stop}{@render stop()}{/if}
+        {#if end.send}{@render sending()}{/if}
     {/snippet}
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || previews.attached.length || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} draws={flatMenu && !home ? PillDraw.Plus : PillDraw.Mark} onpress={() => (home?.face ? home.face() : (more = !more))} voice={side ? undefined : voiceTalk}>{#if !side}<VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} />{/if}{#if !flatMenu || home}<span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{/if}{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if !side && voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}
         {@render field()}
-        {@render submit()}
+        {#if flatMenu}{@render voiced()}{:else}{@render submit()}{/if}
       </div>
-      {#if more && feegoMenu}
+      {#if more && addSheet}
+        {@render addSheet(addRows)}
+      {:else if more && feegoMenu}
         <div class="fm-anchor">
-        <div class="fmenu" role="menu" data-testid="feego-menu" data-page={fpage} bind:this={menuEl}>
-          <span class="fm-mic" bind:this={micHost} aria-hidden="true"><MicButton bind:text {tohost} /></span>
-          {#if fpage === FeegoPage.Root}
-            <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
-          {:else}
-            <div class="fm-head"><button type="button" class="fm-back" aria-label="back" data-testid="fm-back" onclick={() => (fpage = FeegoPage.Root)}><ChevronLeft size={20} /></button><span>{FEEGO_TITLES[fpage]}</span></div>
-            <div class="fm-group fm-scroll">
-              {#if fpage === FeegoPage.History}
-                <button type="button" class="fm-row" role="menuitem" data-testid="fm-new" onclick={() => ((more = false), (fpage = FeegoPage.Root), newChat())}><MessageSquarePlus size={20} /><span class="fm-name">new chat</span></button>
-                {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
-                {#if !menuChatList.length}<p class="fm-note" data-testid="ai-chat-none">{chatQuery ? 'no match' : 'no chats yet'}</p>{/if}
-                {#each menuChatList as chat (chat.id)}
-                  <div class="fm-chat" data-testid="ai-chat-row" data-chat={chat.id}>
-                    {#if renaming === chat.id}
-                      <input class="fm-rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
-                    {:else}
-                      <button type="button" class="fm-row fm-chat-open" role="menuitemradio" aria-checked={chat.id === store.chat} onclick={() => ((more = false), (fpage = FeegoPage.Root), openChat(chat.id))}>
-                        {#if chat.row.parent}{@render glyph(chat.row.agent, ai.agents.find((each) => each.id === chat.row.agent)?.label ?? chat.row.agent, 16)}{/if}
-                        <span class="fm-name">{nameOf(ai.chats, chat.id)}</span>
-                        {#if chat.row.parent && chat.row.model}<span class="fm-ago" data-testid="ai-chat-model" title={chat.row.asked ? `Asked for ${chat.row.asked.join(', ')}. The provider is running ${chat.row.model}.` : undefined}>{chat.row.asked ? '≠ ' : ''}{chat.row.model}{chat.row.effort ? ` · ${chat.row.effort}` : ''}</span>{/if}
-                        {#if chat.row.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
-                        <span class="fm-ago">{agoOf(now, chat.row.updatedAt)}</span>
-                        {#if chat.id === store.chat}<Check size={18} />{/if}
-                      </button>
-                      <span class="fm-chat-tools">
-                        <button type="button" class="fm-chat-act" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={14} /></button>
-                        <button type="button" class="fm-chat-act" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={14} /></button>
-                      </span>
-                    {/if}
-                  </div>
-                {/each}
-                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
-              {:else if fpage === FeegoPage.Avatar}
-                <FacePicker look={shownFace} onchoose={chooseFace} />
-              {:else if fpage === FeegoPage.Branch}
-                <FeegoBranches onclose={() => ((more = false), (fpage = FeegoPage.Root))} />
-              {/if}
-            </div>
-          {/if}
+        <div class="fmenu" role="menu" data-testid="feego-menu" bind:this={menuEl}>
+          <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
         </div>
         </div>
       {:else if more}
@@ -1632,6 +1632,11 @@
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
 {/if}
+
+{#snippet makerMark(maker: string)}
+  {@const logo = MAKER_LOGOS[maker]}
+  {#if logo}<svg class="maker-mark" viewBox={logo.viewBox} width="12" height="12" fill="currentColor" aria-hidden="true"><path d={logo.path} /></svg>{/if}
+{/snippet}
 
 {#snippet back(title: string, onback: (() => void) | null)}
   <div class="sheet-head">
@@ -1918,6 +1923,16 @@
   .chat-row:hover,
   .chat-row.current {
     background: var(--ui-input-hover);
+  }
+
+  .chat-open:disabled,
+  .fm-chat-open:disabled {
+    cursor: default;
+  }
+
+  .chat-open:disabled > :global(:not(.open-mark)),
+  .fm-chat-open:disabled > :global(:not(.open-mark)) {
+    opacity: 0.35;
   }
 
   .chat-open {
@@ -3033,18 +3048,6 @@
     cursor: pointer;
   }
 
-  .offers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .buy-credits.second {
-    background: transparent;
-    color: var(--ui-text);
-    box-shadow: inset 0 0 0 1px var(--ui-border, currentColor);
-  }
-
   .install-row {
     display: flex;
     align-items: baseline;
@@ -3171,6 +3174,39 @@
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
     text-align: center;
+  }
+
+  .row .name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .zdr {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .tick {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 14px;
+  }
+
+  .maker-mark {
+    flex: none;
+  }
+
+  .maker-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 -2px;
+    padding: 0 12px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    text-align: left;
   }
 
   .sheet-head {

@@ -26,6 +26,7 @@ export type WelcomeDeps = {
   setup: (text: string) => Promise<{ reply: string } | { error: string }>;
   exchange: (typed: string, reply: string) => Promise<unknown>;
   shown: (welcome: Welcome) => unknown;
+  claim: () => (() => void) | null;
 };
 
 const EMPTY: Inventory = { flows: [], boards: [], views: [] };
@@ -65,8 +66,19 @@ const typedOf = ({ goals, wish }: SetupAsk): string => [...goals.map((goal) => G
 export function welcomeHost(deps: WelcomeDeps) {
   let working = false;
   let current: Welcome = CLOSED;
+  let release: (() => void) | null = null;
 
-  const show = (next: Welcome) => ((current = next), deps.shown(next));
+  const letGo = () => {
+    release?.();
+    release = null;
+  };
+
+  const show = (next: Welcome) => {
+    current = next;
+    next.phase === Phase.New || letGo();
+
+    return deps.shown(next);
+  };
 
   async function found(saved: SavedWelcome): Promise<Welcome> {
     return { ...FRESH, ...saved, ...outcomeOf(saved.steps, saved.before, await deps.inventory()) };
@@ -76,7 +88,7 @@ export function welcomeHost(deps: WelcomeDeps) {
     const welcome = await found(saved);
     const unfinished = Object.keys(welcome.missing).length > 0;
 
-    return saved.phase !== Phase.Closed && unfinished ? { ...welcome, phase: Phase.Partial } : CLOSED;
+    return saved.phase !== Phase.Closed && saved.phase !== Phase.Later && unfinished ? { ...welcome, phase: Phase.Partial } : CLOSED;
   }
 
   async function open(): Promise<void> {
@@ -95,6 +107,11 @@ export function welcomeHost(deps: WelcomeDeps) {
     }
     const state = await deps.onboarding.read();
     if (state === Onboarding.Met || (state === Onboarding.Seen && deps.talked())) {
+      await show(CLOSED);
+      return;
+    }
+    release ??= deps.claim();
+    if (!release) {
       await show(CLOSED);
       return;
     }
@@ -170,5 +187,5 @@ export function welcomeHost(deps: WelcomeDeps) {
     return TALK_BRIEF;
   }
 
-  return { open, start, later, finish, close, talked, phase: () => current.phase };
+  return { open, start, later, finish, close, talked, release: letGo, phase: () => current.phase };
 }

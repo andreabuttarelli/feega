@@ -136,12 +136,16 @@ export function browserInstall(): string {
   ].join('\n');
 }
 
-const OPENCODE_PACKAGE = 'opencode-ai@1.19.6';
+const OPENCODE_VERSION = '1.19.6';
+
+export const opencodeInstall = (): string => `npm i -g opencode-ai@${OPENCODE_VERSION}`;
+
+export const opencodeCheck = (): string => `[ "$(opencode --version)" = "${OPENCODE_VERSION}" ]`;
 
 export function baseSetupScript(hostPackage: string): string {
   const pack = plain(PINNED_HOST, hostPackage, 'host package');
 
-  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', `npm i -g ${OPENCODE_PACKAGE}`, 'corepack enable', adapterInstall(), browserInstall()].join('\n');
+  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', opencodeInstall(), 'corepack enable', adapterInstall(), browserInstall()].join('\n');
 }
 
 const ROOT_CHOICE = '.';
@@ -195,6 +199,8 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
 }
 
 export const lastRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG} ${HOST_PID}`;
+
+export const sleptRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG}`;
 
 export function hostRestart(appDir: string | null, hint: string | null = null): string {
   return [

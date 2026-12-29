@@ -4,15 +4,15 @@
   import PanelTop from '@lucide/svelte/icons/panel-top';
   import { untrack } from 'svelte';
   import { BRIDGE_READY } from '../messages';
+  import { BoardReach } from './board-reach';
   import { Size } from './sizes';
-  import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf, viewOf as viewStateOf } from './board-view';
+  import { Phase, appIsDown, boxOfDevice, holdsPicture, noteOf, viewOf as viewStateOf } from './board-view';
   import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, retryTree, woke, reset, returned, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
   import { type FrameSize } from '../../../packages/boards/src/frame';
   import { sourceOf } from '../../../packages/boards/src/frame-flavor';
   import { extOfImage } from '../../../packages/boards/src/kinds';
   import { toHost } from './host';
-  import { ServerAction, ServerState, ToHost } from '../messages';
-  import { ACTION_LABEL } from './server-look';
+  import { ServerState, ToHost } from '../messages';
   import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
   import type { Pick } from '../messages';
   import CanvasShell from './CanvasShell.svelte';
@@ -21,6 +21,7 @@
   import { insideTile, tilesOf, type Tile } from './board-frame';
   import { labelRoom } from './board-label';
   import type { Bounds } from './canvas-layout';
+  import type { Snippet } from 'svelte';
   import type { CanvasView } from './canvas-view';
   import { GRIPS, Grip, dragged, draggedKeeping, type Resize } from './board-drag';
   import { naturalOf, visibleBox } from './board-picture';
@@ -61,11 +62,15 @@
   import PrototypeBar from './PrototypeBar.svelte';
   import PrototypeNotes from './PrototypeNotes.svelte';
   import { judged, variantUrlsOf, NO_REVIEW, type Reviewing } from './prototype-view';
+  import { Drawn, PICTURED_KINDS, drawnFrom, pictureScale } from '../../../packages/boards/src/saved-picture';
+  import { keepPicture, loadPictures, nextToPicture, pictures, savedOf, skipPicture, whenIdle } from './board-pictures.svelte';
+  import { drawFrame, drawingOf, drawings, needsDrawing, redrawFrames } from './board-drawings.svelte';
 
-  type Props = { review?: Reviewing; phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null };
+  type Props = { review?: Reviewing; phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number; only?: string | null; onalone?: ((id: string) => void) | null; reach?: BoardReach; sealed?: string[]; fitFile?: (file: File) => Promise<File>; people?: Snippet<[CanvasView]>; onpoint?: (at: { x: number; y: number } | null) => void };
 
-  let { review = NO_REVIEW, phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null }: Props = $props();
+  let { review = NO_REVIEW, phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null, reach = BoardReach.Project, sealed = [], fitFile = async (file) => file, people, onpoint = () => undefined }: Props = $props();
 
+  const hosted = $derived(reach === BoardReach.Project);
   const PRIMARY_BUTTON = 0;
   const HTML_FRAME = '.html';
   const APP_BACK_STEADY_MS = 2500;
@@ -83,7 +88,7 @@
   const MOVE_THRESHOLD_PX = 3;
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; fitStart: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
+  let shell = $state<{ revealed: (key: string) => boolean; reported: (key: string) => boolean; photograph: (key: string, scale: number) => Promise<string | null>; focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; fitStart: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -411,7 +416,88 @@
 
   const serverDown = $derived(appIsDown(app));
 
-  const holding = (tile: Tile): boolean => holdsPicture({ run: views.runs[tile.key], pictured: shell?.pictured(tile.key) === true, down: serverDown });
+  const pictureOfTile = (tile: Tile) => savedOf(board.id, tile.key)?.picture ?? null;
+
+  const drawnOf = (tile: Tile): Drawn => drawnFrom({ live: !serverDown && tile.target !== null, picture: pictureOfTile(tile) !== null });
+
+  const mountPending = (tile: Tile): boolean => tile.item.kind !== ItemKind.View && shell?.reported(tile.key) !== true;
+
+  const holding = (tile: Tile): boolean => holdsPicture({ run: views.runs[tile.key], pictured: shell?.pictured(tile.key) === true, down: serverDown }) || (pictureOfTile(tile) !== null && (drawnOf(tile) === Drawn.Picture || mountPending(tile)));
+
+  const offline = (tile: Tile): boolean => tile.target === null || (serverDown && shell?.revealed(tile.key) !== true);
+
+  const viewDrawn = (tile: Tile): boolean => views.runs[tile.key]?.phase === Phase.Ready && !variantUrls[tile.key];
+
+  const liveDrawn = (tile: Tile): boolean => shell?.revealed(tile.key) === true && (tile.item.kind === ItemKind.View ? viewDrawn(tile) : shell.reported(tile.key));
+
+  const stillBoard = $derived(!camera.moving && !gesturing && marquee === null && editingId === null && boards.inside === null && views.using === null && !serverDown);
+
+  const picturedShape = $derived(JSON.stringify(items.filter((one) => PICTURED_KINDS.has(one.kind)).map((one) => [one.id, one.content, one.w, one.h])));
+
+  $effect(() => {
+    void changed;
+    const id = board.id;
+    picturedShape === '[]' || gesturing || untrack(() => void loadPictures(id));
+  });
+
+  const DRAWING_LIMIT_MS = 20000;
+  let picturing = $state<string | null>(null);
+
+  $effect(() => {
+    if (!stillBoard || pictures.busy || picturing !== null) {
+      return;
+    }
+    const tile = nextToPicture(board.id, tiles);
+
+    return tile ? whenIdle(() => (picturing = tile.key)) : undefined;
+  });
+
+  $effect(() => {
+    const key = picturing;
+    if (key === null) {
+      return;
+    }
+    const id = board.id;
+    const limit = setTimeout(() => (skipPicture(id, key), (picturing = null)), DRAWING_LIMIT_MS);
+
+    return () => clearTimeout(limit);
+  });
+
+  $effect(() => {
+    const tile = picturing === null ? null : tileOf(picturing);
+    if (!tile || !stillBoard || pictures.busy || !liveDrawn(tile)) {
+      return;
+    }
+    const id = board.id;
+    const photograph = async () => (await shell?.photograph(tile.key, pictureScale(tile.width, tile.height))) ?? null;
+
+    return whenIdle(() => void keepPicture(id, tile.key, photograph).finally(() => (picturing = null)));
+  });
+
+  const inView = (tile: Tile): boolean => showsAny(camera.view, camera, [{ x: tile.item.x, y: tile.item.y, width: tile.item.w, height: tile.item.h }]);
+
+  const drawable = (tile: Tile): boolean => {
+    const saved = savedOf(board.id, tile.key);
+
+    return tile.item.kind === ItemKind.Frame && saved !== null && (saved.picture === null || saved.older) && needsDrawing(board.id, tile.key, saved.stamp) && offline(tile) && inView(tile);
+  };
+
+  const nextDrawing = $derived(camera.moving || gesturing || drawings.busy || camera.w === 0 ? null : (tiles.find(drawable) ?? null));
+
+  $effect(() => {
+    void changed;
+    untrack(redrawFrames);
+  });
+
+  $effect(() => {
+    const tile = nextDrawing;
+    if (!tile) {
+      return;
+    }
+    const id = board.id;
+
+    return whenIdle(() => void drawFrame(id, tile.key, tile.item.source, savedOf(id, tile.key)?.stamp ?? ''));
+  });
 
   $effect(() => {
     if (serverDown) {
@@ -493,7 +579,7 @@
     }
   });
 
-  const edit = (item: Item) => VIEWS[item.kind].editable && ((boards.selected = [item.id]), (editingId = item.id));
+  const edit = (item: Item) => VIEWS[item.kind].editable && !sealed.includes(item.id) && ((boards.selected = [item.id]), (editingId = item.id));
 
   function addEditing(fresh: Fresh) {
     const id = addItem(board.id, fresh);
@@ -502,7 +588,8 @@
     revealIfHidden(id);
   }
 
-  function readFile(file: File, at: { x: number; y: number }) {
+  async function readFile(given: File, at: { x: number; y: number }) {
+    const file = await fitFile(given);
     const ext = extOfImage(file.name) ?? file.type.replace('image/', '').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
     const reader = new FileReader();
     reader.onload = async () => {
@@ -568,6 +655,7 @@
     const { over, clientX, clientY } = trackPending;
     trackPending = null;
     pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=strip]') ? worldOf({ clientX, clientY }) : null;
+    onpoint(pointer);
     boards.inside && lit(tileOf(boards.inside));
   }
 
@@ -824,14 +912,21 @@
   reload={views.reload}
   {generation}
   editing={views.using}
-  pinned={views.using ? [views.using] : []}
+  pinned={[views.using ?? picturing].filter((key) => key !== null)}
   onclose={() => (boards.selected = [])}
   onempty={sweep}
   labelRoom={(tile) => labelRoom(tile.item, items)}
 >
   {#snippet card(tile: Tile, state: CardState, reason: string)}
-    {#if tile.target === null}
-      <span class="note" data-testid="board-frame-offline">Start the app to see this frame</span>
+    {@const saved = savedOf(board.id, tile.key)}
+    {@const drawn = offline(tile) && (!saved?.picture || saved.older) ? drawingOf(board.id, tile.key) : null}
+    {#if drawn}
+      <iframe class="saved drawn" sandbox="" srcdoc={drawn} title="" tabindex="-1" data-testid="board-frame-drawing"></iframe>
+    {:else if saved?.picture && (state !== CardState.Failed || serverDown)}
+      <img class="saved" src={saved.picture} alt="" draggable="false" decoding="async" data-testid="board-frame-picture" />
+      {#if saved.older && drawnOf(tile) === Drawn.Picture}<span class="older" data-testid="board-frame-older">Older picture</span>{/if}
+    {:else if offline(tile)}
+      <span class="note" data-testid="board-frame-placeholder">{VIEWS[tile.item.kind].name(tile.item)}</span>
     {:else if state === CardState.Failed && tile.item.kind === ItemKind.Component}
       {@const note = missingNote(VIEWS[tile.item.kind].name(tile.item), reason, componentView.controls[tile.key] ?? null)}
       <span class="note missing" data-testid="board-component-missing" title={reason}><strong>{note.title}</strong>{note.detail}<br />{note.hint}</span>
@@ -858,7 +953,7 @@
           {#if views.runs[tile.key].phase === Phase.Held}<button type="button" data-testid="board-view-run-held" onclick={() => runHeld(tile.key)}>Run it</button>{/if}
         </div>
       {/if}
-      {#if tile.item.kind === ItemKind.Component && selected.has(tile.key) && boards.selected.length === 1 && !tile.item.locked && boards.inside !== tile.key}
+      {#if hosted && tile.item.kind === ItemKind.Component && selected.has(tile.key) && boards.selected.length === 1 && !tile.item.locked && boards.inside !== tile.key}
         <ComponentHandles x={tile.x} y={tile.y} width={tile.width} height={tile.height} ongrab={(grip, e) => grab(tile.item, grip, e)} onhug={(grip) => hugGrip(tile.item, grip)} />
       {/if}
     {/each}
@@ -917,7 +1012,11 @@
           onpointerleave={() => (boards.hover = null)}
           ondblclick={(e) => (e.metaKey || e.ctrlKey ? open(item) : edit(item))}
         >
-          <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
+          {#if sealed.includes(item.id)}
+            <span class="note" data-testid="board-too-large">Too large to show here</span>
+          {:else}
+            <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
+          {/if}
           {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame && item.kind !== ItemKind.Component}
             {#each phone ? gripsFor(item.w * camera.view.scale) : GRIPS as grip (grip)}
               <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
@@ -949,23 +1048,21 @@
     </span>
   {/snippet}
   {#snippet hud()}
+    {#if people && !camera.moving}{@render people(camera.view)}{/if}
     {#if prototype && !alone}
       <PrototypeBar {prototype} {directions} picked={boards.selected.length === 1 ? boards.selected[0] : null} stale={review.stale} refused={review.refused} onpick={(id) => ((boards.selected = [id]), revealItem(id))} onbring={review.onbring} onundo={review.onundo} onload={review.onload} onopen={review.onopen} onask={review.onask} />
     {/if}
-    {#if serverDown}
-      <div class="offline" role="status" data-testid="board-app-offline"><span>{appNote(app)}</span>{#if app === ServerState.Stopped}<button type="button" data-testid="board-app-start" onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.Start })}>{ACTION_LABEL[ServerAction.Start]}</button>{/if}</div>
-    {/if}
-    {#if board.items.length === 0 && !pagesShown()}
+    {#if board.items.length === 0 && hosted && !pagesShown()}
       <BoardStart onpick={addFrame} />
     {:else if board.items.length === 0}
-      <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar below.</span><span>Paste an image or a link, or add a page of your app.</span></div>
+      <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar below.</span><span>{hosted ? 'Paste an image or a link, or add a page of your app.' : 'You can also paste an image or a link.'}</span></div>
     {/if}
     {#if !phone && screenBox && selectedItems.length > 0 && (soleTile || !alone)}
       {#snippet soleActions()}
-        {#if soleTile}{@render itemActions(soleTile)}{/if}
+        {#if hosted && soleTile}{@render itemActions(soleTile)}{/if}
         {#if openable}<button type="button" data-testid="board-open-alone" onclick={() => onalone?.(openable)}><PanelTop size={15} />Open in a tab</button>{/if}
       {/snippet}
-      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={alone ? undefined : stack} actions={soleTile || openable ? soleActions : undefined} />
+      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={alone ? undefined : stack} actions={(hosted && soleTile) || openable ? soleActions : undefined} />
     {/if}
   {/snippet}
 </CanvasShell>
@@ -988,6 +1085,42 @@
     .sheet {
       animation: none;
     }
+  }
+
+  :global(.card:has(.saved)) {
+    outline: none;
+    animation: none;
+  }
+
+  :global(.card[data-state]:has(.drawn):not([data-covered='true'])) {
+    background: none;
+  }
+
+  .saved {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    object-position: top left;
+    border-radius: inherit;
+  }
+
+  .drawn {
+    border: 0;
+    pointer-events: none;
+  }
+
+  .older {
+    position: absolute;
+    right: calc(6px / var(--zoom, 1));
+    bottom: calc(6px / var(--zoom, 1));
+    padding: calc(2px / var(--zoom, 1)) calc(6px / var(--zoom, 1));
+    border-radius: calc(4px / var(--zoom, 1));
+    background: var(--ui-bg, #0f0f0f);
+    color: var(--ui-text-2, #8f8f8f);
+    font-size: calc(11px / var(--zoom, 1));
   }
 
   .label-rename {
@@ -1165,34 +1298,7 @@
     font-weight: 600;
   }
 
-  .offline {
-    position: absolute;
-    bottom: 72px;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 4px 4px 12px;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    border-radius: var(--ui-radius-lg);
-    background: var(--ui-panel);
-    box-shadow: 0 0 0 1px var(--ui-accent), 0 4px 18px color-mix(in srgb, #000 12%, transparent);
-    color: var(--ui-text);
-    font-size: var(--ui-text-sm);
-    pointer-events: auto;
-  }
 
-  .offline button {
-    height: 28px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent);
-    color: #fff;
-    font: inherit;
-    cursor: pointer;
-  }
 
   .actions {
     display: flex;

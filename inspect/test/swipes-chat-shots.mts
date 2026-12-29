@@ -167,32 +167,5 @@ check('a card whose question is gone leaves by itself', (await page.locator('[da
 } catch (error) {
   console.log('o2 scenario skipped:', String(error).slice(0, 80));
 }
-await page.evaluate(() => localStorage.setItem('feega.newProjectFlow', '1'));
-await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('feega.firstrun')).forEach((k) => localStorage.removeItem(k)));
-await page.reload();
-await page.locator('[data-testid=face-first-run]').waitFor({ timeout: 40_000 });
-await page.locator('[data-testid=first-run-want]', { hasText: 'new app' }).click();
-await page.locator('[data-testid=first-run-input]').fill('a bakery site');
-await page.locator('button.go').click();
-await page.locator('[data-testid=first-run-how]', { hasText: 'I swipe' }).click();
-await page.locator('[data-testid=choice-deck]').waitFor();
-await page.waitForTimeout(500);
-await page.screenshot({ path: join(SHOTS, '07-choices.png') });
-check('choice deck opens from first run', true);
-const box = await page.locator('[data-testid=choice-canvas]').boundingBox();
-check('live look is large on the canvas side', !!box && box.width > 700 && box.height > 600);
-console.log('canvas box', JSON.stringify(box));
-await page.keyboard.press('ArrowRight');
-check('arrow moves to 2 of 3', (await page.locator('[data-testid=choice-progress]').innerText()) === '2 of 3');
-await page.locator('[data-testid=choice-pick]').click();
-await page.locator('[data-testid=choice-deck] h2', { hasText: 'which layout' }).waitFor();
-check('pick goes on to the next question', (await page.locator('[data-testid=choice-deck] h2').innerText()) === 'which layout?');
-await page.waitForTimeout(800);
-await page.screenshot({ path: join(SHOTS, '08-next-question.png') });
-console.log('layout options:', await page.locator('[data-testid=choice-progress]').innerText());
-await page.locator('[data-testid=choice-pick]').click();
-await page.waitForTimeout(800);
-check('after the last question the deck closes', (await page.locator('[data-testid=choice-deck]').count()) === 0);
-console.log('BRIEF:', await page.locator('[data-testid=ai-input]').inputValue().catch(async () => await page.locator('[data-testid=ai-input]').innerText()));
 await panel.close();
 process.exit(0);

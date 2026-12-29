@@ -219,6 +219,30 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('keeps an opened agent out of the chat list until a message is sent', async () => {
+    const { send, sent, events, session } = setup();
+    const lists = () => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(lists().at(-1) ?? []).toHaveLength(0);
+
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    expect(lists().at(-1)).toHaveLength(1);
+    await session.stop();
+  });
+
+  it('lists a chat at once when the person asks for a new one', async () => {
+    const { send, sent, session } = setup();
+    const lists = () => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer', newChat: true });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(lists().at(-1)).toHaveLength(1);
+    await session.stop();
+  });
+
   it('creates the chat without starting the agent until someone writes', async () => {
     const { send, events, states, session } = setup();
 
@@ -474,5 +498,24 @@ describe('files an agent changes without asking us', () => {
     expect(t.read('src/Page.svelte')).toBe('<h1>Hi</h1>\n');
     expect(t.exists('src/Direct.txt')).toBe(false);
     await t.session.stop();
+  });
+});
+
+describe('the face of one chat', () => {
+  const look = { shape: 'hexagon', color: '#ff5100', face: 'happy' };
+  const kept = { id: 'c1', agent: AcpId.OpenCode, title: '', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+
+  it('never becomes the face of the project, and reaches a chat not loaded yet', async () => {
+    const saved: unknown[] = [];
+    const { send, exists, session } = setup(['/bin/opencode'], true, [], undefined, undefined, {
+      stored: ((key: string) => (key === Stored.AiChats ? [kept] : undefined)) as Platform['stored'],
+      store: (async (key: string, value: unknown) => void (key === Stored.AiChats && saved.push(value))) as Platform['store']
+    });
+
+    await send({ kind: ToHost.FeegoFaceSet, look, chat: 'c1' });
+
+    expect(exists('.feega/face.json')).toBe(false);
+    expect(saved.at(-1)).toEqual([expect.objectContaining({ id: 'c1', face: look })]);
+    await session.stop();
   });
 });

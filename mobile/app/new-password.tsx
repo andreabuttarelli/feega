@@ -37,5 +37,5 @@ export default function NewPassword() {
 
 const styles = StyleSheet.create({
   column: { flex: 0, gap: space.s4 },
-  problem: { ...type.label, color: color.statusInk }
+  problem: { ...type.label, color: color.errorInk }
 });

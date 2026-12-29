@@ -17,31 +17,53 @@ const NAV: { label: string; path: string; Icon: LucideIcon }[] = [
   { label: 'projects', path: '/projects', Icon: Folder }
 ];
 
-export function Sidebar() {
-  const path = usePathname();
-  const { openChat, setOpenChat, account } = useApp();
+export function SideBrand() {
+  return (
+    <View style={styles.brand}>
+      <Mark size={dash.markSize} />
+      <Text style={styles.wordmark}>feega</Text>
+    </View>
+  );
+}
+
+export function SideRow({ label, Icon, on = false, count = 0, onPress }: { label: string; Icon: LucideIcon; on?: boolean; count?: number; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.hover, on && styles.on]}>
+      <Icon size={dash.iconSize} color={on ? dash.ink : dash.ink2} />
+      <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>{label}</Text>
+      {count > 0 ? <Text style={styles.count}>{count}</Text> : null}
+    </Pressable>
+  );
+}
+
+export function AccountRow() {
+  const { account } = useApp();
   const who = account?.reach === Reach.Ok ? account.account.name : 'account';
 
   return (
-    <View style={styles.side}>
-      <View style={styles.brand}>
-        <Mark size={dash.markSize} />
-        <Text style={styles.wordmark}>feega</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.navigate('/settings')} style={({ pressed }) => [styles.account, pressed && styles.hover]}>
+      <View style={styles.face}>
+        <Text style={styles.initial}>{who.trim().slice(0, 1).toUpperCase()}</Text>
       </View>
+      <Text style={styles.label} numberOfLines={1}>{who}</Text>
+    </Pressable>
+  );
+}
+
+export function Sidebar() {
+  const path = usePathname();
+  const { openChat, setOpenChat } = useApp();
+
+  return (
+    <View style={styles.side}>
+      <SideBrand />
       <View style={styles.team}>
         <ProjectSwitch look={SwitchLook.Pill} />
       </View>
       <View style={styles.nav}>
-        {NAV.map(({ label, path: href, Icon }) => {
-          const on = path === href;
-
-          return (
-            <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={() => router.navigate(href as never)} style={({ pressed }) => [styles.row, pressed && styles.hover, on && styles.on]}>
-              <Icon size={dash.iconSize} color={on ? dash.ink : dash.ink2} />
-              <Text style={[styles.label, on && styles.labelOn]}>{label}</Text>
-            </Pressable>
-          );
-        })}
+        {NAV.map(({ label, path: href, Icon }) => (
+          <SideRow key={label} label={label} Icon={Icon} on={path === href} onPress={() => router.navigate(href as never)} />
+        ))}
       </View>
       {path === '/' ? (
         <View style={styles.chats}>
@@ -49,12 +71,7 @@ export function Sidebar() {
         </View>
       ) : null}
       {path === '/' ? null : <View style={styles.spacer} />}
-      <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.navigate('/settings')} style={({ pressed }) => [styles.account, pressed && styles.hover]}>
-        <View style={styles.face}>
-          <Text style={styles.initial}>{who.trim().slice(0, 1).toUpperCase()}</Text>
-        </View>
-        <Text style={styles.label} numberOfLines={1}>{who}</Text>
-      </Pressable>
+      <AccountRow />
     </View>
   );
 }
@@ -70,6 +87,7 @@ const styles = StyleSheet.create({
   on: { backgroundColor: dash.pill },
   label: { color: dash.ink2, fontFamily: face.body, fontSize: dash.fontSize, letterSpacing: dash.tracking, flexShrink: 1 },
   labelOn: { color: dash.ink },
+  count: { marginLeft: 'auto', color: dash.ink3, fontFamily: face.body, fontSize: dash.fontSize },
   chats: { flex: 1, marginTop: dash.brandMargin, borderTopWidth: 1, borderTopColor: dash.line },
   spacer: { flex: 1 },
   account: { flexDirection: 'row', alignItems: 'center', gap: dash.gap, height: dash.rowHeight, marginVertical: dash.brandMargin, marginHorizontal: dash.navPadX, paddingLeft: dash.facePadLeft, paddingRight: dash.rowPadX, borderRadius: dash.rowRadius },

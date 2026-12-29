@@ -2,6 +2,7 @@ import { delimiter, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { AgentId } from '../messages';
+import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../sources';
 
 export enum Probe {
   Binary = 'binary',
@@ -21,6 +22,7 @@ export type AgentEnv = {
   extensions: string[];
   suffixes?: string[];
   feega?: boolean;
+  onlyFeega?: boolean;
 };
 
 export const AGENT_CLUES: Record<AgentId, Clue[]> = {
@@ -56,6 +58,6 @@ export const seen = (env: AgentEnv, { probe, value }: Clue): boolean => {
 
 export const detectAgents = (env: AgentEnv): AgentId[] => (Object.values(AgentId) as AgentId[]).filter((id) => AGENT_CLUES[id].some((clue) => seen(env, clue)));
 
-export const machineEnv = (appName = '', extensions: string[] = []): AgentEnv => ({ path: (process.env.PATH ?? '').split(delimiter), home: homedir(), exists: existsSync, appName, extensions, suffixes: process.platform === 'win32' ? WINDOWS_SUFFIXES : [''] });
+export const machineEnv = (appName = '', extensions: string[] = []): AgentEnv => ({ path: (process.env.PATH ?? '').split(delimiter), home: homedir(), exists: existsSync, appName, extensions, suffixes: process.platform === 'win32' ? WINDOWS_SUFFIXES : [''], onlyFeega: process.env[HOST_ENV] === CLOUD_SANDBOX_HOST });
 
 export const machineAgents = (appName = '', extensions: string[] = []): AgentId[] => detectAgents(machineEnv(appName, extensions));

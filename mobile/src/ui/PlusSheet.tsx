@@ -1,4 +1,5 @@
-import { Camera, ClipboardPaste, Download, FileText, Images, LayoutGrid, PanelTop, Search } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Blocks, Camera, ClipboardPaste, Download, FileText, Images, LayoutGrid, PanelTop, Search } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { openedPage } from '../state/open-page';
@@ -22,6 +23,8 @@ enum Screen {
 }
 
 type Props = { chips: Context[]; photoRows: PhotoRows; onPick: (chip: Context) => void; onPhotos: (source: Source) => void; onClose: () => void; onOpenChat: (chat: string) => void };
+
+export type AddProps = Omit<Props, 'onClose'>;
 
 const ICON = 18;
 
@@ -91,7 +94,7 @@ function Board({ board, onPick }: { board: BoardRef; onPick: (chip: Context) => 
   );
 }
 
-export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenChat }: Props) {
+export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenChat, more }: Props & { more?: React.ReactNode }) {
   const [screen, setScreen] = useState(Screen.Root);
   const [board, setBoard] = useState<BoardRef | null>(null);
   const page = openedPage();
@@ -104,7 +107,7 @@ export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenC
   const pickAndClose = (chip: Context) => (onPick(chip), onClose());
 
   return (
-    <Sheet title={screen === Screen.Root ? 'Add context' : screen === Screen.Files ? 'Files from the project' : board && screen === Screen.Board ? board.title : 'Boards'} onClose={onClose} onBack={screen === Screen.Root ? undefined : back} size={screen === Screen.Root ? undefined : SheetSize.Tall}>
+    <Sheet title={screen === Screen.Root ? 'Add' : screen === Screen.Files ? 'Files from the project' : board && screen === Screen.Board ? board.title : 'Boards'} onClose={onClose} onBack={screen === Screen.Root ? undefined : back} size={SheetSize.Tall}>
       {screen === Screen.Root && (
         <>
           <SheetGroup>
@@ -127,6 +130,10 @@ export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenC
           </SheetGroup>
           <SheetGroup>
             <SheetRow lead={<Download size={ICON} color={color.text2} />} title="Import conversation" chevron onPress={() => setScreen(Screen.Import)} />
+          </SheetGroup>
+          <SheetGroup>
+            <SheetRow lead={<Blocks size={ICON} color={color.text2} />} title="Connect apps" chevron onPress={() => (onClose(), router.push('/apps'))} />
+            {more}
           </SheetGroup>
         </>
       )}

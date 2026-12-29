@@ -1,6 +1,6 @@
 import { createPrivateKey } from 'node:crypto';
 import { SignJWT, importPKCS8 } from 'jose';
-import { ToolRefusal, type FileEdit, type RepoPort, type RepoTarget } from './ports';
+import { EntryKind, ToolRefusal, TreeDepth, type FileEdit, type RepoPort, type RepoTarget, type Snapshot, type SnapshotPort, type TreeEntry } from './ports';
 
 type Send = typeof fetch;
 type Payload = any;
@@ -14,6 +14,7 @@ const JWT_BACKDATE_S = 60;
 const JWT_TTL_S = 540;
 const HTTP_NOT_FOUND = 404;
 const HTTP_FORBIDDEN = 403;
+const SYMLINK_MODE = '120000';
 const BASE_HEADERS = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
 
 export function githubAppIdOf(env: Record<string, string | undefined>): string {
@@ -32,9 +33,17 @@ function pkcs8Of(pem: string): string {
   }
 }
 
+const kindOf = ({ type, mode }: Payload): EntryKind => {
+  if (type === 'tree') {
+    return EntryKind.Folder;
+  }
+
+  return type === 'blob' && mode !== SYMLINK_MODE ? EntryKind.File : EntryKind.Other;
+};
+
 const encodedPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
-export function githubAppRepo({ appId, privateKey, installUrl, settingsUrl, installationsOf, send = fetch, now = Date.now }: Options): RepoPort {
+export function githubAppRepo({ appId, privateKey, installUrl, settingsUrl, installationsOf, send = fetch, now = Date.now }: Options): RepoPort & SnapshotPort {
   async function appJwt(): Promise<string> {
     if (!appId || !privateKey) {
       throw new ToolRefusal('The Feega GitHub App is not configured on this server.');
@@ -94,6 +103,32 @@ export function githubAppRepo({ appId, privateKey, installUrl, settingsUrl, inst
     return Buffer.from(body.content, 'base64').toString('utf8');
   }
 
+  async function snapshot(target: RepoTarget): Promise<Snapshot> {
+    const token = await installationToken(target);
+
+    async function get(path: string): Promise<Payload> {
+      const response = await call('GET', `/repos/${target.repo}${path}`, token);
+      if (!response.ok) {
+        throw new Error(`GitHub refused to read ${target.repo} (${response.status}).`);
+      }
+
+      return response.json();
+    }
+
+    const head = await get(`/commits/${encodeURIComponent(target.branch)}`);
+
+    return {
+      root: head.commit.tree.sha,
+      commit: head.sha,
+      tree: async (sha, depth = TreeDepth.Folder): Promise<TreeEntry[]> => {
+        const body = await get(`/git/trees/${sha}${depth === TreeDepth.All ? '?recursive=1' : ''}`);
+
+        return body.tree.map((entry: Payload) => ({ path: entry.path, sha: entry.sha, size: entry.size ?? 0, kind: kindOf(entry) }));
+      },
+      blob: async (sha) => Buffer.from((await get(`/git/blobs/${sha}`)).content, 'base64')
+    };
+  }
+
   async function edit(target: RepoTarget, { path, content, message }: FileEdit) {
     const token = await installationToken(target);
     const existing = await call('GET', contentsPath(target, path), token);
@@ -114,5 +149,5 @@ export function githubAppRepo({ appId, privateKey, installUrl, settingsUrl, inst
     return { commitUrl: (await response.json()).commit.html_url as string };
   }
 
-  return { read, edit };
+  return { read, edit, snapshot };
 }

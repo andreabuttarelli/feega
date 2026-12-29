@@ -58,7 +58,7 @@ if (process.env.SWITCH) {
   let before = '';
   while (stable < 12) {
     const now = (await marks()).join('|');
-    const busy = await page.evaluate(() => [...document.querySelectorAll('[data-testid=flow-replay]')].some((b) => b.textContent === 'Replaying…'));
+    const busy = await page.evaluate(() => [...document.querySelectorAll('[data-testid=flow-replay]')].some((b) => b.textContent === 'Checking…'));
     stable = !busy && now === before ? stable + 1 : 0;
     before = now;
     await page.waitForTimeout(1000);
@@ -84,7 +84,7 @@ if (process.env.ONLY) {
 const names = readdirSync(join(root, '.feega/flows')).filter((n) => n.endsWith('.json') && !['notes.json', 'layout.json'].includes(n));
 const slugs = names.map((n) => n.replace(/\.json$/, '')).filter((slug) => !only || only.includes(slug));
 
-const idle = () => page.evaluate(() => ![...document.querySelectorAll('[data-testid=flow-replay]')].some((b) => b.textContent === 'Replaying…'));
+const idle = () => page.evaluate(() => ![...document.querySelectorAll('[data-testid=flow-replay]')].some((b) => b.textContent === 'Checking…'));
 const marksNow = () => page.locator('[data-testid=flow-row]').evaluateAll((els) => els.map((e) => `${e.textContent}`).join('|'));
 let quiet = 0;
 let last = '';

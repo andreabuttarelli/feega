@@ -1,11 +1,14 @@
 <script lang="ts">
+  import CtaButton from './CtaButton.svelte';
+  import { CtaLook } from './cta-look';
   import type { Kind } from '@feega/live-edit/import-kinds';
   import { app as inApp } from './app-mode';
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
-  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
+  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, WHAT_YOU_CAN_DO, WITHOUT_AN_APP, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
   import { planLine, setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
+  import { pagesShown } from './app-state.svelte';
   import { BUILD_WITH_THEM, Lead, ORIGINS, ORIGIN_QUESTION, Origin, Resume, arrivedLine } from '../welcome/origin';
   import WelcomeChoices from './WelcomeChoices.svelte';
   import WelcomeOrigins from './WelcomeOrigins.svelte';
@@ -155,12 +158,13 @@
     {#if stage === Stage.Goals}
       <p>{helloOf(name)}</p>
       <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
+      <p>{pagesShown() ? WHAT_YOU_CAN_DO : WITHOUT_AN_APP}</p>
       {#if welcome.note}
         <p class="detail" data-testid="welcome-note">{welcome.note.line}</p>
         {#if welcome.note.buyUrl && inApp}
-          <button type="button" class="link" data-testid="welcome-buy" onclick={inApp.purchase}>Buy more credits</button>
+          <button type="button" class="link" data-testid="welcome-buy" onclick={inApp.purchase}>See plans</button>
         {:else if welcome.note.buyUrl}
-          <a class="link" data-testid="welcome-buy" href={welcome.note.buyUrl} target="_blank" rel="noreferrer">Buy more credits</a>
+          <a class="link" data-testid="welcome-buy" href={welcome.note.buyUrl} target="_blank" rel="noreferrer">See plans</a>
         {/if}
       {/if}
       <p class="question">{FIRST_QUESTION}</p>
@@ -170,21 +174,21 @@
       {/if}
       <div class="choices">
         <p class="hint">Pick one or more, or write to me below.</p>
-        <button type="button" data-testid="welcome-skip" onclick={skip}>Not now</button>
-        <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={() => askOrigin(Resume.Continue)}>Continue</button>
+        <CtaButton data-testid="welcome-skip" onclick={skip}>Not now</CtaButton>
+        <CtaButton look={CtaLook.Main} data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={() => askOrigin(Resume.Continue)}>Continue</CtaButton>
       </div>
     {:else if stage === Stage.Origin}
       {#if arrived === null}
         <p class="question" data-testid="welcome-origin-question">{ORIGIN_QUESTION}</p>
         <WelcomeOrigins onpick={answer} />
         <div class="choices">
-          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Skip</button>
+          <CtaButton data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Skip</CtaButton>
         </div>
       {:else}
         <p data-testid="welcome-arrived">{arrivedLine(arrived)}</p>
         <div class="choices">
-          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Not now</button>
-          <button type="button" class="allow" data-testid="welcome-build" onclick={RESUMES[resume]}>{BUILD_WITH_THEM}</button>
+          <CtaButton data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Not now</CtaButton>
+          <CtaButton look={CtaLook.Main} data-testid="welcome-build" onclick={RESUMES[resume]}>{BUILD_WITH_THEM}</CtaButton>
         </div>
       {/if}
     {:else}
@@ -200,6 +204,10 @@
           </li>
         {/each}
       </ul>
+      {#if welcome.apps.length > 0}
+        <p class="detail">Optional. I can also work with these, only if you connect them.</p>
+        {@render offers()}
+      {/if}
       {#if !refusal}
         <p class="detail">I write only there. The code of your app stays as it is.{agent ? ` ${planLine(agent.id, agent.label)}` : ''}</p>
       {/if}
@@ -209,12 +217,12 @@
         <p data-testid="welcome-no-agent">I need a coding agent on this computer for this, and it is Claude Code. You can keep editing by hand without one.</p>
       {/if}
       <div class="choices">
-        <button type="button" data-testid="welcome-back" onclick={() => (stage = Stage.Goals)}>Back</button>
-        <button type="button" data-testid="welcome-later" onclick={skip}>Later</button>
+        <CtaButton data-testid="welcome-back" onclick={() => (stage = Stage.Goals)}>Back</CtaButton>
+        <CtaButton data-testid="welcome-later" onclick={skip}>Later</CtaButton>
         {#if agent && !refusal}
-          <button type="button" class="allow" data-testid="welcome-go" disabled={kept.length === 0 && picked.length === 0} onclick={start}>Set it up</button>
+          <CtaButton look={CtaLook.Main} data-testid="welcome-go" disabled={kept.length === 0 && picked.length === 0} onclick={start}>Set it up</CtaButton>
         {:else}
-          <button type="button" class="allow" data-testid="welcome-agent" onclick={onagent}>Get an agent</button>
+          <CtaButton look={CtaLook.Main} data-testid="welcome-agent" onclick={onagent}>Get an agent</CtaButton>
         {/if}
       </div>
     {/if}
@@ -236,8 +244,8 @@
       <div class="try" data-testid="welcome-try-{next.goal}">
         <p class="question">Try this</p>
         <p>{tryText}</p>
-        <button type="button" onclick={() => ontry(next.goal, next.id)}>{tryLabel}</button>
-        {#if next.goal === Goal.Boards}{#each asks as text (text)}<button type="button" data-testid="welcome-ask" onclick={() => onask(text)}>{text}</button>{/each}{/if}
+        <CtaButton onclick={() => ontry(next.goal, next.id)}>{tryLabel}</CtaButton>
+        {#if next.goal === Goal.Boards}{#each asks as text (text)}<CtaButton data-testid="welcome-ask" onclick={() => onask(text)}>{text}</CtaButton>{/each}{/if}
       </div>
     {/if}
     {#if welcome.apps.length > 0 && !welcome.error}
@@ -248,23 +256,23 @@
       <div class="try" data-testid="welcome-sign-in">
         <p>{SIGNIN_OFFER}</p>
         <div class="choices">
-          <button type="button" onclick={() => (signInOffered = false)}>{SKIP_LABEL}</button>
-          <button type="button" onclick={onsignin}>Sign in</button>
+          <CtaButton onclick={() => (signInOffered = false)}>{SKIP_LABEL}</CtaButton>
+          <CtaButton look={CtaLook.Main} onclick={onsignin}>Sign in</CtaButton>
         </div>
       </div>
     {/if}
     {#if missing && !welcome.error}<p data-testid="welcome-missing">{missing}</p>{/if}
     <div class="choices">
-      <button type="button" data-testid="welcome-close" onclick={onclose}>Done</button>
-      {#if missing}<button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>{welcome.error ? 'Try again' : 'Finish'}</button>{/if}
+      <CtaButton data-testid="welcome-close" onclick={onclose}>Done</CtaButton>
+      {#if missing}<CtaButton look={CtaLook.Main} data-testid="welcome-finish" onclick={onfinish}>{welcome.error ? 'Try again' : 'Finish'}</CtaButton>{/if}
     </div>
   </section>
 {:else if !working && !watched && welcome.phase === Phase.Partial && missing}
   <section class="welcome line" data-testid="welcome-unfinished" aria-label="Unfinished setup">
     <p>{missing}</p>
     <div class="choices">
-      <button type="button" data-testid="welcome-dismiss" onclick={onclose}>No thanks</button>
-      <button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>Finish</button>
+      <CtaButton data-testid="welcome-dismiss" onclick={onclose}>No thanks</CtaButton>
+      <CtaButton look={CtaLook.Main} data-testid="welcome-finish" onclick={onfinish}>Finish</CtaButton>
     </div>
   </section>
 {/if}
@@ -276,7 +284,7 @@
     gap: 10px;
     min-width: 0;
     line-height: 1.5;
-    scroll-margin-top: 48px;
+    scroll-margin-top: calc(var(--rail-top, 40px) + var(--header-fade, 8px));
   }
 
   p {
@@ -397,36 +405,7 @@
   }
 
   .choices .hint {
-    margin-right: auto;
-    align-self: center;
-  }
-
-  .choices button,
-  .try > button {
-    height: var(--ui-hit);
-    padding: 0 12px;
-    border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .choices button:hover,
-  .try > button:hover {
-    background: var(--ui-input-hover);
-  }
-
-  .choices button.allow {
-    border-color: transparent;
-    background: var(--ui-accent);
-    color: var(--ui-accent-ink);
-  }
-
-  .choices button:disabled {
-    opacity: 0.5;
-    cursor: default;
+    flex-basis: 100%;
   }
 
   .try {

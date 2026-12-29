@@ -15,7 +15,7 @@ describe('OpenCode behind the Feega relay', () => {
   });
 
   it('lists only the models of other makers, under their gateway ids', () => {
-    expect(Object.keys(config.provider.feega.models)).toEqual(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'google/gemini-4-neon', 'google/gemini-3.8-flash']);
+    expect(Object.keys(config.provider.feega.models)).toEqual(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6-luna', 'google/gemini-4-neon', 'google/gemini-helium', 'deepseek/deepseek-v4.1-flash-1214', 'zai/glm-5.4', 'zai/glm-5.3-flash']);
   });
 
   it('reads nothing from the project and fetches nothing from the internet but the provider package', () => {
@@ -23,6 +23,14 @@ describe('OpenCode behind the Feega relay', () => {
     expect(env.OPENCODE_DISABLE_AUTOUPDATE).toBe('1');
     expect(env.OPENCODE_DISABLE_MODELS_FETCH).toBe('1');
     expect(config.autoupdate).toBe(false);
+  });
+
+  it('says every model takes pictures, so an attached image reaches it', () => {
+    expect(Object.values(config.provider.feega.models).every((model) => (model as { attachment?: boolean }).attachment === true && (model as { modalities: { input: string[] } }).modalities.input.includes('image'))).toBe(true);
+  });
+
+  it('says how much each model holds, so a long chat is compacted, within what the proxy answers', () => {
+    expect(Object.values(config.provider.feega.models).map((model) => (model as { limit: object }).limit)).toEqual(Array(8).fill({ context: 1_000_000, output: 64_000 }));
   });
 
   it('starts on the model picked', () => {

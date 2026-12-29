@@ -5,6 +5,9 @@ import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
 import { CHECKPOINT_REF } from '../checkpoints/snapshot';
 import { HOME_DIR, isPeekPath, peekIdOf } from './peek-path';
+import { UNSAVED_REFS_GLOB, unsavedRefOf } from './unsaved-base';
+
+const MUST_BE_NEW = '';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
 const FALLBACK_IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: 'noreply@feega.app', GIT_COMMITTER_NAME: 'Feega', GIT_COMMITTER_EMAIL: 'noreply@feega.app' };
@@ -109,7 +112,12 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
   async function add(id: string, rev: string): Promise<Checkout> {
     const home = await homeOf(id);
     const branch = `${branchRoot}${id}`;
-    await must(root, ['worktree', 'add', '-q', '-b', branch, home, rev]);
+    const unsaved = Number(await text(root, ['rev-list', '--count', rev, '--not', `--exclude=${branchRoot}*`, '--branches', '--remotes', '--tags', 'HEAD'])) > 0;
+    unsaved && (await must(root, ['update-ref', unsavedRefOf(branch), rev, MUST_BE_NEW]));
+    await must(root, ['worktree', 'add', '-q', '-b', branch, home, rev]).catch(async (error) => {
+      unsaved && (await run(root, ['update-ref', '-d', unsavedRefOf(branch)]));
+      throw error;
+    });
     const dir = join(home, await prefix());
     const origin = await top();
     await linkSiblings(origin, dirname(home));
@@ -200,11 +208,12 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     }
     await run(root, ['worktree', 'prune']);
     await run(root, ['branch', '-D', branch]);
+    await run(root, ['update-ref', '-d', unsavedRefOf(branch)]);
   }
 
   async function unfinished({ home, branch }: Leftover): Promise<boolean> {
     const own = `refs/heads/${branch}`;
-    const ahead = Number((await text(root, ['rev-list', '--count', own, '--not', `--exclude=${branch}`, '--branches', '--remotes', '--tags', 'HEAD'])).trim());
+    const ahead = Number((await text(root, ['rev-list', '--count', own, '--not', `--exclude=${branch}`, '--branches', '--remotes', '--tags', `--glob=${UNSAVED_REFS_GLOB}`, 'HEAD'])).trim());
     if (ahead > 0) {
       return true;
     }
@@ -217,7 +226,9 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
   }
 
   async function held(left: Leftover): Promise<Checkout | null> {
-    const base = await text(root, ['merge-base', `refs/heads/${left.branch}`, 'HEAD']).then((out) => out.trim(), () => EMPTY_TREE);
+    const base = await text(root, ['rev-parse', '-q', '--verify', unsavedRefOf(left.branch)])
+      .catch(() => text(root, ['merge-base', `refs/heads/${left.branch}`, 'HEAD']))
+      .catch(() => EMPTY_TREE);
     const keep = { ...left, base: base || EMPTY_TREE };
 
     return (await unfinished(left).catch(() => true)) ? keep : null;

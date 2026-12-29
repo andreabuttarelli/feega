@@ -26,6 +26,10 @@ const WORDS: Record<Alert | WarningKind, (repo: string, page: string, day: strin
     subject: `Your idle machine for ${repo} was removed`,
     text: `Your machine for ${repo} was idle for seven days, so Feega removed it. Your work is kept in a private copy, which Feega does not delete while it is the only copy. Open ${page} to restore it.`
   }),
+  [Alert.Expiring]: (repo, page, day) => ({
+    subject: `Feega Cloud: the paused copy of ${repo} will be removed on ${day}`,
+    text: `You have not used ${repo} in Feega Cloud for a while. On ${day} Feega removes its paused copy. Your work is saved, and opening the project brings it back. To keep it as it is, open it before then: ${page}`
+  }),
   [WarningKind.Longer]: (repo, page, day) => ({
     subject: `A private copy of your work on ${repo} is still waiting`,
     text: `The private copy of your unsaved work on ${repo} passed its 14 days. Feega keeps it until ${day} and then deletes it. To keep the work, merge or download it before then: ${page}`

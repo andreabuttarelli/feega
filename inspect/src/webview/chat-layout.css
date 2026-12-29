@@ -6,7 +6,7 @@
 }
 
 body:has(.shell.chat-layout) {
-  --ui-canvas-bg: var(--sh-bg);
+  --ui-canvas-bg: var(--sh-panel);
 }
 
 .shell.chat-layout {
@@ -17,15 +17,16 @@ body:has(.shell.chat-layout) {
   --ui-menu: var(--sh-card);
   --ui-text: #f1efe9;
   --ui-text-2: #b9b4aa;
-  --ui-text-3: #8b877f;
+  --ui-text-3: #96928a;
   --ui-accent: #1f5eff;
   --ui-orange: var(--sh-warm);
-  --chat-surface: var(--sh-panel);
+  --chat-surface: var(--sh-surface);
+  --bar-control-h: var(--sh-h32);
   --seg-h: var(--sh-h32);
   --seg-r: 16px;
   --seg-pad: var(--sh-row-pad);
   --seg-text: var(--sh-small);
-  --cl-stage: var(--sh-bg);
+  --cl-stage: var(--sh-panel);
   --ui-divider: transparent;
   background: var(--ui-bg);
   color: var(--ui-text);
@@ -107,6 +108,11 @@ body:has(.shell.chat-layout) {
   cursor: pointer;
 }
 
+.shell.chat-layout .phone-row .face.plus {
+  background: var(--sh-raised);
+  color: var(--ui-text-2);
+}
+
 .shell.chat-layout .phone-row .face > .mark {
   --size: var(--sh-face) !important;
   width: var(--sh-face);
@@ -140,6 +146,11 @@ body:has(.shell.chat-layout) {
 .shell.chat-layout .phone-row .round svg {
   width: var(--sh-icon-s);
   height: var(--sh-icon-s);
+}
+
+.shell.chat-layout .phone-row .round.on {
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
 }
 
 .shell.chat-layout .phone-row .round.primary {
@@ -288,13 +299,6 @@ body:has(.shell.chat-layout) {
   padding-top: var(--sh-menu-pad);
 }
 
-.shell.chat-layout .fmenu .fm-mic {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-}
-
 :is(.shell.chat-layout, .fm-kit) .fm-row {
   display: flex;
   align-items: center;
@@ -395,15 +399,8 @@ body:has(.shell.chat-layout) {
 .shell.chat-layout .fm-scroll { max-height: min(60vh, 440px); overflow-y: auto; scrollbar-width: none; }
 .shell.chat-layout .fm-scroll::-webkit-scrollbar { display: none; }
 .shell.chat-layout .fm-sub, :is(.shell.chat-layout, .fm-kit) .fm-note { margin: 8px 14px 4px; color: var(--ui-text-3); font-size: var(--sh-t15); }
-.shell.chat-layout .fm-search, .shell.chat-layout .fm-rename { box-sizing: border-box; width: 100%; min-height: var(--sh-h48); padding: 0 var(--sh-row-pad); border: 0; border-radius: var(--sh-r-row); background: var(--sh-hover); color: var(--ui-text); font: inherit; font-size: var(--sh-t16); outline: none; }
-.shell.chat-layout .fm-chat { position: relative; }
-.shell.chat-layout .fm-chat-open { width: 100%; }
-.shell.chat-layout .fm-ago { flex: none; color: var(--ui-text-3); font-size: var(--sh-t15); }
-.shell.chat-layout .fm-chat-tools { position: absolute; top: 0; right: 8px; bottom: 0; display: none; align-items: center; gap: 2px; padding-left: 24px; background: linear-gradient(90deg, transparent, var(--sh-hover) 24px); }
-.shell.chat-layout .fm-chat:hover .fm-chat-tools { display: flex; }
-.shell.chat-layout .fm-chat:hover .fm-ago { visibility: hidden; }
-.shell.chat-layout .fm-chat-act { display: grid; place-items: center; width: var(--sh-h32); height: var(--sh-h32); border: 0; border-radius: 10px; background: none; color: var(--ui-text-2); cursor: pointer; }
-.shell.chat-layout .fm-chat-act:hover { color: var(--ui-text); }
+.shell.chat-layout .fmenu .fm-group .fm-sub { margin-inline: var(--sh-row-pad); }
+.shell.chat-layout .fm-search { box-sizing: border-box; width: auto; min-height: var(--sh-h48); padding: 0 var(--sh-row-pad); border: 0; border-radius: var(--sh-r-row); background: var(--sh-hover); color: var(--ui-text); font: inherit; font-size: var(--sh-t16); outline: none; }
 
 .shell.chat-layout [data-testid='ai-panel'] .user {
   max-width: 85%;
@@ -668,21 +665,8 @@ body:has(.shell.chat-layout) {
   gap: 8px;
 }
 
-.shell.chat-layout [data-testid='ai-panel'] .permission .choices button {
+.shell.chat-layout [data-testid='ai-panel'] .permission .choices > * {
   flex: 1;
-  height: var(--sh-h44);
-  border: 0;
-  border-radius: var(--sh-r-card);
-  background: var(--sh-hover);
-  color: var(--ui-text);
-  font: inherit;
-  font-size: var(--sh-t16);
-  cursor: pointer;
-}
-
-.shell.chat-layout [data-testid='ai-panel'] .permission .choices button.allow {
-  background: var(--sh-warm);
-  color: #fff;
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .error {
@@ -878,4 +862,8 @@ body:has(.shell.chat-layout) {
 
 .shell.chat-layout:has([data-testid='home-start']) .frames {
   inset: 0;
+}
+
+.shell.chat-layout .view:has(.canvas-hold:not(.stowed)) .backdrop > .frame {
+  visibility: hidden;
 }

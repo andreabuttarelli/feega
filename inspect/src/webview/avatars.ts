@@ -21,12 +21,12 @@ const initialsOf = (name: string) =>
     .map((word) => word[0].toUpperCase())
     .join('') || '?';
 
-const avatarOf = (peer: Present): Avatar => ({ userId: peer.userId, initials: initialsOf(peer.name), colour: colourOf(peer.userId), title: `${peer.name} · ${ROLE_LABEL[peer.role]}${peer.guest ? ' · Guest' : ''}`, image: avatarUrlOf(peer.avatar), selection: peer.selection, view: peer.view });
+const avatarOf = (peer: Present, colour: string): Avatar => ({ userId: peer.userId, initials: initialsOf(peer.name), colour, title: `${peer.name} · ${ROLE_LABEL[peer.role]}${peer.guest ? ' · Guest' : ''}`, image: avatarUrlOf(peer.avatar), selection: peer.selection, view: peer.view });
 
-export function avatarsOf(peers: Present[]): Avatars {
+export function avatarsOf(peers: Present[], colours: Record<string, string> = {}): Avatars {
   const others = [...new Map(peers.map((peer) => [peer.userId, peer])).values()];
 
-  return { shown: others.slice(0, MAX_AVATARS).map(avatarOf), more: Math.max(0, others.length - MAX_AVATARS) };
+  return { shown: others.slice(0, MAX_AVATARS).map((peer) => avatarOf(peer, colours[peer.userId] ?? colourOf(peer.userId))), more: Math.max(0, others.length - MAX_AVATARS) };
 }
 
 const SELF_ID = 'self';

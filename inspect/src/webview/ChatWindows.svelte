@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack, type ComponentProps } from 'svelte';
+  import { onMount, untrack, type ComponentProps } from 'svelte';
   import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
   import type { ChatRow } from '../messages';
   import type { Unread } from './agent-status';
@@ -10,6 +10,7 @@
   import type { chatWindows } from './chat-windows.svelte';
   import ChatWindow from './ChatWindow.svelte';
   import ExpandedChats from './ExpandedChats.svelte';
+  import { openChats } from './open-chats.svelte';
   import { Side, dockedRect, type Rect } from './window-geometry';
 
   type Shared = Pick<ComponentProps<typeof ChatWindow>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
@@ -31,6 +32,18 @@
   });
 
   const defOf = (slug: string) => defs.find((def) => def.slug === slug) ?? null;
+  onMount(() =>
+    phone
+      ? undefined
+      : openChats.hold(() =>
+          windows.list.flatMap((one) => {
+            const def = defOf(one.slug);
+
+            return def ? [{ chat: windows.store(one.slug)?.chat, front: () => windows.open(def) }] : [];
+          })
+        )
+  );
+
   const floating = $derived(phone ? [] : windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
   const branches = $derived(Object.fromEntries((trees.view?.trees ?? []).flatMap((row) => (row.path === null ? [] : [[row.path, row.branch]]))));
   const rows = $derived(projectRows(chats, unread, branches));

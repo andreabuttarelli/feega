@@ -1,57 +1,22 @@
-import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { AppCategory, NOT_SIGNED_IN_APPS, connectUrl, connectedFirst, filterApps, listApps, startConnect, type AppRow, type AppsList } from '../apps';
-import { useApp } from '../app-state';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppCategory, NOT_SIGNED_IN_APPS, connectedFirst, filterApps } from '../apps';
 import { TAP, color, face, radius, space, type } from '../theme';
-import { Button, ButtonLook } from './Button';
+import { AppLogo } from './AppLogo';
+import { Button, ButtonLook, ButtonSize } from './Button';
 import { SearchField } from './kit/Inputs';
 import { EmptyState } from './kit/States';
+import { useApps } from './use-apps';
 
-const LOGO = 36;
 const CATEGORIES = Object.values(AppCategory);
-
-const message = (error: unknown): string => String((error as Error)?.message ?? error);
 
 type Props = { onSignIn: () => void };
 
 export function AppsPanel({ onSignIn }: Props) {
-  const { api } = useApp();
-  const [list, setList] = useState<AppsList | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const { list, note, busy, load, connect } = useApps();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(AppCategory.All);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setList(await listApps(api()));
-      setNote(null);
-    } catch (error) {
-      setNote(message(error));
-    }
-  }, [api]);
-
-  useEffect(() => void load(), [load]);
-
   const shown = useMemo(() => connectedFirst(filterApps(list?.toolkits ?? [], search, category)), [list, search, category]);
-
-  async function connect(app: AppRow) {
-    const current = api();
-    if (!current || !list?.canManage || app.connected) {
-      return;
-    }
-    setBusy(app.slug);
-    try {
-      const url = connectUrl(await startConnect(current, app.slug));
-      url && (await WebBrowser.openBrowserAsync(url));
-      await load();
-    } catch (error) {
-      setNote(message(error));
-    } finally {
-      setBusy(null);
-    }
-  }
 
   if (note === NOT_SIGNED_IN_APPS) {
     return <EmptyState title="Sign in to connect apps" action={{ label: 'Sign in', onPress: onSignIn }} />;
@@ -73,12 +38,12 @@ export function AppsPanel({ onSignIn }: Props) {
       {list && !list.canManage ? <Text style={styles.hint}>Only team owners and admins can connect apps.</Text> : null}
       {shown.map((app) => (
         <Pressable key={app.slug} style={styles.row} onPress={() => void connect(app)} accessibilityRole="button" accessibilityLabel={`${app.name}, ${app.connected ? 'connected' : 'not connected'}`}>
-          {app.logo ? <Image source={{ uri: app.logo }} style={styles.logo} /> : <View style={styles.logo} />}
+          <AppLogo url={app.logo} name={app.name} />
           <View style={styles.text}>
             <Text style={styles.name}>{app.name}</Text>
             <Text style={styles.about} numberOfLines={1}>{app.description}</Text>
           </View>
-          {app.connected ? <Text style={styles.on}>Connected</Text> : <Button label={busy === app.slug ? '...' : 'Connect'} look={ButtonLook.Primary} onPress={() => void connect(app)} />}
+          {app.connected ? <Text style={styles.on}>Connected</Text> : <Button label={busy === app.slug ? '...' : 'Connect'} look={ButtonLook.Primary} size={ButtonSize.Small} onPress={() => void connect(app)} />}
         </Pressable>
       ))}
     </>
@@ -94,7 +59,6 @@ const styles = StyleSheet.create({
   chipTextOn: { color: color.primaryInk },
   hint: { ...type.small, color: color.text3, marginBottom: space.s2 },
   row: { minHeight: TAP + space.s4, flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s2 },
-  logo: { width: LOGO, height: LOGO, borderRadius: radius.lg, backgroundColor: color.tile },
   text: { flex: 1, minWidth: 0 },
   name: { ...type.body, color: color.bright },
   about: { ...type.small, color: color.text3 },

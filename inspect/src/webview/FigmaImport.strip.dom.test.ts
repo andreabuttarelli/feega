@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DiffAction, Kind, type DiffRow } from '@feega/live-edit/import-kinds';
 import { FigmaStep } from '../host/figma-view';
 import FigmaImport from './FigmaImport.svelte';
+import { ImportSource } from './import-sources';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -25,7 +26,7 @@ function open(rows: DiffRow[]) {
     rows,
     components: { rows: [], screens: [], targets: [], images: { saved: 0, folder: '', failed: [] } }
   };
-  mounted = mount(FigmaImport, { target: document.body, props: { view, onsignin: none, onconnect: none, ondiff: none, onpaste: none, onfile: none, onpictures: none, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
+  mounted = mount(FigmaImport, { target: document.body, props: { start: ImportSource.Figma, view, onsignin: none, onconnect: none, ondiff: none, onpaste: none, onfile: none, onpictures: none, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
   flushSync();
 }
 

@@ -6,5 +6,6 @@ export const sendMessage = (chat: string, text: string, attach?: Attach) => ({
   context: attach?.context ?? null,
   images: attach?.pictures ?? [],
   chat,
+  ...(attach?.mid && { mid: attach.mid }),
   ...(attach?.files.length && { files: attach.files })
 });

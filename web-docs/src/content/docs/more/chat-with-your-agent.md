@@ -252,7 +252,7 @@ Tell any agent in chat, in any language, never to suggest something again, or ch
 
 ## Dictation
 
-On macOS, Windows and Linux, a mic button sits next to send. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
+On macOS, Windows and Linux, a mic button takes the place of send while the message box is empty, and sits beside it once you type. Click it, speak, click again or press Esc to stop. The words appear in the input as you speak, and a final pass when you stop corrects them. Edit them before sending.
 
 The language is detected from your voice, so you can speak Italian, English or a mix without choosing anything. There is no language setting.
 
@@ -274,14 +274,16 @@ A choice applies the next time an agent starts; chats already running keep their
 
 ## Feego's look
 
-Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. Click Feego in the chat, then **Avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **Routines** opens your routines. Both are also in the menu next to the message box.
+Each chat has its own face and Italian first name, and keeps them. Renaming a chat replaces the name. The face and name sit at the top of the chat. Click them, then **avatar** to change its shape, colour and face. Before the first chat this is the project's face, saved in `.feega/face.json`. **routines** opens your routines.
 
 ## Several chats at once
 
 The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
 
-Drag the dots next to it to move the chat: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. With the dots focused, the arrow keys dock it.
+Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or either side of a floating one, to resize it.
 
-**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its dots. Closing a panel keeps the chat.
+**Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its header. Closing a panel keeps the chat.
+
+A chat is open in one place only. Where it is already open, every list shows it greyed and marked **open**.
 
 Feego can arrange the panels too. A panel you are using stays put.

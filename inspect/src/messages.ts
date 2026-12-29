@@ -1,3 +1,4 @@
+import type { Change, Have } from '../../packages/chat-mirror/src';
 import type { Panels } from './webview/chat-panels';
 import type { FeegoLook } from '../../packages/faces/src';
 import type { DiffView } from './host/ai/agent-session';
@@ -89,6 +90,8 @@ import type { Consent } from '../../packages/carry-on/src/consent';
 import type { Keep } from '../../packages/carry-on/src/bring-in';
 import type { FigmaView, PickEdit } from './host/figma-view';
 import type { EnvConsent, PenpotView } from './host/penpot/penpot-view';
+import type { Replacement } from './host/design-data/apply';
+import type { DesignHandoff, HandoffAsk } from './host/design-data/handoff';
 import type { AppFilter, AppsView } from './host/apps-view';
 import type { AnswerInput, InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
@@ -177,7 +180,7 @@ export type TaskRow = { label: string; where: string; at: Source | null };
 
 export type TaskCard = { title: string; rows: TaskRow[]; queued: number };
 
-export type Sender = { origin: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true };
+export type Sender = { mids?: string[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true };
 
 export const HOST_WAIT_NOTICE = 'Waiting for the host to approve this change';
 export const HOST_WAIT_GAVE_UP = 'The host has not answered. Nothing was saved.';
@@ -314,8 +317,6 @@ export enum ServerAction {
   ChooseApp = 'choose-app',
   LookAgain = 'look-again'
 }
-
-export type DevStop = { headline: string; detail: string; output: string; action: { kind: ServerAction; label: string } | null };
 
 export type ServerInfo ={ url: string; framework: string; command: string; pid: number | null; port: number; attached: boolean; startedAt: number; lastError: string; keptMinutes: number };
 
@@ -491,6 +492,9 @@ export enum ToHost {
   PenpotRead = 'penpot-read',
   PenpotTokens = 'penpot-tokens',
   PenpotBoard = 'penpot-board',
+  DesignHandoff = 'design-handoff',
+  DesignFiles = 'design-files',
+  DesignAnswer = 'design-answer',
   PenpotApply = 'penpot-apply',
   AppsList = 'apps-list',
   AppsConnect = 'apps-connect',
@@ -1132,13 +1136,15 @@ export enum ToView {
   Change = 'change',
   Server = 'server',
   BrowserSignIn = 'browser-sign-in',
-  Phase = 'phase',
   Presence = 'presence',
   Settings = 'settings',
   History = 'history',
   Session = 'session',
   EditDestination = 'edit-destination',
   EditAsk = 'edit-ask',
+  DesignHandoff = 'design-handoff',
+  DesignFiles = 'design-files',
+  DesignAsk = 'design-ask',
   RevertNeeds = 'revert-needs',
   IconResults = 'icon-results',
   ExternalShot = 'external-shot',
@@ -1183,7 +1189,6 @@ export enum ToView {
   PluginDryRun = 'plugin-dry-run',
   Reload = 'reload',
   PageReady = 'page-ready',
-  DevStopped = 'dev-stopped',
   Impact = 'impact',
   Preview = 'preview',
   PropsPreview = 'props-preview',
@@ -1210,6 +1215,7 @@ export enum ToView {
   VoiceTurn = 'voice-turn',
   Partial = 'partial',
   AiEvent = 'ai-event',
+  AiChange = 'ai-change',
   AiQueue = 'ai-queue',
   AiUpgrade = 'ai-upgrade',
   SkillProposals = 'skill-proposals',
@@ -1405,6 +1411,9 @@ export type HostMessage =
   | { kind: ToHost.PenpotKey; instance: string; key: string }
   | { kind: ToHost.PenpotRead; file: string; consent?: EnvConsent }
   | { kind: ToHost.PenpotTokens }
+  | ({ kind: ToHost.DesignHandoff } & HandoffAsk)
+  | { kind: ToHost.DesignFiles }
+  | { kind: ToHost.DesignAnswer; id: number; yes: boolean }
   | { kind: ToHost.PenpotBoard; board: string; at: string | null }
   | { kind: ToHost.PenpotApply; keys: string[] }
   | { kind: ToHost.AppsList; filter: AppFilter }
@@ -1620,7 +1629,7 @@ export type HostMessage =
   | { kind: ToHost.SwipesHush; agent?: string; cardKind?: CardKind }
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
-  | { kind: ToHost.RoutinesList }
+  | { kind: ToHost.RoutinesList; zone?: string }
   | { kind: ToHost.FeegoFaceGet }
   | { kind: ToHost.FeegoFaceSet; look: FeegoLook; chat?: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
@@ -1659,14 +1668,14 @@ export type HostMessage =
   | { kind: ToHost.AgentStateSet; slug: string; state: AgentState }
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
-  | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string; project?: string }
+  | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string; project?: string; newChat?: true }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.Seeing; seeing: Seeing }
   | { kind: ToHost.ShowResult; id: string; results: StepResult[] }
   | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }
   | { kind: ToHost.ConnectApp; toolkit: string }
-  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard }
+  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard; mid?: string }
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }
@@ -1697,7 +1706,7 @@ export type HostMessage =
   | { kind: ToHost.NeverAgainList }
   | { kind: ToHost.NeverAgainAdd; text: string; where: NeverWhere }
   | { kind: ToHost.NeverAgainRemove; id: string }
-  | { kind: ToHost.AiOpen; chat: string; request?: string }
+  | { kind: ToHost.AiOpen; chat: string; request?: string; have?: Have }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
   | { kind: ToHost.GitRefs; tokens: string[] }
@@ -1773,7 +1782,6 @@ export type ViewMessage =
   | { kind: ToView.BrowserSignIn; sign: SignInView }
   | { kind: ToView.Server; state: ServerState; reason?: string; problem?: StartProblem; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
-  | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Presence; presence: AppPresence; line: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }
   | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
@@ -1802,6 +1810,9 @@ export type ViewMessage =
   | { kind: ToView.Figma; view: FigmaView }
   | { kind: ToView.Designs; answer: DesignsAnswer }
   | { kind: ToView.Penpot; view: PenpotView }
+  | { kind: ToView.DesignHandoff; handoff: DesignHandoff }
+  | { kind: ToView.DesignFiles; files: string[] }
+  | { kind: ToView.DesignAsk; id: number; replaced: Replacement[] }
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
@@ -1830,7 +1841,7 @@ export type ViewMessage =
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.FieldHolds; held: string[] }
   | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }
-  | { kind: ToView.Pair; state: PhoneState; link?: string; phones: PhoneRow[] }
+  | { kind: ToView.Pair; state: PhoneState; link?: string; phones: PhoneRow[]; joined?: PhoneRow }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.ContentState; state: ContentState }
@@ -1878,7 +1889,6 @@ export type ViewMessage =
   | { kind: ToView.PluginDryRun; request: number; manifest: Manifest; code: string }
   | { kind: ToView.Reload }
   | { kind: ToView.PageReady; route: string }
-  | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
@@ -1917,7 +1927,8 @@ export type ViewMessage =
   | { kind: ToView.VoiceOffer; downloads: VoiceDownload[] }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
-  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string; agent?: AcpId }
+  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string; agent?: AcpId; local?: true }
+  | { kind: ToView.AiChange; chat: string; epoch: string; change: Change<Item> }
   | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
   | { kind: ToView.AiUpgrade; upgrade: Upgrade; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
@@ -1973,7 +1984,7 @@ export type ViewMessage =
   | { kind: ToView.TreePeeked; peeked: TreePeeked }
   | { kind: ToView.TreeScoped; file: string; scopes: Record<string, string[]> }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade; refused?: string };
+  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade; refused?: string; epoch?: string; seq?: number; changes?: Change<Item>[]; elsewhere?: true };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';

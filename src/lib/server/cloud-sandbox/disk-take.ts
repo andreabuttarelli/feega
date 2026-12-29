@@ -5,9 +5,10 @@ import { NOT_FETCHED } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import { isDeltaPath, type Delta } from './copy';
 import type { SandboxRow } from './ledger-db';
-import { privateOf, type Private } from './machine-private';
+import { holdsPrivate, privateOf, type Private } from './machine-private';
 import { KEEPS_DISK, RunState, type SandboxProvider } from './provider';
 import { change } from './saved-claim';
+import { bringWebEdits } from './web-edits';
 import { HeldReason } from '../../../../packages/carry-on/src/secrets';
 
 const START_WAIT_ATTEMPTS = 240;
@@ -112,7 +113,8 @@ export async function diskOf(deps: MachineDeps, row: SandboxRow, name: string): 
 export async function takeDisk(deps: MachineDeps, row: SandboxRow): Promise<Taken> {
   const taken = await onDisk(deps.provider, row.providerName, async (run): Promise<Taken> => {
     const kept = await privateOf(run);
-    const stored = await isStored(deps, row, run)
+    const stored = await bringWebEdits(deps, row)
+      .then(() => isStored(deps, row, run))
       .then(async (already) => already || (await saveNow(deps, row), isStored(deps, row, run)))
       .catch(() => (console.warn(JSON.stringify({ event: 'sandbox_disk_unproven', providerName: row.providerName })), false));
 
@@ -120,6 +122,19 @@ export async function takeDisk(deps: MachineDeps, row: SandboxRow): Promise<Take
   });
 
   return taken ?? { private: null, disk: Disk.Unproven };
+}
+
+export async function noteClean(deps: MachineDeps, row: SandboxRow): Promise<void> {
+  if (!deps.saved) {
+    return;
+  }
+
+  const run: Run = async (script) => (await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', script] })).stdout;
+  const clean = await isStored(deps, row, run)
+    .then(async (stored) => stored && !(await holdsPrivate(run)))
+    .catch(() => false);
+
+  await change(deps.saved, row.projectId, (now) => (now ? { ...now, cleanAtMs: clean ? deps.nowMs() : null } : null));
 }
 
 export async function markDisk(deps: MachineDeps, row: SandboxRow, name: string, disk: Disk): Promise<void> {

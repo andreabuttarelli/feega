@@ -1,6 +1,8 @@
 <script lang="ts">
   import EmptyState from './EmptyState.svelte';
   import Plus from '@lucide/svelte/icons/plus';
+  import { readPictures } from './boards-state.svelte';
+  import { PICTURED_KINDS } from '../../../packages/boards/src/saved-picture';
   import { ItemKind } from '../../../packages/boards/src/model';
   import type { Board } from '../../../packages/boards/src/model';
   import { sessionSnaps } from './canvas-session';
@@ -10,6 +12,25 @@
 
   let { boards, onopen, onnew }: Props = $props();
 
+  let covers = $state<Record<string, string>>({});
+  const asked = new Set<string>();
+
+  async function readCover(id: string) {
+    const reply = await readPictures(id);
+    const found = reply.ok ? Object.values(reply.shots ?? {}).find((shot) => shot.picture !== null) : null;
+    found?.picture && (covers[id] = found.picture);
+  }
+
+  $effect(() => {
+    for (const board of boards) {
+      if (asked.has(board.id) || !board.items.some((item) => PICTURED_KINDS.has(item.kind))) {
+        continue;
+      }
+      asked.add(board.id);
+      void readCover(board.id);
+    }
+  });
+
   const pictureOf = (board: Board): string | null => {
     const image = board.items.find((item) => item.kind === ItemKind.Image && item.content);
     if (image) {
@@ -17,7 +38,9 @@
     }
     const frame = board.items.find((item) => item.kind === ItemKind.Frame);
 
-    return frame ? (sessionSnaps.get(`${frame.content}::${Size.Desktop}`)?.url ?? null) : null;
+    const session = frame ? sessionSnaps.get(`${frame.content}::${Size.Desktop}`)?.url : undefined;
+
+    return session ?? covers[board.id] ?? null;
   };
 </script>
 
@@ -47,7 +70,7 @@
     flex-direction: column;
     height: 100%;
     overflow: auto;
-    background: var(--sh-panel);
+    background: var(--cl-stage, var(--sh-panel));
     color: var(--ui-text);
   }
 

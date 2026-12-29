@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ToHost } from '../../messages';
+import { ToHost, ToView } from '../../messages';
 import { EDIT_LOCK_MS, editGate } from './gate';
+import { Standing } from './standing';
+import { viewForVisitor } from './view-filter';
 
 const viewer = { userId: 'v', name: 'Vera', role: 'viewer' as const };
 const ada = { userId: 'a', name: 'Ada', role: 'editor' as const };
@@ -242,5 +244,17 @@ describe('editGate', () => {
       expect(gate.check(ada, ask)).toMatchObject({ ok: false });
       expect(gate.check(guest, ask)).toMatchObject({ ok: false });
     }
+  });
+});
+
+describe('the routines panel of a Cloud project', () => {
+  it.each([ToHost.RoutinesList, ToHost.RoutineEnable])('reaches the machine with %s', (kind) => {
+    expect(editGate().check(ada, { kind }, Standing.Owner)).toEqual({ ok: true });
+  });
+
+  it('is answered', () => {
+    const text = JSON.stringify({ kind: ToView.Routines, routines: [] });
+
+    expect(viewForVisitor(text, 'https://oh.test', ada, 'https://oh.test', undefined, Standing.Owner)).toEqual({ text });
   });
 });

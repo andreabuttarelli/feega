@@ -22,7 +22,7 @@
 <Dialog label={heading} testid="sign-in-dialog" size={DialogSize.Small} onescape={onskip} onclose={onskip}>
   <header>
     <h2 data-testid="sign-in-heading">{heading}</h2>
-    <p>Feega copies only this app's cookies, keeps them in memory and sends them to the app. Nothing leaves your machine.</p>
+    <p>Feega copies only this app's cookies, keeps them in memory and sends them to the app. Nothing leaves your computer.</p>
   </header>
   <div class="rows">
     {#each sign.installed as browser (browser)}

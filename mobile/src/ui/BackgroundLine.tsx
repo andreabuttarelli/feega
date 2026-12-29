@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   stopText: { color: color.primary, fontFamily: face.strong, fontSize: font.label },
   note: { color: color.text3, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m, paddingTop: space.s3, paddingBottom: space.s2 },
   body: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
-  failure: { color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
+  failure: { color: color.errorInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
   primary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.primary },
   primaryText: { color: color.primaryInk, fontFamily: face.strong, fontSize: font.body },
   dim: { opacity: 0.5 },

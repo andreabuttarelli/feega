@@ -153,6 +153,7 @@
   let pool = $state<string[]>([]);
   let loaded = $state(new Set<string>());
   let ready = $state(new Set<string>());
+  let mountedFine = $state(new Set<string>());
   const painted: Record<string, Geometry> = {};
   const paintedAt: Record<string, number> = {};
   const frameEls: Record<string, HTMLIFrameElement | undefined> = {};
@@ -448,6 +449,10 @@
     if (!png) {
       return el === undefined;
     }
+    const frame = frames.find((one) => one.key === key);
+    if (frame && holdBack(frame)) {
+      return true;
+    }
     shots[key] = png;
     unanswered = unanswered.filter((one) => one !== key);
     now && (taken[key] = now);
@@ -552,6 +557,21 @@
     delete paintedAt[key];
     loaded = new Set([...loaded].filter((k) => k !== key));
     ready = new Set([...ready].filter((k) => k !== key));
+    unreport(key);
+  }
+
+  function unreport(key: string) {
+    mountedFine = new Set([...mountedFine].filter((k) => k !== key));
+  }
+
+  export const revealed = (key: string): boolean => ready.has(key) && !cannotRender(key);
+
+  export const reported = (key: string): boolean => mountedFine.has(key);
+
+  export async function photograph(key: string, scale: number): Promise<string | null> {
+    const el = frameEls[key];
+
+    return el && revealed(key) ? shotOf(el, scale) : null;
   }
 
   function evict(key: string) {
@@ -1163,7 +1183,8 @@
     if (!status || !key) {
       return;
     }
-    status.kind === 'ready' && (backdrops[key] = status.backdrop ?? PAGE_BACKING);
+    status.kind === 'ready' && ((backdrops[key] = status.backdrop ?? PAGE_BACKING), (mountedFine = new Set([...mountedFine, key])));
+    status.kind === 'failed' && unreport(key);
     onstatus?.(key, status);
     if (status.kind === 'failed' && !failed.includes(key)) {
       failed = [...failed, key];

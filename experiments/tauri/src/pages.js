@@ -64,8 +64,13 @@
     for (let node = canvas; node; node = node.parentElement) {
       const { backgroundColor, borderRadius, overflow } = getComputedStyle(node);
       const color = inkOf(backgroundColor);
-      stageRadius = overflow === 'visible' ? stageRadius : Math.max(stageRadius, parseFloat(borderRadius) || 0);
-      behind = node !== canvas && behind === null && color[3] === 1 ? color : behind;
+      const rounded = overflow === 'visible' ? 0 : parseFloat(borderRadius) || 0;
+      stageRadius = Math.max(stageRadius, rounded);
+      if (rounded > 0) {
+        behind = null;
+      } else if (node !== canvas && behind === null && color[3] === 1) {
+        behind = color;
+      }
       node.setAttribute('data-see-through', '');
     }
   }

@@ -2,38 +2,52 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Mail } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { appleAvailable, signInWithApple } from '../src/auth/apple';
+import { signInWithApple } from '../src/auth/apple';
 import { finish } from '../src/auth/finish';
 import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
+import { useApple } from '../src/auth/use-apple';
 import { color, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
-import { LegalLine } from '../src/ui/LegalLine';
 import { AppleLogo, GithubLogo, GoogleLogo } from '../src/ui/Logos';
-import { QuietLinks } from '../src/ui/QuietLinks';
-import { Stage } from '../src/ui/Stage';
+import { StartStage } from '../src/ui/StartStage';
 
 WebBrowser.maybeCompleteAuthSession();
 
 type Provider = 'github' | 'google';
 
 const MAIL_ICON = 20;
+const ENTERING = 'Signing you in…';
 
 export default function Login() {
   const incoming = Linking.useURL();
   const [note, setNote] = useState('');
-  const [apple, setApple] = useState(false);
+  const apple = useApple();
+  const [entering, setEntering] = useState(false);
 
-  useEffect(() => {
-    appleAvailable().then(setApple, () => setApple(false));
-  }, []);
+  const entered = useRef('');
+
+  const enter = async (link: string) => {
+    if (entered.current === link) {
+      return;
+    }
+
+    entered.current = link;
+    setEntering(true);
+    setNote('');
+    const problem = await finish(link);
+    if (problem) {
+      setNote(problem);
+      setEntering(false);
+    }
+  };
 
   useEffect(() => {
     if (incoming && isCallback(incoming, redirectHere())) {
-      finish(incoming).then((problem) => problem && setNote(problem));
+      void enter(incoming);
     }
   }, [incoming]);
 
@@ -55,24 +69,22 @@ export default function Login() {
       return;
     }
 
-    setNote((await finish(result.url)) ?? '');
+    await enter(result.url);
   };
 
   return (
-    <Stage title={'your coding agents,\non your phone'}>
+    <StartStage title={'design in\nyour codebase'} note="You ask, Feego changes, you approve." skip={() => router.push('/connect')}>
+      {entering ? <Text style={styles.entering} accessibilityLiveRegion="polite">{ENTERING}</Text> : null}
       {note ? <Text style={styles.note} accessibilityRole="alert">{note}</Text> : null}
-      {apple ? <Button label="Continue with Apple" look={ButtonLook.Light} icon={<AppleLogo fill={color.paperInk} />} onPress={() => void withApple()} /> : null}
-      <Button label="Continue with Google" look={ButtonLook.Secondary} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
-      <Button label="Continue with GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} onPress={() => void oauth('github')} />
-      <Button label="Continue with email" look={ButtonLook.Secondary} icon={<Mail size={MAIL_ICON} color={color.text} />} onPress={() => router.push('/email')} />
-      <QuietLinks
-        links={[{ label: 'Continue without an account', onPress: () => router.push('/connect') }]}
-      />
-      <LegalLine />
-    </Stage>
+      {apple ? <Button label="Continue with Apple" look={ButtonLook.Light} icon={<AppleLogo fill={color.paperInk} />} disabled={entering} onPress={() => void withApple()} /> : null}
+      <Button label="Continue with Google" look={ButtonLook.Secondary} icon={<GoogleLogo />} disabled={entering} onPress={() => void oauth('google')} />
+      <Button label="Continue with GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} disabled={entering} onPress={() => void oauth('github')} />
+      <Button label="Continue with email" look={ButtonLook.Secondary} icon={<Mail size={MAIL_ICON} color={color.text} />} disabled={entering} onPress={() => router.push('/email')} />
+    </StartStage>
   );
 }
 
 const styles = StyleSheet.create({
-  note: { ...type.body, color: color.statusInk }
+  note: { ...type.body, color: color.errorInk },
+  entering: { ...type.body, color: color.text2, textAlign: 'center' }
 });

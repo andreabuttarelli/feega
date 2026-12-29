@@ -1,3 +1,4 @@
+import type { FeegoLook } from '../../../packages/faces/src';
 import type { Run } from '../state/runs';
 import { Look, pageUrl } from './fixture-pages';
 import {
@@ -26,7 +27,7 @@ import {
   type Restored,
   type Versions,
   type Queued,
-  type Roster,
+  type Roster, type Routine,
   type Session,
   SessionSource,
   type StartTarget,
@@ -251,6 +252,11 @@ const REPLY_STEPS: ThreadEvent[] = [
   { kind: EventKind.Finished }
 ];
 
+const ROUTINES: Routine[] = [
+  { id: 'morning-check', name: 'Morning check', enabled: true, trigger: 'every day at 09:00', agent: 'Feego', prompt: 'Look for broken pages and offer a fix for each one.', model: 'default', next: null, runsToday: 1, runsPerDay: 3, needsHost: false, history: [{ at: '2026-12-29T09:00:00.000Z', outcome: 'ok', note: 'No broken pages.' }], running: false },
+  { id: 'copy-review', name: 'Copy review', enabled: false, trigger: 'every Friday at 17:00', agent: 'Feego', prompt: 'Read the new pages and suggest shorter copy.', model: 'default', next: null, runsToday: 0, runsPerDay: 1, needsHost: false, history: [], running: false }
+];
+
 export class FixtureTransport implements Transport {
   readonly route = Route.Cloud;
   private readonly listeners = new Map<string, Set<(event: ThreadEvent) => void>>();
@@ -273,6 +279,22 @@ export class FixtureTransport implements Transport {
 
   async listThreads(): Promise<Thread[]> {
     return this.threads;
+  }
+
+  private routineRows: Routine[] = [...ROUTINES];
+
+  async setFace(threadId: string, look: FeegoLook): Promise<void> {
+    this.threads = this.threads.map((thread) => (thread.id === threadId ? { ...thread, face: look } : thread));
+  }
+
+  async routines(): Promise<Routine[]> {
+    return this.routineRows;
+  }
+
+  async setRoutine(_threadId: string, routineId: string, enabled: boolean): Promise<Routine[]> {
+    this.routineRows = this.routineRows.map((row) => (row.id === routineId ? { ...row, enabled } : row));
+
+    return this.routineRows;
   }
 
   async rename(threadId: string, title: string): Promise<void> {

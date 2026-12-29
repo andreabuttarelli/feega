@@ -17,7 +17,7 @@ const contrast = (ink: string, ground: string) => {
   return (light + 0.05) / (dark + 0.05);
 };
 
-const INKS = ['bright', 'text', 'text2', 'text3', 'statusInk'] as const;
+const INKS = ['bright', 'text', 'text2', 'text3', 'statusInk', 'errorInk', 'warnInk'] as const;
 const GROUNDS = ['panel', 'dialog', 'card', 'input', 'tile'] as const;
 const STRONG_INKS = ['bright', 'text', 'text2'] as const;
 

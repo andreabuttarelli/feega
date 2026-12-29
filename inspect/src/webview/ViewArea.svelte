@@ -202,7 +202,7 @@
   }
 
   .strip {
-    height: calc(var(--sh-h32) + 2 * var(--sh-gap));
+    height: var(--strip, calc(var(--sh-h32) + 2 * var(--sh-gap)));
   }
 
   .strip > :global(.bar[data-testid='tab-bar']) {
@@ -212,7 +212,7 @@
   .frames {
     --head: 0px;
     position: absolute;
-    inset: calc(var(--sh-h32) + 2 * var(--sh-gap) - var(--pad)) 0 0;
+    inset: calc(var(--strip, calc(var(--sh-h32) + 2 * var(--sh-gap))) - var(--pad)) 0 0;
   }
 
   .frames.headed {

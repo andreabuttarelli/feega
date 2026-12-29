@@ -66,6 +66,26 @@ describe('usage meter', () => {
     expect(h.cut).toEqual([]);
   });
 
+  it('bills the input and cache writes the gateway only sends in message_delta', async () => {
+    const first = start({ input_tokens: 0, output_tokens: 0 });
+    const delta = sse('message_delta', { type: 'message_delta', usage: { input_tokens: 12, output_tokens: 34, cache_read_input_tokens: 5, cache_creation_input_tokens: 6 } });
+    const h = hooks();
+
+    await (await metered(new Response(stream([first, delta]), { headers: SSE_HEADERS }), h.on)).text();
+
+    expect(h.done).toEqual([SEEN]);
+  });
+
+  it('reports what the gateway says the call cost, surcharge included', async () => {
+    const first = start({ input_tokens: 12, output_tokens: 0, cache_read_input_tokens: 5, cache_creation_input_tokens: 6 });
+    const delta = sse('message_delta', { type: 'message_delta', usage: { output_tokens: 34 }, provider_metadata: { gateway: { cost: '0.001', gatewayCost: '0.0011' } } });
+    const h = hooks();
+
+    await (await metered(new Response(stream([first, delta]), { headers: SSE_HEADERS }), h.on)).text();
+
+    expect(h.done).toEqual([{ ...SEEN, costUsd: 0.0011 }]);
+  });
+
   it('reports nothing for a failed reply', async () => {
     const h = hooks();
 

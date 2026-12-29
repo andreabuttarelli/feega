@@ -17,9 +17,9 @@
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { start?: ImportSource | null; view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
+  type Props = { start?: ImportSource | null; view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; pencilFlow?: Snippet; onfeego?: (file: string) => void; onsource?: (source: ImportSource) => void };
 
-  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource, start = null }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, pencilFlow, onfeego, onsource, start = null }: Props = $props();
 
   const POLL_MS = 3000;
   const SWATCHES_SHOWN = 12;
@@ -106,7 +106,7 @@
   }
 
   const FIGMA_COPY_MARK = '(figma)';
-  const takesPaste = $derived(source === ImportSource.Figma && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied && !loading);
+  const takesPaste = $derived((source === null || source === ImportSource.Figma) && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied && !loading);
 
   function paste(event: ClipboardEvent) {
     const html = event.clipboardData?.getData('text/html') ?? '';
@@ -114,6 +114,7 @@
       return;
     }
     event.preventDefault();
+    source = ImportSource.Figma;
     loading = true;
     onpaste(html);
   }
@@ -132,7 +133,7 @@
     });
 
   const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i;
-  const takesDrop = $derived(source === ImportSource.Figma && view?.step !== FigmaStep.Applied && !loading);
+  const takesDrop = $derived((source === null || source === ImportSource.Figma) && view?.step !== FigmaStep.Applied && !loading);
 
   async function drop(event: DragEvent) {
     event.preventDefault();
@@ -142,6 +143,7 @@
       return;
     }
     if (figFile && takesPaste) {
+      source = ImportSource.Figma;
       loading = true;
       onfile(base64Of(new Uint8Array(await bytesOf(figFile))));
       return;
@@ -175,7 +177,7 @@
   <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
     <header>
       <h1 class="title" data-testid="figma-title">{titleOf(source, view, loading, { screens: screens.length, components: parts?.rows.length ?? 0 })}</h1>
-      {#if source && view?.step !== FigmaStep.Applied}<ol class="steps" data-testid="figma-steps">
+      {#if source && source !== ImportSource.Pencil && view?.step !== FigmaStep.Applied}<ol class="steps" data-testid="figma-steps">
         {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}>{label}</li>{/each}
       </ol>{/if}
       <button type="button" class="close" aria-label="Close" data-testid="figma-close" onclick={onclose}>Close</button>
@@ -193,9 +195,11 @@
                 </button>
               {/each}
             </div>
-            <p class="muted affiliation" data-testid="import-affiliation">Feega is not affiliated with Figma or Penpot.</p>
+            <p class="muted affiliation" data-testid="import-affiliation">Feega is not affiliated with Figma, Penpot or Pencil.</p>
           </div>
         </div>
+      {:else if source === ImportSource.Pencil}
+        {@render pencilFlow?.()}
       {:else if source === ImportSource.Penpot && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied}
         {@render penpotFlow?.()}
       {:else if view === null}
@@ -242,9 +246,14 @@
           {:else}
             <section class="stage-card">
               <p class="status" data-testid="figma-connected"><i class="dot"></i>{connectedLabel(view.connectedBy)}{view.team ? ` for ${view.team}` : ''}</p>
-              <form class="hero" onsubmit={(e) => { e.preventDefault(); read(); }}>
+              <form class="hero" onsubmit={(e) => { e.preventDefault(); onfeego ? onfeego(file) : read(); }}>
                 <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
-                <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim()}>Read my file</button>
+                {#if onfeego}
+                  <button type="submit" class="primary" data-testid="figma-feego" disabled={!file.trim()}>Hand to Feego</button>
+                  <button type="button" class="manual" data-testid="figma-read" disabled={!file.trim()} onclick={read}>Review it myself</button>
+                {:else}
+                  <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim()}>Read my file</button>
+                {/if}
               </form>
             </section>
           {/if}
@@ -534,6 +543,21 @@
 
   .stage-card .primary:hover:not(:disabled) {
     filter: brightness(1.08);
+  }
+
+  .manual {
+    align-self: center;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .manual:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .choice {

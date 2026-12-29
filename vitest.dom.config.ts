@@ -1,9 +1,10 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { boardRender } from './packages/board-render/vite-plugin.mjs';
 
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), boardRender()],
   resolve: { conditions: ['browser'], alias: { $lib: fileURLToPath(new URL('./src/lib', import.meta.url)), '$env/dynamic/public': fileURLToPath(new URL('./src/test/env-public.ts', import.meta.url)) } },
   test: {
     name: 'dom',

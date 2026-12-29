@@ -31,3 +31,32 @@ test('a scroll that did not move the page asks for no new picture', () => {
 
   expect(onQuiet(rec, '/', undefined, 0).capture).toBeNull();
 });
+
+test('a second action before the page settled keeps every step on its own screen', () => {
+  let rec = settled(begin('/', VIEWPORT), '/', 'top');
+  rec = onStep(onStep(rec, { ...click, text: 'One', scroll: 0 }), { ...click, text: 'Two', scroll: 0 });
+  rec = settled(rec, '/', 'after two');
+  rec = settled(onStep(rec, { ...click, text: 'Three', scroll: 0 }), '/done', 'done');
+
+  const { flow, images } = finish(rec, 'f', [])!;
+
+  expect(flow.steps.map((step) => step.name)).toEqual(['One', 'Two', 'Three', undefined]);
+  expect(images.map((image) => [image.path, image.data])).toEqual([['f/01.webp', 'top'], ['f/03.webp', 'after two'], ['f/04.webp', 'done']]);
+});
+
+test('a gesture keeps what was done and says it', () => {
+  const rec = settled(onStep(settled(begin('/', VIEWPORT), '/', 'top'), { ...click, text: 'Menu', scroll: 0, gesture: { type: 'hover' } }), '/', 'open');
+
+  const [step] = finish(rec, 'f', [])!.flow.steps;
+
+  expect([step.label, step.gesture]).toEqual(["Hover 'Menu'", { type: 'hover' }]);
+});
+
+test('a recorded link stays a link in the flow', () => {
+  let rec = settled(begin('/', VIEWPORT), '/', 'top');
+  rec = settled(onStep(rec, { ...click, text: 'Order', scroll: 0, link: true }), '/order', 'order');
+
+  const { flow } = finish(rec, 'f', [])!;
+
+  expect(flow.steps[0].link).toBe(true);
+});

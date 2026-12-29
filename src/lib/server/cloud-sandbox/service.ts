@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, sleptRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -21,6 +21,7 @@ import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './auto
 import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, deltaScript, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
+import { bringWebEdits } from './web-edits';
 import { settleWatcher } from './settle-watcher';
 import { gunzipSync } from 'node:zlib';
 import { carryCopyPrefix } from '../../../../packages/carry-on/src/copy-path';
@@ -38,7 +39,7 @@ import { DUE, Due } from './due';
 import { filesFetched } from './files-fetched';
 import { Holder, holderOf } from './saved-proof';
 import { carriedAll, carriedProbe, type Private } from './machine-private';
-import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisk, type Taken } from './disk-take';
+import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisk, noteClean, type Taken } from './disk-take';
 import type { MachineDeps } from './autosave-all';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
@@ -77,7 +78,7 @@ export type Deps = {
   copies?: CopyStore;
   cleaning?: Cleaning;
   installUrl?: (orgId: string, repo: string) => Promise<string | null>;
-  alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
+  alert?: (row: SandboxRow, kind: Alert, deleteOnMs?: number) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
   spend?: SpendGate;
   credential?: (row: SandboxRow) => Promise<{ token: string; expiresAtMs: number }>;
@@ -521,6 +522,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   }
 
   const name = row.providerName;
+  const slept = (await deps.provider.view(name).catch(() => null))?.asleep === true;
   try {
     await deps.provider.start(name);
     if (!(await runningAgain(deps.provider, name))) {
@@ -536,14 +538,21 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     return false;
   }
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', lastRunWipe()] });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', slept ? sleptRunWipe() : lastRunWipe()] });
   if (!(await upgradeHost(deps, name))) {
+    return false;
+  }
+
+  const brought = await bringWebEdits(machinesOf(deps), row).catch(() => null);
+  if (!brought) {
+    await deps.provider.stop(name).catch(() => undefined);
+
     return false;
   }
 
   const behind = row.baseSha !== input.sha;
   const update = behind ? await updateDisk(deps, name, row, input) : EMPTY_REPORT;
-  await noteUpdate(deps, input, update ? update.clashes : [behindClash()], behind && update ? (input.sha as string) : null);
+  await noteUpdate(deps, input, [...brought, ...(update ? update.clashes : [behindClash()])], behind && update ? (input.sha as string) : null);
 
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);
@@ -871,6 +880,30 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Forced]: Discard.Allow
 };
 
+enum Park {
+  Stop = 'stop',
+  Sleep = 'sleep'
+}
+
+enum Proof {
+  Take = 'take',
+  Skip = 'skip'
+}
+
+const PARK_OF: Record<StopCause, { park: Park; proof: Proof }> = {
+  [StopCause.User]: { park: Park.Stop, proof: Proof.Take },
+  [StopCause.Confirmed]: { park: Park.Stop, proof: Proof.Skip },
+  [StopCause.Swap]: { park: Park.Stop, proof: Proof.Skip },
+  [StopCause.Idle]: { park: Park.Sleep, proof: Proof.Take },
+  [StopCause.Overdue]: { park: Park.Sleep, proof: Proof.Take },
+  [StopCause.Expired]: { park: Park.Stop, proof: Proof.Skip },
+  [StopCause.Capped]: { park: Park.Stop, proof: Proof.Skip },
+  [StopCause.Restop]: { park: Park.Stop, proof: Proof.Skip },
+  [StopCause.Stray]: { park: Park.Stop, proof: Proof.Skip },
+  [StopCause.Credits]: { park: Park.Stop, proof: Proof.Skip },
+  [StopCause.Forced]: { park: Park.Stop, proof: Proof.Skip }
+};
+
 enum SaveMode {
   Required = 'required',
   Once = 'once',
@@ -923,9 +956,10 @@ export async function noteReconcile(deps: Deps, action: ReconcileAction, { row, 
   await deps.store.recordReconcile({ action, providerName, sandboxId: row?.id ?? null, orgId: row?.orgId ?? null, projectId: row?.projectId ?? null, reason }, deps.nowMs());
 }
 
-async function confirmedStopped(deps: Deps, name: string): Promise<boolean> {
+async function confirmedStopped(deps: Deps, name: string, park: Park = Park.Stop): Promise<boolean> {
   for (let attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
-    await deps.provider.stop(name).catch(() => undefined);
+    const asleep = park === Park.Sleep && attempt === 0;
+    await (asleep ? deps.provider.sleep(name) : deps.provider.stop(name)).catch(() => undefined);
     const view = await deps.provider.view(name).catch(() => null);
     if (view && QUIET.has(view.state)) {
       return true;
@@ -969,7 +1003,11 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
   if (due && parked === null) {
     return StopResult.Kept;
   }
-  if (!(await confirmedStopped(deps, row.providerName))) {
+  const { park, proof } = PARK_OF[cause];
+  if (proof === Proof.Take && KEEPS_DISK[row.provider]) {
+    await noteClean(machinesOf(deps), row);
+  }
+  if (!(await confirmedStopped(deps, row.providerName, park))) {
     await refuseToStop(deps, parked ?? row);
 
     return StopResult.Unverified;

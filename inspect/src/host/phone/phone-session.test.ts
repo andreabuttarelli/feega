@@ -29,9 +29,18 @@ async function setup() {
   const refused: string[] = [];
   let closed = 0;
 
+  const away = {
+    hears: (text: string | null) => {
+      const message = JSON.parse(text ?? 'null');
+
+      return message?.kind === 'ai-chats' && message.chats ? JSON.stringify({ ...message, chats: [{ id: 'away:k:c1' }, ...message.chats] }) : text;
+    },
+    gone: () => undefined,
+    says: (message: { kind?: unknown; chat?: unknown }, phone: { hear: (text: string) => void }) => message.chat === 'away:k:c1' && (phone.hear(JSON.stringify({ kind: 'ai-chat', chat: 'away:k:c1', items: [] })), true)
+  };
   const session = (kind: SessionKind, deviceId = '') =>
     new PhoneSession(
-      { book, pairing, challenges, where: () => ({ addresses: ['10.0.0.2'], port: 47633, label: 'Ada Mac', local: 'ada-mac.local' }), adopt: (peer) => void adopted.push(peer), refuse: (kind) => void refused.push(kind) },
+      { book, pairing, challenges, where: () => ({ addresses: ['10.0.0.2'], port: 47633, label: 'Ada Mac', local: 'ada-mac.local' }), adopt: (peer) => void adopted.push(peer), refuse: (kind) => void refused.push(kind), elsewhere: away },
       { kind, deviceId },
       { say: (text) => void sent.push(JSON.parse(text)), close: () => void closed++ }
     );
@@ -153,6 +162,32 @@ describe('a phone session', () => {
     expect(JSON.parse(heard[0])).toEqual({ kind: 'ai-send', text: 'hello', via: 'phone' });
   });
 
+  it('adds the chats of the other projects and answers for them itself', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    const heard: string[] = [];
+    s.adopted[0].on('message', (data) => heard.push(String(data)));
+
+    s.adopted[0].send(JSON.stringify({ kind: 'ai-chats', chats: [] }));
+    expect(s.sent.at(-1).chats).toEqual([{ id: 'away:k:c1' }]);
+
+    await session.receive({ kind: 'ai-open', chat: 'away:k:c1' });
+    expect(s.sent.at(-1)).toMatchObject({ kind: 'ai-chat', chat: 'away:k:c1' });
+    expect(heard).toEqual([]);
+  });
+
+  it('gives an unpaired phone nothing more of the other projects', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    await session.receive({ kind: 'phone-unpair' });
+    const said = s.sent.length;
+
+    await session.receive({ kind: 'ai-open', chat: 'away:k:c1' });
+    s.adopted[0].send(JSON.stringify({ kind: 'ai-chats', chats: [] }));
+
+    expect(s.sent).toHaveLength(said);
+  });
+
   it('answers a refused message so the app can show it', async () => {
     const s = await setup();
     const { session } = await authed(s);
@@ -240,7 +275,7 @@ describe('a phone session', () => {
     s.adopted[0].send('{"kind":"files-changed"}');
     s.adopted[0].send('{"kind":"ai-chats","chats":[]}');
 
-    expect(s.sent.at(-1)).toEqual({ kind: 'ai-chats', chats: [] });
+    expect(s.sent.at(-1)).toMatchObject({ kind: 'ai-chats' });
     expect(s.sent.some((m) => m.kind === 'files-changed')).toBe(false);
   });
 

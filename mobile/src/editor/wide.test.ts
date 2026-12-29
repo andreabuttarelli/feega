@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatOf, landsWide, surfaceHost } from './wide';
+import { FrontDoor, chatOf, landsWide, surfaceHost } from './wide';
 
 const at = (path: string, wide = true, host = 'mac') => ({ path, wide, host });
 const computers = [
@@ -27,6 +27,19 @@ describe('landsWide', () => {
     expect(landsWide(at('/editor'), at('/'))).toBe(false);
     expect(landsWide(at('/editor'), at('/thread/a'))).toBe(false);
     expect(landsWide(at('/thread/a', false), at('/editor'))).toBe(false);
+  });
+});
+
+describe('landsWide with a start screen', () => {
+  const lands = (path: string) => landsWide(null, at(path), FrontDoor.Start);
+
+  it('stays on the start screen and on a chat not started yet', () => {
+    expect(lands('/')).toBe(false);
+    expect(lands('/thread/new')).toBe(false);
+  });
+
+  it('still opens a chat in its project', () => {
+    expect(lands('/thread/mac|c1')).toBe(true);
   });
 });
 

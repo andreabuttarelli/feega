@@ -7,13 +7,13 @@
   import { lookBook } from './look-book.svelte';
   import { chatFaceSeed } from './chat-face-context';
 
-  type Props = { size: number; life?: Life };
+  type Props = { size: number; life?: Life; seed?: string };
 
-  let { size, life = Life.Alive }: Props = $props();
+  let { size, life = Life.Alive, seed: given }: Props = $props();
 
   const seedOf = chatFaceSeed();
   const look = $derived.by(() => {
-    const seed = seedOf();
+    const seed = given ?? seedOf();
 
     return seed === null ? feegoFace.look : lookBook.lookOf(seed);
   });

@@ -6,7 +6,7 @@ import { ChoiceKind } from '../state/new-chat';
 import { SEARCH_FROM, Toggle, afterToggle, groupsOf, offAsk, stateOf } from '../state/agent-menu';
 import { AgentState, type TeamAgent } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
-import { Avatar } from './Avatar';
+import { SeedFace } from './SeedFace';
 import { Button, ButtonLook } from './Button';
 import { Sheet, SheetSize } from './Sheet';
 import { SheetLabel, TAP } from './SheetRow';
@@ -49,7 +49,7 @@ export function AgentsSheet({ onClose }: Props) {
             return (
               <View key={agent.slug} style={styles.card}>
                 <View style={[styles.row, state === AgentState.Off && styles.off]}>
-                  <Avatar name={agent.slug} size={36} />
+                  <SeedFace seed={agent.slug} size={36} />
                   <View style={styles.text}>
                     <Text style={styles.name} numberOfLines={1}>{agent.name}</Text>
                     <Text style={styles.role} numberOfLines={1}>{[agent.role, workLine({ kind: ChoiceKind.Team, key: agent.slug }, chats)].filter(Boolean).join(' · ')}</Text>

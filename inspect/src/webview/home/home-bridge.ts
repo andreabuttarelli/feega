@@ -1,3 +1,4 @@
+import type { ImportSource } from '../import-sources';
 import type { DesignRead } from '../../../../packages/home-ui/src/new-project/design-importer';
 import type { FirstChat } from '../first-chat.svelte';
 import type { HostBridge } from './product/new-project-ports';
@@ -36,7 +37,7 @@ export type AskOutcome = { kind: 'reply'; text: string } | { kind: 'signed-out';
 
 export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void; freeFolder: (parent: string, text: string) => Promise<string> };
 
-export type DesignSource = 'figma' | 'penpot';
+export type DesignSource = `${ImportSource}`;
 
 export type HomeBridge = {
   landing: () => Landing;

@@ -20,16 +20,16 @@ const HTTP_NOT_FOUND = 404;
 
 const MINUTE_MS = 60_000;
 
-const project = (id: string, name: string, framework: string, minutes: number, live: boolean, sandbox: string | null) => ({ id, name, framework, lastOpenedAt: new Date(Date.now() - minutes * MINUTE_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: live ? [{}] : [], sandbox });
+const project = (id: string, name: string, framework: string, minutes: number, live: boolean, sandbox: string | null, repo: string | null = null) => ({ id, name, framework, repo, lastOpenedAt: new Date(Date.now() - minutes * MINUTE_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: live ? [{}] : [], sandbox });
 
 const PROJECTS = [
-  project('p1', 'feega-site', 'svelte', 4, true, null),
-  project('p2', 'shop', 'next', 120, false, 'sb-1'),
-  project('p3', 'atlas-docs', 'astro', 1560, false, null),
-  project('p4', 'journal', 'react', 4320, false, 'sb-2'),
+  project('p1', 'feega-site', 'svelte', 4, true, null, 'anarossi/feega-site'),
+  project('p2', 'shop', 'next', 120, false, 'sb-1', 'rossi-studio/shop'),
+  project('p3', 'atlas-docs', 'astro', 1560, false, null, 'rossi-studio/atlas-docs'),
+  project('p4', 'journal', 'react', 4320, false, 'sb-2', 'anarossi/journal'),
   project('p5', 'studio-pages', 'vue', 5760, false, null),
   project('p6', 'notes-app', 'react', 8640, false, 'sb-3'),
-  project('p7', 'docs-site', 'svelte', 11520, false, null),
+  project('p7', 'docs-site', 'svelte', 9, false, null),
   project('p8', 'landing-kit', 'astro', 14400, false, 'sb-4')
 ];
 
@@ -41,6 +41,10 @@ const BODY_OF: Record<string, unknown> = {
 };
 
 const send: Api['send'] = (url) => {
+  if (first === First.NoProjects && new URL(String(url)).pathname === '/api/v1/projects') {
+    return reply(HTTP_OK, { projects: [] }) as unknown as ReturnType<Api['send']>;
+  }
+
   const body = BODY_OF[new URL(String(url)).pathname];
 
   return (body ? reply(HTTP_OK, body) : reply(HTTP_NOT_FOUND, {})) as unknown as ReturnType<Api['send']>;
@@ -55,9 +59,21 @@ const LINKED = [
   { id: 'cloud', label: 'Feega Cloud', online: true, state: LinkState.Connected, note: '', recovery: Recovery.Retry, paired: false }
 ];
 
+const off = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('off') === '1';
+
 const bare = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('empty') === '1';
 
-const transport = bare() ? new EmptyTransport() : new DemoTransport();
+enum First {
+  SignedOut = 'out',
+  NoProjects = 'new',
+  WithProjects = 'back'
+}
+
+const first = new URLSearchParams(globalThis.location?.search ?? '').get('first') as First | null;
+
+const unlinked = (): boolean => bare() || first !== null;
+
+const transport = unlinked() ? new EmptyTransport() : new DemoTransport();
 
 type State = {
   phase: Phase;
@@ -89,31 +105,35 @@ const nothing = async () => undefined;
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [openChat, setOpenChat] = useState<string | null>(null);
   const [project, setProject] = useState<string | null>(null);
+  const [session, setSession] = useState<Session | null>(first === First.SignedOut ? null : SESSION);
+  const [onboarded, setOnboarded] = useState(first === null);
+
+  Object.assign(globalThis, { demoSignIn: () => setSession(SESSION) });
 
   const value = useMemo<State>(
     () => ({
       phase: Phase.Ready,
-      onboarded: true,
-      session: SESSION,
+      onboarded,
+      session,
       recovering: false,
       recovered: () => undefined,
       account: ACCOUNT,
       transport,
-      connected: !bare(),
+      connected: !unlinked(),
       openChat,
       setOpenChat,
-      linked: bare() ? [] : LINKED,
+      linked: unlinked() ? [] : off() ? LINKED.map((link) => ({ ...link, online: false })) : LINKED,
       project,
       setProject,
       api: () => ({ base: API_BASE, token: 'demo', send }),
-      finishOnboarding: nothing,
+      finishOnboarding: async () => setOnboarded(true),
       use: nothing,
       reconnect: () => undefined,
       pairWith: nothing,
       drop: nothing,
       signOut: nothing
     }),
-    [openChat, project]
+    [openChat, project, session, onboarded]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

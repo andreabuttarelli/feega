@@ -1,46 +1,18 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { G } from 'react-native-svg';
-import { CENTRE, FACES, FACE_COLORS, SHAPES, fitTransform, type Look } from '../../../packages/faces/src';
+import { FACES, FACE_COLORS, SHAPES, type Look } from '../../../packages/faces/src';
 import { ChatStatus } from '../state/status';
 import { color, radius } from '../theme';
-import { drawn } from './Avatar';
 import { GrainBody } from './GrainBody';
+import { LivingFeatures } from './LivingFeatures';
 import { useMoving } from './pixel/use-moving';
 
-const INK = '#ffffff';
 const DOT_RATIO = 0.3;
 const PULSE_MS = 900;
 const PULSE_LOW = 0.3;
-const SWAY_MS = 1400;
-const SWAY_DEGREES = 6;
 const FACE_NAMES = Object.keys(FACES);
 
-function Beat({ working, children }: { working: boolean; children: React.ReactNode }) {
-  const moving = useMoving();
-  const phase = useRef(new Animated.Value(0)).current;
-  const live = working && moving;
-
-  useEffect(() => {
-    if (!live) {
-      phase.setValue(0);
-
-      return;
-    }
-
-    const ease = Easing.inOut(Easing.quad);
-    const loop = Animated.loop(Animated.sequence([Animated.timing(phase, { toValue: 1, duration: SWAY_MS, easing: ease, useNativeDriver: true }), Animated.timing(phase, { toValue: -1, duration: SWAY_MS * 2, easing: ease, useNativeDriver: true }), Animated.timing(phase, { toValue: 0, duration: SWAY_MS, easing: ease, useNativeDriver: true })]));
-    loop.start();
-
-    return () => loop.stop();
-  }, [live, phase]);
-
-  const rotate = phase.interpolate({ inputRange: [-1, 1], outputRange: [`-${SWAY_DEGREES}deg`, `${SWAY_DEGREES}deg`] });
-
-  return <Animated.View style={{ transform: [{ rotate }] }}>{children}</Animated.View>;
-}
-
-function Dot({ size, breathing }: { size: number; breathing: boolean }) {
+export function Dot({ size, breathing }: { size: number; breathing: boolean }) {
   const moving = useMoving();
   const level = useRef(new Animated.Value(1)).current;
   const live = breathing && moving;
@@ -66,18 +38,13 @@ type Props = { look: Look; size: number; status?: ChatStatus };
 
 export function ProjectFace({ look, size, status = ChatStatus.Idle }: Props) {
   const row = SHAPES[look.shape] ?? SHAPES[0];
-  const spec = FACES[FACE_NAMES[look.face]] ?? FACES.wide;
+  const face = FACE_NAMES[look.face] ?? FACE_NAMES[0];
   const working = status === ChatStatus.Working;
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Beat working={working}>
-        <GrainBody shape={row.id} color={FACE_COLORS[look.color]} seed={look.seed} size={size}>
-          <G transform={fitTransform(row)}>
-            <G transform={`rotate(${spec.roll} ${CENTRE} ${CENTRE})`}>{spec.features.map((feature, at) => drawn(feature, spec.yaw, INK, at))}</G>
-          </G>
-        </GrainBody>
-      </Beat>
+      <GrainBody shape={row.id} color={FACE_COLORS[look.color]} seed={look.seed} size={size} />
+      <LivingFeatures key={face} start={face} row={row} size={size} />
       {status === ChatStatus.Idle ? null : <Dot size={Math.round(size * DOT_RATIO)} breathing={working} />}
     </View>
   );

@@ -10,7 +10,7 @@ describe('plan copy', () => {
 
   it('opens Medium and Large with what Small has, with the multiple', () => {
     expect(ticksOf({ index: 1, credits: 3250, baseCredits: 1300, trialHours: null })[0]).toBe('2.5x the credits of Small');
-    expect(ticksOf({ index: 0, credits: 1300, baseCredits: 1300, trialHours: null })[0]).toBe('Agents work with your computer off');
+    expect(ticksOf({ index: 0, credits: 1300, baseCredits: 1300, trialHours: null })[0]).toBe('Feego works with your computer off');
   });
 
   it('adds the trial tick only with a trial', () => {

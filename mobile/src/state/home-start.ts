@@ -1,14 +1,19 @@
 export enum Start {
   Go = 'go',
   Ask = 'ask',
+  Hold = 'hold',
   Wait = 'wait'
 }
 
 type Reach = { connected: boolean; online: boolean; ready: boolean; agent: boolean };
 
 export const startOf = ({ connected, online, ready, agent }: Reach): Start => {
-  if (!connected || !online) {
+  if (!connected) {
     return Start.Ask;
+  }
+
+  if (!online) {
+    return Start.Hold;
   }
 
   if (!ready) {

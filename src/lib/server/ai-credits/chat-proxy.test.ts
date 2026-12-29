@@ -119,4 +119,46 @@ describe('chat completions through the same proxy', () => {
 
     expect(text).not.toContain(KEY);
   });
+
+  const DEARER_WRITE: ModelPrice = { ...PRICE, write5m: 2.5, write1h: 2.5 };
+  const written = (details: object) => () => completion({ prompt_tokens: 1000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 400, ...details } });
+  const settledFor = async (reply: () => Response) => {
+    const { deps, ledger } = setup(reply, async () => DEARER_WRITE);
+    await (await forwardChat(chat(), ORG, deps)).text();
+
+    return ledger.settled.get('req-1');
+  };
+  const sold = (microUsd: number) => Math.ceil(microUsd * 0.1 * 1.15 - 1e-9);
+
+  it.each([
+    ['as the maker reports them', { cache_write_tokens: 500 }, 100 * 2 + 500 * 2.5],
+    ['as the gateway reports them', { cache_creation_input_tokens: 500 }, 100 * 2 + 500 * 2.5],
+    ['when there were none', { cache_write_tokens: 0 }, 600 * 2],
+    ['when the answer does not say', {}, 600 * 2.5]
+  ])('charges cache writes %s', async (_case, details, promptMicroUsd) => {
+    expect(await settledFor(written(details))).toBe(sold(promptMicroUsd + 100 * 10 + 400 * 0.2));
+  });
+
+  it.each([
+    ['a gateway search tool', { tools: [{ type: 'vercel:exa_search', config: { query: 'x' } }] }],
+    ['a maker search tool', { tools: [{ type: 'function', function: { name: 'read' } }, { type: 'web_search' }] }],
+    ['search options', { web_search_options: {} }],
+    ['tools that are not a list', { tools: { type: 'web_search' } }]
+  ])('refuses %s before anything is reserved or sent', async (_case, payload) => {
+    const { deps, send, ledger } = setup();
+
+    const response = await forwardChat(chat(payload), ORG, deps);
+
+    expect(response.status).toBe(400);
+    expect(ledger.holds).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('passes the tools the agent runs itself', async () => {
+    const { deps, send } = setup();
+
+    await (await forwardChat(chat({ tools: [{ type: 'function', function: { name: 'read' } }] }), ORG, deps)).text();
+
+    expect(send).toHaveBeenCalled();
+  });
 });

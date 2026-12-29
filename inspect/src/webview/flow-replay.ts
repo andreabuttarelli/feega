@@ -1,4 +1,4 @@
-import { Reveal, StepKind, boxOf, labelOf, type Flow, type Inserted, type Step, type StepBox } from '../host/flow-record';
+import { Reveal, StepKind, boxOf, isHeadlessStep, labelOf, type Flow, type Inserted, type Step, type StepBox } from '../host/flow-record';
 import { scrollNeeded } from './flow-fold';
 import { Fault, type Failure } from './flow-status';
 import { isLoginPath } from '../login-page';
@@ -8,7 +8,7 @@ export enum ReplayKind {
   Peek = 'peek'
 }
 
-export type ReplayAction = { kind: StepKind | ReplayKind; src: string | null; value?: string; nth?: number; name?: string; until?: string; scroll?: number };
+export type ReplayAction = { kind: StepKind | ReplayKind; src: string | null; value?: string; nth?: number; name?: string; submits?: boolean; until?: string; scroll?: number; gesture?: Step['gesture'] };
 
 export type PageRect = { x: number; y: number; w: number; h: number };
 
@@ -37,7 +37,7 @@ const arrives = (step: Step) => step.kind === StepKind.Navigate || (step.kind ==
 
 const aimed = (step: Step) => !arrives(step) && step.kind !== StepKind.Scroll;
 
-const peekOf = (step: Step): ReplayAction => ({ kind: ReplayKind.Peek, src: step.src, nth: step.nth, name: nameOf(step) });
+const peekOf = (step: Step): ReplayAction => ({ kind: ReplayKind.Peek, src: step.src, nth: step.nth, name: nameOf(step), ...(step.kind === StepKind.Submit && { submits: true }) });
 
 const QUERY_OR_HASH = /[?#].*$/;
 
@@ -100,7 +100,7 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
     const step = flow.steps[i];
     let lastScroll: number | undefined;
     let waiting: PageRect | undefined;
-    for (let round = 0; reveal === Reveal.Step && ACTED.has(step.kind) && round < MAX_PREPARATIONS; round++) {
+    for (let round = 0; reveal === Reveal.Step && ACTED.has(step.kind) && !step.gesture && round < MAX_PREPARATIONS; round++) {
       const look = await driver.act(peekOf(step));
       const extra = neededStep(look, flow.viewport, step);
       waiting = look.hit;
@@ -144,13 +144,13 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
       streamed();
       continue;
     }
-    const done = await driver.act({ kind: step.kind, src: step.src, value: step.value, nth: step.nth, name: nameOf(step), scroll: step.scroll, until: flow.steps[i + 1]?.url });
+    const done = await driver.act({ kind: step.kind, src: step.src, value: step.value, nth: step.nth, name: nameOf(step), scroll: step.scroll, gesture: step.gesture && (JSON.parse(JSON.stringify(step.gesture)) as Step['gesture']), until: flow.steps[i + 1]?.url });
     if (aimed(step)) {
       boxes[at] = boxOf(done.hit ?? waiting, flow.viewport);
     }
     streamed();
     if (!done.ok) {
-      return result({ index: at, fault: done.error ? Fault.Error : Fault.NotFound });
+      return result({ index: at, fault: done.error ? Fault.Error : Fault.NotFound, ...(done.error ? { detail: done.error } : {}) });
     }
     const expected = flow.steps[i + 1]?.url;
     current = done.url ?? expected ?? current;
@@ -159,6 +159,18 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
       return result({ index: at, fault: Fault.WrongRoute, expected: pathOf(expected), got: pathOf(done.url) });
     }
   }
+
+  const last = flow.steps.at(-1);
+  if (stopAt < flow.steps.length || !last || last.kind === StepKind.Navigate || isHeadlessStep(last)) {
+    return result(null);
+  }
+  const at = flow.steps.length + inserted.length;
+  const appeared = ANOTHER_SITE.test(current) ? await (driver.external?.(current) ?? { error: NO_EXTERNAL_BROWSER }) : { png: await driver.shot() };
+  if ('error' in appeared || appeared.png === null) {
+    return result({ index: at - 1, fault: Fault.Error });
+  }
+  images[at] = appeared.png;
+  inserted.push({ index: at, step: { url: current, kind: StepKind.Navigate, label: labelOf(StepKind.Navigate, current), src: null, box: null, image: '' } });
 
   return result(null);
 }

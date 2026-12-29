@@ -218,7 +218,7 @@ await page.locator('[data-testid=pages-canvas]').waitFor();
 await page.waitForTimeout(2000);
 await page.waitForFunction(() => document.querySelectorAll('[data-testid=snap-pin]').length === 0, undefined, { timeout: 10_000 });
 await page.locator('[data-testid=flow-replay]').evaluate((el) => (el as HTMLElement).click());
-await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Replay', undefined, { timeout: 90_000 });
+await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Check again', undefined, { timeout: 90_000 });
 assert.equal(await page.locator('[data-testid=flow-broken]').count(), 0, 'an unchanged page replays cleanly');
 
 write('src/routes/signup/+page.svelte', `<!-- redesigned -->\n<script>\n  import { goto } from '$app/navigation';\n</script>\n<section class="hero"><h1>Create your account</h1></section>\n<form onsubmit={(e) => { e.preventDefault(); goto('/welcome'); }}>\n  <input name="firm" aria-label="Firm" placeholder="Firm" />\n  <div class="cta">Create account</div>\n</form>\n<style>${CSS}</style>`);
@@ -226,7 +226,7 @@ await page.waitForTimeout(4000);
 await page.locator('[data-testid=flow-replay]').evaluate((el) => (el as HTMLElement).click());
 await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-broken]').length > 0, undefined, { timeout: 90_000 });
 assert.equal(await page.locator('[data-testid=flow-snap][data-failed=true]').count(), 1, 'the step that broke is marked');
-await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Replay');
+await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Check again');
 await page.waitForTimeout(800);
 await shotFlow('16-replay-broken-step');
 assert.ok(existsSync(join(flowsDir, 'onboarding.json')));

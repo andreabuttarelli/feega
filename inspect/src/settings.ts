@@ -29,6 +29,7 @@ export enum SettingKey {
   KeepRunning = 'feega.agents.keepRunning',
   KeepAwake = 'feega.agents.keepAwake',
   StayReachable = 'feega.agents.stayReachable',
+  ConnectDevices = 'feega.devices.connectAutomatically',
   AutoUpdateAgents = 'feega.agents.autoUpdate',
   RelayUrl = 'feegaInspect.relayUrl',
   Layout = 'feegaInspect.layout'
@@ -50,7 +51,7 @@ export const LAYOUT_ENV = 'FEEGA_LAYOUT';
 
 export enum SettingGroup {
   General = 'General',
-  DevServer = 'Dev server',
+  DevServer = 'App',
   Agents = 'AI agents',
   Notifications = 'Notifications'
 }
@@ -85,8 +86,8 @@ export const SETTINGS: SettingRow[] = [
       { value: StylingChoice.Css, label: 'CSS' }
     ]
   },
-  { key: SettingKey.DevCommand, group: SettingGroup.DevServer, label: 'Dev server command', hint: 'Empty: detected from package.json.', fallback: '' },
-  { key: SettingKey.AutoInstall, group: SettingGroup.DevServer, label: 'Install dependencies automatically', hint: 'When node_modules is missing, Feega installs with your package manager before starting the dev server. The FEEGA_NO_INSTALL=1 environment variable turns it off too.', fallback: true },
+  { key: SettingKey.DevCommand, group: SettingGroup.DevServer, label: 'Start command', hint: 'Empty: detected from package.json.', fallback: '' },
+  { key: SettingKey.AutoInstall, group: SettingGroup.DevServer, label: 'Install dependencies automatically', hint: 'When node_modules is missing, Feega installs with your package manager before starting your app. The FEEGA_NO_INSTALL=1 environment variable turns it off too.', fallback: true },
   {
     key: SettingKey.DefaultSize, group: SettingGroup.General,
     label: 'Default device',
@@ -101,8 +102,8 @@ export const SETTINGS: SettingRow[] = [
   },
   {
     key: SettingKey.KeepServerAlive, group: SettingGroup.DevServer,
-    label: 'Keep the dev server after closing',
-    hint: 'Minutes the dev server Feega started stays warm after the panel closes, so reopening is instant. Closing the window always stops it.',
+    label: 'Keep the app running after closing',
+    hint: 'Minutes the app Feega started stays warm after the panel closes, so reopening is instant. Closing the window always stops it.',
     fallback: '10',
     choices: [
       { value: '0', label: 'Stop on close' },
@@ -144,7 +145,7 @@ export const SETTINGS: SettingRow[] = [
   {
     key: SettingKey.RouteGenerators, group: SettingGroup.DevServer,
     label: 'Run route generators to find examples',
-    hint: 'Pages calls entries and getStaticPaths through your dev server to list example pages of dynamic routes. SvelteKit and Astro. This runs your project code.',
+    hint: 'Pages calls entries and getStaticPaths through your app to list example pages of dynamic routes. SvelteKit and Astro. This runs your project code.',
     fallback: true
   },
   {
@@ -178,6 +179,12 @@ export const SETTINGS: SettingRow[] = [
     label: 'Stay reachable from my phone',
     hint: 'While Feega runs, a paired phone and a plugged-in computer: the computer stays awake so the phone can always reach it. On battery it can sleep. A closed laptop lid still sleeps the computer.',
     fallback: false
+  },
+  {
+    key: SettingKey.ConnectDevices, group: SettingGroup.General,
+    label: 'Connect my devices',
+    hint: 'Sign in with the same Feega account on your phone and it finds this computer while Feega is open. Off: connect with the QR code.',
+    fallback: true
   },
   {
     key: SettingKey.EditDestination, group: SettingGroup.General,
@@ -242,8 +249,8 @@ export const controlOf = (row: SettingRow): Control => {
   return row.choices ? Control.Select : Control.Text;
 };
 
-export const groupedSettings = (): { group: SettingGroup; rows: SettingRow[] }[] =>
-  Object.values(SettingGroup).map((group) => ({ group, rows: SETTINGS.filter((row) => row.group === group) }));
+export const groupedSettings = (hidden: SettingKey[] = []): { group: SettingGroup; rows: SettingRow[] }[] =>
+  Object.values(SettingGroup).map((group) => ({ group, rows: SETTINGS.filter((row) => row.group === group && !hidden.includes(row.key)) }));
 
 export type Settings = Record<SettingKey, SettingValue>;
 

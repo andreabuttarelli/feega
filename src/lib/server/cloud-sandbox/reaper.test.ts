@@ -141,7 +141,7 @@ describe('the reaper', () => {
     await reap(world.deps);
 
     const looked = world.provider.calls.findIndex((call) => call.op === 'run' && JSON.stringify(call.args).includes('write-tree'));
-    const stopped = world.provider.calls.findIndex((call) => call.op === 'stop');
+    const stopped = world.provider.calls.findIndex((call) => call.op === 'sleep');
     expect(looked).toBeGreaterThanOrEqual(0);
     expect(looked).toBeLessThan(stopped);
   });

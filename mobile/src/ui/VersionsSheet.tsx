@@ -84,5 +84,5 @@ export function VersionsSheet({ thread, onClose }: Props) {
 
 const styles = StyleSheet.create({
   block: { gap: space.s3, paddingBottom: space.s4 },
-  failure: { ...type.small, color: color.statusInk }
+  failure: { ...type.small, color: color.errorInk }
 });

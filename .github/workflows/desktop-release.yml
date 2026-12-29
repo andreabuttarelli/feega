@@ -149,7 +149,22 @@ jobs:
 
   release:
     needs: [mac-tauri, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.mac-tauri.result) && (github.event_name == 'push' || inputs.publish) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || inputs.publish) }}
+    name: release (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - system: mac
+            builds: '{desktop,tauri}-mac-*'
+            manifests: latest-mac-arm64.json latest-mac-x64.json
+          - system: windows
+            builds: desktop-win-*
+            manifests: latest.yml
+          - system: linux
+            builds: desktop-linux-*
+            manifests: latest-linux.yml
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -165,19 +180,20 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: assets
-          pattern: desktop-*
+          pattern: ${{ matrix.builds }}
           merge-multiple: true
+      - name: Every build of this system is here
+        env:
+          MANIFESTS: ${{ matrix.manifests }}
+        run: |
+          for manifest in $MANIFESTS; do
+            [ -f "assets/$manifest" ] || { echo "::error::No $manifest: ${{ matrix.system }} stays on its last version"; exit 1; }
+          done
       - name: Merge the macOS manifest
-        if: vars.MAC_SHELL != 'tauri'
+        if: matrix.system == 'mac' && vars.MAC_SHELL != 'tauri'
         run: node desktop/scripts/mac-manifest.cjs merge assets
-      - uses: actions/download-artifact@v4
-        if: vars.MAC_SHELL == 'tauri'
-        with:
-          path: assets
-          pattern: tauri-mac-*
-          merge-multiple: true
       - name: Feeds for installed Electron and Tauri apps
-        if: vars.MAC_SHELL == 'tauri'
+        if: matrix.system == 'mac' && vars.MAC_SHELL == 'tauri'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/$LATEST_TAG/latest-mac.json"
           node desktop/scripts/mac-manifest.cjs bridge assets "$RUNNER_TEMP/current-mac.json"
@@ -222,7 +238,7 @@ jobs:
             || gh release create "$LATEST_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "Feega desktop (latest)" --notes "Always the newest desktop build. Download URLs under this release never change."
           gh release upload "$LATEST_TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
       - name: Check the desktop feed
-        if: startsWith(github.ref, 'refs/tags/release-v')
+        if: matrix.system == 'mac' && startsWith(github.ref, 'refs/tags/release-v')
         env:
           MAC_SHELL: ${{ vars.MAC_SHELL }}
         run: bash scripts/verify-release.sh "${GITHUB_REF_NAME#*-v}" desktop-feed

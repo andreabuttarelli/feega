@@ -8,7 +8,7 @@ import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { AddOnKind } from '$lib/credit-plans';
 import { appOrigin } from '$lib/server/app-url';
 import { BILLING_PATH, CREDITS_PLAN_ANCHOR, TOP_UP_ANCHOR } from '$lib/billing-path';
-import { creditCurrencyOf, topUpsIn } from '$lib/credit-ladder';
+import { TOP_UPS_ON, creditCurrencyOf, topUpsOnSale } from '$lib/credit-ladder';
 import { soldEdits } from '$lib/server/ai-credits/proxy-env';
 import { machinesStopAt } from '$lib/server/cloud-sandbox/credits-out';
 
@@ -31,9 +31,9 @@ export const GET: RequestHandler = async ({ request, url }) => {
     balance: buckets.monthly + buckets.extra,
     monthly: buckets.monthly,
     plan: subscription !== null,
-    packs: topUpsIn(currency),
+    packs: topUpsOnSale(currency),
     currency,
-    buyUrl: `${page}#${TOP_UP_ANCHOR}`,
+    buyUrl: `${page}#${TOP_UPS_ON ? TOP_UP_ANCHOR : CREDITS_PLAN_ANCHOR}`,
     planUrl: `${page}#${CREDITS_PLAN_ANCHOR}`,
     enabled: aiOffered(env),
     ...(edits && { edits }),

@@ -16,6 +16,7 @@ export type FakeProvider = SandboxProvider & {
   kill: (name: string) => void;
   setChanges: (name: string, count: number) => void;
   failStart: () => void;
+  failSleep: () => void;
   answer: (when: string, result: RunResult) => void;
   failCreate: () => void;
   emptyDisks: () => void;
@@ -34,6 +35,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   const shots = new Map<string, Shot>();
 
   let startFails = false;
+  let sleepFails = false;
   const answers: { when: string; result: RunResult }[] = [];
   let createFails = false;
   let disksEmpty = false;
@@ -62,6 +64,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     kill: (name) => void (boxes.get(name)!.state = RunState.Stopped),
     setChanges: (name, count) => void (boxes.get(name)!.changes = count),
     failStart: () => void (startFails = true),
+    failSleep: () => void (sleepFails = true),
     answer: (when, result) => void answers.push({ when, result }),
     failCreate: () => void (createFails = true),
     emptyDisks: () => void (disksEmpty = true),
@@ -93,6 +96,17 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
     async stop(name) {
       log('stop', name);
+      const box = boxes.get(name);
+      if (box?.state === RunState.Running) {
+        box.state = RunState.Stopped;
+      }
+    },
+
+    async sleep(name) {
+      log('sleep', name);
+      if (sleepFails) {
+        throw new Error('sleep failed');
+      }
       const box = boxes.get(name);
       if (box?.state === RunState.Running) {
         box.state = RunState.Stopped;

@@ -43,6 +43,8 @@ export type Autosave = {
   retryAtMs: number;
 };
 
+export type WebEdits = Record<string, string | null>;
+
 export type SavedWork = {
   orgId: string;
   baseSha: string;
@@ -57,10 +59,13 @@ export type SavedWork = {
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
   keptIdleAtMs?: number | null;
+  cleanAtMs?: number | null;
+  noticedAtMs?: number | null;
   taken?: string[];
   aside?: { path: string; atMs: number } | null;
   fewMeantAt?: string | null;
   claim?: Claim | null;
+  web?: WebEdits | null;
 };
 
 export const fewOf = (saved: SavedWork | null, baseSha: string): Few => (saved?.fewMeantAt === baseSha ? Few.Meant : Few.Doubted);
@@ -151,7 +156,7 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held: [...held, ...heldBySize(tooBig)], clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef }, replaces: null };
+  return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held: [...held, ...heldBySize(tooBig)], clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, web: null }, replaces: null };
 }
 
 async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<Sent> {
@@ -165,7 +170,7 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
     throw new Error(made.missing ? SaveOutcome.FilesMissing : made.tooBig ? TOO_BIG_ERROR : made.message);
   }
 
-  return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, held: made.held ?? base.held, wip: WipPlace.PrivateCopy, lastError: null }, replaces: base.copy?.path ?? null };
+  return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, held: made.held ?? base.held, wip: WipPlace.PrivateCopy, lastError: null, web: null }, replaces: base.copy?.path ?? null };
 }
 
 async function untouched({ gh, project, run }: TickContext, previous: SavedWork | null): Promise<boolean> {

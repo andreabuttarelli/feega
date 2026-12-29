@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { revealTab } from './tab-scroll';
+  import { Edge, fadesOf, revealTab } from './tab-scroll';
   import type { Snippet } from 'svelte';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import Boxes from '@lucide/svelte/icons/boxes';
@@ -88,6 +88,27 @@
   const fullWidths = new Map<string, number>();
   const widthKey = (tab: BarTab) => `${tab.id}|${tab.title}`;
 
+  const SEGMENTED = '.shell-bar';
+  const FADE_PX = 32;
+
+  function fade() {
+    if (!strip) {
+      return;
+    }
+    const open = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    const fades = fadesOf(strip, strip.getBoundingClientRect(), open?.getBoundingClientRect() ?? null, FADE_PX);
+    strip.style.setProperty('--fade-start', `${fades[Edge.Start]}px`);
+    strip.style.setProperty('--fade-end', `${fades[Edge.End]}px`);
+  }
+
+  function reveal() {
+    const open = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (strip && open) {
+      revealTab(strip, open);
+    }
+    fade();
+  }
+
   let bar = $state<HTMLElement | null>(null);
   let small = $state.raw<string[]>([]);
   let rest = $state.raw<string[]>([]);
@@ -104,6 +125,12 @@
 
   function fitTabs() {
     if (!bar || !strip || bar.clientWidth === 0) {
+      return;
+    }
+    if (bar.closest(SEGMENTED)) {
+      small = [];
+      rest = [];
+      requestAnimationFrame(reveal);
       return;
     }
     for (const one of strip.querySelectorAll<HTMLElement>('[data-key]:not(.small)')) {
@@ -142,6 +169,7 @@
   let query = $state('');
   let strip = $state<HTMLElement | null>(null);
   let slugFor = $state<string | null>(null);
+  let slugAt = $state({ x: 0, y: 0 });
   let slugQuery = $state('');
   let context = $state<{ id: string; x: number; y: number } | null>(null);
   let unfolded = $state<string | null>(null);
@@ -170,6 +198,7 @@
     if (strip && shown) {
       revealTab(strip, shown);
     }
+    requestAnimationFrame(fade);
   });
 
   const found = $derived.by(() => {
@@ -284,6 +313,15 @@
   });
 
   $effect(() => {
+    const el = slugEl ?? ctxEl;
+    const wanted = slugEl ? slugAt.x : context?.x;
+    if (!el || wanted === undefined) {
+      return;
+    }
+    el.style.left = `${Math.max(MENU_EDGE, Math.min(wanted, window.innerWidth - MENU_EDGE - el.offsetWidth))}px`;
+  });
+
+  $effect(() => {
     if (!menu && !slugFor && !context) {
       return;
     }
@@ -333,7 +371,8 @@
 {/snippet}
 
 <div class="bar" role="presentation" data-testid="tab-bar" bind:this={bar} ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
-  <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
+  <div class="track">
+  <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip} onscroll={fade}>
     {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
       {@const slug = tab.views ? null : lists(tab)}
       <div
@@ -367,7 +406,7 @@
           </span>
           <span class="name">{tab.title}</span>
           {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
-          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugAt = underItem(event.currentTarget.closest('.tab')!)), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
         {/if}
       </div>
     {/each}
@@ -455,6 +494,7 @@
       </div>
     {/if}
   </div>
+  </div>
   {#if topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
   <TabActions {pieces} {share} {publish} />
   {@render update?.()}
@@ -463,7 +503,7 @@
   </button>{/if}
 
   {#if slugTab && (slugList || actionsOf(slugTab).length)}
-    <div class="fmenu menu slug" data-testid="slug-menu" bind:this={slugEl}>
+    <div class="fmenu menu slug" style:left="{slugAt.x}px" style:top="{slugAt.y}px" data-testid="slug-menu" bind:this={slugEl}>
       {#if slugList}
         <!-- svelte-ignore a11y_autofocus -->
         <input class="fm-search" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
@@ -731,7 +771,7 @@
   }
 
   .menu.slug {
-    left: 16px;
+    position: fixed;
   }
 
   .menu.ctx {
@@ -807,6 +847,76 @@
   .back {
     color: var(--ui-text-3);
   }
+  .track {
+    display: contents;
+  }
+
+  :global(.shell-bar) .track {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    min-width: 0;
+    height: var(--bar-control-h);
+    margin: 0 auto;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--ui-input);
+    -webkit-app-region: no-drag;
+  }
+
+  :global(.shell-bar) .wt-strip {
+    gap: 0;
+  }
+
+  :global(.shell-bar) .wt-strip {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px), #000 calc(100% - var(--fade-end, 0px)), transparent);
+  }
+
+  :global(.shell-bar) .tab,
+  :global(.shell-bar) .tab.on {
+    flex: 1 1 220px;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 128px;
+    max-width: 220px;
+    height: calc(var(--bar-control-h) - 4px);
+  }
+
+  :global(.shell-bar) .tab.pinned {
+    flex: none;
+    min-width: 0;
+  }
+
+  :global(.shell-bar) .tab:hover {
+    background: var(--ui-hover);
+  }
+
+  :global(.shell-bar) .tab.on {
+    background: var(--ui-input-hover);
+    box-shadow: inset 0 0 0 1px var(--ui-field-border);
+  }
+
+  :global(.shell-bar) .tab:not(.on):not(:hover) + .tab:not(.on):not(:hover)::before {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    width: 1px;
+    background: color-mix(in srgb, var(--ui-text) 16%, transparent);
+    content: '';
+  }
+
+  :global(.shell-bar) .wide {
+    margin-left: 6px;
+  }
+
+  :global(.shell-bar) .add {
+    width: calc(var(--bar-control-h) - 4px);
+    height: calc(var(--bar-control-h) - 4px);
+  }
+
   .fresh {
     flex: none;
     width: 7px;

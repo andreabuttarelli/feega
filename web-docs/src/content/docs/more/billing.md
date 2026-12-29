@@ -9,7 +9,7 @@ The subscription lives in **Settings > Billing** at [oh.feega.app](https://oh.fe
 
 ## What you pay for
 
-Pro is priced per editor in bands, each editor at the price of its band. Editors are the members with the owner, admin or developer role. Content editors and viewers are free, and the local editor stays free.
+Feega Teams is priced per editor in bands, each editor at the price of its band. Editors are the members with the owner, admin or developer role. Content editors and viewers are free, and the local editor stays free.
 
 | Editor | Per month |
 |---|---|
@@ -20,7 +20,7 @@ Pro is priced per editor in bands, each editor at the price of its band. Editors
 
 12 editors cost €158 a month. Billing yearly takes 20% off every band. In US dollars the numbers are the same with $. Prices exclude tax.
 
-## Who sells Feega Pro
+## Who sells Feega Teams
 
 Stripe is the merchant of record. Stripe sells the subscription to you, collects and pays VAT and sales tax in more than 80 countries, handles disputes and refund requests, and sends the receipts. The charge on your statement comes from Stripe, not from Feega.
 

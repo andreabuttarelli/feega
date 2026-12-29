@@ -148,5 +148,5 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.5 },
   status: { minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   settled: { flex: 1, color: color.text2, fontFamily: face.body, fontSize: font.label },
-  failure: { color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m }
+  failure: { color: color.errorInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m }
 });

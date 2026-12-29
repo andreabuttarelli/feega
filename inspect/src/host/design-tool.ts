@@ -1,4 +1,5 @@
 export enum DesignTool {
   Figma = 'Figma',
-  Penpot = 'Penpot'
+  Penpot = 'Penpot',
+  Pencil = 'Pencil'
 }

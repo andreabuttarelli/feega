@@ -7,7 +7,6 @@ import type { HomeChat } from './home/home-chat';
 import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import CommentsFace from './CommentsFace.svelte';
-import FirstRunFace from './FirstRunFace.svelte';
 import { ChangesTab, DesignsTab, FlowsTab } from './lazy-screens';
 import Frame from '@lucide/svelte/icons/frame';
 import Blocks from '@lucide/svelte/icons/blocks';
@@ -29,8 +28,7 @@ export enum Face {
   Chat = 'chat',
   Comments = 'comments',
   Controls = 'controls',
-  Swipes = 'swipes',
-  FirstRun = 'first run'
+  Swipes = 'swipes'
 }
 
 export type FaceProps = {
@@ -46,8 +44,7 @@ export const FACES: Record<Face, Component<FaceProps>> = {
   [Face.Chat]: ChatFace,
   [Face.Comments]: CommentsFace,
   [Face.Controls]: ControlsFace,
-  [Face.Swipes]: SwipesFace,
-  [Face.FirstRun]: FirstRunFace
+  [Face.Swipes]: SwipesFace
 };
 
 export const column = $state<{ face: Face }>({ face: Face.Chat });

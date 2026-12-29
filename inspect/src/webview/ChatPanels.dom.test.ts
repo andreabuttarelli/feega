@@ -1,0 +1,97 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import ChatPanels from './ChatPanels.svelte';
+import { EMPTY_PANELS, PanelMode, PanelSide, openBeside } from './chat-panels';
+import { chatPanels } from './chat-panels-state.svelte';
+import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
+import type { ChatRow } from '../messages';
+
+const fallback = { name: 'Feego', slug: QUICK_ASK_SLUG, role: 'lead' } as AgentDef;
+const chats: ChatRow[] = [{ id: 'c1', agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: 'Giulia', updatedAt: 1, running: false }];
+const shared = { context: null, focusTick: 0, tohost: () => undefined, onsee: () => undefined, capture: async () => null };
+
+let mounted: ReturnType<typeof mount> | null = null;
+
+afterEach(() => {
+  mounted && unmount(mounted);
+  mounted = null;
+  chatPanels.restore(EMPTY_PANELS, () => {});
+  chatPanels.held.clear();
+  document.body.innerHTML = '';
+});
+
+function at(target: EventTarget, type: string, clientX: number, clientY = 20) {
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }));
+  flushSync();
+}
+
+describe('chat panels header drag', () => {
+  it('a docked panel drags from its header, not from a button, and a click changes nothing', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    const panel = () => document.querySelector<HTMLElement>('[data-testid=chat-panel]')!;
+    const header = panel().querySelector('header')!;
+    const title = panel().querySelector('[data-testid=panel-title]')!;
+    const button = panel().querySelector('[data-testid=panel-float]')!;
+    const hint = () => document.querySelector('[data-testid=panel-landing]');
+
+    expect(panel().dataset.mode).toBe(PanelMode.Docked);
+
+    at(button, 'pointerdown', 200);
+    at(header, 'pointermove', 700);
+    expect(panel().dataset.mode).toBe(PanelMode.Docked);
+    expect(hint()).toBeNull();
+    at(header, 'pointerup', 700);
+
+    at(title, 'pointerdown', 200);
+    at(header, 'pointermove', 202);
+    expect(panel().dataset.mode).toBe(PanelMode.Docked);
+    expect(hint()).toBeNull();
+    at(header, 'pointerup', 202);
+    expect(panel().dataset.mode).toBe(PanelMode.Docked);
+
+    at(title, 'pointerdown', 200);
+    at(header, 'pointermove', 700);
+    expect(panel().dataset.mode).toBe(PanelMode.Overlay);
+    at(header, 'pointermove', 1400);
+    expect(hint()).not.toBeNull();
+    at(header, 'pointerup', 1400);
+    expect(panel().dataset.mode).toBe(PanelMode.Docked);
+    expect(panel().dataset.side).toBe(PanelSide.Right);
+  });
+
+  it('resizes a docked panel from its inner edge and a floating panel from left and right edges', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    chatPanels.restore(openBeside(EMPTY_PANELS, 'c1', PanelSide.Left), () => {});
+    mounted = mount(ChatPanels, { target: document.body, props: { shared, defs: [fallback], fallback, chats, listed: false, main: null } });
+    flushSync();
+
+    const panel = () => document.querySelector<HTMLElement>('[data-testid=chat-panel]')!;
+    const divider = () => document.querySelector<HTMLElement>('[data-testid=panel-divider]')!;
+
+    at(divider(), 'pointerdown', 400);
+    expect(document.documentElement.style.userSelect).toBe('none');
+    at(divider(), 'pointermove', 500);
+    expect(panel().style.width).toBe('480px');
+    expect(chatPanels.insets.left).toBe(488);
+    at(divider(), 'pointerup', 500);
+    expect(document.documentElement.style.userSelect).toBe('');
+
+    const floatBtn = panel().querySelector<HTMLElement>('[data-testid=panel-float]')!;
+    floatBtn.click();
+    flushSync();
+    expect(panel().style.width).toBe('480px');
+
+    const west = panel().querySelector<HTMLElement>('[data-edge=w]')!;
+    at(west, 'pointerdown', 100);
+    at(west, 'pointermove', 140);
+    expect(panel().style.width).toBe('440px');
+    at(west, 'pointercancel', 140);
+    expect(document.documentElement.style.userSelect).toBe('');
+  });
+});

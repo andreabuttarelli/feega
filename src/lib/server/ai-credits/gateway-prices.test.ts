@@ -101,3 +101,38 @@ describe('the price book', () => {
     expect((await book.priceOf(SOL.id))?.output).toBe(12);
   });
 });
+
+describe('a model served by many hosts', () => {
+  const OPEN: GatewayEntry = { id: 'deepseek/open', pricing: { input: '0.00000025', output: '0.000001', input_cache_read: '0.000000005' } };
+  const host = (provider_name: string, prompt: string, completion: string) => ({ provider_name, pricing: { prompt, completion, input_cache_read: '0.000000005' } });
+
+  function hosted(endpoints: object[] | null) {
+    const state = { endpoints };
+    const send = (async (url: string) => {
+      if (!url.endsWith('/endpoints')) {
+        return catalogue([OPEN]);
+      }
+
+      return state.endpoints ? new Response(JSON.stringify({ data: { endpoints: state.endpoints } })) : new Response('', { status: 500 });
+    }) as unknown as typeof fetch;
+
+    return priceBook({ send, ids: [OPEN.id], hosts: { [OPEN.id]: ['baseten', 'modal'] }, now: () => 0 });
+  }
+
+  it('never bills below the dearest allowed host', async () => {
+    const book = hosted([host('baseten', '0.0000003', '0.000001'), host('modal', '0.0000002', '0.000002'), host('elsewhere', '0.000009', '0.000009')]);
+
+    expect(await book.priceOf(OPEN.id)).toMatchObject({ input: 0.3, output: 2, read: 0.005 });
+  });
+
+  it('keeps the catalogue price when the hosts are cheaper', async () => {
+    const book = hosted([host('baseten', '0.0000001', '0.0000002')]);
+
+    expect(await book.priceOf(OPEN.id)).toMatchObject({ input: 0.25, output: 1 });
+  });
+
+  it('does not sell a model whose hosts cannot be priced', async () => {
+    expect(await hosted(null).priceOf(OPEN.id)).toBeUndefined();
+    expect(await hosted([host('elsewhere', '0.000001', '0.000001')]).priceOf(OPEN.id)).toBeUndefined();
+  });
+});

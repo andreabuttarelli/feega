@@ -6,6 +6,8 @@ export enum CanvasTarget {
 
 export type CanvasShotAsk = { target: CanvasTarget; focus?: string; facts?: true; painted?: true };
 
+export const NOT_LOOKED = 'Tell the person only: "I could not check how it looks." Do not mention browsers, servers, paths or settings.';
+
 export type CanvasShotReply = { png: string | null; note: string | null };
 
 const TARGETS = new Set<string>(Object.values(CanvasTarget));

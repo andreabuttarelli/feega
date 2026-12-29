@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events';
 import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
 import type { DeviceBook } from './device-book';
 import type { Pairing } from './pairing';
+import type { Elsewhere } from './elsewhere';
+import type { AwayPhone } from '../peer/away-lines';
 import { phoneHears, phoneSays, refusalReason, VIA_PHONE, type Wire } from './phone-standing';
 import { proofText, proofValid, type Challenges } from './proof';
 
@@ -26,7 +28,7 @@ export enum Refusal {
 
 export type Where = { addresses: string[]; port: number; label: string; local: string };
 
-export type SessionDeps = { book: DeviceBook; pairing: Pairing; challenges: Challenges; where: () => Where; adopt: (peer: Peer) => void; refuse?: (kind: string) => void };
+export type SessionDeps = { book: DeviceBook; pairing: Pairing; challenges: Challenges; where: () => Where; adopt: (peer: Peer) => void; refuse?: (kind: string) => void; elsewhere?: Elsewhere };
 
 export type SessionIo = { say: (text: string) => void; close: () => void };
 
@@ -59,6 +61,7 @@ export class PhoneSession {
   private peer: Peer | null = null;
   private owner: string;
   private challenge = '';
+  private away: AwayPhone | null = null;
 
   constructor(
     private deps: SessionDeps,
@@ -119,6 +122,7 @@ export class PhoneSession {
 
   end(): void {
     this.stage = Stage.Ended;
+    this.away && this.deps.elsewhere?.gone(this.away);
     this.peer?.emit('close');
     this.peer = null;
   }
@@ -172,12 +176,25 @@ export class PhoneSession {
 
   private open(): void {
     this.stage = Stage.Open;
-    this.peer = new Peer((text) => this.stage === Stage.Open && this.say(phoneHears(text)));
+    this.peer = new Peer((text) => this.stage === Stage.Open && this.say(phoneHears(this.deps.elsewhere?.hears(text) ?? text)));
     this.deps.adopt(this.peer);
   }
 
   private say(text: string | null): void {
     text !== null && this.io.say(text);
+  }
+
+  private asAway(): AwayPhone {
+    const id = this.owner;
+    this.away ??= {
+      id,
+      paired: () => this.stage === Stage.Open && Boolean(this.deps.book.find(id)),
+      hear: (text: string) => this.say(phoneHears(text)),
+      tell: (message) => this.tell(message as Wire),
+      relist: () => this.heard({ kind: 'ai-list' })
+    };
+
+    return this.away;
   }
 
   private heard(message: Wire): void {
@@ -192,6 +209,10 @@ export class PhoneSession {
       this.io.close();
       this.deps.book.remove(this.owner);
 
+      return;
+    }
+
+    if (this.deps.elsewhere?.says(message, this.asAway())) {
       return;
     }
 

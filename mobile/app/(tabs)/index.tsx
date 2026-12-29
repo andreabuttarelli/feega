@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
 import { Clock, Plus, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Decision } from '../../../packages/swipe-model/src';
 import { useApp } from '../../src/app-state';
 import { Column, Nav } from '../../src/layout';
+import { barLift, listInset } from '../../src/state/float-bar';
+import { TABLET_HOME } from '../../src/state/tablet-home';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
@@ -15,18 +17,23 @@ import { Centered, useLayout } from '../../src/ui/Centered';
 import { DeckView } from '../../src/ui/DeckView';
 import { TroubleNote, UndoPill } from '../../src/ui/DeckNotices';
 import { useDeck } from '../../src/ui/DeckProvider';
+import { FloatingBar } from '../../src/ui/FloatingBar';
 import { HIDDEN_FROM_READERS } from '../../src/ui/hidden';
+import { EdgeFade } from '../../src/ui/kit/EdgeFade';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
-import { SearchField } from '../../src/ui/kit/Inputs';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { NoticeButton } from '../../src/ui/NoticeButton';
+import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
 import { SearchPanel } from '../../src/ui/SearchPanel';
 import type { CardHandle } from '../../src/ui/SwipeCard';
 import { SwipesButton } from '../../src/ui/SwipesButton';
+import { StartScreen } from '../../src/ui/tablet/StartScreen';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
+import { useRoom } from '../../src/ui/use-room';
+import { recentProject } from '../../src/ui/use-team';
 
 const ICON = 20;
 const ROUND = 40;
@@ -38,12 +45,20 @@ function Round({ children }: { children: React.ReactNode }) {
 
 export default function Chats() {
   const { nav } = useLayout();
+
+  return TABLET_HOME && nav === Nav.Sidebar ? <StartScreen /> : <ChatsScreen />;
+}
+
+function ChatsScreen() {
+  const { nav } = useLayout();
   const { openChat, project, setProject } = useApp();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const { waiting, dismissTrouble } = useDeck();
   const { over, open, putAside } = useHomeDeck(openChat);
   const { bottom } = useSafeAreaInsets();
+  const room = useRoom();
+  const [above, setAbove] = useState(0);
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
 
@@ -70,6 +85,7 @@ export default function Chats() {
     return <View style={styles.pane}>{openChat ? <ThreadView id={openChat} /> : <Text style={styles.hint}>pick a chat</Text>}</View>;
   }
 
+  const here = project ?? recentProject();
   const stop = () => (Keyboard.dismiss(), setSearching(false), setQuery(''));
   const choose = (next: string | null) => (setProject(next), stop());
 
@@ -80,25 +96,23 @@ export default function Chats() {
         </HeaderAction>
       ]
     : [
-        <ConnectButton key="apps" />,
-        <SwipesButton key="swipes" onPress={open} />,
-        <HeaderAction key="new" label="New chat" onPress={() => router.push(project ? { pathname: '/thread/[id]', params: { id: 'new', project } } : '/thread/new')}>
+        <HeaderAction key="new" label="New chat" onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new', ...(here && { project: here }) } })}>
           <Round>
             <Plus size={ICON} color={color.text} />
           </Round>
         </HeaderAction>
       ];
 
-  const center = (
+  const searchTitle = <Text style={type.title} accessibilityRole="header">Search</Text>;
+  const homeLead = (
     <View style={styles.heading}>
-      {searching ? null : <AccountPill />}
-      <Text style={type.title} accessibilityRole="header">{searching ? 'Search' : 'Chats'}</Text>
+      <AccountPill />
     </View>
   );
 
   return (
-    <Screen lead={Lead.None} center={over ? deckTitle : center} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
-      <KeyboardAvoidingView style={styles.chats} behavior={Platform.OS === 'ios' ? 'padding' : undefined} {...(over ? HIDDEN_FROM_READERS : {})}>
+    <Screen lead={Lead.None} center={over ? deckTitle : searching ? searchTitle : homeLead} overlay={over || searching ? null : <SwipesButton onPress={open} />} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
+      <View style={styles.chats} {...(over ? HIDDEN_FROM_READERS : {})}>
         <Centered width={Column.List}>
           {project && !searching ? (
             <Pressable style={styles.chip} onPress={() => setProject(null)} accessibilityRole="button" accessibilityLabel={`Remove the filter ${project}`}>
@@ -108,18 +122,31 @@ export default function Chats() {
           ) : null}
           {over ? null : <QuietLine />}
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
-          <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} />
-          <View style={[styles.foot, over && styles.covered, { paddingBottom: Math.max(bottom, space.s3) }]}>
-            {over ? null : (
+          <View style={styles.chats}>
+            <ShownWhile shown={!over}>
+              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
+            </ShownWhile>
+            <EdgeFade />
+          </View>
+        </Centered>
+        {over ? null : (
+          <FloatingBar
+            lead={searching ? null : <ConnectButton />}
+            above={
               <>
                 <TroubleNote onPress={waiting > 0 ? open : dismissTrouble} />
                 <UndoPill />
               </>
-            )}
-            <SearchField value={query} onChange={setQuery} onFocus={() => setSearching(true)} placeholder="Search chats" />
-          </View>
-        </Centered>
-      </KeyboardAvoidingView>
+            }
+            onAbove={setAbove}
+            lift={barLift(room)}
+            value={query}
+            onChange={setQuery}
+            onFocus={() => setSearching(true)}
+            placeholder="Search chats"
+          />
+        )}
+      </View>
       {over ? (
         <View style={[styles.over, { paddingBottom: bottom }]} accessibilityViewIsModal>
           <DeckView card={card} />
@@ -133,12 +160,10 @@ const styles = StyleSheet.create({
   chats: { flex: 1 },
   aside: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s2 },
   over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.scrim },
-  covered: { opacity: 0 },
   pane: { flex: 1, justifyContent: 'center', backgroundColor: color.panel },
   hint: { ...type.body, color: color.text3, textAlign: 'center', paddingHorizontal: space.gutter },
   round: { width: ROUND, height: ROUND, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  foot: { gap: space.s2, paddingHorizontal: space.gutter, paddingTop: space.s2 },
+  heading: { flexDirection: 'row' },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginLeft: space.gutter, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card },
   chipText: { ...type.label, color: color.text, maxWidth: 220 }
 });

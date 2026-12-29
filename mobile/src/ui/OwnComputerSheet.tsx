@@ -29,7 +29,7 @@ type Way = { title: string; note: string; icon: LucideIcon; help: string; paste:
 
 const WAYS: Record<MachineRole, Way> = {
   [MachineRole.Computer]: { title: 'Your computer', note: 'With Feega open and running', icon: Laptop, help: pairHint(), paste: 'Or paste the link' },
-  [MachineRole.Server]: { title: 'Your host', note: 'Any machine that runs npx feega host', icon: Server, help: 'Run this on the machine, then confirm its code on the Hosts page and allow remote access. It shows up here.', paste: 'Or paste a link from your own relay' }
+  [MachineRole.Server]: { title: 'Another computer', note: 'Any computer that runs npx feega host', icon: Server, help: 'Run this on that computer, then confirm its code on the web and allow remote access. It shows up here.', paste: 'Or paste a link from your own relay' }
 };
 
 function Machine({ host, role, onOpen }: { host: Host; role: MachineRole; onOpen: () => void }) {
@@ -117,7 +117,7 @@ export function OwnComputerSheet({ onClose }: { onClose: () => void }) {
     [MachineRole.Server]: (
       <>
         <CommandLine command={HOST_COMMAND} />
-        {session ? <Button label="Open the Hosts page" onPress={() => void Linking.openURL(HOSTS_PAGE)} /> : <Button label="Sign in to see your hosts" onPress={signIn} />}
+        {session ? <Button label="Confirm the code" onPress={() => void Linking.openURL(HOSTS_PAGE)} /> : <Button label="Sign in to see your computers" onPress={signIn} />}
       </>
     )
   };
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   column: { gap: space.s3 },
   help: { ...type.body, color: color.text2 },
   status: { ...type.body, color: color.text2 },
-  problem: { color: color.statusInk },
+  problem: { color: color.errorInk },
   dot: { width: DOT, height: DOT, borderRadius: radius.full, backgroundColor: color.offline },
   on: { backgroundColor: color.accent },
   field: { backgroundColor: color.tile },

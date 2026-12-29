@@ -48,7 +48,7 @@ describe('tintOf', () => {
 });
 
 describe('gridRowsOf', () => {
-  const row = (id: string, where: Home): ProjectRow => ({ id, name: id, framework: null, activity: '1h', by: null, where, live: false });
+  const row = (id: string, where: Home): ProjectRow => ({ id, name: id, framework: null, activity: '1h', usedAt: 0, by: null, where, live: false });
   const rows = [row('a', Home.Computer), row('b', Home.Cloud), row('c', Home.Computer), row('d', Home.Cloud)];
 
   it('puts Cloud projects first and hides computer projects while the computer is off', () => {

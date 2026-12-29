@@ -7,9 +7,29 @@ sidebar:
 
 On a screen up to 600 px wide, or a phone turned sideways, the editor is laid out for the phone. Wider screens keep the desktop editor. It is the same editor: from Feega Cloud, from a host you paired, or from the Feega app.
 
+## Connect by signing in
+
+Sign in with the same Feega account on your computer and in the Feega app. While Feega is open on the computer, the phone finds it and shows its chats. Nothing to scan.
+
+With more than one computer on, the phone takes the one you used last, and the others stay in the list. Opening the list never starts a Cloud machine. In the Feega app, a message to a chat of a Cloud project wakes that project.
+
+When a phone connects, the computer says so and offers **Remove**. A removed phone stays out until it scans the code again.
+
+Connecting by signing in gives the chats. To open your page or the editor from the phone, or your computer in a browser, first click the phone icon on the computer. Teammates cannot connect this way.
+
+To connect with the code only, turn off **Connect my devices** in the settings. The code works with the setting on or off. Turning phone access off for the computer keeps it off, and so does `npx feega host revoke` until you ask for the code again.
+
 ## On iPad
 
 In the Feega app on iPad, a window wider than 600 px opens the desktop editor with chat and views when you open the app with a paired computer online, or open a chat from it. Resizing never switches screens: the open chat or editor stays, and the editor changes to its phone layout when the window gets narrow.
+
+## The same chat
+
+A chat open on your computer and on your phone is the same chat, live: the same messages in the same order, replies as they are written, and questions that close everywhere once you answer one. After the phone sleeps or loses the connection, it catches up. The phone keeps the chats you opened, encrypted, shows them at once, and clears them when you sign out or unpair. Opening a chat on the phone does not change what your computer shows. Both sides need a current version of Feega.
+
+## Chats of your other projects
+
+A paired phone also lists the chats of the other projects you have opened in the Feega app on that computer, or of every `--root` folder of `feega host`. You can read them and their pictures without opening the project. With the Feega app running on your computer you can write in them too. The app opens that project in the background, without leaving the one you are on, your message shows as waiting and is sent once, and the answer streams into the same chat. If the project cannot open yet, the phone keeps your message, keeps trying while it is connected, and lets you take it back. At most three projects stay open this way; a fourth waits until one is idle. The app closes one after 10 minutes with nothing running and no phone connected, unless you have switched to it. With `npx feega` or `feega host` they are read only: open the project on your computer to write there. The list updates when you refresh it, not live. Deleted chats are not listed. Removing a project from your recent projects, or unpairing the phone, ends access. Guests, share links and teammates never see them.
 
 ## The page
 
@@ -20,6 +40,10 @@ Your page fills the screen at the phone's own width, live, not a shrunken canvas
 The top bar has the way back to your projects, the page name and its state (`saved`, `saving` or `not saved`), the mode switch and share. Tap the page name to open your project.
 
 The bottom bar has **pages**, **boards**, **Feego** in the middle, **flows** and **more**. Pages, boards and flows open your project at that list. Feego opens the chat. More opens the sheet described below.
+
+## The chat
+
+The face and name at the top of a chat open its **avatar** (shape and colour) and **routines**, where you turn each one on or off. **+** in the message field adds files and pictures, connects apps and picks the provider and model.
 
 ## Your project
 

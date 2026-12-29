@@ -2770,3 +2770,39 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 **Signal:** rail menus open at x=0, stretched to `max-height`. **Cause:** a shared `.fmenu` rule
 positions every menu (`position`, `bottom`, `left`) and outranks each component's own `top`/`left`.
 **Move:** placement belongs to the anchor selector (`.fm-anchor > .fmenu`), never to the shared class.
+
+## Cloud journey: machines say "Could not resolve host" on a trycloudflare URL
+
+**Signal:** the tunnels printed their URLs and registered, but the names answer NXDOMAIN, even on
+1.1.1.1. **Cause:** a quick tunnel can come up without its DNS record. **Move:** `tunnels-down.ts`,
+`tunnels-up.ts`, and check the app answers through the public URL before opening any machine.
+
+## A saved tree does not prove a stopped disk is stored
+
+**Signal:** `holderOf` says held, yet the disk has `.env`, chats or an edit autosave never saw.
+**Cause:** the record only moves when autosave looks, and it never carries secrets or chats.
+**Move:** never delete a machine that keeps its disk without reading the disk itself.
+
+## A machine kept for safety is lost if the next rebuild reuses its name
+
+**Signal:** `keep_old` is logged, and the old disk is gone after the next template switch.
+**Cause:** the successor name was cleared before creating, whatever it held.
+**Move:** only reuse a name that is free or whose disk was read in full (`taken`).
+
+## Cloud journey: a seeded 0.9.1 chat is never listed
+
+**Signal:** the chat is in `state.json` yet History shows only "New chat", or the chat window says
+it stopped working. **Cause:** 0.9.1 lists chats per teammate (`slug`), a user item needs
+`context: null`, and a locally run `npx feega@0.9.1` updates itself. **Move:** seed
+`slug: 'designer'`, and prove it on screen with `FEEGA_NO_UPDATE=1` before opening a machine.
+
+## A phone web export from a worktree with symlinked node_modules bundles another worktree
+
+Signal: the export shows screens without your changes; grep of the bundle misses your strings.
+Move: give the worktree its own copy (`cp -cR <target> mobile/node_modules`, APFS clone) and export with `--clear`.
+
+## Claude through the gateway was billed for output only
+
+Signal: a Claude hold settles far below the gateway's `cost`. The gateway streams zero input usage
+in `message_start` and the real one in `message_delta`, unlike Anthropic. Move: meter against a
+captured stream of the upstream in use, and compare settled millicredits with its reported cost.

@@ -828,7 +828,6 @@
     position: relative;
     overflow: hidden;
     border-radius: 10px;
-    background: #fff;
   }
 
   .frames {
@@ -840,5 +839,6 @@
     height: 100%;
     border: 0;
     pointer-events: none;
+    background: #fff;
   }
 </style>

@@ -411,7 +411,7 @@ await ripple();
 await page.locator('[data-testid=flow-replay]').evaluate((el) => (el as HTMLElement).click());
 await fast(async () => {
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=flow-broken]').length > 0, undefined, { timeout: 120_000 });
-  await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Replay', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => document.querySelector('[data-testid=flow-replay]')?.textContent === 'Check again', undefined, { timeout: 60_000 });
   await sleep(400);
 });
 await settle(HOLD_MS * 3);

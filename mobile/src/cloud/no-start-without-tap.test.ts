@@ -22,11 +22,19 @@ const using = (needle: string) => files.filter((path) => readFileSync(path, 'utf
 
 describe('a Cloud machine starts only from a tap', () => {
   it('reaches the start call from one hook and nowhere else', () => {
-    expect(using('openCloud(')).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts'].sort());
+    expect(using('openCloud(')).toEqual(['src/cloud/open.ts', 'src/cloud/use-open.ts', 'src/cloud/use-wake.ts'].sort());
   });
 
-  it('opens a project machine only from the projects screen press', () => {
-    expect(using('useOpenProject(').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/ui/use-open-project.tsx']);
+  it('starts one from a chat only when a message is sent or sent again', () => {
+    const hook = readFileSync(join(ROOT, 'src/cloud/use-wake.ts'), 'utf8');
+
+    expect(using('wake.send(')).toEqual(['src/ui/ThreadView.tsx']);
+    expect(using('wake.retry(')).toEqual(['src/ui/ThreadView.tsx']);
+    expect(hook).not.toMatch(/wake\.(send|retry)\(/);
+  });
+
+  it('opens a project machine only from a project or repository press', () => {
+    expect(using('useOpenProject(').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/ui/tablet/StartScreen.tsx', 'src/ui/use-open-project.tsx']);
   });
 
   it('calls the hook from a press handler, never from an effect', () => {

@@ -16,7 +16,7 @@ export type PairPorts = {
   signedIn: () => boolean;
   hosts: () => Promise<Host[]>;
   enroll: (code: Enrolling | null) => void;
-  use: (connection: Connection) => Promise<void>;
+  use: (connection: Connection) => Promise<unknown>;
 };
 
 export class PairFailed extends Error {}

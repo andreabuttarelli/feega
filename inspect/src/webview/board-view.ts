@@ -101,7 +101,7 @@ export function noteOf(run: Run): string {
 export function stepOf(event: StepEvent): ViewStep {
   const kind = event.kind === StepKind.Submit ? ViewStepKind.Submit : event.kind === StepKind.Input ? ViewStepKind.Input : event.kind === StepKind.Open ? ViewStepKind.Open : ViewStepKind.Click;
 
-  return { kind, label: labelOf(event.kind, event.text), src: event.src, ...(event.text && { name: event.text }), ...(event.nth !== undefined && { nth: event.nth }), ...(event.value !== undefined && { value: event.value }) };
+  return { kind, label: labelOf(event.kind, event.text), src: event.src, ...(event.text && { name: event.text }), ...(event.nth !== undefined && { nth: event.nth }), ...(event.value !== undefined && { value: event.value }), ...(event.link && { link: true as const }) };
 }
 
 const REPLAYABLE = new Set<string>([StepKind.Click, StepKind.Submit, StepKind.Input, StepKind.Open]);
@@ -109,13 +109,11 @@ const REPLAYABLE = new Set<string>([StepKind.Click, StepKind.Submit, StepKind.In
 export function viewFromFlow(flow: Pick<Flow, 'start' | 'steps'>, index: number, device: string | null): ViewState {
   const before = flow.steps.slice(0, index);
   const scrolled = [...before].reverse().find((step) => step.kind === StepKind.Scroll)?.scroll ?? 0;
-  const steps = before.filter((step) => REPLAYABLE.has(step.kind)).map((step) => ({ kind: step.kind as unknown as ViewStepKind, label: step.label, src: step.src, ...(step.name && { name: step.name }), ...(step.nth !== undefined && { nth: step.nth }), ...(step.value !== undefined && { value: step.value }) }));
+  const steps = before.filter((step) => REPLAYABLE.has(step.kind) && !step.gesture).map((step) => ({ kind: step.kind as unknown as ViewStepKind, label: step.label, src: step.src, ...(step.name && { name: step.name }), ...(step.nth !== undefined && { nth: step.nth }), ...(step.value !== undefined && { value: step.value }), ...(step.link && { link: true as const }) }));
 
   return { route: flow.start, device, scroll: { top: scrolled, inner: [] }, steps };
 }
 
-const APP_NOTES: Partial<Record<ServerState, string>> = { [ServerState.Stopped]: "The app isn't running.", [ServerState.Restarting]: 'The app is restarting.' };
+const APP_DOWN = new Set<ServerState>([ServerState.Stopped, ServerState.Restarting]);
 
-export const appNote = (state: ServerState): string | null => APP_NOTES[state] ?? null;
-
-export const appIsDown = (state: ServerState): boolean => appNote(state) !== null;
+export const appIsDown = (state: ServerState): boolean => APP_DOWN.has(state);
