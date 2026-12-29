@@ -363,7 +363,8 @@ import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
 import { homedir } from 'node:os';
 import { feegaHome } from './feega-home';
-import { personOnboardingStore } from './onboarding';
+import { stateDirFor } from './state-dir';
+import { personOnboardingStore, welcomeClaim } from './onboarding';
 import { aiNoteOf } from './cloud-ai-note';
 import { machineCredential } from './machine-credential';
 import { browserIcons } from './chrome-session/browser-icons';
@@ -2095,6 +2096,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const chat = ai.chatIdOf(QUICK_ASK_SLUG);
       chat ? ai.exchange(chat, typed, reply, { origin: MessageOrigin.User, setup: true }) : await ai.announce(QUICK_ASK_SLUG, reply);
     },
+    claim: welcomeClaim(stateDirFor(root), userId),
     shown: (view) => (trackWelcome(view.phase), post({ kind: ToView.Welcome, welcome: view, ...(userId && { for: userId }) }), SETTING_UP.includes(view.phase) || proposalsHeard())
   });
   }
@@ -3837,6 +3839,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       remoteWatching.stop();
       forgetOauth();
       close();
+      [welcome, ...welcomes.values()].forEach((each) => each.release());
       ai.close();
       awake.release();
       await runsNow?.closeAll(outlivesEditor);
