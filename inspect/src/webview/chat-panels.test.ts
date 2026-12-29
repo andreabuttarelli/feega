@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { QUICK_ASK_SLUG } from '../agents/agent-def';
-import { DOCKED_MAX, EMPTY_PANELS, PanelMode, PanelSide, arrange, arranged, close, dockedInsets, front, move, open, rectsOf, setMode, setSide, searchChats, onePlace } from './chat-panels';
+import { DOCKED_MAX, EDGE, EMPTY_PANELS, PANEL_MIN, PANEL_WIDTH, PanelMode, PanelSide, STAGE_MIN, arrange, arranged, close, dockHint, dockedInsets, dropPanel, front, move, open, openBeside, placeChats, rectsOf, resize, setMode, setSide, searchChats, onePlace } from './chat-panels';
 
 const chat = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({ id, agent: 'claude' as ChatRow['agent'], slug: QUICK_ASK_SLUG, title: id, updatedAt: 1, running: false, ...over });
 const VIEW = { w: 1440, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
@@ -94,5 +94,41 @@ describe('a saved layout', () => {
     const saved = { panels: [open(EMPTY_PANELS, 'a').panels[0], { ...open(EMPTY_PANELS, 'b').panels[0], key: 2 }, { ...open(EMPTY_PANELS, 'b').panels[0], key: 3 }] };
 
     expect(onePlace(saved, 'a').panels.map((one) => one.key)).toEqual([2]);
+  });
+
+  it('defaults an old layout without width to 380', () => {
+    const saved = { panels: [{ key: 1, chat: 'a', mode: PanelMode.Docked, side: PanelSide.Right, at: null }] };
+    const rect = rectsOf(saved, VIEW).get(1)!;
+
+    expect(rect.w).toBe(PANEL_WIDTH);
+    expect(dockedInsets(saved, VIEW).right).toBe(PANEL_WIDTH + EDGE);
+  });
+});
+
+describe('panel width', () => {
+  const WIDE = { w: 1600, h: 900, main: { x: 52, w: 512, side: PanelSide.Left } };
+
+  it('clamps width to PANEL_MIN and keeps STAGE_MIN for the page', () => {
+    const docked = openBeside(EMPTY_PANELS, 'a', PanelSide.Right);
+    const narrow = resize(docked, 1, 120, WIDE);
+    const wide = resize(docked, 1, 9000, WIDE);
+    const placed = placeChats(wide, WIDE);
+
+    expect(rectsOf(narrow, WIDE).get(1)!.w).toBe(PANEL_MIN);
+    expect(placed.stage.w).toBe(STAGE_MIN);
+    expect(placed.insets.right).toBe(placed.rects.get(1)!.w + EDGE);
+  });
+
+  it('uses the panel width in insets, dockHint, and across dock and float', () => {
+    const docked = resize(openBeside(EMPTY_PANELS, 'a', PanelSide.Right), 1, 500, WIDE);
+    const floated = setMode(docked, 1, PanelMode.Overlay);
+    const hint = dockHint(floated, 1, PanelSide.Right, { x: 1200, y: 40 }, WIDE);
+    const redocked = dropPanel(floated, 1, PanelSide.Right, { x: 1200, y: 40 });
+
+    expect(dockedInsets(docked, WIDE).right).toBe(500 + EDGE);
+    expect(rectsOf(floated, WIDE).get(1)!.w).toBe(500);
+    expect(hint?.w).toBe(500);
+    expect(rectsOf(redocked, WIDE).get(1)!.w).toBe(500);
+    expect(dockHint(floated, 1, PanelSide.Right, { x: 1200, y: 40 }, VIEW)).toBeNull();
   });
 });

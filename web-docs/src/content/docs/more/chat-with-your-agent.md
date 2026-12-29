@@ -280,7 +280,7 @@ Each chat has its own face and Italian first name, and keeps them. Renaming a ch
 
 The two-bubbles button in the header lists every chat, with search, and starts a new one. It shows a dot when another chat is working or waiting.
 
-Drag the dots next to it to move the chat: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. With the dots focused, the arrow keys dock it.
+Drag a chat by its header, anywhere but the icons: drop it near the left or right edge to dock it there, or anywhere else to leave it floating. A small line shows above the header when you point at it. With that line focused, the arrow keys dock the chat. Drag the inner edge of a docked chat, or either side of a floating one, to resize it.
 
 **Open beside** puts a chat in its own panel. A panel floats over the page or docks as a second column beside the main chat or on the other side of the window. Drag a floating panel by its title, or any panel by its dots. Closing a panel keeps the chat.
 

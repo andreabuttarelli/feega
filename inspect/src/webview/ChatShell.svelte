@@ -13,6 +13,7 @@
   import { chatDock, floatBar } from './float-bar.svelte';
   import { ChatSide } from '../view-places';
   import { dropSide, ghostStyle } from './chat-drop';
+  import { lockSelect } from './no-select';
   import type { Room } from './pane-layout';
   import ViewArea from './ViewArea.svelte';
 
@@ -49,6 +50,8 @@
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
+  let unlockDrag: (() => void) | null = null;
+  let stopGesture: (() => void) | null = null;
 
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
@@ -63,7 +66,10 @@
   });
 
   function grab(event: PointerEvent) {
+    event.preventDefault();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    unlockDrag?.();
+    unlockDrag = lockSelect();
     dragging = true;
   }
 
@@ -76,6 +82,8 @@
   }
 
   function release() {
+    unlockDrag?.();
+    unlockDrag = null;
     if (dragging && widthKey !== null && dragged !== null) {
       saveChatWidth(widthKey, dragged);
     }
@@ -89,8 +97,8 @@
   const EDGES = Object.values(Edge);
   const HEAD_DRAG = '.head-slot';
   const GRIP = '[data-chat-grip]';
-  const LIFT_PX = 6;
-  const NOT_DRAG = 'button, a, input, textarea, [role="button"]';
+  const LIFT_PX = 4;
+  const NOT_DRAG = 'button, a, input, textarea, select, [role="button"]';
   const DragKind = { Move: 'move', Resize: 'resize' } as const;
   type DragKind = (typeof DragKind)[keyof typeof DragKind];
   let float = $state<Float>({ ...defaultFloat({ x: 0, y: 0, w: 1200, h: 800 }) });
@@ -189,11 +197,14 @@
   type Docking = { box: DOMRect; done: (side: ChatSide) => void };
 
   function gesture(start: PointerEvent, move: (dx: number, dy: number) => Rect, kind: DragKind, docking: Docking | null = null) {
+    stopGesture?.();
+    const unlock = lockSelect();
     const from = { x: start.clientX, y: start.clientY };
-    const captured = capturePointer(start.target, start.pointerId);
+    let moved = kind !== DragKind.Move;
+    let captured = moved ? capturePointer(start.target, start.pointerId) : null;
     let last = shown;
     let raf = 0;
-    holding = true;
+    holding = moved;
 
     const flush = () => {
       raf = 0;
@@ -203,7 +214,17 @@
     const sideAt = (event: PointerEvent) => (docking ? dropSide(event.clientX, { x: docking.box.left, w: docking.box.width }) : null);
 
     const onmove = (event: PointerEvent) => {
-      last = move(event.clientX - from.x, event.clientY - from.y);
+      const dx = event.clientX - from.x;
+      const dy = event.clientY - from.y;
+      if (!moved) {
+        if (Math.hypot(dx, dy) < LIFT_PX) {
+          return;
+        }
+        moved = true;
+        holding = true;
+        captured = capturePointer(start.target, start.pointerId);
+      }
+      last = move(dx, dy);
       landing = sideAt(event);
       if (raf !== 0) {
         return;
@@ -211,8 +232,7 @@
       raf = requestAnimationFrame(flush);
     };
 
-    const onup = (event: PointerEvent) => {
-      const chosen = sideAt(event);
+    const cleanup = () => {
       landing = null;
       if (raf !== 0) {
         cancelAnimationFrame(raf);
@@ -223,12 +243,23 @@
       window.removeEventListener('pointerup', onup);
       window.removeEventListener('pointercancel', onup);
       holding = false;
+      unlock();
+      stopGesture = null;
+    };
+
+    const onup = (event: PointerEvent) => {
+      const chosen = moved ? sideAt(event) : null;
+      cleanup();
+      if (!moved) {
+        return;
+      }
       clearLive();
       paint(last);
       commit(last);
       chosen !== null && docking?.done(chosen);
     };
 
+    stopGesture = cleanup;
     window.addEventListener('pointermove', onmove);
     window.addEventListener('pointerup', onup);
     window.addEventListener('pointercancel', onup);
@@ -255,6 +286,8 @@
   }
 
   function liftChat(start: PointerEvent) {
+    stopGesture?.();
+    const unlock = lockSelect();
     const target = start.target as Element;
     const box = shell!.getBoundingClientRect();
     let lifted = false;
@@ -278,6 +311,8 @@
       window.removeEventListener('keydown', onkey, true);
       landing = null;
       lifting = false;
+      unlock();
+      stopGesture = null;
     };
 
     const onup = (event: PointerEvent) => {
@@ -290,6 +325,7 @@
     };
     const onkey = (event: KeyboardEvent) => event.key === 'Escape' && (event.stopPropagation(), finish());
 
+    stopGesture = finish;
     window.addEventListener('pointermove', onmove);
     window.addEventListener('pointerup', onup);
     window.addEventListener('pointercancel', finish);
@@ -316,8 +352,7 @@
     const start = float;
     const area = areaOf();
     const box = shell!.getBoundingClientRect();
-    const fromGrip = target.closest(GRIP) !== null;
-    gesture(event, (dx, dy) => moveBy(start, dx, dy, area), DragKind.Move, fromGrip ? { box, done: dock } : null);
+    gesture(event, (dx, dy) => moveBy(start, dx, dy, area), DragKind.Move, { box, done: dock });
   }
 
   function edgeDown(event: PointerEvent, edge: Edge) {
@@ -354,6 +389,9 @@
     column && watch.observe(column.querySelector('[data-chat-scroller]') ?? column, { childList: true, subtree: true });
 
     return () => {
+      unlockDrag?.();
+      unlockDrag = null;
+      stopGesture?.();
       column?.removeEventListener('focusin', open);
       watch.disconnect();
     };
@@ -451,6 +489,13 @@
   .lifting,
   .lifting :global(.chat-column .head-slot) {
     cursor: grabbing;
+    user-select: none;
+  }
+
+  .lifting :global(.chat-column .head-slot [data-chat-grip]),
+  .floating.holding :global(.chat-column .head-slot [data-chat-grip]) {
+    opacity: 1;
+    cursor: grabbing;
   }
 
   .lifting > :global(.chat-column) {
@@ -538,6 +583,7 @@
 
   .floating.holding {
     cursor: grabbing;
+    user-select: none;
   }
 
   .floating.holding :global(.chat-column),

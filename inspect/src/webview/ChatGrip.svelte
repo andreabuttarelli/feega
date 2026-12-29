@@ -1,5 +1,4 @@
 <script lang="ts">
-  import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import { ChatSide } from '../view-places';
 
   type Props = { onside: (side: ChatSide) => void };
@@ -20,31 +19,46 @@
   }
 </script>
 
-<button type="button" title={LABEL} aria-label={LABEL} data-chat-grip data-testid="chat-grip" onkeydown={key}><GripVertical size={14} /></button>
+<button type="button" title={LABEL} aria-label={LABEL} data-chat-grip data-testid="chat-grip" onkeydown={key}></button>
 
 <style>
   button {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 28px;
-    height: 28px;
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
     padding: 0;
     border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--ui-text-2, rgba(255, 255, 255, 0.65));
+    border-radius: 999px;
+    background: var(--ui-text-3);
+    opacity: 0;
     cursor: grab;
     touch-action: none;
     -webkit-app-region: no-drag;
+    transition: opacity 0.15s ease;
   }
 
-  button:hover {
-    background: var(--ui-hover, rgba(255, 255, 255, 0.08));
-    color: #fff;
+  button:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--ui-accent, #1f5eff);
+    outline-offset: 2px;
   }
 
   button:active {
     cursor: grabbing;
+  }
+
+  @media (hover: none) {
+    button {
+      opacity: 0.4;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    button {
+      transition: none;
+    }
   }
 </style>
