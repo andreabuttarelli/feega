@@ -3,6 +3,18 @@ import { FACES } from './features';
 export type AvatarMove = 'nod' | 'tilt' | 'stretch';
 export type AvatarBeat = { face: string; move: AvatarMove | null; holdMs: number };
 
+export type MoveOp = 'translateY' | 'scale' | 'rotate';
+export type MoveFrame = { at: number; ops: Partial<Record<MoveOp, number>> };
+
+export const BEAT_STAGGER_MS = 2400;
+export const BEAT_SEED_RANGE = 1e9;
+
+export const BEAT_MOVES: Record<AvatarMove, { ms: number; frames: MoveFrame[] }> = {
+  nod: { ms: 700, frames: [{ at: 0, ops: { translateY: 0 } }, { at: 0.4, ops: { translateY: 2.6, scale: 0.97 } }, { at: 1, ops: { translateY: 0 } }] },
+  tilt: { ms: 800, frames: [{ at: 0, ops: { rotate: 0 } }, { at: 0.35, ops: { rotate: -16 } }, { at: 0.7, ops: { rotate: 7 } }, { at: 1, ops: { rotate: 0 } }] },
+  stretch: { ms: 1000, frames: [{ at: 0, ops: { scale: 1 } }, { at: 0.35, ops: { scale: 1.1, translateY: -1.5 } }, { at: 0.7, ops: { scale: 0.95 } }, { at: 1, ops: { scale: 1 } }] }
+};
+
 type AlivePhase = { until: number; moves: AvatarMove[]; chance: number; hold: [number, number] };
 
 const ALIVE_PHASES: AlivePhase[] = [
@@ -37,4 +49,16 @@ export function avatarBeatAt(step: number, seed: number, elapsedMs: number, prev
   const holdMs = Math.round(phase.hold[0] + roll(4) * (phase.hold[1] - phase.hold[0]));
 
   return { face: faceAfter(prev.face), move, holdMs };
+}
+
+export function beatSequence(start: string, seed: number): (elapsedMs: number) => AvatarBeat {
+  let step = 0;
+  let previous: Pick<AvatarBeat, 'face' | 'move'> = { face: start, move: null };
+
+  return (elapsedMs) => {
+    const next = avatarBeatAt(step++, seed, elapsedMs, previous);
+    previous = next;
+
+    return next;
+  };
 }
