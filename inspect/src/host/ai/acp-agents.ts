@@ -66,6 +66,8 @@ const offered = (env: AgentEnv, id: AcpId): boolean => !env.onlyFeega || id === 
 export const acpAgents = (env: AgentEnv): AcpAgent[] =>
   (Object.keys(ENTRIES) as AcpId[]).map((id) => ({ id, label: ENTRIES[id].label, installed: offered(env, id) && ENTRIES[id].clues.some((clue) => seen(env, clue)), install: ENTRIES[id].install, adapter: ENTRIES[id].adapter !== null }));
 
+export const runnable = (env: AgentEnv, id: AcpId): boolean => ENTRIES[id].clues.some((clue) => seen(env, clue));
+
 export const usesGateway = (id: AcpId): boolean => ENTRIES[id].gateway === true;
 
 export const launchOf = (id: AcpId): Launch | null => ENTRIES[id].launch;

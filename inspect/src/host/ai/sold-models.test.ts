@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { modelOf } from '../../../../src/lib/ai-models';
+import { FEEGA_MODELS, modelOf } from '../../../../src/lib/ai-models';
+import { MAKER_LOGOS } from '../../webview/maker-logos';
 import { ConfigCategory, type ConfigView } from './agent-session';
 import { makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
 
@@ -8,7 +9,7 @@ const claudeSession = (current = 'default'): ConfigView[] => [
   { id: 'effort', name: 'Effort', category: ConfigCategory.Effort, current: 'high', values: [{ id: 'high', name: 'High', description: '' }] }
 ];
 
-const EDITS = { 'claude-sonnet-5-6': 9, 'claude-opus-5-6': 17, 'claude-haiku-5-5': 1, 'openai/gpt-6.3-astra': 12, 'openai/gpt-6.2-sol': 5, 'google/gemini-4-neon': 7, 'google/gemini-3.8-flash': 1 };
+const EDITS = { 'claude-sonnet-5-6': 9, 'claude-opus-5-6': 17, 'claude-haiku-5-5': 1, 'openai/gpt-6.3-astra': 12, 'openai/gpt-6.2-sol': 5, 'google/gemini-4-neon': 7, 'google/gemini-helium': 1, 'openai/gpt-6-luna': 1, 'deepseek/deepseek-v4.1-flash-1214': 1 };
 
 const picker = (configs: ConfigView[]) => configs.find((config) => config.category === ConfigCategory.Model)!;
 
@@ -19,20 +20,22 @@ describe('the model picker when more than Claude is sold', () => {
     expect(soldConfigs(configs, {}, null)).toBe(configs);
   });
 
-  it('groups by maker, the cheaper model of each maker first, and says what an edit costs', () => {
+  it('groups by maker, in the order of the catalogue, and says what an edit costs', () => {
     const model = picker(soldConfigs(claudeSession(), EDITS, null));
 
     expect(model.values.map((value) => [value.group, value.id])).toEqual([
       ['Anthropic', 'default'],
       ['Anthropic', 'opus'],
       ['Anthropic', 'haiku'],
-      ['OpenAI', 'openai/gpt-6.2-sol'],
       ['OpenAI', 'openai/gpt-6.3-astra'],
-      ['Google', 'google/gemini-3.8-flash'],
-      ['Google', 'google/gemini-4-neon']
+      ['OpenAI', 'openai/gpt-6.2-sol'],
+      ['OpenAI', 'openai/gpt-6-luna'],
+      ['Google', 'google/gemini-4-neon'],
+      ['Google', 'google/gemini-helium'],
+      ['DeepSeek', 'deepseek/deepseek-v4.1-flash-1214']
     ]);
     expect(model.values.find((value) => value.id === 'openai/gpt-6.2-sol')?.credits).toBe(5);
-    expect(model.values.find((value) => value.id === 'google/gemini-3.8-flash')?.credits).toBe(1);
+    expect(model.values.find((value) => value.id === 'google/gemini-helium')?.credits).toBe(1);
     expect(model.values.find((value) => value.id === 'opus')).toMatchObject({ credits: 17, description: 'Most capable' });
     expect(model.values.slice(0, 3).map((value) => [value.name, value.description])).toEqual([
       ['Sonnet 5.6', 'Default'],
@@ -43,10 +46,12 @@ describe('the model picker when more than Claude is sold', () => {
       ['default', true],
       ['opus', false],
       ['haiku', true],
-      ['openai/gpt-6.2-sol', true],
       ['openai/gpt-6.3-astra', true],
-      ['google/gemini-3.8-flash', true],
-      ['google/gemini-4-neon', true]
+      ['openai/gpt-6.2-sol', true],
+      ['openai/gpt-6-luna', true],
+      ['google/gemini-4-neon', true],
+      ['google/gemini-helium', true],
+      ['deepseek/deepseek-v4.1-flash-1214', true]
     ]);
   });
 
@@ -85,9 +90,16 @@ describe('which maker a model value belongs to', () => {
     expect(otherMakerOf({ model: 'google/gemini-4-neon' })?.label).toBe('Gemini 4 Neon');
     expect(otherMakerOf({ model: 'opus' })).toBeNull();
     expect(otherMakerOf({})).toBeNull();
+    expect(otherMakerOf({ model: 'google/gemini-3.8-flash' })?.label).toBe('Gemini Helium');
   });
 
   it('drops the model from what was chosen', () => {
     expect(withoutModel({ model: 'opus', effort: 'high' })).toEqual({ effort: 'high' });
+  });
+});
+
+describe('the maker marks in the picker', () => {
+  it('has one for every maker Feega sells', () => {
+    expect([...new Set(FEEGA_MODELS.map((model) => model.maker))].filter((maker) => !MAKER_LOGOS[maker])).toEqual([]);
   });
 });

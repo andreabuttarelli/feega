@@ -9,11 +9,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
-import { AcpId, acpAgents, Billing, billingOf, launchOf, usesGateway, type AcpAgent } from './acp-agents';
+import { AcpId, acpAgents, Billing, billingOf, launchOf, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
 import { MODEL_CONFIG, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
-import type { FeegaModel } from '../../../../src/lib/ai-models';
+import { startingModelOf, type FeegaModel } from '../../../../src/lib/ai-models';
 
 export type { GatewayAccess };
 import type { Adapters } from './adapters';
@@ -67,7 +67,7 @@ const SWITCHED = (label: string): string => `Switched to ${label}`;
 
 const SWITCH_WHEN_DONE = 'Wait for the answer to finish, then switch the model.';
 
-const OFFERS_FRESH_MS = 60_000;
+const EDITS_FRESH_MS = 60_000;
 const HOST_RESTARTED_NOTE = 'This answer was interrupted: Feega restarted. Your message was not sent again.';
 const TITLE_MAX = 40;
 const LAST_LINE_MAX = 120;
@@ -170,7 +170,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; home?: string; undoIn?: Record<string, string>; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; startsOn?: string; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; home?: string; undoIn?: Record<string, string>; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -323,8 +323,8 @@ const titleFor = (text: string, by?: Sender): string => {
 
 export function aiChat(deps: AiChatDeps) {
   const relay = creditsRelay({ gateway: async () => (await deps.gateway?.()) ?? null });
-  let offers: Record<string, number> = {};
-  let offersAt = Number.NEGATIVE_INFINITY;
+  let soldEdits: Record<string, number> = {};
+  let soldEditsAt = Number.NEGATIVE_INFINITY;
   const epoch = randomUUID();
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
@@ -814,7 +814,7 @@ export function aiChat(deps: AiChatDeps) {
     if (event.kind === AgentEventKind.Config) {
       record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
       if (usesGateway(record.agent)) {
-        record.configs = soldConfigs(record.configs, offers, elsewhereOf(record.chosen));
+        record.configs = soldConfigs(record.configs, soldEdits, elsewhereOf(pickOf(record)));
       }
       switcher.seen({ id: record.id, agent: record.agent });
     }
@@ -908,29 +908,41 @@ export function aiChat(deps: AiChatDeps) {
 
   const credits = async (): Promise<AiCredits | null> => {
     const found = (await deps.credits?.().catch(() => null)) ?? null;
-    offers = found?.edits ?? {};
-    offersAt = deps.now();
+    soldEdits = found?.edits ?? {};
+    soldEditsAt = deps.now();
 
     return found;
   };
 
-  const offersFresh = async (): Promise<void> => {
-    if (deps.now() - offersAt >= OFFERS_FRESH_MS) {
+  const editsFresh = async (): Promise<void> => {
+    if (deps.now() - soldEditsAt >= EDITS_FRESH_MS) {
       await credits();
     }
   };
 
+  const pickOf = ({ chosen, startsOn }: ChatRecord): Record<string, string> => ({ ...(startsOn && { [MODEL_CONFIG]: startsOn }), ...chosen });
+
+  async function setStartingModel({ record }: Chat): Promise<void> {
+    const isNew = !record.sessionId && !record.configs.length && !record.parent;
+    if (!isNew || !usesGateway(record.agent) || pickOf(record)[MODEL_CONFIG]) {
+      return;
+    }
+    await editsFresh();
+    const model = startingModelOf({ cloud: deps.env().onlyFeega === true && runnable(deps.env(), AcpId.OpenCode), sold: soldEdits });
+    model && (record.startsOn = model);
+  }
+
   const elsewhereOf = (chosen: Record<string, string>): FeegaModel | null => {
     const model = otherMakerOf(chosen);
 
-    return model && offers[model.id] !== undefined ? model : null;
+    return model && soldEdits[model.id] !== undefined ? model : null;
   };
 
   async function soldElsewhere(id: AcpId, chosen: Record<string, string>): Promise<FeegaModel | null> {
     if (!usesGateway(id)) {
       return null;
     }
-    await offersFresh();
+    await editsFresh();
 
     return elsewhereOf(chosen);
   }
@@ -975,7 +987,8 @@ export function aiChat(deps: AiChatDeps) {
     let startedLate = false;
     const giveUp = setTimeout(() => ((startedLate = true), starting.abort()), deps.startMs ?? START_MS);
     try {
-      const elsewhere = await soldElsewhere(agent.id, record.chosen);
+      await setStartingModel(chat);
+      const elsewhere = await soldElsewhere(agent.id, pickOf(record));
       const launch = await launchFor(agent.id, agent.adapter, record.id, elsewhere);
       if (!launch) {
         failed(SIGN_IN_FOR_FEEGA, record.id);
@@ -2244,7 +2257,7 @@ export function aiChat(deps: AiChatDeps) {
     if (chat.busy || chat.opening) {
       return SWITCH_WHEN_DONE;
     }
-    const earlier = labelOfValue(record.chosen[MODEL_CONFIG] ?? '');
+    const earlier = labelOfValue(pickOf(record)[MODEL_CONFIG] ?? '');
     await halt(chat);
     Object.assign(record, { sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...record.chosen, [MODEL_CONFIG]: value }, updatedAt: deps.now() });
     if (record.items.length) {
@@ -2268,7 +2281,7 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const changesMaker = (chat: Chat, id: string, value: string): boolean =>
-    id === MODEL_CONFIG && usesGateway(chat.record.agent) && Object.keys(offers).length > 0 && makerOfValue(value) !== makerOfValue(chat.record.chosen[MODEL_CONFIG] ?? '');
+    id === MODEL_CONFIG && usesGateway(chat.record.agent) && Object.keys(soldEdits).length > 0 && makerOfValue(value) !== makerOfValue(pickOf(chat.record)[MODEL_CONFIG] ?? '');
 
   async function changeConfig(chat: Chat | undefined, id: string, value: string): Promise<string | null> {
     chat && (await warm(chat));

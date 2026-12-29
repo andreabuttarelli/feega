@@ -47,19 +47,8 @@ const claudeRows = (values: ModeView[], edits: Record<string, number>): ModeView
 const ownClaudeRows = (edits: Record<string, number>): ModeView[] =>
   FEEGA_MODELS.filter((model) => model.maker === ANTHROPIC).map((model) => priced({ id: CLAUDE_VALUE_OF_MODEL[model.id], name: shortLabel(model), description: '' }, ANTHROPIC, edits, model.id));
 
-const cheaperFirst = (a: FeegaModel, b: FeegaModel): number => Number(b.makerDefault ?? false) - Number(a.makerDefault ?? false);
-
-const otherRows = (edits: Record<string, number>): ModeView[] => {
-  const sold = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode && edits[model.id] !== undefined);
-  const makers = [...new Set(sold.map((model) => model.maker))];
-
-  return makers.flatMap((maker) =>
-    sold
-      .filter((model) => model.maker === maker)
-      .sort(cheaperFirst)
-      .map((model) => priced({ id: model.id, name: model.label, description: '' }, maker, edits, model.id))
-  );
-};
+const otherRows = (edits: Record<string, number>): ModeView[] =>
+  FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode && edits[model.id] !== undefined).map((model) => priced({ id: model.id, name: model.label, description: '' }, model.maker, edits, model.id));
 
 export function soldConfigs(configs: ConfigView[], edits: Record<string, number>, on: FeegaModel | null): ConfigView[] {
   const model = configs.find((config) => config.category === ConfigCategory.Model);

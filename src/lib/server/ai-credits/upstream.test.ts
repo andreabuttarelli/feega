@@ -47,6 +47,18 @@ describe('what each upstream is sent', () => {
     expect(chatOptions('google/gemini-4-neon')).toEqual({ only: ['vertex'], zeroDataRetention: true, disallowPromptTraining: true });
   });
 
+  it('lets an open model run only on its allowed hosts, with zero retention and no training', () => {
+    expect(chatOptions('deepseek/deepseek-v4.1-flash-1214')).toEqual({ only: ['baseten', 'modal', 'fireworks'], zeroDataRetention: true, disallowPromptTraining: true });
+    expect(chatOptions('zai/glm-5.4')).toEqual({ only: ['baseten', 'mistral'], zeroDataRetention: true, disallowPromptTraining: true });
+  });
+
+  it('drops a caller asking for a dearer tier of the same model', () => {
+    const sent = JSON.parse(rewritten(UpstreamKind.Gateway, JSON.stringify({ model: 'openai/gpt-6.2-sol', messages: [], service_tier: 'priority', speed: 'fast' }), Scope.Chat));
+
+    expect(sent).not.toHaveProperty('service_tier');
+    expect(sent).not.toHaveProperty('speed');
+  });
+
   it('omits zero retention for a model that has none, and never training', () => {
     expect(JSON.parse(rewritten(UpstreamKind.Gateway, raw({ model: 'claude-opus-5-6' }), Scope.Messages)).providerOptions).toEqual({ gateway: { only: ['anthropic'], disallowPromptTraining: true } });
   });

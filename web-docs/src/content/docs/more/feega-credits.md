@@ -25,6 +25,22 @@ Credits belong to the workspace, not to a person. A plan's credits for the month
 
 Each request spends credits for the tokens it used, so a long conversation with a larger model costs more than a short one with a smaller one.
 
+## Models
+
+The model menu lists them by maker, with about how many credits a typical edit costs.
+
+| Maker | Models |
+| --- | --- |
+| Anthropic | Claude Opus 5.6, Claude Sonnet 5.6, Claude Haiku 5.5 |
+| OpenAI | GPT-6.3 Astra, GPT-6.2 Sol, GPT-6 Luna |
+| Google | Gemini 4 Neon, Gemini Helium |
+| DeepSeek | DeepSeek V4.1 Flash |
+| Z.ai | GLM 5.4, GLM 5.3 Flash |
+
+Claude runs on Claude Code, every other model on OpenCode. Picking another maker in a chat starts a new session and passes the conversation on as text. DeepSeek and GLM run on US or European hosts, never on their maker's own servers.
+
+On a cloud machine a new chat starts on DeepSeek V4.1 Flash. A model you pick takes its place, and chats you already have keep theirs. On your own computer a new chat starts on Claude Sonnet 5.6.
+
 ## When the balance runs low
 
 Under 100 credits, the AI panel shows a low-balance notice with a button to change your plan (or to see the monthly plans if you have none), which opens the billing page. At zero, sending is blocked with a message that says so, with the same button. The text you typed stays in the box. Your chats stay where they are. Pick a plan, change it, or switch to another provider, and carry on.
@@ -43,7 +59,7 @@ The editor starts a small relay on 127.0.0.1 for each chat. The agent talks to t
 
 Credits are only spent from purchased credits, never from free grants. Every workspace and every person has per-minute and per-day request limits, only listed models are sold, and the answer length is capped. A request you cancel is charged for what the model had already produced.
 
-Models marked ZDR are not stored by the provider. The others may keep data for a limited time under their own terms. None may train on it.
+Every model except Claude Opus 5.6 is marked ZDR (zero data retention): the provider does not store your prompts. Claude Opus 5.6 may keep data for a limited time under Anthropic's terms. None may train on it.
 
 If Feega is switched off on the server, it does not appear in the provider menu.
 
