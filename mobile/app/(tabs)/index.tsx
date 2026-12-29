@@ -114,7 +114,7 @@ export default function Chats() {
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <View style={styles.chats}>
             <ShownWhile shown={!over}>
-              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
+              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name } })} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
             </ShownWhile>
             <EdgeFade />
           </View>

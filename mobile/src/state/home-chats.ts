@@ -2,7 +2,7 @@ import { ProposalState, type Proposal, type Thread } from '../transport/types';
 import { listed } from './chat-list';
 import { ChatStatus, statusOf } from './status';
 
-export type HomeRow = { thread: Thread; status: ChatStatus; line: string };
+export type HomeRow = { thread: Thread; status: ChatStatus; line: string; unstarted?: boolean };
 
 const reviewLine = (count: number): string => `${count} ${count === 1 ? 'change' : 'changes'} to review`;
 
