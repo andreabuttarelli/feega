@@ -40,7 +40,8 @@
   let stores = $state.raw(new Map<string, ChatState>());
   let unlockSelect: (() => void) | null = null;
 
-  const view = $derived<Viewport>({ w: width, h: height, main: column });
+  const top = $derived(chatDock.top > 0 ? chatDock.top - EDGE : 0);
+  const view = $derived<Viewport>({ w: width, h: height - top, main: column });
   const layout = $derived(chatPanels.layout);
   const rects = $derived(rectsOf(layout, view));
   const ordered = $derived([...layout.panels].sort((a, b) => a.key - b.key));
@@ -239,7 +240,7 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-<div class="panels" data-testid="chat-panels">
+<div class="panels" data-testid="chat-panels" style:top="{top}px">
   {#if ghost}<div class="landing dock-hint" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="panel-landing"></div>{/if}
   {#each ordered as panel (panel.key)}
     {@const rect = rects.get(panel.key)!}
@@ -382,11 +383,6 @@
     position: relative;
     display: flex;
     flex: none;
-    align-items: center;
-    gap: 10px;
-    height: var(--sh-head);
-    box-sizing: border-box;
-    padding: 0 14px;
     cursor: grab;
     touch-action: none;
   }
