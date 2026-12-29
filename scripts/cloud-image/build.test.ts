@@ -1,13 +1,16 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { baseSetupScript, opencodeCheck } from '../../src/lib/server/cloud-sandbox/bootstrap';
 import { fakeAgent37, type FakeAgent37 } from '../../src/lib/server/cloud-sandbox/testing/fake-agent37';
 import type { Http } from '../../src/lib/server/cloud-sandbox/agent37-provider';
 import { billedMinutes } from './budget';
 import { main, type World } from './cli';
+import { installScript } from './recipe';
 
 const KEY = 'sk_live_secretsecretsecret';
 const BYTES = Buffer.from('released tarball');
@@ -313,5 +316,34 @@ describe('the spending cap', () => {
     const { world } = setup();
 
     expect(await run(world, ['1.2.3', '--max-usd', cap])).toBe(2);
+  });
+});
+
+describe('OpenCode in the cloud image', () => {
+  const installOf = (script: string) => script.split('\n').find((line) => line.includes('opencode-ai@'));
+  const checking = (version: string) => {
+    const bin = mkdtempSync(join(temp, 'bin-'));
+    writeFileSync(join(bin, 'opencode'), `#!/bin/sh\necho ${version}\n`, { mode: 0o755 });
+
+    return () => execFileSync('bash', ['-c', opencodeCheck()], { env: { PATH: `${bin}:/usr/bin:/bin` }, stdio: 'pipe' });
+  };
+
+  it('installs the same pinned version as the base setup', () => {
+    expect(installOf(installScript(TARBALL))).toBeDefined();
+    expect(installOf(installScript(TARBALL))).toBe(installOf(baseSetupScript('feega@1.2.3')));
+  });
+
+  it('accepts only that version', () => {
+    const pinned = installOf(installScript(TARBALL))!.split('@').at(-1)!;
+
+    expect(checking(pinned)).not.toThrow();
+    expect(checking('0.0.0')).toThrow();
+  });
+
+  it('fails the build when the image answers with another version', async () => {
+    const { fake, world } = setup();
+    failExec(fake, 'opencode --version');
+
+    expect(await run(world)).not.toBe(0);
   });
 });

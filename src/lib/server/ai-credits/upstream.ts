@@ -32,13 +32,13 @@ const NO_FUNDS_TEXT = /free tier users do not have access|insufficient (funds|cr
 
 const makerOf = (gatewayId: string): string => gatewayId.split('/')[0];
 
-const routeOf = (gatewayId: string): { provider: string; zeroRetention: boolean } =>
-  FEEGA_MODELS.find((model) => model.gateway === gatewayId) ?? { provider: makerOf(gatewayId), zeroRetention: false };
+const routeOf = (gatewayId: string): { hosts: readonly string[]; zeroRetention: boolean } =>
+  FEEGA_MODELS.find((model) => model.gateway === gatewayId) ?? { hosts: [makerOf(gatewayId)], zeroRetention: false };
 
 const pinnedTo = (gatewayId: string) => {
-  const { provider, zeroRetention } = routeOf(gatewayId);
+  const { hosts, zeroRetention } = routeOf(gatewayId);
 
-  return { gateway: { only: [provider], ...(zeroRetention && { zeroDataRetention: true }), disallowPromptTraining: true } };
+  return { gateway: { only: hosts, ...(zeroRetention && { zeroDataRetention: true }), disallowPromptTraining: true } };
 };
 
 export const UPSTREAMS: Record<UpstreamKind, Rules> = {
@@ -51,7 +51,7 @@ export const UPSTREAMS: Record<UpstreamKind, Rules> = {
   [UpstreamKind.Gateway]: {
     url: 'https://ai-gateway.vercel.sh',
     headers: (key) => ({ authorization: `Bearer ${key}` }),
-    body: ({ providerOptions: _options, models: _fallbacks, ...body }, scope) => {
+    body: ({ providerOptions: _options, models: _fallbacks, service_tier: _tier, speed: _speed, ...body }, scope) => {
       const model = gatewayIdOf(String(body.model)) ?? String(body.model);
 
       return {

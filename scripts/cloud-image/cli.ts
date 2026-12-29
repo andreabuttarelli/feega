@@ -73,7 +73,7 @@ const planOf = ({ version, maxUsd }: Options, { runId, limitMs }: World): string
   `npm pack feega@${version} and compare its integrity with the registry`,
   `refuse if template ${templateOf(version)} exists`,
   `create ${machineNames(runId)[0]} from ${AGENT37_BASE_TEMPLATE} (2 vCPU, 4 GB, 10 GB)`,
-  `root steps, upload ${tarballOf(version)}, verify sha256, install host and adapter`,
+  `root steps, upload ${tarballOf(version)}, verify sha256, install host, OpenCode and adapter`,
   `snapshot it as ${templateOf(version)}, marked unchecked, then remove the machine`,
   `create ${machineNames(runId)[1]} from ${templateOf(version)}, check tarball, host and editor, remove it`,
   `mark ${templateOf(version)} checked`,

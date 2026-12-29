@@ -9,8 +9,8 @@ describe('what a typical edit costs per model', () => {
     const asked: string[] = [];
     const edits = await editCredits(async (model) => (asked.push(model), CHEAP));
 
-    expect(Object.keys(edits)).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'google/gemini-4-neon', 'google/gemini-3.8-flash']);
-    expect(asked).toEqual(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'google/gemini-4-neon', 'google/gemini-3.8-flash']);
+    expect(Object.keys(edits)).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6-luna', 'google/gemini-4-neon', 'google/gemini-helium', 'deepseek/deepseek-v4.1-flash-1214', 'zai/glm-5.4', 'zai/glm-5.3-flash']);
+    expect(asked).toEqual(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6-luna', 'google/gemini-4-neon', 'google/gemini-helium', 'deepseek/deepseek-v4.1-flash-1214', 'zai/glm-5.4', 'zai/glm-5.3-flash']);
     expect(edits['openai/gpt-6.2-sol']).toBe(5);
   });
 
@@ -18,6 +18,6 @@ describe('what a typical edit costs per model', () => {
     const edits = await editCredits(async (model) => (model === 'google/gemini-4-neon' ? undefined : CHEAP));
 
     expect('google/gemini-4-neon' in edits).toBe(false);
-    expect('google/gemini-3.8-flash' in edits).toBe(true);
+    expect('google/gemini-helium' in edits).toBe(true);
   });
 });
