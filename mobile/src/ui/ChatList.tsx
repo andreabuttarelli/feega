@@ -37,13 +37,13 @@ export enum ListLook {
   Home = 'home'
 }
 
-type Props = { selected: string | null; onPick: (id: string) => void; look?: ListLook; query?: string };
+type Props = { selected: string | null; onPick: (id: string) => void; look?: ListLook; query?: string; inset?: number };
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
 function TopRow({ top, looks, onPick }: { top: HomeRow[]; looks: Looks; onPick: (id: string) => void }) {
   if (top.length === 0) {
-    return null;
+    return <View style={styles.clear} />;
   }
 
   return (
@@ -58,7 +58,7 @@ function TopRow({ top, looks, onPick }: { top: HomeRow[]; looks: Looks; onPick: 
   );
 }
 
-export function ChatList({ selected, onPick, look = ListLook.Panel, query: given }: Props) {
+export function ChatList({ selected, onPick, look = ListLook.Panel, query: given, inset = space.s4 }: Props) {
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
@@ -145,7 +145,8 @@ export function ChatList({ selected, onPick, look = ListLook.Panel, query: given
         data={home.rows}
         keyExtractor={(row) => row.thread.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.list}
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={[styles.list, { paddingBottom: inset }]}
         ListHeaderComponent={panel ? tools : <TopRow top={home.top} looks={looks} onPick={onPick} />}
         ListEmptyComponent={home.top.length > 0 ? undefined : query.trim() !== '' ? <Text style={styles.none}>No chats match "{query.trim()}".</Text> : <HomeEmpty />}
         renderItem={({ item: row }) => {
@@ -191,7 +192,8 @@ const styles = StyleSheet.create({
   import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.input },
   none: { ...type.body, color: color.text3, textAlign: 'center', padding: space.s6 },
   selected: { backgroundColor: color.card },
-  top: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: space.s2, paddingBottom: space.s4 },
+  top: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: space.s6, paddingBottom: space.s4 },
+  clear: { height: space.s6 },
   topItem: { width: TOP_WIDTH, alignItems: 'center', gap: space.s2, minHeight: TAP },
   topName: { ...type.small, color: color.text2, maxWidth: TOP_WIDTH, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: ROW_MIN, paddingVertical: space.s2, backgroundColor: color.panel },
