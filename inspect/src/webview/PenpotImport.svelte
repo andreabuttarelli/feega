@@ -4,9 +4,9 @@
   import { DesignTool } from '../host/design-tool';
   import TokenImport from './TokenImport.svelte';
 
-  type Props = { view: PenpotView | null; onkey: (instance: string, key: string) => void; onread: (file: string, consent?: EnvConsent) => void; ontokens: () => void; onboard: (board: string) => void; onapply: (keys: string[]) => void; onopen: (url: string) => void; onclose: () => void };
+  type Props = { view: PenpotView | null; onkey: (instance: string, key: string) => void; onread: (file: string, consent?: EnvConsent) => void; ontokens: () => void; onboard: (board: string) => void; onapply: (keys: string[]) => void; onopen: (url: string) => void; onclose: () => void; onfeego?: (file: string) => void };
 
-  let { view, onkey, onread, ontokens, onboard, onapply, onopen, onclose }: Props = $props();
+  let { view, onkey, onread, ontokens, onboard, onapply, onopen, onclose, onfeego }: Props = $props();
 
   const DEFAULT_INSTANCE = 'https://design.penpot.app';
   const STEPS = ['Access token', 'File link', 'Choose', 'Review'];
@@ -76,7 +76,10 @@
   {:else if step === PenpotStep.Choose}
     <section class="step-card">
       <p class="lead">What do you want from this file?</p>
-      <button type="button" class="primary wide" data-testid="penpot-tokens" disabled={loading} onclick={() => choose(ontokens)}>Import the file</button>
+      {#if onfeego}
+        <button type="button" class="primary wide" data-testid="penpot-feego" disabled={loading} onclick={() => choose(() => onfeego(file))}>Hand to Feego</button>
+      {/if}
+      <button type="button" class="{onfeego ? 'secondary' : 'primary wide'}" data-testid="penpot-tokens" disabled={loading} onclick={() => choose(ontokens)}>{onfeego ? 'Review it myself' : 'Import the file'}</button>
       {#if view?.boards?.length}
         <div class="divider"></div>
         <p class="muted">Or put a board in code, right after the element selected in the page.</p>

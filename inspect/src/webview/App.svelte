@@ -304,7 +304,7 @@
   import type { GithubMenu } from '../host/github-account';
   import { FigmaStep, type FigmaView, type OpenTarget } from '../host/figma-view';
   import { routinesPort } from './routines-port';
-  import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
+  import { BeforeAfterView, BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PencilImport, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
   import { heardDesigns, wire } from './designs-read.svelte';
@@ -317,6 +317,9 @@
   import type { SetupAsk } from '../host/welcome-host';
   import type { Team } from '../host/teams';
   import RevertDialog from './RevertDialog.svelte';
+  import ImportReplaceDialog from './ImportReplaceDialog.svelte';
+  import { DesignKind } from '../host/design-data/types';
+  import type { DesignHandoff, HandoffAsk } from '../host/design-data/handoff';
   import AppPicker from './AppPicker.svelte';
   import { appOffers } from './app-offers.svelte';
   import AgentGoals from './AgentGoals.svelte';
@@ -1091,8 +1094,32 @@ import { canvasSurface } from './canvas-surface';
   let figmaOpen = $state(false);
   let figmaStart = $state<ImportSource | null>(null);
   let penpot = $state<PenpotView | null>(null);
+  let penFiles = $state<string[]>([]);
+  let handoffError = $state<string | null>(null);
+  let replaceAsk = $state<{ id: number; replaced: string[] } | null>(null);
+
+  function handOff(ask: HandoffAsk) {
+    handoffError = null;
+    toHost({ kind: ToHost.DesignHandoff, ...ask });
+  }
+
+  function handedOff(handoff: DesignHandoff) {
+    if ('error' in handoff) {
+      handoffError = handoff.error;
+      return;
+    }
+
+    figmaOpen = false;
+    toChat((store) => aiRun(handoff.prompt, [], handoff.context, store));
+  }
+
+  function answerReplace(id: number, yes: boolean) {
+    replaceAsk = null;
+    toHost({ kind: ToHost.DesignAnswer, id, yes });
+  }
 
   function openFigma() {
+    handoffError = null;
     figmaStart = null;
     figmaOpen = true;
     toHost({ kind: ToHost.FigmaStatus });
@@ -5166,6 +5193,9 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Session]: (m) => (sessionView = m.view),
     [ToView.EditDestination]: (m) => (editView = m.view),
     [ToView.EditAsk]: (m) => (editAsk = { id: m.id, confirm: m.confirm }),
+    [ToView.DesignHandoff]: (m) => handedOff(m.handoff),
+    [ToView.DesignFiles]: (m) => (penFiles = m.files),
+    [ToView.DesignAsk]: (m) => (replaceAsk = { id: m.id, replaced: m.replaced }),
     [ToView.Settings]: (m) => {
       settings = m.values;
       chatDetail.level = detailOf(m.values[SettingKey.ChatDetail]);
@@ -8706,7 +8736,8 @@ import { canvasSurface } from './canvas-surface';
   {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
   {#if connectors.open}<ConnectorsDialog view={connectors.view} onsignin={() => (home.place === HomePlace.Project ? toHost({ kind: ToHost.SignIn }) : greeter.ports.signIn())} onlist={(filter) => toHost({ kind: ToHost.AppsList, filter })} onconnect={(toolkit) => toHost({ kind: ToHost.AppsConnect, toolkit })} ondisconnect={(toolkit, filter) => toHost({ kind: ToHost.AppsDisconnect, toolkit, filter })} onclose={closeConnectors} />{/if}
   <DesignSwipe pageUrl={url ?? ''} />
-  {#if figmaOpen}<FigmaImport start={figmaStart} onsource={(source) => source === ImportSource.Penpot && openPenpot()} withPenpot={settings?.[SettingKey.Penpot] === true} view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => (designSeen(file), toHost({ kind: ToHost.FigmaDiff, file }))} onpaste={(html) => toHost({ kind: ToHost.FigmaImportPaste, html })} onfile={(base64) => toHost({ kind: ToHost.FigmaImportFile, base64 })} onpictures={(files) => toHost({ kind: ToHost.FigmaImportPictures, files })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onpick={(id, edit) => toHost({ kind: ToHost.FigmaPick, id, edit })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onclose={() => (figmaOpen = false)} onundo={() => toHost({ kind: ToHost.Undo })} onopen={openMade} onplace={(name) => ((leftTab = LeftTab.Components), showToast(`Select an element, then press + on ${name} in Components`))} >{#snippet penpotFlow()}<PenpotImport view={penpot} onkey={(instance, key) => toHost({ kind: ToHost.PenpotKey, instance, key })} onread={(file, consent) => toHost({ kind: ToHost.PenpotRead, file, consent })} ontokens={() => toHost({ kind: ToHost.PenpotTokens })} onboard={(board) => toHost({ kind: ToHost.PenpotBoard, board, at: picked ? sourceText(picked.source) : null })} onapply={(keys) => toHost({ kind: ToHost.PenpotApply, keys })} onopen={(url) => toHost({ kind: ToHost.External, url })} onclose={() => (figmaOpen = false)} />{/snippet}</FigmaImport>{/if}
+  {#if figmaOpen}<FigmaImport start={figmaStart} onsource={(source) => source === ImportSource.Penpot && openPenpot()} withPenpot={settings?.[SettingKey.Penpot] === true} onfeego={(file) => handOff({ source: DesignKind.Figma, file })} view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => (designSeen(file), toHost({ kind: ToHost.FigmaDiff, file }))} onpaste={(html) => toHost({ kind: ToHost.FigmaImportPaste, html })} onfile={(base64) => toHost({ kind: ToHost.FigmaImportFile, base64 })} onpictures={(files) => toHost({ kind: ToHost.FigmaImportPictures, files })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onpick={(id, edit) => toHost({ kind: ToHost.FigmaPick, id, edit })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onclose={() => (figmaOpen = false)} onundo={() => toHost({ kind: ToHost.Undo })} onopen={openMade} onplace={(name) => ((leftTab = LeftTab.Components), showToast(`Select an element, then press + on ${name} in Components`))} >{#snippet penpotFlow()}<PenpotImport view={penpot} onkey={(instance, key) => toHost({ kind: ToHost.PenpotKey, instance, key })} onread={(file, consent) => toHost({ kind: ToHost.PenpotRead, file, consent })} ontokens={() => toHost({ kind: ToHost.PenpotTokens })} onboard={(board) => toHost({ kind: ToHost.PenpotBoard, board, at: picked ? sourceText(picked.source) : null })} onapply={(keys) => toHost({ kind: ToHost.PenpotApply, keys })} onfeego={(file) => handOff({ source: DesignKind.Penpot, file })} onopen={(url) => toHost({ kind: ToHost.External, url })} onclose={() => (figmaOpen = false)} />{/snippet}{#snippet pencilFlow()}<PencilImport files={penFiles} error={handoffError} onlist={() => toHost({ kind: ToHost.DesignFiles })} onfile={(file) => handOff({ source: DesignKind.Pencil, file })} onupload={(name, base64) => handOff({ source: DesignKind.Pencil, upload: { name, base64 } })} />{/snippet}</FigmaImport>{/if}
+  {#if replaceAsk}<ImportReplaceDialog replaced={replaceAsk.replaced} onanswer={(yes) => answerReplace(replaceAsk!.id, yes)} />{/if}
   {#if sign && signInOpen && (signInAsked || !chatLayout)}<SignInDialog {sign} kind={signInShown} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onopen={(browser) => toHost({ kind: ToHost.SignInOpenApp, browser })} onskip={skipSignIn} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
   {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
   {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
