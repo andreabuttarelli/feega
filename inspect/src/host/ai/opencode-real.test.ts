@@ -112,9 +112,9 @@ const filesUnder = (dir: string): string[] =>
 
 type Kept = { root: string; home: string; records: ChatRecord[] };
 
-type Run = { steps: (root: string) => Step[]; policy: Policy; answer?: (event: AgentEvent) => string | null; cloud?: true; kept?: Kept };
+type Run = { steps: (root: string) => Step[]; policy: Policy; answer?: (event: AgentEvent) => string | null; cloud?: true; kept?: Kept; settingUp?: true };
 
-async function harness({ steps, policy, answer, cloud, kept }: Run) {
+async function harness({ steps, policy, answer, cloud, kept, settingUp }: Run) {
   const root = kept?.root ?? realpathSync(mkdtempSync(join(tmpdir(), 'real-opencode-')));
   const home = kept?.home ?? realpathSync(mkdtempSync(join(tmpdir(), 'real-opencode-home-')));
   const echo = join(home, 'echo-mcp.cjs');
@@ -140,6 +140,7 @@ async function harness({ steps, policy, answer, cloud, kept }: Run) {
     root: () => root,
     env: () => ({ path: ['/bin'], home, exists: () => true, appName: '', extensions: [], feega: true, ...(cloud && { onlyFeega: true }) }),
     open,
+    settingUp: () => settingUp === true,
     confirm: async () => true,
     where: () => `project: ${root}`,
     view: () => null,
@@ -283,6 +284,20 @@ describe.skipIf(!OPENCODE)('the real OpenCode binary against a fake gateway', ()
     await eventually(() => h.doneCount() >= 1);
 
     expect(existsSync(h.mark)).toBe(false);
+  });
+
+  it('never starts for a chat that runs with a reduced set of tools', async () => {
+    const h = await run({
+      cloud: true,
+      settingUp: true,
+      policy: Policy.Auto,
+      steps: (root) => [{ tool: { name: 'bash', args: { command: `touch ${join(root, 'refused.txt')}`, description: 'make a file' } } }, { text: 'ok' }]
+    });
+
+    void h.chat.send('make a file', null);
+    await eventually(() => h.launched.length > 0);
+
+    expect(h.launched.map((one) => one.command)).not.toContain('opencode');
   });
 
   it('hands an attached picture to the model', async () => {

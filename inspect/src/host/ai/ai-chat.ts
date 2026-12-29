@@ -12,7 +12,7 @@ import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
-import { MODEL_CONFIG, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
+import { MODEL_CONFIG, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
 import { startingModelOf, type FeegaModel } from '../../../../src/lib/ai-models';
 
 export type { GatewayAccess };
@@ -65,6 +65,7 @@ const DELETE_ACTION = 'Delete';
 const FEEGA_CUT_OFF = 'This answer was interrupted: Feega closed, and its relay on this computer closed with it. Your message was not sent again.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
 
+const CLAUDE_ONLY = 'This chat runs on Claude for now.';
 const SWITCH_WHEN_DONE = 'Wait for the answer to finish, then switch the model.';
 
 const EDITS_FRESH_MS = 60_000;
@@ -184,7 +185,7 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
+type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; elsewhere: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
 const IMPORT_KEPT = 'This turn cannot be undone from the chat. Use Undo: it takes the import back in one step.';
@@ -195,7 +196,7 @@ const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, elsewhere: false, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
@@ -814,7 +815,7 @@ export function aiChat(deps: AiChatDeps) {
     if (event.kind === AgentEventKind.Config) {
       record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
       if (usesGateway(record.agent)) {
-        record.configs = soldConfigs(record.configs, soldEdits, elsewhereOf(pickOf(record)));
+        record.configs = confines(chat) ? soldConfigs(record.configs, claudeEdits(soldEdits), null) : soldConfigs(record.configs, soldEdits, elsewhereOf(pickOf(record)));
       }
       switcher.seen({ id: record.id, agent: record.agent });
     }
@@ -922,9 +923,12 @@ export function aiChat(deps: AiChatDeps) {
 
   const pickOf = ({ chosen, startsOn }: ChatRecord): Record<string, string> => ({ ...(startsOn && { [MODEL_CONFIG]: startsOn }), ...chosen });
 
-  async function setStartingModel({ record }: Chat): Promise<void> {
+  const confines = (chat: Chat): boolean => Boolean(rulesOf(stanceOf(chat)).confined);
+
+  async function setStartingModel(chat: Chat): Promise<void> {
+    const { record } = chat;
     const isNew = !record.sessionId && !record.configs.length && !record.parent;
-    if (!isNew || !usesGateway(record.agent) || pickOf(record)[MODEL_CONFIG]) {
+    if (!isNew || confines(chat) || !usesGateway(record.agent) || pickOf(record)[MODEL_CONFIG]) {
       return;
     }
     await editsFresh();
@@ -988,7 +992,7 @@ export function aiChat(deps: AiChatDeps) {
     const giveUp = setTimeout(() => ((startedLate = true), starting.abort()), deps.startMs ?? START_MS);
     try {
       await setStartingModel(chat);
-      const elsewhere = await soldElsewhere(agent.id, pickOf(record));
+      const elsewhere = confines(chat) ? null : await soldElsewhere(agent.id, pickOf(record));
       const launch = await launchFor(agent.id, agent.adapter, record.id, elsewhere);
       if (!launch) {
         failed(SIGN_IN_FOR_FEEGA, record.id);
@@ -1000,6 +1004,7 @@ export function aiChat(deps: AiChatDeps) {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
         ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       chat.live = session;
+      chat.elsewhere = elsewhere !== null;
       chat.openedIn = rootOf(chat);
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -1564,6 +1569,9 @@ export function aiChat(deps: AiChatDeps) {
     await isolate(chat, typed);
     const refs = await deps.images.save(images);
     refusals.delete(record.id);
+    if (chat.elsewhere && confines(chat)) {
+      await halt(chat);
+    }
     if (!chat.live && !(await connect(chat))) {
       by?.mids?.length && kept(chat, said(record.items, typed, context, refs, by), refusals.get(record.id) ?? `${labelOf(record.agent)} could not start.`);
       state(chat);
@@ -2288,6 +2296,9 @@ export function aiChat(deps: AiChatDeps) {
     const option = chat?.record.configs.find((o) => o.id === id);
     if (!chat?.live || !option) {
       return NOT_STARTED;
+    }
+    if (confines(chat) && id === MODEL_CONFIG && otherMakerOf({ [id]: value })) {
+      return CLAUDE_ONLY;
     }
     if (changesMaker(chat, id, value)) {
       return switchMaker(chat, value);

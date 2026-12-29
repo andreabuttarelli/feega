@@ -13,9 +13,11 @@ export const otherMakerOf = (chosen: Record<string, string>): FeegaModel | null 
   return model?.agent === Agent.OpenCode ? model : null;
 };
 
-export const labelOfValue = (value: string): string => modelOf(value)?.label ?? 'Claude';
-
 export const makerOfValue = (value: string): string => modelOf(value)?.maker ?? ANTHROPIC;
+
+export const claudeEdits = (edits: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(edits).filter(([id]) => makerOfValue(id) === ANTHROPIC));
+
+export const labelOfValue = (value: string): string => modelOf(value)?.label ?? 'Claude';
 
 export const withoutModel = (chosen: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(chosen).filter(([id]) => id !== MODEL_CONFIG));
 
