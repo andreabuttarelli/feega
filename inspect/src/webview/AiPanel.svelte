@@ -146,7 +146,7 @@
   import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (diffs: DiffView[]) => void; offer?: Offer | null; opening?: Snippet<[string | null, string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const COLUMN_MAX_PX = 192;
@@ -369,7 +369,7 @@
   const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const rules = $derived(DETAIL_RULES[chatDetail.level]);
-  const askedName = $derived((slug && title) || current?.label || null);
+  const askedName = $derived((column && store.chat && nameOf(ai.chats, store.chat)) || (slug && title) || current?.label || null);
   const setupAsked = $derived.by(() => {
     const asked = store.items.findLast((item) => item.kind === ItemKind.User);
 
@@ -1247,7 +1247,7 @@
     {#if choosing}
       <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
     {/if}
-    {@render opening?.(slug ?? null)}
+    {@render opening?.(slug ?? null, askedName)}
     {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span>{activity.replace('…', '').toLowerCase()}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
     {#each store.queue as queued (queued.id)}
@@ -1264,7 +1264,7 @@
         </span>
       </div>
     {/each}
-    {#if feegoAsking || phone}<FeegoAsks empty={feegoAsking && store.items.length === 0 && !greeting} face={emptyFace} />{/if}
+    {#if feegoAsking || phone}<FeegoAsks quiet={side} empty={feegoAsking && store.items.length === 0 && !greeting} face={emptyFace} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>

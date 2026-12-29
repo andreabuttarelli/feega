@@ -219,7 +219,7 @@
       <div class="body">
         {#if store?.chat}
           {#key panel.chat}
-            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
+            <ChatFace def={defOf(panel.chat)} {store} shared={{ ...shared, context: null, greeting: false, opening: undefined, tohost: speakingFor(store, shared.tohost) as ComponentProps<typeof ChatFace>['shared']['tohost'] }} />
           {/key}
         {/if}
       </div>
