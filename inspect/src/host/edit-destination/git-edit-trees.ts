@@ -61,7 +61,7 @@ export function gitEditTrees(root: string, base: NodeJS.ProcessEnv = process.env
     return { ok: false, reason, conflicts };
   }
 
-  async function pullRequest({ home, branch }: Tree, into: string, title: string, body = PR_BODY): Promise<Opened> {
+  async function pullRequest({ home, branch, commit = `refs/heads/${branch}` }: Tree & { commit?: string }, into: string, title: string, body = PR_BODY): Promise<Opened> {
     const version = await gh.run(home, ['--version']);
     if (version.code === MISSING) {
       return { ok: false, reason: NO_GH };
@@ -73,7 +73,7 @@ export function gitEditTrees(root: string, base: NodeJS.ProcessEnv = process.env
       return { ok: false, reason: NO_REMOTE };
     }
 
-    const pushed = await git.run(home, ['push', '-q', '-u', REMOTE, branch]);
+    const pushed = await git.run(home, ['push', '-q', '-u', REMOTE, `${commit}:refs/heads/${branch}`]);
     if (pushed.code !== 0) {
       return { ok: false, reason: lines(pushed.err).at(-1) ?? `git push ${branch} failed` };
     }

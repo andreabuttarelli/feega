@@ -1,4 +1,5 @@
 import { BranchOutcome, MergeMode, type TreeReview } from '../../messages';
+import { unsavedRefOf } from '../agent-runs/unsaved-base';
 import type { GitRun } from '../git-panel';
 import { parseNumstat, parseTrees, type ParsedTree } from './tree-parse';
 
@@ -25,6 +26,8 @@ export function treeReview(git: GitRun) {
     return parseTrees((await git(['worktree', 'list', '--porcelain'])).out).filter((tree) => !tree.prunable);
   }
 
+  const unsavedBaseOf = async (branch: string | null): Promise<string | null> => (branch ? (await git(['rev-parse', '-q', '--verify', unsavedRefOf(branch)])).out.trim() || null : null);
+
   const hasChanges = async (path: string) => (await at(path, TRACKED_CHANGES)).out.trim() !== '';
 
   async function show(base: string, path: string): Promise<TreeReview | null> {
@@ -34,12 +37,13 @@ export function treeReview(git: GitRun) {
     }
 
     const ref = tree.branch ?? tree.head;
-    const fork = (await git(['merge-base', base, ref])).out.trim();
+    const unsaved = await unsavedBaseOf(tree.branch);
+    const fork = unsaved ?? (await git(['merge-base', base, ref])).out.trim();
     const files = parseNumstat((await at(path, ['diff', '--numstat', '--no-renames', fork])).out);
-    const [behind, ahead] = (await git(['rev-list', '--left-right', '--count', `${base}...${ref}`])).out.trim().split(/\s+/).map(Number);
+    const [behind, ahead] = (await git(['rev-list', '--left-right', '--count', `${base}...${ref}`, ...(unsaved ? [`^${unsaved}`] : [])])).out.trim().split(/\s+/).map(Number);
     const clean = !(await hasChanges(path));
 
-    return { base, path, branch: tree.branch ?? ref.slice(0, SHORT_SHA), files, ahead: ahead ?? 0, behind: behind ?? 0, clean, canFastForward: behind === 0 };
+    return { base, path, branch: tree.branch ?? ref.slice(0, SHORT_SHA), files, ahead: ahead ?? 0, behind: behind ?? 0, clean, canFastForward: behind === 0 && !unsaved };
   }
 
   async function merge(base: string, path: string, mode: MergeMode): Promise<Result> {
@@ -54,6 +58,9 @@ export function treeReview(git: GitRun) {
     }
     if (tree.branch === base) {
       return failed(`${base} is the base itself.`);
+    }
+    if (await unsavedBaseOf(tree.branch)) {
+      return failed(`${tree.branch} started from changes that were not committed, so a merge would bring those in too. Apply the work from its chat instead.`);
     }
     if (await hasChanges(primary.path)) {
       return dirty(`${base} has uncommitted changes. Commit or discard them, then merge.`);
@@ -90,6 +97,8 @@ export function treeReview(git: GitRun) {
 
     const branch = await at(primary, ['branch', force ? '-D' : '-d', tree.branch]);
     if (branch.code === 0) {
+      await at(primary, ['update-ref', '-d', unsavedRefOf(tree.branch)]);
+
       return done(`Removed the worktree and deleted ${tree.branch}.`);
     }
 
