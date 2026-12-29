@@ -142,6 +142,14 @@ const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPref
 
 const SILENCED: AlertKind[] = [AlertKind.Finished];
 
+function refusalFor(agent: AcpAgent, env: AgentEnv): string {
+  if (usesGateway(agent.id)) {
+    return SIGN_IN_FOR_FEEGA;
+  }
+
+  return env.onlyFeega ? ONLY_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`;
+}
+
 const metaOf = (record: ChatRecord): ChatMeta => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, createdAt: record.createdAt, updatedAt: record.updatedAt, ...launchedOf(record) });
 
 const signatureOf = (record: ChatRecord): string => `${record.updatedAt}:${record.items.length}:${record.title}`;
@@ -248,6 +256,7 @@ const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' }
 const SOLD_MODELS = { ANTHROPIC_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-6', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', ANTHROPIC_SMALL_FAST_MODEL: 'claude-haiku-5-5', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '64000' } as const;
 
 const SIGN_IN_FOR_FEEGA = 'Sign in to Feega to use Feega credits.';
+const ONLY_FEEGA = 'Cloud runs on Feega credits. Choose Feega to go on.';
 
 const PUSH_OF: Record<AlertKind, PushKind> = { [AlertKind.Finished]: PushKind.Finished, [AlertKind.Permission]: PushKind.Answer };
 
@@ -869,7 +878,7 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     if (!agent.installed) {
-      failed(usesGateway(agent.id) ? SIGN_IN_FOR_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`, record.id);
+      failed(refusalFor(agent, deps.env()), record.id);
       return false;
     }
     if (agent.adapter && !(await installed(chat, agent.id))) {

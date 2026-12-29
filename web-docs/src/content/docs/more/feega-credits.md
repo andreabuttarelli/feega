@@ -35,6 +35,8 @@ A cloud machine uses the same balance as the AI panel. While it runs it uses 20 
 
 Feega Teams does not include credits. Credits come only from a monthly credit plan.
 
+On a cloud machine agents run on Feega credits only. Your Claude Code or Codex login and your API keys stay on your own computer.
+
 ## How requests are sent and limited
 
 The editor starts a small relay on 127.0.0.1 for each chat. The agent talks to the relay with a random secret that lives only for that chat. Your account token is added by the relay on each request and never reaches the agent, its logs or its files.
