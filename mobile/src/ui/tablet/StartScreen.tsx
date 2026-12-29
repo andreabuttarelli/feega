@@ -12,12 +12,15 @@ import { Home } from '../../projects';
 import { repositoriesOf, type Repository } from '../../state/tablet-home';
 import { countOf } from '../../swipes/count';
 import { TAP, color, face, radius, space, type } from '../../theme';
-import { ChatList, ListLook } from '../ChatList';
+import { ChatList, ListLook, RowGap, TIGHT_ROW } from '../ChatList';
 import { useLayout } from '../Centered';
 import { useDeck } from '../DeckProvider';
 import { FeegoFace } from '../FeegoFace';
+import { Edge, EdgeFade } from '../kit/EdgeFade';
 import { AccountRow, SideBrand, SideRow } from '../Sidebar';
 import { useProjects } from '../use-projects';
+import { wholeRows } from './fit';
+import { ProjectChat } from './ProjectChat';
 import { SwipesOverlay } from './SwipesOverlay';
 
 const LIST_MIN = 340;
@@ -28,6 +31,7 @@ const DOT_OPACITY = 0.14;
 const HEADLINE = 44;
 const HEADLINE_TRACK = -0.03;
 const REPOS_SHARE = '34%';
+const LIST_FADE = 12;
 
 function Dots() {
   return (
@@ -66,6 +70,9 @@ export function StartScreen() {
   const { waiting, visit } = useDeck();
   const projects = useProjects();
   const [swiping, setSwiping] = useState(false);
+  const [started, setStarted] = useState<string | null>(null);
+  const [listRoom, setListRoom] = useState(0);
+  const listHeight = listRoom > 0 ? wholeRows(listRoom, TIGHT_ROW) : undefined;
 
   const swipe = () => (visit(), setSwiping(true));
 
@@ -88,7 +95,7 @@ export function StartScreen() {
       return;
     }
 
-    router.push({ pathname: '/thread/[id]', params: { id: 'new', project: row.name, fixed: '1' } });
+    setStarted(row.name);
   };
 
   return (
@@ -100,23 +107,30 @@ export function StartScreen() {
           <SideRow label="projects" Icon={Folder} onPress={() => router.navigate('/projects')} />
         </View>
         <Text style={styles.label} accessibilityRole="header">Chats</Text>
-        <View style={styles.fill}>
-          <ChatList selected={null} onPick={openChat} look={ListLook.Home} ground={color.card} />
+        <View style={styles.fill} onLayout={(event) => setListRoom(event.nativeEvent.layout.height)}>
+          <View style={listHeight ? { height: listHeight } : styles.fill}>
+            <ChatList selected={null} onPick={openChat} look={ListLook.Home} ground={color.card} gap={RowGap.Tight} inset={0} />
+            <EdgeFade edge={Edge.Bottom} ground={color.card} height={LIST_FADE} />
+          </View>
         </View>
         <Repositories rows={repositoriesOf(projects)} onPick={openRepository} />
         <AccountRow />
       </View>
-      <View style={styles.stage}>
-        <Dots />
-        <FeegoFace size={FEEGO_SIZE} />
-        <Text style={styles.headline} accessibilityRole="header">design in any project</Text>
-        <Text style={styles.line}>open a chat, or pick a repository.</Text>
-        {waiting > 0 ? (
-          <Pressable style={styles.go} onPress={swipe} accessibilityRole="button">
-            <Text style={styles.goText}>{countOf(waiting)}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      {started ? (
+        <ProjectChat key={started} project={started} onOpenChat={openChat} onNewIn={setStarted} onClose={() => setStarted(null)} />
+      ) : (
+        <View style={styles.stage}>
+          <Dots />
+          <FeegoFace size={FEEGO_SIZE} />
+          <Text style={styles.headline} accessibilityRole="header">design in any project</Text>
+          <Text style={styles.line}>open a chat, or pick a repository.</Text>
+          {waiting > 0 ? (
+            <Pressable style={styles.go} onPress={swipe} accessibilityRole="button">
+              <Text style={styles.goText}>{countOf(waiting)}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
       {swiping ? <SwipesOverlay column={Column.Form} onClose={() => setSwiping(false)} /> : null}
     </View>
   );

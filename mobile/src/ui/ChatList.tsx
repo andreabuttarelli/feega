@@ -32,6 +32,7 @@ const LIST_POLL_MS = 4000;
 const SETTLE_MS = 500;
 const FACE = 52;
 const ROW_MIN = 84;
+export const TIGHT_ROW = 68;
 
 const message = (error: unknown): string => String((error as Error)?.message ?? error);
 
@@ -40,11 +41,17 @@ export enum ListLook {
   Home = 'home'
 }
 
-type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; look?: ListLook; query?: string; inset?: number; ground?: string };
+export enum RowGap {
+  Roomy = 'roomy',
+  Tight = 'tight'
+}
+
+type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; look?: ListLook; query?: string; inset?: number; ground?: string; gap?: RowGap };
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
-export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel }: Props) {
+export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
+  const spacing = gap === RowGap.Tight ? styles.tight : null;
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
@@ -141,7 +148,7 @@ export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, que
           const item = row.thread;
           if (row.unstarted) {
             return (
-              <Pressable style={[styles.row, { backgroundColor: ground }]} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`Feego, ${item.project}. ${row.line}`}>
+              <Pressable style={[styles.row, spacing, { backgroundColor: ground }]} onPress={() => onStart?.(item.project)} accessibilityRole="button" accessibilityLabel={`Feego, ${item.project}. ${row.line}`}>
                 <PhoneChatRow row={row} speaker={FEEGO} unread={false} inView={inView} />
               </Pressable>
             );
@@ -152,7 +159,7 @@ export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, que
           return (
             <SwipeRow name={item.title} open={swiped === item.id} onOpen={() => setSwiped(item.id)} onClose={() => swiped === item.id && setSwiped(null)} onRename={() => setFlow(chosen(item.id, Step.Rename))} onDelete={() => setFlow(chosen(item.id, Step.Delete))}>
               <Pressable
-                style={[styles.row, { backgroundColor: ground }, selected === item.id && styles.selected]}
+                style={[styles.row, spacing, { backgroundColor: ground }, selected === item.id && styles.selected]}
                 onPress={() => (swiped ? setSwiped(null) : onPick(item.id))}
                 onLongPress={() => setFlow(chosen(item.id))}
                 accessibilityRole="button"
@@ -195,6 +202,7 @@ const styles = StyleSheet.create({
   none: { ...type.body, color: color.text3, textAlign: 'center', padding: space.s6 },
   selected: { backgroundColor: color.card },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: ROW_MIN, paddingVertical: space.s2, backgroundColor: color.panel },
+  tight: { minHeight: TIGHT_ROW },
   body: { flex: 1, minWidth: 0, gap: space.s1 },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: space.s2 },
   title: { ...type.body, fontFamily: face.strong, color: color.bright, flex: 1 },
