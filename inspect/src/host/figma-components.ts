@@ -13,6 +13,7 @@ import { planBoard, componentItems } from '@feega/figma-components/board-plan';
 import type { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode, figmaScreens, routeSlug, type FrameSource, type ScreenSource } from '@feega/figma-components/page-plan';
 import { slug } from '@feega/figma-components/safe';
+import { DesignTool } from './design-tool';
 import { PropKind, type DesignComponent, type DesignFile } from '@feega/figma-components/tree';
 import { boardDrafts, type Shelf } from './figma-board';
 import type { ExistingEntry } from './existing-components';
@@ -30,7 +31,7 @@ export type ImportedComponents = { file: FigmaFile; variables: VariableNames; im
 
 export type ImageRef = { ref: string; layer: string };
 
-export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; imageReason?: (ref: string) => string; folder?: string; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
+export type DesignSource = { tool: DesignTool; images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; imageReason?: (ref: string) => string; folder?: string; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
 
 type Layer = { style?: { fontFamily?: string }; children?: Layer[] };
 
@@ -39,6 +40,7 @@ function familiesIn(layer: Layer): string[] {
 }
 
 export const figmaSource = ({ file, variables, images, imagesUnreadable, imageReason }: ImportedComponents): DesignSource => ({
+  tool: DesignTool.Figma,
   images,
   imageRefs: imageNodesOf(file),
   fonts: [...new Set(familiesIn(file.document))],
@@ -320,7 +322,7 @@ function boardsOf(offer: Offer, plan: ImportPlan): Draft[] {
     const board = planBoard({ sources: offer.screens, tokens: offer.project.tokens, framework, componentDir: directory, boardDir: `.feega/boards/${together[0]!.slug}`, resolve: (id) => plan.refs[id], screens: together.map(({ id }) => id) });
     const generated = new Set(plan.matches.filter((match) => match.action === Proposal.Add).map((match) => match.component.id));
     const items = componentItems(offer.components.filter((component) => generated.has(component.id)), (component) => plan.refs[component.id]?.name ?? null).map((item) => ({ ...item, file: `${directory}/${item.export}.${ext}`, export: framework === Framework.React ? item.export : '' }));
-    const made = boardDrafts({ onto: offer.shelves.get(title), title, taken, frames: board.frames, components: items });
+    const made = boardDrafts({ tool: offer.source.tool, onto: offer.shelves.get(title), title, taken, frames: board.frames, components: items });
     taken.push(made.board);
 
     return made.drafts;

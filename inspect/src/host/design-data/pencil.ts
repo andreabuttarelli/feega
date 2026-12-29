@@ -252,6 +252,7 @@ export function pencilData(file: Json, path: string, root: string): DesignData {
 
       return {
         folder: FOLDER,
+        tool: DesignTool.Pencil,
         images: urlsBy,
         imageRefs: asked.map(([url, layer]) => ({ ref: refOf(url), layer })),
         fonts: fontsIn(file),
