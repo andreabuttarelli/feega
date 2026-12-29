@@ -36,7 +36,7 @@ export const stageOf = ({ permission, shot, broken }: Seen): Stage => {
 const WORDS: Partial<Record<Stage, string>> = {
   [Stage.Missing]: NO_CAMERA,
   [Stage.Settings]: CAMERA_DENIED,
-  [Stage.Ask]: 'Feega needs the camera to take a picture for the agent.'
+  [Stage.Ask]: 'Feega needs the camera to take a picture for Feego.'
 };
 
 export const wordsOf = (stage: Stage): string | null => WORDS[stage] ?? null;

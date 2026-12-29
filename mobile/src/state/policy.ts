@@ -21,8 +21,8 @@ export const policyOf = (value: unknown): Policy => STRICTEST_FIRST.find((policy
 export type Confirm = { title: string; body: string; action: string };
 
 const CONFIRMS: Record<Exclude<Policy, Policy.Ask>, Confirm> = {
-  [Policy.Edits]: { title: 'Allow edits without asking?', body: 'The agent will edit and read files without asking. Commands and fetches still ask. This applies to every chat, on your computer too.', action: 'Allow edits' },
-  [Policy.Auto]: { title: 'Run without asking?', body: 'The agent will work without asking, commands included. Hard blocks and your rules still stop it. This applies to every chat, on your computer too.', action: 'Allow all' }
+  [Policy.Edits]: { title: 'Allow edits without asking?', body: 'Feego will edit and read files without asking. Commands and fetches still ask. This applies to every chat, on your computer too.', action: 'Allow edits' },
+  [Policy.Auto]: { title: 'Run without asking?', body: 'Feego will work without asking, commands included. Hard blocks and your rules still stop it. This applies to every chat, on your computer too.', action: 'Allow all' }
 };
 
 export const confirmOf = (from: Policy | null, to: Policy): Confirm | null => {
