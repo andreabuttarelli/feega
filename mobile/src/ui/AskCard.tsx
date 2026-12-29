@@ -12,7 +12,7 @@ export enum AskSize {
   Compact = 'compact'
 }
 
-type Ask = { id: string; title: string; options: PermissionOption[]; diffs: Diff[] };
+type Ask = { id: string; title: string; options: PermissionOption[]; diffs: Diff[]; reason?: string };
 
 type Props = { ask: Ask; cwd?: string; size: AskSize; onAnswer: (id: string, option: string) => void; onMore: () => void };
 
@@ -33,6 +33,7 @@ export function AskCard({ ask, cwd, size, onAnswer, onMore }: Props) {
         <ShieldQuestion size={14} color={color.primary} />
         <Text style={styles.label}>The agent asks to</Text>
       </View>
+      {ask.reason && <Text style={styles.label}>{ask.reason}</Text>}
       {compact ? (
         <Text style={styles.title} numberOfLines={COMPACT_TITLE_LINES}>{title}</Text>
       ) : (

@@ -1,3 +1,4 @@
+import { applyChange, applyChanges, PHONE_REQUEST_PREFIX, type Mirror } from '../../../packages/chat-mirror/src';
 import type { Usage } from '../state/usage';
 import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
 import { sendMessage } from './send-message';
@@ -105,11 +106,15 @@ const imagesOf = (item: Wire): { images?: SentImage[] } => (Array.isArray(item.i
 
 const importedOf = (item: Wire): { imported?: true } => (item.imported === true ? { imported: true } : {});
 
+const USER_EXTRAS = ['origin', 'task', 'connect', 'setup', 'mids'];
+
+const namedBy = (item: Wire): Partial<Extract<Item, { kind: ItemKind.User }>> => Object.fromEntries(USER_EXTRAS.filter((field) => item[field] !== undefined).map((field) => [field, item[field]]));
+
 const ITEM: Record<string, (item: Wire) => Item | null> = {
-  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...imagesOf(item), ...importedOf(item) }),
+  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...imagesOf(item), ...importedOf(item), ...namedBy(item) }),
   agent: (item) => ({ kind: ItemKind.Agent, text: item.text, ...importedOf(item) }),
   tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool), ...importedOf(item) }),
-  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
+  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs), ...(item.reason && { reason: item.reason }) }),
   thought: (item) => ({ kind: ItemKind.Thought, text: item.text }),
   plan: (item) => ({ kind: ItemKind.Plan, entries: planOf(item.entries) }),
   peer: (item) => ({ kind: ItemKind.Peer, from: fromOf(item.from), peer: PEER_KIND[item.peer] ?? PeerKind.Message, text: item.text }),
@@ -122,13 +127,12 @@ const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
   thought: (event) => ({ kind: EventKind.Thinking, text: event.text }),
   plan: (event) => ({ kind: EventKind.Planned, entries: planOf(event.entries) }),
   tool: (event) => ({ kind: EventKind.Tool, tool: stepOf(event.tool) }),
-  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options), diffs: diffsOf(event.tool.diffs) }),
+  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options), diffs: diffsOf(event.tool.diffs), ...(event.reason && { reason: event.reason }) }),
   notice: (event) => ({ kind: EventKind.Notice, text: event.text }),
   done: () => ({ kind: EventKind.Finished }),
   failed: (event) => ({ kind: EventKind.Failed, text: event.reason })
 };
 
-const REQUEST_PREFIX = 'phone-';
 let requested = 0;
 
 const subagentsOf = (rows: Wire[]): Subagent[] => rows.map((row) => ({ id: row.id, chat: row.chat, name: row.name, startedAt: row.startedAt, status: row.status }));
@@ -141,7 +145,7 @@ const sessionsOf = (rows: Wire[]): Session[] => rows.map((row) => ({ source: row
 const ITEM_CONTENT_KEPT = 200;
 const BOARD_LIST = { op: 'list' };
 
-const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
+const nextRequest = (): string => `${PHONE_REQUEST_PREFIX}${++requested}`;
 
 const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
 
@@ -180,6 +184,20 @@ const SETUP: Record<string, (message: Wire) => Partial<ChatSetup> | null> = {
   }
 };
 
+const viewOf = (items: Wire[]): Item[] => items.flatMap((item) => ITEM[item.kind]?.(item) ?? []);
+
+export type Mirrors = Map<string, Mirror<Wire>>;
+
+const STATUS_EVENTS = new Set(['done']);
+
+const eventsOf = (message: Wire, mirrored: boolean): ThreadEvent[] => {
+  if (mirrored && message.kind === 'ai-event' && !STATUS_EVENTS.has(message.event.kind)) {
+    return message.local && message.event.kind === 'failed' ? [{ kind: EventKind.Failed, text: message.event.reason, local: true }] : [];
+  }
+
+  return STATE_EVENTS[message.kind]?.(message) ?? [];
+};
+
 const BUSY = 'busy';
 const CHAT_DETAIL_KEY = 'feegaInspect.chatDetail';
 const DEFAULT_AGENT = 'claude';
@@ -204,12 +222,15 @@ export class HostTransport implements Transport {
   constructor(
     private link: HostLink,
     readonly route: Route = Route.Host,
-    private outbox: Outbox | null = null
+    private outbox: Outbox | null = null,
+    private mirrors: Mirrors = new Map()
   ) {
     link.closed(() => {
       this.lost = true;
       [...this.pending.keys()].forEach((fail) => fail());
     });
+
+    link.listen((message) => this.follow(message));
 
     link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid, message.why));
 
@@ -221,6 +242,34 @@ export class HostTransport implements Transport {
 
   closed(handle: () => void): Unsubscribe {
     return this.link.closed(handle);
+  }
+
+  private follow(message: Wire): void {
+    if (message.kind === 'ai-chat' && message.epoch) {
+      const held = this.mirrors.get(message.chat);
+      const next = message.changes ? held && applyChanges(held, message.epoch, message.changes) : { epoch: message.epoch, seq: message.seq, items: message.items };
+      this.keep(message.chat, next);
+    }
+
+    const held = message.kind === 'ai-change' ? this.mirrors.get(message.chat) : undefined;
+    held && this.keep(message.chat, applyChange(held, message.epoch, message.change));
+  }
+
+  private keep(chat: string, mirror: Mirror<Wire> | null | undefined): void {
+    if (mirror) {
+      this.mirrors.set(chat, mirror);
+
+      return;
+    }
+
+    this.mirrors.delete(chat);
+    this.link.send({ kind: 'ai-open', chat, request: nextRequest() });
+  }
+
+  private opening(chat: string, request: string): Wire {
+    const held = this.mirrors.get(chat);
+
+    return { kind: 'ai-open', chat, request, ...(held && { have: { epoch: held.epoch, seq: held.seq } }) };
   }
 
   private refused(of: string, cid: unknown, why?: unknown): void {
@@ -268,8 +317,8 @@ export class HostTransport implements Transport {
   history(threadId: string): Promise<Item[]> {
     const request = nextRequest();
 
-    return this.ask({ kind: 'ai-open', chat: threadId, request }, (message) =>
-      message.kind !== 'ai-chat' || message.request !== request ? undefined : message.items.flatMap((item: Wire) => ITEM[item.kind]?.(item) ?? [])
+    return this.ask(this.opening(threadId, request), (message) =>
+      message.kind !== 'ai-chat' || message.request !== request ? undefined : viewOf(this.mirrors.get(threadId)?.items ?? message.items)
     );
   }
 
@@ -281,7 +330,10 @@ export class HostTransport implements Transport {
         return;
       }
 
-      STATE_EVENTS[message.kind]?.(message).forEach(onEvent);
+      const mirror = this.mirrors.get(threadId);
+      eventsOf(message, mirror !== undefined).forEach(onEvent);
+      const changed = message.kind === 'ai-change' || (message.kind === 'ai-chat' && message.epoch);
+      changed && mirror && onEvent({ kind: EventKind.Mirrored, items: viewOf(mirror.items) });
     });
 
     return () => (stop(), this.refusals.delete(refusal));

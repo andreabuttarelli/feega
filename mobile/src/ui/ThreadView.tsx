@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { ArrowDown } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { firstOf, rememberFirst } from '../state/first-message';
+import { firstOf, newMid, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
 import { jumpShown, nextFollowing } from '../state/follow';
@@ -59,6 +59,8 @@ import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
 
+const visible = (item: Item): boolean => item.kind !== ItemKind.User || item.origin !== FEEGA_ORIGIN;
+
 enum AboveLine {
   None,
   Work,
@@ -78,6 +80,7 @@ const aboveLineOf = ({ working, inWorktree, saved }: { working: boolean; inWorkt
   return inWorktree ? AboveLine.Place : AboveLine.Upgrade;
 };
 
+const FEEGA_ORIGIN = 'feega';
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
@@ -119,6 +122,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
   draftNow.current = draft;
   const takeBack = useRef<() => void>(() => undefined);
   const waiting = useRef<Queued[]>([]);
+  const mirrored = useRef(false);
   const removed = useRef(new Set<string>());
   const list = useRef<FlatList<ThreadRow>>(null);
 
@@ -166,12 +170,13 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     photos.set([]);
     lastSent.current = null;
     waiting.current = [];
+    mirrored.current = false;
     heard.current = false;
     transport.listThreads().then((threads) => {
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => (setItems(withFirst(history, firstOf(id))), setLoaded(true)));
+    transport.history(id).then((history) => (setItems(withFirst(history, firstOf(id)?.text ?? null, firstOf(id)?.mid)), setLoaded(true)));
 
     return transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
@@ -184,11 +189,12 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
         waiting.current = event.queue;
         setQueue(event.queue);
         setPending((current) => afterQueue(current, event.queue));
-        gone.length > 0 && setItems((current) => withSent(current, gone));
+        gone.length > 0 && !mirrored.current && setItems((current) => withSent(current, gone));
 
         return;
       }
 
+      mirrored.current ||= event.kind === EventKind.Mirrored;
       const unsent = event.kind === EventKind.Refused && event.of === 'ai-send';
       unsent && takeBack.current();
       setItems((current) => applyEvent(current, unsent ? { kind: EventKind.Unsent, text: event.text } : event));
@@ -222,7 +228,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       }
 
       setPending(still);
-      setItems((current) => withSent(current, delivered.map((one) => ({ id: one.local, text: one.text, atNextStep: true }))));
+      !mirrored.current && setItems((current) => withSent(current, delivered.map((one) => ({ id: one.local, text: one.text, atNextStep: true }))));
     }, PENDING_TICK_MS);
 
     return () => clearInterval(timer);
@@ -244,7 +250,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     transport.answer(id, permission, option);
   };
 
-  const folded = useMemo(() => foldSteps(shown(foldImported(items), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, detail, unfolded]);
+  const folded = useMemo(() => foldSteps(shown(foldImported(items.filter(visible)), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, detail, unfolded]);
   const rows = folded.rows;
   const pictures = useMemo(() => picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), [items]);
   const env = useMemo(
@@ -372,11 +378,12 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     lastSent.current = sent;
     setChips([]);
     photos.set([]);
+    const mid = newMid();
     if (id === NEW_CHAT) {
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
+      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, { ...attach, mid }).then((created) => (rememberFirst(created, first, mid), router.replace(`/thread/${created}`)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
 
       return;
     }
@@ -387,8 +394,8 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
     }
 
     const shown = sent.photos.map((photo) => ({ uri: photo.uri }));
-    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown }));
-    transport.send(id, text, { ...attach, pictures }).catch((error) => {
+    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown, mid }));
+    transport.send(id, text, { ...attach, pictures, mid }).catch((error) => {
       setPending((current) => current.filter((one) => one.text !== text));
       setItems((current) => applyEvent(current, { kind: EventKind.Unsent, text: String(error.message ?? error) }));
       takeBack.current();

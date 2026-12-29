@@ -16,6 +16,7 @@ import type { HostTransport } from './transport/host';
 import { forgetDeviceKey, loadDeviceKey } from './transport/device-key';
 import { mergeAddresses, socketUrls, type Computer, type PairingOffer } from './transport/host-pair';
 import { OfflineTransport, remembering, Snapshots } from './transport/offline';
+import type { Mirrors } from './transport/host';
 import { Outbox } from './transport/outbox';
 import { pairComputer } from './transport/pair-computer';
 import { WRONG_COMPUTER, pairFlow, sealedPrint, type Enrolling } from './transport/pair-flow';
@@ -124,6 +125,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const dropped = useRef(new Set<string>());
   const keeping = useRef(new Set<string>());
   const lastCards = useRef(new Map<string, Proposal[]>());
+  const mirrors = useRef(new Map<string, Mirrors>());
   const kept = useRef(new Map<string, Promise<Kept>>());
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
@@ -290,7 +292,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     async (connection: Connection) => {
       const id = idOf(connection);
       const lan = isTemporary(connection) ? null : await keptFor(id);
-      const host = await connect(connection, ports(), lan?.outbox ?? null);
+      const held = mirrors.current.get(id) ?? new Map();
+      mirrors.current.set(id, held);
+      const host = await connect(connection, ports(), lan?.outbox ?? null, held);
       const project = await linkedProject(connection);
       const transport = lan ? remembering(host, lan.snapshots) : host;
       const label = nameOf(connection);
@@ -396,6 +400,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await chunked.removeItem(outboxKey(id));
         await chunked.removeItem(snapshotKey(id));
         kept.current.delete(id);
+        mirrors.current.delete(id);
       }
 
       setLinks((current) => {
