@@ -23,13 +23,25 @@ export type TurnWatch = {
   settle: () => Promise<TurnChange[]>;
   changed: () => ChangedFile[];
   takeBack: () => UndoFile[] | null;
+  imported: () => boolean;
 };
 
-type Running = { alone: boolean };
+export type HostWrite = { path: string; before: string | null; after: string };
+
+type Running = { alone: boolean; host: Map<string, HostWrite>; wrote: Map<string, string> };
 
 const running = new Map<string, Set<Running>>();
 
 export const spoilTurns = (root: string): void => running.get(root)?.forEach((turn) => (turn.alone = false));
+
+const noted = (turn: Running, { path, before, after }: HostWrite): void => {
+  turn.host.set(path, turn.host.get(path) ?? { path, before, after });
+  turn.wrote.set(path, after);
+};
+
+export const turnsImported = (root: string, writes: HostWrite[]): void => running.get(root)?.forEach((turn) => writes.forEach((write) => noted(turn, write)));
+
+export const turnsRewrote = (root: string, writes: HostWrite[]): void => running.get(root)?.forEach((turn) => writes.filter((write) => turn.host.has(write.path)).forEach((write) => noted(turn, write)));
 
 type Seen = { text: string; mtimeMs: number; size: number };
 
@@ -72,7 +84,7 @@ export function turnWatch(root: string): TurnWatch {
   let baseline = new Map<string, Seen>();
   const wrote = new Map<string, string>();
   const unkept = new Map<string, string>();
-  const turn: Running = { alone: true };
+  const turn: Running = { alone: true, host: new Map(), wrote };
   let kept: UndoFile[] | null = null;
   let moved: ChangedFile[] = [];
 
@@ -91,6 +103,7 @@ export function turnWatch(root: string): TurnWatch {
   const begin = async () => {
     baseline = new Map();
     wrote.clear();
+    turn.host.clear();
     unkept.clear();
     kept = null;
     moved = [];
@@ -127,7 +140,7 @@ export function turnWatch(root: string): TurnWatch {
     if (info && !now) {
       return 'lost';
     }
-    const before = was?.text ?? null;
+    const before = was ? was.text : (turn.host.get(path)?.before ?? null);
     const after = now?.text ?? '';
 
     return (before ?? '') === after && (before === null) === (info === null) ? null : { path, before, after };
@@ -149,7 +162,7 @@ export function turnWatch(root: string): TurnWatch {
   };
 
   const settle = async () => {
-    const paths = new Set([...baseline.keys(), ...unkept.keys(), ...(await listed(root))]);
+    const paths = new Set([...baseline.keys(), ...unkept.keys(), ...(await listed(root)), ...turn.host.keys()]);
     const sorted = [...paths].sort();
     const found = await Promise.all(sorted.map(changeOf));
     const net = await Promise.all(sorted.map(netOf));
@@ -162,5 +175,5 @@ export function turnWatch(root: string): TurnWatch {
     return found.filter((change): change is TurnChange => change !== null);
   };
 
-  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved };
+  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved, imported: () => turn.host.size > 0 };
 }
