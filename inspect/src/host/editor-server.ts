@@ -19,6 +19,7 @@ import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
 import { fileStorage, openBook, phoneBookPath, type BookStorage } from './phone/device-book';
 import { Pairing } from './phone/pairing';
 import type { Peer } from './phone/phone-session';
+import type { Elsewhere } from './phone/elsewhere';
 import { phoneSays, VIA_PHONE } from './phone/phone-standing';
 import { computerLabel, lanAddress, lanAddresses, localNames, phoneServer } from './phone/phone-server';
 import { phoneRoutes } from './phone/phone-routes';
@@ -87,7 +88,7 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer, elsewhere?: Elsewhere): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const early: HostMessage[] = [];
@@ -125,7 +126,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   const gate = editGate();
   let allowed: (request: IncomingMessage) => boolean = () => false;
-  const phoneHost = phoneServer({ book: await openBook(phoneStorage), pairing: new Pairing(), adopt: (peer) => adopt(peer, undefined), address: lanAddress, addresses: lanAddresses, names: localNames, label: computerLabel });
+  const phoneHost = phoneServer({ book: await openBook(phoneStorage), pairing: new Pairing(), adopt: (peer) => adopt(peer, undefined), elsewhere, address: lanAddress, addresses: lanAddresses, names: localNames, label: computerLabel });
   const phone = phoneRoutes(phoneHost, PHONE_PATH);
 
   const server = createServer(async (request, response) => {

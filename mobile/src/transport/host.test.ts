@@ -1079,3 +1079,15 @@ describe('pictures in a chat', () => {
     expect(seen.map((event) => (event.kind === EventKind.Refused ? event.of : null))).toEqual(['ai-send', 'ai-rename']);
   });
 });
+
+describe('a chat of a project the computer has not opened', () => {
+  it('names the chat when it asks for a picture, so the computer can find it', () => {
+    const { link, sent } = fakeLink();
+    const transport = new HostTransport(link);
+
+    void transport.image('away:k:c1', { hash: 'h', mimeType: 'image/png' }).catch(() => undefined);
+    void transport.image('own', { hash: 'i', mimeType: 'image/png' }).catch(() => undefined);
+
+    expect(sent).toEqual([{ kind: 'ai-image-get', image: { hash: 'h', mimeType: 'image/png' }, chat: 'away:k:c1' }, { kind: 'ai-image-get', image: { hash: 'i', mimeType: 'image/png' } }]);
+  });
+});

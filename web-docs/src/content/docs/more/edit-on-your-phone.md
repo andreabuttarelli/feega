@@ -15,6 +15,10 @@ In the Feega app on iPad, a window wider than 600 px opens the desktop editor wi
 
 A chat open on your computer and on your phone is the same chat, live: the same messages in the same order, replies as they are written, and questions that close everywhere once you answer one. After the phone sleeps or loses the connection, it catches up. The phone keeps the chats you opened, encrypted, shows them at once, and clears them when you sign out or unpair. Opening a chat on the phone does not change what your computer shows. Both sides need a current version of Feega.
 
+## Chats of your other projects
+
+A paired phone also lists the chats of the other projects you have opened in the Feega app on that computer, or of every `--root` folder of `feega host`. You can read them and their pictures without opening the project. They are read only: open the project on your computer to write there. The list updates when you refresh it, not live. Removing a project from your recent projects, or unpairing the phone, ends access. Guests, share links and teammates never see them.
+
 ## The page
 
 Your page fills the screen at the phone's own width, live, not a shrunken canvas. It opens in **use** mode: scroll and follow links as a visitor would. The pen button at the top right switches to **edit** mode, where a tap selects an element, and the hand returns to use mode.

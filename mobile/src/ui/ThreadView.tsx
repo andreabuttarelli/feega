@@ -23,6 +23,7 @@ import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import { choicesOf, suggested, type Choice } from '../state/new-chat';
+import { AWAY_NOTICE, isAway } from '../transport/away';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
@@ -446,7 +447,7 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
               <Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
-          ListEmptyComponent={loaded && !working ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
+          ListEmptyComponent={loaded && !working && !isAway(id) ? <EmptyChat onSuggest={setDraft} speaker={speaker} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
@@ -475,24 +476,28 @@ export function ThreadView({ id, project, seed, onThread, onStatus }: Props) {
       )}
       {aboveLine === AboveLine.Place && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
       {aboveLine === AboveLine.Upgrade && <UpgradeLine thread={id} setup={setup} />}
-      <Composer
-        value={draft}
-        onChange={setDraft}
-        dot={feegoDot}
-        above={
-          <>
-            <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
-            <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
-          </>
-        }
-        inputRef={field}
-        speaker={speaker}
-        onSend={send}
-        onStop={() => transport.stop(id)}
-        onFace={() => setMenu(true)}
-        working={working}
-        placeholder={working ? 'Add a message for the agent' : undefined}
-      />
+      {isAway(id) ? (
+        <Text style={styles.away}>{AWAY_NOTICE}</Text>
+      ) : (
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          dot={feegoDot}
+          above={
+            <>
+              <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
+              <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
+            </>
+          }
+          inputRef={field}
+          speaker={speaker}
+          onSend={send}
+          onStop={() => transport.stop(id)}
+          onFace={() => setMenu(true)}
+          working={working}
+          placeholder={working ? 'Add a message for the agent' : undefined}
+        />
+      )}
       {menu && (
         <FeegoMenu
           thread={id === NEW_CHAT ? null : id}
@@ -552,5 +557,6 @@ const styles = StyleSheet.create({
   entry: { gap: space.s2 },
   reviews: { gap: space.s3, paddingTop: space.s4 },
   jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile },
+  away: { color: color.text3, fontFamily: face.body, fontSize: font.label, textAlign: 'center', padding: space.s4 },
   working: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.label },
 });
