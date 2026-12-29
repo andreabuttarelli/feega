@@ -53,7 +53,14 @@ describe('what check:touched runs', () => {
   });
 
   it('ignores files that no test or type check reads', () => {
-    expect(checkPlan(['web-docs/a.md', 'README.md'], graph)).toEqual({ tests: [], dom: [], mobile: [], projects: [], workflows: [] });
+    expect(checkPlan(['web-docs/a.md', 'README.md'], graph)).toEqual({ tests: [], dom: [], mobile: [], landing: [], projects: [], workflows: [] });
+  });
+
+  it('runs landing tests apart from the root ones', () => {
+    const plan = checkPlan(['landing/src/lib/a.test.ts'], graph);
+
+    expect(plan.landing).toEqual(['landing/src/lib/a.test.ts']);
+    expect(plan.tests).toEqual([]);
   });
 
   it('runs mobile tests and its type check apart from the root ones', () => {

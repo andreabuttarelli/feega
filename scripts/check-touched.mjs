@@ -21,6 +21,7 @@ const SKIPPED_DIRS = new Set(['node_modules', '.svelte-kit', 'dist', 'impact-fix
 const PROJECT_PREFIXES = { inspect: ['inspect/'], mobile: ['mobile/'], root: ['src/', 'packages/'] };
 const ROOT_PROJECT = 'root';
 const MOBILE_TEST = /^mobile\//;
+const LANDING_TEST = /^landing\//;
 const SUFFIXES = ['', '.ts', '.svelte', '.mjs', '.js', '/index.ts', '/index.js'];
 
 const projectOf = (file) => Object.keys(PROJECT_PREFIXES).find((name) => PROJECT_PREFIXES[name].some((prefix) => file.startsWith(prefix)));
@@ -79,7 +80,7 @@ export function checkPlan(changed, graph) {
   const projects = new Set(changed.map(projectOf).filter(Boolean));
   const ordered = [...tests];
 
-  return { tests: ordered.filter((file) => !DOM_TEST_FILE.test(file) && !MOBILE_TEST.test(file)), mobile: ordered.filter((file) => MOBILE_TEST.test(file)), dom: ordered.filter((file) => DOM_TEST_FILE.test(file)), projects: [...projects], workflows: changed.filter((file) => WORKFLOW_FILE.test(file)) };
+  return { tests: ordered.filter((file) => !DOM_TEST_FILE.test(file) && !MOBILE_TEST.test(file) && !LANDING_TEST.test(file)), mobile: ordered.filter((file) => MOBILE_TEST.test(file)), landing: ordered.filter((file) => LANDING_TEST.test(file)), dom: ordered.filter((file) => DOM_TEST_FILE.test(file)), projects: [...projects], workflows: changed.filter((file) => WORKFLOW_FILE.test(file)) };
 }
 
 function walk(dir, out) {
@@ -173,7 +174,7 @@ const checkOf = (project, env, changed) => {
 async function main() {
   const changed = changedFiles();
   const plan = checkPlan(changed, importGraph());
-  console.log(`changed ${changed.length} files: ${plan.tests.length + plan.dom.length} test files, ${plan.projects.length} projects to type check`);
+  console.log(`changed ${changed.length} files: ${plan.tests.length + plan.dom.length + plan.mobile.length + plan.landing.length} test files, ${plan.projects.length} projects to type check`);
   const svelteProjects = plan.projects.filter((project) => project !== 'mobile');
   const lent = svelteProjects.length > 0 && !existsSync(ENV_FILE);
   if (lent) {
@@ -191,6 +192,9 @@ async function main() {
   }
   if (plan.mobile.length) {
     jobs.push(run('mobile tests', 'npx', ['vitest', 'run', ...plan.mobile.map((file) => file.replace(/^mobile\//, ''))], process.env, 'mobile'));
+  }
+  if (plan.landing.length) {
+    jobs.push(run('landing tests', 'npx', ['vitest', 'run', ...plan.landing.map((file) => file.replace(LANDING_TEST, ''))], process.env, 'landing'));
   }
   if (plan.workflows.length) {
     jobs.push(run('actionlint', 'actionlint', ['-shellcheck=', ...plan.workflows]));
