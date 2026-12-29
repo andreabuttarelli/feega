@@ -5,16 +5,25 @@ import { GITHUB_SETTINGS_PATH } from '$lib/github-account/status';
 import { projectPathOf } from '$lib/projects/paths';
 import { openProject, type OpenedProject } from '$lib/server/cloud/project-access';
 import { installUrlOf } from '$lib/server/cloud-vm/github';
+import { refusalOf } from '$lib/server/cloud-sandbox/edit-gate';
+import { sandboxDeps } from '$lib/server/cloud-sandbox/deps';
 import { cloudRoute } from '$lib/server/cloud-vm/call';
 import { teamInstallationIds } from '$lib/server/github-account/team-live';
 import { githubAppIdOf, githubAppRepo } from '$lib/server/mcp/github-repo';
 import { ToolRefusal, type Snapshot } from '$lib/server/mcp/ports';
-import { BoardsRefusal, boardFileUrl, type BoardsProject } from '$lib/web-boards/types';
+import { BoardsRefusal, Editing, boardFileUrl, type BoardsProject } from '$lib/web-boards/types';
+import { isSafeId } from '../../../../packages/boards/src/model';
 import { boardFile, frameFiles, listBoards, openBoard } from './boards';
+import { editFactsOf, missingContents } from './edit-facts';
+import { askedOf, titleOf } from './edit-input';
 import { BoardsRefused } from './refused';
 import { repoFiles, type RepoFiles } from './repo-files';
+import { createBoard, saveBoard, type Saving } from './save';
+import { shownWork } from './shown-work';
 import { sourcesOf } from './sources';
+import { mayWrite } from './write-rate';
 
+const JSON_TYPE = 'application/json';
 const APP_ORIGIN = 'https://oh.feega.app';
 const DEFAULT_REF = 'HEAD';
 const REPO = /^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/;
@@ -24,12 +33,20 @@ const FILE_HEADERS = { ...PRIVATE, 'content-security-policy': "sandbox; default-
 const STATUS: Record<BoardsRefusal, number> = {
   [BoardsRefusal.NoConnection]: 409,
   [BoardsRefusal.NotFound]: 404,
-  [BoardsRefusal.TooLarge]: 413
+  [BoardsRefusal.TooLarge]: 413,
+  [BoardsRefusal.Forbidden]: 403,
+  [BoardsRefusal.Invalid]: 422,
+  [BoardsRefusal.Owned]: 409,
+  [BoardsRefusal.Busy]: 409,
+  [BoardsRefusal.TooOften]: 429,
+  [BoardsRefusal.Secret]: 422
 };
 
-type Opened = { files: RepoFiles; project: OpenedProject['project']; shown: BoardsProject };
+type Opened = { files: RepoFiles; project: OpenedProject['project']; shown: BoardsProject; how: Editing };
 
 type Reading = (opened: Opened, event: RequestEvent) => Promise<Response>;
+
+type Writing = (ask: Saving, event: RequestEvent, body: Record<string, unknown>) => Promise<Response>;
 
 async function snapshotOf({ orgId, repo, branch }: OpenedProject['project']): Promise<Snapshot> {
   if (!repo || !REPO.test(repo)) {
@@ -50,6 +67,14 @@ async function snapshotOf({ orgId, repo, branch }: OpenedProject['project']): Pr
 
 const editPathOf = ({ repo, branch }: OpenedProject['project']): string | null => (repo ? `${projectPathOf(repo)}${branch ? `?${new URLSearchParams({ ref: branch })}` : ''}` : null);
 
+function refusedAs(error: unknown): Response {
+  if (!(error instanceof BoardsRefused)) {
+    throw error;
+  }
+
+  return json({ error: error.refusal, ...(error.item && { item: error.item }) }, { status: STATUS[error.refusal], headers: PRIVATE });
+}
+
 const boardsRoute =
   (reading: Reading): RequestHandler =>
   (event) =>
@@ -60,25 +85,57 @@ const boardsRoute =
       }
 
       try {
-        const files = repoFiles(await snapshotOf(opened.project));
+        const branch = await snapshotOf(opened.project);
+        const { snapshot, how } = await shownWork(opened.project, branch);
         const shown = { name: opened.project.name, edit: opened.canEdit ? editPathOf(opened.project) : null };
 
-        return await reading({ files, project: opened.project, shown }, event);
+        return await reading({ files: repoFiles(snapshot), project: opened.project, shown, how: opened.canEdit ? how : Editing.Off }, event);
       } catch (error) {
-        if (error instanceof BoardsRefused) {
-          return json({ error: error.refusal }, { status: STATUS[error.refusal], headers: PRIVATE });
+        return refusedAs(error);
+      }
+    }, OrgAction.View)(event);
+
+const boardsWrite =
+  (writing: Writing): RequestHandler =>
+  (event) =>
+    cloudRoute(async (call, url, body) => {
+      if (event.request.headers.get('origin') !== url.origin || !event.request.headers.get('content-type')?.startsWith(JSON_TYPE)) {
+        return refusedAs(new BoardsRefused(BoardsRefusal.Forbidden));
+      }
+      const opened = await openProject(call.sessionToken, url.searchParams.get('project'), OrgAction.Edit);
+      if (opened instanceof Response) {
+        return opened;
+      }
+      const unpaid = await refusalOf(opened.supabase, opened.project.orgId, opened.user.id);
+      if (unpaid) {
+        return unpaid;
+      }
+
+      try {
+        const { project, user } = opened;
+        const deps = sandboxDeps();
+        if (!deps || !project.repo) {
+          throw new BoardsRefused(BoardsRefusal.NoConnection);
         }
-        throw error;
+        if (!mayWrite(`${user.id}:${project.id}`, Date.now())) {
+          throw new BoardsRefused(BoardsRefusal.TooOften);
+        }
+
+        return await writing({ deps, project: { ...project, repo: project.repo }, snapshot: () => snapshotOf(project) }, event, body);
+      } catch (error) {
+        return refusedAs(error);
       }
     }, OrgAction.View)(event);
 
 export const listRoute = boardsRoute(async ({ files, shown }) => json({ project: shown, boards: await listBoards(files) }, { headers: PRIVATE }));
 
-export const openRoute = boardsRoute(async ({ files, project, shown }, { params }) => {
+export const openRoute = boardsRoute(async ({ files, project, shown, how }, { params }) => {
   const board = params.board ?? '';
   const opened = await openBoard(files, board, (item) => boardFileUrl(project.id, board, item));
 
-  return json({ project: shown, ...opened }, { headers: PRIVATE });
+  const editing = how === Editing.Here ? await editFactsOf(files, opened.board) : { how };
+
+  return json({ project: shown, ...opened, editing }, { headers: PRIVATE });
 });
 
 export const fileRoute = boardsRoute(async ({ files }, { params }) => {
@@ -88,3 +145,16 @@ export const fileRoute = boardsRoute(async ({ files }, { params }) => {
 });
 
 export const sourceRoute = boardsRoute(async ({ files }, { params }) => json({ files: await sourcesOf(files, await frameFiles(files, params.board ?? '')) }, { headers: PRIVATE }));
+
+export const saveRoute = boardsWrite(async (ask, { params }, body) => {
+  const board = params.board ?? '';
+  if (!isSafeId(board)) {
+    throw new BoardsRefused(BoardsRefusal.NotFound);
+  }
+  const asked = askedOf(body);
+  const { sheet, conflicts, read } = await saveBoard(ask, board, asked);
+
+  return json({ ...sheet, conflicts, contents: await missingContents(sheet, asked, read) }, { headers: PRIVATE });
+});
+
+export const createRoute = boardsWrite(async (ask, _event, body) => json({ id: await createBoard(ask, titleOf(body)) }, { headers: PRIVATE }));

@@ -21,6 +21,7 @@ import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './auto
 import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, deltaScript, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
+import { bringWebEdits } from './web-edits';
 import { settleWatcher } from './settle-watcher';
 import { gunzipSync } from 'node:zlib';
 import { carryCopyPrefix } from '../../../../packages/carry-on/src/copy-path';
@@ -541,9 +542,16 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     return false;
   }
 
+  const brought = await bringWebEdits(machinesOf(deps), row).catch(() => null);
+  if (!brought) {
+    await deps.provider.stop(name).catch(() => undefined);
+
+    return false;
+  }
+
   const behind = row.baseSha !== input.sha;
   const update = behind ? await updateDisk(deps, name, row, input) : EMPTY_REPORT;
-  await noteUpdate(deps, input, update ? update.clashes : [behindClash()], behind && update ? (input.sha as string) : null);
+  await noteUpdate(deps, input, [...brought, ...(update ? update.clashes : [behindClash()])], behind && update ? (input.sha as string) : null);
 
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);

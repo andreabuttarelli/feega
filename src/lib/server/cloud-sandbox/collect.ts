@@ -5,7 +5,7 @@ import type { Change, FileMode } from './save-out';
 
 export type Run = (script: string) => Promise<string>;
 
-export type BaseEntry = { path: string; sha: string; mode: string };
+export type BaseEntry = { path: string; sha: string; mode: string; size?: number };
 
 export type TooBig = { path: string; bytes: number };
 
