@@ -1,3 +1,4 @@
+import { stillLocal } from '../../../packages/chat-mirror/src';
 import { EventKind, ItemKind, type Item, type PlanEntry, type ThreadEvent } from '../transport/types';
 
 const grown = (items: Item[], kind: ItemKind.Agent | ItemKind.Thought, text: string): Item[] => {
@@ -36,18 +37,20 @@ export function withoutLastSaid(items: Item[], text: string): Item[] {
   return at === -1 ? items : items.filter((_, index) => index !== at);
 }
 
-export function withFirst(history: Item[], first: string | null): Item[] {
+export function withFirst(history: Item[], first: string | null, mid?: string): Item[] {
   if (first === null || history.some((item) => item.kind === ItemKind.User && item.text === first)) {
     return history;
   }
 
-  return [{ kind: ItemKind.User, text: first }, ...history];
+  return [{ kind: ItemKind.User, text: first, ...(mid && { mids: [mid], local: true as const }) }, ...history];
 }
 
 export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
   switch (event.kind) {
+    case EventKind.Mirrored:
+      return [...event.items, ...stillLocal(items, event.items)];
     case EventKind.Said:
-      return [...items, { kind: ItemKind.User, text: event.text, context: event.context ?? null, ...(event.images?.length && { images: event.images }) }];
+      return [...items, { kind: ItemKind.User, text: event.text, context: event.context ?? null, ...(event.images?.length && { images: event.images }), ...(event.mid && { mids: [event.mid], local: true as const }) }];
     case EventKind.Delta:
       return grown(items, ItemKind.Agent, event.text);
     case EventKind.Thinking:
@@ -61,10 +64,11 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
     case EventKind.Preview:
       return [...items, { kind: ItemKind.Preview, preview: event.preview }];
     case EventKind.Permission:
-      return [...items, { kind: ItemKind.Permission, id: event.id, title: event.title, options: event.options, diffs: event.diffs }];
+      return [...items, { kind: ItemKind.Permission, id: event.id, title: event.title, options: event.options, diffs: event.diffs, ...(event.reason && { reason: event.reason }) }];
     case EventKind.Answered:
       return items.filter((item) => !(item.kind === ItemKind.Permission && item.id === event.id));
     case EventKind.Failed:
+      return [...items, { kind: ItemKind.Error, text: event.text, ...(event.local && { local: true as const }) }];
     case EventKind.Refused:
       return [...items, { kind: ItemKind.Error, text: event.text }];
     case EventKind.Unsent:

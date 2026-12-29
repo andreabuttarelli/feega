@@ -64,7 +64,8 @@ export enum EventKind {
   Queue = 'queue',
   Finished = 'finished',
   Refused = 'refused',
-  Unsent = 'unsent'
+  Unsent = 'unsent',
+  Mirrored = 'mirrored'
 }
 
 export type PlanEntry = { content: string; status: string };
@@ -75,6 +76,10 @@ export enum PeerKind {
 }
 
 export type PeerFrom = { slug: string; name: string; provider: string; chat: string | null };
+
+export type TaskCard = { title: string; rows: { title: string; detail?: string }[]; queued: number };
+
+export type ConnectAction = { label: string; toolkit: string };
 
 export type Preview = { id: string; title: string; route: string; url: string };
 
@@ -145,12 +150,12 @@ export type SentImage = ImageRef | { uri: string };
 export type SendPicture = { mimeType: string; data: string };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context?: string | null; images?: SentImage[]; imported?: true }
+  | { kind: ItemKind.User; text: string; context?: string | null; images?: SentImage[]; imported?: true; origin?: string; task?: TaskCard; connect?: ConnectAction[]; setup?: true; mids?: string[]; local?: true }
   | { kind: ItemKind.Agent; text: string; imported?: true }
   | { kind: ItemKind.Tool; tool: ToolStep; imported?: true }
   | { kind: ItemKind.Preview; preview: Preview }
-  | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
-  | { kind: ItemKind.Error; text: string; unsent?: true }
+  | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[]; reason?: string }
+  | { kind: ItemKind.Error; text: string; unsent?: true; local?: true }
   | { kind: ItemKind.Note; text: string }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Plan; entries: PlanEntry[] }
@@ -158,16 +163,17 @@ export type Item =
   | { kind: ItemKind.Imported; items: Item[] };
 
 export type ThreadEvent =
-  | { kind: EventKind.Said; text: string; context?: string | null; images?: SentImage[] }
+  | { kind: EventKind.Mirrored; items: Item[] }
+  | { kind: EventKind.Said; text: string; context?: string | null; images?: SentImage[]; mid?: string }
   | { kind: EventKind.Delta; text: string }
   | { kind: EventKind.Tool; tool: ToolStep }
   | { kind: EventKind.Preview; preview: Preview }
-  | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
+  | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[]; reason?: string }
   | { kind: EventKind.Thinking; text: string }
   | { kind: EventKind.Retried }
   | { kind: EventKind.Planned; entries: PlanEntry[] }
   | { kind: EventKind.Answered; id: string }
-  | { kind: EventKind.Failed; text: string }
+  | { kind: EventKind.Failed; text: string; local?: true }
   | { kind: EventKind.Notice; text: string }
   | { kind: EventKind.Working; working: boolean }
   | { kind: EventKind.Queue; queue: Queued[] }
@@ -215,7 +221,7 @@ export type StartTarget = { provider: string; slug?: string; project?: string };
 
 export type Subagent = { id: string; chat: string; name: string; startedAt: number; status: string };
 
-export type Attach = { context: string | null; files: { name: string; path: string }[]; pictures?: SendPicture[] };
+export type Attach = { mid?: string; context: string | null; files: { name: string; path: string }[]; pictures?: SendPicture[] };
 
 export type BoardItemRef = { id: string; kind: string; name?: string; content: string; x: number; y: number; w: number; h: number };
 

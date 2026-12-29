@@ -1,4 +1,4 @@
-import { HostTransport, type HostLink } from './host';
+import { HostTransport, type Mirrors, type HostLink } from './host';
 import type { Computer } from './host-pair';
 import type { SocketTarget } from './relay';
 import type { Outbox } from './outbox';
@@ -49,11 +49,11 @@ const ADAPTERS: Record<ConnectionKind, Adapter> = {
   }
 };
 
-export async function connect(connection: Connection, ports: ConnectPorts, outbox: Outbox | null = null): Promise<HostTransport> {
+export async function connect(connection: Connection, ports: ConnectPorts, outbox: Outbox | null = null, mirrors?: Mirrors): Promise<HostTransport> {
   const adapter = ADAPTERS[connection.kind];
   const link = await ports.open(await adapter.target(connection, ports));
 
-  return new HostTransport(link, adapter.route, outbox);
+  return new HostTransport(link, adapter.route, outbox, mirrors);
 }
 
 export const connectionLabel = (connection: Connection): string => ADAPTERS[connection.kind].label(connection);

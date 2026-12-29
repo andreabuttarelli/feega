@@ -121,6 +121,26 @@ const send: Said = (message) => {
   return files ? { ...kept, files } : null;
 };
 
+const isId = (value: unknown): value is string => isShort(value, MAX_ID) && SAFE_ID.test(value);
+
+const named: Said = (message) => {
+  const kept = send(message);
+
+  return kept && isId(message.mid) ? { ...kept, mid: message.mid } : kept;
+};
+
+const heldBy = (have: unknown): { have?: Wire } => {
+  const held = have as Wire | null | undefined;
+
+  return typeof held === 'object' && held !== null && isId(held.epoch) && Number.isInteger(held.seq) ? { have: pick(held, ['epoch', 'seq']) } : {};
+};
+
+const openChat: Said = (message) => {
+  const kept = textFields(['chat'], ['request'])(message);
+
+  return kept && { ...kept, ...heldBy(message.have) };
+};
+
 const switchAgent: Said = (message) => (isShort(message.chat, MAX_ID) && isOneOf(AcpId, message.agent) && (message.slug === undefined || isSlug(message.slug)) ? pick(message, ['kind', 'chat', 'agent', 'slug']) : null);
 
 const HASH = /^[0-9a-f]{64}$/;
@@ -221,8 +241,8 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
   [PhoneSet.Chats]: {
     'ai-list': passing,
     'ai-start': textFields(['agent'], ['slug', 'request', 'project']),
-    'ai-open': textFields(['chat'], ['request']),
-    'ai-send': send,
+    'ai-open': openChat,
+    'ai-send': named,
     'ai-switch': switchAgent,
     'ai-cancel': textFields([], ['chat']),
     'ai-queue-edit': queueEdit,
@@ -283,6 +303,7 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'ai-chats': whole,
     'ai-chat': whole,
     'ai-event': whole,
+    'ai-change': whole,
     'ai-state': whole,
     'ai-queue': whole,
     subagents: whole,

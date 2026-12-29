@@ -604,7 +604,8 @@ import { canvasSurface } from './canvas-surface';
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import { markChanged, previewFresh, addToChat, currentPageSpec } from './preview-state.svelte';
   import { PreviewKind } from '../agents/preview';
-  import { ai, aiHeard, aiRun as runHere, aiSaid, RunMode } from './ai-state.svelte';
+  import { ai, aiHeard, aiResync, aiRun as runHere, aiSaid, RunMode } from './ai-state.svelte';
+  aiResync(toHost);
   import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
   import { BACKGROUND_KINDS, Destination } from './background-kinds';
@@ -5342,6 +5343,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentPresence]: cloudAgentHeard,
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
+    [ToView.AiChange]: aiHeard,
     [ToView.AiQueue]: aiHeard,
     [ToView.AiUpgrade]: aiHeard,
     [ToView.AiPolicy]: aiHeard,

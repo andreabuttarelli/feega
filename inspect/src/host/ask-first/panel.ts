@@ -11,7 +11,7 @@ type Proposing = Extract<HostMessage, { kind: ToHost.Propose }>;
 type Chat = {
   slugOf: (id?: string) => string | null;
   chatIdOf: (slug: string) => string | undefined;
-  exchange: (id: string | undefined, typed: string, reply: string) => void;
+  exchange: (id: string | undefined, typed: string, reply: string, by?: Sender) => void;
   start: (agent: NonNullable<Sending['run']>, role: RoleStart | null, placed?: (chat: string) => void, request?: string) => Promise<unknown>;
   send: (text: string, context: string | null, images: Sending['images'], id?: string, by?: Sender, files?: Sending['files'], brief?: string) => Promise<unknown>;
 };
@@ -25,9 +25,10 @@ export function panelSend({ asks, ai, roleOf, authored }: Deps): (m: Sending, no
     const slug = m.origin === MessageOrigin.Feega ? null : (m.slug ?? ai.slugOf(m.chat));
     const heard = slug === null ? { kind: HeardKind.Pass as const } : await asks.heard(slug, m.text);
     const starts = Boolean(m.run) && !m.chat;
+    const sender = m.mid ? { ...authored(m), mids: [m.mid] } : authored(m);
     const chat = starts ? undefined : (m.chat ?? (heard.kind === HeardKind.Pass || slug === null ? undefined : ai.chatIdOf(slug)));
     if (heard.kind === HeardKind.Settled) {
-      ai.exchange(chat, m.text, heard.ack);
+      ai.exchange(chat, m.text, heard.ack, sender);
 
       return;
     }
@@ -35,6 +36,6 @@ export function panelSend({ asks, ai, roleOf, authored }: Deps): (m: Sending, no
       await ai.start(m.run, await roleOf(m.slug), undefined, m.request);
     }
 
-    await ai.send(m.text, m.context, m.images, chat, authored(m), m.files, heard.kind === HeardKind.Brief ? heard.brief : note);
+    await ai.send(m.text, m.context, m.images, chat, sender, m.files, heard.kind === HeardKind.Brief ? heard.brief : note);
   };
 }
