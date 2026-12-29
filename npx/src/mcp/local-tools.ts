@@ -1,3 +1,4 @@
+import { designTools } from './design-tools';
 import { z } from 'zod';
 import { editorFor, missingText, type EditorEntry, type EditorRegistry, type Want } from '../../../inspect/src/host/local-bridge/editors';
 import { LinkMode, liveOf, reviewLinkOf, type Git } from '../../../inspect/src/host/review-link';
@@ -202,6 +203,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
         return reply.data;
       }
     }),
+    ...designTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...penpotTools({ credentials: penpotCredentials({ vars: () => projectVars(cwd), keys: fileAccessKeys(), trusted: fileTrustedHosts() }), read: penpotFile }),
     feega_editors: {
       description: 'The Feega editors running on this machine, with the project of each and when it was last used.',

@@ -59,7 +59,10 @@ enum PaintTarget {
 }
 
 type Sizing = { kind: SizingKind; value: number };
+export type ImageUrlOf = (url: string) => string | null;
+
 type Walk = {
+  imageUrl?: ImageUrlOf;
   nodes: Map<string, Json>;
   vars: Map<string, Json>;
   leftOut: Map<LeftOutKind, number>;
@@ -333,12 +336,15 @@ function svgGradient(fill: Json, width: number, height: number, theme: Theme, wa
   };
 }
 
-type PaintSummary = { solid: string | null; gradients: string[]; topGradient: Json | null };
+type PaintSummary = { solid: string | null; gradients: string[]; topGradient: Json | null; pictureSize: string | null };
+
+const PICTURE_SIZING: Record<string, string> = { fit: 'contain', stretch: '100% 100%' };
 
 function readFills(raw: unknown, theme: Theme, walk: Walk): PaintSummary {
   let solid: string | null = null;
   const gradients: string[] = [];
   let topGradient: Json | null = null;
+  let pictureSize: string | null = null;
 
   for (const item of asList(raw)) {
     if (typeof item === 'string') {
@@ -355,6 +361,12 @@ function readFills(raw: unknown, theme: Theme, walk: Walk): PaintSummary {
     }
 
     const type = textOf(fill.type);
+    const picture = type === 'image' ? walk.imageUrl?.(textOf(fill.url)) : null;
+    if (picture) {
+      gradients.push(`url("${picture}")`);
+      pictureSize = PICTURE_SIZING[textOf(fill.mode)] ?? 'cover';
+      continue;
+    }
     if (type in LEFT_OUT_FILLS) {
       markLeftOut(walk, LEFT_OUT_FILLS[type]);
       continue;
@@ -375,7 +387,7 @@ function readFills(raw: unknown, theme: Theme, walk: Walk): PaintSummary {
     }
   }
 
-  return { solid, gradients, topGradient };
+  return { solid, gradients, topGradient, pictureSize };
 }
 
 function radiusOf(node: Json, theme: Theme, walk: Walk): string | null {
@@ -431,8 +443,9 @@ function readStroke(node: Json, theme: Theme, walk: Walk): StrokeSpec | null {
     return null;
   }
 
-  const sides = isObject(node.strokeWidth)
-    ? Object.fromEntries(STROKE_SIDES.map((side) => [side, Math.max(0, numOf(node.strokeWidth[side], theme, walk))]))
+  const thickness = node.strokeWidth;
+  const sides = isObject(thickness)
+    ? Object.fromEntries(STROKE_SIDES.map((side) => [side, Math.max(0, numOf(thickness[side], theme, walk))]))
     : null;
   const width = sides ? Math.max(...Object.values(sides)) : Math.max(0, numOf(node.strokeWidth, theme, walk));
   const align = textOf(node.strokeAlignment) || DEFAULT_STROKE_ALIGN;
@@ -766,12 +779,15 @@ function textDecls(node: Json, parent: ParentLayout, theme: Theme, walk: Walk): 
 
 function paintDecls(node: Json, target: PaintTarget, theme: Theme, walk: Walk): Decl[] {
   const decls: Decl[] = [];
-  const { solid, gradients } = readFills(node.fill, theme, walk);
+  const { solid, gradients, pictureSize } = readFills(node.fill, theme, walk);
   if (solid && target === PaintTarget.Box) {
     decls.push(['background-color', solid]);
   }
   if (gradients.length && target === PaintTarget.Box) {
     decls.push(['background-image', [...gradients].reverse().join(', ')]);
+    if (pictureSize) {
+      decls.push(['background-size', pictureSize], ['background-position', 'center'], ['background-repeat', 'no-repeat']);
+    }
   }
 
   const radius = radiusOf(node, theme, walk);
@@ -1204,7 +1220,7 @@ function indexTree(node: unknown, map: Map<string, Json>, depth = 0): void {
   }
 }
 
-export function pencilScene(file: unknown, frameId: string, theme?: Theme): PencilScene | null {
+export function pencilScene(file: unknown, frameId: string, theme?: Theme, imageUrl?: ImageUrlOf): PencilScene | null {
   if (!isObject(file)) {
     return null;
   }
@@ -1232,7 +1248,7 @@ export function pencilScene(file: unknown, frameId: string, theme?: Theme): Penc
     leftOut.set(LeftOutKind.Import, imports.length);
   }
 
-  const walk: Walk = { nodes, vars, leftOut, stack: new Set(), depth: 0 };
+  const walk: Walk = { nodes, vars, leftOut, stack: new Set(), depth: 0, imageUrl };
   const activeTheme = mergeTheme(defaultThemeOf(file), theme);
   const built = buildNode(root, ParentLayout.Root, activeTheme, new Map(), walk);
   const report: LeftOut[] = [...leftOut.entries()].map(([kind, count]) => ({ kind, count }));

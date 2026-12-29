@@ -1,0 +1,28 @@
+{
+  "version": "2.10",
+  "variables": {
+    "--brand": { "type": "color", "value": "#d9480f" },
+    "--ink": { "type": "color", "value": "#111111" },
+    "radius.card": { "type": "number", "value": 16 }
+  },
+  "children": [
+    {
+      "type": "frame", "id": "pricing", "name": "Pricing", "x": 0, "y": 0, "width": 1440, "height": 900, "layout": "vertical", "gap": 24, "padding": 64, "fill": "#ffffff",
+      "children": [
+        { "type": "text", "id": "pricing-title", "content": "Simple pricing", "fontSize": 48, "fontFamily": "Inter", "fontWeight": "700", "fill": "$--ink" },
+        { "type": "text", "id": "pricing-note", "content": "One plan, billed monthly", "fontSize": 18, "fontFamily": "Inter", "fill": "#555555" },
+        { "type": "frame", "id": "pricing-plan", "name": "Plan", "width": 360, "height": 220, "layout": "vertical", "gap": 12, "padding": 24, "cornerRadius": 16, "fill": "#f4f4f5", "children": [
+          { "type": "text", "id": "pricing-amount", "content": "$19", "fontSize": 40, "fontFamily": "Inter", "fill": "$--ink" },
+          { "type": "text", "id": "pricing-cta", "content": "Start now", "fontSize": 16, "fontFamily": "Inter", "fill": "$--brand" }
+        ] }
+      ]
+    },
+    {
+      "type": "frame", "id": "quote-card", "name": "Quote card", "x": 1600, "y": 0, "width": 280, "height": 160, "layout": "vertical", "gap": 8, "padding": 20, "cornerRadius": 12, "fill": "#111111",
+      "children": [ { "type": "text", "id": "quote-text", "content": "Loved it", "fontSize": 24, "fontFamily": "Inter", "fill": "#ffffff" } ]
+    },
+    {
+      "type": "frame", "id": "mark", "name": "Logo mark", "x": 1600, "y": 220, "width": 64, "height": 64, "reusable": true, "cornerRadius": 32, "fill": "$--brand", "children": []
+    }
+  ]
+}

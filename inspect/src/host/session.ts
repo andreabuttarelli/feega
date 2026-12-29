@@ -332,6 +332,9 @@ import { carrySession } from './carry-session';
 import { githubHost } from './github-account';
 import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
 import { designsHost } from './designs-host';
+import { designImport, penFiles } from './design-data/host';
+import { handoffOf } from './design-data/handoff';
+import { readPenpot } from './penpot/read-file';
 import { waitForPage } from './route-answers';
 import { httpPagePorts } from './http-page-ports';
 import { imageDownload } from './figma-download';
@@ -343,6 +346,7 @@ import { fileTrustedHosts } from './penpot/hosts';
 import { penpotCredentials } from './penpot/credentials';
 import { projectVars } from './data/env-file';
 import { HostPlace, penpotHost } from './penpot/penpot-import';
+import { penpotFile } from './penpot/client';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../sources';
 import { DesignTool } from './design-tool';
 import { appsHost } from './apps-host';
@@ -2249,6 +2253,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       context: async () => (await viewAsks.ask(AgentAsk.Context, false))?.text ?? null,
       canvasShot: (canvas) => canvasShotNow(canvas),
       flows: { save: flowsNow.saveForAgent },
+      designs: { run: (op, request) => designFiles.run(op, request) },
       boards: { show: async (board, item) => (post({ kind: ToView.BoardOpen, board, item }), void (await new Promise((done) => setTimeout(done, BOARD_SETTLE_MS)))) },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
@@ -2453,26 +2458,27 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   };
 
-  const figmaComponents = (): ComponentsDeps | null =>
-      platform.settings()[SettingKey.FigmaComponents] === true
-        ? {
-            project: async () => {
-              const items = await edits.designScan();
-              const scan = await componentsScanned(() => scanComponents(appRootNow(), usersOfFile));
+  const designProject = async () => {
+    const items = await edits.designScan();
+    const scan = await componentsScanned(() => scanComponents(appRootNow(), usersOfFile));
 
-              return figmaProject({
-                packageJson: await readFile(join(appRootNow(), 'package.json'), 'utf8').catch(() => null),
-                styling: (await stylingOf(appRootNow(), stylingChoice())) === Styling.Tailwind ? FigmaStyling.Tailwind : FigmaStyling.ScopedCss,
-                tokens: items.flatMap(({ token }) => (token ? [{ name: token.name, value: token.raw }] : [])),
-                rows: scan.rows,
-                read: (file) => readFile(join(appRootNow(), file), 'utf8').catch(() => ''),
-                pages: await pagesNow()
-              });
-            },
-            stored: async () => parseLinks(await readFile(join(appRootNow(), LINKS_FILE), 'utf8').catch(() => null)),
-            download: imageDownload({ trusted: platform.teams ? new URL(platform.teams.teamUrl).origin : null })
-          }
-        : null;
+    return figmaProject({
+      packageJson: await readFile(join(appRootNow(), 'package.json'), 'utf8').catch(() => null),
+      styling: (await stylingOf(appRootNow(), stylingChoice())) === Styling.Tailwind ? FigmaStyling.Tailwind : FigmaStyling.ScopedCss,
+      tokens: items.flatMap(({ token }) => (token ? [{ name: token.name, value: token.raw }] : [])),
+      rows: scan.rows,
+      read: (file) => readFile(join(appRootNow(), file), 'utf8').catch(() => ''),
+      pages: await pagesNow()
+    });
+  };
+
+  const designDeps = () => ({
+    project: designProject,
+    stored: async () => parseLinks(await readFile(join(appRootNow(), LINKS_FILE), 'utf8').catch(() => null)),
+    download: imageDownload({ trusted: platform.teams ? new URL(platform.teams.teamUrl).origin : null })
+  });
+
+  const figmaComponents = (): ComponentsDeps | null => (platform.settings()[SettingKey.FigmaComponents] === true ? designDeps() : null);
 
   const routeAnswers = async (route: string) => {
     const origin = running?.url;
@@ -2505,6 +2511,23 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     present: (tokens, source, note) => figma.present(DesignTool.Penpot, tokens, async () => source, note),
     shown: (view) => post({ kind: ToView.Penpot, view })
+  });
+  const replaceAsks = userAsk<string[]>({ post: (id, replaced) => void post({ kind: ToView.DesignAsk, id, replaced }) });
+  const penpotReads = { credentials: penpotCredentials({ vars: () => projectVars(root), keys: fileAccessKeys(), trusted: fileTrustedHosts() }), read: penpotFile };
+  const designFiles = designImport({
+    ...designDeps(),
+    root: () => appRootNow(),
+    kept: join(feegaHome(), 'designs'),
+    figma: () => platform.teams?.figma,
+    penpot: (url) => readPenpot(penpotReads, url),
+    scan: reviewDeps.scan,
+    write: reviewDeps.write,
+    confirm: replaceAsks.ask,
+    read: async (path) => {
+      const bytes = await readFile(join(appRootNow(), path)).catch(() => null);
+
+      return bytes && { text: bytes.toString('utf8'), base64: bytes.toString('base64') };
+    }
   });
   const drift = driftHost({ root: () => root, edits: () => edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
   let designRead = false;
@@ -3252,6 +3275,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
     [ToHost.FigmaPick]: (m) => figma.pick(m.id, m.edit),
     [ToHost.PenpotOpen]: () => penpot.open(),
+    [ToHost.DesignHandoff]: async (m) => post({ kind: ToView.DesignHandoff, handoff: await handoffOf(designFiles, m) }),
+    [ToHost.DesignFiles]: async () => post({ kind: ToView.DesignFiles, files: (await penFiles(appRootNow())).map((path) => relative(appRootNow(), path)) }),
+    [ToHost.DesignAnswer]: (m) => replaceAsks.answer(m.id, m.yes),
     [ToHost.PenpotKey]: (m) => penpot.key(m.instance, m.key),
     [ToHost.PenpotRead]: (m) => penpot.read(m.file, m.consent),
     [ToHost.PenpotTokens]: () => penpot.tokens(),

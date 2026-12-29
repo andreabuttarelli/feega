@@ -1,14 +1,14 @@
 import { fontFamilyOf } from '@feega/live-edit/known-values';
-import { docOfBoxes } from '@feega/figma-components/page-read';
+import { boxed, drawnScreen, type DrawnSize } from '../design-data/drawn';
 import type { ScreenSource } from '@feega/figma-components/page-plan';
-import { WidthClass, byWidthClass, isScreenSize, screenName, widthClassOf } from '@feega/figma-components/screens';
+import { isScreenSize, screenName, widthClassOf } from '@feega/figma-components/screens';
 import { camel, slug } from '@feega/figma-components/safe';
 import { NodeKind, PropKind, type BoxNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from '@feega/figma-components/tree';
 import { NodeKind as DrawnKind } from '../design-paste/design-node';
 import { nodeOf } from '../design-paste/drawn-tree';
 import type { DesignSource } from '../figma-components';
 import { boardsOf } from './file-outline';
-import { Naming, penpotScene } from '../penpot-paste/penpot-scene';
+import { Naming, Shapes, penpotScene } from '../penpot-paste/penpot-scene';
 
 type Json = Record<string, unknown>;
 type Group = { id: string; label: string; members: { component: Json; pairs: [name: string, value: string][] }[] };
@@ -116,7 +116,7 @@ export function penpotDesignFile(file: unknown): DesignFile {
 const SCREEN_ID_PREFIX = 'screen-';
 const SCREEN_FALLBACK = 'screen';
 
-type Drawn = { widthClass: WidthClass; width: number; height: number; root: BoxNode; warnings: string[] };
+type Drawn = DrawnSize;
 
 function boardSize(file: unknown, id: string, pageId: string): { width: number; height: number } {
   const index = objectOf(objectOf(objectOf(file).data).pagesIndex);
@@ -127,15 +127,15 @@ function boardSize(file: unknown, id: string, pageId: string): { width: number; 
 
 function drawnOf(file: unknown, id: string, pageId: string, name: string): Drawn | null {
   const { width, height } = boardSize(file, id, pageId);
-  const scene = isScreenSize(width, height) ? penpotScene(file, id, Naming.Plain, pageId) : null;
+  const scene = penpotScene(file, id, Naming.Plain, pageId, Shapes.Any);
   const [first] = scene?.nodes ?? [];
-  if (!scene || !first || first.kind !== DrawnKind.Box) {
+  if (!scene || !first) {
     return null;
   }
   const warnings: string[] = scene.leftOut ? [`${name}: ${scene.leftOut} images or embedded SVG left out`] : [];
-  const root = nodeOf(first, warnings) as BoxNode;
+  const root = boxed(name, scene.nodes.map((node) => nodeOf(node, warnings)), width, height);
 
-  return { widthClass: widthClassOf(width), width, height, root, warnings };
+  return { width, height, root, warnings };
 }
 
 export function penpotScreens(file: unknown): ScreenSource[] {
@@ -144,33 +144,43 @@ export function penpotScreens(file: unknown): ScreenSource[] {
 
   for (const { board, pageId } of boardsOf(file).pages.flatMap((page) => page.boards.map((each) => ({ board: each, pageId: page.id }))).filter(({ board }) => !mains.has(board.id))) {
     const name = screenName(board.name);
-    const drawn = drawnOf(file, board.id, pageId, name);
+    const { width, height } = boardSize(file, board.id, pageId);
+    const drawn = isScreenSize(width, height) ? drawnOf(file, board.id, pageId, name) : null;
     if (!drawn) {
       continue;
     }
     const group = groups.get(name.toLowerCase()) ?? { name, frames: [], warnings: [] };
     groups.set(name.toLowerCase(), group);
-    if (group.frames.some((each) => each.widthClass === drawn.widthClass)) {
-      group.warnings.push(`${name}: two ${drawn.widthClass} boards, "${board.name}" left out`);
+    if (group.frames.some((each) => widthClassOf(each.width) === widthClassOf(drawn.width))) {
+      group.warnings.push(`${name}: two ${widthClassOf(drawn.width)} boards, "${board.name}" left out`);
       continue;
     }
     group.frames.push(drawn);
   }
 
   return [...groups.values()].map(({ name, frames, warnings }) => {
-    const ordered = [...frames].sort((a, b) => byWidthClass(a.widthClass, b.widthClass));
-    const at = slug(name, SCREEN_FALLBACK);
-    const doc = () => docOfBoxes(name, at, ordered, [...warnings, ...ordered.flatMap((each) => each.warnings)]);
+    const screen = drawnScreen(`${SCREEN_ID_PREFIX}${slug(name, SCREEN_FALLBACK)}`, name, frames);
 
-    return {
-      id: `${SCREEN_ID_PREFIX}${at}`,
-      name,
-      slug: at,
-      warnings,
-      frames: ordered.map(({ widthClass, width, height, root, warnings: own }) => ({ widthClass, width, height, doc: () => docOfBoxes(name, at, [{ widthClass, root }], own) })),
-      doc
-    };
+    return { ...screen, warnings, doc: () => ({ ...screen.doc(), warnings: [...warnings, ...screen.doc().warnings] }) };
   });
+}
+
+export function penpotScreenOf(file: unknown, id: string, name: string, shapes: { id: string; pageId: string }[]): ScreenSource {
+  const drawn = shapes.flatMap((shape) => drawnOf(file, shape.id, shape.pageId, name) ?? []);
+  if (!drawn.length) {
+    throw new Error(`Nothing to convert for ${name}.`);
+  }
+
+  return drawnScreen(id, name, drawn);
+}
+
+export function penpotComponentOf(file: unknown, id: string, name: string, pageId: string): DesignComponent {
+  const drawn = drawnOf(file, id, pageId, name);
+  if (!drawn) {
+    throw new Error(`Nothing to convert for ${name}.`);
+  }
+
+  return { id, name, description: '', props: [], variants: [{ values: {}, root: drawn.root }], warnings: drawn.warnings };
 }
 
 const FONT_FAMILY_KEY = 'fontFamily';
