@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { OrgAction, can } from '$lib/org-roles';
-import { teamAccessOf } from '$lib/server/figma/access';
+import { appsAccess } from '$lib/server/composio/apps-access-live';
 import { Category } from '$lib/server/composio/categories';
 import { toolkitsPort } from '$lib/server/composio/instance';
 import { ToolkitsError, ToolkitsFailure } from '$lib/server/composio/toolkits-port';
@@ -27,7 +27,7 @@ const failed = (error: unknown) => {
 };
 
 export const GET: RequestHandler = async ({ request, url }) => {
-  const access = await teamAccessOf(request, url, null);
+  const access = await appsAccess(request, url, null);
   if (access instanceof Response) {
     return access;
   }
@@ -44,7 +44,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 };
 
 export const POST: RequestHandler = async ({ request, url }) => {
-  const access = await teamAccessOf(request, url, OrgAction.ManageApps);
+  const access = await appsAccess(request, url, OrgAction.ManageApps);
   if (access instanceof Response) {
     return access;
   }
@@ -61,7 +61,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 };
 
 export const DELETE: RequestHandler = async ({ request, url }) => {
-  const access = await teamAccessOf(request, url, OrgAction.ManageApps);
+  const access = await appsAccess(request, url, OrgAction.ManageApps);
   if (access instanceof Response) {
     return access;
   }
