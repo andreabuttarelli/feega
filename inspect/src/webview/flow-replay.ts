@@ -150,7 +150,7 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
     }
     streamed();
     if (!done.ok) {
-      return result({ index: at, fault: done.error ? Fault.Error : Fault.NotFound });
+      return result({ index: at, fault: done.error ? Fault.Error : Fault.NotFound, ...(done.error ? { detail: done.error } : {}) });
     }
     const expected = flow.steps[i + 1]?.url;
     current = done.url ?? expected ?? current;

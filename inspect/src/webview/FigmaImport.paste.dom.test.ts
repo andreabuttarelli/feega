@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FigmaStep, type FigmaView } from '../host/figma-view';
 import FigmaImport from './FigmaImport.svelte';
+import { ImportSource } from './import-sources';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -14,7 +15,7 @@ afterEach(() => {
 const none = () => undefined;
 
 function open(view: FigmaView | null, onpaste: (html: string) => void = none, onfile: (base64: string) => void = none, onpictures: (files: { name: string; base64: string }[]) => void = none) {
-  mounted = mount(FigmaImport, { target: document.body, props: { view, onsignin: none, onconnect: none, ondiff: none, onpaste, onfile, onpictures, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
+  mounted = mount(FigmaImport, { target: document.body, props: { view, start: ImportSource.Figma, onsignin: none, onconnect: none, ondiff: none, onpaste, onfile, onpictures, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
   flushSync();
 }
 

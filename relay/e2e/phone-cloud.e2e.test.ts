@@ -130,7 +130,7 @@ describe('the phone and a stand-in Cloud project through the real relay', () => 
       log: () => undefined,
       confirm: async () => true,
       account,
-      teams: new Proxy({ gatewayUrl: 'http://127.0.0.1:9', credits: async () => ({ enabled: true }), teams: async () => [] } as Record<string, unknown>, { get: (held, key: string) => held[key] }),
+      teams: new Proxy({ gatewayUrl: 'http://127.0.0.1:9', teamUrl: 'http://127.0.0.1:9/app/team', credits: async () => ({ enabled: true }), teams: async () => [] } as Record<string, unknown>, { get: (held, key: string) => held[key] }),
       stored: (key: string) => (key === AI_CHATS ? [MOVED] : undefined),
       onboarding: memoryOnboardingStore(),
       chatImagesDir: join(root, '.images'),

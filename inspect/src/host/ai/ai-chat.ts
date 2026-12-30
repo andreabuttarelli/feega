@@ -1,3 +1,4 @@
+import { awaitsAnswer, lastAgentText } from '../ask-first/waiting';
 import { CHANGES_KEPT, changeBetween, changesSince, PHONE_REQUEST_PREFIX, RESYNC_REQUEST_PREFIX, type Change, type Have } from '../../../../packages/chat-mirror/src';
 import { identitiesOf, type FeegoLook } from '../../../../packages/faces/src';
 import { WriteRoute } from '../proposals/chat-route';
@@ -8,11 +9,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
-import { AcpId, acpAgents, Billing, billingOf, launchOf, usesGateway, type AcpAgent } from './acp-agents';
+import { AcpId, acpAgents, Billing, billingOf, launchOf, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
-import { openCodeEnv } from './opencode-config';
-import { otherMakerOf, withoutModel } from './sold-models';
-import type { FeegaModel } from '../../../../src/lib/ai-models';
+import { openCodeEnv, openCodeModelOf } from './opencode-config';
+import { MODEL_CONFIG, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
+import { startingModelOf, type FeegaModel } from '../../../../src/lib/ai-models';
 
 export type { GatewayAccess };
 import type { Adapters } from './adapters';
@@ -28,7 +29,7 @@ import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
-import { AgentEventKind, ConfigCategory, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, ConfigCategory, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture, type OptionView } from './agent-session';
 import type { Attached } from '../../attachments';
 import { plainOf } from '../../pasted-text';
 import { createHash, randomUUID } from 'node:crypto';
@@ -63,6 +64,11 @@ const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const FEEGA_CUT_OFF = 'This answer was interrupted: Feega closed, and its relay on this computer closed with it. Your message was not sent again.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
+
+const CLAUDE_ONLY = 'This chat runs on Claude for now.';
+const SWITCH_WHEN_DONE = 'Wait for the answer to finish, then switch the model.';
+
+const EDITS_FRESH_MS = 60_000;
 const HOST_RESTARTED_NOTE = 'This answer was interrupted: Feega restarted. Your message was not sent again.';
 const TITLE_MAX = 40;
 const LAST_LINE_MAX = 120;
@@ -165,7 +171,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; undoIn?: Record<string, string>; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; startsOn?: string; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; face?: FeegoLook; name?: string; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true; cwd?: string; home?: string; undoIn?: Record<string, string>; pinned?: Record<string, string>; confined?: true; delegated?: true; compact?: CompactSetting };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -179,9 +185,10 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
+type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; elsewhere: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
+const IMPORT_KEPT = 'To take this import back, use Undo in the page toolbar. Later changes can stop it.';
 const TURN_AWAY = 'This turn changed another version. Go back to it to undo.';
 const TURN_GONE = 'This turn can no longer be undone.';
 const INTERRUPTED_NOTE = 'Interrupted by a restart. It was not run again.';
@@ -189,13 +196,14 @@ const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, elsewhere: false, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
   root: () => string;
   env: () => AgentEnv;
   open: OpenAgent;
+  confirmChange?: (paths: string[]) => Promise<boolean>;
   confirm: (question: string, yes: string) => Promise<boolean>;
   where: (dir: string) => string;
   view: () => string | null;
@@ -316,6 +324,8 @@ const titleFor = (text: string, by?: Sender): string => {
 
 export function aiChat(deps: AiChatDeps) {
   const relay = creditsRelay({ gateway: async () => (await deps.gateway?.()) ?? null });
+  let soldEdits: Record<string, number> = {};
+  let soldEditsAt = Number.NEGATIVE_INFINITY;
   const epoch = randomUUID();
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
@@ -385,7 +395,7 @@ export function aiChat(deps: AiChatDeps) {
     [...chats.values()]
       .filter((chat) => !chat.draft)
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) }));
 
   const postChats = () => (load(), post({ kind: ToView.AiChats, chats: rows(), active }));
 
@@ -444,6 +454,15 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const settledAll = (chat: string) => [...unanswered.entries()].filter(([, one]) => one.chat === chat).forEach(([key]) => settled(chat, key.slice(chat.length + 1)));
+
+  const reconfirmed = async (chat: Chat, ask: { id: string; options: OptionView[] }, paths: string[]) => {
+    if (!deps.confirmChange) {
+      return;
+    }
+    const yes = await deps.confirmChange(paths);
+
+    answer(ask.id, ask.options.find((option) => option.allows === yes && !option.always)?.id ?? null, chat.record.id);
+  };
 
   const expired = (chat: Chat, permission: string) => {
     const ask = chat.record.items.find((item) => item.kind === ItemKind.Permission && item.id === permission && item.answer === undefined);
@@ -537,6 +556,8 @@ export function aiChat(deps: AiChatDeps) {
 
   const rootOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.worksIn ?? deps.root();
 
+  const homeOf = (chat: Chat): string => workdirOf(chat) ?? chat.record.cwd ?? chat.record.home ?? deps.root();
+
   const elsewhere = (chat: Chat): boolean => rootOf(chat) !== deps.root();
 
   const otherProjects = async (): Promise<string[]> => ((await deps.projects?.()) ?? []).filter((project) => project !== deps.root());
@@ -577,11 +598,21 @@ export function aiChat(deps: AiChatDeps) {
       for (const { path, before, after } of elsewhere(chat) ? [] : edited) {
         await deps.record(path, before, after, labelOf(chat.record.agent));
       }
-      watch && (!elsewhere(chat) || !chat.record.cwd) && (await offerTakeBack(chat, watch.takeBack()));
+      if (watch && (!elsewhere(chat) || !chat.record.cwd)) {
+        const files = watch.takeBack();
+        await offerTakeBack(chat, files);
+        !files && watch.imported() && noteKept(chat);
+      }
       await checked(chat, proposed, watch?.changed() ?? [], said);
     } catch (error) {
       failed(error instanceof Error ? error.message : String(error), chat.record.id);
     }
+  };
+
+  const noteKept = (chat: Chat) => {
+    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: IMPORT_KEPT }];
+    persist();
+    snapshot(chat);
   };
 
   const lastTurn = (chat: Chat): Item[] => chat.record.items.slice(chat.record.items.map((item) => item.kind).lastIndexOf(ItemKind.User) + 1);
@@ -650,6 +681,15 @@ export function aiChat(deps: AiChatDeps) {
     taking.delete(id);
 
     return out;
+  };
+
+  const folderOpened = () => {
+    load();
+    const isAway = (item: Item): boolean => item.kind === ItemKind.Note && item.text === TURN_AWAY;
+    const told = [...chats.values()].filter((chat) => chat.record.items.some(isAway));
+    told.forEach((chat) => (chat.record.items = chat.record.items.filter((item) => !isAway(item))));
+    told.length && persist();
+    told.filter((chat) => chat.record.id === active).forEach((chat) => snapshot(chat));
   };
 
   const dropTurns = (chat: Chat) => Promise.all(chat.record.items.map((item) => (item.kind === ItemKind.User && item.takeBack ? dropUndo(undoHome(chat, item.takeBack), item.takeBack) : null)));
@@ -775,6 +815,9 @@ export function aiChat(deps: AiChatDeps) {
     }
     if (event.kind === AgentEventKind.Config) {
       record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
+      if (usesGateway(record.agent)) {
+        record.configs = confines(chat) ? soldConfigs(record.configs, claudeEdits(soldEdits), null) : soldConfigs(record.configs, soldEdits, elsewhereOf(pickOf(record)));
+      }
       switcher.seen({ id: record.id, agent: record.agent });
     }
     if (event.kind === AgentEventKind.Usage) {
@@ -784,8 +827,9 @@ export function aiChat(deps: AiChatDeps) {
       charged(chat, tokens);
     }
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
-    post({ kind: ToView.AiEvent, event, chat: record.id, agent: from ?? record.agent });
+    post({ kind: ToView.AiEvent, event: event.kind === AgentEventKind.Config && usesGateway(record.agent) ? { ...event, options: record.configs } : event, chat: record.id, agent: from ?? record.agent });
     event.kind === AgentEventKind.Permission && postChats();
+    event.kind === AgentEventKind.Permission && event.rewrites && void reconfirmed(chat, event, event.rewrites);
     subagents.heard(record.id, event) && (postSubagents(), void switchWhenIdle(chat));
     chat.writing = writing(chat.writing, event);
     if (isStep(event)) {
@@ -864,10 +908,48 @@ export function aiChat(deps: AiChatDeps) {
     return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(stance), confined: true } : stance;
   }
 
-  async function soldElsewhere(id: AcpId, chosen: Record<string, string>): Promise<FeegaModel | null> {
-    const model = usesGateway(id) ? otherMakerOf(chosen) : null;
+  const credits = async (): Promise<AiCredits | null> => {
+    const found = (await deps.credits?.().catch(() => null)) ?? null;
+    soldEdits = found?.edits ?? {};
+    soldEditsAt = deps.now();
 
-    return model && (await deps.credits?.())?.edits?.[model.id] !== undefined ? model : null;
+    return found;
+  };
+
+  const editsFresh = async (): Promise<void> => {
+    if (deps.now() - soldEditsAt >= EDITS_FRESH_MS) {
+      await credits();
+    }
+  };
+
+  const pickOf = ({ chosen, startsOn }: ChatRecord): Record<string, string> => ({ ...(startsOn && { [MODEL_CONFIG]: startsOn }), ...chosen });
+
+  const confines = (chat: Chat): boolean => Boolean(rulesOf(stanceOf(chat)).confined);
+
+  async function setStartingModel(chat: Chat): Promise<void> {
+    const { record } = chat;
+    const isNew = !record.sessionId && !record.configs.length && !record.parent;
+    if (!isNew || confines(chat) || !usesGateway(record.agent) || pickOf(record)[MODEL_CONFIG]) {
+      return;
+    }
+    await editsFresh();
+    const model = startingModelOf({ cloud: deps.env().onlyFeega === true && runnable(deps.env(), AcpId.OpenCode), sold: soldEdits });
+    model && (record.startsOn = model);
+  }
+
+  const elsewhereOf = (chosen: Record<string, string>): FeegaModel | null => {
+    const model = otherMakerOf(chosen);
+
+    return model && soldEdits[model.id] !== undefined ? model : null;
+  };
+
+  async function soldElsewhere(id: AcpId, chosen: Record<string, string>): Promise<FeegaModel | null> {
+    if (!usesGateway(id)) {
+      return null;
+    }
+    await editsFresh();
+
+    return elsewhereOf(chosen);
   }
 
   async function launchFor(id: AcpId, adapted: boolean, chat: string, elsewhere: FeegaModel | null): Promise<Launch | null> {
@@ -910,7 +992,8 @@ export function aiChat(deps: AiChatDeps) {
     let startedLate = false;
     const giveUp = setTimeout(() => ((startedLate = true), starting.abort()), deps.startMs ?? START_MS);
     try {
-      const elsewhere = await soldElsewhere(agent.id, record.chosen);
+      await setStartingModel(chat);
+      const elsewhere = confines(chat) ? null : await soldElsewhere(agent.id, pickOf(record));
       const launch = await launchFor(agent.id, agent.adapter, record.id, elsewhere);
       if (!launch) {
         failed(SIGN_IN_FOR_FEEGA, record.id);
@@ -922,6 +1005,7 @@ export function aiChat(deps: AiChatDeps) {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
         ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       chat.live = session;
+      chat.elsewhere = elsewhere !== null;
       chat.openedIn = rootOf(chat);
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -1004,7 +1088,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach(({ working, ...record }) => (working && !record.delegated && cutOff.add(record.id), chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
+    deps.store.load().forEach(({ working, ...record }) => (working && !record.delegated && cutOff.add(record.id), chats.set(record.id, chatOf({ home: deps.root(), ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
     [...chats.values()].filter((each) => each.record.delegated).forEach(interrupted);
     active = rows()[0]?.id ?? null;
   }
@@ -1489,6 +1573,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.checking = check ?? null;
     if (tried.length === 0) {
       chat.worksIn = deps.root();
+      chat.record.home = chat.worksIn;
       deps.propose?.begin?.(record.id);
     }
     check?.proposal && (await deps.propose?.resume(chat.record.id, check.proposal, rootOf(chat)));
@@ -1496,6 +1581,9 @@ export function aiChat(deps: AiChatDeps) {
     await isolate(chat, typed);
     const refs = await deps.images.save(images);
     refusals.delete(record.id);
+    if (chat.elsewhere && confines(chat)) {
+      await halt(chat);
+    }
     if (!chat.live && !(await connect(chat))) {
       by?.mids?.length && kept(chat, said(record.items, typed, context, refs, by), refusals.get(record.id) ?? `${labelOf(record.agent)} could not start.`);
       state(chat);
@@ -2026,6 +2114,19 @@ export function aiChat(deps: AiChatDeps) {
     return true;
   }
 
+  async function offer(slug: string, text: string): Promise<boolean> {
+    load();
+    const chat = latestOf(slug);
+
+    return chat && awaitsAnswer(chat.record.items) ? false : announce(slug, text);
+  }
+
+  function lastSaid(slug: string, id?: string): string | null {
+    load();
+
+    return lastAgentText(((id && chats.get(id)) || latestOf(slug))?.record.items ?? []);
+  }
+
   function exchange(id: string | undefined, typed: string, reply: string, by?: Sender) {
     const chat = target(id);
     if (!chat) {
@@ -2142,7 +2243,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   function announceCredits() {
-    void deps.credits?.().then((credits) => post({ kind: ToView.AiCredits, credits }));
+    void credits().then((found) => post({ kind: ToView.AiCredits, credits: found }));
   }
 
   const viewAgents = (): AcpAgent[] =>
@@ -2151,12 +2252,12 @@ export function aiChat(deps: AiChatDeps) {
   function announceProviders() {
     const shown = viewAgents();
     post({ kind: ToView.AiAgents, agents: shown, compact: deps.compact?.get() });
-    void deps.credits?.().then((credits) => {
+    void credits().then((found) => {
       const now = viewAgents();
       if (JSON.stringify(now) !== JSON.stringify(shown)) {
         post({ kind: ToView.AiAgents, agents: now, compact: deps.compact?.get() });
       }
-      post({ kind: ToView.AiCredits, credits });
+      post({ kind: ToView.AiCredits, credits: found });
     });
   }
 
@@ -2171,14 +2272,51 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
+  async function switchMaker(chat: Chat, value: string): Promise<string | null> {
+    const { record } = chat;
+    if (chat.busy || chat.opening) {
+      return SWITCH_WHEN_DONE;
+    }
+    const earlier = labelOfValue(pickOf(record)[MODEL_CONFIG] ?? '');
+    await halt(chat);
+    Object.assign(record, { sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...record.chosen, [MODEL_CONFIG]: value }, updatedAt: deps.now() });
+    if (record.items.length) {
+      record.handoff = earlier;
+      record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(labelOfValue(value)) }];
+    }
+    snapshot(chat);
+    await connect(chat);
+    persist();
+    snapshot(chat);
+    state(chat);
+    deps.configured(ConfigCategory.Model, value);
+
+    return null;
+  }
+
+  const sessionValueOf = (id: string, value: string): string => {
+    const model = id === MODEL_CONFIG ? elsewhereOf({ [MODEL_CONFIG]: value }) : null;
+
+    return model ? openCodeModelOf(model) : value;
+  };
+
+  const changesMaker = (chat: Chat, id: string, value: string): boolean =>
+    id === MODEL_CONFIG && usesGateway(chat.record.agent) && Object.keys(soldEdits).length > 0 && makerOfValue(value) !== makerOfValue(pickOf(chat.record)[MODEL_CONFIG] ?? '');
+
   async function changeConfig(chat: Chat | undefined, id: string, value: string): Promise<string | null> {
     chat && (await warm(chat));
     const option = chat?.record.configs.find((o) => o.id === id);
     if (!chat?.live || !option) {
       return NOT_STARTED;
     }
+    if (confines(chat) && id === MODEL_CONFIG && otherMakerOf({ [id]: value })) {
+      return CLAUDE_ONLY;
+    }
+    if (changesMaker(chat, id, value)) {
+      return switchMaker(chat, value);
+    }
     try {
-      await chat.live.setConfig(id, value);
+      await chat.live.setConfig(id, sessionValueOf(id, value));
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
@@ -2394,6 +2532,7 @@ export function aiChat(deps: AiChatDeps) {
     refreshProviders: announceProviders,
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
+    owns: (id: string): boolean => (load(), chats.has(id)),
     activeChat: (): string | null => active,
     dropEmpty: (keep: string) => {
       const empty = [...chats.values()].filter((c) => c.record.id !== keep && c.record.items.length === 0 && !c.busy && !c.opening);
@@ -2499,7 +2638,10 @@ export function aiChat(deps: AiChatDeps) {
     setup,
     endRun,
     announce,
+    offer,
+    lastSaid,
     takeBack,
+    folderOpened,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,
     activeId: (): string | undefined => target()?.record.id,

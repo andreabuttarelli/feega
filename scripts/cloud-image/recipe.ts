@@ -1,4 +1,4 @@
-import { adapterInstall, hostEnv, hostScript, hostUpgradeScript, wakeProbe, Stage, APP_DIR } from '../../src/lib/server/cloud-sandbox/bootstrap';
+import { adapterInstall, opencodeInstall, hostEnv, hostScript, hostUpgradeScript, wakeProbe, Stage, APP_DIR } from '../../src/lib/server/cloud-sandbox/bootstrap';
 
 const HOST_MARK = '/vercel/feegahost/.package';
 const HOST_LOG = '/vercel/feega.log';
@@ -17,7 +17,7 @@ export const ROOT_SETUP = 'mkdir -p /vercel && chown -R node:node /vercel && cor
 export const tarballOf = (version: string): string => `/vercel/feega-host-${version}.tgz`;
 
 export const installScript = (tarball: string): string =>
-  [`export ${Object.entries(QUIET).map(([name, value]) => `${name}=${value}`).join(' ')}`, hostUpgradeScript(tarball), adapterInstall()].join('\n');
+  [`export ${Object.entries(QUIET).map(([name, value]) => `${name}=${value}`).join(' ')}`, hostUpgradeScript(tarball), opencodeInstall(), adapterInstall()].join('\n');
 
 export const hashScript = (tarball: string): string => `sha256sum ${tarball}`;
 

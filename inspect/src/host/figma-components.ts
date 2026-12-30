@@ -13,8 +13,9 @@ import { planBoard, componentItems } from '@feega/figma-components/board-plan';
 import type { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode, figmaScreens, routeSlug, type FrameSource, type ScreenSource } from '@feega/figma-components/page-plan';
 import { slug } from '@feega/figma-components/safe';
+import { DesignTool } from './design-tool';
 import { PropKind, type DesignComponent, type DesignFile } from '@feega/figma-components/tree';
-import { boardDrafts } from './figma-board';
+import { boardDrafts, type Shelf } from './figma-board';
 import type { ExistingEntry } from './existing-components';
 import { EditOp, type ComponentRow, type ComponentsView, type ImageReport, type LinkTarget, type MapRow, type PageMade, type BoardMade, type PickEdit, type ScreenRow, type ScreenShot } from './figma-view';
 
@@ -30,7 +31,7 @@ export type ImportedComponents = { file: FigmaFile; variables: VariableNames; im
 
 export type ImageRef = { ref: string; layer: string };
 
-export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; imageReason?: (ref: string) => string; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
+export type DesignSource = { tool: DesignTool; images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; imageReason?: (ref: string) => string; folder?: string; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
 
 type Layer = { style?: { fontFamily?: string }; children?: Layer[] };
 
@@ -39,6 +40,7 @@ function familiesIn(layer: Layer): string[] {
 }
 
 export const figmaSource = ({ file, variables, images, imagesUnreadable, imageReason }: ImportedComponents): DesignSource => ({
+  tool: DesignTool.Figma,
   images,
   imageRefs: imageNodesOf(file),
   fonts: [...new Set(familiesIn(file.document))],
@@ -73,6 +75,8 @@ export type Offer = {
   modes: Map<string, ScreenMode>;
   routes: Map<string, string>;
   shots: Map<string, ScreenShot[]>;
+  boardTitles: Map<string, string>;
+  shelves: Map<string, Shelf>;
 };
 
 const ROUTE_ROOT = '/';
@@ -90,6 +94,7 @@ async function fetchAssets(input: DesignSource, project: ProjectView, download: 
   const assets: Asset[] = [];
   const failed: Failure[] = [];
   const done = new Set<string>();
+  const folder = input.folder ?? IMAGE_FOLDER;
 
   for (const { ref, layer } of input.imageRefs) {
     const url = input.images[ref];
@@ -106,7 +111,7 @@ async function fetchAssets(input: DesignSource, project: ProjectView, download: 
       failed.push({ layer, reason: got.reason });
       continue;
     }
-    assets.push({ ref, path: `${project.publicDir}/${IMAGE_FOLDER}/${ref}.${got.extension}`, url: `/${IMAGE_FOLDER}/${ref}.${got.extension}`, base64: got.bytes.toString('base64'), mime: MIME_OF[got.extension] ?? MIME_OF.png! });
+    assets.push({ ref, path: `${project.publicDir}/${folder}/${ref}.${got.extension}`, url: `/${folder}/${ref}.${got.extension}`, base64: got.bytes.toString('base64'), mime: MIME_OF[got.extension] ?? MIME_OF.png! });
   }
 
   return { assets, failed };
@@ -172,7 +177,7 @@ export async function openDesign(source: DesignSource, project: ProjectView, sto
   const routes = new Map(screens.map((screen) => [screen.id, firstRoute(screen, project)]));
   const shots = new Map(screens.map((screen) => [screen.id, shotsOf(screen, project, components, assets)]));
 
-  return { source, design, project, stored, components, picks, previews, assets, failed, screens, modes, routes, shots };
+  return { source, design, project, stored, components, picks, previews, assets, failed, screens, modes, routes, shots, boardTitles: new Map(), shelves: new Map() };
 }
 
 const entryOf = (offer: Offer, file: string | null) => offer.project.existing.find((entry) => entry.file === file);
@@ -197,7 +202,7 @@ function requestOf(offer: Offer): DesignRequest {
   return { design: offer.design, screens: offer.screens, tokens: project.tokens, existing: project.existing.map(refOf), links, framework: project.framework, styling: project.styling, directory: project.directory, decisions, mappings, pages };
 }
 
-const planOf = (offer: Offer): ImportPlan => planDesign(requestOf(offer));
+export const planOf = (offer: Offer): ImportPlan => planDesign(requestOf(offer));
 
 const targetOf = (offer: Offer): LinkTarget[] => offer.project.existing.map(({ file, name, props }) => ({ file, name, props: props?.map(({ key, options }) => ({ key, options: options ?? [] })) ?? null }));
 
@@ -233,7 +238,7 @@ export function viewOf(offer: Offer): ComponentsView {
       confirmed: pick.confirmed
     };
   });
-  const images: ImageReport = { saved: offer.assets.length, folder: `${offer.project.publicDir}/${IMAGE_FOLDER}`, failed: distinctFailures(offer.failed) };
+  const images: ImageReport = { saved: offer.assets.length, folder: `${offer.project.publicDir}/${offer.source.folder ?? IMAGE_FOLDER}`, failed: distinctFailures(offer.failed) };
 
   const saved = new Map(planned.pages.map((page) => [page.screen, page.route]));
   const screens = offer.screens.map((screen): ScreenRow => {
@@ -307,11 +312,17 @@ function boardsOf(offer: Offer, plan: ImportPlan): Draft[] {
   const taken = [...pages.boards];
   const ext = framework === Framework.React ? 'tsx' : 'svelte';
 
-  return wanted.flatMap((screen) => {
-    const board = planBoard({ sources: offer.screens, tokens: offer.project.tokens, framework, componentDir: directory, boardDir: `.feega/boards/${screen.slug}`, resolve: (id) => plan.refs[id], screens: [screen.id] });
+  const titled = new Map<string, ScreenSource[]>();
+  for (const screen of wanted) {
+    const title = offer.boardTitles.get(screen.id) ?? screen.name;
+    titled.set(title, [...(titled.get(title) ?? []), screen]);
+  }
+
+  return [...titled].flatMap(([title, together]) => {
+    const board = planBoard({ sources: offer.screens, tokens: offer.project.tokens, framework, componentDir: directory, boardDir: `.feega/boards/${together[0]!.slug}`, resolve: (id) => plan.refs[id], screens: together.map(({ id }) => id) });
     const generated = new Set(plan.matches.filter((match) => match.action === Proposal.Add).map((match) => match.component.id));
     const items = componentItems(offer.components.filter((component) => generated.has(component.id)), (component) => plan.refs[component.id]?.name ?? null).map((item) => ({ ...item, file: `${directory}/${item.export}.${ext}`, export: framework === Framework.React ? item.export : '' }));
-    const made = boardDrafts({ title: screen.name, taken, frames: board.frames, components: items });
+    const made = boardDrafts({ tool: offer.source.tool, onto: offer.shelves.get(title), title, taken, frames: board.frames, components: items });
     taken.push(made.board);
 
     return made.drafts;
@@ -338,7 +349,16 @@ export function madeOf(offer: Offer, drafts: Draft[]): { pages?: PageMade[]; boa
   const rows = viewOf(offer).screens ?? [];
   const pages = rows.filter((row) => row.mode === ScreenMode.Page).map(({ name, saved, previews }) => ({ name, route: saved, previews }));
   const named = rows.filter((row) => row.mode === ScreenMode.Board);
-  const boards = drafts.flatMap((draft) => BOARD_FILE.exec(draft.path)?.[1] ?? []).map((id, at) => ({ id, name: named[at]?.name ?? id, previews: named[at]?.previews ?? [] }));
+  const boards = drafts.flatMap((draft) => {
+    const id = BOARD_FILE.exec(draft.path)?.[1];
+    if (!id) {
+      return [];
+    }
+    const title = (JSON.parse(draft.content) as { title: string }).title;
+    const together = named.filter((row) => (offer.boardTitles.get(row.id) ?? row.name) === title);
+
+    return [{ id, name: title, previews: together.flatMap((row) => row.previews) }];
+  });
 
   return { ...(pages.length && { pages }), ...(boards.length && { boards }) };
 }

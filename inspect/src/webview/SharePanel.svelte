@@ -190,6 +190,11 @@
   {#if look === ShareLook.Icon}<Share2 size={16} />{:else if look === ShareLook.Round}<ShareUp size={22} />{:else}Share{/if}
 </button>
 
+{#snippet signIn()}
+  <p class="line" data-testid="share-signin-line">{SWITCH_WORDS.signInShare}</p>
+  <button type="button" class="main" data-testid="share-signin" disabled={account === AccountState.Waiting} onclick={onsignin}>{account === AccountState.Waiting ? 'waiting for the browser' : 'sign in'}</button>
+{/snippet}
+
 {#snippet back(title: string)}
   <header class="head">
     <button type="button" class="back" aria-label="Back" data-testid="share-back" onclick={() => (page = Page.Main)}><ArrowLeft size={18} /></button>
@@ -214,8 +219,7 @@
             <p class="line" data-testid="share-unavailable">{SWITCH_WORDS.unavailable}</p>
           {:else if view.state === PopoverState.SignedOut}
             <h2>share</h2>
-            <p class="line" data-testid="share-signin-line">{SWITCH_WORDS.signInShare}</p>
-            <button type="button" class="main" data-testid="share-signin" disabled={account === AccountState.Waiting} onclick={onsignin}>{account === AccountState.Waiting ? 'waiting for the browser' : 'sign in'}</button>
+            {@render signIn()}
           {:else if live && qr && share?.url}
             <figure class="qr" data-testid="share-qr" style:--qr="{qrSize}px">
               <svg viewBox="0 0 {qr.size} {qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path d={qr.path} /></svg>
@@ -243,7 +247,9 @@
       {:else if page === Page.Phone}
         <section class="sub" data-testid="share-phone-page">
           {@render back('open on my phone')}
-          {#if qr && shownLink}
+          {#if view.state === PopoverState.SignedOut}
+            {@render signIn()}
+          {:else if qr && shownLink}
             <figure class="qr" data-testid="share-qr" style:--qr="{qrSize}px">
               <svg viewBox="0 0 {qr.size} {qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path d={qr.path} /></svg>
             </figure>
@@ -251,7 +257,8 @@
             <div class="qr off" data-testid="share-qr-off" style:--qr="{qrSize}px"><span>{SWITCH_WORDS.waiting}</span></div>
           {/if}
 
-          {#if paired}
+          {#if view.state === PopoverState.SignedOut}
+          {:else if paired}
             <p class="line ok center" data-testid="share-paired"><Check size={16} />phone connected</p>
           {:else if stage === PhoneStage.Code}
             <p class="line center" data-testid="share-code-left">works once, <b>{codeClock(left)}</b></p>
@@ -260,7 +267,7 @@
           {:else if stage === PhoneStage.TurnOn}
             <button type="button" class="main" data-testid="share-phone-on" onclick={onpair}>turn on</button>
           {/if}
-          {#if stage === PhoneStage.TurnOn || stage === PhoneStage.SignIn}<p class="line" data-testid="share-unreachable">{SWITCH_WORDS.unreachable}</p>{/if}
+          {#if view.state !== PopoverState.SignedOut && (stage === PhoneStage.TurnOn || stage === PhoneStage.SignIn)}<p class="line" data-testid="share-unreachable">{SWITCH_WORDS.unreachable}</p>{/if}
           {#if stage === PhoneStage.Code}<p class="line" data-testid="share-phone-note">{SWITCH_WORDS.phone}</p>{/if}
 
           <h3>your devices</h3>

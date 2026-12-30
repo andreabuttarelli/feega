@@ -51,9 +51,14 @@ export async function keepLinked({ id, privateKey, version, platform, heartbeatM
     connection = null;
   };
 
+  signal.addEventListener('abort', drop);
+
   while (!signal.aborted) {
     const proof = await proofHeader(privateKey, id, HostAction.Token, now());
     const answer = await api.token(id, proof, { version, platform });
+    if (signal.aborted) {
+      break;
+    }
 
     if (answer.reply === Reply.Revoked || answer.reply === Reply.Refused) {
       drop();

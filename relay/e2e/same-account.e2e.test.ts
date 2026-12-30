@@ -1,0 +1,311 @@
+process.env.FEEGA_TELEMETRY = '0';
+process.env.DO_NOT_TRACK = '1';
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import WebSocket from 'ws';
+
+const mocks = vi.hoisted(() => ({ env: {} as Record<string, string | undefined> }));
+
+vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+
+import { fakeDb, type FakeDb } from '../../src/lib/server/cloud/testing/fake-db';
+import { Admission, admit } from '../../src/lib/server/cloud/host-access';
+import { attachTo, CLIENT_TOKEN_TTL_S } from '../../src/lib/server/cloud/host-attach';
+import { issueHostToken, Link } from '../../src/lib/server/cloud/host-link';
+import { checkOwner, Owner } from '../../src/lib/server/cloud/host-owner';
+import { confirmPairing, Pairing, startPairing } from '../../src/lib/server/cloud/host-pairing';
+import { hostFor, memberOf } from '../../src/lib/server/cloud/host-registry';
+import { listMachines, setHostRemote, setHostShared } from '../../src/lib/server/cloud/machines';
+import { PROOF_HEADER } from '../../packages/share-protocol/src/host-proof';
+import { fileStorage, openBook } from '../../inspect/src/host/phone/device-book';
+import { connectOwnComputer } from '../../mobile/src/transport/auto-connect';
+import { ConnectionKind, connect, type ConnectPorts } from '../../mobile/src/transport/connect';
+import type { HostTransport } from '../../mobile/src/transport/host';
+import { Outbox } from '../../mobile/src/transport/outbox';
+import { phoneOwner } from '../../mobile/src/transport/phone-owner';
+import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from '../../mobile/src/transport/relay';
+import { openSocket } from '../../mobile/src/transport/socket-link';
+import { BOOT_MS, LOOPBACK, SECRET, bootRelay, sleep, type Relay } from './rig';
+
+const ORG = 'org-1';
+const OWNER_SECRET = 'owner-only-e2e-secret';
+const OWNER = 'ada';
+const OTHER = 'bob';
+const WAIT_MS = 60_000;
+const CLI = join(__dirname, '../../npx/dist/cli.cjs');
+const HTTP_NOT_FOUND = 404;
+const HTTP_UNAUTHORIZED = 401;
+const SESSION_FAR_S = 4_000_000_000;
+
+const orgRoleOf = async (db: FakeDb, orgId: string, userId: string) => {
+  const { data } = await db.from('orgs_members').select('role').eq('org_id', orgId).eq('user_id', userId).maybeSingle();
+
+  return (data as { role: never } | null)?.role ?? null;
+};
+
+const until = async <T>(read: () => T | undefined | false | Promise<T | undefined | false>, ms: number, what: string): Promise<T> => {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    const value = await read();
+    if (value) {
+      return value;
+    }
+    await sleep(100);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+};
+
+describe('the same account on computer and phone connects with no code', () => {
+  let relay: Relay;
+  let web: Server;
+  let webUrl = '';
+  let db: FakeDb;
+  let scratch = '';
+  let home = '';
+  let settings = '';
+  let cli: ChildProcess | null = null;
+  let phone: HostTransport | null = null;
+  const cliLog: string[] = [];
+  const secrets = new Map<string, string>();
+  const store = { get: async (key: string) => secrets.get(key) ?? null, set: async (key: string, value: string) => void secrets.set(key, value), remove: async (key: string) => void secrets.delete(key) };
+
+  const apiFor = (userId: string): Api => ({ base: webUrl, token: `jwt-${userId}`, send: webFetch });
+
+  async function route(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const user = (request.headers.get('authorization') ?? '').replace('Bearer jwt-', '');
+    const asHost = url.pathname.match(/^\/api\/v1\/hosts\/([a-z0-9]+)\/(token|owner|attach)$/);
+
+    const proof = request.headers.get(PROOF_HEADER) ?? '';
+    if (asHost?.[2] === 'token') {
+      const issued = await issueHostToken(db, { id: asHost[1], proof }, new Date());
+      const refusals: Record<Exclude<Link, Link.Token>, number> = { [Link.Refused]: 401, [Link.Waiting]: 202, [Link.RemoteOff]: 403, [Link.Revoked]: 410, [Link.NotConfigured]: 500 };
+
+      return issued.link === Link.Token ? Response.json({ token: issued.token, origin: issued.origin, expiresIn: issued.expiresIn }) : Response.json({}, { status: refusals[issued.link] });
+    }
+    if (asHost?.[2] === 'owner') {
+      const body = (await request.json().catch(() => ({}))) as { grant?: string; userId?: string };
+      const asked = await checkOwner(db, { id: asHost[1], proof, grant: body.grant, userId: body.userId }, new Date());
+
+      return asked.owner === Owner.Yes ? Response.json({ userId: asked.userId, grantId: asked.grantId }) : Response.json({ error: 'not_the_owner' }, { status: 403 });
+    }
+    if (!user || !db.tables.orgs_members.some((member) => member.user_id === user)) {
+      return new Response('{}', { status: HTTP_UNAUTHORIZED });
+    }
+    if (url.pathname === '/api/v1/me/hosts/pair') {
+      const body = (await request.json()) as { name: string; publicKey: string };
+      const started = await startPairing(db, { orgId: ORG, userId: user, ...body }, new Date());
+
+      return started.pairing === Pairing.Started ? Response.json({ id: started.id, code: started.code }) : Response.json({ error: started.pairing }, { status: 400 });
+    }
+    if (url.pathname === '/api/v1/me/hosts/pair/confirm') {
+      const body = (await request.json()) as { code: string };
+      const confirmed = await confirmPairing(db, { orgId: ORG, userId: user, code: body.code, remote: true }, new Date());
+
+      return Response.json({}, { status: confirmed.pairing === Pairing.Paired ? 200 : 400 });
+    }
+    const mine = url.pathname.match(/^\/api\/v1\/me\/hosts\/([a-z0-9]+)$/);
+    if (mine && request.method === 'PATCH') {
+      const host = await hostFor(db, mine[1], ORG);
+      const body = (await request.json()) as { remote?: boolean; shared?: boolean };
+      typeof body.remote === 'boolean' && (await setHostRemote(db, host!, body.remote));
+      typeof body.shared === 'boolean' && (await setHostShared(db, host!, body.shared));
+
+      return Response.json({ ok: true });
+    }
+    if (url.pathname === '/api/v1/hosts') {
+      const machines = await listMachines(db, { orgId: ORG, userId: user, orgRole: await orgRoleOf(db, ORG, user) }, new Date());
+
+      return Response.json({ machines });
+    }
+    if (asHost?.[2] === 'attach') {
+      const host = await hostFor(db, asHost[1], ORG);
+      const verdict = host && admit({ host, userId: user, orgRole: await orgRoleOf(db, ORG, user), member: await memberOf(db, host.id, user) });
+      if (!host || !verdict || verdict.admission !== Admission.Admitted) {
+        return Response.json({ error: verdict ? verdict.admission : 'host_not_found' }, { status: 403 });
+      }
+      const attached = await attachTo(db, host, user, verdict.role);
+
+      return Response.json({ url: attached!.url, role: verdict.role, expiresIn: CLIENT_TOKEN_TTL_S, hostKey: attached!.hostKey, ownerGrant: attached!.ownerGrant });
+    }
+
+    return new Response('{}', { status: HTTP_NOT_FOUND });
+  }
+
+  async function serve(incoming: IncomingMessage, outgoing: ServerResponse) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of incoming) {
+      chunks.push(chunk as Buffer);
+    }
+    const body = Buffer.concat(chunks);
+    const request = new Request(`${webUrl}${incoming.url}`, { method: incoming.method, headers: incoming.headers as Record<string, string>, ...(body.length ? { body } : {}) });
+    const response = await route(request).catch((error) => Response.json({ error: String(error) }, { status: 500 }));
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  }
+
+  const ports: ConnectPorts = {
+    lan: () => Promise.reject(new Error('not used')),
+    link: () => Promise.reject(new Error('not used')),
+    open: openSocket,
+    relay: async (hostId) => {
+      const ticket = await attachHost(apiFor(OWNER), hostId);
+      const target = await relayLinkOf(ticket.url, webFetch, ticket.ownerGrant);
+      const { device, claimed } = await phoneOwner(store, hostId, null, 'Ada iPhone');
+
+      return { ...target, owner: { ...target.owner!, device, claimed } };
+    }
+  };
+
+  const memoryOutbox = () => {
+    let held: string | null = null;
+
+    return Outbox.open({ load: async () => held, save: async (text) => void (held = text) }, () => `m${Math.random().toString(36).slice(2)}`);
+  };
+
+  const open = async (hostId: string) => connect({ kind: ConnectionKind.Remote, hostId, name: 'Studio Mac' }, ports, await memoryOutbox());
+
+  const computerIsOn = () =>
+    until(async () => (await listHosts(apiFor(OWNER)))[0]?.online, WAIT_MS, 'the computer').catch((error) => {
+      throw new Error(`${error.message}\nlog: ${cliLog.join('')}`);
+    });
+
+  const signIn = (userId: string) => {
+    mkdirSync(join(home, '.config/feega'), { recursive: true });
+    writeFileSync(join(home, '.config/feega/session.json'), JSON.stringify({ access_token: `jwt-${userId}`, refresh_token: 'r', expires_at: SESSION_FAR_S, user: { id: userId, email: `${userId}@x.test` } }));
+  };
+
+  const connectByItself = async () => {
+    const why: string[] = [];
+    await connectOwnComputer({ hosts: () => listHosts(apiFor(OWNER)), store, use: async (host) => void (phone = await open(host.id)), scanFirst: (note) => void why.push(note), still: () => true });
+
+    return why;
+  };
+
+  beforeAll(async () => {
+    class NativeLikeSocket extends WebSocket {
+      constructor(url: string, protocols?: string[] | null, options?: object) {
+        super(url, protocols ?? [], options);
+      }
+    }
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = NativeLikeSocket;
+    relay = await bootRelay();
+    web = createServer((incoming, outgoing) => void serve(incoming, outgoing));
+    await new Promise<void>((resolve) => web.listen(0, LOOPBACK, resolve));
+    webUrl = `http://${LOOPBACK}:${(web.address() as AddressInfo).port}`;
+    mocks.env.RELAY_SIGNING_SECRET = SECRET;
+    mocks.env.OWNER_GRANT_SECRET = OWNER_SECRET;
+    mocks.env.RELAY_HTTP_URL = `http://${LOOPBACK}:${relay.port}`;
+    mocks.env.SESSION_ORIGIN_TEMPLATE = `http://{sid}.localhost:${relay.port}`;
+
+    scratch = realpathSync(mkdtempSync(join(tmpdir(), 'feega-account-e2e-')));
+    home = join(scratch, 'home');
+    settings = join(scratch, 'settings.json');
+    const project = join(scratch, 'site');
+    const other = join(scratch, 'studio');
+    for (const dir of [home, project, join(other, '.feega/chats')]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    writeFileSync(join(project, 'index.html'), '<!doctype html><title>e2e</title><h1>hello</h1>');
+    writeFileSync(join(other, '.feega/chats/index.json'), JSON.stringify({ c1: { id: 'c1', agent: 'claude', slug: null, title: 'Make the hero headline bigger', createdAt: Date.now(), updatedAt: Date.now(), archived: false } }));
+    writeFileSync(join(scratch, 'recents.json'), JSON.stringify({ recents: [other] }));
+    writeFileSync(settings, '{}');
+    signIn(OWNER);
+
+    db = fakeDb({
+      orgs_members: [
+        { org_id: ORG, user_id: OWNER, role: 'owner' },
+        { org_id: ORG, user_id: OTHER, role: 'developer' }
+      ],
+      profiles: [
+        { id: OWNER, name: 'Ada', email: 'ada@x.test' },
+        { id: OTHER, name: 'Bob', email: 'bob@x.test' }
+      ],
+      hosts: [],
+      host_members: []
+    });
+
+    if (!existsSync(CLI)) {
+      throw new Error('npx/dist is not built: run npm run build in npx/');
+    }
+    const env = { PATH: process.env.PATH, HOME: home, FEEGA_WEB_URL: webUrl, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${relay.port}/host`, FEEGA_DESKTOP_SETTINGS: join(scratch, 'recents.json'), FEEGA_SETTINGS_FILE: settings, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' };
+    cli = spawn(process.execPath, [CLI, project, '--no-open', '--port', '0'], { cwd: project, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    cli.stdout?.on('data', (chunk) => cliLog.push(String(chunk)));
+    cli.stderr?.on('data', (chunk) => cliLog.push(String(chunk)));
+    await computerIsOn();
+    await sleep(1000);
+  }, BOOT_MS + WAIT_MS + 20_000);
+
+  afterAll(() => {
+    phone?.close();
+    cli?.kill('SIGTERM');
+    relay?.stop();
+    web?.close();
+    web?.closeAllConnections();
+    scratch && rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  it('shows the chats of the computer after sign in, with nothing scanned', async () => {
+    expect(await connectByItself()).toEqual([]);
+
+    expect((await phone!.listThreads()).map((thread) => thread.title)).toContain('Make the hero headline bigger');
+  });
+
+  it('serves no page to a browser of the account while no code was shown', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    const ticket = await attachHost(apiFor(OWNER), host.id);
+    const entered = await fetch(ticket.url, { redirect: 'manual' });
+    const cookie = entered.headers.get('set-cookie')!.split(';')[0];
+
+    const page = await fetch(new URL('/', ticket.url), { headers: { cookie } });
+
+    expect(page.status).not.toBe(200);
+    expect(await page.text()).not.toContain('<html');
+  });
+
+  it('gives another account of the team nothing', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+
+    expect((await attachHost(apiFor(OTHER), host.id)).ownerGrant).toBeNull();
+  });
+
+  it('keeps a removed phone out', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    const book = await openBook(fileStorage(join(home, '.config/feega/phone-pairing.json')));
+    const [device] = book.devices();
+    phone!.close();
+    book.revoke(device.id);
+    await store.remove(`feega.phone-device.${host.id}`);
+
+    await expect(open(host.id)).rejects.toThrow('Scan the code on your computer to connect it.');
+    expect(book.devices()).toEqual([]);
+  });
+
+  it('refuses a new phone while the switch is off, and takes it when on', async () => {
+    secrets.clear();
+    const [host] = await listHosts(apiFor(OWNER));
+    writeFileSync(settings, JSON.stringify({ 'feega.devices.connectAutomatically': false }));
+    await sleep(8000);
+
+    await expect(open(host.id)).rejects.toThrow();
+
+    writeFileSync(settings, '{}');
+    await sleep(8000);
+    phone = await open(host.id);
+    phone.close();
+  }, 60_000);
+
+  it('closes the link when the computer signs out', async () => {
+    const [host] = await listHosts(apiFor(OWNER));
+    rmSync(join(home, '.config/feega/session.json'));
+    await sleep(8000);
+
+    await expect(open(host.id)).rejects.toThrow();
+  }, 60_000);
+});

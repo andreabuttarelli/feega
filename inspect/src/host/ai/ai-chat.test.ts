@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
 import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
@@ -16,7 +16,8 @@ import { imageStore } from './image-store';
 import { TurnEnd, TurnVerdict, type TurnEntry } from './turn-log';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
-import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
+import { AgentEventKind, ConfigCategory, type Launch, type OpenAgent } from './agent-session';
+import { PHONE_REQUEST_PREFIX } from '../../../../packages/chat-mirror/src';
 import { openAcpAgent } from './acp-session';
 import { cutOffAsk, ItemKind } from './transcript';
 import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
@@ -45,11 +46,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose'] };
+type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean };
 
 let runnerAutos = 0;
 
-function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -95,8 +96,9 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
   };
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude', appName: '', extensions: [], feega: signedIn }),
+    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }) }),
     open,
+    settingUp,
     confirm: async () => confirmed,
     where: () => 'project: /work/app\ndev server: http://localhost:5173',
     view: () => viewShown,
@@ -434,6 +436,17 @@ describe('the context the agent receives', () => {
   });
 });
 
+describe('a chat opened before anything is written', () => {
+  it('is not listed yet, and is already one of this computer', () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.OpenCode);
+
+    expect(t.chat.rows()).toEqual([]);
+    expect([t.chat.owns(id), t.chat.owns('other')]).toEqual([true, false]);
+    t.chat.close();
+  });
+});
+
 describe('what the agent can see', () => {
   const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
 
@@ -767,6 +780,237 @@ describe('the adapter in the chat', () => {
       expect(Object.keys(launch.env!).filter((name) => name.startsWith('ANTHROPIC'))).toEqual([]);
       expect(JSON.stringify(t.launched)).not.toContain('jwt-123');
       t.chat.close();
+    });
+
+    describe('the picker and switching maker', () => {
+      const EDITS = { 'claude-sonnet-5-6': 9, 'claude-haiku-5-5': 1, 'openai/gpt-6.2-sol': 5, 'openai/gpt-6.3-astra': 12, 'google/gemini-helium': 1 };
+      const offer = { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true, edits: EDITS };
+      const first = () => setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: offer });
+      const configEvents = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Config ? [e.options] : []));
+      const modelValues = (t: ReturnType<typeof setup>) => configEvents(t).at(-1)!.find((c) => c.id === 'model')!.values;
+      const notes = (t: ReturnType<typeof setup>) => t.snapshot()!.items.flatMap((i) => (i.kind === ItemKind.Note ? [i.text] : []));
+
+      it('lists the models grouped by maker with what an edit costs', async () => {
+        const t = first();
+
+        await t.chat.start(AcpId.Feega);
+        await eventually(() => configEvents(t).length > 0);
+
+        expect(modelValues(t).map((value) => value.group)).toEqual(['Anthropic', 'Anthropic', 'OpenAI', 'OpenAI', 'Google']);
+        expect(modelValues(t).find((value) => value.id === 'openai/gpt-6.2-sol')?.credits).toBe(5);
+        t.chat.close();
+      });
+
+      it('moves to a fresh session on the other maker, hands it the earlier talk as text and says so in one line', async () => {
+        const t = first();
+        await t.chat.start(AcpId.Feega);
+        await t.chat.send('make the title shorter', null);
+        await done(t, 1);
+        const before = t.launched.length;
+
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+        await t.chat.send('echo', null);
+        await done(t, 2);
+
+        expect(t.launched).toHaveLength(before + 1);
+        expect(t.launched.at(-1)!.command).toBe('opencode');
+        expect(notes(t)).toEqual(['Switched to GPT-6.2 Sol']);
+        expect(t.opened.at(-1)).toBeNull();
+        const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+        expect(reply).toContain('make the title shorter');
+        expect(t.saved()[0].chosen.model).toBe('openai/gpt-6.2-sol');
+        t.chat.close();
+      });
+
+      it('stays in the same session between two models of one maker', async () => {
+        const t = first();
+        await t.chat.start(AcpId.Feega);
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+        await eventually(() => t.launched.length === 1 || t.launched.length === 2);
+        const before = t.launched.length;
+
+        await t.chat.setConfig('model', 'openai/gpt-6.3-astra');
+
+        expect(t.launched).toHaveLength(before);
+        expect(notes(t).filter((text) => text.includes('Astra'))).toEqual([]);
+        expect(t.saved()[0].chosen.model).toBe('openai/gpt-6.3-astra');
+        t.chat.close();
+      });
+
+      it('goes back to Claude through a fresh session on the adapter', async () => {
+        const t = first();
+        await t.chat.start(AcpId.Feega);
+        await t.chat.send('make the title shorter', null);
+        await done(t, 1);
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+        await t.chat.send('echo', null);
+        await done(t, 2);
+
+        await t.chat.setConfig('model', 'sonnet');
+
+        expect(t.launched.at(-1)!.env).toMatchObject({ ANTHROPIC_MODEL: 'claude-sonnet-5-6' });
+        expect(notes(t).at(-1)).toBe('Switched to Claude');
+        t.chat.close();
+      });
+
+      it('refuses to switch while an answer is coming', async () => {
+        const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: offer });
+        await t.chat.start(AcpId.Feega);
+        void t.chat.send('wait', null);
+        await eventually(() => t.sent.some((m) => m.kind === ToView.AiState && m.state === AiState.Busy));
+        const before = t.launched.length;
+
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+
+        expect(t.launched).toHaveLength(before);
+        await t.chat.cancel();
+        t.chat.close();
+      });
+    });
+
+    describe('the model a new Cloud chat starts on', () => {
+      const DEEPSEEK = 'deepseek/deepseek-v4.1-flash-1214';
+      const offer = { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true, edits: { 'claude-sonnet-5-6': 9, [DEEPSEEK]: 1 } };
+      const cloud = (options: Options = {}) => setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: offer, cloud: true, ...options });
+      const startedOn = (t: ReturnType<typeof setup>) => JSON.parse(t.launched.at(-1)!.env!.OPENCODE_CONFIG_CONTENT ?? 'null')?.model ?? 'claude';
+      const kept = (extra: Partial<ChatRecord>): ChatRecord => ({ ...earlier(), chosen: {}, ...extra });
+
+      it('is DeepSeek, without counting as a pick', async () => {
+        const t = cloud();
+
+        await t.chat.start(AcpId.Feega);
+
+        expect(startedOn(t)).toBe(`feega/${DEEPSEEK}`);
+        expect(t.saved()[0].chosen.model).toBeUndefined();
+        t.chat.close();
+      });
+
+      it('is the same for a chat opened from the phone', async () => {
+        const t = cloud();
+
+        await t.chat.start(AcpId.Feega, null, undefined, `${PHONE_REQUEST_PREFIX}1`);
+
+        expect(startedOn(t)).toBe(`feega/${DEEPSEEK}`);
+        t.chat.close();
+      });
+
+      it('stays Claude when DeepSeek is not sold', async () => {
+        const t = cloud({ credits: { ...offer, edits: { 'claude-sonnet-5-6': 9 } } });
+
+        await t.chat.start(AcpId.Feega);
+
+        expect(startedOn(t)).toBe('claude');
+        t.chat.close();
+      });
+
+      it('stays Claude on a machine without OpenCode', async () => {
+        const t = cloud({ lacks: '/bin/opencode' });
+
+        await t.chat.start(AcpId.Feega);
+
+        expect(startedOn(t)).toBe('claude');
+        t.chat.close();
+      });
+
+      it('stays Claude on a computer of the person', async () => {
+        const t = cloud({ cloud: false });
+
+        await t.chat.start(AcpId.Feega);
+
+        expect(startedOn(t)).toBe('claude');
+        t.chat.close();
+      });
+
+      it('gives way to the model the person last picked', async () => {
+        const t = cloud({ saved: [kept({ chosen: { model: 'opus' } })] });
+
+        await t.chat.start(AcpId.Feega);
+
+        expect(startedOn(t)).toBe('claude');
+        t.chat.close();
+      });
+
+      it('leaves a chat that already had a session on its model', async () => {
+        const t = cloud({ saved: [kept({ sessionId: 'old', configs: [{ id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'default', values: [] }] })] });
+
+        t.chat.list();
+        t.chat.open('earlier');
+        await t.chat.send('echo', null);
+
+        expect(startedOn(t)).toBe('claude');
+        t.chat.close();
+      });
+
+      it('moves to Claude when the person picks it', async () => {
+        const t = cloud();
+        await t.chat.start(AcpId.Feega);
+        await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Config));
+
+        await t.chat.setConfig('model', 'sonnet');
+
+        expect(t.launched.at(-1)!.env).toMatchObject({ ANTHROPIC_MODEL: 'claude-sonnet-5-6' });
+        expect(t.saved()[0].chosen.model).toBe('sonnet');
+        t.chat.close();
+      });
+    });
+
+    describe('a chat that runs with a reduced set of tools', () => {
+      const DEEPSEEK = 'deepseek/deepseek-v4.1-flash-1214';
+      const offer = { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true, edits: { 'claude-sonnet-5-6': 9, [DEEPSEEK]: 1 } };
+      let reduced = false;
+      const cloud = (options: Options = {}) => setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: offer, cloud: true, settingUp: () => reduced, ...options });
+      const onClaude = (t: ReturnType<typeof setup>) => t.launched.at(-1)!.env!.OPENCODE_CONFIG_CONTENT === undefined;
+      const offered = (t: ReturnType<typeof setup>) => t.saved()[0].configs.find((config) => config.id === 'model')!.values.map((value) => value.id);
+      const configured = (t: ReturnType<typeof setup>) => eventually(() => t.events().some((e) => e.kind === AgentEventKind.Config));
+
+      beforeEach(() => void (reduced = true));
+
+      it('starts on Claude and is not offered other makers', async () => {
+        const t = cloud();
+
+        await t.chat.start(AcpId.Feega);
+        await configured(t);
+
+        expect(onClaude(t)).toBe(true);
+        expect(offered(t)).not.toContain(DEEPSEEK);
+        t.chat.close();
+      });
+
+      it('stays on Claude even when another model was picked before', async () => {
+        const t = cloud({ saved: [{ ...earlier(), chosen: { model: DEEPSEEK } }] });
+
+        await t.chat.start(AcpId.Feega);
+
+        expect(onClaude(t)).toBe(true);
+        t.chat.close();
+      });
+
+      it('cannot be switched to another maker', async () => {
+        const t = cloud();
+        await t.chat.start(AcpId.Feega);
+        await configured(t);
+        const before = t.launched.length;
+
+        await t.chat.setConfig('model', DEEPSEEK);
+
+        expect(t.events().some((e) => e.kind === AgentEventKind.Failed && e.reason === 'This chat runs on Claude for now.')).toBe(true);
+        expect(t.launched).toHaveLength(before);
+        expect(t.saved()[0].chosen.model).toBeUndefined();
+        t.chat.close();
+      });
+
+      it('moves a chat already running on another maker to Claude before it works', async () => {
+        reduced = false;
+        const t = cloud();
+        await t.chat.start(AcpId.Feega);
+        expect(onClaude(t)).toBe(false);
+
+        reduced = true;
+        await t.chat.send('echo', null);
+
+        expect(onClaude(t)).toBe(true);
+        t.chat.close();
+      });
     });
 
     it('stays on Claude exactly as today when the account is sold only Claude', async () => {

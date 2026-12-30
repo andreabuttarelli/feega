@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
+import { BOARDS_DIR } from '@feega/boards/model';
 import { SKIPPED_DIRS } from '../project-scan';
 import type { ChangedFile } from '@feega/live-edit/turn-findings';
 import type { UndoFile } from '../proposals/undo-store';
@@ -14,6 +15,7 @@ const MAX_GIT_OUTPUT = 64_000_000;
 const BINARY_MARK = '\0';
 const FEEGA_DIR = '.feega';
 const BASELINE_BATCH = 32;
+const BOARD_CODE = /\.(svelte|vue|astro|html|jsx|tsx|css)$/;
 
 export type TurnChange = { path: string; before: string; after: string };
 
@@ -23,13 +25,26 @@ export type TurnWatch = {
   settle: () => Promise<TurnChange[]>;
   changed: () => ChangedFile[];
   takeBack: () => UndoFile[] | null;
+  imported: () => boolean;
 };
 
-type Running = { alone: boolean };
+export type HostWrite = { path: string; before: string | null; after: string };
+
+type Running = { alone: boolean; host: Map<string, HostWrite>; wrote: Map<string, string>; imports: Map<string, string> };
 
 const running = new Map<string, Set<Running>>();
 
 export const spoilTurns = (root: string): void => running.get(root)?.forEach((turn) => (turn.alone = false));
+
+const noted = (turn: Running, { path, before, after }: HostWrite): void => {
+  turn.host.set(path, turn.host.get(path) ?? { path, before, after });
+  turn.wrote.set(path, after);
+  turn.imports.set(path, after);
+};
+
+export const turnsImported = (root: string, writes: HostWrite[]): void => running.get(root)?.forEach((turn) => writes.forEach((write) => noted(turn, write)));
+
+export const turnsRewrote = (root: string, writes: HostWrite[]): void => running.get(root)?.forEach((turn) => writes.filter((write) => turn.host.has(write.path)).forEach((write) => noted(turn, write)));
 
 type Seen = { text: string; mtimeMs: number; size: number };
 
@@ -51,7 +66,13 @@ async function walked(root: string, dir = ''): Promise<string[]> {
   return nested.flat();
 }
 
+const boardSources = async (root: string): Promise<string[]> => (await walked(root, BOARDS_DIR)).filter((path) => BOARD_CODE.test(path));
+
 async function listed(root: string): Promise<string[]> {
+  return [...(await projectFiles(root)), ...(await boardSources(root))];
+}
+
+async function projectFiles(root: string): Promise<string[]> {
   const git = await run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, maxBuffer: MAX_GIT_OUTPUT }).catch(() => null);
   return git ? git.stdout.split('\0').filter(Boolean).filter(visible) : walked(root);
 }
@@ -72,7 +93,7 @@ export function turnWatch(root: string): TurnWatch {
   let baseline = new Map<string, Seen>();
   const wrote = new Map<string, string>();
   const unkept = new Map<string, string>();
-  const turn: Running = { alone: true };
+  const turn: Running = { alone: true, host: new Map(), wrote, imports: new Map() };
   let kept: UndoFile[] | null = null;
   let moved: ChangedFile[] = [];
 
@@ -91,6 +112,8 @@ export function turnWatch(root: string): TurnWatch {
   const begin = async () => {
     baseline = new Map();
     wrote.clear();
+    turn.host.clear();
+    turn.imports.clear();
     unkept.clear();
     kept = null;
     moved = [];
@@ -127,10 +150,19 @@ export function turnWatch(root: string): TurnWatch {
     if (info && !now) {
       return 'lost';
     }
-    const before = was?.text ?? null;
+    const before = was ? was.text : (turn.host.get(path)?.before ?? null);
     const after = now?.text ?? '';
 
     return (before ?? '') === after && (before === null) === (info === null) ? null : { path, before, after };
+  };
+
+  const sinceImport = (file: UndoFile): ChangedFile[] => {
+    const imported = turn.imports.get(file.path);
+    if (imported === undefined) {
+      return [file];
+    }
+
+    return imported === file.after ? [] : [{ ...file, before: imported }];
   };
 
   const changeOf = async (path: string): Promise<TurnChange | null> => {
@@ -149,7 +181,7 @@ export function turnWatch(root: string): TurnWatch {
   };
 
   const settle = async () => {
-    const paths = new Set([...baseline.keys(), ...unkept.keys(), ...(await listed(root))]);
+    const paths = new Set([...baseline.keys(), ...unkept.keys(), ...(await listed(root)), ...turn.host.keys()]);
     const sorted = [...paths].sort();
     const found = await Promise.all(sorted.map(changeOf));
     const net = await Promise.all(sorted.map(netOf));
@@ -157,10 +189,10 @@ export function turnWatch(root: string): TurnWatch {
     const unseen = [...wrote.keys()].some((path) => !paths.has(path));
     kept = turn.alone && !unseen && !net.includes('lost') ? files : null;
     running.get(root)?.delete(turn);
-    moved = files.filter((file) => turn.alone || wrote.has(file.path));
+    moved = files.filter((file) => turn.alone || wrote.has(file.path)).flatMap(sinceImport);
 
     return found.filter((change): change is TurnChange => change !== null);
   };
 
-  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved };
+  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved, imported: () => turn.host.size > 0 };
 }

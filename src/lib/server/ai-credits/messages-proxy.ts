@@ -1,6 +1,6 @@
 import { CHARS_PER_INPUT_TOKEN, LIMITS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } from './abuse-policy';
 import { Reserve, type Ledger } from './ledger';
-import { creditsOfMillicredits, millicreditsAt, priceOf, type ModelPrice, type TokenUsage } from './model-prices';
+import { creditsOfMillicredits, millicreditsAt, millicreditsOfCost, priceOf, type ModelPrice, type TokenUsage } from './model-prices';
 import { Wire, metered, type Metered } from './usage-meter';
 import { Scope, UPSTREAMS, UpstreamKind, isOutOfFunds, rewritten, type Upstream } from './upstream';
 
@@ -38,7 +38,7 @@ const FORWARDED = ['anthropic-version', 'anthropic-beta', 'content-type'];
 const SETTLE_BACKOFF_MS = [0, 200, 1000];
 const RETRY_AFTER_SECONDS: Partial<Record<Reserve, number>> = { [Reserve.OrgMinute]: 60, [Reserve.UserMinute]: 60, [Reserve.OrgDay]: 3600, [Reserve.UserDay]: 3600 };
 
-type Body = { model?: string; max_tokens?: number; max_completion_tokens?: number };
+type Body = { model?: string; max_tokens?: number; max_completion_tokens?: number; tools?: unknown; web_search_options?: unknown };
 
 const failure = (status: number, type: Failure, message: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}): Response =>
   Response.json({ type: 'error', error: { type, message, ...extra } }, { status, headers });
@@ -102,11 +102,19 @@ type Route = {
   maxTokens: (body: Body) => number | undefined;
   price: (deps: ProxyDeps, model: string) => Promise<ModelPrice | undefined>;
   settledPrice: (model: string) => ModelPrice | undefined;
+  unmetered: (body: Body) => boolean;
 };
 
+const AGENT_TOOL = 'function';
+
+const searchesUpstream = ({ tools = [], web_search_options }: Body): boolean =>
+  web_search_options !== undefined || !Array.isArray(tools) || tools.some((tool) => tool?.type !== AGENT_TOOL);
+
+const NEVER = () => false;
+
 const ROUTES: Record<Wire, Route> = {
-  [Wire.Anthropic]: { path: MESSAGES_PATH, scope: Scope.Messages, metering: Wire.Anthropic, maxTokens: (body) => body.max_tokens, price: async (_deps, model) => priceOf(model), settledPrice: priceOf },
-  [Wire.OpenAI]: { path: CHAT_PATH, scope: Scope.Chat, metering: Wire.OpenAI, maxTokens: (body) => body.max_completion_tokens ?? body.max_tokens ?? MAX_OUTPUT_TOKENS, price: (deps, model) => deps.catalogue(model), settledPrice: () => undefined }
+  [Wire.Anthropic]: { path: MESSAGES_PATH, scope: Scope.Messages, metering: Wire.Anthropic, maxTokens: (body) => body.max_tokens, price: async (_deps, model) => priceOf(model), settledPrice: priceOf, unmetered: NEVER },
+  [Wire.OpenAI]: { path: CHAT_PATH, scope: Scope.Chat, metering: Wire.OpenAI, maxTokens: (body) => body.max_completion_tokens ?? body.max_tokens ?? MAX_OUTPUT_TOKENS, price: (deps, model) => deps.catalogue(model), settledPrice: () => undefined, unmetered: searchesUpstream }
 };
 
 export const forwardMessages = (request: Request, orgId: string, deps: ProxyDeps): Promise<Response> => forward(request, orgId, deps, ROUTES[Wire.Anthropic]);
@@ -118,6 +126,10 @@ async function forward(request: Request, orgId: string, deps: ProxyDeps, route: 
   const body = bodyOf(raw);
   if (!body?.model) {
     return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, 'Send a JSON body with a model.');
+  }
+
+  if (route.unmetered(body)) {
+    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, 'Feega credits only run tools that the agent runs itself.');
   }
 
   const price = await route.price(deps, body.model);
@@ -156,7 +168,7 @@ async function forward(request: Request, orgId: string, deps: ProxyDeps, route: 
     return (await isOutOfFunds(deps.upstream.kind, reply)) ? await outOfFunds(deps, reply.status) : reply;
   }
 
-  const worth = (seen: Metered) => millicreditsAt(route.settledPrice(seen.model) ?? price, seen.usage);
+  const worth = (seen: Metered) => Math.max(millicreditsAt(route.settledPrice(seen.model) ?? price, seen.usage), millicreditsOfCost(seen.costUsd ?? 0));
 
   let recorded = -PROGRESS_STEP_MILLICREDITS;
 

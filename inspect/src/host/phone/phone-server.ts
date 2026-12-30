@@ -210,7 +210,7 @@ export function phoneServer(ports: PhonePorts): PhoneServer {
     offer: () => offerOf(),
     devices: () => ports.book.devices(),
     remove: async (id) => {
-      ports.book.remove(id);
+      ports.book.revoke(id);
       if (idle()) {
         await new Promise((resolve) => setTimeout(resolve, CLOSE_AFTER_REFUSAL_MS * 2));
         idle() && (await stopListening());

@@ -7,6 +7,18 @@ sidebar:
 
 On a screen up to 600 px wide, or a phone turned sideways, the editor is laid out for the phone. Wider screens keep the desktop editor. It is the same editor: from Feega Cloud, from a host you paired, or from the Feega app.
 
+## Connect by signing in
+
+Sign in with the same Feega account on your computer and in the Feega app. While Feega is open on the computer, the phone finds it and shows its chats. Nothing to scan.
+
+With more than one computer on, the phone takes the one you used last, and the others stay in the list. Opening the list never starts a Cloud machine. In the Feega app, a message to a chat of a Cloud project wakes that project.
+
+When a phone connects, the computer says so and offers **Remove**. A removed phone stays out until it scans the code again.
+
+Connecting by signing in gives the chats. To open your page or the editor from the phone, or your computer in a browser, first click the phone icon on the computer. Teammates cannot connect this way.
+
+To connect with the code only, turn off **Connect my devices** in the settings. The code works with the setting on or off. Turning phone access off for the computer keeps it off, and so does `npx feega host revoke` until you ask for the code again.
+
 ## On iPad
 
 In the Feega app on iPad, a window wider than 600 px opens the desktop editor with chat and views when you open the app with a paired computer online, or open a chat from it. Resizing never switches screens: the open chat or editor stays, and the editor changes to its phone layout when the window gets narrow.

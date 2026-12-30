@@ -50,6 +50,18 @@ function freeId(base: string, groups: Map<string, Screen>): string {
   return id;
 }
 
+export function screenOfNodes(id: string, name: string, nodes: FigmaNode[]): Screen {
+  const sized = nodes.map((node) => {
+    const width = node.absoluteBoundingBox?.width ?? 0;
+
+    return { node, width, widthClass: widthClassOf(width) };
+  });
+  const frames = sized.filter((each, index) => sized.findIndex((other) => other.widthClass === each.widthClass) === index);
+  const warnings = sized.filter((each) => !frames.includes(each)).map((each) => `${name}: two ${each.widthClass} frames, "${each.node.name}" left out`);
+
+  return { id, name, slug: slug(name, 'screen'), frames: frames.sort((a, b) => byWidthClass(a.widthClass, b.widthClass)), warnings };
+}
+
 export function screensOf(file: FigmaFile): Screen[] {
   const groups = new Map<string, Screen>();
 

@@ -44,7 +44,15 @@ function reportOf(flow: Flow, failure: Failure | null): ReplayReport {
 
 const PASSWORD_FIELD = /pass/i;
 
-const secretFor = (account: TestAccount, name: string | undefined): string => (PASSWORD_FIELD.test(name ?? '') ? account.password : account.email);
+const PHONE_FIELD = /phone|tel|mobile/i;
+
+function secretFor(account: TestAccount, name = ''): string {
+  if (PHONE_FIELD.test(name)) {
+    return MASK;
+  }
+
+  return PASSWORD_FIELD.test(name) ? account.password : account.email;
+}
 
 const sentToLogin = (failure: Failure | null): boolean => failure?.fault === Fault.WrongRoute && isLoginPath(failure.got ?? '');
 

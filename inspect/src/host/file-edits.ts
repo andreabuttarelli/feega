@@ -184,6 +184,22 @@ const noted = (ask: HandoffAsk): Pick<Change, 'was' | 'selector' | 'page' | 'vie
 const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
 const BOARD_LAYOUT = /^\.feega\/boards\/[^/]+\/board\.json$/;
+const layoutIds = (text: string): string[] | null => {
+  if (!text) {
+    return [];
+  }
+  try {
+    return (JSON.parse(text).items ?? []).map((item: { id: string }) => item.id);
+  } catch {
+    return null;
+  }
+};
+const onlyRearranged = (now: string, expected: string): boolean => {
+  const known = layoutIds(expected);
+
+  return layoutIds(now)?.every((id) => known?.includes(id)) ?? false;
+};
+const changedSinceStep = (path: string, now: string, expected: string): boolean => now !== expected && !(BOARD_LAYOUT.test(path) && onlyRearranged(now, expected));
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const TURN_UNDONE = 'undid a turn';
 const FONT_CLASS = /^font-\['(.+)'\]$/;
@@ -497,7 +513,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return changes;
   }
 
-  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[], from: DesignTool): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
+  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[], from: DesignTool, mode: Commit): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
     const sources = await projectSources();
     const planned = rows.length ? await planImport(sources, rows, await homeOf(readNow())) : { changes: [], skipped: [] };
     const created = planned.changes.find((change) => change.before === '' && change.path.endsWith('.css'))?.path ?? null;
@@ -509,7 +525,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     meta = { at: '', prop: 'tokens', value: importLabel(rows.length, drafts.length, from), scope: DESIGN_SCOPE };
 
-    return { written: await writtenAll(changes, ''), skipped: planned.skipped, created };
+    return { written: await writtenAll(changes, '', undefined, mode), skipped: planned.skipped, created };
   }
 
   async function motionScanned() {
@@ -782,7 +798,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: empty };
     }
     const now = await Promise.all(step.map(readStep));
-    if (now.some((text, i) => text !== step[i][expect] && !BOARD_LAYOUT.test(relative(root, step[i].full)))) {
+    if (now.some((text, i) => changedSinceStep(relative(root, step[i].full), text, step[i][expect]))) {
       return { ok: false, reason: CHANGED_SINCE };
     }
     from.pop();
@@ -849,7 +865,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const expected = new Map<string, string>();
     for (const step of latestFirst) {
       const now = await Promise.all(step.map((file) => (expected.has(file.full) ? expected.get(file.full)! : readStep(file))));
-      if (now.some((text, i) => text !== step[i].after && !BOARD_LAYOUT.test(relative(root, step[i].full)))) {
+      if (now.some((text, i) => changedSinceStep(relative(root, step[i].full), text, step[i].after))) {
         return { ok: false, reason: CHANGED_SINCE };
       }
       step.forEach((file) => expected.set(file.full, file.before));
@@ -1136,7 +1152,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     scaleDrift: (exceptions: Exception[]) => inTurn(() => scanned(`scale${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedScales(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
-    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma) => inTurn(() => tokensImported(rows, drafts, fonts, from)),
+    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma, mode: Commit = Commit.Write) => inTurn(() => tokensImported(rows, drafts, fonts, from, mode)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

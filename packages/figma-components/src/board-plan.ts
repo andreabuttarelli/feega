@@ -2,9 +2,9 @@ import { renderPage } from './emit-page';
 import { Framework, indent, type Resolve } from './emit-shared';
 import { importPathOf, Routing } from './page-files';
 import type { FrameSource, ScreenSource } from './page-plan';
-import { PageKind, type PageDoc } from './page-tree';
+import { PageKind, type PageDoc, type PageNode } from './page-tree';
 import { pascal } from './safe';
-import { WidthClass } from './screens';
+import { isScreenSize, WidthClass } from './screens';
 import type { ProjectToken } from './tokens';
 import type { Decl, DesignComponent } from './tree';
 
@@ -26,13 +26,17 @@ export type BoardInput = {
 
 const FIXED_SIZE_PROPS = new Set(['width', 'max-width', 'min-height', 'height']);
 
+const APP_STYLED_LANDMARKS = new Set(['main', 'header', 'footer', 'nav', 'section', 'article', 'aside']);
+
+const unlandmarked = (node: PageNode): PageNode => ({ ...node, tag: APP_STYLED_LANDMARKS.has(node.tag) ? 'div' : node.tag, children: node.children.map(unlandmarked) });
+
 const px = (value: number) => ({ literal: `${Math.round(value)}px` });
 
 function fixedRoot(doc: PageDoc, w: number, h: number): PageDoc {
   const kept = doc.root.decls.filter(([property]) => !FIXED_SIZE_PROPS.has(property));
   const decls: Decl[] = [['width', px(w)], ['height', px(h)], ['overflow', { literal: 'hidden' }], ...kept];
 
-  return { ...doc, root: { ...doc.root, decls, media: {} } };
+  return { ...doc, root: unlandmarked({ ...doc.root, decls, media: {} }) };
 }
 
 function frameOf(screen: ScreenSource, frame: FrameSource, input: BoardInput): { frame: BoardFrame; warnings: string[] } {
@@ -48,7 +52,9 @@ function frameOf(screen: ScreenSource, frame: FrameSource, input: BoardInput): {
 
     return input.framework === Framework.React && ref.named ? `import { ${ref.name} } from '${path}';` : `import ${ref.name} from '${path}';`;
   });
-  const name = `${screen.name}${frame.widthClass === WidthClass.Desktop ? '' : ` ${frame.widthClass}`}`;
+  const oneOfSizes = screen.frames.length > 1 || isScreenSize(frame.width, frame.height);
+  const device = oneOfSizes && frame.widthClass !== WidthClass.Desktop ? ` ${frame.widthClass}` : '';
+  const name = `${screen.name}${device}`;
   const content = input.framework === Framework.React ? reactFrame(name, rendered.markup, rendered.css, imports) : svelteFrame(rendered.markup, rendered.css, imports);
 
   return { frame: { name, ext: input.framework === Framework.React ? 'tsx' : 'svelte', content, w, h }, warnings: [...doc.warnings, ...rendered.notes] };

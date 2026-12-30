@@ -1,4 +1,5 @@
 import { agent37Provider, Agent37Region, type Http } from '../../src/lib/server/cloud-sandbox/agent37-provider';
+import { opencodeCheck } from '../../src/lib/server/cloud-sandbox/bootstrap';
 import { AGENT37_BASE_TEMPLATE } from '../../src/lib/server/cloud-sandbox/limits';
 import { networkPolicyOf } from '../../src/lib/server/cloud-sandbox/policy';
 import { RunState, type SandboxProvider } from '../../src/lib/server/cloud-sandbox/provider';
@@ -176,6 +177,7 @@ export function imageBuilder(ports: Ports, image: Image) {
   async function inspect(machine: Machine): Promise<void> {
     await verifyHash(machine);
     await sh(machine, 'checking the installed package', recipe.markScript(tarball));
+    await sh(machine, 'checking the OpenCode version', opencodeCheck());
     await startHost(machine);
     await hostReady(machine);
     await sh(machine, 'checking the editor is up', recipe.EDITOR_PROBE);

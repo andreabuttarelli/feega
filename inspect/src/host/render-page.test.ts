@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installedBrowser, realRender } from './render-page';
+import { installedBrowser, pageRenderer, realRender } from './render-page';
+import { Viewport } from '../../../packages/share-protocol/src/ask';
 
 const homes: string[] = [];
 
@@ -26,6 +27,35 @@ describe('rendering a page to a picture', () => {
     const { home, binary } = await homeWith(cache);
 
     expect(await installedBrowser({}, home)).toBe(binary);
+  });
+
+  it('falls back to the Chrome of the computer', async () => {
+    const { home } = await homeWith('.cache');
+    const apps = await mkdtemp(join(tmpdir(), 'feega-apps-'));
+    const chrome = join(apps, 'Google Chrome');
+    homes.push(apps);
+    await writeFile(chrome, '');
+
+    expect(await installedBrowser({}, apps, [join(apps, 'missing'), chrome])).toBe(chrome);
+  });
+
+  it('says only that it could not look when there is no browser', async () => {
+    const render = pageRenderer({ appUrl: () => 'http://localhost:1', browser: async () => null, run: async () => ({ code: 0, err: '' }), read: async () => Buffer.from(''), scratch: () => 'x' });
+
+    const out = await render('/', Viewport.Desktop);
+
+    expect(out).toEqual({ error: expect.stringContaining('I could not check how it looks') });
+    expect(JSON.stringify(out)).not.toMatch(/FEEGA_|headless|playwright/i);
+  });
+
+  it('never opens the profile of the person', async () => {
+    const ran: string[][] = [];
+    const render = pageRenderer({ appUrl: () => 'http://localhost:1', browser: async () => 'chrome', run: async (_binary, args) => (ran.push(args), { code: 0, err: '' }), read: async () => Buffer.from('png'), scratch: () => join(tmpdir(), 'shot.png') });
+
+    await render('/', Viewport.Desktop);
+
+    expect(ran[0]!.some((flag) => flag.startsWith('--user-data-dir=' + tmpdir()))).toBe(true);
+    expect(ran[0]).toContain('--use-mock-keychain');
   });
 
   it('gives two pictures taken in the same millisecond their own files', () => {

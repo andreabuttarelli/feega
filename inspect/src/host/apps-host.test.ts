@@ -9,6 +9,6 @@ describe('disconnecting an app from Cloud', () => {
 
     await appsHost({ api, signedIn: async () => true, shown: (view) => shown.push(view), openExternal: () => undefined }).disconnect('gmail', { search: '', category: '' } as never);
 
-    expect(shown.at(-1)?.error).toBe('Disconnect it from your account on oh.feega.app');
+    expect(shown.at(-1)?.error).toBe('Disconnect it from Feega on your computer.');
   });
 });

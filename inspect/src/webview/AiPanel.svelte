@@ -116,8 +116,9 @@
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
+  import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
 
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -502,7 +503,9 @@
       const pending = chosenEarly(config.category);
       const active = pending || config.current;
 
-      return config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) }));
+      const pick = (one: (typeof config.values)[number]): MenuRow => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) });
+
+      return groupsOf(config.values).flatMap(({ label, values }) => [...(label ? [{ kind: RowKind.Head as const, id: `maker-${label}`, label }] : []), ...values.map(pick)]);
     };
     const earlyPicks: MenuRow[] = plain.map((one) => ({ kind: RowKind.Pick, id: `early-${one.id}`, label: one.name, on: store.agent ? early[store.agent] === one.id : false, run: closing(() => store.agent && (early = { ...early, [store.agent]: one.id })) }));
     const upgrade: MenuRow[] = upgradeLine?.action === LineAction.Switch ? [{ kind: RowKind.Action, id: 'upgrade', label: `${upgradeLine.text.replace(/ ·$/, '')} · switch`, run: closing(() => tohost({ kind: ToHost.AiUpgradeSwitch })) }] : [];
@@ -675,10 +678,12 @@
       return;
     }
     const mid = crypto.randomUUID();
+    const prepared = asking ? ai.runContext : null;
+    const sentContext = prepared ?? (chip ? context : null);
     if (!busy) {
-      aiSaid(question, chip ? context : null, store, mid);
+      aiSaid(question, sentContext, store, mid);
     }
-    const message = { kind: ToHost.AiSend as const, mid, text: [question, ...takeAttachments()].join('\n\n'), context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
+    const message = { kind: ToHost.AiSend as const, mid, text: [question, ...takeAttachments()].join('\n\n'), context: sentContext, images: pictures, files };
     startsChat ? host({ ...message, run: store.agent as AcpId, slug: slug ?? undefined, request: claim(store) }) : tohost(message);
     ai.run = false;
     ai.runContext = null;
@@ -1489,35 +1494,42 @@
         {#if chipParts.length}
           <Popover.Root open={chipOpen} onOpenChange={(open) => ((chipOpen = open), (chipSheet = model ? Sheet.Models : Sheet.Effort))}>
             <Popover.Trigger class="model-chip" data-testid="ai-model-chip" aria-label="Model and reasoning">
-              {#each chipParts as part (part.text)}<span class:muted={part.muted}>{part.text}</span>{/each}
+              {#each chipParts as part (part.text)}{#if part.maker}{@render makerMark(part.maker)}{/if}<span class:muted={part.muted}>{part.text}</span>{/each}
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content class="agent-menu sheet" align="start" side="top" sideOffset={6} collisionPadding={8} data-testid="ai-model-menu">
                 {#if chipSheet === Sheet.Models && model}
                   <p class="sheet-title">Select a model</p>
+                  {#each groupsOf(highlighted.shown) as group (group.label ?? '')}
+                    {#if group.label}<p class="maker-title" data-testid="ai-model-maker">{@render makerMark(group.label)}<span>{group.label}</span></p>{/if}
+                    <div class="group">
+                      {#each group.values as value (value.id)}
+                        <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="grow"></span>
+                          {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
+                          <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  {/each}
+                  {#if highlighted.more.length}
                   <div class="group">
-                    {#each highlighted.shown as value (value.id)}
-                      <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                        <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
-                        <span class="grow"></span>
-                        {#if value.id === model.current}<Check size={14} />{/if}
-                      </button>
-                    {/each}
-                    {#if highlighted.more.length}
                       <button type="button" class="row" data-testid="ai-more-models" aria-expanded={moreModels} onclick={() => (moreModels = !moreModels)}>
                         <span class="grow">More models</span><ChevronRight size={12} />
                       </button>
-                    {/if}
                     {#if moreModels}
                       {#each highlighted.more as value (value.id)}
                         <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                          <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                           <span class="grow"></span>
-                          {#if value.id === model.current}<Check size={14} />{/if}
+                          {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
+                          <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>
                         </button>
                       {/each}
                     {/if}
                   </div>
+                  {/if}
                   {#if effort}
                     <div class="group">
                       <button type="button" class="row" data-testid="ai-effort-row" onclick={() => (chipSheet = Sheet.Effort)}>
@@ -1530,7 +1542,7 @@
                   <div class="group">
                     {#each effort.values as value (value.id)}
                       <button type="button" class="row stacked" data-testid="ai-config-option" data-category={effort.category} data-value={value.id} onclick={() => setConfig(effort.id, value.id)}>
-                        <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                        <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                         <span class="grow"></span>
                         {#if value.id === effort.current}<Check size={14} />{/if}
                       </button>
@@ -1620,6 +1632,11 @@
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
 {/if}
+
+{#snippet makerMark(maker: string)}
+  {@const logo = MAKER_LOGOS[maker]}
+  {#if logo}<svg class="maker-mark" viewBox={logo.viewBox} width="12" height="12" fill="currentColor" aria-hidden="true"><path d={logo.path} /></svg>{/if}
+{/snippet}
 
 {#snippet back(title: string, onback: (() => void) | null)}
   <div class="sheet-head">
@@ -3157,6 +3174,39 @@
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
     text-align: center;
+  }
+
+  .row .name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .zdr {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .tick {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 14px;
+  }
+
+  .maker-mark {
+    flex: none;
+  }
+
+  .maker-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 -2px;
+    padding: 0 12px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    text-align: left;
   }
 
   .sheet-head {

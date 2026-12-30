@@ -8,13 +8,13 @@ import { AgentEventKind, type AgentFiles, type AgentSession } from './agent-sess
 import { imageStore } from './image-store';
 import { Policy } from './permission-policy';
 
-function setup() {
+function setup(kept: ChatRecord[] = []) {
   const folder = () => mkdtempSync(join(tmpdir(), 'ai-chat-folder-'));
   const project = folder();
   const other = folder();
   const seen = { root: project, prompts: [] as string[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, start: Promise.resolve() };
   const finish: (() => void)[] = [];
-  let stored: ChatRecord[] = [];
+  let stored = kept;
   const chat = aiChat({
     root: () => seen.root,
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
@@ -64,7 +64,7 @@ function setup() {
 
   const undo = () => stored[0].items.flatMap((item) => ('takeBack' in item && item.takeBack ? [item.takeBack] : []))[0];
 
-  return { chat, seen: Object.assign(seen, { undo }), finish, project, other };
+  return { chat, seen: Object.assign(seen, { undo }), finish, project, other, stored: () => stored };
 }
 
 it('keeps a working agent in its folder when the person looks at another branch', async () => {
@@ -151,4 +151,46 @@ it('counts an agent that is still starting as working in its folder', async () =
   await turn;
 
   expect(chat.working()).toEqual([]);
+});
+
+it('lists a chat from before a restart where it worked, not in the folder on screen', async () => {
+  const before = setup();
+  await before.chat.start(AcpId.OpenCode);
+  const turn = before.chat.send('make it blue', null);
+  await expect.poll(() => before.finish.length).toBe(1);
+  before.finish[0]();
+  await turn;
+
+  const after = setup(before.stored());
+
+  expect(after.chat.rows()[0].cwd).toBe(before.project);
+});
+
+it('lists a chat saved without a folder where Feega started, also after another folder opens', () => {
+  const old: ChatRecord = { id: 'old', agent: AcpId.OpenCode, title: 'old', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+  const { chat, seen, project, other } = setup([old]);
+  chat.list();
+
+  seen.root = other;
+
+  expect(chat.rows()[0].cwd).toBe(project);
+});
+
+it('drops the note about going back once another folder opens', async () => {
+  const { chat, seen, finish, project, other, stored } = setup();
+  await chat.start(AcpId.OpenCode);
+  const turn = chat.send('make it blue', null);
+  await expect.poll(() => finish.length).toBe(1);
+  await seen.files!.write(join(project, 'a.css'), 'blue');
+  finish[0]();
+  await turn;
+  seen.root = other;
+  await chat.takeBack('one', seen.undo(), async () => ({ ok: true as const }));
+  expect(JSON.stringify(stored())).toContain('Go back to it to undo');
+
+  seen.root = project;
+  chat.folderOpened();
+
+  expect(JSON.stringify(stored())).not.toContain('Go back to it to undo');
+  expect(seen.undo()).toBeTruthy();
 });

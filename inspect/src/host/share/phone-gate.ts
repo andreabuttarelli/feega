@@ -1,5 +1,5 @@
 import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
-import type { Device, DeviceBook } from '../phone/device-book';
+import { Joined, type Device, type DeviceBook } from '../phone/device-book';
 import type { Pairing } from '../phone/pairing';
 import { proofText, proofValid, type Challenges } from '../phone/proof';
 
@@ -11,19 +11,29 @@ export enum PhoneRefusal {
   BadKey = 'bad-key'
 }
 
+export type JoinAsk = { name: unknown; publicKey: unknown };
+
+export type JoinResult = { device: Device; kept: boolean } | { refusal: PhoneRefusal.DeviceRequired | PhoneRefusal.BadKey };
+
 export type EnrollAsk = { token: string; name: unknown; publicKey: unknown };
 
 export type EnrollResult = { device: Device } | { refusal: PhoneRefusal.BadToken | PhoneRefusal.BadKey };
 
-export type PhoneGateParts = { hostId: string; book: DeviceBook; pairing: Pairing; challenges: Challenges };
+export type PhoneGateParts = { hostId: string; book: DeviceBook; pairing: Pairing; challenges: Challenges; byAccount?: () => boolean };
 
 const DEFAULT_NAME = 'Phone';
 const NAME_LIMIT = 60;
+
+const labelOf = (name: unknown): string => (typeof name === 'string' && name.trim() ? name.trim().slice(0, NAME_LIMIT) : DEFAULT_NAME);
 
 export class PhoneGate {
   private enrolments: ((device: Device) => void)[] = [];
 
   constructor(private parts: PhoneGateParts) {}
+
+  onJoined(handle: (device: Device) => void): void {
+    this.parts.book.onAdded((device) => device.joined === Joined.Account && handle(device));
+  }
 
   onEnrolled(handle: (device: Device) => void): void {
     this.enrolments.push(handle);
@@ -50,7 +60,31 @@ export class PhoneGate {
   }
 
   remove(deviceId: string): void {
+    this.parts.book.revoke(deviceId);
+  }
+
+  undo(deviceId: string): void {
     this.parts.book.remove(deviceId);
+  }
+
+  join({ name, publicKey }: JoinAsk): JoinResult {
+    if (!this.parts.byAccount?.()) {
+      return { refusal: PhoneRefusal.DeviceRequired };
+    }
+
+    if (!isHostPublicKey(publicKey)) {
+      return { refusal: PhoneRefusal.BadKey };
+    }
+
+    if (this.parts.book.isRevoked(publicKey)) {
+      return { refusal: PhoneRefusal.DeviceRequired };
+    }
+
+    const known = this.parts.book.findKey(publicKey);
+    const device = known ?? this.parts.book.add({ name: labelOf(name), publicKey, joined: Joined.Account });
+    this.parts.book.touch(device.id);
+
+    return { device, kept: known !== null };
   }
 
   onRemoved(handle: (deviceId: string) => void): () => void {
@@ -66,8 +100,7 @@ export class PhoneGate {
       return { refusal: PhoneRefusal.BadKey };
     }
 
-    const label = typeof name === 'string' && name.trim() ? name.trim().slice(0, NAME_LIMIT) : DEFAULT_NAME;
-    const device = this.parts.book.add({ name: label, publicKey });
+    const device = this.parts.book.add({ name: labelOf(name), publicKey });
     this.parts.book.touch(device.id);
     this.enrolments.forEach((handle) => handle(device));
 

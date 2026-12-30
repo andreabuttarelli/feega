@@ -38,12 +38,19 @@ const ratesFor = (price: ModelPrice, usage: TokenUsage): Rates => {
   return price.longPrompt && prompt > (price.longPromptAbove ?? LONG_PROMPT_TOKENS) ? price.longPrompt : price;
 };
 
-export function millicreditsAt(price: ModelPrice, usage: TokenUsage): number {
-  const rates = ratesFor(price, usage);
-  const microUsd = usage.input * rates.input + usage.output * rates.output + usage.cacheRead * rates.read + usage.cacheWrite5m * rates.write5m + usage.cacheWrite1h * rates.write1h;
+const markedUp = (microUsd: number): number => {
   const marked = (microUsd * MILLICREDITS_PER_MICRO_USD * (PERCENT + MARKUP_PERCENT)) / PERCENT;
 
   return Math.max(0, Math.ceil(marked - ROUNDING_NOISE));
+};
+
+export const millicreditsOfCost = (usd: number): number => markedUp(usd * MICRO_USD_PER_USD);
+
+export function millicreditsAt(price: ModelPrice, usage: TokenUsage): number {
+  const rates = ratesFor(price, usage);
+  const microUsd = usage.input * rates.input + usage.output * rates.output + usage.cacheRead * rates.read + usage.cacheWrite5m * rates.write5m + usage.cacheWrite1h * rates.write1h;
+
+  return markedUp(microUsd);
 }
 
 export function millicreditsFor(model: string, usage: TokenUsage): number | null {

@@ -18,14 +18,18 @@ export type Driver = {
   scroll: (top: number, inner: InnerScroll[], to?: string) => Promise<boolean>;
 };
 
-const DESTRUCTIVE = /\b(delete|remove|destroy|erase|pay|purchase|buy|order|checkout|subscribe|unsubscribe|cancel (my |the )?(plan|subscription|account))\b/i;
+const DESTRUCTIVE = /\b(delete|remove|destroy|erase|pay|purchase|buy|checkout|subscribe|unsubscribe|cancel (my |the )?(plan|subscription|account))\b/i;
+const ORDER = /\border\b/i;
+const ORDER_PAGE = /^Click '?order( (history|status|details|summary))?'?$/i;
+
+const destructive = ({ label, link }: ViewStep): boolean => DESTRUCTIVE.test(label) || (ORDER.test(label) && !(link && ORDER_PAGE.test(label)));
 
 export function holdOf(step: ViewStep): Held | null {
   if (step.kind === ViewStepKind.Submit) {
     return Held.Submit;
   }
 
-  return step.kind === ViewStepKind.Click && DESTRUCTIVE.test(step.label) ? Held.Destructive : null;
+  return step.kind === ViewStepKind.Click && destructive(step) ? Held.Destructive : null;
 }
 
 export async function replayView(state: ViewState, driver: Driver, approved: ReadonlySet<number>): Promise<Result> {

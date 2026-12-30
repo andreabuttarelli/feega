@@ -111,11 +111,11 @@ export function askFirst(deps: AskDeps) {
     return Proposed.Asked;
   }
 
-  async function listening(agent: string, text: string): Promise<Heard> {
+  async function listening(agent: string, text: string, after?: string | null): Promise<Heard> {
     const book = await deps.book.load();
     const now = deps.now();
     const offer = book.pending.findLast((one) => one.agent === agent && one.delivered && live(one, now));
-    if (!offer) {
+    if (!offer || (after !== undefined && after !== offer.text)) {
       return { kind: HeardKind.Pass };
     }
 
@@ -139,7 +139,7 @@ export function askFirst(deps: AskDeps) {
     }
   }
 
-  return { propose: (offer: Offer) => inTurn(() => proposing(offer)), heard: (agent: string, text: string) => inTurn(() => listening(agent, text)), deliver: () => inTurn(delivering) };
+  return { propose: (offer: Offer) => inTurn(() => proposing(offer)), heard: (agent: string, text: string, after?: string | null) => inTurn(() => listening(agent, text, after)), deliver: () => inTurn(delivering) };
 }
 
 export type AskFirst = ReturnType<typeof askFirst>;

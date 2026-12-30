@@ -216,6 +216,12 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk('done'));
     return 'end_turn';
   },
+  applied: async (cx, path) => {
+    const text = JSON.stringify({ files: [path, '.feega/design-links.json'], next: readFileSync(new URL('../design-data/placed.ts', import.meta.url), 'utf8').split("'")[1] });
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'apply-1', title: 'mcp__feega__feega_designs_apply', kind: 'other', status: 'pending' } });
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call_update', toolCallId: 'apply-1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text } }] } });
+    return handlers.write(cx, join(cwd, path));
+  },
   edits: async (cx, path) => {
     const full = join(process.cwd(), path);
     const who = basename(process.cwd());

@@ -20,6 +20,7 @@ export const SeoPanel = lazyScreen(Frame.Panel, () => import('../../../packages/
 export const PageForm = lazyScreen(Frame.Panel, () => import('./PageForm.svelte'));
 export const ContentSide = lazyScreen(Frame.Panel, () => import('./ContentSide.svelte'));
 export const FigmaImport = lazyScreen(Frame.Dialog, () => import('./FigmaImport.svelte'));
+export const PencilImport = lazyScreen(Frame.Dialog, () => import('./PencilImport.svelte'));
 export const PenpotImport = lazyScreen(Frame.Dialog, () => import('./PenpotImport.svelte'));
 export const AgentSettings = lazyScreen(Frame.Panel, () => import('./AgentSettings.svelte'));
 export const ProductStage = lazyScreen(Frame.Panel, () => import('./home/product/ProductStage.svelte'));

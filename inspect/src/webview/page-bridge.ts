@@ -19,7 +19,7 @@ export type ZoomRequest = { mode: 'fit' } | { mode: 'set' | 'by'; value: number 
 
 export type MountStatus = { status: 'ready' | 'error'; reason?: string; controls: PropControl[] | null; props: Record<string, unknown> };
 
-type Inspected = { source: Source; component: Source | null; html: string; rect: Pick['rect']; styles: Record<string, string>; inherited?: Record<string, string>; classes: string; rem: number; viewport: number; ownText: boolean; inlineText: boolean; elements: number; name: string; parentWidth: number; instances: number; instanceIndex: number; usage: Pick['usage']; classCount: number; ancestors: Pick['ancestors']; inner?: string; rendered?: string; page?: Pick['page']; attributes?: Pick['attributes']; states?: string[] };
+type Inspected = { source: Source; component: Source | null; html: string; rect: Pick['rect']; styles: Record<string, string>; inherited?: Record<string, string>; classes: string; rem: number; viewport: number; ownText: boolean; inlineText: boolean; elements: number; name: string; parentWidth: number; instances: number; instanceIndex: number; usage: Pick['usage']; classCount: number; ancestors: Pick['ancestors']; inner?: string; rendered?: string; page?: Pick['page']; attributes?: Pick['attributes']; variables?: Pick['variables']; states?: string[] };
 
 export const CAPTURE_TIMEOUT_MS = 10000;
 export const INSPECT_TIMEOUT_MS = 10000;
@@ -43,7 +43,7 @@ export const pickOf = (r: Inspected | null): Pick | null =>
 
 export const sourceText = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
-export type StepEvent = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; nth?: number; gesture?: Gesture };
+export type StepEvent = { kind: StepKind; text: string; src: string | null; rect: StepRect | null; url: string; value?: string; link?: true; nth?: number; gesture?: Gesture };
 
 export type PageEvents = {
   ready: (path: string, restored: boolean) => void;

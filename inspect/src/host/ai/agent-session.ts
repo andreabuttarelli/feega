@@ -40,7 +40,7 @@ export type ToolView = { id: string; title: string; kind: string; status: ToolSt
 
 export type PlanEntryView = { content: string; status: string };
 
-export type ModeView = { id: string; name: string; description: string };
+export type ModeView = { id: string; name: string; description: string; group?: string; credits?: number; zeroRetention?: true };
 
 export enum ConfigCategory {
   Model = 'model',
@@ -58,7 +58,7 @@ export type AgentEvent =
   | { kind: AgentEventKind.Thought; text: string }
   | { kind: AgentEventKind.Tool; tool: ToolView }
   | { kind: AgentEventKind.Plan; entries: PlanEntryView[] }
-  | { kind: AgentEventKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string }
+  | { kind: AgentEventKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string; rewrites?: string[] }
   | { kind: AgentEventKind.Modes; available: ModeView[]; current: string }
   | { kind: AgentEventKind.Config; options: ConfigView[] }
   | { kind: AgentEventKind.Usage; used: number; size: number }

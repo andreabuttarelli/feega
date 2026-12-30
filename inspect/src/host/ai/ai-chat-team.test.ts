@@ -43,7 +43,7 @@ type Opening = { denied: string[] | undefined; mode: Mode };
 const APP_EDIT = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
 const CHOICES = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
 
-function setup(team: AgentDef[] = TEAM, openings: Opening[] = []) {
+function setup(team: AgentDef[] = TEAM, openings: Opening[] = [], confirmChange?: (paths: string[]) => Promise<boolean>) {
   const root = mkdtempSync(join(tmpdir(), 'ai-team-'));
   const sent: ViewMessage[] = [];
   const raised: Alert[] = [];
@@ -57,6 +57,7 @@ function setup(team: AgentDef[] = TEAM, openings: Opening[] = []) {
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p.startsWith('/bin/'), appName: '', extensions: [] }),
     open,
     confirm: async () => true,
+    confirmChange,
     where: () => 'project: /work/app',
     adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }) },
     post: (message) => void sent.push(message),
@@ -117,6 +118,20 @@ const refusal = async (t: Rig, from: string, to: string): Promise<string> => {
   return result.ok ? 'delivered' : result.error;
 };
 
+describe('a change to what an import just wrote', () => {
+  it('is put to the person in the import dialog and follows their answer', async () => {
+    const asked: string[][] = [];
+    const t = setup(TEAM, [], async (paths) => (asked.push(paths), false));
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+
+    await t.chat.send('applied src/page.svelte', null, [], chat);
+    await eventually(() => t.events().some((event) => event.kind === AgentEventKind.Text && event.text === 'denied'));
+
+    expect(asked).toEqual([['src/page.svelte']]);
+    t.chat.close();
+  });
+});
+
 describe('the first setup', () => {
   it('starts no agent while the person is only being greeted', async () => {
     const openings: Opening[] = [];
@@ -159,6 +174,38 @@ describe('whether the person has written', () => {
 
     await t.chat.send('echo', null, [], chat);
     expect(t.chat.written()).toBe(true);
+    t.chat.close();
+  });
+});
+
+describe('a question waiting for the person', () => {
+  it.each(['Want Team as a real page too?', 'Reply "ok" to put both on the board.'])('keeps an offer out of the chat after %s', async (question) => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    t.chat.exchange(chat, 'Bring in my design.', question);
+
+    expect(await t.chat.offer('ui-polisher', 'Found 1 thing on /. Fix it?')).toBe(false);
+    expect(t.chat.lastSaid('ui-polisher')).toBe(question);
+    t.chat.close();
+  });
+
+  it('reads what was last said in the chat the person is in', async () => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    t.chat.exchange(chat, 'Bring in my design.', 'Board or page?');
+    t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+
+    expect(t.chat.lastSaid('ui-polisher', chat)).toBe('Board or page?');
+    t.chat.close();
+  });
+
+  it('lets the offer in once nothing is asked', async () => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    t.chat.exchange(chat, 'ok', 'Both are on the board.');
+
+    expect(await t.chat.offer('ui-polisher', 'Found 1 thing on /. Fix it?')).toBe(true);
+    expect(t.chat.lastSaid('ui-polisher')).toBe('Found 1 thing on /. Fix it?');
     t.chat.close();
   });
 });

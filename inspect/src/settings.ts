@@ -29,6 +29,7 @@ export enum SettingKey {
   KeepRunning = 'feega.agents.keepRunning',
   KeepAwake = 'feega.agents.keepAwake',
   StayReachable = 'feega.agents.stayReachable',
+  ConnectDevices = 'feega.devices.connectAutomatically',
   AutoUpdateAgents = 'feega.agents.autoUpdate',
   RelayUrl = 'feegaInspect.relayUrl',
   Layout = 'feegaInspect.layout'
@@ -180,6 +181,12 @@ export const SETTINGS: SettingRow[] = [
     fallback: false
   },
   {
+    key: SettingKey.ConnectDevices, group: SettingGroup.General,
+    label: 'Connect my devices',
+    hint: 'Sign in with the same Feega account on your phone and it finds this computer while Feega is open. Off: connect with the QR code.',
+    fallback: true
+  },
+  {
     key: SettingKey.EditDestination, group: SettingGroup.General,
     label: 'Where my edits go',
     hint: 'Default for new projects. Current branch: edits change the files of your checked-out branch. Separate worktree: edits go to a Feega worktree on a new feega/edit branch, so your branch and uncommitted work are never touched; merge it, open a pull request or discard it from the top bar. Each project remembers its own choice.',
@@ -242,8 +249,8 @@ export const controlOf = (row: SettingRow): Control => {
   return row.choices ? Control.Select : Control.Text;
 };
 
-export const groupedSettings = (): { group: SettingGroup; rows: SettingRow[] }[] =>
-  Object.values(SettingGroup).map((group) => ({ group, rows: SETTINGS.filter((row) => row.group === group) }));
+export const groupedSettings = (hidden: SettingKey[] = []): { group: SettingGroup; rows: SettingRow[] }[] =>
+  Object.values(SettingGroup).map((group) => ({ group, rows: SETTINGS.filter((row) => row.group === group && !hidden.includes(row.key)) }));
 
 export type Settings = Record<SettingKey, SettingValue>;
 

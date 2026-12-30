@@ -8,6 +8,11 @@ export enum Naming {
   Plain = 'plain'
 }
 
+export enum Shapes {
+  Boards = 'boards',
+  Any = 'any'
+}
+
 export type PenpotScene = { nodes: DesignNode[]; leftOut: number; sheetId: string };
 
 type Json = Record<string, unknown>;
@@ -481,19 +486,19 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
   return [{ kind: NodeKind.Box, name: nameOf(shape, walk), decls, children }];
 }
 
-function objectsWith(file: unknown, boardId: string, pageId: string | undefined): Json | null {
+function objectsWith(file: unknown, boardId: string, pageId: string | undefined, shapes: Shapes): Json | null {
   const data = objectOf(objectOf(file).data);
   const index = objectOf(data.pagesIndex);
   const page = listOf(data.pages)
     .filter((id) => pageId === undefined || id === pageId)
     .map((id) => objectOf(objectOf(index[textOf(id)]).objects))
-    .find((objects) => objectOf(objects[boardId]).type === BOARD);
+    .find((objects) => (shapes === Shapes.Any ? boardId in objects : objectOf(objects[boardId]).type === BOARD));
 
   return page ?? null;
 }
 
-export function penpotScene(file: unknown, boardId: string, naming: Naming = Naming.Scoped, pageId?: string): PenpotScene | null {
-  const objects = objectsWith(file, boardId, pageId);
+export function penpotScene(file: unknown, boardId: string, naming: Naming = Naming.Scoped, pageId?: string, shapes: Shapes = Shapes.Boards): PenpotScene | null {
+  const objects = objectsWith(file, boardId, pageId, shapes);
   if (!objects) {
     return null;
   }
@@ -502,5 +507,5 @@ export function penpotScene(file: unknown, boardId: string, naming: Naming = Nam
   const walk: Walk = { objects, leftOut: 0, scope: naming === Naming.Scoped ? sheetId.slice(-SCOPE_LENGTH) : '' };
   const board = nodeOf(boardId, Layout.Root, {}, walk);
   const visible = board.some((node) => node.kind !== NodeKind.Box || node.children.length > 0);
-  return { nodes: visible ? board : [], leftOut: walk.leftOut, sheetId };
+  return { nodes: visible || shapes === Shapes.Any ? board : [], leftOut: walk.leftOut, sheetId };
 }

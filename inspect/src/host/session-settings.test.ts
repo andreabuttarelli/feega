@@ -6,10 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { BranchOutcome, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { gitWorktrees } from './agent-runs/git-worktrees';
+import { AcpId } from './ai/acp-agents';
+import type { ChatRecord } from './ai/ai-chat';
+import { ItemKind } from './ai/transcript';
 import { gitRepo } from './git-session/git-cli';
 import { nodeGit } from './node-git';
 import { memoryOnboardingStore } from './onboarding';
-import type { Platform } from './platform';
+import { Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -17,7 +20,7 @@ const ENV = { ...process.env, ...IDENTITY };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' }).trim();
 const SWARM = '{"agents":["designer"]}\n';
 
-function setup() {
+function setup(chats: ChatRecord[] = []) {
   const sent: ViewMessage[] = [];
   let handle: (m: HostMessage) => unknown = () => undefined;
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'feega-session-settings-')));
@@ -36,7 +39,7 @@ function setup() {
     send: (m: ViewMessage) => sent.push(m),
     receive: (h: typeof handle) => void (handle = h),
     settings: () => ({}),
-    stored: () => undefined,
+    stored: (key: Stored) => (key === Stored.AiChats ? chats : undefined),
     store: async () => undefined,
     notify: async () => undefined,
     log: () => undefined,
@@ -72,6 +75,22 @@ describe('Feega settings through the session', () => {
     await send({ kind: ToHost.SettingsRestore, id: newest.id });
 
     expect(readFileSync(join(dir, '.feega/swarm.json'), 'utf8')).toBe(`${SWARM}\n`);
+  });
+
+  it('keeps a chat of the project listed and saved there after another worktree opens', async () => {
+    const chat: ChatRecord = { id: 'one', agent: AcpId.OpenCode, title: 'Blue', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.Note, text: 'make it blue' }] };
+    const { dir, sent, send } = setup([chat]);
+    const tree = join(realpathSync(mkdtempSync(join(tmpdir(), 'feega-session-tree-'))), 'hero');
+    sh(dir, 'worktree', 'add', tree, 'feat/hero');
+
+    await send({ kind: ToHost.TreeOpen, path: tree });
+    await send({ kind: ToHost.AiList });
+    await send({ kind: ToHost.AiRename, chat: 'one', title: 'Bluer' });
+
+    const index = join(dir, '.feega/chats/index.json');
+    await expect.poll(() => (existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')).one?.title : null)).toBe('Bluer');
+    expect(existsSync(join(tree, '.feega/chats'))).toBe(false);
+    expect(sent.filter((m) => m.kind === ToView.AiChats).at(-1)).toMatchObject({ chats: [{ id: 'one', title: 'Bluer', cwd: dir }] });
   });
 
   it('backs up before a branch switch', async () => {

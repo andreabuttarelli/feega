@@ -347,6 +347,6 @@ With credits on, a team with no purchased credits opens no machine, Pro included
 
 ## Models of other makers (off by default)
 
-`FEEGA_AI_MODELS=all` (with credits on) lets the proxy sell the GPT and Gemini models of `src/lib/ai-models.ts` on `/api/v1/ai/v1/chat/completions`, priced from the gateway catalogue plus 15 percent. A model with no price, or a price that moved more than 2x, is not sold. Unset, nothing changes. The host side (OpenCode launch, picker) is not wired yet.
+`FEEGA_AI_MODELS=all` (with credits on) lets the proxy sell the GPT, Gemini, DeepSeek and GLM models of `src/lib/ai-models.ts` on `/api/v1/ai/v1/chat/completions`, priced from the gateway catalogue plus 15 percent. A model with several allowed hosts is priced at the dearest of the catalogue and those hosts. A model with no price, or a price that moved more than 2x, is not sold. Unset, nothing changes. The editor launches OpenCode (`opencode acp`) on the relay for a chat whose picked model is not Claude, and the model picker groups the models by maker with about what an edit costs. The credits endpoint returns `edits` only when this is on.
 
-Base image: it now also installs `opencode-ai@1.19.6` (MIT). To rebuild, the same command as for the adapters in the steps above, run by the owner: `npx tsx scripts/sandbox-base.ts`.
+Base image: it now also installs `opencode-ai@1.19.6` (MIT), and the release image (`scripts/cloud-image/build.ts`) installs and checks the same version. To rebuild, the same command as for the adapters in the steps above, run by the owner: `npx tsx scripts/sandbox-base.ts`.

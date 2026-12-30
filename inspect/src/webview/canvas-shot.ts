@@ -11,8 +11,8 @@ export const REPLAY_TIMEOUT_MS = 8000;
 
 const BRANCH_SETTLE_MS = 350;
 const PNG_PREFIX = 'data:image/png;base64,';
-const NO_WINDOW = 'the frame has no window';
-const NO_ANSWER = 'the page did not answer the capture';
+const NO_WINDOW = 'The page is not open';
+const NO_ANSWER = 'The page did not answer';
 
 type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 

@@ -167,7 +167,7 @@ export function recorderOf(win, report) {
     if (isSubmitButton(action.element)) {
       return;
     }
-    step(action.kind, snapshot(action.element, action.text), {}, leavesPage(action.element) ? Wait.Arrival : Wait.Quiet);
+    step(action.kind, snapshot(action.element, action.text), leavesPage(action.element) ? { link: true } : {}, leavesPage(action.element) ? Wait.Arrival : Wait.Quiet);
   }
 
   function onPress(event) {
