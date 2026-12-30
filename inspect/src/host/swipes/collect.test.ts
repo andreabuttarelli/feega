@@ -19,7 +19,7 @@ describe('the deck from everything that waits', () => {
     const waiting: Waiting = {
       ...nothing,
       proposals: [proposal('a', '/'), proposal('b', '/')],
-      runs: [{ id: 'r', chat: null, agent: 'Designer', branch: 'b', prompt: 'Pricing', status: RunStatus.Failed, summary: '', plan: [], files: [], conflicts: [], note: 'Build broke', pr: null }]
+      runs: [{ id: 'r', chat: null, agent: 'Designer', branch: 'b', into: null, prompt: 'Pricing', status: RunStatus.Failed, summary: '', plan: [], files: [], conflicts: [], note: 'Build broke', pr: null }]
     };
 
     const deck = collectDeck(waiting, FRESH, 1);

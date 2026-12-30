@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { heldFolder } from '../branches/branch-visit';
+import { nodeGit } from '../node-git';
 import { gitWorktrees } from './git-worktrees';
+import { fileRunStore } from './run-store';
 import { agentRuns, type Applied, type RunHost } from './runs';
 import { FileKind, RunStatus, type RunView } from './run-view';
 import type { Delta } from './worktrees';
@@ -13,7 +16,7 @@ const ENV = { ...process.env, ...IDENTITY };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' }).trim();
 const made: string[] = [];
 
-function setup(options: { base?: boolean; outcome?: Applied; host?: RunHost } = {}) {
+function setup(options: { base?: boolean; outcome?: Applied; host?: RunHost; folderFor?: ((branch: string) => Promise<string>) | null } = {}) {
   const parent = realpathSync(mkdtempSync(join(tmpdir(), 'feega-runs-')));
   made.push(parent);
   const root = join(parent, 'site');
@@ -25,29 +28,50 @@ function setup(options: { base?: boolean; outcome?: Applied; host?: RunHost } = 
   sh(root, 'add', '-A');
   sh(root, 'commit', '-q', '-m', 'first');
   const head = sh(root, 'rev-parse', 'HEAD');
+  const saved = join(parent, 'runs');
+  const worktrees = gitWorktrees(root, ENV);
+  const git = nodeGit(root, ENV);
   const posts: RunView[][] = [];
-  const applied: { changes: Delta[]; agent: string; summary: string }[] = [];
+  const applied: { folder: string; changes: Delta[]; agent: string; summary: string }[] = [];
+  const folders: string[] = [];
   let ids = 0;
-  const runs = agentRuns({
-    worktrees: gitWorktrees(root, ENV),
-    base: async () => (options.base === false ? null : head),
-    working: async (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path)) : null),
-    apply: async (changes, by) => {
-      applied.push({ changes, ...by });
-      for (const c of changes) {
-        c.after === null ? rmSync(join(root, c.path), { force: true }) : writeFileSync(join(root, c.path), c.after);
-      }
+  const realFolderFor = async (branch: string) => (await heldFolder(git, branch)) ?? worktrees.checkoutOf(branch);
+  const open = (withStore = false) =>
+    agentRuns({
+      worktrees,
+      store: withStore ? fileRunStore(saved, root) : undefined,
+      base: async () => (options.base === false ? null : head),
+      folderFor:
+        options.folderFor === null
+          ? undefined
+          : async (branch) => {
+              folders.push(branch);
 
-      return options.outcome ?? { ok: true };
-    },
-    host: options.host,
-    branch: async () => 'main',
-    post: (views) => void posts.push(structuredClone(views)),
-    newId: () => `run${++ids}`
-  });
+              return (options.folderFor ?? realFolderFor)(branch);
+            },
+      working: async (folder, path) => {
+        const at = folder ?? root;
+
+        return existsSync(join(at, path)) ? readFileSync(join(at, path)) : null;
+      },
+      apply: async (folder, changes, by) => {
+        const at = folder ?? root;
+        applied.push({ folder: at, changes, ...by });
+        for (const c of changes) {
+          c.after === null ? rmSync(join(at, c.path), { force: true }) : writeFileSync(join(at, c.path), c.after);
+        }
+
+        return options.outcome ?? { ok: true };
+      },
+      host: options.host,
+      branch: async () => sh(root, 'branch', '--show-current') || null,
+      post: (views) => void posts.push(structuredClone(views)),
+      newId: () => `run${++ids}`
+    });
+  const runs = open();
   const view = (id: string) => posts.at(-1)?.find((r) => r.id === id);
 
-  return { root, runs, posts, applied, view, branches: () => sh(root, 'branch', '--list', 'feega/*') };
+  return { root, saved, runs, open, posts, applied, folders, view, branches: () => sh(root, 'branch', '--list', 'feega/*') };
 }
 
 afterEach(() => made.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -141,6 +165,88 @@ describe('agent runs', () => {
     await t.runs.approve('run1');
 
     expect(readFileSync(join(t.root, 'src/card.css'), 'utf8')).toBe('.card {\n  border-radius: 16px;\n  color: red;\n}\n.mine {\n  margin: 0;\n}\n');
+  });
+
+  it('brings the change into the branch it started from, even after the start folder moved', async () => {
+    const t = setup();
+    sh(t.root, 'switch', '-qc', 'feature');
+    writeFileSync(join(t.root, 'only-feature.txt'), 'feature\n');
+    sh(t.root, 'add', '-A');
+    sh(t.root, 'commit', '-q', '-m', 'feature');
+    sh(t.root, 'switch', '-q', 'main');
+    const checkout = (await t.runs.begin('Claude Code', 'make it rounder'))!;
+    expect(t.view('run1')?.into).toBe('main');
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), '.card {\n  border-radius: 16px;\n  color: red;\n}\n');
+    await t.runs.ended('chat-1', { summary: 'Rounded the card.', plan: [] });
+    sh(t.root, 'switch', '-q', 'feature');
+
+    await t.runs.approve('run1');
+
+    expect(readFileSync(join(t.root, 'src/card.css'), 'utf8')).toBe('.card {\n  border-radius: 4px;\n  color: red;\n}\n');
+    expect(t.applied[0].folder).not.toBe(t.root);
+    expect(sh(t.applied[0].folder, 'branch', '--show-current')).toBe('main');
+    expect(readFileSync(join(t.applied[0].folder, 'src/card.css'), 'utf8')).toContain('16px');
+    expect(t.view('run1')).toBeUndefined();
+  });
+
+  it('writes into the folder that already has the branch it started from', async () => {
+    const t = setup();
+    const checkout = (await t.runs.begin('Claude Code', 'make it rounder'))!;
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), '.card {\n  border-radius: 16px;\n  color: red;\n}\n');
+    await t.runs.ended('chat-1', { summary: 'Rounded the card.', plan: [] });
+    sh(t.root, 'switch', '-qc', 'feature');
+    const other = join(dirname(t.root), 'main-copy');
+    sh(t.root, 'worktree', 'add', '-q', other, 'main');
+
+    await t.runs.approve('run1');
+
+    expect(t.applied[0].folder).toBe(other);
+    expect(readFileSync(join(other, 'src/card.css'), 'utf8')).toContain('16px');
+    expect(readFileSync(join(t.root, 'src/card.css'), 'utf8')).toContain('4px');
+  });
+
+  it('fails without writing when the original branch has no folder to use', async () => {
+    const t = setup({ folderFor: async () => { throw new Error('no copy available'); } });
+    const checkout = (await t.runs.begin('Claude Code', 'make it rounder'))!;
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), '.card {\n  border-radius: 16px;\n  color: red;\n}\n');
+    await t.runs.ended('chat-1', { summary: 'Rounded the card.', plan: [] });
+    sh(t.root, 'switch', '-qc', 'feature');
+
+    await t.runs.approve('run1');
+
+    expect(t.view('run1')).toMatchObject({ status: RunStatus.Failed });
+    expect(t.view('run1')?.note).toContain('main');
+    expect(t.view('run1')?.note).toContain('no copy available');
+    expect(t.applied).toEqual([]);
+    expect(readFileSync(join(t.root, 'src/card.css'), 'utf8')).toContain('4px');
+    expect(existsSync(checkout.home)).toBe(true);
+  });
+
+  it('applies an old saved run without a remembered branch as before', async () => {
+    const t = setup();
+    const first = t.open(true);
+    const checkout = (await first.begin('Claude Code', 'make it rounder'))!;
+    first.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), '.card {\n  border-radius: 16px;\n  color: red;\n}\n');
+    await first.ended('chat-1', { summary: 'Rounded the card.', plan: [] });
+    await first.closeAll(() => true);
+    const file = join(t.saved, 'run1.run.json');
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    expect(saved.into).toBe('main');
+    delete saved.into;
+    writeFileSync(file, JSON.stringify(saved));
+
+    const second = t.open(true);
+    await second.restored();
+    expect(second.list().find((run) => run.id === 'run1')?.into).toBeNull();
+    await second.approve('run1');
+
+    expect(t.applied[0].folder).toBe(t.root);
+    expect(readFileSync(join(t.root, 'src/card.css'), 'utf8')).toContain('16px');
+    expect(t.folders).toEqual([]);
   });
 
   it('titles the applied edit with the first line of the request, short', async () => {

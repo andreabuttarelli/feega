@@ -15,6 +15,7 @@ export type Delta = { path: string; before: Buffer | null; after: Buffer | null 
 export type Leftover = Pick<Checkout, 'id' | 'dir' | 'home' | 'branch'>;
 
 export type Worktrees = {
+  root?: string;
   add: (id: string, base: string) => Promise<Checkout>;
   delta: (checkout: Checkout, summary?: string) => Promise<Delta[]>;
   ignored: (checkout: Checkout) => Promise<string[]>;

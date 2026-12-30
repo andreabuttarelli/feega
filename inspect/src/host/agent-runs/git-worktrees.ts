@@ -263,5 +263,5 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return found;
   }
 
-  return { add, delta, ignored, remove, held, leftovers, peek, checkoutOf, unpeek };
+  return { root, add, delta, ignored, remove, held, leftovers, peek, checkoutOf, unpeek };
 }
