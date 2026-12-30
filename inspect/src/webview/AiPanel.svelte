@@ -129,9 +129,7 @@
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
-  import { activityOf, changesAt, takeBackAt, connectsAt, stepsAt, stepsLine } from './chat-activity';
-  import { swipe } from './swipe-state.svelte';
-  import { runLine } from './run-card';
+  import { activityOf, changesAt, takeBackAt, connectsAt } from './chat-activity';
   import WorkingDot from './WorkingDot.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
@@ -372,7 +370,6 @@
   const thinking = $derived(isThinking(busy, store.items) && !rules.activity);
   const activity = $derived(column && isStarting(store.state, store.items) ? `Starting ${current?.label ?? 'the agent'}…` : busy && rules.activity ? activityOf(store.items) : null);
   const changes = $derived(rules.changes ? changesAt(store.items) : new Map());
-  const steps = $derived(column ? stepsAt(store.items) : new Map());
   let changesOpen = $state<Record<number, boolean>>({});
   let pinned = $state(true);
   let scrolling = $state(false);
@@ -1221,16 +1218,13 @@
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
       {@const taking = changed ? takeBackAt(store.items, i) : undefined}
-      {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}
+      {#if changed && !(busy && i === store.items.length - 1)}
         {#if column}
-          {@const folded = steps.get(i)}
-          {@const summary = folded ? stepsLine(changed ? { ...folded, changed: 0 } : folded) : ''}
           <div class="done" data-testid="ai-changed">
-            {#if folded && summary}<details class="steps"><summary>{summary}<ChevronRight class="changed-caret" size={12} /></summary><ul>{#each folded.titles as title, t (t)}<li>{title}</li>{/each}</ul></details>{/if}
             {#if changed}
               <div class="change-line">
                 <button type="button" class="change-toggle" data-testid="ai-changes-toggle" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>{changed.length} {changed.length === 1 ? 'file' : 'files'} changed<ChevronRight class="changed-caret" size={12} /></button>
-                {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
+                {#if !run && phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
                 {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
               </div>
               {#if changesOpen[i]}
@@ -1243,7 +1237,7 @@
         {:else if phone}
           <div class="changed see">
             <span data-testid="ai-changed">{phoneChangeLine(changed.map((one: { path: string }) => one.path))}</span>
-            {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
+            {#if !run && phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
             {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
           </div>
         {:else}
@@ -1253,12 +1247,6 @@
         </div>
         {/if}
       {/if}
-    {/each}
-    {#each runsHere as run (run.id)}
-      <p class="run-link" data-testid="agent-review" data-status={run.status}>
-        <span>{runLine(run)}</span>
-        <button type="button" class="link" data-testid="agent-review-swipe" onclick={() => (swipe.open = true)}>Review in Swipe</button>
-      </p>
     {/each}
     {#if choosing}
       <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
@@ -2568,28 +2556,6 @@
     font-size: var(--ui-text-xs);
   }
 
-  .run-link {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin: 0;
-    padding: 6px 8px;
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-input);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-  }
-
-  .run-link .link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--ui-accent);
-    font: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-  }
 
   .sent-images {
     display: flex;
