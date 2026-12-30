@@ -1,6 +1,6 @@
 import { NotRunning, RunState, type Command, type CreateSpec, type ProviderSession, type ProviderSnapshot, type ProviderView, type RunResult, type SandboxProvider } from '../provider';
 
-type Box = { state: RunState; deadlineMs: number | null; tags: Record<string, string>; policy: unknown; sessionSeq: number; files: Map<string, string | Uint8Array>; stage: string | null; app: string | null; changes: number; createdAtMs: number };
+type Box = { state: RunState; deadlineMs: number | null; tags: Record<string, string>; policy: unknown; sessionSeq: number; files: Map<string, string | Uint8Array>; stage: string | null; app: string | null; changes: number; createdAtMs: number; asleep: boolean };
 
 type Shot = ProviderSnapshot & { sandbox: string | null };
 
@@ -24,7 +24,7 @@ export type FakeProvider = SandboxProvider & {
   fetched: () => void;
 };
 
-const view = (name: string, box: Box): ProviderView => ({ name, state: box.state, sessionId: `sess_${name}_${box.sessionSeq}`, deadlineMs: box.deadlineMs });
+const view = (name: string, box: Box): ProviderView => ({ name, state: box.state, sessionId: `sess_${name}_${box.sessionSeq}`, deadlineMs: box.deadlineMs, ...(box.asleep && { asleep: true }) });
 
 export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   const boxes = new Map<string, Box>();
@@ -88,7 +88,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       }
       const sessionSeq = (created.get(spec.name) ?? 0) + 1;
       created.set(spec.name, sessionSeq);
-      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq, files: new Map(), stage: null, app: null, changes: 0, createdAtMs: clock.nowMs };
+      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq, files: new Map(), stage: null, app: null, changes: 0, createdAtMs: clock.nowMs, asleep: false };
       boxes.set(spec.name, box);
 
       return view(spec.name, box);
@@ -99,6 +99,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const box = boxes.get(name);
       if (box?.state === RunState.Running) {
         box.state = RunState.Stopped;
+        box.asleep = false;
       }
     },
 
@@ -110,6 +111,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const box = boxes.get(name);
       if (box?.state === RunState.Running) {
         box.state = RunState.Stopped;
+        box.asleep = true;
       }
     },
 
@@ -120,6 +122,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
         throw new NotRunning(name, box?.state ?? RunState.Missing);
       }
       box.state = RunState.Running;
+      box.asleep = false;
 
       return view(name, box);
     },
