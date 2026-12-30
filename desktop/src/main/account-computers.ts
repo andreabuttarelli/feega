@@ -20,6 +20,10 @@ const DEFAULT_LIMIT_MS = 10_000;
 const REFUSED_STATUS: ReadonlySet<number> = new Set([403, 409, 410]);
 const REFUSALS: ReadonlySet<string> = new Set(['remote_off', 'not_paired', 'not_shared', 'editor_not_allowed', 'host_offline', 'removed_from_host', 'session_forbidden']);
 
+const NETWORK_ENDING = /\.(home|local|lan)$/i;
+
+const shownName = (name: string): string => name.replace(NETWORK_ENDING, '');
+
 const webUrl = (value: unknown): string | null => {
   try {
     const url = new URL(String(value));
@@ -54,7 +58,7 @@ export function httpAccountComputers({ base, token, ownId = async () => null, fe
 
       return rows.flatMap((one) =>
         one.isOwner === true && one.kind === 'own' && one.paired === true && typeof one.id === 'string' && typeof one.name === 'string' && one.id !== mine
-          ? [{ id: one.id, name: one.name, online: one.online === true }]
+          ? [{ id: one.id, name: shownName(one.name), online: one.online === true }]
           : []
       );
     } catch {

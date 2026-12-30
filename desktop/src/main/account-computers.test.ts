@@ -68,4 +68,11 @@ describe('opening the editor of another computer', () => {
 
     expect(answer).toEqual({ ok: false, reason: ComputerOpen.Unavailable });
   });
+
+  it('shows a computer without the ending its network adds', async () => {
+    const machines = ['studio.home', 'laptop.local', 'my.site'].map((name, at) => ({ id: `c${at}`, name, kind: 'own', online: true, isOwner: true, paired: true }));
+    const list = httpAccountComputers({ base: 'https://oh.feega.app', token: async () => 't', fetch: (async () => Response.json({ machines })) as typeof fetch });
+
+    expect((await list())?.map((one) => one.name)).toEqual(['studio', 'laptop', 'my.site']);
+  });
 });
