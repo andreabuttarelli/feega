@@ -211,6 +211,32 @@ describe('switching the provider mid-chat', () => {
   });
 });
 
+describe('switching the provider of a chat nobody wrote in', () => {
+  it('keeps the same chat, so a screen that shows it follows', async () => {
+    const t = setup();
+    const held = t.chat.hold(AcpId.OpenCode);
+
+    await t.chat.switchAgent(AcpId.Grok, held);
+
+    expect(t.snapshot()).toMatchObject({ chat: held, agent: AcpId.Grok, items: [] });
+    expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+
+  it('names the new provider while the old one is still starting', async () => {
+    const t = setup();
+    const held = t.chat.hold(AcpId.OpenCode);
+    t.chat.wake(held);
+    const from = t.sent.length;
+
+    await t.chat.switchAgent(AcpId.Grok, held);
+
+    const named = t.sent.slice(from).flatMap((each) => (each.kind === ToView.AiState || each.kind === ToView.AiChat ? [each.agent] : []));
+    expect(new Set(named)).toEqual(new Set([AcpId.Grok]));
+    t.chat.close();
+  });
+});
+
 describe('the model after a provider switch', () => {
   it('never reaches the new provider session or the saved choice', async () => {
     const t = setup();

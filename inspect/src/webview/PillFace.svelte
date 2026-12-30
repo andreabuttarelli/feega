@@ -9,7 +9,7 @@
   const MARK_PX = 44;
   const PLUS_PX = 16;
 
-  type Props = { open: boolean; label: string; draws?: PillDraw; life?: Life; onpress: () => void; onhold?: () => void; onrelease?: () => void; voice?: { press: (y: number) => void; move: (y: number) => void; release: () => void }; children?: Snippet };
+  type Props = { open: boolean; label: string; draws?: PillDraw; life?: Life; onpress: () => void; onhold?: () => void; onrelease?: () => void; voice?: { press: (y: number) => void; move: (y: number) => void; release: () => void; tap: () => void }; children?: Snippet };
 
   let { open, label, draws = PillDraw.Mark, life = Life.Alive, onpress, onhold, onrelease, voice, children }: Props = $props();
 
@@ -36,6 +36,7 @@
 
   function click() {
     if (voice) {
+      voice.tap();
       return;
     }
     if (!held) {

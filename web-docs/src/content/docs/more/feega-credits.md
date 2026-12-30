@@ -51,7 +51,17 @@ A cloud machine uses the same balance as the AI panel. While it runs it uses 20 
 
 Feega Teams does not include credits. Credits come only from a monthly credit plan.
 
-On a cloud machine agents run on Feega credits only. Your Claude Code or Codex login and your API keys stay on your own computer.
+## Your own Claude or Codex plan in Cloud
+
+If you work alone in your workspace, you can use your own Claude or Codex subscription in a Cloud project instead of credits.
+
+1. In the chat, open the **+** menu, then **provider**, then **use your own plan**.
+2. Pick Claude or Codex and follow the link to sign in on their own page.
+3. Claude gives you a code to paste back into Feega. Codex shows a code to type on its page.
+
+You sign in once per project. The sign-in stays on that project's machine in the Cloud and Feega does not save it. The logins on your own computer are never copied there. **Sign out** in the same window removes it.
+
+Messages sent this way use your plan's limits, not Feega credits. The machine itself still uses credits while it runs. As soon as someone else who can edit joins the project, Feega signs your plan out before their first message, and agents go back to Feega credits.
 
 ## How requests are sent and limited
 

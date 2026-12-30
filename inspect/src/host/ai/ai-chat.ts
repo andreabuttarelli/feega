@@ -190,7 +190,7 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; openAbort: AbortController | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; elsewhere: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
+type Chat = { record: ChatRecord; live: AgentSession | null; openAbort: AbortController | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; choosing?: AcpId; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; elsewhere: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
 const IMPORT_KEPT = 'To take this import back, use Undo in the page toolbar. Later changes can stop it.';
@@ -536,9 +536,11 @@ export function aiChat(deps: AiChatDeps) {
     await deps.detached?.stop(chat.record.id);
   };
 
+  const agentShown = (chat: Chat): AcpId => chat.choosing ?? chat.record.agent;
+
   const state = (chat: Chat, next: AiState = stateOf(chat)) => {
     rest(chat);
-    post({ kind: ToView.AiState, state: next, agent: chat.record.agent, chat: chat.record.id, images: chat.live?.images ?? false });
+    post({ kind: ToView.AiState, state: next, agent: agentShown(chat), chat: chat.record.id, images: chat.live?.images ?? false });
     postChats();
     if (!chat.busy && !chat.opening) {
       chat.waiters.splice(0).forEach((wake) => wake());
@@ -559,7 +561,7 @@ export function aiChat(deps: AiChatDeps) {
     flush();
     post(
       chat
-        ? { kind: ToView.AiChat, request, chat: chat.record.id, agent: chat.record.agent, state: stateOf(chat), ...itemsSince(chat, have), epoch, seq: chat.seq, ...(chat.record.id !== active && { elsewhere: true as const }), modes: chat.record.modes, mode: chat.record.mode, configs: chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null, queue: queueView(chat), upgrade: switcher.view(chat.record.id) }
+        ? { kind: ToView.AiChat, request, chat: chat.record.id, agent: agentShown(chat), state: stateOf(chat), ...itemsSince(chat, have), epoch, seq: chat.seq, ...(chat.record.id !== active && { elsewhere: true as const }), modes: chat.record.modes, mode: chat.record.mode, configs: chat.choosing ? [] : chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null, queue: queueView(chat), upgrade: switcher.view(chat.record.id) }
         : { kind: ToView.AiChat, request, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] }
     );
   };
@@ -1197,28 +1199,42 @@ export function aiChat(deps: AiChatDeps) {
 
   async function switchAgent(agent: AcpId, id?: string, role: RoleStart | null = null) {
     const chat = target(id);
-    if (!chat?.record.items.length) {
+    if (!chat) {
       await start(agent);
       return;
     }
     const { record } = chat;
+    const written = record.items.length > 0;
     if (chat.busy) {
       chat.later = { agent, role };
       return;
     }
     if (agent === record.agent && (role?.slug ?? null) === (record.slug ?? null)) {
+      chat.choosing = undefined;
+      state(chat);
       return;
     }
+    chat.choosing = agent;
+    state(chat);
     await untilOpened(chat);
+    if (chat.choosing !== agent) {
+      return;
+    }
     chat.opening = true;
     await halt(chat).finally(() => opened(chat));
+    chat.choosing = undefined;
     agent !== record.agent && judged(chat, TurnVerdict.Switched);
-    Object.assign(record, { handoff: labelOf(record.agent), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...lastChosen(agent) }, updatedAt: deps.now() });
-    record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(role?.name ?? labelOf(agent)) }];
+    Object.assign(record, { handoff: written ? labelOf(record.agent) : null, agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...lastChosen(agent) }, updatedAt: deps.now() });
+    if (written) {
+      record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(role?.name ?? labelOf(agent)) }];
+    }
     snapshot(chat);
     persist();
     postChats();
-    void warm(chat);
+    const warming = warm(chat);
+    if (!written) {
+      await warming;
+    }
   }
 
   async function send(text: string, context: string | null, images: Picture[] = [], id?: string, by?: Sender, files: Attached[] = [], brief?: string, heard?: () => void): Promise<Outcome> {

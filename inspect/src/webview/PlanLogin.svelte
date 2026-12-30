@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import X from '@lucide/svelte/icons/x';
   import { PlanState, PlanWay, type PlanRow } from '../plan-login';
   import { ACP_LOGOS, AGENT_LOGOS, LOGO_IDS, type AgentLogo } from './agent-logos';
@@ -135,6 +136,10 @@
   }
 </script>
 
+{#snippet waiting(text: string, testid: string)}
+  <p class="waiting" role="status" data-testid={testid}><span class="turning"><LoaderCircle size={20} /></span>{text}</p>
+{/snippet}
+
 <div class="plan-shell">
   <Dialog label={title} testid="plan-login" onescape={close} onclose={close}>
     {#if !active}
@@ -191,8 +196,9 @@
       <div class="card">
         <header>
           <h1>{title}</h1>
-          <p class="lead" role="status" data-testid="plan-login-opening">getting your sign-in page</p>
         </header>
+
+        {@render waiting(`Getting ${active.label} ready. The first time takes about 20 seconds.`, 'plan-login-opening')}
 
         <footer>
           <button
@@ -213,8 +219,9 @@
       <div class="card">
         <header>
           <h1>{title}</h1>
-          <p class="lead" role="status" data-testid="plan-login-checking">checking</p>
         </header>
+
+        {@render waiting('Checking your sign-in.', 'plan-login-checking')}
 
         <footer>
           <button
@@ -461,6 +468,29 @@
     color: var(--ui-muted, #a8a49c);
     font-size: 15px;
     line-height: 1.45;
+  }
+
+  .waiting {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    color: var(--ui-text, #f1efe9);
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .turning {
+    display: grid;
+    flex: none;
+    color: var(--ui-accent, #ff5100);
+    animation: turn 900ms linear infinite;
+  }
+
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
   }
 
   .rows {

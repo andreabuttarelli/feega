@@ -179,14 +179,14 @@ describe('PlanLogin', () => {
 
   it('renders opening and checking states', () => {
     render([makeRow({ state: PlanState.Opening })]);
-    expect(document.querySelector('[data-testid=plan-login-opening]')?.textContent).toBe('getting your sign-in page');
+    expect(document.querySelector('[data-testid=plan-login-opening]')?.textContent).toContain('Getting Claude Code ready.');
 
     unmount(mounted!);
     mounted = null;
     document.body.innerHTML = '';
 
     render([makeRow({ state: PlanState.Checking })]);
-    expect(document.querySelector('[data-testid=plan-login-checking]')?.textContent).toBe('checking');
+    expect(document.querySelector('[data-testid=plan-login-checking]')?.textContent).toBe('Checking your sign-in.');
   });
 
   it('renders the failed screen with problem and try again button', () => {

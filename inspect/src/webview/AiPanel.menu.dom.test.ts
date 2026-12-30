@@ -46,6 +46,7 @@ const tapMore = () => {
   expect(btn).not.toBeNull();
   btn!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
   btn!.dispatchEvent(new Event('pointerup', { bubbles: true }));
+  btn!.click();
   flushSync();
 };
 
@@ -143,6 +144,42 @@ describe('AiPanel provider, model, and reasoning menus', () => {
 
     expect(document.querySelector('[data-testid="menu-note-models-none"]')?.textContent).toContain('managed by Grok Build');
     expect(document.querySelector('[data-testid="menu-note-models-loading"]')).toBeNull();
+  });
+
+  it('wakes a provider that cannot start only once, and stops saying the models are loading', () => {
+    Object.assign(ai, { agent: AcpId.Grok, chat: 'chat-2', state: AiState.Ready });
+    const tohost = vi.fn();
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+    tapMore();
+
+    [AiState.Starting, AiState.Ready, AiState.Starting, AiState.Ready].forEach((state) => {
+      ai.state = state;
+      flushSync();
+    });
+
+    expect(tohost.mock.calls.filter(([message]) => message.kind === ToHost.AiWake)).toHaveLength(1);
+    expect(document.querySelector('[data-testid="menu-row-model"]')?.textContent).toContain('its own choice');
+  });
+
+  it('picks the provider the person just signed in to', () => {
+    const row = { agent: AcpId.Claude, label: 'Claude Code', way: PlanWay.PasteCode, state: PlanState.Out, url: null, code: null, problem: null };
+    Object.assign(ai, { agent: AcpId.Grok, chat: 'chat-2', state: AiState.Ready, configsHeard: true, plans: [row] });
+    const tohost = vi.fn();
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+    const press = (id: string) => ((document.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click(), flushSync());
+    tapMore();
+    press('menu-row-provider');
+    press('menu-row-own-plan');
+    press('plan-login-start-claude');
+    expect(ai.agent).toBe(AcpId.Grok);
+
+    ai.plans = [{ ...row, state: PlanState.In }];
+    flushSync();
+
+    expect(ai.agent).toBe(AcpId.Claude);
+    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.Claude }));
   });
 
   it('lists what to add, the apps and the model on one page', () => {

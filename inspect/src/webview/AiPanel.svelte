@@ -58,7 +58,7 @@
   import { dictation } from './dictation.svelte';
   import { holdOpen } from './open-panels';
   import { configsAfterSwitch } from './agent-configs';
-  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, onceEach, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -75,6 +75,7 @@
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
   import PlanLogin from './PlanLogin.svelte';
+  import { PlanState } from '../plan-login';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
   import { composed, parsed, summaryOf } from '../pasted-text';
@@ -321,10 +322,20 @@
   const hasPlans = $derived(ai.plans.length > 0);
   const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);
   let planLoginOpen = $state(false);
+  let joining = $state<string | null>(null);
   const openPlanLogin = () => {
     menu = false;
     planLoginOpen = true;
   };
+
+  $effect(() => {
+    const agent = joining;
+    if (agent === null || !available.some((one) => one.id === agent) || !ai.plans.some((row) => row.agent === agent && row.state === PlanState.In)) {
+      return;
+    }
+    joining = null;
+    untrack(() => pick(agent));
+  });
 
   $effect(() => {
     if (panelOpen) {
@@ -412,9 +423,30 @@
     return () => clearTimeout(timer);
   });
 
+  const wakes = onceEach();
+  let warmingUp = false;
+
   $effect(() => {
+    if (!menuWantsModels || store.configsHeard) {
+      warmingUp = false;
+      return;
+    }
+    if (store.state === AiState.Starting) {
+      warmingUp = true;
+      return;
+    }
+    if (warmingUp) {
+      modelsLate = true;
+    }
+  });
+
+  $effect(() => {
+    if (!menuWantsModels) {
+      wakes.clear();
+      return;
+    }
     const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== undefined || store.configsHeard, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
-    if (req) {
+    if (req && wakes.first(req, store.agent, store.chat)) {
       tohost(req);
     }
   });
@@ -1653,9 +1685,9 @@
 {#if planLoginOpen}
   <PlanLogin
     rows={ai.plans}
-    onstart={(agent) => tohost({ kind: ToHost.PlanStart, agent })}
-    oncode={(agent, code) => tohost({ kind: ToHost.PlanCode, agent, code })}
-    oncancel={(agent) => tohost({ kind: ToHost.PlanCancel, agent })}
+    onstart={(agent) => ((joining = agent), tohost({ kind: ToHost.PlanStart, agent }))}
+    oncode={(agent, code) => ((joining = agent), tohost({ kind: ToHost.PlanCode, agent, code }))}
+    oncancel={(agent) => ((joining = null), tohost({ kind: ToHost.PlanCancel, agent }))}
     onleave={(agent) => tohost({ kind: ToHost.PlanLeave, agent })}
     onclose={() => (planLoginOpen = false)}
   />
