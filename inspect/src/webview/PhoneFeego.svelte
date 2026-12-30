@@ -372,7 +372,10 @@
   }
 
   .feego.keyboard:not(.strip) {
-    box-shadow: 0 60vh 0 0 var(--ui-bg);
+    box-shadow:
+      0 25vh 0 0 var(--ui-bg),
+      0 50vh 0 0 var(--ui-bg),
+      0 75vh 0 0 var(--ui-bg);
   }
 
   .waiting {
