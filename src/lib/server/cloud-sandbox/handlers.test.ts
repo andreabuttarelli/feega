@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const CREATED_LONG_AGO = '2026-01-01T00:00:00Z';
 
-const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0, tier: null as unknown, env: {} as Record<string, string> }));
+const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0, tier: null as unknown, env: {} as Record<string, string>, onPlan: null as null | (() => Promise<void>) }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 
@@ -12,7 +12,13 @@ vi.mock('$lib/server/cli-auth', () => ({
 
 vi.mock('$lib/server/cloud/plan', async (importActual) => ({
   ...(await importActual<typeof import('$lib/server/cloud/plan')>()),
-  planOf: async () => ({ state: mocks.plan, editors: 1, seats: 0 })
+  planOf: async () => {
+    if (mocks.onPlan) {
+      await mocks.onPlan();
+    }
+
+    return { state: mocks.plan, editors: 1, seats: 0 };
+  }
 }));
 
 vi.mock('$lib/server/ai-credits/trial-state', async (importActual) => ({
@@ -79,6 +85,7 @@ function world(role = 'developer', env: Record<string, string | undefined> = REA
 
 beforeEach(() => {
   mocks.deps = null;
+  mocks.onPlan = null;
   mocks.user = { id: 'ada', email_confirmed_at: CREATED_LONG_AGO, created_at: CREATED_LONG_AGO };
   mocks.plan = 'team_paid';
   mocks.trialCredits = 0;
@@ -761,5 +768,53 @@ describe('opening on a chosen app', () => {
 
     expect(await (await openHandler(call, { project: PROJECT })).json()).toMatchObject({ outcome: 'running', sid: 'sid1' });
     expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).not.toContain('/vercel/.feega-app');
+  });
+});
+
+describe('running independent open checks together', () => {
+  it('starts the GitHub read before the plan read ends', async () => {
+    world();
+    let planFinished = false;
+    let releasePlan!: () => void;
+    const planGate = new Promise<void>((resolve) => {
+      releasePlan = resolve;
+    });
+    mocks.onPlan = async () => {
+      await planGate;
+      planFinished = true;
+    };
+    let githubStartedBeforePlanFinished = false;
+    const overlappingCall = {
+      userId: 'ada',
+      hub: {
+        headOf: async () => 'abc123def456',
+        token: async () => {
+          githubStartedBeforePlanFinished = !planFinished;
+          releasePlan();
+
+          return 'ghs_1';
+        }
+      }
+    } as never;
+
+    const response = await openHandler(overlappingCall, { project: PROJECT });
+
+    expect(response.status).toBe(200);
+    expect(githubStartedBeforePlanFinished).toBe(true);
+  });
+
+  it('still throws the same error when the GitHub read fails', async () => {
+    world();
+    const failingCall = {
+      userId: 'ada',
+      hub: {
+        headOf: async () => 'abc123def456',
+        token: async () => {
+          throw new Error('github down');
+        }
+      }
+    } as never;
+
+    await expect(openHandler(failingCall, { project: PROJECT })).rejects.toThrow('github down');
   });
 });

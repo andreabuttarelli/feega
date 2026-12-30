@@ -197,21 +197,13 @@ export async function cloudFull(deps: Deps): Promise<boolean> {
 
 export async function headroom(deps: Deps, orgId: string): Promise<CapHit | null> {
   const nowMs = deps.nowMs();
-  const sessions = await deps.store.sessionsSince(orgId, nowMs - MONTH_WINDOW_MS);
-  const snapshotBytes = await deps.store.snapshotBytesOf(orgId);
+  const [sessions, snapshotBytes] = await Promise.all([
+    deps.store.sessionsSince(orgId, nowMs - MONTH_WINDOW_MS),
+    deps.store.snapshotBytesOf(orgId)
+  ]);
   const { hit } = headroomOf({ caps: capsOf(deps.env), sessions, snapshotBytes, nowMs });
 
   return hit;
-}
-
-async function factsOf(deps: Deps, input: OpenInput, live: SandboxRow[]): Promise<Facts> {
-  const nowMs = deps.nowMs();
-  const [sessions, paused] = await Promise.all([
-    deps.store.userSessionsSince(input.userId, nowMs - DAY_WINDOW_MS - MAX_SESSION_MS),
-    deps.store.pausedBy(input.userId, input.orgId)
-  ]);
-
-  return { account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live, sessions, paused, nowMs };
 }
 
 async function rivalsOf(deps: Deps, input: OpenInput, live: SandboxRow[]): Promise<Rival[]> {
@@ -274,7 +266,7 @@ async function fetchHost(deps: Deps, name: string): Promise<boolean> {
   }
 }
 
-const msSince = (startMs: number): number => Math.max(0, Math.round(performance.now() - startMs));
+export const msSince = (startMs: number): number => Math.max(0, Math.round(performance.now() - startMs));
 
 async function closeShare(deps: Deps, share: SharedSession | null): Promise<void> {
   if (!share) {
@@ -907,8 +899,13 @@ export async function openSandbox(deps: Deps, opening: OpenInput): Promise<Opene
 type Pass = { rival: SandboxRow | null } | { refusal: Opened };
 
 async function passOf(deps: Deps, input: OpenInput): Promise<Pass> {
-  const live = await deps.store.live();
-  const facts = await factsOf(deps, input, live);
+  const nowMs = deps.nowMs();
+  const [live, sessions, paused] = await Promise.all([
+    deps.store.live(),
+    deps.store.userSessionsSince(input.userId, nowMs - DAY_WINDOW_MS - MAX_SESSION_MS),
+    deps.store.pausedBy(input.userId, input.orgId)
+  ]);
+  const facts: Facts = { account: input.account, allowance: input.allowance, userId: input.userId, orgId: input.orgId, live, sessions, paused, nowMs };
   const gate = gateOf(facts);
   if (gate.open) {
     return { rival: null };
@@ -971,6 +968,14 @@ async function startedTooOften(deps: Deps, row: SandboxRow): Promise<boolean> {
   return sessions.filter((session) => session.projectId === row.projectId).length >= MAX_STARTS;
 }
 
+function unwrap<T>(result: PromiseSettledResult<T>): T {
+  if (result.status === 'rejected') {
+    throw result.reason;
+  }
+
+  return result.value;
+}
+
 async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   const row = await deps.store.byProject(input.project.id);
   if (row && (await relayClosed(deps, row))) {
@@ -990,25 +995,34 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return opened(Outcome.Busy, row);
   }
 
-  const elsewhere = await deps.shares.hosting(input.project.id, deps.nowMs(), row?.shareSessionId ?? null);
+  const [elsewhereRes, tooOftenRes, passRes, fullRes, hitRes, unusableRes] = await Promise.allSettled([
+    deps.shares.hosting(input.project.id, deps.nowMs(), row?.shareSessionId ?? null),
+    row?.state === SandboxState.Failed ? startedTooOften(deps, row) : Promise.resolve(false),
+    passOf(deps, input),
+    cloudFull(deps),
+    headroom(deps, input.orgId),
+    input.sha ? envRefusal(deps, input.project.id) : Promise.resolve(null)
+  ]);
+
+  const elsewhere = unwrap(elsewhereRes);
   if (elsewhere) {
     return opened(Outcome.Joined, null, elsewhere);
   }
 
-  if (row?.state === SandboxState.Failed && (await startedTooOften(deps, row))) {
+  if (unwrap(tooOftenRes)) {
     return refused(Refusal.TooManyStarts);
   }
 
-  const pass = await passOf(deps, input);
+  const pass = unwrap(passRes);
   if ('refusal' in pass) {
     return pass.refusal;
   }
 
-  if (await cloudFull(deps)) {
+  if (unwrap(fullRes)) {
     return refused(Refusal.CloudFull);
   }
 
-  const hit = await headroom(deps, input.orgId);
+  const hit = unwrap(hitRes);
   if (hit) {
     await deps.ownerAlert?.(AlertKind.TeamCap, `Team ${input.orgId} reached its ${hit} Cloud cap and was refused a machine.`);
 
@@ -1018,7 +1032,7 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return refused(Refusal.NoCommit);
   }
 
-  const unusable = await envRefusal(deps, input.project.id);
+  const unusable = unwrap(unusableRes);
   if (unusable) {
     return unusable;
   }

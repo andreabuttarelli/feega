@@ -91,7 +91,7 @@ export const SLOW_PHASE_MS = 90 * MS_PER_SECOND;
 export const STOPPING_SLOW_MS = 180 * MS_PER_SECOND;
 const NOT_OPENED = 'This did not open.';
 const TRYING_AGAIN = 'trying again';
-const BOOT_POLL_MS = 1500;
+const BOOT_POLL_MS = 700;
 const STEADY_POLL_MS = 4000;
 
 const STAGE_MESSAGE: Record<string, string> = {
