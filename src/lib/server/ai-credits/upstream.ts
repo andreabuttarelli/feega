@@ -38,7 +38,7 @@ const routeOf = (gatewayId: string): { hosts: readonly string[]; zeroRetention: 
 const pinnedTo = (gatewayId: string) => {
   const { hosts, zeroRetention } = routeOf(gatewayId);
 
-  return { gateway: { only: hosts, ...(zeroRetention && { zeroDataRetention: true }), disallowPromptTraining: true } };
+  return { gateway: { only: hosts, sort: 'cost', ...(zeroRetention && { zeroDataRetention: true }), disallowPromptTraining: true } };
 };
 
 export const UPSTREAMS: Record<UpstreamKind, Rules> = {
