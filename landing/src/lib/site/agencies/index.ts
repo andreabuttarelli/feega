@@ -2,7 +2,7 @@ export const AGENCIES_PATH = '/agencies';
 
 export const AGENCIES_META = {
   title: 'Feega for agencies: clients edit, you keep the code',
-  description: 'Hand a client site to its owner. They edit text and images on the live site, Feega commits to your GitHub repo. No CMS migration. Clients are free.'
+  description: 'Hand a client site to its owner. They edit text and images on the live site, Feega commits to your GitHub repo. No CMS migration. Clients are included.'
 } as const;
 
 export const AGENCIES_HERO = {
@@ -47,13 +47,13 @@ export const AGENCIES_COMPARE = {
 
 export const AGENCIES_ROLES = {
   heading: 'roles and secrets',
-  lead: 'Five roles. Only the people who write code take a paid seat.',
+  lead: 'Five roles. Feega Cloud is one price for the whole team, no seats.',
   roles: [
     { name: 'owner', note: 'billing and the whole team' },
     { name: 'admin', note: 'manages members and sites' },
-    { name: 'developer', note: 'works in the editor, paid seat' },
-    { name: 'content editor', note: 'edits and publishes copy and images, free' },
-    { name: 'viewer', note: 'sees drafts, free' }
+    { name: 'developer', note: 'works in the editor' },
+    { name: 'content editor', note: 'edits and publishes copy and images' },
+    { name: 'viewer', note: 'sees drafts' }
   ],
   notes: [
     'Clients never connect GitHub. The commit goes through your team’s connection.',
@@ -61,7 +61,7 @@ export const AGENCIES_ROLES = {
   ]
 } as const;
 
-export const AGENCIES_PRICING = 'Clients are free. You pay for developer seats.';
+export const AGENCIES_PRICING = 'Clients are included. Feega Cloud is one price for the whole team, no seats.';
 
 export const AGENCIES_FAQ = [
   {
@@ -90,7 +90,7 @@ export const AGENCIES_FAQ = [
   },
   {
     q: 'What do clients pay?',
-    a: 'Nothing. Content editors and viewers are free. Only developer seats are paid.'
+    a: 'Nothing. Editors and viewers are included. Feega Cloud is one price for the whole team, no seats.'
   },
   {
     q: 'Do I need the Feega editor?',

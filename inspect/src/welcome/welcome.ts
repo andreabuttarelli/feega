@@ -168,11 +168,11 @@ const counted = (count: number, one: string): string => `${count} ${count === 1 
 
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 
-export function foundLine({ framework, pages, components }: Facts): string {
+export function foundLine({ framework, pages, components, running }: Facts): string {
   const parts = [pages.length > 1 && counted(pages.length, 'page'), components.length && counted(components.length, 'component')].filter(Boolean);
   const project = framework ? `${article(framework)} ${framework} project` : 'your project';
   if (parts.length === 0) {
-    return `I see ${project}${pages.length ? '' : ', with no pages yet'}.`;
+    return `I see ${project}${pages.length || !running ? '' : ', with no pages yet'}.`;
   }
 
   return `I found ${project} with ${parts.join(' and ')}.`;

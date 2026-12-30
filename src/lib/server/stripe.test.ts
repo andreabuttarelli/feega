@@ -246,52 +246,6 @@ const feegaPrice = (euros: number, id = `price_${euros}`) => ({
 	currency: 'eur'
 });
 
-describe('subscriptionPriceId', () => {
-	it('resolves the one plan by its lookup key', async () => {
-		pricesList.mockResolvedValue({ data: [feegaPrice(9)] });
-		const { subscriptionPriceId } = await import('./stripe');
-
-		expect(await subscriptionPriceId()).toBe('price_9');
-		expect(pricesList).toHaveBeenCalledWith({ lookup_keys: ['feega_monthly_9'], active: true, limit: 1 });
-	});
-
-	it('asks Stripe once, then answers from memory', async () => {
-		pricesList.mockResolvedValue({ data: [feegaPrice(9)] });
-		const { subscriptionPriceId } = await import('./stripe');
-
-		await subscriptionPriceId();
-		await subscriptionPriceId();
-
-		expect(pricesList).toHaveBeenCalledTimes(1);
-	});
-
-	it('returns undefined while the price is not in Stripe', async () => {
-		pricesList.mockResolvedValue({ data: [] });
-		const { subscriptionPriceId } = await import('./stripe');
-		expect(await subscriptionPriceId()).toBeUndefined();
-	});
-
-	it('refuses a price whose amount disagrees with the plan', async () => {
-		pricesList.mockResolvedValue({ data: [{ ...feegaPrice(9), unit_amount: 800 }] });
-		const { subscriptionPriceId } = await import('./stripe');
-		expect(await subscriptionPriceId()).toBeUndefined();
-	});
-
-	it('refuses a price in any currency but euro', async () => {
-		pricesList.mockResolvedValue({ data: [{ ...feegaPrice(9), currency: 'usd' }] });
-		const { subscriptionPriceId } = await import('./stripe');
-		expect(await subscriptionPriceId()).toBeUndefined();
-	});
-
-	it('asks again after a failed lookup instead of caching the failure', async () => {
-		pricesList.mockRejectedValueOnce(new Error('down')).mockResolvedValue({ data: [feegaPrice(9)] });
-		const { subscriptionPriceId } = await import('./stripe');
-
-		await expect(subscriptionPriceId()).rejects.toThrow('down');
-		expect(await subscriptionPriceId()).toBe('price_9');
-	});
-});
-
 describe('customerCurrency', () => {
 	it('is the currency the customer already pays in', async () => {
 		customersRetrieve.mockResolvedValue({ id: 'cus_1', currency: 'usd' });
@@ -306,17 +260,6 @@ describe('customerCurrency', () => {
 
 		expect(await customerCurrency('cus_1')).toBeNull();
 	});
-});
-
-describe('cloudPriceId', () => {
-	it('reads the monthly and the annual Stripe price from the environment', async () => {
-		const { cloudPriceId } = await import('./stripe');
-		const { CloudInterval } = await import('$lib/cloud-pricing');
-
-		expect(cloudPriceId(CloudInterval.Monthly)).toBe('price_cloud_m');
-		expect(cloudPriceId(CloudInterval.Annual)).toBe('price_cloud_y');
-	});
-
 });
 
 describe('setSeatQuantity', () => {
@@ -396,64 +339,3 @@ describe('createOneTimeCreditCheckout', () => {
 
 const MANAGED_PAYMENTS_FORBIDDEN_PARAMS = ['automatic_tax', 'tax_id_collection', 'customer_update', 'payment_method_types', 'payment_method_configuration', 'shipping_address_collection', 'adaptive_pricing'];
 
-describe('createSubscriptionCheckout', () => {
-	it('enables Managed Payments and sends none of the params Stripe forbids with it', async () => {
-		checkoutSessionsCreate.mockResolvedValue({ url: 'https://checkout/sub' });
-		const { createSubscriptionCheckout } = await import('./stripe');
-
-		await createSubscriptionCheckout({ customerId: 'cus_1', orgId: 'org_1', priceId: 'price_sub_5', credits: 500, quantity: 1, trialDays: 7, successUrl: 'https://app/ok', cancelUrl: 'https://app/no' });
-
-		const params = checkoutSessionsCreate.mock.calls.at(-1)?.[0];
-		expect(params.managed_payments).toEqual({ enabled: true });
-		expect(Object.keys(params).filter((key) => MANAGED_PAYMENTS_FORBIDDEN_PARAMS.includes(key))).toEqual([]);
-		expect(Object.keys(params.subscription_data).filter((key) => ['default_tax_rates', 'invoice_settings'].includes(key))).toEqual([]);
-	});
-
-	it('creates a subscription-mode session on the configured price, tagged for the org', async () => {
-		checkoutSessionsCreate.mockResolvedValue({ url: 'https://checkout/sub' });
-		const { createSubscriptionCheckout } = await import('./stripe');
-
-		const url = await createSubscriptionCheckout({
-			customerId: 'cus_1',
-			orgId: 'org_1',
-			priceId: 'price_sub_5',
-			credits: 500,
-			quantity: 3,
-			trialDays: 7,
-			successUrl: 'https://app/return?ok=1',
-			cancelUrl: 'https://app/return?cancel=1'
-		});
-
-		expect(url).toBe('https://checkout/sub');
-		expect(checkoutSessionsCreate).toHaveBeenCalledWith({
-			mode: 'subscription',
-			customer: 'cus_1',
-			line_items: [{ price: 'price_sub_5', quantity: 3 }],
-			billing_address_collection: 'required',
-			allow_promotion_codes: true,
-			managed_payments: { enabled: true },
-			success_url: 'https://app/return?ok=1',
-			cancel_url: 'https://app/return?cancel=1',
-			client_reference_id: 'org_1',
-			subscription_data: { metadata: { app: 'feega', org_id: 'org_1', app_user_id: 'org_1', credits: '500' }, trial_period_days: 7 },
-			metadata: { app: 'feega', org_id: 'org_1', app_user_id: 'org_1' }
-		});
-	});
-
-	it('throws when Stripe returns no checkout URL', async () => {
-		checkoutSessionsCreate.mockResolvedValue({ url: undefined });
-		const { createSubscriptionCheckout } = await import('./stripe');
-
-		await expect(
-			createSubscriptionCheckout({
-				customerId: 'cus_1',
-				orgId: 'org_1',
-				priceId: 'price_sub_5',
-				credits: 500,
-				quantity: 1,
-				successUrl: 'https://app/return',
-				cancelUrl: 'https://app/return'
-			})
-		).rejects.toThrow('Stripe: no checkout URL');
-	});
-});

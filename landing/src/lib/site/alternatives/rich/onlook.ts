@@ -13,7 +13,7 @@ export const ONLOOK: Rich = {
       ['Licence', 'Apache-2.0', 'Apache-2.0'],
       ['Opens your repo', 'Yes, a local folder or GitHub', 'Yes, the folder your editor has open'],
       ['Pull requests', 'Yes, from its agent', 'No; you commit as usual'],
-      ['Cost', 'Free download; a For Teams plan with custom pricing (December 2026)', 'Editor free. Feega Teams from €15 per editor per month after a 7-day free trial'],
+      ['Cost', 'Free download; a For Teams plan with custom pricing (December 2026)', 'Editor free. Feega Cloud from €20 a month for the whole team'],
       ['AI', 'Connects your own Claude or Codex plan', 'None of its own; your agent over MCP, no credits'],
       ['Shared editing', 'Sharing by export and pull requests; no real-time editing described', 'Live links, and a CMS mode for content editors']
     ]
@@ -54,7 +54,7 @@ export const ONLOOK: Rich = {
   cost: {
     heading: 'What each one costs',
     paragraphs: [
-      'Both can be used for free. Onlook’s pricing page, in December 2026, lists a free download and a For Teams plan with custom pricing, and you connect your own Claude or Codex plan. Feega’s editor is free; Feega Teams is from €15 per editor per month after a 7-day free trial, with content editors and viewers free.',
+      'Both can be used for free. Onlook’s pricing page, in December 2026, lists a free download and a For Teams plan with custom pricing, and you connect your own Claude or Codex plan. Feega’s editor is free; Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.',
       'Choosing on licence will not help, since both are Apache-2.0. Choose on where you work and how you ship.'
     ]
   },

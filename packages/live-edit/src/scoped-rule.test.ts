@@ -89,6 +89,24 @@ describe('scopedRule', () => {
     expect(text).toContain('<p class="lead hero-p">Text</p>');
   });
 
+  it('counts a single-quoted use of the same class as shared', async () => {
+    const mixed = `  <p class="lead">Text</p>
+  <p class='lead'>More</p>
+
+<style>
+  .lead {
+    font-size: 14px;
+  }
+</style>
+`;
+    const text = await after(mixed, 1, { color: 'red' });
+
+    expect(text).toContain(`<p class="lead hero-p">Text</p>`);
+    expect(text).toContain(`<p class='lead'>More</p>`);
+    expect(text).toContain('  .lead {\n    font-size: 14px;\n  }');
+    expect(text).toContain('  .hero-p {\n    color: red;\n  }');
+  });
+
   it('all four paddings are written as one shorthand', async () => {
     const text = await after(OWN_CLASS, 1, SIDES);
 

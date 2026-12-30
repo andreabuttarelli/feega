@@ -29,6 +29,10 @@ Open a worktree whose agent is running and the canvas shows its app, live. Each 
 - **Follow** in the strip moves the canvas to the page the agent is editing.
 - The branch pill at the top left opens a quick switcher: every worktree with a live dot for working agents, the last step, and a small live preview. Press `Alt+[` or `Alt+]` to cycle through the worktrees, and `Alt+C` to compare.
 
+## When an agent finishes in its own copy
+
+A bar above the message box says **Finished in its own copy**. **See it** opens that version. **Bring into** followed by the branch name puts the work into the branch the agent started from. The page preview in the reply appears once the work is in your branch.
+
 ## New agent task
 
 Press **+**, type what the agent should do and press **Start agent**. Feega creates a worktree on a new branch from the current commit, under `.feega-worktrees/` next to the project, and starts the agent there with your prompt. The agent follows the same permission rules and ask-first questions as any other chat.

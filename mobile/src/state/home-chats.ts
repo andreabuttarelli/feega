@@ -6,6 +6,8 @@ export type HomeRow = { thread: Thread; status: ChatStatus; line: string; unstar
 
 const reviewLine = (count: number): string => `${count} ${count === 1 ? 'change' : 'changes'} to review`;
 
+export const START_LINE = 'Start here';
+
 const QUESTION = 'Asks you a question';
 
 const readyFor = (chat: string, proposals: Proposal[]): number => proposals.filter((proposal) => proposal.chat === chat && proposal.state === ProposalState.Ready).length;
@@ -18,7 +20,9 @@ const rowOf = (thread: Thread, proposals: Proposal[]): HomeRow => {
     return { thread, status, line: thread.last || QUESTION };
   }
 
-  return { thread, status, line: ready > 0 ? reviewLine(ready) : thread.last };
+  const said = thread.last || (thread.running ? '' : START_LINE);
+
+  return { thread, status, line: ready > 0 ? reviewLine(ready) : said };
 };
 
 const newest = (a: HomeRow, b: HomeRow): number => b.thread.updatedAt - a.thread.updatedAt;

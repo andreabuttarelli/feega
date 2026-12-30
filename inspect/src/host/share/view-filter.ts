@@ -213,6 +213,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.EditDestination]: Show.Nobody,
   [ToView.EditAsk]: Show.Nobody,
   [ToView.Logs]: Show.Editors,
+  [ToView.Version]: Show.Nobody,
   [ToView.Git]: Show.Nobody,
   [ToView.GitResult]: Show.Nobody,
   [ToView.GitBranches]: Show.Nobody,
@@ -297,7 +298,9 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.SwarmCmd]: Show.Nobody,
   [ToView.Personas]: Show.Nobody,
   [ToView.Reviews]: Show.Nobody,
-  [ToView.RemoteWrite]: Show.Nobody
+  [ToView.RemoteWrite]: Show.Nobody,
+  [ToView.KeysSaved]: Show.Nobody,
+  [ToView.Plans]: Show.Nobody
 };
 
 const treated = (treatment: Treatment, text: string, message: View, origin: string, visitor: VisitorInfo, webUrl: string, host: string | undefined, standing: Standing): Filtered => {

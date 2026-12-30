@@ -1,4 +1,4 @@
-import { EDITOR_FIRST, SHARE_LIVE, SITE_SETTLED } from '../../packages/share-protocol/src/live';
+import { EDITOR_FIRST, OPENS_EARLY, SHARE_LIVE, SITE_SETTLED } from '../../packages/share-protocol/src/live';
 
 type Outcome = { live: true } | { live: false; reason: string };
 
@@ -8,6 +8,7 @@ const shareLine = (outcome: Outcome): string => (outcome.live ? SHARE_LIVE : `fe
 
 export function sandboxOpen<Site>({ say, share, site }: Opening<Site>): { shared: Promise<void>; site: Promise<Site> } {
   say(EDITOR_FIRST);
+  say(OPENS_EARLY);
 
   const shared = share().then((outcome) => say(shareLine(outcome)));
   const settled = site().then((result) => (say(SITE_SETTLED), result));

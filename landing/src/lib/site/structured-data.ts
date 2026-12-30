@@ -1,8 +1,7 @@
-import { PLAN } from './pricing/plan';
-import { bandOffers } from './pricing/bands';
+import { ADD_ON_PLANS } from '../../../../src/lib/credit-plans';
+import { cloudCards, cloudFrom } from './pricing/plan';
 import { faqFor } from './home';
 import type { Currency } from '../../../../packages/pricing/src/currency';
-import { CloudInterval, priceCopy, priceOf } from '../../../../packages/pricing/src/prices';
 import { plainText } from './text';
 import type { Topic } from './topics/topic';
 import { DISCORD_URL, DOWNLOAD_PATH, FEEGA_VERSION, GITHUB_URL, LISTING_URLS, MARKETPLACE_URL, OPEN_VSX_URL, PERSONAL_LINKS, SITE_URL, TETA_LINKS, THETA_LINKS } from './links';
@@ -93,18 +92,22 @@ export const breadcrumbJsonLd = (trail: readonly Crumb[]) =>
     itemListElement: [{ name: 'Feega', path: '/' }, ...trail].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: `${SITE}${c.path.slice(1)}` }))
   });
 
-const proOffer = (currency: Currency) => ({
-  '@type': 'Offer',
-  name: PLAN.name,
-  price: priceOf(currency, CloudInterval.Monthly).perMonth,
-  priceCurrency: currency,
-  description: `Per ${PLAN.per} a month, from this price, graduated by editor count. Starts with a 7-day free trial. Viewers are free.`
-});
+const cloudOffers = (currency: Currency) => {
+  const cards = cloudCards(currency);
 
-const applicationFor = (currency: Currency) => ({ ...APPLICATION, offers: [APPLICATION.offers, proOffer(currency), ...bandOffers(currency)] });
+  return ADD_ON_PLANS.map((plan, i) => ({
+    '@type': 'Offer',
+    name: `Feega Cloud ${cards[i].name}`,
+    price: plan.price,
+    priceCurrency: currency,
+    description: `Monthly price for the whole team, no seats. ${cards[i].lines[0]}.`
+  }));
+};
+
+const applicationFor = (currency: Currency) => ({ ...APPLICATION, offers: [APPLICATION.offers, ...cloudOffers(currency)] });
 
 export const homeJsonLd = (currency: Currency) =>
-  [WEBSITE, ORGANIZATION, applicationFor(currency), FOUNDER, TETA, THETA].map(script).join('') + faqJsonLd(faqFor(priceCopy(currency)));
+  [WEBSITE, ORGANIZATION, applicationFor(currency), FOUNDER, TETA, THETA].map(script).join('') + faqJsonLd(faqFor(cloudFrom(currency)));
 
 export const articleJsonLd = (article: { title: string; description: string; path: string; checked: string }) =>
   script({

@@ -42,7 +42,7 @@
   <TemplatesHero>
     <p class="crumbs"><a href={TEMPLATES_PATH}>{lower(TEMPLATES_HEADING)}</a> <span>/</span> <span>{lower(copy.label)}</span></p>
     <h1>{lower(copy.heading)}</h1>
-    <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · Included in Feega Teams</p>
+    <p class="fine">By {AUTHOR.name}, {AUTHOR.role} · Included in Feega Cloud</p>
     <p class="intro lede">{copy.lead}</p>
   </TemplatesHero>
 
@@ -87,7 +87,7 @@
     </p>
   </section>
 
-  <CtaBlock item={{ text: 'Feega Teams includes the Teams templates. Insert one from the editor and it becomes code in your project, ready to edit.', label: 'get Feega, it is free', href: DOWNLOAD_PATH }} />
+  <CtaBlock item={{ text: 'Feega Cloud includes the Cloud templates. Insert one from the editor and it becomes code in your project, ready to edit.', label: 'get Feega, it is free', href: DOWNLOAD_PATH }} />
 </TemplatesLayout>
 
 <style>

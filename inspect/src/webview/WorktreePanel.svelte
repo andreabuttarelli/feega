@@ -20,6 +20,8 @@
   let { onclose, onchat }: { onclose: () => void; onchat: (chat: string) => void } = $props();
 
   let expanded = $state<string[]>([]);
+  const LOOSE_SHOWN = 15;
+
   let closedOpen = $state(false);
   let composing = $state(false);
   let prompt = $state('');
@@ -38,6 +40,8 @@
   const shownClosed = $derived(closedRows.slice(range.first, range.last));
 
   const view = $derived(trees.view);
+  const looseShown = $derived((view?.trees ?? []).filter((tree) => tree.path === null).slice(0, LOOSE_SHOWN).map((tree) => tree.branch));
+  const shownTrees = $derived((view?.trees ?? []).filter((tree) => tree.path !== null || looseShown.includes(tree.branch)));
   const base = $derived(view?.trees.find((tree) => tree.primary) ?? null);
   const agent = $derived(ai.agent ?? ai.agents.find((each) => each.installed)?.id ?? null);
   const RUN_LABEL: Record<RunPhase, string> = { [RunPhase.Working]: 'working', [RunPhase.Review]: 'review', [RunPhase.Other]: '' };
@@ -136,7 +140,7 @@
         <div class="skeleton" data-testid="worktree-skeleton" aria-hidden="true"></div>
       {/each}
     {/if}
-    {#each view?.trees ?? [] as tree (tree.branch)}
+    {#each shownTrees as tree (tree.branch)}
       {@const unfolded = expanded.includes(tree.branch)}
       <div class="row">
         <button type="button" class="branch" class:active={tree.current} aria-expanded={unfolded} data-testid="worktree-branch" data-branch={tree.branch} onclick={() => pick(tree)}>

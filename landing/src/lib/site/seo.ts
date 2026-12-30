@@ -1,4 +1,4 @@
-import { priceCopyAny, type PriceCopy } from '../../../../packages/pricing/src/prices';
+import { cloudFromAny } from './pricing/plan';
 import { SITE_URL } from './links';
 import { NOINDEX_PLUGIN_PATHS } from './plugins/plugins';
 import { NOINDEX_PATHS } from './templates/paths';
@@ -19,12 +19,12 @@ export const OG = {
   video: { url: `${SITE_URL}/og.mp4`, type: 'video/mp4', width: 1200, height: 630 }
 } as const;
 
-export const pricingMeta = (price: PriceCopy) => ({
-  title: `Pricing: free, Cloud and Teams | Feega`,
-  description: `Feega is free on your computer. Feega Cloud adds AI credits and cloud projects. Feega Teams adds collaboration, from ${price.monthly} per editor a month.`
+export const pricingMeta = (from: string) => ({
+  title: `Pricing: free and Feega Cloud | Feega`,
+  description: `Feega is free on your computer. Feega Cloud adds AI credits, cloud projects and team sharing, from ${from} a month for the whole team, with no seats.`
 });
 
-export const PRICING_META = pricingMeta(priceCopyAny());
+export const PRICING_META = pricingMeta(cloudFromAny());
 
 export const PLUGINS_META = {
   title: 'Plugins for Feega | Feega',

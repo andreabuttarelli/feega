@@ -10,7 +10,7 @@ const byTool = (tool: string): OrgEndpoint => {
   return found;
 };
 
-const BILLING_TOOLS = ['create_billing_portal_link', 'create_checkout_link', 'create_one_time_checkout_link'];
+const BILLING_TOOLS = ['create_billing_portal_link', 'create_one_time_checkout_link'];
 
 describe('the org endpoint registry', () => {
   it('describes at least one write, or it proves nothing', () => {
@@ -32,7 +32,6 @@ describe('the org endpoint registry', () => {
 
   it('billing paths live under the org', () => {
     expect(pathFor(byTool('create_billing_portal_link'))).toBe('/api/v1/org/billing/portal');
-    expect(pathFor(byTool('create_checkout_link'))).toBe('/api/v1/org/billing/checkout');
     expect(pathFor(byTool('create_one_time_checkout_link'))).toBe('/api/v1/org/billing/checkout/one-time');
   });
 
@@ -54,7 +53,7 @@ describe('the org endpoint registry', () => {
   });
 
   it('an undeclared failure is a 500, not a silent 400', () => {
-    expect(statusForFailure(byTool('create_checkout_link'), 'never_declared')).toBe(500);
+    expect(statusForFailure(byTool('create_one_time_checkout_link'), 'never_declared')).toBe(500);
   });
 
   it('a field no endpoint declares is rejected, not dropped', () => {
@@ -71,12 +70,11 @@ describe('the org endpoint registry', () => {
     }
   });
 
-  it('the link descriptions say cancelling is possible and that a human opens the link', () => {
-    for (const tool of ['create_billing_portal_link', 'create_checkout_link']) {
-      const { description } = byTool(tool);
-      expect(description.toLowerCase(), tool).toContain('cancel');
-      expect(description.toLowerCase(), tool).toContain('never');
-    }
+  it('the portal description says cancelling is possible and that a human opens the link', () => {
+    const { description } = byTool('create_billing_portal_link');
+
+    expect(description.toLowerCase()).toContain('cancel');
+    expect(description.toLowerCase()).toContain('never');
   });
 
   it('a Stripe outage is ours: 502, not a 4xx accusing the caller', () => {
@@ -94,8 +92,6 @@ describe('the org endpoint registry', () => {
 
   it('an org without a Stripe customer is a conflict, not a syntax error: 409', () => {
     expect(statusForFailure(byTool('create_billing_portal_link'), 'no_customer')).toBe(409);
-    expect(statusForFailure(byTool('create_checkout_link'), 'no_customer')).toBe(409);
-    expect(statusForFailure(byTool('create_checkout_link'), 'already_subscribed')).toBe(409);
   });
 
   it('the portal takes no parameters', () => {

@@ -147,7 +147,7 @@ const rich: Rich = {
     heading: 'What each costs, and under which licence',
     paragraphs: [
       `On 17 December 2026 the Storybook, Ladle and Histoire repositories on GitHub show an MIT licence, and Feega is Apache-2.0. All four are free to run locally. Storybook’s docs call Chromatic a free publishing service made for Storybook, and visual testing runs through the same cloud service, so check its own page for what your team would pay.`,
-      'Feega is free in the editor. Live share and Studio are in Feega Teams, which is not needed for the Variants grid. See pricing for current figures.'
+      'Feega is free in the editor. Live share and Studio come with every Feega Cloud plan, from €20 a month for the whole team, and are not needed for the Variants grid. See pricing for current figures.'
     ]
   },
   stepsHeading: 'See your own variants in four steps',

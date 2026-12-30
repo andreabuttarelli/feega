@@ -2,6 +2,8 @@
   import type { DiffView } from '../host/ai/agent-session';
   import type { HomeChat } from './home/home-chat';
   import { openLink } from './chat-links';
+  import { inCopy } from './file-chip';
+  import { parsePreviewFile } from '../agents/preview';
   import FeegoAsks from './FeegoAsks.svelte';
   import MenuRows from './MenuRows.svelte';
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
@@ -18,6 +20,7 @@
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
   import { LineTone, errorView, toneOf } from './error-line';
   import Info from '@lucide/svelte/icons/info';
+  import KeyRound from '@lucide/svelte/icons/key-round';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
@@ -55,7 +58,7 @@
   import { dictation } from './dictation.svelte';
   import { holdOpen } from './open-panels';
   import { configsAfterSwitch } from './agent-configs';
-  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, onceEach, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -71,6 +74,8 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
+  import PlanLogin from './PlanLogin.svelte';
+  import { PlanState } from '../plan-login';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
   import { composed, parsed, summaryOf } from '../pasted-text';
@@ -124,14 +129,12 @@
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { cutOffAsk, ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
-  import { artifactBytes, fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
+  import { artifactBytes, fileLookup, forgetArtifacts, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
   import { dataUrl } from './artifact-view';
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
-  import { activityOf, changesAt, takeBackAt, connectsAt, stepsAt, stepsLine } from './chat-activity';
-  import { swipe } from './swipe-state.svelte';
-  import { runLine } from './run-card';
+  import { activityOf, changesAt, takeBackAt, connectsAt } from './chat-activity';
   import WorkingDot from './WorkingDot.svelte';
   import type { AcpId } from '../host/ai/acp-agents';
   import { lineDiff } from './ai-diff';
@@ -277,12 +280,6 @@
     }
   });
 
-  $effect(() => {
-    const wanted = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? messageArtifacts(item.text, fileLookup).map(({ path }) => path) : []));
-    const fresh = unaskedArtifacts(wanted);
-    untrack(() => fresh.forEach((file) => host({ kind: ToHost.ArtifactGet, file })));
-  });
-
   const showFile = (file: string, how: FileShow) => host({ kind: ToHost.ShowFile, file, how });
 
   const toolPictures = (images: { hash: string }[] | undefined) =>
@@ -322,7 +319,23 @@
   const available = $derived(ai.agents.filter((a) => a.installed));
   const NEW_CHAT_KEY = 'n';
   const missing = $derived(ai.agents.filter((a) => !a.installed));
-  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined));
+  const hasPlans = $derived(ai.plans.length > 0);
+  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);
+  let planLoginOpen = $state(false);
+  let joining = $state<string | null>(null);
+  const openPlanLogin = () => {
+    menu = false;
+    planLoginOpen = true;
+  };
+
+  $effect(() => {
+    const agent = joining;
+    if (agent === null || !available.some((one) => one.id === agent) || !ai.plans.some((row) => row.agent === agent && row.state === PlanState.In)) {
+      return;
+    }
+    joining = null;
+    untrack(() => pick(agent));
+  });
 
   $effect(() => {
     if (panelOpen) {
@@ -338,13 +351,16 @@
   const stuck = $derived(available.length === 0 || (outOfCredits && available.every((agent) => agent.id === FEEGA_AGENT)));
   const choosing = $derived(where === Where.Computer && ai.agents.length > 0 && !home?.quiet && !home?.settling && (stuck || ((!current || outOfCredits) && !askedAny && !greeting)));
   const gate = $derived(phone && ai.agents.length > 0 && !choosing ? phoneGate({ where, noAgent: stuck, outOfCredits }) : null);
-  let queued = $state(false);
+  let waitingText = $state<string | null>(null);
 
   $effect(() => {
-    if (!queued || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+    if (waitingText !== null && waitingText !== text) {
+      waitingText = null;
+    }
+    if (waitingText === null || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
       return;
     }
-    queued = false;
+    waitingText = null;
     untrack(send);
   });
   const choose = (id: string) => {
@@ -353,7 +369,7 @@
       store.items = askedAny ? store.items : [];
     }
     pick(id);
-    queued = text.trim() !== '';
+    waitingText = composed(text.trim(), pasted.items) ? text : null;
   };
   const GATE_ACTIONS: Record<GateAction, () => void> = {
     [GateAction.Edit]: () => onedit(),
@@ -372,7 +388,6 @@
   const thinking = $derived(isThinking(busy, store.items) && !rules.activity);
   const activity = $derived(column && isStarting(store.state, store.items) ? `Starting ${current?.label ?? 'the agent'}…` : busy && rules.activity ? activityOf(store.items) : null);
   const changes = $derived(rules.changes ? changesAt(store.items) : new Map());
-  const steps = $derived(column ? stepsAt(store.items) : new Map());
   let changesOpen = $state<Record<number, boolean>>({});
   let pinned = $state(true);
   let scrolling = $state(false);
@@ -408,9 +423,30 @@
     return () => clearTimeout(timer);
   });
 
+  const wakes = onceEach();
+  let warmingUp = false;
+
   $effect(() => {
+    if (!menuWantsModels || store.configsHeard) {
+      warmingUp = false;
+      return;
+    }
+    if (store.state === AiState.Starting) {
+      warmingUp = true;
+      return;
+    }
+    if (warmingUp) {
+      modelsLate = true;
+    }
+  });
+
+  $effect(() => {
+    if (!menuWantsModels) {
+      wakes.clear();
+      return;
+    }
     const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== undefined || store.configsHeard, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
-    if (req) {
+    if (req && wakes.first(req, store.agent, store.chat)) {
       tohost(req);
     }
   });
@@ -495,6 +531,18 @@
   });
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
+  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path));
+  let artifactsHeld = false;
+
+  $effect(() => {
+    const wanted = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? shownArtifacts(item.text).map(({ path }) => path) : []));
+    if (artifactsHeld && !run) {
+      forgetArtifacts(wanted);
+    }
+    artifactsHeld = run !== null;
+    const fresh = unaskedArtifacts(wanted);
+    untrack(() => fresh.forEach((file) => host({ kind: ToHost.ArtifactGet, file })));
+  });
   const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
   const feegoGroups = $derived.by<MenuGroup[]>(() => {
     const closing = (run: () => void) => () => ((more = false), run());
@@ -538,7 +586,7 @@
       adds,
       [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) })), ...(hasPlans ? [[{ kind: RowKind.Action as const, id: 'own-plan', label: 'use your own plan', icon: KeyRound, run: closing(openPlanLogin) }]] : [])] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
@@ -674,7 +722,9 @@
       return;
     }
     attempted = true;
-    if (sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+    const blocked = sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits });
+    if (blocked) {
+      waitingText = blocked === SendBlock.Connecting ? text : null;
       return;
     }
     const mid = crypto.randomUUID();
@@ -915,6 +965,9 @@
   onMount(() => {
     if (side) {
       return;
+    }
+    if (ai.plans.length === 0) {
+      tohost({ kind: ToHost.PlansList });
     }
     voiceTalk.bind({
       tohost,
@@ -1169,7 +1222,7 @@
         {@const parts = markdownParts(item.text, fileLookup, refLookup)}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
-          <Artifacts {column} latest={i === lastAgentAt} refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
+          <Artifacts {column} latest={i === lastAgentAt} refs={shownArtifacts(item.text)} onshow={showFile} />
         </div>
         {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.Thought}
@@ -1221,16 +1274,13 @@
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
       {@const taking = changed ? takeBackAt(store.items, i) : undefined}
-      {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}
+      {#if changed && !(busy && i === store.items.length - 1)}
         {#if column}
-          {@const folded = steps.get(i)}
-          {@const summary = folded ? stepsLine(changed ? { ...folded, changed: 0 } : folded) : ''}
           <div class="done" data-testid="ai-changed">
-            {#if folded && summary}<details class="steps"><summary>{summary}<ChevronRight class="changed-caret" size={12} /></summary><ul>{#each folded.titles as title, t (t)}<li>{title}</li>{/each}</ul></details>{/if}
             {#if changed}
               <div class="change-line">
                 <button type="button" class="change-toggle" data-testid="ai-changes-toggle" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>{changed.length} {changed.length === 1 ? 'file' : 'files'} changed<ChevronRight class="changed-caret" size={12} /></button>
-                {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
+                {#if !run && phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
                 {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
               </div>
               {#if changesOpen[i]}
@@ -1243,7 +1293,7 @@
         {:else if phone}
           <div class="changed see">
             <span data-testid="ai-changed">{phoneChangeLine(changed.map((one: { path: string }) => one.path))}</span>
-            {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
+            {#if !run && phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed)}>{PHONE_SEE_IT}</button>{/if}
             {#if taking && store.chat}<button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.TurnUndo, chat: store.chat!, id: taking })}>{PHONE_UNDO}</button>{/if}
           </div>
         {:else}
@@ -1253,12 +1303,6 @@
         </div>
         {/if}
       {/if}
-    {/each}
-    {#each runsHere as run (run.id)}
-      <p class="run-link" data-testid="agent-review" data-status={run.status}>
-        <span>{runLine(run)}</span>
-        <button type="button" class="link" data-testid="agent-review-swipe" onclick={() => (swipe.open = true)}>Review in Swipe</button>
-      </p>
     {/each}
     {#if choosing}
       <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(creditsOffer?.url ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
@@ -1355,7 +1399,7 @@
       </div>
     {/if}
     {#if block && !choosing}
-      <div class="block" role="status" data-testid="ai-block" data-block={block}>
+      <div class="block" class:low={block === SendBlock.Connecting} role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
           <button type="button" class="buy-credits" data-testid="ai-change-plan-block" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>
@@ -1477,7 +1521,7 @@
                 {/if}
               {/each}
               {#if !available.length}<p class="menu-note">No coding agent found on this computer.</p>{/if}
-              {#if missing.length}
+              {#if missing.length && !hasPlans}
                 <p class="menu-label">Not installed ({missing.length})</p>
                 {#each missing as agent (agent.id)}
                   <div class="agent-option off" data-testid="ai-agent-missing">
@@ -1486,6 +1530,11 @@
                     <code class="install" title={agent.install}>Install</code>
                   </div>
                 {/each}
+              {/if}
+              {#if hasPlans}
+                <button type="button" class="agent-option" data-testid="ai-own-plan" onclick={openPlanLogin}>
+                  Use your own plan
+                </button>
               {/if}
             </Popover.Content>
           </Popover.Portal>
@@ -1631,6 +1680,17 @@
 
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
+{/if}
+
+{#if planLoginOpen}
+  <PlanLogin
+    rows={ai.plans}
+    onstart={(agent) => ((joining = agent), tohost({ kind: ToHost.PlanStart, agent }))}
+    oncode={(agent, code) => ((joining = agent), tohost({ kind: ToHost.PlanCode, agent, code }))}
+    oncancel={(agent) => ((joining = null), tohost({ kind: ToHost.PlanCancel, agent }))}
+    onleave={(agent) => tohost({ kind: ToHost.PlanLeave, agent })}
+    onclose={() => (planLoginOpen = false)}
+  />
 {/if}
 
 {#snippet makerMark(maker: string)}
@@ -2568,28 +2628,6 @@
     font-size: var(--ui-text-xs);
   }
 
-  .run-link {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin: 0;
-    padding: 6px 8px;
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-input);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-  }
-
-  .run-link .link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--ui-accent);
-    font: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-  }
 
   .sent-images {
     display: flex;
@@ -2788,6 +2826,18 @@
     line-height: var(--chat-line);
     vertical-align: baseline;
     cursor: pointer;
+  }
+
+  .agent :global(.path-chip) {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0 8px;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
   }
 
   .agent :global(.file-chip:hover),

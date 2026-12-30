@@ -61,6 +61,17 @@ describe('HostTransport', () => {
     expect((await pending)[0].last).toBe('One slider replaces three steps.');
   });
 
+  it('lists the empty chat open on the computer', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).listThreads();
+    hear({ kind: 'ai-chats', active: 'c2', chats: [{ id: 'c1', agent: 'claude', slug: null, title: 'T', updatedAt: 1, running: false }], draft: { id: 'c2', agent: 'claude', slug: null, title: '', cwd: '/Users/ada/code/shop', updatedAt: 2, running: false } });
+
+    expect((await pending).map((thread) => [thread.id, thread.title, thread.last, thread.project])).toEqual([
+      ['c2', 'New chat', '', 'shop'],
+      ['c1', 'T', '', '']
+    ]);
+  });
+
   it('lists chats through the editor protocol', async () => {
     const { link, sent, hear } = fakeLink();
     const transport = new HostTransport(link);

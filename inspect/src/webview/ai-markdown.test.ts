@@ -125,6 +125,28 @@ describe('file chips in the chat markdown', () => {
     expect(markdown('edit src/missing/b.ts now', inProject)).toBe('<p>edit src/missing/b.ts now</p>');
   });
 
+  it('shows only the end of a path on the computer, in backticks or in prose', () => {
+    const folder = '/private/tmp/try/.feega-worktrees/cd33';
+    const chip = `<span class="path-chip" title="${folder}">cd33</span>`;
+
+    expect(markdown(`I work in \`${folder}\`.`, inProject)).toBe(`<p>I work in ${chip}.</p>`);
+    expect(markdown(`I work in ${folder}.`)).toBe(`<p>I work in ${chip}.</p>`);
+    expect(markdown('`~/Sites/my app/`')).toContain('>my app</span>');
+    expect(markdown('`C:\\Users\\a\\site`')).toContain('>site</span>');
+  });
+
+  it('names a file of an agent copy without the folder of the copy', () => {
+    const file = '/private/tmp/try/.feega-worktrees/cd33/index.html';
+
+    expect(markdown(`\`${file}\``, (path) => path)).toContain('<span class="name">index.html</span>');
+  });
+
+  it('keeps page addresses, urls and commands as they are', () => {
+    expect(markdown('open /app/settings/profile and `/pricing`')).toBe('<p>open /app/settings/profile and <code>/pricing</code></p>');
+    expect(markdown('https://a.com/home/x/y')).not.toContain('path-chip');
+    expect(markdown('`cd /Users/a/site`')).toBe('<p><code>cd /Users/a/site</code></p>');
+  });
+
   it('keeps the punctuation after a prose path outside the chip', () => {
     expect(markdown('edit src/a/b.ts.', inProject)).toMatch(/<\/button>\.<\/p>$/);
   });

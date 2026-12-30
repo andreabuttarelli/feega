@@ -22,9 +22,21 @@ function formsOf(value: string): string[] {
 }
 
 export function redactorOf(env: Record<string, string | undefined>): Redactor {
-  const names = (env[NAMES_ENV] ?? '').split(',').filter(Boolean);
-  const values = names.map((name) => env[name]).filter((value): value is string => Boolean(value) && value!.length >= MIN_VALUE_CHARS);
-  const secrets = [...new Set(values.flatMap(formsOf))].filter((form) => form.length >= MIN_VALUE_CHARS).sort((a, b) => b.length - a.length);
+  let cachedNames = '';
+  let cachedValues = '';
+  let secrets: string[] = [];
 
-  return (text) => secrets.reduce((shown, secret) => shown.split(secret).join(HIDDEN), text).replace(MACHINE_CREDENTIAL, HIDDEN);
+  return (text) => {
+    const rawNames = env[NAMES_ENV] ?? '';
+    const names = rawNames.split(',').filter(Boolean);
+    const values = names.map((name) => env[name]).filter((value): value is string => Boolean(value) && value!.length >= MIN_VALUE_CHARS);
+    const valuesKey = values.join('\0');
+    if (rawNames !== cachedNames || valuesKey !== cachedValues) {
+      cachedNames = rawNames;
+      cachedValues = valuesKey;
+      secrets = [...new Set(values.flatMap(formsOf))].filter((form) => form.length >= MIN_VALUE_CHARS).sort((a, b) => b.length - a.length);
+    }
+
+    return secrets.reduce((shown, secret) => shown.split(secret).join(HIDDEN), text).replace(MACHINE_CREDENTIAL, HIDDEN);
+  };
 }

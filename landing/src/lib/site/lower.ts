@@ -7,7 +7,7 @@ const PROPER_WORDS = new Set([
   'Lovable', 'Framer', 'Onlook', 'Stitch', 'Vercel', 'Firebase', 'Gemini', 'Copilot', 'Cline', 'Anthropic', 'SvelteKit', 'Decap', 'Netlify'
 ]);
 
-const PROTECTED_PHRASES = ['Feega Cloud', 'Feega Teams', 'Claude Code', 'VS Code', 'Grok Build', 'Grok Imagine', 'GPT Image', 'Create React App', 'React Router', 'Live Share'];
+const PROTECTED_PHRASES = ['Feega Cloud', 'Claude Code', 'VS Code', 'Grok Build', 'Grok Imagine', 'GPT Image', 'Create React App', 'React Router', 'Live Share'];
 
 const MARKUP = /(<[^>]*>)/;
 const WORD = /\b[A-Z][a-z]+\b/g;

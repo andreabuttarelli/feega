@@ -6,7 +6,7 @@ import { AcpId } from './acp-agents';
 import { AgentEventKind, ConfigCategory, type AgentSession } from './agent-session';
 import { AppCategory, AppsStep } from '../apps-view';
 import { homeApps } from '../home/home-apps';
-import { homeAi, waitTransport } from './home-ai';
+import { homeAi, HomeAiMode, waitTransport } from './home-ai';
 import type { Transport } from '../platform';
 
 const TEST_ENV = () => ({
@@ -122,11 +122,12 @@ describe('homeAi', () => {
 
     const projectReceived: HostMessage[] = [];
     projectTransport.receive((m) => projectReceived.push(m));
-    expect(projectReceived).toEqual([{ kind: ToHost.GitRefresh }]);
+    await Promise.resolve();
+    expect(projectReceived).toEqual([{ kind: ToHost.AiList }, { kind: ToHost.GitRefresh }]);
 
     deliver({ kind: ToHost.AiList });
     expect(handled).toHaveLength(1);
-    expect(projectReceived).toEqual([{ kind: ToHost.GitRefresh }, { kind: ToHost.AiList }]);
+    expect(projectReceived).toEqual([{ kind: ToHost.AiList }, { kind: ToHost.GitRefresh }, { kind: ToHost.AiList }]);
   });
 });
 
@@ -167,5 +168,85 @@ describe('the waiting home', () => {
     deliver({ kind: ToHost.AppsConnect, toolkit: 'slack' });
 
     await vi.waitFor(() => expect(openExternal).toHaveBeenCalledWith('https://apps.test/connect'));
+  });
+});
+
+describe('homeAi in list-only mode', () => {
+  it('answers AiList without starting an agent and delivers held messages once in order', async () => {
+    const { transport, sent, deliver } = fakeTransport();
+    const open = vi.fn();
+    const ai = homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, open, post: transport.send });
+    const waiting = waitTransport(transport, ai);
+
+    deliver({ kind: ToHost.AiList });
+    deliver({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    deliver({ kind: ToHost.AiSend, text: 'hello' } as HostMessage);
+
+    expect(open).not.toHaveBeenCalled();
+    expect(sent.some((m) => m.kind === ToView.AiAgents)).toBe(true);
+    expect(sent.some((m) => m.kind === ToView.AiChats)).toBe(true);
+
+    const next = await waiting.handoff();
+    const received: HostMessage[] = [];
+    next.receive((m) => received.push(m));
+    await Promise.resolve();
+    expect(received).toEqual([{ kind: ToHost.AiList }, { kind: ToHost.AiStart, agent: AcpId.OpenCode }, { kind: ToHost.AiSend, text: 'hello' }]);
+  });
+
+  it('offers only Feega, ready to use, on a Cloud machine', async () => {
+    const { transport, sent } = fakeTransport();
+    const ai = homeAi({ mode: HomeAiMode.ListOnly, env: () => ({ ...TEST_ENV(), onlyFeega: true }), post: transport.send });
+
+    await ai.hear({ kind: ToHost.AiList });
+
+    const listed = sent.find((m) => m.kind === ToView.AiAgents);
+    expect(listed?.kind === ToView.AiAgents && listed.agents.filter((agent) => agent.installed).map((agent) => agent.id)).toEqual([AcpId.Feega]);
+  });
+
+  it('opens one chat when the page asked for it more than once while waiting', async () => {
+    const { transport, deliver } = fakeTransport();
+    const waiting = waitTransport(transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: transport.send }));
+    const start = (request: string, more = {}) => deliver({ kind: ToHost.AiStart, agent: AcpId.OpenCode, request, ...more } as HostMessage);
+    start('request-1');
+    start('request-2');
+    start('request-3', { newChat: true });
+    start('request-4', { slug: 'designer' });
+
+    const next = await waiting.handoff();
+    const received: unknown[] = [];
+    next.receive((m) => received.push((m as { request: string }).request));
+    await Promise.resolve();
+
+    expect(received).toEqual(['request-2', 'request-3', 'request-4']);
+  });
+
+  it('delivers held messages once the session is built, and keeps the ones sent during the handoff', async () => {
+    const { transport, deliver } = fakeTransport();
+    const waiting = waitTransport(transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: transport.send }));
+    deliver({ kind: ToHost.AiSend, text: 'before' } as HostMessage);
+    const next = await waiting.handoff();
+    deliver({ kind: ToHost.AiSend, text: 'during' } as HostMessage);
+
+    const received: string[] = [];
+    const build = () => {
+      next.receive((m) => received.push(`${ready}:${(m as { text: string }).text}`));
+      const ready = 'ready';
+    };
+    build();
+    await Promise.resolve();
+    deliver({ kind: ToHost.AiSend, text: 'after' } as HostMessage);
+
+    expect(received).toEqual(['ready:before', 'ready:during', 'ready:after']);
+  });
+
+  it('returns held AiSend and AiStart as MessageRefused when waiting fails', async () => {
+    const { transport, sent, deliver } = fakeTransport();
+    const ai = homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: transport.send });
+    const waiting = waitTransport(transport, ai);
+
+    deliver({ kind: ToHost.AiSend, text: 'do not lose this' } as HostMessage);
+    await waiting.refuse('Files did not arrive.');
+
+    expect(sent).toContainEqual({ kind: ToView.MessageRefused, of: ToHost.AiSend, reason: 'Files did not arrive.' });
   });
 });

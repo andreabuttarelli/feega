@@ -6,6 +6,7 @@ import { subscriptionStore } from '$lib/server/subscription/store';
 import { cloudSeatsOf } from '$lib/server/subscription/synced-subscription';
 import { allCloudPriceIds } from '$lib/server/cloud-price-env';
 import { editorCount } from '$lib/server/team/seat-billing';
+import { cloudPlanActive } from '$lib/server/ai-credits/cloud-plan';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
 import { ADD_ON_PLANS, STORE_PLAN_PRICE, type Entitlement } from '$lib/credit-plans';
@@ -18,6 +19,7 @@ export enum PlanState {
   FreeTeam = 'free_team',
   TeamUnpaid = 'team_unpaid',
   TeamPaid = 'team_paid',
+  CloudPaid = 'cloud_paid',
   Bypass = 'bypass'
 }
 
@@ -52,6 +54,7 @@ export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
   [PlanState.FreeTeam]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
   [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
   [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone },
+  [PlanState.CloudPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone },
   [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone }
 };
 
@@ -64,6 +67,7 @@ export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
   [PlanState.FreeTeam]: FREE_SANDBOX,
   [PlanState.TeamUnpaid]: FREE_SANDBOX,
   [PlanState.TeamPaid]: PAID_SANDBOX,
+  [PlanState.CloudPaid]: PAID_SANDBOX,
   [PlanState.Bypass]: { concurrentPerUser: 5, concurrentPerOrg: 20, dailyHoursPerUser: 24, skipsAccountAge: true, onCloudPlan: true }
 };
 
@@ -153,6 +157,7 @@ const SEATS_OF: Record<PlanState, (seats: number) => number> = {
   [PlanState.FreeTeam]: () => Infinity,
   [PlanState.TeamUnpaid]: () => NO_SEATS,
   [PlanState.TeamPaid]: (seats) => seats,
+  [PlanState.CloudPaid]: () => Infinity,
   [PlanState.Bypass]: () => Infinity
 };
 
@@ -179,12 +184,15 @@ export async function cloudSeats(db: SupabaseClient, orgId: string): Promise<num
   return cloudSeatsOf(row, priceIds, Date.now());
 }
 
-export function planStateOf(input: { bypass: boolean; editors: number; seats: number; nowMs: number }): PlanState {
+export function planStateOf(input: { bypass: boolean; editors: number; seats: number; cloudPlan: boolean; nowMs: number }): PlanState {
   if (input.bypass) {
     return PlanState.Bypass;
   }
   if (input.seats > NO_SEATS) {
     return PlanState.TeamPaid;
+  }
+  if (input.cloudPlan) {
+    return PlanState.CloudPaid;
   }
 
   if (freeWindowOpen(input.nowMs)) {
@@ -197,7 +205,8 @@ export function planStateOf(input: { bypass: boolean; editors: number; seats: nu
 export async function planOf(db: SupabaseClient, orgId: string, nowMs: number = Date.now()): Promise<Plan> {
   const editors = await editorCount(db as unknown as Db, orgId);
   const seats = await cloudSeats(db, orgId);
-  const state = planStateOf({ bypass: isBypassOrg(orgId), editors, seats, nowMs });
+  const cloudPlan = seats === NO_SEATS && (await cloudPlanActive(db as unknown as Db, orgId, nowMs));
+  const state = planStateOf({ bypass: isBypassOrg(orgId), editors, seats, cloudPlan, nowMs });
 
   return { state, editors, seats: Number.isFinite(seats) ? seats : NO_SEATS };
 }

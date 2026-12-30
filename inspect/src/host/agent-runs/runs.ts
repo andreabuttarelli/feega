@@ -26,8 +26,9 @@ export type RunsDeps = {
   branch?: () => Promise<string | null>;
   worktrees: Worktrees;
   base: () => Promise<string | null>;
-  working: (path: string) => Promise<Buffer | null>;
-  apply: (changes: Delta[], by: Authorship) => Promise<Applied>;
+  folderFor?: (branch: string) => Promise<string>;
+  working: (folder: string | undefined, path: string) => Promise<Buffer | null>;
+  apply: (folder: string | undefined, changes: Delta[], by: Authorship) => Promise<Applied>;
   post: (runs: RunView[]) => unknown;
   newId: () => string;
 };
@@ -101,9 +102,9 @@ export function agentRuns(deps: RunsDeps) {
   const chats = new Map<string, string>();
 
   const savedOf = (row: Row, chat: string): Omit<SavedRun, 'project'> => {
-    const { id, agent, prompt, status, summary, plan, note, pr } = row.view;
+    const { id, agent, into, prompt, status, summary, plan, note, pr } = row.view;
 
-    return { id, chat, agent, prompt, status, summary, plan, note, pr, checkout: row.checkout };
+    return { id, chat, agent, into, prompt, status, summary, plan, note, pr, checkout: row.checkout };
   };
 
   const publish = () => {
@@ -145,7 +146,7 @@ export function agentRuns(deps: RunsDeps) {
   async function adopted(saved: Omit<SavedRun, 'project'>): Promise<Row> {
     const lost = saved.status === RunStatus.Working && deps.alive?.(saved.chat) === false;
     const status = lost ? RunStatus.Interrupted : RESTORED_AS[saved.status];
-    const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: lost ? INTERRUPTED_NOTE : saved.note, pr: saved.pr } };
+    const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, into: saved.into ?? null, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: lost ? INTERRUPTED_NOTE : saved.note, pr: saved.pr } };
     if (status !== RunStatus.Review) {
       return row;
     }
@@ -184,9 +185,10 @@ export function agentRuns(deps: RunsDeps) {
       return null;
     }
 
+    const into = deps.branch ? await deps.branch().catch(() => null) : null;
     const id = deps.newId();
     const checkout = await deps.worktrees.add(id, base);
-    table.set(id, { checkout, view: { id, chat: null, agent, branch: checkout.branch, prompt, status: RunStatus.Working, summary: '', plan: [], files: [], conflicts: [], note: null, pr: null } });
+    table.set(id, { checkout, view: { id, chat: null, agent, branch: checkout.branch, into, prompt, status: RunStatus.Working, summary: '', plan: [], files: [], conflicts: [], note: null, pr: null } });
     publish();
 
     return checkout;
@@ -263,7 +265,7 @@ export function agentRuns(deps: RunsDeps) {
   const bodyOf = (summary: string, files: RunFile[]): string => [summary, '', ...files.map((file) => `- ${file.kind} ${file.path}`)].join('\n');
 
   async function offered(row: Row, summary: string) {
-    const base = await deps.branch?.();
+    const base = row.view.into ?? (await deps.branch?.()) ?? null;
     if (!deps.host || !base || row.view.files.length === 0) {
       return;
     }
@@ -281,11 +283,11 @@ export function agentRuns(deps: RunsDeps) {
     }
   }
 
-  async function conflictsAmong(delta: Delta[]): Promise<{ clean: Delta[]; conflicts: string[] }> {
+  async function conflictsAmong(delta: Delta[], folder: string | undefined): Promise<{ clean: Delta[]; conflicts: string[] }> {
     const clean: Delta[] = [];
     const conflicts: string[] = [];
     for (const change of delta) {
-      const now = await deps.working(change.path);
+      const now = await deps.working(folder, change.path);
       if (same(now, change.after)) {
         continue;
       }
@@ -300,6 +302,32 @@ export function agentRuns(deps: RunsDeps) {
     }
 
     return { clean, conflicts };
+  }
+
+  async function targetFolder(into: string | null): Promise<{ ok: true; folder: string | undefined } | { ok: false; reason: string }> {
+    if (into === null) {
+      return { ok: true, folder: undefined };
+    }
+
+    const here = deps.branch ? await deps.branch().catch(() => null) : null;
+    if (here === into) {
+      return { ok: true, folder: undefined };
+    }
+
+    const unavailable = `Could not find or make a folder for ${into}.`;
+    if (!deps.folderFor) {
+      return { ok: false, reason: unavailable };
+    }
+
+    try {
+      const folder = await deps.folderFor(into);
+
+      return folder ? { ok: true, folder } : { ok: false, reason: unavailable };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+
+      return { ok: false, reason: `${unavailable} ${reason}` };
+    }
   }
 
   async function approve(id: string) {
@@ -329,14 +357,21 @@ export function agentRuns(deps: RunsDeps) {
       return;
     }
 
-    const found = await conflictsAmong(delta);
+    const target = await targetFolder(row.view.into);
+    if (!target.ok) {
+      Object.assign(row.view, { status: RunStatus.Failed, note: target.reason });
+      publish();
+      return;
+    }
+
+    const found = await conflictsAmong(delta, target.folder);
     if (found.conflicts.length) {
       Object.assign(row.view, { status: RunStatus.Conflict, conflicts: found.conflicts });
       publish();
       return;
     }
 
-    const out = found.clean.length ? await deps.apply(found.clean, { agent: row.view.agent, summary: titleOf(row.view.prompt) }) : ({ ok: true } as const);
+    const out = found.clean.length ? await deps.apply(target.folder, found.clean, { agent: row.view.agent, summary: titleOf(row.view.prompt) }) : ({ ok: true } as const);
     if (!out.ok) {
       Object.assign(row.view, { status: RunStatus.Failed, note: out.reason });
       publish();
@@ -380,7 +415,7 @@ export function agentRuns(deps: RunsDeps) {
       return;
     }
 
-    const saved = { id: left.id, chat: '', agent: RECOVERED_AGENT, prompt: left.branch, status: RunStatus.Review, summary: '', plan: [], note: RECOVERED_NOTE, pr: null, checkout };
+    const saved = { id: left.id, chat: '', agent: RECOVERED_AGENT, into: null, prompt: left.branch, status: RunStatus.Review, summary: '', plan: [], note: RECOVERED_NOTE, pr: null, checkout };
     table.set(left.id, await adopted(saved));
   }
 

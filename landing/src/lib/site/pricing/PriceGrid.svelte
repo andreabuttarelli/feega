@@ -1,10 +1,10 @@
 <script lang="ts">
   import { lower } from '../lower';
-  import { CLOUD_BILLING_URL, DOCS_URL, TEAM_URL } from '../links';
+  import { CLOUD_BILLING_URL, DOCS_URL } from '../links';
   import { primaryCta } from '../install';
   import { eventAttrs } from '../analytics/attrs';
   import PriceTag from './PriceTag.svelte';
-  import { FREE_ROW, PLAN, TEAMS_ROW, TRIAL_CTA, cloudCards, priceLabel } from './plan';
+  import { FREE_ROW, cloudCards } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
   let { currency }: { currency: Currency } = $props();
@@ -21,6 +21,7 @@
 <div class="plans" data-hides-ask-ai>
   {#each cards as card (card.name)}
     <article class="plan">
+      <img class="art" src="/pricing/{card.name.toLowerCase()}.png" width="132" height="54" alt="" />
       <h3>{card.name}</h3>
       <PriceTag amount={card.price} unit="/mo" cta="get {card.name}" href={CLOUD_BILLING_URL} plan={`cloud_${card.name.toLowerCase()}`} />
       <ul>
@@ -28,11 +29,6 @@
       </ul>
     </article>
   {/each}
-</div>
-
-<div class="row">
-  <p><strong>{PLAN.name}, from {priceLabel(currency)}/mo per editor</strong> <span>{lower(TEAMS_ROW)}</span></p>
-  <a href={TEAM_URL} {...eventAttrs('pricing_cta', { plan: 'cloud' })}>{TRIAL_CTA}</a>
 </div>
 
 <a class="billing" href={`${DOCS_URL}/more/plans-and-pricing/`}>how billing works →</a>
@@ -53,8 +49,18 @@
     flex-direction: column;
     gap: 16px;
     padding: 28px 24px;
+    overflow: hidden;
     border-radius: 10px;
     background: #000;
+  }
+
+  .art {
+    display: block;
+    width: calc(100% + 48px);
+    max-width: none;
+    height: auto;
+    margin: -28px -24px 12px;
+    image-rendering: pixelated;
   }
 
   h3 {
@@ -147,6 +153,11 @@
   @media (min-width: 1200px) {
     .plan {
       padding: 32px;
+    }
+
+    .art {
+      width: calc(100% + 64px);
+      margin: -32px -32px 16px;
     }
 
     .row {

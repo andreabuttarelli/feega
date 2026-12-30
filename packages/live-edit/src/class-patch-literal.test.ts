@@ -16,6 +16,10 @@ describe('literal class attributes', () => {
   it('rewrites the class attribute, not class= inside another attribute', async () => {
     expect(await filled('a.svelte', '<div title=\' class="btn"\' class="real">x</div>')).toBe('<div title=\' class="btn"\' class="real bg-red-500">x</div>');
   });
+
+  it('rewrites a class written with spaces around the equals sign', async () => {
+    expect(await filled('a.svelte', '<div class = "p-2">x</div>')).toBe('<div class="p-2 bg-red-500">x</div>');
+  });
 });
 
 describe('scoped class rules', () => {

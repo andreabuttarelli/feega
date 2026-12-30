@@ -1,7 +1,7 @@
 import { AcpId, adapterOf } from '../../../../inspect/src/host/ai/acp-agents';
 import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
-import { EDITOR_FIRST, SHARE_FAILED, SHARE_LIVE, SITE_SETTLED } from '../../../../packages/share-protocol/src/live';
+import { EDITOR_FIRST, OPENS_EARLY, OPENS_NO_FILES, SHARE_FAILED, SHARE_LIVE, SITE_SETTLED } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
 import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
@@ -21,6 +21,12 @@ export const STAGE_FILE = '/vercel/.feega-stage';
 export const BASELINE_FILE = '/vercel/.feega-baseline';
 export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
 const FILES_FILE = '/vercel/.feega-files';
+export const FILES_MARK_ENV = 'FEEGA_FILES_MARK';
+
+export enum FilesWait {
+  None = 'none',
+  Mark = 'mark'
+}
 export const NOT_FETCHED = 'none';
 export const PRIVATE_FILE = '/vercel/.feega-private.tgz';
 export const PRIVATE_LIST = '/vercel/.feega-private.list';
@@ -60,6 +66,8 @@ const RESTORE_DIR = '/vercel/restore';
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
+const APP_FILE_ENV = 'FEEGA_CHOICE_FILE';
+const APP_HINT_ENV = 'FEEGA_APP_HINT';
 const APP_FILE = '/vercel/.feega-app';
 const ENV_REPORT = '/vercel/.feega-env';
 export const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
@@ -89,7 +97,7 @@ enum Step {
   Share = 'share'
 }
 
-const NOT_A_REASON = [EDITOR_FIRST, SITE_SETTLED, 'feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of', APPS_LINE];
+const NOT_A_REASON = [EDITOR_FIRST, OPENS_EARLY, OPENS_NO_FILES, SITE_SETTLED, 'feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of', APPS_LINE];
 
 const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{6,64}$/;
@@ -109,7 +117,7 @@ export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string; answer: number | null };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; early?: boolean; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string; answer: number | null };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string; project: string };
 
@@ -195,14 +203,19 @@ export const appFileProbe = (): string => `if [ -f ${APP_FILE} ]; then echo "${A
 
 export const appFileSays = (output: string, appDir: string): boolean => output.trim() === `${APP_SET}${appDir}`;
 
-export function hostScript(appDir: string | null = null, hint: string | null = null): string {
+export function hostScript(appDir: string | null = null, hint: string | null = null, wait: FilesWait = FilesWait.None): string {
+  const dir = wait === FilesWait.Mark ? HOST_DIR : APP_DIR;
+  const mark = wait === FilesWait.Mark ? [`export ${FILES_MARK_ENV}=${FILES_FILE}`, ...(hint ? [`export ${APP_HINT_ENV}=${hint}`] : [])] : [];
+
   return [
     `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
-    `cd ${APP_DIR}`,
+    `cd ${dir}`,
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
     `export ${MARKS_ENV}=${MARKS_FILE}`,
     `export ${REJOIN_ENV}=${REJOIN_FILE}`,
+    `export ${APP_FILE_ENV}=${APP_FILE}`,
+    ...mark,
     ...appExport(appDir, hint),
     `echo "$${ENV_PRINT_ENV}" > ${ENV_PRINT_FILE}`,
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
@@ -461,14 +474,16 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `last_error() { grep -v '^[[:space:]]*$' ${BOOT_LOG} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
     `host_line() { { grep -h 'feega:' ${HOST_LOG} || tail -n 3 ${HOST_LOG}; } 2>/dev/null | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
     'step() { STEP=$1; echo "boot: $1"; }',
+    `stop_host() { if [ -n "\${HOST_JOB:-}" ]; then kill $HOST_JOB 2>/dev/null || true; wait $HOST_JOB 2>/dev/null || true; fi; if [ -f ${HOST_PID} ]; then kill "$(cat ${HOST_PID})" 2>/dev/null || true; fi; }`,
+    `opened() { grep -q '${SHARE_LIVE}' ${HOST_LOG} && { ! grep -q '${OPENS_NO_FILES}' ${HOST_LOG} || grep -q '${EDITOR_FIRST}' ${HOST_LOG}; }; }`,
     MARK_FN,
     `rm -f ${MARKS_FILE}`,
     'mark begin',
     `mark ${OpenKind.First}`,
-    `trap 'echo "${FAILED_PREFIX}$STEP:$(last_error)" > ${STAGE_FILE}' ERR`,
+    `trap 'WHY=$(last_error); stop_host; echo "${FAILED_PREFIX}$STEP:$WHY" > ${STAGE_FILE}' ERR`,
     `echo ${Stage.Installing} > ${STAGE_FILE}`,
     `mkdir -p ${APP_DIR} ${HOST_DIR}`,
-    `( ${hostInstall(pack)} ) &`,
+    `( set -e; ${hostInstall(pack)}; ${hostScript(appDir, appHint, FilesWait.Mark)} ) &`,
     'HOST_JOB=$!',
     `step ${Step.Tarball}`,
     `cd ${APP_DIR}`,
@@ -489,9 +504,9 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `touch ${FILES_FILE}`,
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
-    hostScript(appDir, appHint),
-    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep ${READY_POLL_SECONDS}; done`,
-    `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
+    `( ${hostScript(appDir, appHint)} )`,
+    `for i in $(seq 1 ${READY_WAIT_POLLS}); do opened && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep ${READY_POLL_SECONDS}; done`,
+    `if ! opened; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; LINE=$(host_line); stop_host; echo "${FAILED_PREFIX}$WHY:$LINE" > ${STAGE_FILE}; exit 1; fi`,
     `( ${machineMadeScript()} )`,
     `${readyStage()} > ${STAGE_FILE}`,
     `( trap '' HUP; ${lockfilesMadeScript()} ) > /dev/null 2>&1 &`,
@@ -511,17 +526,20 @@ const ANSWER_TIMEOUT_S = 3;
 const OUTPUT_CHARS = 300;
 const MISSING_WORDS = 'undefined|not configured|not set|missing|required|non configurata';
 const STARTING = 'starting';
+const EARLY = 'early';
 const APP_STARTED = 'feega: started the dev server|feega: attached to a dev server';
 const NO_APP_REASON = 'The app did not start';
 const NOT_ANSWERING = 'The app is not answering';
 
 export function appProbe(): string {
   const skipped = NOT_A_REASON.map((line) => `-e '${line}'`).join(' ');
+  const sayEarly = `if ! [ -f ${HOST_PID} ] || kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then echo ${EARLY}; fi`;
 
   return [
     `${APP_PROBE}() {`,
     `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
-    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
+    `  if grep -q '${OPENS_NO_FILES}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; ${sayEarly}; return; fi`,
+    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; if grep -q '${OPENS_EARLY}' ${HOST_LOG}; then ${sayEarly}; fi; return; fi`,
     `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null)`,
     `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
@@ -571,7 +589,7 @@ export function appOf(output: string): AppStatus | null {
     return { state: first, reason: null, apps: [], ...keys() };
   }
   if (first === STARTING) {
-    return { state: first, reason: null, apps: [], env: [], named: [], output: '', answer: null };
+    return { state: first, ...(rest.includes(EARLY) && { early: true }), reason: null, apps: [], env: [], named: [], output: '', answer: null };
   }
   if (!first.startsWith(DOWN_PREFIX)) {
     return null;
@@ -585,7 +603,7 @@ const BUSY_WINDOW_MINUTES = 2;
 
 export const busyProbe = (): string => `boot_silence() { if [ -n "$(find ${WORKING_PATHS.join(' ')} -mmin -${BUSY_WINDOW_MINUTES} -print -quit 2>/dev/null)" ]; then echo busy; else echo silent; fi; }; boot_silence`;
 
-export const filesGuard = (): string => `{ [ -f ${FILES_FILE} ] || [ -f ${MACHINE_MADE_FILE} ] || grep -q '^boot: ${Step.Start}$' ${BOOT_LOG} 2>/dev/null || grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; }`;
+export const filesGuard = (): string => `{ [ -f ${FILES_FILE} ] || [ -f ${MACHINE_MADE_FILE} ] || grep -q '^boot: ${Step.Start}$' ${BOOT_LOG} 2>/dev/null || { grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null && ! grep -q '${OPENS_NO_FILES}' ${HOST_LOG} 2>/dev/null; }; }`;
 
 export const filesProbe = (): string => `${filesGuard()} || echo ${NOT_FETCHED}`;
 

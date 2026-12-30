@@ -38,11 +38,16 @@ function setup() {
       agentRuns({
         worktrees: gitWorktrees(project, ENV),
         base: async () => sh(project, 'rev-parse', 'HEAD'),
-        working: async (path) => (existsSync(join(project, path)) ? readFileSync(join(project, path)) : null),
-        apply: async (changes) => {
+        working: async (folder, path) => {
+          const at = folder ?? project;
+
+          return existsSync(join(at, path)) ? readFileSync(join(at, path)) : null;
+        },
+        apply: async (folder, changes) => {
+          const at = folder ?? project;
           for (const change of changes) {
-            applied.push(`${project}:${change.path}`);
-            writeFileSync(join(project, change.path), change.after ?? '');
+            applied.push(`${at}:${change.path}`);
+            writeFileSync(join(at, change.path), change.after ?? '');
           }
 
           return { ok: true };

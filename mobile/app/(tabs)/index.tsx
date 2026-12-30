@@ -8,6 +8,7 @@ import { useApp } from '../../src/app-state';
 import { Column, Nav } from '../../src/layout';
 import { barLift, listInset } from '../../src/state/float-bar';
 import { TABLET_HOME } from '../../src/state/tablet-home';
+import type { Thread } from '../../src/transport/types';
 import { countOf } from '../../src/swipes/count';
 import { TAP, color, radius, space, type } from '../../src/theme';
 import { AccountPill } from '../../src/ui/AccountPill';
@@ -22,6 +23,7 @@ import { HIDDEN_FROM_READERS } from '../../src/ui/hidden';
 import { EdgeFade } from '../../src/ui/kit/EdgeFade';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { Body, Screen } from '../../src/ui/kit/Screen';
+import { JoinedPill } from '../../src/ui/JoinedPill';
 import { NoticeButton } from '../../src/ui/NoticeButton';
 import { ShownWhile } from '../../src/ui/on-screen';
 import { QuietLine } from '../../src/ui/QuietLine';
@@ -33,7 +35,7 @@ import { ThreadView } from '../../src/ui/ThreadView';
 import { useHomeDeck } from '../../src/ui/use-home-deck';
 import { useOpenChat } from '../../src/ui/use-open-chat';
 import { useRoom } from '../../src/ui/use-room';
-import { recentProject } from '../../src/ui/use-team';
+import { recentProject, useTeam } from '../../src/ui/use-team';
 
 const ICON = 20;
 const ROUND = 40;
@@ -59,6 +61,8 @@ function ChatsScreen() {
   const { bottom } = useSafeAreaInsets();
   const room = useRoom();
   const [above, setAbove] = useState(0);
+  const { speak } = useTeam();
+  const [joined, setJoined] = useState<Thread | null>(null);
   const card = useRef<CardHandle>(null);
   useOpenChat(nav === Nav.Sidebar && !over ? openChat : null);
 
@@ -110,8 +114,10 @@ function ChatsScreen() {
     </View>
   );
 
+  const top = joined ? <JoinedPill key={joined.id} speaker={speak(joined)} onPress={() => (setJoined(null), router.push(`/thread/${joined.id}`))} onGone={() => setJoined(null)} /> : <SwipesButton onPress={open} />;
+
   return (
-    <Screen lead={Lead.None} center={over ? deckTitle : searching ? searchTitle : homeLead} overlay={over || searching ? null : <SwipesButton onPress={open} />} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
+    <Screen lead={Lead.None} center={over ? deckTitle : searching ? searchTitle : homeLead} overlay={over || searching ? null : top} actions={over ? deckActions : actions} body={Body.Fixed} column={over ? Column.Form : Column.List}>
       <View style={styles.chats} {...(over ? HIDDEN_FROM_READERS : {})}>
         <Centered width={Column.List}>
           {project && !searching ? (
@@ -124,7 +130,7 @@ function ChatsScreen() {
           {searching && query.trim() === '' ? <SearchPanel onChoose={choose} /> : null}
           <View style={styles.chats}>
             <ShownWhile shown={!over}>
-              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
+              <ChatList selected={null} onPick={(id) => router.push(`/thread/${id}`)} onStart={(name) => router.push({ pathname: '/thread/[id]', params: { id: 'new', project: name, fixed: '1' } })} onJoined={setJoined} look={ListLook.Home} query={searching ? query : undefined} inset={listInset(room, above)} />
             </ShownWhile>
             <EdgeFade />
           </View>
