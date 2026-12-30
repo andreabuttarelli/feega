@@ -23,7 +23,7 @@ export type TurnWatch = {
   begin: () => Promise<void>;
   wrote: (path: string, content: string) => void;
   settle: () => Promise<TurnChange[]>;
-  changed: () => ChangedFile[];
+  changed: () => Promise<ChangedFile[]>;
   takeBack: () => UndoFile[] | null;
   imported: () => boolean;
 };
@@ -96,6 +96,7 @@ export function turnWatch(root: string): TurnWatch {
   const turn: Running = { alone: true, host: new Map(), wrote, imports: new Map() };
   let kept: UndoFile[] | null = null;
   let moved: ChangedFile[] = [];
+  let runningTurn = false;
 
   const stampOf = async (path: string): Promise<string> => {
     const info = await stat(join(root, path)).catch(() => null);
@@ -110,6 +111,7 @@ export function turnWatch(root: string): TurnWatch {
   };
 
   const begin = async () => {
+    runningTurn = true;
     baseline = new Map();
     wrote.clear();
     turn.host.clear();
@@ -190,9 +192,20 @@ export function turnWatch(root: string): TurnWatch {
     kept = turn.alone && !unseen && !net.includes('lost') ? files : null;
     running.get(root)?.delete(turn);
     moved = files.filter((file) => turn.alone || wrote.has(file.path)).flatMap(sinceImport);
+    runningTurn = false;
 
     return found.filter((change): change is TurnChange => change !== null);
   };
 
-  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved, imported: () => turn.host.size > 0 };
+  const changed = async (): Promise<ChangedFile[]> => {
+    if (!runningTurn) {
+      return moved;
+    }
+    const paths = new Set([...baseline.keys(), ...unkept.keys(), ...(await listed(root)), ...turn.host.keys(), ...wrote.keys()]);
+    const found = await Promise.all([...paths].sort().map(changeOf));
+
+    return found.filter((change): change is ChangedFile => change !== null);
+  };
+
+  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed, imported: () => turn.host.size > 0 };
 }

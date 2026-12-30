@@ -35,6 +35,6 @@ it('records an edit to a board frame that was already there', async () => {
   const changes = await watch.settle();
 
   expect(changes).toEqual([{ path: '.feega/boards/gift/frame.svelte', before: '<p>before</p>\n', after: '<p>after it</p>\n' }]);
-  expect(watch.changed().map((file) => file.path)).toEqual(['.feega/boards/gift/frame.svelte']);
+  expect((await watch.changed()).map((file) => file.path)).toEqual(['.feega/boards/gift/frame.svelte']);
   await rm(root, { recursive: true });
 });
