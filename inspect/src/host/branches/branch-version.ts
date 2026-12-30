@@ -9,7 +9,11 @@ type Ports = { run: GitRun; folder: () => string };
 
 export function branchVersion({ run, folder }: Ports) {
   const read = async (): Promise<AgentVersion | null> => {
+    const at = folder();
     const [status, commit] = await Promise.all([run(STATUS_ARGS), run(COMMIT_ARGS)]);
+    if (at !== folder()) {
+      return read();
+    }
     if (status.code !== 0 || commit.code !== 0) {
       return null;
     }
@@ -19,7 +23,7 @@ export function branchVersion({ run, folder }: Ports) {
       return null;
     }
 
-    return { branch: parsed.branch, folder: folder(), commit: short, unsaved: parsed.paths.length > 0 };
+    return { branch: parsed.branch, folder: at, commit: short, unsaved: parsed.paths.length > 0 };
   };
 
   return { read };
