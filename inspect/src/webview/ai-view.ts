@@ -137,6 +137,10 @@ export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.no
   return credits.balance <= LOW_CREDITS ? { text, buy: true, level: CreditsLevel.Low } : { text, buy: false, level: CreditsLevel.Plenty };
 }
 
+export const needsSignIn = (agent: AcpAgent, credits: AiCredits | null): boolean => agent.id === FEEGA_AGENT && !agent.installed && credits === null;
+
+export const choosable = (agents: AcpAgent[], credits: AiCredits | null): AcpAgent[] => agents.filter((agent) => agent.installed || needsSignIn(agent, credits));
+
 export const shownBlock = (block: SendBlock | null, machinesNotice: string | undefined): SendBlock | null => (block === SendBlock.OutOfCredits && machinesNotice ? null : block);
 
 export type CreditsOffer = { label: string; url: string };
