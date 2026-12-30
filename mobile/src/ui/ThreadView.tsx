@@ -54,6 +54,7 @@ import { useHeld } from './use-held';
 import { useProjects } from './use-projects';
 import { WhereSheet } from './WhereSheet';
 import { Composer, Delivery } from './Composer';
+import { LaterComposer } from './LaterComposer';
 import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
 import { PhotoStrip } from './PhotoStrip';
@@ -118,9 +119,14 @@ const OPENING_NOTICE = 'Waiting for your computer…';
 const HELD_NOTICE = 'The project did not open yet. Still trying.';
 const TAKE_BACK = 'Take back';
 
-type Props = { id: string; face?: FeegoLook; project?: string; fixed?: boolean; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+export enum Writing {
+  Now = 'now',
+  Later = 'later'
+}
 
-export function ThreadView({ id, face: dressed, project, fixed = false, seed, onThread, onStatus }: Props) {
+type Props = { id: string; writing?: Writing; face?: FeegoLook; project?: string; fixed?: boolean; seed?: DevSeed; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+
+export function ThreadView({ id, writing = Writing.Now, face: dressed, project, fixed = false, seed, onThread, onStatus }: Props) {
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
@@ -504,9 +510,11 @@ export function ThreadView({ id, face: dressed, project, fixed = false, seed, on
 
   const waitingRows = [...rowsOf(queue), ...pending.map((one) => ({ id: one.local, text: one.text, when: SENDING, locked: true }))];
 
+  const surface = writing === Writing.Later ? styles.bare : styles.screen;
+
   return (
-    <View ref={screen} style={styles.screen} onLayout={() => screen.current?.measureInWindow((_x: number, y: number) => setTop(y))}>
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={top}>
+    <View ref={screen} style={surface} onLayout={() => screen.current?.measureInWindow((_x: number, y: number) => setTop(y))}>
+    <KeyboardAvoidingView style={surface} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={top}>
       <RowContext.Provider value={env}>
         <View style={styles.listBox}>
         <FlatList
@@ -576,6 +584,8 @@ export function ThreadView({ id, face: dressed, project, fixed = false, seed, on
       )}
       {readOnly(id, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
+      ) : writing === Writing.Later ? (
+        <LaterComposer />
       ) : (
         <Composer
           value={draft}
@@ -646,6 +656,7 @@ const styles = StyleSheet.create({
   waiting: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   waitingText: { flexShrink: 1, color: color.text3, fontFamily: face.body, fontSize: font.small },
   screen: { flex: 1, backgroundColor: color.panel },
+  bare: { flex: 1 },
   listBox: { flex: 1 },
   list: { paddingHorizontal: space.gutter, paddingVertical: space.s4 },
   gutter: { paddingHorizontal: space.gutter },
