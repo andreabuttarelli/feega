@@ -79,6 +79,7 @@ export enum Channel {
   Overlay = 'overlay',
   Menu = 'menu',
   LogoMenu = 'logo-menu',
+  PhoneMenu = 'phone-menu',
   Usage = 'usage',
   ShowSettings = 'show-settings',
   OpenSettings = 'open-settings',

@@ -744,6 +744,7 @@ app.whenReady().then(() => {
     publish();
   });
   ipcMain.handle(Channel.LogoMenu, () => tabs.sendActive(Channel.LogoMenu));
+  ipcMain.handle(Channel.PhoneMenu, () => (tabs.active() === null ? tabs.sendHome(Channel.PhoneMenu) : tabs.sendActive(Channel.PhoneMenu)));
   ipcMain.handle(Channel.CheckUpdates, () => updates.check(CheckMode.Manual));
   ipcMain.handle(Channel.InstallUpdate, () => updates.install());
   ipcMain.handle(Channel.Quit, () => app.quit());
