@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AiState, ToHost } from '../messages';
 import { AcpId } from '../host/ai/acp-agents';
 import { ConfigCategory } from '../host/ai/agent-session';
-import { autoPickAgent, homeAgentsFromView, knownModels, matchEffort, modelWakeRequest, plainEfforts, rememberChoice, rememberModels } from './feego-pages';
+import { autoPickAgent, homeAgentsFromView, knownModels, matchEffort, modelWakeRequest, onceEach, plainEfforts, rememberChoice, rememberModels } from './feego-pages';
 
 describe('modelWakeRequest', () => {
   it('wakes a held chat when the menu is open and models have not loaded', () => {
@@ -27,6 +27,19 @@ describe('modelWakeRequest', () => {
     expect(modelWakeRequest({ open: true, hasModel: false, agent: 'opencode', state: AiState.Starting, chat: 'chat-2', hasItems: false })).toBeNull();
     expect(modelWakeRequest({ open: true, hasModel: false, agent: 'opencode', state: AiState.Busy, chat: 'chat-2', hasItems: false })).toBeNull();
     expect(modelWakeRequest({ open: true, hasModel: false, agent: null, state: AiState.Ready, chat: 'chat-2', hasItems: false })).toBeNull();
+  });
+});
+
+describe('one wake for each opening of the menu', () => {
+  const wake = { kind: ToHost.AiWake } as const;
+
+  it('asks once for a provider that never comes up, and again when the menu reopens', () => {
+    const once = onceEach();
+
+    expect([once.first(wake, 'feega', 'chat-1'), once.first(wake, 'feega', 'chat-1')]).toEqual([true, false]);
+    expect(once.first(wake, 'claude', 'chat-1')).toBe(true);
+    once.clear();
+    expect(once.first(wake, 'feega', 'chat-1')).toBe(true);
   });
 });
 

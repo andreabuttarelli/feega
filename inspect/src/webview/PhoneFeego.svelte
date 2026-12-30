@@ -26,6 +26,7 @@
   import { lookBook } from './look-book.svelte';
   import { SheetKind } from './phone';
   import { Height, Pull, heightAfterPull, keyboardOf, sheetPx } from './phone-feego';
+  import { keyboardAhead, slideDock } from './phone-keyboard.svelte';
 
   type Shared = Pick<ComponentProps<typeof AiPanel>, 'where' | 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'offer'>;
   type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onsee: (diffs: DiffView[]) => void; onclose: () => void; over?: SheetKind | null; onover?: (kind: SheetKind) => void; routines?: Snippet<[() => void]> };
@@ -44,8 +45,14 @@
   let history = $state(false);
   let viewport = $state({ layout: 0, visual: 0, offsetTop: 0 });
 
-  const keyboard = $derived(keyboardOf(viewport));
-  const sheetHeight = $derived(sheetPx({ height, visual: viewport.visual || viewport.layout }));
+  let sheet = $state<HTMLElement>();
+  let settledAt = 0;
+
+  const measured = $derived(keyboardOf(viewport));
+  const ahead = keyboardAhead(() => measured);
+  const keyboard = $derived(ahead.px);
+  const room = $derived((viewport.visual || viewport.layout) - (keyboard - measured));
+  const sheetHeight = $derived(sheetPx({ height, visual: room }));
   const MOVES: Record<Pull, () => void> = {
     [Pull.Stay]: () => undefined,
     [Pull.Full]: () => (height = Height.Full),
@@ -71,6 +78,12 @@
       visual?.removeEventListener('scroll', settled);
       window.removeEventListener('resize', measure);
     };
+  });
+
+  $effect(() => {
+    const moved = keyboard - settledAt;
+    settledAt = keyboard;
+    sheet && open && slideDock(sheet, moved);
   });
 
   $effect(() => {
@@ -131,6 +144,9 @@
 
 <Tooltip.Provider delayDuration={250}>
   <section
+    bind:this={sheet}
+    onfocusin={ahead.focused}
+    onfocusout={ahead.left}
     class="feego"
     class:pulling={from !== null}
     class:keyboard={keyboard > 0}
@@ -353,6 +369,13 @@
 
   .feego.keyboard > :global(.ai) {
     padding-bottom: 0;
+  }
+
+  .feego.keyboard:not(.strip) {
+    box-shadow:
+      0 25vh 0 0 var(--ui-bg),
+      0 50vh 0 0 var(--ui-bg),
+      0 75vh 0 0 var(--ui-bg);
   }
 
   .waiting {

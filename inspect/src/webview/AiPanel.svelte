@@ -20,6 +20,7 @@
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
   import { LineTone, errorView, toneOf } from './error-line';
   import Info from '@lucide/svelte/icons/info';
+  import KeyRound from '@lucide/svelte/icons/key-round';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
@@ -57,7 +58,7 @@
   import { dictation } from './dictation.svelte';
   import { holdOpen } from './open-panels';
   import { configsAfterSwitch } from './agent-configs';
-  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, onceEach, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -73,6 +74,8 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
+  import PlanLogin from './PlanLogin.svelte';
+  import { PlanState } from '../plan-login';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
   import { composed, parsed, summaryOf } from '../pasted-text';
@@ -316,7 +319,23 @@
   const available = $derived(ai.agents.filter((a) => a.installed));
   const NEW_CHAT_KEY = 'n';
   const missing = $derived(ai.agents.filter((a) => !a.installed));
-  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined));
+  const hasPlans = $derived(ai.plans.length > 0);
+  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);
+  let planLoginOpen = $state(false);
+  let joining = $state<string | null>(null);
+  const openPlanLogin = () => {
+    menu = false;
+    planLoginOpen = true;
+  };
+
+  $effect(() => {
+    const agent = joining;
+    if (agent === null || !available.some((one) => one.id === agent) || !ai.plans.some((row) => row.agent === agent && row.state === PlanState.In)) {
+      return;
+    }
+    joining = null;
+    untrack(() => pick(agent));
+  });
 
   $effect(() => {
     if (panelOpen) {
@@ -404,9 +423,30 @@
     return () => clearTimeout(timer);
   });
 
+  const wakes = onceEach();
+  let warmingUp = false;
+
   $effect(() => {
+    if (!menuWantsModels || store.configsHeard) {
+      warmingUp = false;
+      return;
+    }
+    if (store.state === AiState.Starting) {
+      warmingUp = true;
+      return;
+    }
+    if (warmingUp) {
+      modelsLate = true;
+    }
+  });
+
+  $effect(() => {
+    if (!menuWantsModels) {
+      wakes.clear();
+      return;
+    }
     const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== undefined || store.configsHeard, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
-    if (req) {
+    if (req && wakes.first(req, store.agent, store.chat)) {
       tohost(req);
     }
   });
@@ -546,7 +586,7 @@
       adds,
       [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) })), ...(hasPlans ? [[{ kind: RowKind.Action as const, id: 'own-plan', label: 'use your own plan', icon: KeyRound, run: closing(openPlanLogin) }]] : [])] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
@@ -925,6 +965,9 @@
   onMount(() => {
     if (side) {
       return;
+    }
+    if (ai.plans.length === 0) {
+      tohost({ kind: ToHost.PlansList });
     }
     voiceTalk.bind({
       tohost,
@@ -1478,7 +1521,7 @@
                 {/if}
               {/each}
               {#if !available.length}<p class="menu-note">No coding agent found on this computer.</p>{/if}
-              {#if missing.length}
+              {#if missing.length && !hasPlans}
                 <p class="menu-label">Not installed ({missing.length})</p>
                 {#each missing as agent (agent.id)}
                   <div class="agent-option off" data-testid="ai-agent-missing">
@@ -1487,6 +1530,11 @@
                     <code class="install" title={agent.install}>Install</code>
                   </div>
                 {/each}
+              {/if}
+              {#if hasPlans}
+                <button type="button" class="agent-option" data-testid="ai-own-plan" onclick={openPlanLogin}>
+                  Use your own plan
+                </button>
               {/if}
             </Popover.Content>
           </Popover.Portal>
@@ -1632,6 +1680,17 @@
 
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
+{/if}
+
+{#if planLoginOpen}
+  <PlanLogin
+    rows={ai.plans}
+    onstart={(agent) => ((joining = agent), tohost({ kind: ToHost.PlanStart, agent }))}
+    oncode={(agent, code) => ((joining = agent), tohost({ kind: ToHost.PlanCode, agent, code }))}
+    oncancel={(agent) => ((joining = null), tohost({ kind: ToHost.PlanCancel, agent }))}
+    onleave={(agent) => tohost({ kind: ToHost.PlanLeave, agent })}
+    onclose={() => (planLoginOpen = false)}
+  />
 {/if}
 
 {#snippet makerMark(maker: string)}

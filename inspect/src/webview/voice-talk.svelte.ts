@@ -86,6 +86,7 @@ let port: VoiceTalkPort | null = null;
 let machine: TalkState = initialTalk;
 let holdTimer: ReturnType<typeof setTimeout> | null = null;
 let holding = false;
+let tapReady = false;
 let pressedAt = 0;
 let startY = 0;
 let lastTapAt = 0;
@@ -272,6 +273,7 @@ export const voiceTalk = {
     pressedAt = Date.now();
     startY = y;
     holding = false;
+    tapReady = false;
     holdTimer && clearTimeout(holdTimer);
     holdTimer = setTimeout(() => {
       holding = true;
@@ -293,6 +295,14 @@ export const voiceTalk = {
       dispatch(Gesture.Released);
       return;
     }
+    tapReady = true;
+  },
+
+  tap() {
+    if (!tapReady) {
+      return;
+    }
+    tapReady = false;
     const doubled = machine.mode === TalkMode.Off && !port?.menuOpen() && pressedAt - lastTapAt < DOUBLE_PRESS_MS;
     lastTapAt = doubled ? 0 : pressedAt;
     dispatch(doubled ? Gesture.DoubleTapped : Gesture.Tapped);
