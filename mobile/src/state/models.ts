@@ -78,7 +78,7 @@ export const creditsOf = (credits: number): string => (credits === 0 ? 'Free' : 
 
 export type Group = { label: string | null; values: Option[] };
 
-export const groupsOf = (values: Option[]): Group[] =>
+const byMaker = (values: Option[]): Group[] =>
   values.reduce<Group[]>((groups, value) => {
     const label = value.group ?? null;
     const last = groups.at(-1);
@@ -86,6 +86,14 @@ export const groupsOf = (values: Option[]): Group[] =>
 
     return groups;
   }, []);
+
+const POPULAR = 'Popular';
+
+export const groupsOf = (values: Option[]): Group[] => {
+  const popular = values.filter((value) => value.popular !== undefined).sort((a, b) => a.popular! - b.popular!);
+
+  return [...(popular.length ? [{ label: POPULAR, values: popular }] : []), ...byMaker(values.filter((value) => value.popular === undefined))];
+};
 
 const pickerOf = (configs: Config[], category: ConfigCategory): Config | undefined => configs.find((config) => config.category === category);
 

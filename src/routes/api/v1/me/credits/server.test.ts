@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const rpc = vi.fn();
 const ofOrg = vi.fn();
 const soldEdits = vi.hoisted(() => vi.fn());
+const standouts = vi.hoisted(() => vi.fn(async () => ({ popular: ['openai/gpt-6.2-sol'], fresh: [] as string[] })));
 
 const privateEnv = vi.hoisted(() => ({}) as Record<string, string>);
 
 vi.mock('$env/dynamic/private', () => ({ env: privateEnv }));
 vi.mock('$lib/server/cli-auth', () => ({ openOrg: vi.fn() }));
 vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://feega.test' }));
-vi.mock('$lib/server/ai-credits/proxy-env', () => ({ soldEdits }));
+vi.mock('$lib/server/ai-credits/proxy-env', () => ({ soldEdits, standouts }));
 vi.mock('$lib/server/ai-credits/addon-store', () => ({ addOnStore: () => ({ ofOrg }) }));
 
 import { GET } from './+server';
@@ -101,7 +102,7 @@ describe('GET /api/v1/me/credits', () => {
     rpc.mockResolvedValue(buckets(0, 1));
     soldEdits.mockResolvedValue({ 'openai/gpt-6.2-sol': 5 });
 
-    expect(await (await call()).json()).toMatchObject({ edits: { 'openai/gpt-6.2-sol': 5 } });
+    expect(await (await call()).json()).toMatchObject({ edits: { 'openai/gpt-6.2-sol': 5 }, popular: ['openai/gpt-6.2-sol'], fresh: [] });
   });
 
   it('says nothing of it when only Claude is sold', async () => {

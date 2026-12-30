@@ -2,7 +2,7 @@ import type { ModelPrice } from './model-prices';
 
 export const PRICE_JUMP = 2;
 
-const CATALOGUE_URL = 'https://ai-gateway.vercel.sh/v1/models';
+export const CATALOGUE_URL = 'https://ai-gateway.vercel.sh/v1/models';
 const REFRESH_MS = 30 * 60 * 1000;
 const TOKENS_PER_MILLION = 1_000_000;
 

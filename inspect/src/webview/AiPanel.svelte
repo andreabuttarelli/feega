@@ -121,7 +121,7 @@
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -544,6 +544,7 @@
     untrack(() => fresh.forEach((file) => host({ kind: ToHost.ArtifactGet, file })));
   });
   const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
+  const tagOf = (one: { popular?: number; credits?: number; fresh?: true }): string | undefined => [one.popular !== undefined && one.credits === 0 ? creditsOf(0) : '', one.fresh ? NEW_TAG : ''].filter(Boolean).join(' · ') || undefined;
   const feegoGroups = $derived.by<MenuGroup[]>(() => {
     const closing = (run: () => void) => () => ((more = false), run());
     const chosenEarly = (category: ConfigCategory) => (store.agent ? (category === ConfigCategory.Model ? early[store.agent] : earlyEffort[store.agent]) : undefined);
@@ -551,7 +552,7 @@
       const pending = chosenEarly(config.category);
       const active = pending || config.current;
 
-      const pick = (one: (typeof config.values)[number]): MenuRow => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) });
+      const pick = (one: (typeof config.values)[number]): MenuRow => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, tag: tagOf(one), on: one.id === active, run: closing(() => chooseConfig(config, one.id)) });
 
       return groupsOf(config.values).flatMap(({ label, values }) => [...(label ? [{ kind: RowKind.Head as const, id: `maker-${label}`, label }] : []), ...values.map(pick)]);
     };
@@ -1554,7 +1555,7 @@
                     <div class="group">
                       {#each group.values as value (value.id)}
                         <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}{#if value.fresh}<span class="zdr">{NEW_TAG}</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                           <span class="grow"></span>
                           {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
                           <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>
@@ -1570,7 +1571,7 @@
                     {#if moreModels}
                       {#each highlighted.more as value (value.id)}
                         <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}{#if value.fresh}<span class="zdr">{NEW_TAG}</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                           <span class="grow"></span>
                           {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
                           <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>

@@ -21,6 +21,7 @@ function ModelRow({ value, selected, first, onPress }: { value: Option; selected
         <View style={styles.nameLine}>
           <Text style={styles.rowName} numberOfLines={1}>{value.name}</Text>
           {value.zeroRetention ? <Text style={styles.zdr}>ZDR</Text> : null}
+          {value.fresh ? <Text style={styles.zdr}>New</Text> : null}
         </View>
         {value.description ? <Text style={styles.rowNote} numberOfLines={1}>{value.description}</Text> : null}
       </View>

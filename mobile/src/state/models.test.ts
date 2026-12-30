@@ -76,6 +76,15 @@ describe('the chip above the keyboard', () => {
 describe('the model list by maker', () => {
   const value = (id: string, group?: string) => ({ id, name: id, description: '', ...(group && { group }) });
 
+  it('puts the popular models first, by rank, and lists each model once', () => {
+    const values = [{ ...value('a', 'Anthropic'), popular: 1 }, value('b', 'Anthropic'), { ...value('c', 'Free'), popular: 0 }];
+
+    expect(groupsOf(values).map((group) => [group.label, group.values.map((one) => one.id)])).toEqual([
+      ['Popular', ['c', 'a']],
+      ['Anthropic', ['b']]
+    ]);
+  });
+
   it('keeps one unlabelled group when no model has a maker', () => {
     expect(groupsOf([value('a'), value('b')])).toEqual([{ label: null, values: [value('a'), value('b')] }]);
   });
