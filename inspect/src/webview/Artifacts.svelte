@@ -273,6 +273,10 @@
     margin-top: 6px;
   }
 
+  .card:has(.frame) {
+    max-width: 220px;
+  }
+
   .grid .thumb {
     margin-top: 0;
   }

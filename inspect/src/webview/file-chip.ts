@@ -30,3 +30,20 @@ export function fileChip(path: string, at: FileRef): string {
 
   return `<button type="button" class="file-chip" ${data} title="${escaped(path)}">${FILE_ICON}${nameOf(path)}${rangeOf(at)}</button>`;
 }
+
+const ROOT = '(?:/(?:Users|home|private|tmp|var|Volumes|root|vercel|workspace)/|~/|[A-Za-z]:[\\\\/])';
+const WHOLE_PATH = new RegExp(`^${ROOT}[^\\n]+$`);
+const PROSE_PATH = new RegExp(`(?<![\\w/:.@#=(\\-\\\\])${ROOT}[^\\s()\\[\\]"'<>&;,\\u0000]*[^\\s()\\[\\]"'<>&;,.:!?\\u0000]`, 'g');
+
+export function pathChip(escapedPath: string): string | null {
+  const name = WHOLE_PATH.test(escapedPath) ? escapedPath.split(/[\\/]/).filter(Boolean).pop() : undefined;
+
+  return name ? `<span class="path-chip" title="${escapedPath}">${name}</span>` : null;
+}
+
+export const pathsProsed = (text: string, slot: (html: string) => string): string =>
+  text.replace(PROSE_PATH, (path) => {
+    const chip = pathChip(path);
+
+    return chip ? slot(chip) : path;
+  });

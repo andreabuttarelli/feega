@@ -1,6 +1,6 @@
 import { FOLD_LINES, langOf } from './code-lang';
 import { FileKind, fileKindOf } from '../file-kind';
-import { fileChip } from './file-chip';
+import { fileChip, pathChip, pathsProsed } from './file-chip';
 import { parsePreviewFile } from '../agents/preview';
 import { CHAT_LINK, linkChip, refChip } from './chat-links';
 import { codeToken, proseTokens, safeToken, type RefFact } from '../git-ref';
@@ -124,13 +124,13 @@ const prosed = (text: string, slot: (html: string) => string): string => {
 const inline = (text: string): string => {
   const slots: string[] = [];
   const slot = (html: string): string => `\u0000${slots.push(html) - 1}\u0000`;
-  const spaced = escaped(text).replace(CODE_SPAN, (_, code: string) => slot(chipOf(codeRef(code)) ?? refChipOf(codeToken(code)) ?? `<code>${code}</code>`));
+  const spaced = escaped(text).replace(CODE_SPAN, (_, code: string) => slot(chipOf(codeRef(code)) ?? refChipOf(codeToken(code)) ?? pathChip(code) ?? `<code>${code}</code>`));
   const boarded = spaced.replace(CHAT_LINK, (whole, label: string, kind: string, path: string) => {
     const chip = linkChip(label, kind, path);
 
     return chip ? slot(chip) : whole;
   });
-  const withFiles = refsProsed(prosed(fileLinked(boarded, slot), slot), slot);
+  const withFiles = refsProsed(pathsProsed(prosed(fileLinked(boarded, slot), slot), slot), slot);
 
   return withFiles
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')

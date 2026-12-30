@@ -2,6 +2,7 @@
   import type { DiffView } from '../host/ai/agent-session';
   import type { HomeChat } from './home/home-chat';
   import { openLink } from './chat-links';
+  import { parsePreviewFile } from '../agents/preview';
   import FeegoAsks from './FeegoAsks.svelte';
   import MenuRows from './MenuRows.svelte';
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
@@ -124,7 +125,7 @@
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { cutOffAsk, ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
-  import { artifactBytes, fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
+  import { artifactBytes, fileLookup, forgetArtifacts, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
   import { dataUrl } from './artifact-view';
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
@@ -273,12 +274,6 @@
     if (paths.length) {
       untrack(() => host({ kind: ToHost.FileRefs, paths }));
     }
-  });
-
-  $effect(() => {
-    const wanted = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? messageArtifacts(item.text, fileLookup).map(({ path }) => path) : []));
-    const fresh = unaskedArtifacts(wanted);
-    untrack(() => fresh.forEach((file) => host({ kind: ToHost.ArtifactGet, file })));
   });
 
   const showFile = (file: string, how: FileShow) => host({ kind: ToHost.ShowFile, file, how });
@@ -492,6 +487,18 @@
   });
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
+  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || parsePreviewFile(path));
+  let artifactsHeld = false;
+
+  $effect(() => {
+    const wanted = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? shownArtifacts(item.text).map(({ path }) => path) : []));
+    if (artifactsHeld && !run) {
+      forgetArtifacts(wanted);
+    }
+    artifactsHeld = run !== null;
+    const fresh = unaskedArtifacts(wanted);
+    untrack(() => fresh.forEach((file) => host({ kind: ToHost.ArtifactGet, file })));
+  });
   const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
   const feegoGroups = $derived.by<MenuGroup[]>(() => {
     const closing = (run: () => void) => () => ((more = false), run());
@@ -1166,7 +1173,7 @@
         {@const parts = markdownParts(item.text, fileLookup, refLookup)}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
-          <Artifacts {column} latest={i === lastAgentAt} refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
+          <Artifacts {column} latest={i === lastAgentAt} refs={shownArtifacts(item.text)} onshow={showFile} />
         </div>
         {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.Thought}
@@ -2754,6 +2761,18 @@
     line-height: var(--chat-line);
     vertical-align: baseline;
     cursor: pointer;
+  }
+
+  .agent :global(.path-chip) {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0 8px;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
   }
 
   .agent :global(.file-chip:hover),
