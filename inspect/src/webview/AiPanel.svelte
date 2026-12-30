@@ -320,7 +320,7 @@
   const available = $derived(ai.agents.filter((a) => a.installed));
   const NEW_CHAT_KEY = 'n';
   const SIGN_IN_TAG = 'sign in';
-  const offered = $derived(choosable(ai.agents, ai.credits));
+  const offered = $derived(choosable(ai.agents, ai.creditsHeard ? ai.credits : undefined));
   const missing = $derived(ai.agents.filter((a) => !offered.includes(a)));
   const hasPlans = $derived(ai.plans.length > 0);
   const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);

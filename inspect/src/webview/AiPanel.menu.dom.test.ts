@@ -23,6 +23,7 @@ beforeEach(() => {
     agentsHeard: true,
     plans: [],
     credits: null,
+    creditsHeard: true,
     listed: true,
     agent: null,
     chat: null,
@@ -205,6 +206,12 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     expect(row?.textContent).toContain('sign in');
     expect(tohost).toHaveBeenCalledWith({ kind: ToHost.SignIn });
     expect(ai.agent).toBe(AcpId.Claude);
+  });
+
+  it('asks nobody to sign in before the account is known', () => {
+    Object.assign(ai, { agents: [...ai.agents, feega(false)], credits: null, creditsHeard: false, agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready });
+
+    expect(providerRow(vi.fn())).toBeNull();
   });
 
   it('hides Feega when the account is known and its models are off', () => {
