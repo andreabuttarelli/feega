@@ -150,6 +150,8 @@ export const opencodeInstall = (): string => `npm i -g opencode-ai@${OPENCODE_VE
 
 export const opencodeCheck = (): string => `[ "$(opencode --version)" = "${OPENCODE_VERSION}" ]`;
 
+export const opencodeEnsure = (): string => `${opencodeCheck()} || ${opencodeInstall()}`;
+
 export function baseSetupScript(hostPackage: string): string {
   const pack = plain(PINNED_HOST, hostPackage, 'host package');
 
