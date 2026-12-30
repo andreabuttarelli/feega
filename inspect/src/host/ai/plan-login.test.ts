@@ -242,6 +242,22 @@ describe('plan-login lifecycle', () => {
     expect(harness.lastRow(AcpId.Codex)?.state).toBe(PlanState.In);
   });
 
+  it('brings a Failed row back to Out when cancelled', async () => {
+    const harness = makeHarness(1);
+
+    await harness.logins.start(AcpId.Claude);
+    harness.procs[0].emitExit(1);
+    await flush();
+
+    expect(harness.lastRow(AcpId.Claude)?.state).toBe(PlanState.Failed);
+
+    harness.logins.cancel(AcpId.Claude);
+
+    const row = harness.lastRow(AcpId.Claude);
+    expect(row?.state).toBe(PlanState.Out);
+    expect(row?.problem).toBeNull();
+  });
+
   it('cleans sensitive env vars and keeps SSH_CONNECTION', () => {
     const cleaned = cleanEnv({
       PATH: '/usr/bin',

@@ -5396,6 +5396,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
+    [ToView.Plans]: aiHeard,
     [ToView.AiCredits]: aiHeard,
     [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
     [ToView.VoiceOffer]: voiceOfferHeard,

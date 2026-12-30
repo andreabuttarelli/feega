@@ -453,10 +453,11 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     }
 
     const hadAttempt = attempts.has(agent);
+    const failed = rows.get(agent)?.state === PlanState.Failed;
     stopActive(agent);
     bumpGen(agent);
 
-    if (hadAttempt || isBusy(agent)) {
+    if (hadAttempt || isBusy(agent) || failed) {
       setRow(agent, baseRow(agent, spec));
     }
   };

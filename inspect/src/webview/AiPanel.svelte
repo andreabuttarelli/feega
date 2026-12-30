@@ -73,6 +73,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
+  import PlanLogin from './PlanLogin.svelte';
   import PastedDialog from './PastedDialog.svelte';
   import { PastedComposer } from './pasted-composer.svelte';
   import { composed, parsed, summaryOf } from '../pasted-text';
@@ -105,7 +106,7 @@
   import { FileKind, fileKindOf } from '../file-kind';
   import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
-  import { desktopShell, inVscode, request } from './host';
+  import { desktopShell, inCloud, inVscode, request } from './host';
   import { ai, aiAnswered, aiSaid, claim, type ChatState } from './ai-state.svelte';
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
@@ -316,7 +317,13 @@
   const available = $derived(ai.agents.filter((a) => a.installed));
   const NEW_CHAT_KEY = 'n';
   const missing = $derived(ai.agents.filter((a) => !a.installed));
-  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined));
+  const hasPlans = $derived(ai.plans.length > 0);
+  const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);
+  let planLoginOpen = $state(false);
+  const openPlanLogin = () => {
+    menu = false;
+    planLoginOpen = true;
+  };
 
   $effect(() => {
     if (panelOpen) {
@@ -546,7 +553,7 @@
       adds,
       [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) })), ...(hasPlans ? [[{ kind: RowKind.Action as const, id: 'own-plan', label: 'Use your own plan', run: closing(openPlanLogin) }]] : [])] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
@@ -925,6 +932,9 @@
   onMount(() => {
     if (side) {
       return;
+    }
+    if (inCloud && ai.plans.length === 0) {
+      tohost({ kind: ToHost.PlansList });
     }
     voiceTalk.bind({
       tohost,
@@ -1478,7 +1488,7 @@
                 {/if}
               {/each}
               {#if !available.length}<p class="menu-note">No coding agent found on this computer.</p>{/if}
-              {#if missing.length}
+              {#if missing.length && !hasPlans}
                 <p class="menu-label">Not installed ({missing.length})</p>
                 {#each missing as agent (agent.id)}
                   <div class="agent-option off" data-testid="ai-agent-missing">
@@ -1487,6 +1497,11 @@
                     <code class="install" title={agent.install}>Install</code>
                   </div>
                 {/each}
+              {/if}
+              {#if hasPlans}
+                <button type="button" class="agent-option" data-testid="ai-own-plan" onclick={openPlanLogin}>
+                  Use your own plan
+                </button>
               {/if}
             </Popover.Content>
           </Popover.Portal>
@@ -1632,6 +1647,17 @@
 
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
+{/if}
+
+{#if planLoginOpen}
+  <PlanLogin
+    rows={ai.plans}
+    onstart={(agent) => tohost({ kind: ToHost.PlanStart, agent })}
+    oncode={(agent, code) => tohost({ kind: ToHost.PlanCode, agent, code })}
+    oncancel={(agent) => tohost({ kind: ToHost.PlanCancel, agent })}
+    onleave={(agent) => tohost({ kind: ToHost.PlanLeave, agent })}
+    onclose={() => (planLoginOpen = false)}
+  />
 {/if}
 
 {#snippet makerMark(maker: string)}

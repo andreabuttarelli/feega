@@ -519,3 +519,42 @@ describe('the face of one chat', () => {
     await session.stop();
   });
 });
+
+describe('own plans in the session', () => {
+  it('lists plans on start, announces agents on change, and stops posting when closed', async () => {
+    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-bin-'));
+    const makeBin = (name: string, code: number) => {
+      writeFileSync(join(bin, name), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
+    };
+    makeBin('claude', 0);
+    makeBin('codex', 1);
+    makeBin('agy', 1);
+
+    const prevFlag = process.env.FEEGA_OWN_PLANS;
+    const prevPath = process.env.PATH;
+    process.env.FEEGA_OWN_PLANS = '1';
+    process.env.PATH = `${bin}:${prevPath ?? ''}`;
+
+    try {
+      const { sent, session } = setup();
+      await eventually(() => sent.some((m) => m.kind === ToView.Plans));
+      await eventually(() => sent.some((m) => m.kind === ToView.AiAgents));
+
+      await session.stop();
+      const count = sent.filter((m) => m.kind === ToView.Plans).length;
+      expect(count).toBeGreaterThan(0);
+    } finally {
+      if (prevFlag === undefined) {
+        delete process.env.FEEGA_OWN_PLANS;
+      } else {
+        process.env.FEEGA_OWN_PLANS = prevFlag;
+      }
+      if (prevPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = prevPath;
+      }
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});

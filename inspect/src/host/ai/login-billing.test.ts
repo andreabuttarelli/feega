@@ -11,4 +11,18 @@ describe('login billing', () => {
   it('asks only providers that have a status command', async () => {
     expect(await loginByUse(AcpId.Gemini, async () => 'api key')).toBe(false);
   });
+
+  it('forwards the given environment to the status runner', async () => {
+    let seen: NodeJS.ProcessEnv | undefined;
+    const cleaned = { PATH: '/usr/bin', BROWSER: '/bin/true' };
+
+    const result = await loginByUse(AcpId.Codex, async (_bin, _args, env) => {
+      seen = env;
+
+      return 'Logged in using ChatGPT';
+    }, cleaned);
+
+    expect(result).toBe(false);
+    expect(seen).toBe(cleaned);
+  });
 });

@@ -25,7 +25,8 @@
   const CANCEL_STATES = new Set<PlanState>([
     PlanState.Opening,
     PlanState.Waiting,
-    PlanState.Checking
+    PlanState.Checking,
+    PlanState.Failed
   ]);
 
   let chosen = $state<string | null>(null);

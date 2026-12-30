@@ -201,6 +201,18 @@ describe('PlanLogin', () => {
     expect(onstart).toHaveBeenCalledWith('claude');
   });
 
+  it('cancels a failed row when closing', () => {
+    const { oncancel, onclose } = render([
+      makeRow({ state: PlanState.Failed, problem: 'Bad code.' })
+    ]);
+
+    document.querySelector<HTMLButtonElement>('[data-testid=plan-login-close]')!.click();
+    flushSync();
+
+    expect(oncancel).toHaveBeenCalledWith('claude');
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps signed-in rows on the list screen with sign out until sign-in is started', () => {
     const { onleave } = render([
       makeRow({ agent: 'claude', label: 'Claude Code', state: PlanState.In })

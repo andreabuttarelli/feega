@@ -658,15 +658,27 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const team = teamOf({ saved: platform.stored<Team>(Stored.Team), known: () => usesAgents(root, platform.stored(Stored.AiChats)) });
   let signedIn = false;
   let feegaModelsOn = false;
+  let stopping = false;
+  let plansReady = false;
   let ownPlans: string[] = [];
+  const samePlanSet = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
   const plans =
     process.env.FEEGA_OWN_PLANS === '1'
       ? planLogins({
           spawn: systemSpawn,
           run: systemRun,
           post: (rows) => {
-            ownPlans = rows.filter((row) => row.state === PlanState.In).map((row) => row.agent);
+            if (stopping) {
+              return;
+            }
+            const next = rows.filter((row) => row.state === PlanState.In).map((row) => row.agent);
+            const changed = !samePlanSet(ownPlans, next);
+            ownPlans = next;
             void post({ kind: ToView.Plans, plans: rows });
+            if (changed && plansReady) {
+              ai.refreshProviders();
+              prepareAgents();
+            }
           },
           now: Date.now,
           setTimer: systemTimer
@@ -929,6 +941,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   };
   void (platform.ai?.adapters ? Promise.resolve() : primeOwnClis()).then(prepareAgents);
+  plansReady = true;
+  if (plans) {
+    void plans.list();
+  }
   void ai.reattach();
   const chatImport = importHost({ home: () => userHome, cwd: () => root, installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id), start: ai.importChat, post: (message) => post(message) });
   const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, taintAsks: () => CAUTION[currentPolicy()].taintAsks.includes(ActionClass.Memory), changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
@@ -3998,6 +4014,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     attachUrl,
     addPlugin: installPlugin,
     stop: async () => {
+      stopping = true;
       void settingsNow.then((guard) => guard?.dispose());
       stopAccountWatch?.();
       void conversation.act(VoiceTalkAction.Cancel);

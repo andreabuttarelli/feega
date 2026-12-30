@@ -2049,7 +2049,7 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => {
-    const base = usesOwnPlan(deps.env(), agent.id) ? cleanEnv(process.env) : childEnvOf(process.env);
+    const base = usesOwnPlan(deps.env(), agent.id) ? cleanEnv(childEnvOf(process.env)) : childEnvOf(process.env);
 
     return { ...base, ...ownLaunch(agent)?.env };
   };
@@ -2063,7 +2063,9 @@ export function aiChat(deps: AiChatDeps) {
     if (known && deps.now() - known.at < BILLING_TTL_MS) {
       return known.billing;
     }
-    const byUse = billingOf(agent.id, launchEnv(agent)) === Billing.ByUse || (deps.loginStatus ? await loginByUse(agent.id, deps.loginStatus) : false);
+    const env = deps.env();
+    const statusEnv = usesOwnPlan(env, agent.id) ? cleanEnv(childEnvOf(process.env)) : undefined;
+    const byUse = billingOf(agent.id, launchEnv(agent)) === Billing.ByUse || (deps.loginStatus ? await loginByUse(agent.id, deps.loginStatus, statusEnv) : false);
     const billing = byUse ? Billing.ByUse : Billing.Subscription;
     billings.set(agent.id, { billing, at: deps.now() });
 
