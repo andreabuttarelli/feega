@@ -1,5 +1,5 @@
 import { spoilTurns, turnsImported, turnsRewrote, type HostWrite } from './ai/turn-changes';
-import { clearPlansIfOff, filePlanOwnerStore, hasProgram, planLogins, systemRun, systemSpawn, systemTimer } from './ai/plan-login';
+import { clearPlansIfOff, filePlanOwnerStore, hasProgram, offersOf, planLogins, systemRun, systemSpawn, systemTimer } from './ai/plan-login';
 import { PlanState } from '../plan-login';
 import type { Present } from '../../../packages/share-protocol/src/frame';
 import { isAgentMessage } from './share/gate';
@@ -666,7 +666,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let ownPlans: string[] = [];
   let currentVisitors: () => Present[] = () => [];
   const isCloudHost = process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
-  const ownPlansEnabled = isCloudHost && process.env.FEEGA_OWN_PLANS === '1';
+  const planOffers = isCloudHost ? offersOf(process.env.FEEGA_OWN_PLANS) : [];
+  const ownPlansEnabled = planOffers.length > 0;
   const planOwner = filePlanOwnerStore();
   const samePlanSet = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
   const plans = ownPlansEnabled
@@ -675,6 +676,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         run: systemRun,
         owner: planOwner,
         isCloud: isCloudHost,
+        offers: planOffers,
         hasCommand: hasProgram,
         endAgents: async (agents) => {
           ownPlans = ownPlans.filter((agent) => !agents.includes(agent));

@@ -109,14 +109,14 @@ describe('project env vars reach the sandbox', () => {
 
   it('allows own plans only for an org with one person, whatever the project vars say', async () => {
     const seen = async (ownPlans?: Deps['ownPlans']) => {
-      const { deps, provider } = setup({ FEEGA_OWN_PLANS: '1' });
+      const { deps, provider } = setup({ FEEGA_OWN_PLANS: 'claude' });
       await openSandbox({ ...deps, ...(ownPlans && { ownPlans }) }, input());
 
       return runs(provider)[0].env.FEEGA_OWN_PLANS;
     };
 
-    expect(await seen(async () => true)).toBe('1');
-    expect(await seen(async () => false)).toBe('0');
+    expect(await seen(async () => 'codex')).toBe('codex');
+    expect(await seen(async () => '0')).toBe('0');
     expect(await seen(async () => Promise.reject(new Error('down')))).toBe('0');
     expect(await seen()).toBe('0');
   });

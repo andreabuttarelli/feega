@@ -201,6 +201,7 @@ export type PlanLoginDeps = {
   othersWriting?: (userId: string) => boolean;
   endAgents?: (agents: string[]) => Promise<void>;
   isCloud?: boolean;
+  offers?: string[];
   hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
 };
 
@@ -328,6 +329,8 @@ function baseRow(agent: string, spec: PlanSpec): PlanRow {
   };
 }
 
+export const offersOf = (setting: string | undefined): string[] => (setting ?? '').split(',').filter((agent) => PLAN_SPECS[agent as AcpId] !== undefined);
+
 function specEntries(): [string, PlanSpec][] {
   return Object.entries(PLAN_SPECS).filter((entry): entry is [string, PlanSpec] => entry[1] !== undefined);
 }
@@ -347,7 +350,8 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     rows.set(agent, baseRow(agent, spec));
   }
 
-  const snapshot = (): PlanRow[] => [...rows.values()].map((row) => ({ ...row }));
+  const isOffered = (agent: string): boolean => deps.offers === undefined || deps.offers.includes(agent);
+  const snapshot = (): PlanRow[] => [...rows.values()].filter((row) => isOffered(row.agent)).map((row) => ({ ...row }));
 
   const publish = (): PlanRow[] => {
     const current = snapshot();
@@ -592,7 +596,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
   const start = async (agent: string, actorId?: string): Promise<void> => {
     const spec = PLAN_SPECS[agent as AcpId];
 
-    if (!spec) {
+    if (!spec || !isOffered(agent)) {
       return;
     }
 

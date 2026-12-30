@@ -534,7 +534,7 @@ describe('own plans in the session', () => {
     const prevPath = process.env.PATH;
     const prevHost = process.env.FEEGA_HOST;
     const prevHome = process.env.FEEGA_HOME;
-    process.env.FEEGA_OWN_PLANS = '1';
+    process.env.FEEGA_OWN_PLANS = 'claude';
     process.env.FEEGA_HOST = 'cloud-sandbox';
     process.env.FEEGA_HOME = bin;
     mkdirSync(join(bin, '.config/feega'), { recursive: true });

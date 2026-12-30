@@ -355,6 +355,7 @@ function makePersonHarness(options: {
   owner?: ReturnType<typeof memoryPlanOwnerStore>;
   othersWriting?: (userId: string) => boolean;
   isCloud?: boolean;
+  offers?: string[];
   endAgents?: (agents: string[]) => Promise<void>;
   hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
   run?: (command: string, args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
@@ -384,6 +385,7 @@ function makePersonHarness(options: {
       return 0;
     },
     endAgents: options.endAgents,
+    offers: options.offers,
     post: (rows) => posted.push(rows),
     now: () => 1000,
     setTimer: (fn, ms) => {
@@ -473,6 +475,18 @@ describe('plan ownership and lifecycle rules', () => {
     expect(events.indexOf('logout:claude:ok')).toBeLessThan(events.indexOf('handle:bob-message'));
     expect(events.indexOf('logout:codex:ok')).toBeLessThan(events.indexOf('handle:bob-message'));
     expect(events.indexOf('logout:agy:ok')).toBeLessThan(events.indexOf('handle:bob-message'));
+  });
+
+  it('shows and starts only the programs that are switched on, and still signs out the others', async () => {
+    const harness = makePersonHarness({ owner: memoryPlanOwnerStore('user-alice'), offers: ['codex'] });
+
+    expect((await harness.logins.list()).map((row) => row.agent)).toEqual(['codex']);
+
+    await harness.logins.start('claude', 'user-alice');
+    expect(harness.procs).toHaveLength(0);
+
+    await harness.logins.ensureForWriter('user-bob');
+    expect(harness.runCalls).toContainEqual(['claude', 'auth', 'logout']);
   });
 
   it('closes running agents before any sign-out, so none can write its login back', async () => {

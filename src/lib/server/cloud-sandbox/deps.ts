@@ -20,7 +20,7 @@ import { hubForOrg } from '$lib/server/site-edit/live-hub';
 import type { Deps } from './service';
 import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
-import { OWN_PLANS_ON, isAlone } from './own-plans';
+import { ownPlansOf } from './own-plans';
 import { sharesDb } from './shares-db';
 import { ticketStore } from './tarball-live';
 import { issueTicket } from './tarball-ticket';
@@ -56,7 +56,7 @@ export function sandboxDeps(): Deps | null {
     shares: sharesDb(db, secret, closeOnRelay),
     env,
     projectEnv: async (projectId) => envOf(db, projectId),
-    ...(env.SANDBOX_OWN_PLANS === OWN_PLANS_ON && { ownPlans: (orgId: string) => isAlone(db, orgId) }),
+    ownPlans: ownPlansOf(db, env.SANDBOX_OWN_PLANS) ?? undefined,
     nowMs: Date.now,
     host: { spec: hostPackageOf(env.SANDBOX_HOST_PACKAGE, deployedVersion()), ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
     region: env.SANDBOX_REGION || DEFAULT_REGION,

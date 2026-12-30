@@ -22,7 +22,7 @@ import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, UPDATE_OLD_SHAS, behindClash, deltaScript, reinstallScript, reportOf, treeUpdateScript, updateScript, type UpdateReport } from './update-in-place';
 import { shasOfEntries } from './delta';
-import { OWN_PLANS_ON } from './own-plans';
+import { OWN_PLANS_OFF } from './own-plans';
 import { versionOfTarball } from './host-package';
 import { bringWebEdits } from './web-edits';
 import { settleWatcher } from './settle-watcher';
@@ -72,7 +72,7 @@ export type Deps = {
   env: Env;
   webOrigin?: string;
   projectEnv: (projectId: string) => Promise<Record<string, string>>;
-  ownPlans?: (orgId: string) => Promise<boolean>;
+  ownPlans?: (orgId: string) => Promise<string>;
   nowMs: () => number;
   host: { spec: string; bytes?: Uint8Array };
   region: string;
@@ -227,18 +227,17 @@ type Hosted = Pick<OpenInput, 'userId' | 'orgId'> & { projectId: string };
 const hostedOf = ({ userId, orgId, project }: Pick<OpenInput, 'userId' | 'orgId' | 'project'>): Hosted => ({ userId, orgId, projectId: project.id });
 
 const OWN_PLANS_ENV = 'FEEGA_OWN_PLANS';
-const OWN_PLANS_OFF = '0';
 
 async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
   const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
   const [hostToken, vars, ownPlans] = await Promise.all([
     deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs }),
     deps.projectEnv(input.projectId),
-    deps.ownPlans?.(input.orgId).catch(() => false) ?? false
+    deps.ownPlans?.(input.orgId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
   ]);
   const names = Object.keys(vars);
 
-  return { ...vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(vars), [OWN_PLANS_ENV]: ownPlans ? OWN_PLANS_ON : OWN_PLANS_OFF, ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+  return { ...vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(vars), [OWN_PLANS_ENV]: ownPlans, ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
 }
 
 const envPrintOf = (vars: Record<string, string>): string => createHash('sha256').update(JSON.stringify(Object.entries(vars).sort(([a], [b]) => (a < b ? -1 : 1)))).digest('hex');
