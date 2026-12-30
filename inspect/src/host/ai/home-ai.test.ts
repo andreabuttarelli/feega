@@ -122,11 +122,12 @@ describe('homeAi', () => {
 
     const projectReceived: HostMessage[] = [];
     projectTransport.receive((m) => projectReceived.push(m));
-    expect(projectReceived).toEqual([{ kind: ToHost.GitRefresh }]);
+    await Promise.resolve();
+    expect(projectReceived).toEqual([{ kind: ToHost.AiList }, { kind: ToHost.GitRefresh }]);
 
     deliver({ kind: ToHost.AiList });
     expect(handled).toHaveLength(1);
-    expect(projectReceived).toEqual([{ kind: ToHost.GitRefresh }, { kind: ToHost.AiList }]);
+    expect(projectReceived).toEqual([{ kind: ToHost.AiList }, { kind: ToHost.GitRefresh }, { kind: ToHost.AiList }]);
   });
 });
 
@@ -188,7 +189,54 @@ describe('homeAi in list-only mode', () => {
     const next = await waiting.handoff();
     const received: HostMessage[] = [];
     next.receive((m) => received.push(m));
-    expect(received).toEqual([{ kind: ToHost.AiStart, agent: AcpId.OpenCode }, { kind: ToHost.AiSend, text: 'hello' }]);
+    await Promise.resolve();
+    expect(received).toEqual([{ kind: ToHost.AiList }, { kind: ToHost.AiStart, agent: AcpId.OpenCode }, { kind: ToHost.AiSend, text: 'hello' }]);
+  });
+
+  it('offers only Feega, ready to use, on a Cloud machine', async () => {
+    const { transport, sent } = fakeTransport();
+    const ai = homeAi({ mode: HomeAiMode.ListOnly, env: () => ({ ...TEST_ENV(), onlyFeega: true }), post: transport.send });
+
+    await ai.hear({ kind: ToHost.AiList });
+
+    const listed = sent.find((m) => m.kind === ToView.AiAgents);
+    expect(listed?.kind === ToView.AiAgents && listed.agents.filter((agent) => agent.installed).map((agent) => agent.id)).toEqual([AcpId.Feega]);
+  });
+
+  it('opens one chat when the page asked for it more than once while waiting', async () => {
+    const { transport, deliver } = fakeTransport();
+    const waiting = waitTransport(transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: transport.send }));
+    const start = (request: string, more = {}) => deliver({ kind: ToHost.AiStart, agent: AcpId.OpenCode, request, ...more } as HostMessage);
+    start('request-1');
+    start('request-2');
+    start('request-3', { newChat: true });
+    start('request-4', { slug: 'designer' });
+
+    const next = await waiting.handoff();
+    const received: unknown[] = [];
+    next.receive((m) => received.push((m as { request: string }).request));
+    await Promise.resolve();
+
+    expect(received).toEqual(['request-2', 'request-3', 'request-4']);
+  });
+
+  it('delivers held messages once the session is built, and keeps the ones sent during the handoff', async () => {
+    const { transport, deliver } = fakeTransport();
+    const waiting = waitTransport(transport, homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: transport.send }));
+    deliver({ kind: ToHost.AiSend, text: 'before' } as HostMessage);
+    const next = await waiting.handoff();
+    deliver({ kind: ToHost.AiSend, text: 'during' } as HostMessage);
+
+    const received: string[] = [];
+    const build = () => {
+      next.receive((m) => received.push(`${ready}:${(m as { text: string }).text}`));
+      const ready = 'ready';
+    };
+    build();
+    await Promise.resolve();
+    deliver({ kind: ToHost.AiSend, text: 'after' } as HostMessage);
+
+    expect(received).toEqual(['ready:before', 'ready:during', 'ready:after']);
   });
 
   it('returns held AiSend and AiStart as MessageRefused when waiting fails', async () => {

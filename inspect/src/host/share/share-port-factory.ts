@@ -66,12 +66,17 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
   const control = (hooks: ShareHooks): ShareControl => {
     listeners = hooks;
     const host = ensured();
-    if (present.length > 0) {
-      hooks.onPresence(present);
-    }
-    if (agents.length > 0) {
-      hooks.onAgents(agents);
-    }
+    queueMicrotask(() => {
+      if (listeners !== hooks) {
+        return;
+      }
+      if (present.length > 0) {
+        hooks.onPresence(present);
+      }
+      if (agents.length > 0) {
+        hooks.onAgents(agents);
+      }
+    });
 
     return {
       start: async (request) => {

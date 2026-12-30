@@ -338,13 +338,16 @@
   const stuck = $derived(available.length === 0 || (outOfCredits && available.every((agent) => agent.id === FEEGA_AGENT)));
   const choosing = $derived(where === Where.Computer && ai.agents.length > 0 && !home?.quiet && !home?.settling && (stuck || ((!current || outOfCredits) && !askedAny && !greeting)));
   const gate = $derived(phone && ai.agents.length > 0 && !choosing ? phoneGate({ where, noAgent: stuck, outOfCredits }) : null);
-  let queued = $state(false);
+  let waitingText = $state<string | null>(null);
 
   $effect(() => {
-    if (!queued || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+    if (waitingText !== null && waitingText !== text) {
+      waitingText = null;
+    }
+    if (waitingText === null || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
       return;
     }
-    queued = false;
+    waitingText = null;
     untrack(send);
   });
   const choose = (id: string) => {
@@ -353,7 +356,7 @@
       store.items = askedAny ? store.items : [];
     }
     pick(id);
-    queued = text.trim() !== '';
+    waitingText = text.trim() ? text : null;
   };
   const GATE_ACTIONS: Record<GateAction, () => void> = {
     [GateAction.Edit]: () => onedit(),
@@ -674,7 +677,9 @@
       return;
     }
     attempted = true;
-    if (sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+    const blocked = sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits });
+    if (blocked) {
+      waitingText = blocked === SendBlock.Connecting ? text : null;
       return;
     }
     const mid = crypto.randomUUID();
@@ -1355,7 +1360,7 @@
       </div>
     {/if}
     {#if block && !choosing}
-      <div class="block" role="status" data-testid="ai-block" data-block={block}>
+      <div class="block" class:low={block === SendBlock.Connecting} role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
           <button type="button" class="buy-credits" data-testid="ai-change-plan-block" onclick={() => openOffer(creditsOffer?.url ?? '')}>{creditsOffer?.label}</button>

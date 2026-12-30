@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { ServerState, ToHost, ToView, type ViewMessage } from '../../inspect/src/messages';
+import { AccountState, ServerState, ToHost, ToView, type ViewMessage } from '../../inspect/src/messages';
 import type { HomeAi } from '../../inspect/src/host/ai/home-ai';
 
 export const FILES_MARK_ENV = 'FEEGA_FILES_MARK';
@@ -50,6 +50,7 @@ export function withStage(inner: HomeAi, post: (message: ViewMessage) => unknown
     handles: (message) => inner.handles(message),
     hear: async (message) => {
       if (!stopped && message.kind === ToHost.AiList) {
+        void post({ kind: ToView.Account, state: AccountState.SignedIn });
         void post({ kind: ToView.Server, state: ServerState.Detecting, reason: GETTING_FILES });
       }
       await inner.hear(message);

@@ -81,7 +81,7 @@ export async function startHost(state: OfflineState): Promise<Host> {
     await sleep(300);
   }
 
-  return { stop: () => void (cli.pid && process.kill(-cli.pid, 'SIGTERM')), log: () => lines.join('') };
+  return { stop: () => void (cli.pid && cli.exitCode === null && process.kill(-cli.pid, 'SIGTERM')), log: () => lines.join('') };
 }
 
 export async function startRig(): Promise<{ state: OfflineState; relay: Relay; host: Host }> {

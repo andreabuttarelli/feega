@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ServerState, ToHost, ToView, type ViewMessage } from '../../inspect/src/messages';
+import { AccountState, ServerState, ToHost, ToView, type ViewMessage } from '../../inspect/src/messages';
 import { GETTING_FILES, WaitEnd, waitFiles, withStage } from './files-wait';
 
 describe('waitFiles', () => {
@@ -44,7 +44,7 @@ describe('withStage', () => {
 
     await wrapped.hear({ kind: ToHost.AiList });
 
-    expect(sent).toEqual([{ kind: ToView.Server, state: ServerState.Detecting, reason: GETTING_FILES }]);
+    expect(sent).toEqual([{ kind: ToView.Account, state: AccountState.SignedIn }, { kind: ToView.Server, state: ServerState.Detecting, reason: GETTING_FILES }]);
     expect(hear).toHaveBeenCalledWith({ kind: ToHost.AiList });
   });
 });
