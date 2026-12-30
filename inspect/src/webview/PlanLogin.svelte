@@ -141,7 +141,7 @@
       <div class="card">
         <header>
           <h1>{title}</h1>
-          <p class="lead">Sign in once. It stays on this project's computer in the Cloud, Feega never sees it.</p>
+          <p class="lead">Sign in once. It stays on this project's computer in the Cloud, Feega does not save it.</p>
         </header>
 
         <div class="rows">

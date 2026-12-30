@@ -64,7 +64,7 @@ describe('PlanLogin', () => {
     const { onstart, onleave } = render(rows);
 
     expect(document.body.textContent).toContain('use your own plan');
-    expect(document.body.textContent).toContain("Sign in once. It stays on this project's computer in the Cloud, Feega never sees it.");
+    expect(document.body.textContent).toContain("Sign in once. It stays on this project's computer in the Cloud, Feega does not save it.");
     expect(document.querySelector('[data-testid=plan-login-row-claude] svg')).not.toBeNull();
     expect(document.querySelector('[data-testid=plan-login-row-codex] svg')).not.toBeNull();
     expect(document.querySelector('[data-testid=plan-login-status-codex]')?.textContent).toContain('signed in');
