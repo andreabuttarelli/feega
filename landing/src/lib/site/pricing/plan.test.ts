@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cloudCards, cloudFrom, cloudFromAny, freeAnswer } from './plan';
+import { ADD_ON_PLANS } from '../../../../../src/lib/credit-plans';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { faqFor } from '../home';
 import { pricingMeta } from '../seo';
@@ -19,6 +20,10 @@ describe('the Cloud price', () => {
     expect(cloudCards(Currency.Eur)[0].lines[0]).toContain('2,000 credits');
     expect(cloudCards(Currency.Usd)[0].price).toBe('$20');
     expect(cloudCards(Currency.Usd)[0].lines[0]).toContain('1,800 credits');
+  });
+
+  it('sends each price to the payment of a plan the app sells, in the currency shown', () => {
+    expect(cloudCards(Currency.Usd).map((card) => card.href)).toEqual(ADD_ON_PLANS.map((plan) => `https://oh.feega.app/app/checkout/${plan.id}?currency=${Currency.Usd}`));
   });
 
   it('says the price in one currency only, never both, once the visitor is known', () => {
