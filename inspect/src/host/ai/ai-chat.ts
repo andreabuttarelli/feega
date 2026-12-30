@@ -605,7 +605,7 @@ export function aiChat(deps: AiChatDeps) {
         await offerTakeBack(chat, files);
         !files && watch.imported() && noteKept(chat);
       }
-      await checked(chat, proposed, (await watch?.changed()) ?? [], said);
+      await checked(chat, proposed, watch?.changed() ?? [], said);
     } catch (error) {
       failed(error instanceof Error ? error.message : String(error), chat.record.id);
     }
@@ -1825,7 +1825,7 @@ export function aiChat(deps: AiChatDeps) {
       if (other === chat || !other.busy || workdirOf(other) || rootOf(other) !== folder || helperNear(chat, other) || other.checking) {
         continue;
       }
-      if (((await other.watch?.changed()) ?? []).length > 0) {
+      if (await other.watch?.touched()) {
         return true;
       }
     }
