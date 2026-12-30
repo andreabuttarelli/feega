@@ -154,6 +154,17 @@ describe('the browser sign-in in a session', () => {
 describe('the account sign in', () => {
   const states = (views: ViewMessage[]) => views.flatMap((m) => (m.kind === ToView.Account ? [m.state] : []));
 
+  it('tells every page that opens, not only the first', async () => {
+    const { send, views, session } = await setup();
+    await send({ kind: ToHost.Ready });
+    await vi.waitFor(() => expect(states(views)).toHaveLength(1), { timeout: WAIT_MS });
+
+    await send({ kind: ToHost.Ready });
+
+    await vi.waitFor(() => expect(states(views)).toHaveLength(2), { timeout: WAIT_MS });
+    session.stop();
+  });
+
   it('opens the browser again on a second click, and one cancel ends it', async () => {
     const { send, opened, views } = await setup();
     void send({ kind: ToHost.SignIn });
