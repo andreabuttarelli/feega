@@ -94,19 +94,15 @@
 <div class="keys-shell">
   <Dialog label={title} testid="keys-ask" onescape={close} onclose={close}>
     <form class="card" class:dragging onsubmit={onSubmit} ondragover={onOver} ondragleave={onLeave} ondrop={onDrop}>
-      <button type="button" class="close" aria-label="Close" onclick={close} data-testid="keys-ask-close">
-        <X size={16} />
-      </button>
-
       <header>
         <h1>{title}</h1>
-        <p class="lead">Paste them here and the site starts. They stay with this project and never go in the chat.</p>
+        <p class="lead">{names.length === 1 ? 'Paste it here and the site starts. It stays with this project and never goes in the chat.' : 'Paste them here and the site starts. They stay with this project and never go in the chat.'}</p>
       </header>
 
-      <div class="fields">
+      <div class="keys">
         {#each names as name (name)}
           {@const hint = hintOf(name)}
-          <label class="field">
+          <label class="key">
             <b>{plainName(name)}</b>
             <small>{name}</small>
             {#if hint}<span class="hint">{hint}</span>{/if}
@@ -139,9 +135,13 @@
           {saving ? 'saving' : 'start the site'}
         </button>
         <button type="button" class="quiet" onclick={onask} data-testid="keys-ask-help">
-          ask Feego what these are
+          {names.length === 1 ? 'ask Feego what this is' : 'ask Feego what these are'}
         </button>
       </footer>
+
+      <button type="button" class="close" aria-label="Close" onclick={close} data-testid="keys-ask-close">
+        <X size={16} />
+      </button>
     </form>
   </Dialog>
 </div>
@@ -210,7 +210,7 @@
     line-height: 1.45;
   }
 
-  .fields {
+  .keys {
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -218,21 +218,21 @@
     overflow-y: auto;
   }
 
-  .field {
+  .key {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
 
-  .field b {
+  .key b {
     font-size: 16px;
     font-weight: 500;
     letter-spacing: -0.02em;
   }
 
-  .field small {
+  .key small {
     color: var(--ui-muted, #8b877f);
-    font-family: var(--ui-mono, monospace);
+    font-family: var(--ui-mono, ui-monospace, monospace);
     font-size: 12px;
   }
 
@@ -242,7 +242,7 @@
     line-height: 1.35;
   }
 
-  .field input {
+  .key input {
     box-sizing: border-box;
     width: 100%;
     height: 48px;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { skippedReport } from './install-report';
-import { problemOf } from './start-problem';
+import { problemIn, problemOf } from './start-problem';
 
 const SVELTE_CONFIG_LOG = `The dev server exited (1). Fix the error in the logs, then start it again.
 at file:///tmp/fsp/hm/f-svelte/svelte.config.js?ts=1798130325773:1:7
@@ -91,5 +91,13 @@ describe('problemOf', () => {
       sentence: 'missing environment variables: STRIPE_KEY, AUTH_SECRET.',
       env: ['STRIPE_KEY', 'AUTH_SECRET']
     });
+  });
+
+  it('finds the missing variable above a stack trace longer than the reason', () => {
+    const trace = Array.from({ length: 12 }, (_, at) => `    at step${at} (file:///shop/node_modules/vite/dist/node/cli.js:${at}:1)`);
+    const output = ['Error: missing STRIPE_KEY', ...trace].join('\n');
+
+    expect(problemIn(trace.slice(-5).join('\n'), output).env).toEqual(['STRIPE_KEY']);
+    expect(problemIn('listen EADDRINUSE: address already in use :::3000', output)).toEqual({ sentence: 'another project uses port 3000.' });
   });
 });
