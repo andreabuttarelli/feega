@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { autosaveRefOf, memorySaved } from './autosave';
-import { CHATS_FILE, PRIVATE_FILE, PRIVATE_LIST, unpackPrivate } from './bootstrap';
+import { CHATS_FILE, PRIVATE_FILE, PRIVATE_LIST, unpackPrivate, REOPEN_FILES_PREFIX, REOPEN_HOST_PREFIX, ReopenHost } from './bootstrap';
 import { memoryCopies, type Delta } from './copy';
 import { sandboxStore } from './ledger-db';
 import { ProviderKind, RunState } from './provider';
@@ -82,7 +82,7 @@ function world(visibility = Visibility.Private) {
     const faked = await fake.run(name, command);
     const script = command.args?.at(-1) ?? '';
     if (oldImage.missesHost && script.includes('feega-host-new.tgz ] || exit')) {
-      return { exitCode: 42, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: `${REOPEN_FILES_PREFIX}ok\n${REOPEN_HOST_PREFIX}${ReopenHost.Missing}\n`, stderr: '' };
     }
     const onDisk = !command.detached && [PRIVATE_LIST, PRIVATE_FILE, CHATS_FILE, 'write-tree', 'ls-files', 'cat-file', 'feega-machine-made', 'rev-parse', 'update-delta'].some((part) => script.includes(part));
 
