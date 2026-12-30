@@ -762,6 +762,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       const ended = code === null ? undefined : FINAL_CODES[code];
       if (ended || stopped) {
         stopped = true;
+        present = [];
+        signals.clear();
+        signalled();
         onEnded?.(ended ?? Ended.Closed);
         return;
       }

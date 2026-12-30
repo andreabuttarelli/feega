@@ -25,9 +25,18 @@ export type RelayConnector = {
 
 export function relayConnector({ relay, web, editorUrl, appUrl, root, seal, owner, door, phones, elsewhere, attach, presence, client = shareClient }: RelayConnector): (opening: Opening) => Connection {
   return ({ token, origin, ticket, onEnded }) => {
-    const opened = client({ relayUrl: relay, hostToken: token, ticket, editorUrl, appUrl, projectRoot: root, visitorOrigin: origin, webUrl: web, seal, owner, door, phones, elsewhere, attach, onPresence: presence, leaving: Leaving.KeepSession, onEnded: () => onEnded() });
-    opened.ready.catch(() => onEnded());
+    const ended = () => {
+      presence?.([]);
+      onEnded();
+    };
+    const opened = client({ relayUrl: relay, hostToken: token, ticket, editorUrl, appUrl, projectRoot: root, visitorOrigin: origin, webUrl: web, seal, owner, door, phones, elsewhere, attach, onPresence: presence, leaving: Leaving.KeepSession, onEnded: ended });
+    opened.ready.catch(ended);
 
-    return { close: opened.close };
+    return {
+      close: () => {
+        presence?.([]);
+        opened.close();
+      }
+    };
   };
 }

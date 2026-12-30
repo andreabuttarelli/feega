@@ -13,3 +13,34 @@ export function presenceTo(post: (message: ViewMessage) => void): (visitors: Pre
     post({ kind: ToView.Peers, peers: visitors });
   };
 }
+
+export function peerCounter(report: (count: number) => void) {
+  let direct = 0;
+  let phone = 0;
+  let share = 0;
+  let last = -1;
+
+  const emit = () => {
+    const total = direct + phone + share;
+    if (total === last) {
+      return;
+    }
+    last = total;
+    report(total);
+  };
+
+  return {
+    direct: (count: number) => {
+      direct = Math.max(0, count);
+      emit();
+    },
+    phone: (visitors: Present[]) => {
+      phone = visitors.length;
+      emit();
+    },
+    share: (visitors: Present[]) => {
+      share = visitors.length;
+      emit();
+    }
+  };
+}
