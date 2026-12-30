@@ -59,6 +59,7 @@ import { modelSwitch } from './model-switch';
 import { DEFAULT_LIMITS, stallGuard, type StallLimits } from './stall-guard';
 import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
+import { versionFrom, versionLine } from '../../agent-version';
 
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
@@ -1471,10 +1472,19 @@ export function aiChat(deps: AiChatDeps) {
 
   const movedNote = (chat: Chat): string | null => (chat.openedIn === null || chat.openedIn === rootOf(chat) ? null : `The person now looks at another version of the project, in ${rootOf(chat)}. Work there with full paths, and leave ${chat.openedIn} as it is.`);
 
+  const versionNote = (chat: Chat, context: string | null): string | null => {
+    const version = context ? versionFrom(context) : null;
+    if (!version || version.folder === rootOf(chat)) {
+      return null;
+    }
+
+    return `The person was looking at ${versionLine(version)}; this chat works in ${rootOf(chat)}; if the element exists only there, make the change there; if it is not clear which version they mean, ask before changing.`;
+  };
+
   async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
     const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
     const text = [...mentions, typed].join('\n\n');
-    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), brief ?? null, text].filter((part) => part !== null).join('\n\n');
+    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
     return { text, body };
   }

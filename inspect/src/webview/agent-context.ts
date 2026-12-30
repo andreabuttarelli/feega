@@ -1,11 +1,13 @@
 import type { CloudComment } from '../host/cloud-api';
 import type { Pick, Source } from '../messages';
+import type { AgentVersion } from '../agent-version';
+import { versionLine } from '../agent-version';
 import { Scope } from '@feega/live-edit/scoped-rule';
 import { targetLines, targetOfSelector } from './snapshot-target';
 
 export type FocusedComponent = { name: string; source: Source };
 
-export type AgentView = { route: string; width: number; breakpoint?: string; theme?: string; scheme?: string; state?: string; focus?: FocusedComponent };
+export type AgentView = { route: string; width: number; breakpoint?: string; theme?: string; scheme?: string; state?: string; focus?: FocusedComponent; version?: AgentVersion };
 
 const place = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
@@ -38,7 +40,7 @@ const elementLines = (pick: Pick): string[] =>
   present([`source: ${place(pick.source)}`, `selector: ${selectorOf(pick)}`, textLine(pick), measuredLine(pick), pick.component ? `component: ${place(pick.component)}` : null, pick.instances > 1 ? `instance: ${pick.instanceIndex + 1} of ${pick.instances}` : null]);
 
 const viewLines = (view: AgentView): string[] =>
-  present([`page: ${view.route}`, `preview: ${view.width}px`, view.breakpoint ? `breakpoint: ${view.breakpoint}` : null, view.theme ? `theme: ${view.theme}` : null, view.scheme ? `color scheme: ${view.scheme}` : null, view.state ? `state: ${view.state}` : null, view.focus ? `focused component: ${view.focus.name} (${place(view.focus.source)})` : null]);
+  present([`page: ${view.route}`, `preview: ${view.width}px`, view.breakpoint ? `breakpoint: ${view.breakpoint}` : null, view.theme ? `theme: ${view.theme}` : null, view.scheme ? `color scheme: ${view.scheme}` : null, view.state ? `state: ${view.state}` : null, view.focus ? `focused component: ${view.focus.name} (${place(view.focus.source)})` : null, view.version ? versionLine(view.version) : null]);
 
 export const agentContext = (pick: Pick, view: AgentView): string => ['Feega selection', ...elementLines(pick), ...viewLines(view)].join('\n');
 
