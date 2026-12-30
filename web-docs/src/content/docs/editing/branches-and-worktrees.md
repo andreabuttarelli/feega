@@ -17,6 +17,8 @@ You can change branch at any time, also with unsaved changes or while an agent w
 - Otherwise the branch opens in its own folder next to the project, ready to edit. Your changes and the agent's work stay where they are.
 - A branch that is already open somewhere opens from there, with its edits.
 
+When you bring an agent's finished copy into the branch it started from, Feega writes it into the folder that has that branch open. If no folder has it, Feega opens a copy of that branch first.
+
 An agent that is working stays in its folder. On your next message it hears which version you are looking at. Selections and questions about the page include the branch, short commit and whether the folder has unsaved changes, with the folder name. An agent working in another folder is told which version you were looking at. **Manage worktrees** removes the folders you no longer need.
 
 When a second chat starts a turn while another agent is already changing files in the same folder, Feega gives the second chat its own copy and says so in the chat. It stays in that copy on later turns.

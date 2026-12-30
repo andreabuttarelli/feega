@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { BranchOutcome } from '../../messages';
 import type { GitRun } from '../git-panel';
 import { within } from '../parallel/chat-match';
@@ -15,7 +16,19 @@ export type VisitPorts = {
   open: (path: string) => Promise<unknown>;
 };
 
-const canon = (path: string) => realpath(path).catch(() => path);
+export const canon = (path: string) => realpath(path).catch(() => path);
+
+async function heldFolder(git: GitRun, branch: string): Promise<string | null> {
+  const held = parseTrees((await git(['worktree', 'list', '--porcelain'])).out).find((tree) => tree.branch === branch && !tree.prunable);
+
+  return held?.path ?? null;
+}
+
+export async function branchFolder(git: GitRun, branch: string, copy: (branch: string) => Promise<string>): Promise<string> {
+  const part = (await git(['rev-parse', '--show-prefix'])).out.trim();
+
+  return resolve((await heldFolder(git, branch)) ?? (await copy(branch)), part);
+}
 
 export function branchVisit(ports: VisitPorts) {
   const { git } = ports;
@@ -38,9 +51,9 @@ export function branchVisit(ports: VisitPorts) {
       return { outcome: BranchOutcome.Failed, text: `No branch named ${branch}.` };
     }
 
-    const held = parseTrees((await git(['worktree', 'list', '--porcelain'])).out).find((tree) => tree.branch === branch && !tree.prunable);
+    const held = await heldFolder(git, branch);
     if (held) {
-      return opened(held.path, branch);
+      return opened(held, branch);
     }
 
     if (ports.inProject() && (await ports.dirty()) === 0 && !(await agentHere())) {

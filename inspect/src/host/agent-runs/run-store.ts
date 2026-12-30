@@ -5,7 +5,7 @@ import type { Checkout } from './worktrees';
 
 const SUFFIX = '.run.json';
 
-export type SavedRun = { id: string; project: string; chat: string; agent: string; prompt: string; status: RunStatus; summary: string; plan: string[]; note: string | null; pr: RunPullRequest | null; checkout: Checkout };
+export type SavedRun = { id: string; project: string; chat: string; agent: string; into: string | null; prompt: string; status: RunStatus; summary: string; plan: string[]; note: string | null; pr: RunPullRequest | null; checkout: Checkout };
 
 export type RunStore = { load: () => SavedRun[]; save: (run: Omit<SavedRun, 'project'>) => void; forget: (id: string) => void };
 
