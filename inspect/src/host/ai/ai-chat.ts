@@ -1816,8 +1816,7 @@ export function aiChat(deps: AiChatDeps) {
     run && deps.runs?.attach(run.id, chat.record.id);
   }
 
-  const helperNear = (chat: Chat, other: Chat): boolean =>
-    chat.record.parent != null && (chat.record.parent === other.record.id || (other.record.parent != null && chat.record.parent === other.record.parent));
+  const helperNear = ({ record: one }: Chat, { record: other }: Chat): boolean => one.parent === other.id || other.parent === one.id || (one.parent != null && one.parent === other.parent);
 
   const busyWriter = async (chat: Chat): Promise<boolean> => {
     const folder = deps.root();
@@ -1860,9 +1859,7 @@ export function aiChat(deps: AiChatDeps) {
   const copiedForTurn = async (chat: Chat, task: string, check?: CheckAsk): Promise<boolean> => {
     const running = copying.get(chat.record.id);
     if (running) {
-      await running;
-
-      return false;
+      return running;
     }
     const work = copyIfNeeded(chat, task, check).finally(() => copying.delete(chat.record.id));
     copying.set(chat.record.id, work);

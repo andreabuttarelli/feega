@@ -13,7 +13,7 @@ function setup(kept: ChatRecord[] = [], options: { runs?: ChatRuns; uniqueIds?: 
   const folder = () => mkdtempSync(join(tmpdir(), 'ai-chat-folder-'));
   const project = folder();
   const other = folder();
-  const seen = { root: project, prompts: [] as string[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, filesBy: new Map<string, AgentFiles>(), openedBy: new Map<string, string[]>(), resumedBy: new Map<string, (string | null)[]>(), start: Promise.resolve() };
+  const seen = { root: project, prompts: [] as string[], sentIn: [] as { cwd: string; prompt: string }[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, filesBy: new Map<string, AgentFiles>(), openedBy: new Map<string, string[]>(), resumedBy: new Map<string, (string | null)[]>(), start: Promise.resolve() };
   const finish: (() => void)[] = [];
   let stored = kept;
   const chat = aiChat({
@@ -35,6 +35,7 @@ function setup(kept: ChatRecord[] = [], options: { runs?: ChatRuns; uniqueIds?: 
         seen: () => 0,
         send: (prompt) => {
           seen.prompts.push(prompt);
+          seen.sentIn.push({ cwd: deps.cwd, prompt });
 
           return new Promise<void>((done) => finish.push(() => (deps.emit({ kind: AgentEventKind.Done, reason: 'end_turn' }), done())));
         },
@@ -381,4 +382,44 @@ it('gives a chat its own copy in the folder on screen, not in the one of its las
   finish[2]();
   finish[1]();
   await Promise.all([firstTurn, secondTurn]);
+});
+
+it('sends no message to the shared folder while the copy of its chat is being made', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const slow = { ...runs, begin: async (agent: string, task: string) => (await new Promise((done) => setTimeout(done, 40)), runs.begin(agent as never, task)) } as ChatRuns;
+  const { chat, seen, finish, project } = setup([], { runs: slow, uniqueIds: true });
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null, [], first);
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const turns = [chat.send('one', null, [], second), chat.send('two', null, [], second)];
+  const drained = setInterval(() => finish.slice(1).forEach((end) => end()), 20);
+  await Promise.all(turns);
+  clearInterval(drained);
+
+  expect(begun).toHaveLength(1);
+  expect(seen.openedBy.get(second)).toEqual([project, placed.get(second)]);
+  expect(seen.sentIn.filter(({ cwd, prompt }) => cwd === project && !prompt.includes('first'))).toEqual([]);
+  expect(seen.sentIn.filter(({ prompt }) => /one|two/.test(prompt)).map(({ cwd }) => cwd)).not.toContain(project);
+  finish[0]();
+  await firstTurn;
+});
+
+it('keeps a chat in the shared folder when only its own helper is writing', async () => {
+  const at = { agent: AcpId.OpenCode, createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+  const kept = [{ ...at, id: 'p', title: 'main' }, { ...at, id: 'kid', parent: 'p', title: 'kid' }] as unknown as ChatRecord[];
+  const { runs, begun } = copiesFor();
+  const { chat, finish, project } = setup(kept, { runs, uniqueIds: true });
+  await chat.start(AcpId.OpenCode);
+  const kidTurn = chat.send('kid', null, [], 'kid');
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+  const parentTurn = chat.send('main', null, [], 'p');
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toEqual([]);
+  finish.forEach((end) => end());
+  await Promise.all([kidTurn, parentTurn]);
 });
