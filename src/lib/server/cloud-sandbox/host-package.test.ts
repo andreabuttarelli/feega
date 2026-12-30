@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deployedVersionOf, hostPackageOf } from './host-package';
+import { deployedVersionOf, hostPackageOf, versionOfTarball } from './host-package';
 
 const DEPLOYED = '0.9.1';
 
@@ -44,5 +44,27 @@ describe('the deployed version', () => {
     const { deployedVersion } = await import('./host-package');
 
     expect(deployedVersion()).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe('the version of an image tarball path', () => {
+  it('reads the version without a suffix', () => {
+    expect(versionOfTarball('/vercel/feega-host-0.12.0.tgz')).toBe('0.12.0');
+  });
+
+  it('reads the version when the path carries a suffix', () => {
+    expect(versionOfTarball('/vercel/feega-host-0.12.0-b.tgz')).toBe('0.12.0');
+    expect(versionOfTarball('/vercel/feega-host-0.12.0-rc.1.tgz')).toBe('0.12.0');
+  });
+
+  it('returns null when the path does not match the strict pattern', () => {
+    expect(versionOfTarball('/vercel/other-0.12.0.tgz')).toBeNull();
+    expect(versionOfTarball('/tmp/feega-host-0.12.0.tgz')).toBeNull();
+    expect(versionOfTarball('/vercel/feega-host-0.12.tgz')).toBeNull();
+    expect(versionOfTarball('/vercel/feega-host-0.12.0-.tgz')).toBeNull();
+    expect(versionOfTarball('/vercel/feega-host-0.12.0;rm.tgz')).toBeNull();
+    expect(versionOfTarball('/vercel/feega-host-0.12.0.tar.gz')).toBeNull();
+    expect(versionOfTarball('feega@0.12.0')).toBeNull();
+    expect(versionOfTarball('')).toBeNull();
   });
 });

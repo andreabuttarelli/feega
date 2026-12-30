@@ -67,10 +67,18 @@ function named(text: string, from: number, limit: number): Attribute {
     nameEnd++;
   }
   const name = text.slice(from, nameEnd);
-  if (text[nameEnd] !== '=' || nameEnd >= limit) {
+  let eq = nameEnd;
+  while (eq < limit && SPACE.test(text[eq])) {
+    eq++;
+  }
+  if (text[eq] !== '=' || eq >= limit) {
     return { name, value: null, delimiter: Delimiter.None, start: from, end: Math.max(nameEnd, from + 1), valueStart: nameEnd, valueEnd: nameEnd };
   }
-  const value = valueOf(text, nameEnd + 1, limit);
+  let valueAt = eq + 1;
+  while (valueAt < limit && SPACE.test(text[valueAt])) {
+    valueAt++;
+  }
+  const value = valueOf(text, valueAt, limit);
   return { name, value: text.slice(value.valueStart, value.valueEnd), start: from, ...value };
 }
 
