@@ -31,7 +31,7 @@ Open a worktree whose agent is running and the canvas shows its app, live. Each 
 
 ## When an agent finishes in its own copy
 
-A bar above the message box says **Finished in its own copy**. **See it** opens that version. **Bring into** followed by the branch name puts the work into the branch the agent started from.
+A bar above the message box says **Finished in its own copy**. **See it** opens that version. **Bring into** followed by the branch name puts the work into the branch the agent started from. The page preview in the reply appears once the work is in your branch.
 
 ## New agent task
 

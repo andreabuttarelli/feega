@@ -394,13 +394,25 @@ export function aiChat(deps: AiChatDeps) {
 
   const live = (): Chat[] => [...chats.values()].filter((c) => c.live);
 
+  const rowOf = (chat: Chat): ChatRow => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) });
+
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .filter((chat) => !chat.draft)
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) }));
+      .map(rowOf);
 
-  const postChats = () => (load(), post({ kind: ToView.AiChats, chats: rows(), active }));
+  const openDraft = (): Chat | null => {
+    const drafts = [...chats.values()].filter((chat) => chat.draft && !chat.record.items.length);
+
+    return drafts.at(-1) ?? null;
+  };
+
+  const postChats = () => {
+    load();
+    const draft = openDraft();
+    post({ kind: ToView.AiChats, chats: rows(), active, ...(draft && { draft: rowOf(draft) }) });
+  };
 
   const subagents = subagentTracker(deps.now);
 
@@ -1139,12 +1151,18 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   function hold(agent: AcpId, role: RoleStart | null = null, request?: string, cwd?: string, kind: StartKind = StartKind.Opening): string {
+    const waiting = fromPhone(request) && !cwd ? openDraft() : null;
+    if (waiting && waiting.record.agent === agent && waiting.record.slug === (role?.slug ?? null)) {
+      snapshot(waiting, request);
+      return waiting.record.id;
+    }
     const chat = created(agent, role, cwd);
     chat.draft = kind === StartKind.Opening;
     chat.opening = false;
     active = fromPhone(request) ? active : chat.record.id;
     snapshot(chat, request);
     persist();
+    postChats();
     state(chat);
 
     return chat.record.id;

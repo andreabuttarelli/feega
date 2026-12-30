@@ -28,6 +28,10 @@ export function artifactHeard(path: string, artifact: ArtifactBytes | null) {
   loaded.bytes = { ...loaded.bytes, [path]: artifact };
 }
 
+export function forgetArtifacts(paths: string[]) {
+  paths.forEach((path) => requested.delete(path));
+}
+
 export function unaskedArtifacts(paths: string[]): string[] {
   const fresh = paths.filter((path) => !requested.has(path));
   fresh.forEach((path) => requested.add(path));

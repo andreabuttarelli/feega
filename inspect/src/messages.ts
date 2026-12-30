@@ -1962,7 +1962,7 @@ export type ViewMessage =
   | { kind: ToView.Awake; machine: string | null }
   | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.TreeSwitch; state: TreeSwitch }
-  | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
+  | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null; draft?: ChatRow }
   | { kind: ToView.ImportSessions; rows: SessionRow[] }
   | { kind: ToView.ImportResult; error: string | null }
   | { kind: ToView.Approvals; approvals: ApprovalRow[] }

@@ -1,8 +1,6 @@
 import { Home, type ProjectRow } from '../projects';
-import type { HomeRow } from './home-chats';
+import { START_LINE, type HomeRow } from './home-chats';
 import { ChatStatus } from './status';
-
-const START_LINE = 'Start here';
 
 type Input = { projects: ProjectRow[]; chats: { project: string }[]; held: Record<string, { text: string; at: number }>; cloud: boolean };
 
