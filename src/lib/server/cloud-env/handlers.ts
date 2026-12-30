@@ -5,12 +5,13 @@ import { can, OrgAction } from '$lib/org-roles';
 import { openOrg } from '$lib/server/cli-auth';
 import { bodyOf, Http, orgRoleOf, reject } from '$lib/server/cloud/access';
 import { isProjectId } from '$lib/server/projects/validate';
+import { Caller, machineCallerOf, type MachineAuth } from '$lib/server/cloud-sandbox/machine-auth';
 import type { TicketStore } from '$lib/server/cloud-sandbox/tarball-ticket';
 import { TicketRefusal } from '$lib/server/cloud-sandbox/tarball-ticket';
 import { isNames, issueSend, readSend, spendSend, SEND_TTL_MS } from './send';
 import { listEnv, putEnv, removeEnv } from './store';
 
-export type Context = { db: () => SupabaseClient };
+export type Context = { db: () => SupabaseClient; machine?: () => MachineAuth };
 
 type Opened = { db: SupabaseClient; userId: string; orgId: string; repo: string | null; name: string };
 
@@ -61,8 +62,36 @@ export async function listHandler(request: Request, projectId: string, ctx: Cont
   return answer({ vars: await listEnv(found.db, projectId) });
 }
 
+async function openPut(request: Request, projectId: string, ctx: Context): Promise<Pick<Opened, 'db' | 'userId' | 'orgId'> | Response> {
+  if (!isProjectId(projectId)) {
+    return reject('project_not_found', Http.NotFound);
+  }
+  if (!ctx.machine) {
+    return open(request, projectId, ctx, OrgAction.ManageSecrets);
+  }
+
+  const caller = await machineCallerOf(request, ctx.machine());
+  if (caller.kind === Caller.NotMachine) {
+    return open(request, projectId, ctx, OrgAction.ManageSecrets);
+  }
+  if (caller.kind === Caller.Refused) {
+    return reject('invalid_token', Http.Unauthorized);
+  }
+  if (!caller.projectId || caller.projectId !== projectId) {
+    return reject('wrong_project', Http.Forbidden);
+  }
+
+  const db = ctx.db();
+  const role = await orgRoleOf(db, caller.orgId, caller.userId);
+  if (!role || !can(role, OrgAction.ManageSecrets)) {
+    return reject('view_only', Http.Forbidden);
+  }
+
+  return { db, userId: caller.userId, orgId: caller.orgId };
+}
+
 export async function putHandler(request: Request, projectId: string, ctx: Context): Promise<Response> {
-  const found = await open(request, projectId, ctx, OrgAction.ManageSecrets);
+  const found = await openPut(request, projectId, ctx);
   if (found instanceof Response) {
     return found;
   }

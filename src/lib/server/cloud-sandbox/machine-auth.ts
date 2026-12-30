@@ -6,12 +6,12 @@ export enum Caller {
   Machine = 'machine'
 }
 
-export type MachineCaller = { kind: Caller.NotMachine } | { kind: Caller.Refused } | { kind: Caller.Machine; orgId: string; userId: string; sandboxId: string };
+export type MachineCaller = { kind: Caller.NotMachine } | { kind: Caller.Refused } | { kind: Caller.Machine; orgId: string; userId: string; sandboxId: string; projectId?: string };
 
 export type MachineAuth = {
   secret: string | undefined;
   nowMs: () => number;
-  live: (sandboxId: string) => Promise<{ orgId: string } | null>;
+  live: (sandboxId: string) => Promise<{ orgId: string; projectId?: string } | null>;
 };
 
 const BEARER = /^Bearer\s+/i;
@@ -25,5 +25,5 @@ export async function machineCallerOf(request: Request, auth: MachineAuth): Prom
   const claims = auth.secret ? await verifyCredential(token, auth.secret, auth.nowMs()) : null;
   const machine = claims ? await auth.live(claims.sbx) : null;
 
-  return claims && machine?.orgId === claims.org ? { kind: Caller.Machine, orgId: claims.org, userId: claims.sub, sandboxId: claims.sbx } : { kind: Caller.Refused };
+  return claims && machine?.orgId === claims.org ? { kind: Caller.Machine, orgId: claims.org, userId: claims.sub, sandboxId: claims.sbx, ...(machine.projectId && { projectId: machine.projectId }) } : { kind: Caller.Refused };
 }

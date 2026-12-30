@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { skippedReport } from './install-report';
-import { problemOf } from './start-problem';
+import { problemIn, problemOf } from './start-problem';
 
 const SVELTE_CONFIG_LOG = `The dev server exited (1). Fix the error in the logs, then start it again.
 at file:///tmp/fsp/hm/f-svelte/svelte.config.js?ts=1798130325773:1:7
@@ -71,5 +71,33 @@ describe('problemOf', () => {
 
   it('ignores terminal colours in the log', () => {
     expect(problemOf('\u001b[31mError: listen EADDRINUSE: address already in use :::3000\u001b[0m').sentence).toBe('another project uses port 3000.');
+  });
+
+  it('does not take an error code for a missing variable', () => {
+    expect(problemOf('Error [ERR_REQUIRE_ESM]: a dynamic import is required')).toEqual({ sentence: 'the project does not start.' });
+    expect(problemOf("missing file, code: 'MODULE_NOT_FOUND'").env).toBeUndefined();
+  });
+
+  it('names the missing variable when a config file is the one that asks for it', () => {
+    expect(problemOf('Error: missing STRIPE_KEY\n    at file:///shop/vite.config.js:1:7').env).toEqual(['STRIPE_KEY']);
+  });
+
+  it('names missing environment variables', () => {
+    expect(problemOf('Error: supabaseUrl is required. Set PUBLIC_SUPABASE_URL')).toEqual({
+      sentence: 'missing environment variable: PUBLIC_SUPABASE_URL.',
+      env: ['PUBLIC_SUPABASE_URL']
+    });
+    expect(problemOf('Error: missing STRIPE_KEY\nAUTH_SECRET is not set')).toEqual({
+      sentence: 'missing environment variables: STRIPE_KEY, AUTH_SECRET.',
+      env: ['STRIPE_KEY', 'AUTH_SECRET']
+    });
+  });
+
+  it('finds the missing variable above a stack trace longer than the reason', () => {
+    const trace = Array.from({ length: 12 }, (_, at) => `    at step${at} (file:///shop/node_modules/vite/dist/node/cli.js:${at}:1)`);
+    const output = ['Error: missing STRIPE_KEY', ...trace].join('\n');
+
+    expect(problemIn(trace.slice(-5).join('\n'), output).env).toEqual(['STRIPE_KEY']);
+    expect(problemIn('listen EADDRINUSE: address already in use :::3000', output)).toEqual({ sentence: 'another project uses port 3000.' });
   });
 });

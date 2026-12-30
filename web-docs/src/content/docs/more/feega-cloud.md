@@ -31,6 +31,8 @@ Until you save, the project exists only in the tab: it counts as unsaved changes
 
 Feega Cloud opens a project in a remote sandbox on every device, a computer or a phone. Opening the project card goes straight to it. If a live session of the project already exists, you join it instead.
 
+The editor and the chat open first, while your files arrive and the site gets ready. A message you write in the meantime is kept and leaves by itself when the project is ready.
+
 When the sandbox is not available, for example because of a usage limit or maintenance, the project opens in the browser as before. To choose, add `?runtime=browser` to the project address to run in the browser, or `?runtime=sandbox` to run in the sandbox.
 
 When your team reaches its usage limit while a machine is running, the editor says so ten minutes ahead and the machine sleeps after Feega saves your work. The project page explains why it stopped when you come back.
@@ -54,6 +56,8 @@ The preview says **Restarting your app…** until the app is back. If the VM its
 ## Keys of your site
 
 A site that needs keys (a `.env` file next to your code) shows a dialog when the app cannot start without them. Drop the `.env` file on it, choose the file, type the keys in, ask a teammate with a link, or ask your agent. Secret keys, such as a Stripe secret key, are left out unless you add them. Keys are saved encrypted and never shown again.
+
+When the site cannot start because a key is missing, the editor asks for it right there. Paste it, or choose your `.env` file, and the site starts. The key stays with the project and never goes in the chat.
 
 To see, replace, remove or add a key later, open **Keys** in the **...** menu of the project card. Set and missing keys are listed, secret keys sit in a folded row, and **save and restart the site** is enabled only when something changed. Dropping a `.env` file there lists what it would replace before anything is written. Only owners and admins of the team see this page.
 

@@ -147,7 +147,7 @@ import { variantPreviews } from './variant-proxy';
 import type { DynamicChoice, SharedChoice } from './variant-choice';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
-import { problemOf, type StartProblem } from './start-problem';
+import { problemIn, type StartProblem } from './start-problem';
 import { siteNode } from './own-node';
 import { revival } from './revival';
 import { commentsHost } from './comments';
@@ -349,6 +349,7 @@ import { fileAccessKeys } from './penpot/access-keys';
 import { fileTrustedHosts } from './penpot/hosts';
 import { penpotCredentials } from './penpot/credentials';
 import { projectVars } from './data/env-file';
+import { saveKeys } from './data/save-keys';
 import { HostPlace, penpotHost } from './penpot/penpot-import';
 import { penpotFile } from './penpot/client';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../sources';
@@ -436,7 +437,8 @@ const MINUTE_MS = 60_000;
 const PARKED_MS = 12 * 60 * MINUTE_MS;
 const ERROR = /error|failed|cannot|exception/i;
 
-const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
+const START_LINES = 80;
+const tailOf = (kept: string, line: string, lines = ERROR_LINES) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-lines).join('\n');
 const COMPILE_TIMEOUT_MS = 5000;
 const WARM_COMPILE_TIMEOUT_MS = 60_000;
 const TREE_SERVER_DOWN = 'The app of this worktree did not start.';
@@ -584,6 +586,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let route = startRoute;
   let lastError = '';
   let lastOutput = '';
+  let startOutput = '';
   const logs = logBuffer();
   let startedAt = 0;
   let nextPick = 0;
@@ -2692,6 +2695,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       void post({ kind: ToView.Logs, mode: LogsMode.Append, lines: added });
     }
     lastOutput = tailOf(lastOutput, line);
+    startOutput = tailOf(startOutput, line, START_LINES);
     if (ERROR.test(line)) {
       lastError = tailOf(lastError, line);
     }
@@ -3005,7 +3009,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const portOf = (started: Running) => Number(new URL(started.upstream).port) || null;
 
-  const troubleOf = (cause: StartCause | undefined, log: string): StartProblem | undefined => (revived.failed(cause) ? problemOf(log) : undefined);
+  const troubleOf = (cause: StartCause | undefined, log: string): StartProblem | undefined => {
+    const problem = problemIn(log, startOutput);
+
+    return revived.failed(cause) || problem.env ? problem : undefined;
+  };
 
   const STEP_EFFECTS: Partial<Record<Step, (started: Running) => StartProblem | undefined>> = {
     [Step.Restarting]: (started) => (started.attached ? troubleOf(StartCause.Unreachable, lastOutput) : undefined),
@@ -3072,6 +3080,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const signal = (cancel = new AbortController()).signal;
     lastError = '';
     lastOutput = '';
+    startOutput = '';
     await showPresence();
     post({ kind: ToView.Server, state: restarting ? ServerState.Restarting : ServerState.Starting });
     const hooks = {
@@ -3376,6 +3385,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
     [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
+    [ToHost.SaveKeys]: async (m) => {
+      const cloudProject = process.env.FEEGA_CLOUD_PROJECT;
+      const saveEnv = platform.teams?.saveEnv;
+      const saveCloud = cloudProject && saveEnv ? (vars: { key: string; value: string }[]) => saveEnv(cloudProject, vars).then(() => undefined) : undefined;
+      const result = await saveKeys({ root: appRootNow(), vars: m.vars, host: process.env, saveCloud });
+      if (!result.saved) {
+        await post({ kind: ToView.KeysSaved, ok: false, reason: result.reason });
+        return;
+      }
+
+      await post({ kind: ToView.KeysSaved, ok: true });
+      SERVER_ACTIONS[ServerAction.Restart]();
+    },
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),
     [ToHost.SignInSkip]: () => browserSession.skip(),

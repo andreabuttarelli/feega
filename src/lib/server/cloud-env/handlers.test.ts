@@ -11,8 +11,9 @@ vi.mock('$lib/server/cli-auth', () => ({
 
 import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
+import { mintCredential } from '$lib/server/cloud-sandbox/machine-credential';
 import { fakeVaultDb } from './testing/fake-vault-db';
-import { deleteHandler, listHandler, putHandler } from './handlers';
+import { deleteHandler, listHandler, putHandler, type Context } from './handlers';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
@@ -251,4 +252,67 @@ describe('env vars per role, as the table says', () => {
       expect((await putHandler(put([{ key: 'A', value: '1' }]), PROJECT, env)).status).toBe(can(role, OrgAction.ManageSecrets) ? 200 : 403);
     });
   }
+});
+
+describe('env vars from a cloud sandbox machine', () => {
+  const SECRET = 'test-relay-secret';
+  const NOW = 1_000_000;
+
+  async function machineReq(method: string, url: string, body?: unknown) {
+    const token = await mintCredential({ sbx: 'sbx-1', org: ORG, sub: 'ada' }, SECRET, NOW);
+    return new Request(url, {
+      method,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+    });
+  }
+
+  function machineCtx(role: string | null, sandboxProject: string): Context {
+    const db = fakeDb({
+      team_projects: [
+        { id: PROJECT, org_id: ORG, name: 'shop' },
+        { id: OTHER_PROJECT, org_id: ORG, name: 'other' }
+      ],
+      orgs_members: role ? [{ org_id: ORG, user_id: 'ada', role }] : []
+    });
+    return {
+      db: () => Object.assign(fakeVaultDb(), { from: db.from.bind(db) }),
+      machine: () => ({
+        secret: SECRET,
+        nowMs: () => NOW,
+        live: async (id) => (id === 'sbx-1' ? { orgId: ORG, projectId: sandboxProject } : null)
+      })
+    };
+  }
+
+  it('accepts PUT from the machine of its own project when the person may manage secrets', async () => {
+    const ctx = machineCtx('owner', PROJECT);
+    const req = await machineReq('PUT', 'https://oh.feega.app/x', { vars: [{ key: 'API_KEY', value: '123' }] });
+
+    expect((await putHandler(req, PROJECT, ctx)).status).toBe(200);
+  });
+
+  it('refuses PUT from a machine of another project', async () => {
+    const ctx = machineCtx('owner', OTHER_PROJECT);
+    const req = await machineReq('PUT', 'https://oh.feega.app/x', { vars: [{ key: 'API_KEY', value: '123' }] });
+
+    expect((await putHandler(req, PROJECT, ctx)).status).toBe(403);
+  });
+
+  it('refuses PUT from a machine when the person lost ManageSecrets', async () => {
+    const ctx = machineCtx('developer', PROJECT);
+    const req = await machineReq('PUT', 'https://oh.feega.app/x', { vars: [{ key: 'API_KEY', value: '123' }] });
+
+    expect((await putHandler(req, PROJECT, ctx)).status).toBe(403);
+  });
+
+  it('keeps GET and DELETE closed to machines', async () => {
+    mocks.signedOut = true;
+    const ctx = machineCtx('owner', PROJECT);
+    const getReq = await machineReq('GET', 'https://oh.feega.app/x');
+    const delReq = await machineReq('DELETE', 'https://oh.feega.app/x?key=API_KEY');
+
+    expect((await listHandler(getReq, PROJECT, ctx)).status).toBe(401);
+    expect((await deleteHandler(delReq, PROJECT, ctx)).status).toBe(401);
+  });
 });

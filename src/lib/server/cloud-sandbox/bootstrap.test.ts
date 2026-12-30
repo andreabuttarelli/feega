@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,8 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { factsOf, usualOf, InstallPhase } from './opening-steps';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { storeFailure, parseFailure, ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostFetchScript, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
+import { OPENS_NO_FILES } from '../../../../packages/share-protocol/src/live';
+import { storeFailure, parseFailure, ADAPTER_DIR, BROWSERS_DIR, OpenKind, FilesWait, FILES_MARK_ENV, filesGuard, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostFetchScript, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -210,7 +211,7 @@ describe('the bootstrap script', () => {
   });
 
   it('names the step that failed and the last line of the log in the stage file', () => {
-    expect(script).toContain('trap \'echo "failed:$STEP:$(last_error)" > /vercel/.feega-stage\' ERR');
+    expect(script).toContain('trap \'WHY=$(last_error); stop_host; echo "failed:$STEP:$WHY" > /vercel/.feega-stage\' ERR');
     for (const step of ['host', 'tarball', 'start']) {
       expect(script).toContain(`step ${step}`);
     }
@@ -257,9 +258,18 @@ describe('the app folder', () => {
     expect(hostScript('apps/web')).toContain('export FEEGA_APP=apps/web');
   });
 
+  it.each([['feega: opens before the site', 'starting\nearly'], ['', 'starting']])('says whether the editor can be entered before the site: %s', (line, said) => {
+    const dir = mkdtempSync(join(tmpdir(), 'early-'));
+    writeFileSync(join(dir, 'feega.log'), `feega: editor first\n${line}\n${SHARE_LIVE}\n`);
+
+    expect(execFileSync('bash', ['-c', inTmp(appProbe(), dir)], { encoding: 'utf8' }).trim()).toBe(said);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('is remembered in the sandbox, so a wake opens the same app without being told', () => {
     expect(hostScript('apps/web')).toContain('echo apps/web > /vercel/.feega-app');
     expect(hostScript()).toContain('export FEEGA_APP="$(cat /vercel/.feega-app)"');
+    expect(hostScript()).toContain('export FEEGA_CHOICE_FILE=/vercel/.feega-app');
     expect(hostScript()).not.toContain('> /vercel/.feega-app');
   });
 
@@ -395,6 +405,7 @@ describe('the app probe', () => {
     expect(appOf('up\nanswer:200\n')).toMatchObject({ answer: 200 });
     expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '', answer: null });
     expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [], env: [], named: [], output: '', answer: null });
+    expect(appOf('starting\nearly\n')).toMatchObject({ state: 'starting', early: true });
     expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '', answer: null });
     expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '', answer: null });
     expect(appOf('')).toBeNull();
@@ -431,8 +442,8 @@ describe('the host install', () => {
 
     expect(job).toBeGreaterThan(-1);
     expect(job).toBeLessThan(script.indexOf('curl -fsSL'));
-    expect(script.indexOf('wait $HOST_JOB')).toBeGreaterThan(script.indexOf('tar xzf'));
-    expect(script.indexOf('wait $HOST_JOB')).toBeLessThan(script.indexOf(`echo ${Stage.Starting}`));
+    expect(script.indexOf('\nwait $HOST_JOB')).toBeGreaterThan(script.indexOf('tar xzf'));
+    expect(script.indexOf('\nwait $HOST_JOB')).toBeLessThan(script.indexOf(`echo ${Stage.Starting} >`));
   });
 });
 
@@ -649,8 +660,8 @@ describe('seeding the environment from the example file', () => {
   it('runs before the host starts', () => {
     const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
 
-    expect(script.indexOf('.feega-env')).toBeGreaterThan(script.indexOf('tar xzf'));
-    expect(script.indexOf('.feega-env')).toBeLessThan(script.indexOf('nohup node'));
+    expect(script.indexOf(': > /vercel/.feega-env')).toBeGreaterThan(script.indexOf('tar xzf'));
+    expect(script.indexOf(': > /vercel/.feega-env')).toBeLessThan(script.indexOf('touch /vercel/.feega-files'));
   });
 });
 
@@ -916,7 +927,7 @@ describe('the unsaved changes probe against a real folder', () => {
     const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
 
     expect(script.indexOf('touch /vercel/.feega-baseline')).toBeGreaterThan(script.indexOf('corepack enable'));
-    expect(script.indexOf('touch /vercel/.feega-baseline')).toBeLessThan(script.indexOf('nohup node'));
+    expect(script.indexOf('touch /vercel/.feega-baseline')).toBeLessThan(script.indexOf('touch /vercel/.feega-files'));
   });
 
   it('records what the start changed by itself once the app is up, so it is not counted as the person\'s work', () => {
@@ -934,5 +945,68 @@ describe('the reason of a failed start, as the row keeps it', () => {
 
     expect(stored.length).toBeLessThanOrEqual(COLUMN_LIMIT);
     expect(parseFailure(stored)).toMatchObject({ stage: 'start', reason: expect.stringContaining('Cannot find module') });
+  });
+});
+
+describe('opening the editor before the files arrive', () => {
+  it('starts the host before fetching, writes the marker after restore, and stops the host on error', () => {
+    const restore = { link: 'https://storage.test/copy.tgz', old: null };
+    const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.9.1', restore });
+    const earlyHost = script.indexOf(`export ${FILES_MARK_ENV}=/vercel/.feega-files`);
+    const fetchAt = script.indexOf('curl -fsSL -o /vercel/repo.tgz');
+    const restoreAt = script.indexOf('step restore');
+    const markerAt = script.indexOf('touch /vercel/.feega-files');
+    const startAt = script.indexOf('step start');
+
+    expect(earlyHost).toBeGreaterThan(-1);
+    expect(earlyHost).toBeLessThan(fetchAt);
+    expect(script.indexOf('corepack enable')).toBeLessThan(markerAt);
+    expect(restoreAt).toBeLessThan(markerAt);
+    expect(markerAt).toBeLessThan(startAt);
+    expect(script).toContain('stop_host; echo "failed:');
+    expect(script).toContain(`( ${hostScript()} )`);
+    expect(hostRestart('apps/web')).not.toContain(FILES_MARK_ENV);
+  });
+
+  it('starts the early host outside the app folder while waiting for the marker', () => {
+    const text = hostScript(null, null, FilesWait.Mark);
+
+    expect(text).toContain('cd /vercel/feegahost');
+    expect(text).toContain(`export ${FILES_MARK_ENV}=/vercel/.feega-files`);
+    expect(hostScript()).toContain('cd /vercel/app');
+  });
+
+  it('keeps filesGuard closed when only the early share is live without files', () => {
+    const guardOn = (setup: (dir: string) => void): boolean => {
+      const dir = mkdtempSync(join(tmpdir(), 'guard-'));
+      setup(dir);
+      const out = execFileSync('bash', ['-c', `${inTmp(filesGuard(), dir)} && echo YES || echo NO`], { encoding: 'utf8' }).trim();
+      rmSync(dir, { recursive: true, force: true });
+
+      return out === 'YES';
+    };
+
+    expect(guardOn((dir) => writeFileSync(join(dir, 'feega.log'), `${OPENS_NO_FILES}\n${SHARE_LIVE}\n`))).toBe(false);
+    expect(guardOn((dir) => (writeFileSync(join(dir, 'feega.log'), `${OPENS_NO_FILES}\n${SHARE_LIVE}\n`), writeFileSync(join(dir, '.feega-files'), '')))).toBe(true);
+    expect(guardOn((dir) => writeFileSync(join(dir, 'feega.log'), `${SHARE_LIVE}\n`))).toBe(true);
+    expect(guardOn((dir) => writeFileSync(join(dir, 'boot.log'), 'boot: start\n'))).toBe(true);
+  });
+
+  it('does not say the editor can be entered once its host has died', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'probe-dead-'));
+    const gone = spawnSync('true').pid;
+    writeFileSync(join(dir, 'feega.log'), `${OPENS_NO_FILES}\n${SHARE_LIVE}\n`);
+    writeFileSync(join(dir, 'feega.pid'), String(gone));
+
+    expect(execFileSync('bash', ['-c', inTmp(appProbe(), dir)], { encoding: 'utf8' }).trim()).toBe('starting');
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reports starting and early in appProbe when the host opens before the files', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'probe-files-'));
+    writeFileSync(join(dir, 'feega.log'), `${OPENS_NO_FILES}\n${SHARE_LIVE}\n`);
+
+    expect(execFileSync('bash', ['-c', inTmp(appProbe(), dir)], { encoding: 'utf8' }).trim()).toBe('starting\nearly');
+    rmSync(dir, { recursive: true, force: true });
   });
 });
