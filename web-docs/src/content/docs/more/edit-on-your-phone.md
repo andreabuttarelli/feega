@@ -27,6 +27,8 @@ In the Feega app on iPad, a window wider than 600 px opens the desktop editor wi
 
 On the home screen of the Feega app, **your computers** lists the other computers on your account, with **online** or **offline**. Click an online one to open its editor in a new window on this computer. The project, dev server and agents stay on that computer.
 
+If you close a project or quit Feega on a Mac while other devices are connected to it, Feega asks first, because closing disconnects them.
+
 If it cannot open, the home says what to do: on that computer, open the project and click the phone icon. In the browser, **Open** on a computer's row at `/app/hosts` does the same.
 
 ## The same chat
