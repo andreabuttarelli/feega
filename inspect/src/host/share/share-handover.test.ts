@@ -38,7 +38,7 @@ it('tells the next controller how visitors are connected, and forgets it when th
   const told = vi.fn();
   const second = share.control(hooks({ onTransport: told }));
   await Promise.resolve();
-  expect(told).toHaveBeenCalledExactlyOnceWith(Transport.P2p);
+  expect(told.mock.calls).toEqual([[Transport.P2p]]);
 
   await second.stop('s1');
   const later = vi.fn();
