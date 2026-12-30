@@ -7,6 +7,7 @@ import { Gate, gateOf, landingOf } from '../src/gate';
 import { EditorLayer } from '../src/editor/EditorLayer';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
+import { UpdateProvider } from '../src/update/use-update';
 import { color } from '../src/theme';
 
 function Routes() {
@@ -64,11 +65,13 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.panel }}>
       <AppStateProvider>
-        <BillingProvider>
-          <StatusBar style="light" />
-          <Routes />
-          <EditorLayer />
-        </BillingProvider>
+        <UpdateProvider>
+          <BillingProvider>
+            <StatusBar style="light" />
+            <Routes />
+            <EditorLayer />
+          </BillingProvider>
+        </UpdateProvider>
       </AppStateProvider>
     </GestureHandlerRootView>
   );
