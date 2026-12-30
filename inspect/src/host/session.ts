@@ -1,4 +1,6 @@
 import { spoilTurns, turnsImported, turnsRewrote, type HostWrite } from './ai/turn-changes';
+import { planLogins, systemRun, systemSpawn, systemTimer } from './ai/plan-login';
+import { PlanState } from '../plan-login';
 import { spotOf } from './change-spot';
 import { readRolesCache, rolesCacheFile, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
@@ -656,10 +658,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const team = teamOf({ saved: platform.stored<Team>(Stored.Team), known: () => usesAgents(root, platform.stored(Stored.AiChats)) });
   let signedIn = false;
   let feegaModelsOn = false;
+  let ownPlans: string[] = [];
+  const plans =
+    process.env.FEEGA_OWN_PLANS === '1'
+      ? planLogins({
+          spawn: systemSpawn,
+          run: systemRun,
+          post: (rows) => {
+            ownPlans = rows.filter((row) => row.state === PlanState.In).map((row) => row.agent);
+            void post({ kind: ToView.Plans, plans: rows });
+          },
+          now: Date.now,
+          setTimer: systemTimer
+        })
+      : null;
   const agentEnv = (): AgentEnv => {
     const env = (platform.ai?.env ?? (() => machineEnv()))();
 
-    return { ...env, feega: env.onlyFeega === true || (signedIn && feegaModelsOn) };
+    return { ...env, feega: env.onlyFeega === true || (signedIn && feegaModelsOn), ...(plans ? { ownPlans } : {}) };
   };
   const firstProvider = (): string | null => acpAgents(agentEnv()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider(), team) });
@@ -3398,6 +3414,26 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.KeysSaved, ok: true });
       SERVER_ACTIONS[ServerAction.Restart]();
     },
+    [ToHost.PlansList]: async () => {
+      if (!plans) {
+        await post({ kind: ToView.Plans, plans: [] });
+        return;
+      }
+
+      await plans.list();
+    },
+    [ToHost.PlanStart]: async (m) => {
+      await plans?.start(m.agent);
+    },
+    [ToHost.PlanCode]: (m) => {
+      plans?.code(m.agent, m.code);
+    },
+    [ToHost.PlanCancel]: (m) => {
+      plans?.cancel(m.agent);
+    },
+    [ToHost.PlanLeave]: async (m) => {
+      await plans?.leave(m.agent);
+    },
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),
     [ToHost.SignInSkip]: () => browserSession.skip(),
@@ -3971,6 +4007,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       close();
       [welcome, ...welcomes.values()].forEach((each) => each.release());
       ai.close();
+      plans?.stop();
       awake.release();
       await runsNow?.closeAll(outlivesEditor);
       live.dispose();

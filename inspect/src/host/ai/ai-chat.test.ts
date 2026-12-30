@@ -46,11 +46,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; ownPlans?: AcpId[]; lacks?: string; settingUp?: () => boolean };
 
 let runnerAutos = 0;
 
-function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, ownPlans, lacks, settingUp, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -89,13 +89,13 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
   const open: OpenAgent = async (launch, deps) => {
     opened.push(deps.fork ?? deps.resume);
     launched.push(launch);
-    const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
+    const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags], ...(launch.cleanEnv && { cleanEnv: true }) }, deps);
     const close = session.close;
     return { ...session, close: () => (closedSessions.push(session.id), close()) };
   };
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }) }),
+    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }), ...(ownPlans && { ownPlans }) }),
     open,
     settingUp,
     confirm: async () => confirmed,
@@ -2214,5 +2214,40 @@ describe('the record of a turn', () => {
     expect(t.turns()[1]).toMatchObject({ model: 'haiku', end: TurnEnd.Stopped });
     expect(JSON.stringify(t.turns())).not.toMatch(/wait|a\.txt/);
     t.chat.close();
+  });
+});
+
+describe('own plan agent environment', () => {
+  it('drops ANTHROPIC_API_KEY in Cloud and keeps it on a computer', async () => {
+    const cloudDump = join(mkdtempSync(join(tmpdir(), 'acp-env-cloud-')), 'env.json');
+    const localDump = join(mkdtempSync(join(tmpdir(), 'acp-env-local-')), 'env.json');
+    const previous = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'sk-ant-site';
+
+    try {
+      const cloud = setup({ cloud: true, ownPlans: [AcpId.Claude], ready: [AcpId.Claude], flags: [`envfile=${cloudDump}`] });
+      await cloud.chat.start(AcpId.Claude);
+      await eventually(() => existsSync(cloudDump));
+      const cloudEnv = JSON.parse(readFileSync(cloudDump, 'utf8'));
+
+      expect(cloud.launched[0]?.cleanEnv).toBe(true);
+      expect(cloudEnv).not.toHaveProperty('ANTHROPIC_API_KEY');
+      cloud.chat.close();
+
+      const local = setup({ cloud: false, ready: [AcpId.Claude], flags: [`envfile=${localDump}`] });
+      await local.chat.start(AcpId.Claude);
+      await eventually(() => existsSync(localDump));
+      const localEnv = JSON.parse(readFileSync(localDump, 'utf8'));
+
+      expect(local.launched[0]?.cleanEnv).toBeUndefined();
+      expect(localEnv.ANTHROPIC_API_KEY).toBe('sk-ant-site');
+      local.chat.close();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.ANTHROPIC_API_KEY;
+      } else {
+        process.env.ANTHROPIC_API_KEY = previous;
+      }
+    }
   });
 });

@@ -299,7 +299,8 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Personas]: Show.Nobody,
   [ToView.Reviews]: Show.Nobody,
   [ToView.RemoteWrite]: Show.Nobody,
-  [ToView.KeysSaved]: Show.Nobody
+  [ToView.KeysSaved]: Show.Nobody,
+  [ToView.Plans]: Show.Nobody
 };
 
 const treated = (treatment: Treatment, text: string, message: View, origin: string, visitor: VisitorInfo, webUrl: string, host: string | undefined, standing: Standing): Filtered => {

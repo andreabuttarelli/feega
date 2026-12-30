@@ -9,7 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
-import { AcpId, acpAgents, Billing, billingOf, launchOf, runnable, usesGateway, type AcpAgent } from './acp-agents';
+import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
 import { MODEL_CONFIG, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
@@ -46,6 +46,7 @@ import { helperAllowed, isOffer, pickHelper, unmet, type HelperAsk, type Offer }
 import { loginByUse, type RunStatus } from './login-billing';
 import { ProbeState, providerProbes, type ProbeEntry, type ProbeOutcome, type SavedProbes } from './provider-probes';
 import { childEnvOf } from '../child-env';
+import { cleanEnv } from './plan-login';
 import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
@@ -155,8 +156,10 @@ function refusalFor(agent: AcpAgent, env: AgentEnv): string {
     return SIGN_IN_FOR_FEEGA;
   }
 
-  return env.onlyFeega ? ONLY_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`;
+  return !offered(env, agent.id) ? ONLY_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`;
 }
+
+const usesOwnPlan = (env: AgentEnv, id: AcpId): boolean => !usesGateway(id) && env.onlyFeega === true && env.ownPlans?.includes(id) === true;
 
 const metaOf = (record: ChatRecord): ChatMeta => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, createdAt: record.createdAt, updatedAt: record.updatedAt, ...launchedOf(record) });
 
@@ -970,7 +973,7 @@ export function aiChat(deps: AiChatDeps) {
   async function launchFor(id: AcpId, adapted: boolean, chat: string, elsewhere: FeegaModel | null): Promise<Launch | null> {
     const launch = adapted ? deps.adapters.launch(id) : launchOf(id)!;
     if (!usesGateway(id)) {
-      return launch;
+      return usesOwnPlan(deps.env(), id) ? { ...launch, cleanEnv: true } : launch;
     }
     if (!(await deps.gateway?.())) {
       return null;
@@ -1119,7 +1122,7 @@ export function aiChat(deps: AiChatDeps) {
 
   function created(asked: AcpId, role: RoleStart | null, cwd?: string): Chat {
     load();
-    const agent = deps.env().onlyFeega ? AcpId.Feega : asked;
+    const agent = offered(deps.env(), asked) ? asked : AcpId.Feega;
     const now = deps.now();
     const chat = chatOf({ id: deps.newId(), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, title: '', createdAt: now, updatedAt: now, sessionId: null, mode: null, modes: [], configs: [], chosen: { ...lastChosen(agent) }, items: [], ...(cwd && { cwd }) }, true);
     chats.set(chat.record.id, chat);
@@ -2045,7 +2048,11 @@ export function aiChat(deps: AiChatDeps) {
     return deps.adapters.ready(agent.id) ? deps.adapters.launch(agent.id) : null;
   };
 
-  const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => ({ ...childEnvOf(process.env), ...ownLaunch(agent)?.env });
+  const launchEnv = (agent: AcpAgent): NodeJS.ProcessEnv => {
+    const base = usesOwnPlan(deps.env(), agent.id) ? cleanEnv(process.env) : childEnvOf(process.env);
+
+    return { ...base, ...ownLaunch(agent)?.env };
+  };
 
   const billings = new Map<AcpId, { billing: Billing; at: number }>();
 
