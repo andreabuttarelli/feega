@@ -25,6 +25,8 @@ Look at any branch while agents work, open Cloud projects with your own Claude o
 - Changing a shared style counts every place that uses it, whatever the quotes
 - Attributes written with spaces around the equals sign are read correctly
 - Feega is always in the provider list, with a sign in, and its models load on the home screen
+- A folder in Documents opens its project on the Mac
+- Vite projects start again on older Node 20 versions
 
 ## 0.13.0
 
