@@ -5,6 +5,7 @@ import { isCrowded } from '../crowded';
 import { AcpId } from './acp-agents';
 import { AgentEventKind, ConfigCategory, type AgentSession } from './agent-session';
 import { AppCategory, AppsStep } from '../apps-view';
+import type { Adapters } from './adapters';
 import { homeApps } from '../home/home-apps';
 import { homeAi, HomeAiMode, waitTransport } from './home-ai';
 import type { Transport } from '../platform';
@@ -45,6 +46,31 @@ function fakeSession(id: string, configs: { id: string; name: string; category: 
 }
 
 describe('homeAi', () => {
+  it('answers with the Feega models on Home once the account has credits', async () => {
+    const sent: ViewMessage[] = [];
+    const modelConfig = { id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'sonnet', values: [{ id: 'sonnet', name: 'Sonnet', description: '' }] };
+    const open = vi.fn(async (_launch, deps) => {
+      deps.emit({ kind: AgentEventKind.Config, options: [modelConfig] }, 0);
+
+      return fakeSession('sess-feega', [modelConfig]);
+    });
+    const adapters = { ready: () => true, install: async () => undefined, launch: () => ({ command: 'adapter', args: [] }), remove: async () => undefined } as unknown as Adapters;
+    const home = homeAi({
+      root: '/tmp',
+      env: TEST_ENV,
+      open,
+      adapters,
+      account: { gateway: async () => ({ url: 'https://oh.test/api/v1/ai', token: 'account' }), credits: async () => ({ balance: 10, buyUrl: '', enabled: true }) },
+      post: (m) => sent.push(m)
+    });
+
+    await home.hear({ kind: ToHost.AiStart, agent: AcpId.Feega });
+    await home.hear({ kind: ToHost.AiWake });
+
+    await vi.waitFor(() => expect(sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config)).toBe(true));
+    await home.stop();
+  });
+
   it('answers AiList, AiStart, and AiWake with providers and live models while waiting on Home', async () => {
     const sent: ViewMessage[] = [];
     const modelConfig = { id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'sonnet', values: [{ id: 'sonnet', name: 'Sonnet', description: '' }] };

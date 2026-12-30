@@ -3061,6 +3061,19 @@ import { canvasSurface } from './canvas-surface';
     }
   });
 
+  let homeEmail: string | null | undefined;
+
+  $effect(() => {
+    if (!atHome || !home.view) {
+      return;
+    }
+    const was = homeEmail;
+    homeEmail = home.view.email;
+    if (was !== undefined && was !== homeEmail) {
+      toHost({ kind: ToHost.AiList });
+    }
+  });
+
   function sendAtHome(text: string): boolean {
     if (atHome) {
       greeter.converse(text);

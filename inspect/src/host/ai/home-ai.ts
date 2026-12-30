@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../messages';
+import { ToHost, ToView, type AiCredits, type HostMessage, type ViewMessage } from '../../messages';
 import { machineEnv, type AgentEnv } from '../agents';
 import type { Transport } from '../platform';
 import { acpAgents, AcpId, billingOf } from './acp-agents';
@@ -12,6 +12,7 @@ import { adapters, npmBundledCli, npmVersions, runNpm, type Adapters } from './a
 import type { OpenAgent } from './agent-session';
 import { aiChat, StartKind } from './ai-chat';
 import { hasCompaction } from './auto-compact';
+import type { GatewayAccess } from './credits-relay';
 import { codexListed } from './listed-models';
 import { Policy } from './permission-policy';
 
@@ -39,7 +40,14 @@ export enum HomeAiMode {
   ListOnly = 'list-only'
 }
 
+export type HomeAccount = {
+  gateway: () => Promise<GatewayAccess | null>;
+  credits: () => Promise<AiCredits | null>;
+};
+
 export type HomeAiDeps = {
+  account?: HomeAccount;
+  adapterDir?: string;
   root?: string;
   env?: () => AgentEnv;
   open?: OpenAgent;
@@ -90,10 +98,26 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     return listOnlyAi(env, deps.post);
   }
   let stopped = false;
+  let feegaOn = false;
+  let chosen: AcpId | null = null;
   let policy = Policy.Auto;
+
+  const credits = async (): Promise<AiCredits | null> => {
+    const found = (await deps.account?.credits().catch(() => null)) ?? null;
+    feegaOn = found?.enabled === true;
+
+    return found;
+  };
+
+  const homeEnv = (): AgentEnv => {
+    const found = env();
+
+    return { ...found, feega: found.onlyFeega === true || feegaOn };
+  };
+
   const root = deps.root ?? emptyFolder();
   const installed = deps.adapters ?? adapters({
-    dir: join(tmpdir(), ADAPTER_DIR),
+    dir: deps.adapterDir ?? join(tmpdir(), ADAPTER_DIR),
     node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } },
     npm: runNpm,
     smoke: smokeTest,
@@ -105,7 +129,9 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
   const ai = aiChat({
     idleMs: IDLE_MS,
     root: () => root,
-    env,
+    env: homeEnv,
+    gateway: deps.account?.gateway,
+    credits,
     open: deps.open ?? openAcpAgent,
     listed: (agent) => (agent === AcpId.Codex ? codexListed() : null),
     confirm: async () => false,
@@ -133,9 +159,18 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
 
   const handles = (message: HostMessage): boolean => HOME_AI_KINDS.has(message.kind);
 
+  const feegaReady = async (): Promise<void> => {
+    if (chosen === AcpId.Feega && !feegaOn) {
+      await credits();
+    }
+  };
+
   const hear = (message: HostMessage): Promise<void> | void => {
     if (stopped) {
       return;
+    }
+    if (message.kind === ToHost.AiStart || message.kind === ToHost.AiSwitch) {
+      chosen = message.agent;
     }
     if (message.kind === ToHost.AiList) {
       ai.list();
@@ -146,10 +181,10 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
       return;
     }
     if (message.kind === ToHost.AiWake) {
-      return ai.wake(message.chat);
+      return feegaReady().then(() => ai.wake(message.chat));
     }
     if (message.kind === ToHost.AiSwitch) {
-      return ai.switchAgent(message.agent, message.chat);
+      return feegaReady().then(() => ai.switchAgent(message.agent, message.chat));
     }
     if (message.kind === ToHost.AiConfig) {
       return ai.setConfig(message.id, message.value, message.chat);

@@ -15,7 +15,7 @@ import { AppPresence } from '../../inspect/src/app-presence';
 import { isPlainFolder } from '../../inspect/src/host/plain-folder';
 import { isCrowded } from '../../inspect/src/host/crowded';
 import { friendlyReason } from '../../inspect/src/host/first-run';
-import { nodePlatform } from '../../inspect/src/host/node-platform';
+import { adapterDirOf, nodePlatform } from '../../inspect/src/host/node-platform';
 import type { Platform } from '../../inspect/src/host/platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { NoticeSurface, TERMINAL_NOTICE, noticeOnce } from '../../inspect/src/host/telemetry-notice';
@@ -64,7 +64,7 @@ import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { Place } from '../../inspect/src/host/share/standing';
 import { policyOf } from '../../inspect/src/host/share/p2p/candidates';
 import { loadRuntime } from '../../inspect/src/host/share/p2p/datachannel-runtime';
-import { accountStoreOf, callerTokenOf, cloudApiOf, relayUrlOf } from './cloud';
+import { accountStoreOf, callerTokenOf, cloudApiOf, homeAccountOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
@@ -677,7 +677,7 @@ async function main(): Promise<number> {
     return KEEP_RUNNING;
   }
   if (args.waits) {
-    waitingAi = homeAi({ post: (message) => void transport.send(message) });
+    waitingAi = homeAi({ account: homeAccountOf(account, accountApi), adapterDir: adapterDirOf(hostEnv), post: (message) => void transport.send(message) });
     const post = (message: ViewMessage) => void transport.send(message);
     const waiting = waitTransport(transport, waitingAi, homeApps({ api: accountApi.apps, signedIn: async () => Boolean(await account.read()), post, openExternal: openUrl, log: say }));
     say(upLine(editor.url));

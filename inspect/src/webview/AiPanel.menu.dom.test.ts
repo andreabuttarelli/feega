@@ -22,6 +22,7 @@ beforeEach(() => {
     ],
     agentsHeard: true,
     plans: [],
+    credits: null,
     listed: true,
     agent: null,
     chat: null,
@@ -180,6 +181,36 @@ describe('AiPanel provider, model, and reasoning menus', () => {
 
     expect(ai.agent).toBe(AcpId.Claude);
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.Claude }));
+  });
+
+  const feega = (installed: boolean) => ({ id: AcpId.Feega, label: 'Feega', installed, adapter: true, install: '' });
+  const providerRow = (tohost: ReturnType<typeof vi.fn>) => {
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+    tapMore();
+    (document.querySelector('[data-testid="menu-row-provider"]') as HTMLButtonElement).click();
+    flushSync();
+
+    return document.querySelector('[data-testid="menu-row-agent-feega"]') as HTMLButtonElement | null;
+  };
+
+  it('offers Feega with a sign in when nobody is signed in, and asks for it on a click', () => {
+    Object.assign(ai, { agents: [...ai.agents, feega(false)], credits: null, agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready });
+    const tohost = vi.fn();
+
+    const row = providerRow(tohost);
+    row?.click();
+    flushSync();
+
+    expect(row?.textContent).toContain('sign in');
+    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.SignIn });
+    expect(ai.agent).toBe(AcpId.Claude);
+  });
+
+  it('hides Feega when the account is known and its models are off', () => {
+    Object.assign(ai, { agents: [...ai.agents, feega(false)], credits: { balance: 0, buyUrl: '', enabled: false }, agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready });
+
+    expect(providerRow(vi.fn())).toBeNull();
   });
 
   it('lists what to add, the apps and the model on one page', () => {

@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-Feega credits pay for models that run on Feega. In the editor, **Feega** shows up in the provider menu next to Claude Code, Codex and the others. It needs a Feega account and a credit balance, and nothing else on your machine.
+Feega credits pay for models that run on Feega. In the editor, **Feega** shows up in the provider menu next to Claude Code, Codex and the others. It needs a Feega account and a credit balance, and nothing else on your machine. When you are not signed in, its row says **sign in**: click it to open the sign-in page.
 
 ## Monthly plans
 

@@ -121,7 +121,8 @@
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import type { AcpAgent } from '../host/ai/acp-agents';
+  import { BLOCK_MESSAGES, choosable, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, NEW_TAG, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -318,7 +319,9 @@
   const current = $derived(ai.agents.find((a) => a.id === store.agent));
   const available = $derived(ai.agents.filter((a) => a.installed));
   const NEW_CHAT_KEY = 'n';
-  const missing = $derived(ai.agents.filter((a) => !a.installed));
+  const SIGN_IN_TAG = 'sign in';
+  const offered = $derived(choosable(ai.agents, ai.credits));
+  const missing = $derived(ai.agents.filter((a) => !offered.includes(a)));
   const hasPlans = $derived(ai.plans.length > 0);
   const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined) || hasPlans);
   let planLoginOpen = $state(false);
@@ -587,7 +590,7 @@
       adds,
       [{ kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) }],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) })), ...(hasPlans ? [[{ kind: RowKind.Action as const, id: 'own-plan', label: 'use your own plan', icon: KeyRound, run: closing(openPlanLogin) }]] : [])] },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [offered.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), tag: one.installed ? undefined : SIGN_IN_TAG, on: one.id === store.agent, run: one.installed ? () => pick(one.id) : closing(() => use(one)) })), ...(hasPlans ? [[{ kind: RowKind.Action as const, id: 'own-plan', label: 'use your own plan', icon: KeyRound, run: closing(openPlanLogin) }]] : [])] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
@@ -651,6 +654,14 @@
     input.style.height = `${Math.min(input.scrollHeight, column ? COLUMN_MAX_PX : COMPOSER_MAX_PX)}px`;
     wrapped = text.trim() !== '' && (wrapped || input.scrollHeight > (column ? COLUMN_ONE_LINE_PX : ONE_LINE_PX));
   });
+
+  function use(agent: AcpAgent) {
+    if (!agent.installed) {
+      tohost({ kind: ToHost.SignIn });
+      return;
+    }
+    pick(agent.id);
+  }
 
   function pick(id: string) {
     if (id !== store.agent) {
@@ -1481,9 +1492,9 @@
               {:else}
                 {@render back('Agent', () => (plusSheet = Sheet.Root))}
                 <div class="group">
-                  {#each available as agent (agent.id)}
-                    <button type="button" class="row" data-testid="ai-agent-row" data-agent={agent.id} onclick={() => ((plus = false), pick(agent.id))}>
-                      <span class="check">{#if agent.id === store.agent}<Check size={12} />{/if}</span><span class="grow">{agent.label}</span>
+                  {#each offered as agent (agent.id)}
+                    <button type="button" class="row" data-testid="ai-agent-row" data-agent={agent.id} onclick={() => ((plus = false), use(agent))}>
+                      <span class="check">{#if agent.id === store.agent}<Check size={12} />{/if}</span><span class="grow">{agent.label}</span>{#if !agent.installed}<span class="credits">{SIGN_IN_TAG}</span>{/if}
                     </button>
                   {/each}
                 </div>
@@ -1509,8 +1520,8 @@
           </RailTip>
           <Popover.Portal>
             <Popover.Content class="agent-menu" align="start" side="top" sideOffset={6} collisionPadding={8} data-testid="ai-agent-menu">
-              {#each available as agent (agent.id)}
-                <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => pick(agent.id)}>
+              {#each offered as agent (agent.id)}
+                <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => use(agent)}>
                   {@render glyph(agent.id, agent.label, PICKER_LOGO_PX)}
                   <span class="agent-name">{agent.label}</span>
                   {#if agent.id === FEEGA_AGENT}<span class="credits" data-testid="ai-credits">{creditsLineOf(ai.credits).text}</span>{/if}

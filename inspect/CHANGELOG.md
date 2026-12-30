@@ -24,6 +24,7 @@ Look at any branch while agents work, open Cloud projects with your own Claude o
 ### Fixes
 - Changing a shared style counts every place that uses it, whatever the quotes
 - Attributes written with spaces around the equals sign are read correctly
+- Feega is always in the provider list, with a sign in, and its models load on the home screen
 
 ## 0.13.0
 

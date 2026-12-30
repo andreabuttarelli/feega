@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import type { AcpAgent } from '../host/ai/acp-agents';
   import type { AiCredits } from '../messages';
-  import { CreditsLevel, FEEGA_AGENT, byPreference, creditsLineOf } from './ai-view';
+  import { CreditsLevel, FEEGA_AGENT, byPreference, creditsLineOf, needsSignIn } from './ai-view';
 
   const WELL_KNOWN = ['claude', 'codex', 'gemini', 'cursor', 'copilot'];
   const LINK = /^https?:/;
@@ -16,7 +16,7 @@
   let copied = $state<string | null>(null);
 
   const feega = $derived(agents.find((agent) => agent.id === FEEGA_AGENT));
-  const offered = $derived(feega !== undefined && (feega.installed || credits === null));
+  const offered = $derived(feega !== undefined && (feega.installed || needsSignIn(feega, credits)));
   const out = $derived(Boolean(feega?.installed) && creditsLineOf(credits).level === CreditsLevel.Out);
   const local = $derived(byPreference(agents.filter((agent) => agent.id !== FEEGA_AGENT)));
   const installed = $derived(local.filter((agent) => agent.installed));
