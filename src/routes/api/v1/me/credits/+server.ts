@@ -9,7 +9,7 @@ import { AddOnKind } from '$lib/credit-plans';
 import { appOrigin } from '$lib/server/app-url';
 import { BILLING_PATH, CREDITS_PLAN_ANCHOR, TOP_UP_ANCHOR } from '$lib/billing-path';
 import { TOP_UPS_ON, creditCurrencyOf, topUpsOnSale } from '$lib/credit-ladder';
-import { soldEdits } from '$lib/server/ai-credits/proxy-env';
+import { soldEdits, standouts } from '$lib/server/ai-credits/proxy-env';
 import { machinesStopAt } from '$lib/server/cloud-sandbox/credits-out';
 
 export const GET: RequestHandler = async ({ request, url }) => {
@@ -36,7 +36,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
     buyUrl: `${page}#${TOP_UPS_ON ? TOP_UP_ANCHOR : CREDITS_PLAN_ANCHOR}`,
     planUrl: `${page}#${CREDITS_PLAN_ANCHOR}`,
     enabled: aiOffered(env),
-    ...(edits && { edits }),
+    ...(edits && { edits, ...(await standouts()) }),
     ...(stopAt && { machinesStopAt: stopAt })
   });
 };

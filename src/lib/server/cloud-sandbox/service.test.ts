@@ -2429,7 +2429,7 @@ describe('waking an asleep machine in place', () => {
 
     const added = provider.calls.filter((call) => call.op === 'run' && JSON.stringify(call.args).includes('npm i -g opencode-ai@'));
     expect(added).toHaveLength(1);
-    expect(added[0].args).toMatchObject({ detached: true });
+    expect(JSON.stringify(added[0].args)).toContain('>/dev/null 2>&1 &');
   });
 
   it('opens the project even when OpenCode cannot be added', async () => {
@@ -2437,7 +2437,7 @@ describe('waking an asleep machine in place', () => {
     const run = provider.run.bind(provider);
     provider.run = async (name, command) => {
       if (command.args?.join(' ').includes('opencode-ai@')) {
-        throw new Error('no room');
+        return run(name, { ...command, args: command.args.map((arg) => arg.replace('opencode-ai@', 'missing-opencode-ai@')) });
       }
 
       return run(name, command);

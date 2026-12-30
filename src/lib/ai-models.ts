@@ -3,11 +3,17 @@ export enum Agent {
   OpenCode = 'opencode'
 }
 
-export type FeegaModel = { id: string; label: string; maker: string; agent: Agent; gateway: string; hosts: readonly string[]; zeroRetention: boolean };
+export type FreeTerms = { context: number };
+
+export type FeegaModel = { id: string; label: string; maker: string; agent: Agent; gateway: string; hosts: readonly string[]; zeroRetention: boolean; free?: FreeTerms };
 
 const claude = (id: string, label: string, gateway: string, zeroRetention: boolean): FeegaModel => ({ id, label, maker: 'Anthropic', agent: Agent.ClaudeCode, gateway, hosts: ['anthropic'], zeroRetention });
 
 const openCode = (maker: string, id: string, label: string, ...hosts: string[]): FeegaModel => ({ id, label, maker, agent: Agent.OpenCode, gateway: id, hosts, zeroRetention: true });
+
+export const FREE_GROUP = 'Free';
+
+const freeModel = (id: string, label: string, host: string, context: number): FeegaModel => ({ id, label, maker: FREE_GROUP, agent: Agent.OpenCode, gateway: id, hosts: [host], zeroRetention: false, free: { context } });
 
 export const FEEGA_MODELS: readonly FeegaModel[] = [
   claude('claude-opus-5-6', 'Claude Opus 5.6', 'anthropic/claude-opus-5.6', false),
@@ -20,7 +26,11 @@ export const FEEGA_MODELS: readonly FeegaModel[] = [
   openCode('Google', 'google/gemini-helium', 'Gemini Helium', 'vertex'),
   openCode('DeepSeek', 'deepseek/deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash', 'baseten', 'modal', 'fireworks'),
   openCode('Z.ai', 'zai/glm-5.4', 'GLM 5.4', 'baseten', 'mistral'),
-  openCode('Z.ai', 'zai/glm-5.3-flash', 'GLM 5.3 Flash', 'baseten', 'digitalocean', 'nebius')
+  openCode('Z.ai', 'zai/glm-5.3-flash', 'GLM 5.3 Flash', 'baseten', 'digitalocean', 'nebius'),
+  freeModel('nvidia/nemotron-3.5-lightning-free', 'Nemotron 3.5 Lightning', 'nvidia', 1_000_000),
+  freeModel('recursive/flint-v1.1', 'Flint v1.1', 'recursive', 262_144),
+  freeModel('reflection/beam-contributor', 'Beam 1.0 Contributor', 'reflection', 1_048_576),
+  freeModel('stealth/glyph-cluster', 'Glyph Cluster', 'stealth', 256_000)
 ];
 
 const REPLACED_BY: Record<string, string> = { 'google/gemini-3.8-flash': 'google/gemini-helium' };

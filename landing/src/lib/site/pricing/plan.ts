@@ -1,13 +1,14 @@
 import { ADD_ON_PLANS, creditsOf } from '../../../../../src/lib/credit-plans';
 import { CreditCurrency } from '../../../../../src/lib/credit-ladder';
 import { Currency } from '../../../../../packages/pricing/src/currency';
+import { CLOUD_CHECKOUT_URL } from '../links';
 import { formatMoney } from '../../../../../packages/pricing/src/prices';
 
 const ALL_DAY = 24;
 
 const CLOUD_NAMES: Record<number, string> = { 20: 'Starter', 50: 'Plus', 100: 'Max' };
 
-export type CloudCard = { name: string; price: string; lines: readonly string[] };
+export type CloudCard = { name: string; price: string; href: string; lines: readonly string[] };
 
 const CREDIT_CURRENCY: Record<Currency, CreditCurrency> = { [Currency.Eur]: CreditCurrency.Eur, [Currency.Usd]: CreditCurrency.Usd };
 
@@ -17,6 +18,7 @@ export const cloudCards = (currency: Currency): readonly CloudCard[] =>
   ADD_ON_PLANS.map((plan) => ({
     name: CLOUD_NAMES[plan.price],
     price: formatMoney(plan.price, currency),
+    href: `${CLOUD_CHECKOUT_URL}/${plan.id}?currency=${currency}`,
     lines: [
       `${creditsOf(plan, CREDIT_CURRENCY[currency]).toLocaleString('en-US')} credits a month, for AI and the cloud`,
       SHARING_LINE,

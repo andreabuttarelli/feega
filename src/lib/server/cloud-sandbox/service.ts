@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, opencodeEnsure, sleptRunWipe, parseFailure, rejoinScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { ASSIGN_BODY_ENV, appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -40,12 +40,13 @@ import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { DUE, Due } from './due';
-import { filesFetched } from './files-fetched';
 import { Holder, holderOf } from './saved-proof';
 import { carriedAll, carriedProbe, type Private } from './machine-private';
 import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisk, noteClean, type Taken } from './disk-take';
 import type { MachineDeps } from './autosave-all';
 import { SandboxState, isLive, statesFrom } from './states';
+import { machineFor } from './spare';
+import type { Spares } from './spares-db';
 import { WipPlace } from './visibility';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
@@ -68,6 +69,7 @@ export type Deps = {
   provider: SandboxProvider;
   kind?: ProviderKind;
   store: SandboxStore;
+  spares?: Spares;
   shares: SharePort;
   env: Env;
   webOrigin?: string;
@@ -228,16 +230,27 @@ const hostedOf = ({ userId, orgId, project }: Pick<OpenInput, 'userId' | 'orgId'
 
 const OWN_PLANS_ENV = 'FEEGA_OWN_PLANS';
 
-async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
-  const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
-  const [hostToken, vars, ownPlans] = await Promise.all([
-    deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs }),
+type EnvInputs = { vars: Record<string, string>; ownPlans: string };
+
+async function envInputsOf(deps: Deps, input: Hosted): Promise<EnvInputs> {
+  const [vars, ownPlans] = await Promise.all([
     deps.projectEnv(input.projectId),
     deps.ownPlans?.(input.orgId).catch(() => OWN_PLANS_OFF) ?? OWN_PLANS_OFF
   ]);
-  const names = Object.keys(vars);
 
-  return { ...vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(vars), [OWN_PLANS_ENV]: ownPlans, ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+  return { vars, ownPlans };
+}
+
+async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, inputs: EnvInputs): Promise<Record<string, string>> {
+  const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
+  const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
+  const names = Object.keys(inputs.vars);
+
+  return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), [OWN_PLANS_ENV]: inputs.ownPlans, ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+}
+
+async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
+  return buildEnv(deps, share, input, await envInputsOf(deps, input));
 }
 
 const envPrintOf = (vars: Record<string, string>): string => createHash('sha256').update(JSON.stringify(Object.entries(vars).sort(([a], [b]) => (a < b ? -1 : 1)))).digest('hex');
@@ -261,21 +274,35 @@ async function fetchHost(deps: Deps, name: string): Promise<boolean> {
   }
 }
 
-async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
-  if (deps.host.bytes) {
-    return true;
+const msSince = (startMs: number): number => Math.max(0, Math.round(performance.now() - startMs));
+
+async function closeShare(deps: Deps, share: SharedSession | null): Promise<void> {
+  if (!share) {
+    return;
   }
 
-  const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
-  if (exitCode !== HOST_FILE_MISSING) {
-    return true;
-  }
-
-  return fetchHost(deps, name);
+  await deps.shares.close(share.sid, deps.nowMs()).catch(() => undefined);
 }
 
-async function addOpencode(deps: Deps, name: string): Promise<void> {
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', opencodeEnsure()], detached: true }).catch(() => undefined);
+async function startMachine(deps: Deps, name: string): Promise<boolean> {
+  try {
+    await deps.provider.start(name);
+
+    return await runningAgain(deps.provider, name);
+  } catch {
+    return false;
+  }
+}
+
+async function resolveHost(deps: Deps, name: string, host: ReopenHost): Promise<{ ok: boolean; fetchHostMs: number }> {
+  if (host !== ReopenHost.Missing) {
+    return { ok: true, fetchHostMs: 0 };
+  }
+
+  const started = performance.now();
+  const ok = await fetchHost(deps, name);
+
+  return { ok, fetchHostMs: msSince(started) };
 }
 
 const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?? sha;
@@ -286,9 +313,10 @@ const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>
 
 type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
 
-async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput): Promise<void> {
+async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput, useSpare = false): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
+  const appHint = appHintOf(input.project.name);
 
   if (deps.host.bytes) {
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
@@ -296,8 +324,11 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
 
   const archive = await archiveOf(deps, input, fetchShaOf(input) as string);
   const restore = input.restore ? { link: input.restore.link, kind: input.restore.kind, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(deps, input, input.restore.oldSha) } : null } : null;
+  const runEnv = useSpare
+    ? { ...env, [ASSIGN_BODY_ENV]: JSON.stringify({ env: { ...env, ...(appHint && { FEEGA_APP_HINT: appHint }), ...(input.appDir && { FEEGA_APP: input.appDir }) } }) }
+    : env;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive, restore })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint, archive, restore, useSpare })], env: runEnv, detached: true });
   await watchSettling(deps, name, env);
 }
 
@@ -623,72 +654,143 @@ async function noteUpdate(deps: Deps, input: OpenInput, clashes: Clash[], movedT
 }
 
 async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: OpenInput): Promise<boolean> {
+  const t0 = performance.now();
+  const resumableAt = performance.now();
   const target = await resumable(deps, row, input);
+  const resumableMs = msSince(resumableAt);
   if (!target) {
     return false;
   }
 
   const name = row.providerName;
   const slept = target.asleep;
-  try {
-    await deps.provider.start(name);
-    if (!(await runningAgain(deps.provider, name))) {
-      return false;
-    }
-  } catch {
-    return false;
-  }
-
-  if (!(await filesFetched(deps.provider, name))) {
-    await deps.provider.stop(name).catch(() => undefined);
-
-    return false;
-  }
-
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', slept ? sleptRunWipe() : lastRunWipe()] });
-  if (!(await upgradeHost(deps, name))) {
-    return false;
-  }
-  await addOpencode(deps, name);
-
-  const brought = await bringWebEdits(machinesOf(deps), row).catch(() => null);
-  if (!brought) {
-    await deps.provider.stop(name).catch(() => undefined);
-
-    return false;
-  }
-
-  const behind = row.baseSha !== input.sha;
-  const update = behind ? await updateDisk(deps, name, row, input) : EMPTY_REPORT;
-  await noteUpdate(deps, input, [...brought, ...(update ? update.clashes : [behindClash()])], behind && update ? (input.sha as string) : null);
-
-  const nowMs = deps.nowMs();
-  const [share, view] = await Promise.all([
+  const startAt = performance.now();
+  const [startedRes, shareRes, envRes, savedRes] = await Promise.allSettled([
+    startMachine(deps, name),
     sharedFor(deps, input),
-    deps.provider.extend(name, SANDBOX_TIMEOUT_MS)
+    envInputsOf(deps, hostedOf(input)),
+    deps.saved?.get(input.project.id) ?? Promise.resolve(null)
   ]);
-  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
-  if (!moved) {
+  const startMs = msSince(startAt);
+  const share = shareRes.status === 'fulfilled' ? shareRes.value : null;
+  const started = startedRes.status === 'fulfilled' && startedRes.value;
+  if (!started) {
+    await closeShare(deps, share);
+    console.log(JSON.stringify({ event: 'sandbox_reopen_times', slept, behind: false, inPlace: false, ok: false, reason: 'not_running', totalMs: msSince(t0), resumableMs, startMs }));
+
+    return false;
+  }
+  if (shareRes.status === 'rejected') {
     await deps.provider.stop(name).catch(() => undefined);
+    throw shareRes.reason;
+  }
+
+  let shareClosed = false;
+  const abort = async (stop: boolean, reason: string, extra: Record<string, number> = {}): Promise<false> => {
+    if (!shareClosed) {
+      shareClosed = true;
+      await closeShare(deps, share);
+    }
+    if (stop) {
+      await deps.provider.stop(name).catch(() => undefined);
+    }
+    console.log(JSON.stringify({ event: 'sandbox_reopen_times', slept, behind: false, inPlace: false, ok: false, reason, totalMs: msSince(t0), resumableMs, startMs, ...extra }));
+
+    return false;
+  };
+
+  try {
+    const quickAt = performance.now();
+    const hostPackage = deps.host.bytes ? null : deps.host.spec;
+    const { stdout } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', reopenQuickScript({ slept, hostPackage })] });
+    const quick = parseReopenQuick(stdout);
+    const quickMs = msSince(quickAt);
+    if (!quick.filesOk) {
+      return await abort(true, 'files_missing', { quickMs });
+    }
+
+    const { ok: hostOk, fetchHostMs } = await resolveHost(deps, name, quick.host);
+    if (!hostOk) {
+      return await abort(false, 'host_failed', { quickMs, fetchHostMs });
+    }
+
+    const extendAt = performance.now();
+    let extendMs = 0;
+    const extendTask = deps.provider.extend(name, SANDBOX_TIMEOUT_MS).then((view) => {
+      extendMs = msSince(extendAt);
+
+      return view;
+    });
+    extendTask.catch(() => undefined);
+
+    const saved = savedRes.status === 'fulfilled' ? savedRes.value : undefined;
+    const webAt = performance.now();
+    const brought = await bringWebEdits(machinesOf(deps), row, saved).catch(() => null);
+    const webEditsMs = msSince(webAt);
+    if (!brought) {
+      await extendTask.catch(() => undefined);
+
+      return await abort(true, 'web_edits_failed', { quickMs, fetchHostMs, webEditsMs, extendMs });
+    }
+
+    const behind = row.baseSha !== input.sha;
+    const updateAt = performance.now();
+    const update = behind ? await updateDisk(deps, name, row, input) : EMPTY_REPORT;
+    const updateMs = msSince(updateAt);
+    await noteUpdate(deps, input, [...brought, ...(update ? update.clashes : [behindClash()])], behind && update ? (input.sha as string) : null);
+
+    const view = await extendTask;
+    const nowMs = deps.nowMs();
+    const moveAt = performance.now();
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share!.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
+    const moveMs = msSince(moveAt);
+    if (!moved) {
+      await abort(true, 'move_lost', { quickMs, fetchHostMs, webEditsMs, updateMs, extendMs, moveMs });
+
+      return true;
+    }
+    shareClosed = true;
+    if (row.shareSessionId && row.shareSessionId !== share!.sid) {
+      await deps.shares.close(row.shareSessionId, nowMs).catch(() => undefined);
+    }
+
+    await recordStart(deps, moved, view.sessionId, nowMs);
+    const credAt = performance.now();
+    await deliverCredential(deps, moved);
+    const credentialMs = msSince(credAt);
+    if (envRes.status === 'rejected') {
+      throw envRes.reason;
+    }
+    const env = await buildEnv(deps, share!, hostedOf(input), envRes.value);
+    const sameHost = row.hostVersion === deps.host.spec;
+    let inPlace = false;
+    let rejoinMs = 0;
+    let watcherMs = 0;
+    const startOrRejoin = async () => {
+      const at = performance.now();
+      inPlace = slept && sameHost && keepsSite(update) && (await rejoined(deps, name, env));
+      if (!inPlace) {
+        const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
+        await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
+      }
+      rejoinMs = msSince(at);
+    };
+    const watch = async () => {
+      const at = performance.now();
+      await watchSettling(deps, name, env);
+      watcherMs = msSince(at);
+    };
+    await Promise.all([startOrRejoin(), watch()]);
+
+    console.log(JSON.stringify({ event: 'sandbox_reopen_times', slept, behind, inPlace, ok: true, totalMs: msSince(t0), resumableMs, startMs, quickMs, fetchHostMs, webEditsMs, updateMs, extendMs, moveMs, credentialMs, rejoinMs, watcherMs }));
 
     return true;
+  } catch (error) {
+    if (!shareClosed) {
+      await closeShare(deps, share);
+    }
+    throw error;
   }
-  if (row.shareSessionId && row.shareSessionId !== share.sid) {
-    await deps.shares.close(row.shareSessionId, nowMs).catch(() => undefined);
-  }
-
-  await recordStart(deps, moved, view.sessionId, nowMs);
-  await deliverCredential(deps, moved);
-  const env = await envOf(deps, share, hostedOf(input));
-  const sameHost = row.hostVersion === deps.host.spec;
-  const inPlace = slept && sameHost && keepsSite(update) && (await rejoined(deps, name, env));
-  if (!inPlace) {
-    const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
-    await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
-  }
-  await watchSettling(deps, name, env);
-
-  return true;
 }
 
 async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise<void> {
@@ -698,14 +800,13 @@ async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise
   }
 }
 
+const LEAST_BILLED_MINUTES = 1;
+
 const STOPPED_BY_SOMEONE: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped]);
 
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Opened> {
   const nowMs = deps.nowMs();
-  const name = row ? await successorOf(deps, row) : nameOf(input.orgId, input.project.id);
-  if (!name) {
-    return refused(Refusal.UnsavedChanges);
-  }
+  let name = row ? row.providerName : nameOf(input.orgId, input.project.id);
 
   const claimed = row
     ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0, capStopAtMs: null })
@@ -717,7 +818,19 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   let made = false;
   try {
     if (row && (await resumed(deps, row, claimed, input))) {
-      return opened(Outcome.Started, await deps.store.byProject(input.project.id), (await deps.store.byProject(input.project.id))?.shareSessionId);
+      const current = await deps.store.byProject(input.project.id);
+
+      return opened(Outcome.Started, current, current?.shareSessionId);
+    }
+
+    if (row) {
+      const next = await successorOf(deps, row);
+      if (!next) {
+        await deps.store.move(claimed.id, [SandboxState.Creating], row.state, { failedStage: row.failedStage, chargedMinutes: LEAST_BILLED_MINUTES, capStopAtMs: row.capStopAtMs });
+
+        return refused(Refusal.UnsavedChanges);
+      }
+      name = next;
     }
 
     const old = row && KEEPS_DISK[row.provider] ? await takeOld(deps, row) : NO_PRIVATE;
@@ -729,7 +842,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
+      machineFor(deps, { name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
     if (row) {
@@ -746,7 +859,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     await recordStart(deps, moved, view.sessionId, nowMs);
     await deliverCredential(deps, moved);
-    await bootstrap(deps, name, share, starting);
+    await bootstrap(deps, name, share, starting, Boolean(view.adopted));
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {

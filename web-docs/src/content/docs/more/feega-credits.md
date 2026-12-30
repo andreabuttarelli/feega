@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-Feega credits pay for models that run on Feega. In the editor, **Feega** shows up in the provider menu next to Claude Code, Codex and the others. It needs a Feega account and a credit balance, and nothing else on your machine.
+Feega credits pay for models that run on Feega. In the editor, **Feega** shows up in the provider menu next to Claude Code, Codex and the others. It needs a Feega account and a credit balance, and nothing else on your machine. When you are not signed in, its row says **sign in**: click it to open the sign-in page.
 
 ## Monthly plans
 
@@ -36,6 +36,11 @@ The model menu lists them by maker, with about how many credits a typical edit c
 | Google | Gemini 4 Neon, Gemini Helium |
 | DeepSeek | DeepSeek V4.1 Flash |
 | Z.ai | GLM 5.4, GLM 5.3 Flash |
+| Free | Nemotron 3.5 Lightning, Flint v1.1, Beam 1.0 Contributor, Glyph Cluster |
+
+The menu opens with **Popular**: the three models used most on Vercel AI Gateway that day, among the ones Feega offers. The ranking is [Vercel's public leaderboard](https://vercel.com/docs/ai-gateway/leaderboards), licensed CC BY 4.0. It measures use, not quality. If it does not answer, the group is not shown. **New** marks a model that came out in the last two weeks.
+
+The free models spend no credits, but you need at least one credit in the balance to use them. They read text only, not pictures. Their providers can limit them at busy times, start charging for them or withdraw them, and a model that is no longer free leaves the menu.
 
 Claude runs on Claude Code, every other model on OpenCode. Picking another maker in a chat starts a new session and passes the conversation on as text. DeepSeek and GLM run on providers based in the US or Europe, never on their maker's own servers. A new chat goes to the cheapest of them that is available, and you are charged from that provider's price.
 
@@ -69,7 +74,7 @@ The editor starts a small relay on 127.0.0.1 for each chat. The agent talks to t
 
 Credits are only spent from purchased credits, never from free grants. Every workspace and every person has per-minute and per-day request limits, only listed models are sold, and the answer length is capped. A request you cancel is charged for what the model had already produced.
 
-Every model except Claude Opus 5.6 is marked ZDR (zero data retention): the provider does not store your prompts. Claude Opus 5.6 may keep data for a limited time under Anthropic's terms. None may train on it.
+Every paid model except Claude Opus 5.6 is marked ZDR (zero data retention): the provider does not store your prompts. Claude Opus 5.6 may keep data for a limited time under Anthropic's terms. No paid model may train on it. The free models give neither promise: their providers may keep your prompts and code and use them to improve their models.
 
 If Feega is switched off on the server, it does not appear in the provider menu.
 

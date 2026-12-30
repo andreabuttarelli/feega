@@ -29,6 +29,14 @@ export function routedProvider({ providers, current, kindOf }: Config): SandboxP
   return {
     view: async (name) => (await owner(name)).view(name),
     create: async (spec) => pick(current).create(spec),
+    adopt: async (from, spec) => {
+      const target = pick(current);
+      if (!target.adopt) {
+        throw new Error(`sandbox provider ${current} does not support adopt`);
+      }
+
+      return target.adopt(from, spec);
+    },
     stop: async (name) => (await owner(name)).stop(name),
     sleep: async (name) => (await owner(name)).sleep(name),
     start: async (name) => (await owner(name)).start(name),
@@ -44,6 +52,12 @@ export function routedProvider({ providers, current, kindOf }: Config): SandboxP
       const targets = kind ? [pick(kind)] : configured();
 
       await Promise.all(targets.map((one) => one.remove(name)));
+    },
+
+    async removeSpare(name) {
+      const targets = configured().filter((one) => one.removeSpare);
+
+      await Promise.all(targets.map((one) => one.removeSpare!(name)));
     },
 
     snapshots: () => merged((one) => one.snapshots()),

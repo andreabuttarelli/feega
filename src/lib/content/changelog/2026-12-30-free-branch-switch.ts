@@ -1,7 +1,7 @@
 import type { ChangelogEntry } from './index';
 
 const entry: ChangelogEntry = {
-  date: '2026-12-29',
+  date: '2026-12-30',
   title: 'Branches',
   items: [
     'Look at any branch, with unsaved work or a busy agent; the agent sees the version you see',

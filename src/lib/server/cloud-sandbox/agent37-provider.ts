@@ -53,8 +53,12 @@ const WAKE_RETRY_MS = 1000;
 const BUSY = 'try_again';
 const BILLED_MINUTE_MS = 60 * SECOND_MS;
 const DEADLINE_KEY = 'feega_deadline_ms';
-const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY]);
+const CLAIMED_KEY = 'feega_claimed_ms';
+const SPARE_PREFIX = 'spare-';
+const SPARE_TAG = 'feega-spare';
+const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY, CLAIMED_KEY]);
 const WRITE_CHUNK_BYTES = 60_000;
+const RUNNING_TTL_MS = 5_000;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PLATFORM_ENV: Record<string, string> = { AGENT37_MANAGED_TOKEN: '' };
 
@@ -93,6 +97,12 @@ const deadlineOf = (box: Instance): number | null => {
   return Number.isFinite(value) && value > 0 ? value : null;
 };
 
+const claimedOf = (box: Instance): number | null => {
+  const value = Number(box.metadata?.[CLAIMED_KEY]);
+
+  return Number.isFinite(value) && value > 0 ? value : null;
+};
+
 const viewOf = (box: Instance): ProviderView => ({ name: box.name ?? box.id, state: stateOf(box), sessionId: box.id, deadlineMs: deadlineOf(box), ...(box.status === 'sleeping' && { asleep: true }) });
 
 const publicTags = (box: Instance): Record<string, string> => Object.fromEntries(Object.entries(box.metadata ?? {}).filter(([key]) => !INTERNAL_KEYS.has(key)));
@@ -125,7 +135,7 @@ export function commandLine({ cmd, args = [], env = {}, cwd }: Command): string 
 
 type Span = { startedAtMs: number | null; stoppedAtMs: number | null; durationMs: number; openedAtMs: number | null };
 
-function intervalsOf(events: Event[]): Span {
+function intervalsOf(events: Event[], floorMs = 0): Span {
   let openedAt: number | null = null;
   let first: number | null = null;
   let lastClosed: number | null = null;
@@ -134,14 +144,23 @@ function intervalsOf(events: Event[]): Span {
   for (const event of [...events].sort((a, b) => a.at - b.at)) {
     if (START_EVENTS.has(event.type) && openedAt === null) {
       openedAt = event.at * SECOND_MS;
-      first ??= openedAt;
       continue;
     }
     if (!START_EVENTS.has(event.type) && openedAt !== null) {
-      lastClosed = event.at * SECOND_MS;
-      total += lastClosed - openedAt;
+      const closedAt = event.at * SECOND_MS;
+      if (closedAt > floorMs) {
+        const start = Math.max(openedAt, floorMs);
+        first ??= start;
+        lastClosed = closedAt;
+        total += closedAt - start;
+      }
       openedAt = null;
     }
+  }
+
+  if (openedAt !== null) {
+    openedAt = Math.max(openedAt, floorMs);
+    first ??= openedAt;
   }
 
   return { startedAtMs: first, stoppedAtMs: openedAt === null ? lastClosed : null, durationMs: total, openedAtMs: openedAt };
@@ -151,23 +170,46 @@ const billedEnd = (openedAtMs: number, observedMs: number): number => openedAtMs
 
 const observedStopOf = (box: Instance, nowMs: number): number => (box.status === 'sleeping' && box.slept_at ? Math.min(nowMs, box.slept_at * SECOND_MS) : nowMs);
 
-function closedByState(span: Span, box: Instance, createdMs: number, nowMs: number): Span {
+function closedByState(span: Span, box: Instance, startMs: number, nowMs: number): Span {
   if (!ENDED.has(stateOf(box))) {
     return span;
   }
 
-  const opened = span.openedAtMs ?? (span.startedAtMs === null ? createdMs : null);
+  const opened = span.openedAtMs ?? (span.startedAtMs === null ? startMs : null);
   if (opened === null) {
     return span;
   }
 
-  const end = billedEnd(opened, observedStopOf(box, nowMs));
+  const end = billedEnd(opened, Math.max(opened, observedStopOf(box, nowMs)));
 
   return { startedAtMs: span.startedAtMs ?? opened, stoppedAtMs: end, durationMs: span.durationMs + (end - opened), openedAtMs: null };
 }
 
 export function agent37Provider({ http, key, region, nowMs, template = AGENT37_BASE_TEMPLATE }: Config): SandboxProvider {
   const ids = new Map<string, string>();
+  const confirmed = new Map<string, { id: string; untilMs: number }>();
+
+  const markRunning = (name: string, id: string): void => {
+    confirmed.set(name, { id, untilMs: nowMs() + RUNNING_TTL_MS });
+  };
+
+  const forgetRunning = (name: string): void => {
+    confirmed.delete(name);
+  };
+
+  const confirmedId = (name: string): string | null => {
+    const entry = confirmed.get(name);
+    if (!entry) {
+      return null;
+    }
+    if (nowMs() >= entry.untilMs) {
+      confirmed.delete(name);
+
+      return null;
+    }
+
+    return entry.id;
+  };
 
   const call = async <T>(plane: Plane, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
     const reply = await http(`${BASE[plane]}${path}`, {
@@ -230,19 +272,45 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     const box = await find(name);
     const state = box ? stateOf(box) : RunState.Missing;
     if (!box || state !== RunState.Running) {
+      forgetRunning(name);
       throw new NotRunning(name, state);
     }
+    markRunning(name, box.id);
 
     return box;
   };
 
-  const exec = (id: string, body: Record<string, unknown>) => call<{ exit_code?: number; stdout?: string; stderr?: string; pid?: number }>(Plane.Machine, 'POST', `/instances/${id}/exec`, body);
+  const runningId = async (name: string): Promise<string> => {
+    const id = confirmedId(name);
+    if (id) {
+      return id;
+    }
+
+    return (await running(name)).id;
+  };
+
+  const exec = async (name: string, id: string, body: Record<string, unknown>) => {
+    try {
+      return await call<{ exit_code?: number; stdout?: string; stderr?: string; pid?: number }>(Plane.Machine, 'POST', `/instances/${id}/exec`, body);
+    } catch (error) {
+      if (confirmedId(name)) {
+        await running(name);
+      }
+      forgetRunning(name);
+      throw error;
+    }
+  };
 
   const patchMetadata = (box: Instance, extra: Record<string, string>, more: Record<string, unknown> = {}) => call<Instance>(Plane.Api, 'PATCH', `/instances/${box.id}`, { metadata: { ...box.metadata, ...extra }, ...more });
 
   return {
     async view(name) {
       const box = await find(name);
+      if (box && stateOf(box) === RunState.Running) {
+        markRunning(name, box.id);
+      } else {
+        forgetRunning(name);
+      }
 
       return box ? { ...viewOf(box), name } : { name, state: RunState.Missing, sessionId: null, deadlineMs: null };
     },
@@ -263,11 +331,51 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       };
       const box = await call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, { 'Idempotency-Key': spec.name });
       ids.set(spec.name, box.id);
+      if (stateOf(box) === RunState.Running) {
+        markRunning(spec.name, box.id);
+      } else {
+        forgetRunning(spec.name);
+      }
 
       return { ...viewOf(box), name: spec.name, deadlineMs: deadline };
     },
 
+    async adopt(from: string, spec: CreateSpec) {
+      forgetRunning(from);
+      forgetRunning(spec.name);
+      const box = await find(from);
+      if (!box || box.metadata?.app !== SPARE_TAG) {
+        throw new NotRunning(from, RunState.Missing);
+      }
+
+      const now = nowMs();
+      const deadline = now + spec.timeoutMs;
+
+      try {
+        const patched = await call<Instance>(Plane.Api, 'PATCH', `/instances/${box.id}`, {
+          name: spec.name,
+          metadata: { ...spec.tags, [DEADLINE_KEY]: String(deadline), [CLAIMED_KEY]: String(now) },
+          network: networkOf(spec.networkPolicy),
+          auto_wake: false,
+          auto_sleep: true,
+          idle_timeout_seconds: AGENT37_IDLE_SECONDS
+        });
+        ids.delete(from);
+        ids.set(spec.name, box.id);
+        await wake(box.id);
+        const fresh = (await find(spec.name)) ?? patched;
+
+        return { ...viewOf(fresh), name: spec.name, deadlineMs: deadline };
+      } catch (error) {
+        ids.delete(from);
+        ids.delete(spec.name);
+        await call(Plane.Api, 'DELETE', `/instances/${box.id}`).catch(() => undefined);
+        throw error;
+      }
+    },
+
     async stop(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (!box || !STOPPABLE.has(box.status)) {
         return;
@@ -277,6 +385,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async sleep(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (box?.status !== 'running') {
         return;
@@ -287,6 +396,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async start(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (!box) {
         throw new NotRunning(name, RunState.Missing);
@@ -295,10 +405,16 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         await wake(box.id);
       }
 
-      return { ...viewOf(await find(name) ?? box), name };
+      const next = (await find(name)) ?? box;
+      if (stateOf(next) === RunState.Running) {
+        markRunning(name, next.id);
+      }
+
+      return { ...viewOf(next), name };
     },
 
     async remove(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (!box) {
         return;
@@ -314,12 +430,42 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       ids.delete(name);
     },
 
+    async removeSpare(name) {
+      const listed = (await listAll()).find((one) => one.name === name);
+      if (!listed) {
+        return;
+      }
+
+      let current: Instance;
+      try {
+        current = await call<Instance>(Plane.Api, 'GET', `/instances/${listed.id}`);
+      } catch (error) {
+        if (missing(error)) {
+          return;
+        }
+        throw error;
+      }
+
+      if (!current.name?.startsWith(SPARE_PREFIX) || current.metadata?.app !== SPARE_TAG) {
+        return;
+      }
+
+      try {
+        await call(Plane.Api, 'DELETE', `/instances/${current.id}`);
+      } catch (error) {
+        if (!missing(error)) {
+          throw error;
+        }
+      }
+      ids.delete(name);
+    },
+
     async extend(name, ms) {
       const box = await running(name);
       const deadline = Math.max(deadlineOf(box) ?? 0, nowMs()) + ms;
 
       await patchMetadata(box, { [DEADLINE_KEY]: String(deadline) }, { idle_timeout_seconds: AGENT37_IDLE_SECONDS });
-      await exec(box.id, { command: 'true' });
+      await exec(name, box.id, { command: 'true' });
 
       return { name, state: RunState.Running, sessionId: box.id, deadlineMs: deadline };
     },
@@ -334,8 +480,8 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async run(name, command): Promise<RunResult> {
-      const box = await running(name);
-      const done = await exec(box.id, { command: commandLine(command), background: command.detached === true });
+      const id = await runningId(name);
+      const done = await exec(name, id, { command: commandLine(command), background: command.detached === true });
       if (command.detached) {
         return { exitCode: null, stdout: '', stderr: '' };
       }
@@ -344,7 +490,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async write(name, path, content) {
-      const box = await running(name);
+      const id = await runningId(name);
       const bytes = Buffer.from(typeof content === 'string' ? new TextEncoder().encode(content) : content);
       const target = quoted(path);
       const total = Math.max(1, Math.ceil(bytes.length / WRITE_CHUNK_BYTES));
@@ -353,7 +499,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         const chunk = bytes.subarray(index * WRITE_CHUNK_BYTES, (index + 1) * WRITE_CHUNK_BYTES).toString('base64');
         const redirect = index === 0 ? '>' : '>>';
         const prepare = index === 0 ? `mkdir -p "$(dirname ${target})" && ` : '';
-        const done = await exec(box.id, { command: `${prepare}printf %s ${quoted(chunk)} | base64 -d ${redirect} ${target}` });
+        const done = await exec(name, id, { command: `${prepare}printf %s ${quoted(chunk)} | base64 -d ${redirect} ${target}` });
         if (done.exit_code !== 0) {
           throw new Agent37Error(FAILED_REQUEST, 'write_failed', `chunk ${index + 1} of ${total} exited ${done.exit_code}: ${done.stderr ?? ''}`);
         }
@@ -373,11 +519,13 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       }
 
       const createdMs = box.created * SECOND_MS;
+      const claimedMs = claimedOf(box);
+      const startMs = Math.max(createdMs, claimedMs ?? 0);
       const query = `from=${dayOf(createdMs)}&to=${dayOf(nowMs())}`;
       const { events } = await call<{ events: Event[] }>(Plane.Api, 'GET', `/instances/${box.id}/events?${query}`);
-      const span = closedByState(intervalsOf(events), box, createdMs, nowMs());
+      const span = closedByState(intervalsOf(events, claimedMs ?? 0), box, startMs, nowMs());
 
-      return [{ id: box.id, startedAtMs: span.startedAtMs ?? createdMs, stoppedAtMs: span.stoppedAtMs, durationMs: span.stoppedAtMs === null ? null : span.durationMs, activeCpuMs: null, ingressBytes: null, egressBytes: null, stopReason: null }];
+      return [{ id: box.id, startedAtMs: span.startedAtMs ?? startMs, stoppedAtMs: span.stoppedAtMs, durationMs: span.stoppedAtMs === null ? null : span.durationMs, activeCpuMs: null, ingressBytes: null, egressBytes: null, stopReason: null }];
     },
 
     async snapshots() {

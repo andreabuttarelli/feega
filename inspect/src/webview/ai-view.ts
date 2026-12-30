@@ -137,6 +137,10 @@ export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.no
   return credits.balance <= LOW_CREDITS ? { text, buy: true, level: CreditsLevel.Low } : { text, buy: false, level: CreditsLevel.Plenty };
 }
 
+export const needsSignIn = (agent: AcpAgent, credits: AiCredits | null | undefined): boolean => agent.id === FEEGA_AGENT && !agent.installed && credits === null;
+
+export const choosable = (agents: AcpAgent[], credits: AiCredits | null | undefined): AcpAgent[] => agents.filter((agent) => agent.installed || needsSignIn(agent, credits));
+
 export const shownBlock = (block: SendBlock | null, machinesNotice: string | undefined): SendBlock | null => (block === SendBlock.OutOfCredits && machinesNotice ? null : block);
 
 export type CreditsOffer = { label: string; url: string };
@@ -189,11 +193,13 @@ export const pickerOf = (configs: ConfigView[], category: ConfigCategory): Confi
 
 export const ZERO_RETENTION_TITLE = 'Zero data retention: the provider does not store your prompts';
 
-export const creditsOf = (credits: number): string => `~${credits} ${credits === 1 ? 'credit' : 'credits'}`;
+export const creditsOf = (credits: number): string => (credits === 0 ? 'Free' : `~${credits} ${credits === 1 ? 'credit' : 'credits'}`);
+
+export const NEW_TAG = 'New';
 
 export type ValueGroup = { label: string | null; values: ModeView[] };
 
-export const groupsOf = (values: ModeView[]): ValueGroup[] =>
+const byMaker = (values: ModeView[]): ValueGroup[] =>
   values.reduce<ValueGroup[]>((groups, value) => {
     const label = value.group ?? null;
     const last = groups.at(-1);
@@ -201,6 +207,14 @@ export const groupsOf = (values: ModeView[]): ValueGroup[] =>
 
     return groups;
   }, []);
+
+const POPULAR = 'Popular';
+
+export const groupsOf = (values: ModeView[]): ValueGroup[] => {
+  const popular = values.filter((value) => value.popular !== undefined).sort((a, b) => a.popular! - b.popular!);
+
+  return [...(popular.length ? [{ label: POPULAR, values: popular }] : []), ...byMaker(values.filter((value) => value.popular === undefined))];
+};
 
 const GATEWAY_ID = /^[\w-]+\/(.+)$/;
 const GATEWAY_VARIANT = / \([^)]*\)$/;

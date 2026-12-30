@@ -280,6 +280,58 @@ describe('the Agent37 provider, commands and files', () => {
 
     await expect(provider.write('fs-a', '/tmp/x', 'x')).rejects.toBeInstanceOf(Agent37Error);
   });
+
+  it('skips GET on run and write right after a confirmed running state', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    await provider.view('fs-a');
+    fake.seen.length = 0;
+
+    await provider.run('fs-a', { cmd: 'echo', args: ['hi'] });
+    await provider.write('fs-a', '/tmp/a', 'a');
+
+    expect(fake.seen.filter((call) => call.method === 'GET')).toHaveLength(0);
+    expect(fake.execs).toHaveLength(2);
+  });
+
+  it('re-checks with GET after the running confirmation expires', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    fake.clock.nowMs += 6_000;
+    fake.seen.length = 0;
+
+    await provider.run('fs-a', { cmd: 'ls' });
+
+    expect(fake.seen.filter((call) => call.method === 'GET')).toHaveLength(1);
+  });
+
+  it('drops the running confirmation on stop, sleep, remove, start and exec error', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+
+    await provider.stop('fs-a');
+    fake.seen.length = 0;
+    await expect(provider.run('fs-a', { cmd: 'ls' })).rejects.toBeInstanceOf(NotRunning);
+    expect(fake.seen.filter((call) => call.method === 'GET')).toHaveLength(1);
+
+    await provider.start('fs-a');
+    await provider.sleep('fs-a');
+    fake.seen.length = 0;
+    await expect(provider.run('fs-a', { cmd: 'ls' })).rejects.toBeInstanceOf(NotRunning);
+    expect(fake.seen.filter((call) => call.method === 'GET')).toHaveLength(1);
+
+    await provider.start('fs-a');
+    fake.failNext = { status: 500, code: 'exec_failed' };
+    await expect(provider.run('fs-a', { cmd: 'ls' })).rejects.toBeInstanceOf(Agent37Error);
+    fake.seen.length = 0;
+    await provider.run('fs-a', { cmd: 'ls' });
+    expect(fake.seen.filter((call) => call.method === 'GET')).toHaveLength(1);
+
+    await provider.remove('fs-a');
+    fake.seen.length = 0;
+    await expect(provider.run('fs-a', { cmd: 'ls' })).rejects.toBeInstanceOf(NotRunning);
+    expect(fake.seen.filter((call) => call.method === 'GET')).toHaveLength(1);
+  });
 });
 
 describe('the Agent37 provider, accounting and listing', () => {

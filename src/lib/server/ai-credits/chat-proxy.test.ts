@@ -123,6 +123,26 @@ describe('chat completions through the same proxy', () => {
     expect(ledger.released).toEqual(['req-1']);
   });
 
+  const FREE_PRICE: ModelPrice = { models: ['recursive/flint-v1.1'], gateway: 'recursive/flint-v1.1', input: 0, write5m: 0, write1h: 0, read: 0, output: 0 };
+
+  it('charges nothing for a free model', async () => {
+    const { deps, ledger } = setup(() => completion({ prompt_tokens: 1000, completion_tokens: 100, gateway_cost: 0 }), async () => FREE_PRICE);
+
+    await (await forwardChat(chat({ model: 'recursive/flint-v1.1' }), ORG, deps)).text();
+
+    expect(ledger.settled.get('req-1')).toBe(0);
+  });
+
+  it('passes on a busy free model without telling the owner that the money ran out', async () => {
+    const { deps, ledger } = setup(() => new Response('{}', { status: 429 }), async () => FREE_PRICE);
+
+    const response = await forwardChat(chat({ model: 'recursive/flint-v1.1' }), ORG, deps);
+
+    expect(response.status).toBe(429);
+    expect(deps.alert).not.toHaveBeenCalled();
+    expect(ledger.released).toEqual(['req-1']);
+  });
+
   it('never leaks the gateway key into the answer', async () => {
     const { deps } = setup();
 

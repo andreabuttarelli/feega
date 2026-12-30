@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.13.1
+
+Look at any branch while agents work, open Cloud projects with your own Claude or Codex plan, and invite as many editors as you like.
+
+### Agents and branches
+- Look at any branch, even with unsaved work or an agent busy, and the agent knows which version you see
+- A second agent works in its own copy while another one is changing files
+- "Bring into" puts the finished work into the branch the agent started from
+- Shorter replies: one bar when a copy is finished, long paths as small chips
+
+### Cloud
+- Working alone? Use your own Claude or Codex plan in Cloud projects
+- The editor and the chat open first, while your site gets ready
+- A site that needs a key asks for it, saves it and starts
+- Live links, comments, roles and unlimited editors come with every Cloud plan
+
+### Phone and tablet
+- Chats open on your computer show on your phone before the first message
+- The chat field rises with the keyboard
+- On tablets the chat stays in view while a project opens
+
+### Fixes
+- Changing a shared style counts every place that uses it, whatever the quotes
+- Attributes written with spaces around the equals sign are read correctly
+- Feega is always in the provider list, with a sign in, and its models load on the home screen
+- A folder in Documents opens its project on the Mac
+- Vite projects start again on older Node 20 versions
+
 ## 0.13.0
 
 Bring your designs in with Feego, edit boards together in the browser, and reach your Cloud chats from your phone.

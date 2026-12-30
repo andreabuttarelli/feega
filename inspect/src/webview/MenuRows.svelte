@@ -77,7 +77,7 @@
         {#if row.kind === RowKind.Action}
           <button type="button" class="fm-row" data-testid="menu-row-{row.id}" onclick={() => (onclose(), row.run())}>{@render leading(row)}<span class="fm-name">{row.label}</span>{#if row.more}<ChevronRight size={16} />{/if}</button>
         {:else if row.kind === RowKind.Pick}
-          <button type="button" class="fm-row" role="menuitemradio" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={row.run}>{@render leading(row)}<span class="fm-name">{row.label}</span>{#if row.on}<Check size={16} />{/if}</button>
+          <button type="button" class="fm-row" role="menuitemradio" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={row.run}>{@render leading(row)}<span class="fm-name">{row.label}</span>{#if row.tag}<span class="fm-tag">{row.tag}</span>{/if}{#if row.on}<Check size={16} />{/if}</button>
         {:else if row.kind === RowKind.Head}
           <p class="fm-sub">{row.label}</p>
         {:else if row.kind === RowKind.Note}

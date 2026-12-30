@@ -12,7 +12,7 @@ import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, Billing, billingOf, launchOf, offered, runnable, usesGateway, type AcpAgent } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
 import { openCodeEnv, openCodeModelOf } from './opencode-config';
-import { MODEL_CONFIG, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
+import { MODEL_CONFIG, NO_MARKS, claudeEdits, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
 import { startingModelOf, type FeegaModel } from '../../../../src/lib/ai-models';
 
 export type { GatewayAccess };
@@ -330,6 +330,7 @@ const titleFor = (text: string, by?: Sender): string => {
 export function aiChat(deps: AiChatDeps) {
   const relay = creditsRelay({ gateway: async () => (await deps.gateway?.()) ?? null });
   let soldEdits: Record<string, number> = {};
+  let marks = NO_MARKS;
   let soldEditsAt = Number.NEGATIVE_INFINITY;
   const epoch = randomUUID();
   const chats = new Map<string, Chat>();
@@ -836,7 +837,7 @@ export function aiChat(deps: AiChatDeps) {
     if (event.kind === AgentEventKind.Config) {
       record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
       if (usesGateway(record.agent)) {
-        record.configs = confines(chat) ? soldConfigs(record.configs, claudeEdits(soldEdits), null) : soldConfigs(record.configs, soldEdits, elsewhereOf(pickOf(record)));
+        record.configs = confines(chat) ? soldConfigs(record.configs, claudeEdits(soldEdits), null, marks) : soldConfigs(record.configs, soldEdits, elsewhereOf(pickOf(record)), marks);
       }
       switcher.seen({ id: record.id, agent: record.agent });
     }
@@ -931,6 +932,7 @@ export function aiChat(deps: AiChatDeps) {
   const credits = async (): Promise<AiCredits | null> => {
     const found = (await deps.credits?.().catch(() => null)) ?? null;
     soldEdits = found?.edits ?? {};
+    marks = { popular: found?.popular ?? [], fresh: found?.fresh ?? [] };
     soldEditsAt = deps.now();
 
     return found;

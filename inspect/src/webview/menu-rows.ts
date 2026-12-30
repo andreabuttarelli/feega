@@ -25,7 +25,7 @@ export type MenuRow =
   | (Base & { kind: RowKind.Few; value: string; options: Choice[]; set: (value: string) => void })
   | (Base & { kind: RowKind.Many; value: string; options: Choice[]; set: (value: string) => void })
   | (Base & { kind: RowKind.Page; value?: string; search?: boolean; groups: MenuGroup[] })
-  | (Base & { kind: RowKind.Pick; on: boolean; run: () => void })
+  | (Base & { kind: RowKind.Pick; on: boolean; tag?: string; run: () => void })
   | (Base & { kind: RowKind.Head })
   | (Base & { kind: RowKind.Note; action?: { label: string; run: () => void } });
 

@@ -20,6 +20,7 @@ import { hubForOrg } from '$lib/server/site-edit/live-hub';
 import type { Deps } from './service';
 import { grantProTry } from '../subscription/pro-credits';
 import { sandboxDb } from './service-db';
+import { sparesDb } from './spares-db';
 import { ownPlansOf } from './own-plans';
 import { sharesDb } from './shares-db';
 import { ticketStore } from './tarball-live';
@@ -53,6 +54,7 @@ export function sandboxDeps(): Deps | null {
     provider: routedProvider({ providers, current: kind, kindOf: async (name) => (await store.byName(name))?.provider ?? null }),
     kind,
     store,
+    spares: sparesDb(db),
     shares: sharesDb(db, secret, closeOnRelay),
     env,
     projectEnv: async (projectId) => envOf(db, projectId),

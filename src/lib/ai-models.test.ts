@@ -19,7 +19,11 @@ describe('the Feega model table', () => {
       ['google/gemini-helium', 'Gemini Helium', 'Google'],
       ['deepseek/deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash', 'DeepSeek'],
       ['zai/glm-5.4', 'GLM 5.4', 'Z.ai'],
-      ['zai/glm-5.3-flash', 'GLM 5.3 Flash', 'Z.ai']
+      ['zai/glm-5.3-flash', 'GLM 5.3 Flash', 'Z.ai'],
+      ['nvidia/nemotron-3.5-lightning-free', 'Nemotron 3.5 Lightning', 'Free'],
+      ['recursive/flint-v1.1', 'Flint v1.1', 'Free'],
+      ['reflection/beam-contributor', 'Beam 1.0 Contributor', 'Free'],
+      ['stealth/glyph-cluster', 'Glyph Cluster', 'Free']
     ]);
   });
 
@@ -35,8 +39,12 @@ describe('the Feega model table', () => {
     expect(agentOf('unknown')).toBeUndefined();
   });
 
-  it('keeps nothing at the provider for every model but Opus', () => {
-    expect(FEEGA_MODELS.filter((m) => !m.zeroRetention).map((m) => m.id)).toEqual(['claude-opus-5-6']);
+  it('keeps nothing at the provider for every paid model but Opus', () => {
+    expect(FEEGA_MODELS.filter((m) => !m.zeroRetention && !m.free).map((m) => m.id)).toEqual(['claude-opus-5-6']);
+  });
+
+  it('never says a free model keeps nothing', () => {
+    expect(FEEGA_MODELS.filter((m) => m.free && m.zeroRetention)).toEqual([]);
   });
 
   it('serves each model only from the hosts allowed, never a Chinese first party', () => {
@@ -51,7 +59,11 @@ describe('the Feega model table', () => {
       'google/gemini-helium': ['vertex'],
       'deepseek/deepseek-v4.1-flash-1214': ['baseten', 'modal', 'fireworks'],
       'zai/glm-5.4': ['baseten', 'mistral'],
-      'zai/glm-5.3-flash': ['baseten', 'digitalocean', 'nebius']
+      'zai/glm-5.3-flash': ['baseten', 'digitalocean', 'nebius'],
+      'nvidia/nemotron-3.5-lightning-free': ['nvidia'],
+      'recursive/flint-v1.1': ['recursive'],
+      'reflection/beam-contributor': ['reflection'],
+      'stealth/glyph-cluster': ['stealth']
     });
   });
 
