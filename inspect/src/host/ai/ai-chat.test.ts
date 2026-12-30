@@ -2250,4 +2250,15 @@ describe('own plan agent environment', () => {
       }
     }
   });
+
+  it('closes a chat on the own plan and carries it on with Feega', async () => {
+    const t = setup({ cloud: true, ownPlans: [AcpId.Claude], ready: [AcpId.Claude] });
+    await t.chat.start(AcpId.Claude);
+    await eventually(() => t.launched.length === 1);
+
+    await t.chat.endPlanAgents([AcpId.Claude]);
+
+    expect(t.chat.rows().map((row) => row.agent)).toEqual([AcpId.Feega]);
+    t.chat.close();
+  });
 });

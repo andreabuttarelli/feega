@@ -1,5 +1,5 @@
 import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
-import { isGuest } from '../../../../packages/share-protocol/src/visitor';
+import { canEdit, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { Approver, ToHost, ToView } from '../../messages';
 import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
 
@@ -45,6 +45,8 @@ export const approverOf = (standing: Standing): Approver => APPROVER[standing];
 const OWNER_SAYS: ReadonlySet<string> = new Set([ToHost.PreviewRefresh, ToHost.CloudWork, ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose, ToHost.AiStart, ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiList, ToHost.AiWake, ToHost.AiRename, ToHost.AiDelete, ToHost.RoutinesList, ToHost.RoutineEnable, ToHost.PickApp, ToHost.Server, ToHost.SaveKeys, ToHost.PlansList, ToHost.PlanStart, ToHost.PlanCode, ToHost.PlanCancel, ToHost.PlanLeave]);
 
 const OWNER_HEARS: ReadonlySet<string> = new Set([ToView.CloudWork, ToView.Welcome, ToView.AiAgents, ToView.AgentDefs, ToView.AiChats, ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiChange, ToView.AiQueue, ToView.AiUpgrade, ToView.AiPolicy, ToView.AgentRuns, ToView.Subagents, ToView.MessageRefused, ToView.Proposals, ToView.Routines, ToView.Apps, ToView.KeysSaved, ToView.Plans]);
+
+export const isWriter = (visitor: Pick<VisitorInfo, 'role'>): boolean => canEdit(visitor.role);
 
 export const ownerMaySay = (kind: unknown): boolean => typeof kind === 'string' && (OWNER_SAYS.has(kind) || phoneMaySay(kind));
 

@@ -2276,6 +2276,20 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.stopped?.(chat.record.id);
   }
 
+  async function endPlanAgents(agents: string[]) {
+    load();
+    const own = [...chats.values()].filter((chat) => agents.includes(chat.record.agent) && !usesGateway(chat.record.agent));
+    await Promise.all(own.map((chat) => chat.live?.cancel()));
+    await Promise.all(own.map(endAgent));
+    for (const { record } of own) {
+      const earlier = acpAgents(deps.env()).find((agent) => agent.id === record.agent)?.label;
+      Object.assign(record, { agent: AcpId.Feega, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: {}, updatedAt: deps.now(), ...(record.items.length && { handoff: earlier }) });
+    }
+    persist();
+    own.forEach((chat) => (snapshot(chat), state(chat)));
+    announceProviders();
+  }
+
   async function nameOf(chat: string): Promise<string | null> {
     load();
     const record = chats.get(chat)?.record;
@@ -2628,6 +2642,7 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
+    endPlanAgents,
     working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string): boolean => (load(), chats.has(id)),

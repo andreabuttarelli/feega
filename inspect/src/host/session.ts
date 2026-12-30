@@ -1,6 +1,9 @@
 import { spoilTurns, turnsImported, turnsRewrote, type HostWrite } from './ai/turn-changes';
-import { planLogins, systemRun, systemSpawn, systemTimer } from './ai/plan-login';
+import { clearPlansIfOff, filePlanOwnerStore, hasProgram, planLogins, systemRun, systemSpawn, systemTimer } from './ai/plan-login';
 import { PlanState } from '../plan-login';
+import type { Present } from '../../../packages/share-protocol/src/frame';
+import { isAgentMessage } from './share/gate';
+import { isWriter } from './share/standing';
 import { spotOf } from './change-spot';
 import { readRolesCache, rolesCacheFile, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
@@ -661,29 +664,49 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let stopping = false;
   let plansReady = false;
   let ownPlans: string[] = [];
+  let currentVisitors: () => Present[] = () => [];
+  const isCloudHost = process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
+  const ownPlansEnabled = isCloudHost && process.env.FEEGA_OWN_PLANS === '1';
+  const planOwner = filePlanOwnerStore();
   const samePlanSet = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
-  const plans =
-    process.env.FEEGA_OWN_PLANS === '1'
-      ? planLogins({
-          spawn: systemSpawn,
-          run: systemRun,
-          post: (rows) => {
-            if (stopping) {
-              return;
-            }
-            const next = rows.filter((row) => row.state === PlanState.In).map((row) => row.agent);
-            const changed = !samePlanSet(ownPlans, next);
-            ownPlans = next;
-            void post({ kind: ToView.Plans, plans: rows });
-            if (changed && plansReady) {
-              ai.refreshProviders();
-              prepareAgents();
-            }
-          },
-          now: Date.now,
-          setTimer: systemTimer
-        })
-      : null;
+  const plans = ownPlansEnabled
+    ? planLogins({
+        spawn: systemSpawn,
+        run: systemRun,
+        owner: planOwner,
+        isCloud: isCloudHost,
+        hasCommand: hasProgram,
+        endAgents: async (agents) => {
+          ownPlans = ownPlans.filter((agent) => !agents.includes(agent));
+          await ai.endPlanAgents(agents);
+        },
+        othersWriting: (actorId) => currentVisitors().some((visitor) => isWriter(visitor) && visitor.userId !== actorId),
+        post: (rows) => {
+          if (stopping) {
+            return;
+          }
+          const next = rows.filter((row) => row.state === PlanState.In).map((row) => row.agent);
+          const changed = !samePlanSet(ownPlans, next);
+          ownPlans = next;
+          void post({ kind: ToView.Plans, plans: rows });
+          if (changed && plansReady) {
+            ai.refreshProviders();
+            prepareAgents();
+          }
+        },
+        now: Date.now,
+        setTimer: systemTimer
+      })
+    : null;
+  if (!ownPlansEnabled && isCloudHost) {
+    void clearPlansIfOff({
+      isCloud: isCloudHost,
+      enabled: ownPlansEnabled,
+      owner: planOwner,
+      run: systemRun,
+      hasCommand: hasProgram
+    });
+  }
   const agentEnv = (): AgentEnv => {
     const env = (platform.ai?.env ?? (() => machineEnv()))();
 
@@ -2069,7 +2092,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const forgetOauth = onOauthReady(() => (usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Page }), void post({ kind: ToView.Reload })));
   const phoneShown = (view: PhoneView) => post({ kind: ToView.Pair, ...view });
   platform.phone?.changed(() => void platform.phone?.list().then(phoneShown));
-  const sharing = shareSession({ platform, workspace, appUrl: () => (running ?? folder)?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
+  const onShareVisitors = (present: Present[]) => {
+    if (!plans) {
+      return;
+    }
+
+    const other = present.find((visitor) => isWriter(visitor) && plans.owner() !== visitor.userId);
+    if (other) {
+      void plans.ensureForWriter(other.userId);
+    }
+  };
+  const sharing = shareSession({ platform, workspace, appUrl: () => (running ?? folder)?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), onVisitors: onShareVisitors, post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
+  currentVisitors = () => sharing.visitors();
 
   let accountEpoch = 0;
   let accountShown = '';
@@ -3439,7 +3473,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await plans.list();
     },
     [ToHost.PlanStart]: async (m) => {
-      await plans?.start(m.agent);
+      await plans?.start(m.agent, author?.userId);
     },
     [ToHost.PlanCode]: (m) => {
       plans?.code(m.agent, m.code);
@@ -3950,6 +3984,21 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (message.by && peerSignalled(message.by, message)) {
       return;
     }
+    const waits = plans && message.by && message.by.approver !== Approver.Nobody && plans.needsWriterCheck(message.by.userId) && (isAgentMessage(message.kind) || !plans.signOutStuck());
+    if (plans && message.by && waits) {
+      return plans.ensureForWriter(message.by.userId).then((result) => {
+        if (!result.ok && isAgentMessage(message.kind)) {
+          return post({ kind: ToView.MessageRefused, of: message.kind, reason: result.reason });
+        }
+
+        return dispatchReceived(message);
+      });
+    }
+
+    return dispatchReceived(message);
+  }
+
+  function dispatchReceived(message: Authored) {
     const refusal = tagsGuessed && editsElement(message) ? guessedRefusal(running) : null;
     if (refusal) {
       return post({ kind: ToView.Edited, ok: false, reason: refusal });

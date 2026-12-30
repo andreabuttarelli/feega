@@ -532,7 +532,13 @@ describe('own plans in the session', () => {
 
     const prevFlag = process.env.FEEGA_OWN_PLANS;
     const prevPath = process.env.PATH;
+    const prevHost = process.env.FEEGA_HOST;
+    const prevHome = process.env.FEEGA_HOME;
     process.env.FEEGA_OWN_PLANS = '1';
+    process.env.FEEGA_HOST = 'cloud-sandbox';
+    process.env.FEEGA_HOME = bin;
+    mkdirSync(join(bin, '.config/feega'), { recursive: true });
+    writeFileSync(join(bin, '.config/feega/plan-owner.json'), JSON.stringify({ userId: 'ada' }));
     process.env.PATH = `${bin}:${prevPath ?? ''}`;
 
     try {
@@ -544,6 +550,8 @@ describe('own plans in the session', () => {
       const count = sent.filter((m) => m.kind === ToView.Plans).length;
       expect(count).toBeGreaterThan(0);
     } finally {
+      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
+      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
       if (prevFlag === undefined) {
         delete process.env.FEEGA_OWN_PLANS;
       } else {

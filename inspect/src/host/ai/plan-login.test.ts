@@ -1,13 +1,22 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PlanState, PlanWay, type PlanRow } from '../../plan-login';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, offered } from './acp-agents';
 import {
   cleanEnv,
+  clearPlansIfOff,
+  filePlanOwnerStore,
+  INSTALL_TIMEOUT_MS,
+  memoryPlanOwnerStore,
+  NOT_ALONE_PROBLEM,
   PLAN_SPECS,
   planLogins,
   readSignIn,
   SIGN_IN_TIMEOUT_MS,
+  SIGN_OUT_REFUSED_REASON,
   type PlanProc
 } from './plan-login';
 
@@ -339,5 +348,332 @@ describe('offered rule with ownPlans', () => {
     const env = baseEnv({ onlyFeega: false });
 
     expect(offered(env, AcpId.Codex)).toBe(true);
+  });
+});
+
+function makePersonHarness(options: {
+  owner?: ReturnType<typeof memoryPlanOwnerStore>;
+  othersWriting?: (userId: string) => boolean;
+  isCloud?: boolean;
+  endAgents?: (agents: string[]) => Promise<void>;
+  hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
+  run?: (command: string, args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
+} = {}) {
+  const procs: FakeProc[] = [];
+  const posted: PlanRow[][] = [];
+  const timers: FakeTimer[] = [];
+  const runCalls: string[][] = [];
+  const owner = options.owner ?? memoryPlanOwnerStore();
+  let spawnCount = 0;
+
+  const logins = planLogins({
+    spawn: () => {
+      spawnCount += 1;
+      const proc = makeProc();
+      procs.push(proc);
+
+      return proc;
+    },
+    run: async (command, args, env) => {
+      runCalls.push([command, ...args]);
+
+      if (options.run) {
+        return options.run(command, args, env);
+      }
+
+      return 0;
+    },
+    endAgents: options.endAgents,
+    post: (rows) => posted.push(rows),
+    now: () => 1000,
+    setTimer: (fn, ms) => {
+      const timer: FakeTimer = { fire: fn, cancelled: false, ms };
+      timers.push(timer);
+
+      return {
+        cancel: () => {
+          timer.cancelled = true;
+        }
+      };
+    },
+    env: () => ({ PATH: '/usr/bin' }),
+    owner,
+    othersWriting: options.othersWriting,
+    isCloud: options.isCloud,
+    hasCommand: options.hasCommand
+  });
+
+  const lastRow = (agent: string): PlanRow | undefined => posted.at(-1)?.find((row) => row.agent === agent);
+
+  return {
+    logins,
+    procs,
+    posted,
+    timers,
+    runCalls,
+    owner,
+    lastRow,
+    spawns: () => spawnCount
+  };
+}
+
+describe('plan ownership and lifecycle rules', () => {
+  it('remembers the starter userId in a file and survives host restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'feega-plan-owner-'));
+    const ownerFile = join(dir, 'plan-owner.json');
+
+    try {
+      const firstStore = filePlanOwnerStore(ownerFile);
+      const first = makePersonHarness({ owner: firstStore });
+
+      await first.logins.start(AcpId.Claude, 'user-alice');
+      first.procs[0].emitData('https://claude.ai/oauth/authorize?z-123\n');
+      first.logins.code(AcpId.Claude, 'SECRET_CODE_VALUE');
+
+      const raw = readFileSync(ownerFile, 'utf8');
+      expect(JSON.parse(raw)).toEqual({ userId: 'user-alice' });
+      expect(raw).not.toContain('SECRET_CODE_VALUE');
+
+      const restartedStore = filePlanOwnerStore(ownerFile);
+      const restarted = makePersonHarness({ owner: restartedStore });
+
+      expect(restarted.logins.owner()).toBe('user-alice');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('signs out every plan before another writer message is handled and retries on failure', async () => {
+    const events: string[] = [];
+    let failLogout = true;
+    const owner = memoryPlanOwnerStore('user-alice');
+    const harness = makePersonHarness({
+      owner,
+      run: async (command, args) => {
+        if (args.includes('logout')) {
+          events.push(`logout:${command}:${failLogout ? 'fail' : 'ok'}`);
+
+          return failLogout ? 1 : 0;
+        }
+
+        return 0;
+      }
+    });
+
+    const firstAttempt = await harness.logins.ensureForWriter('user-bob');
+    expect(firstAttempt).toEqual({ ok: false, reason: SIGN_OUT_REFUSED_REASON });
+    expect(owner.read()).toBe('user-alice');
+
+    failLogout = false;
+    const secondAttempt = await harness.logins.ensureForWriter('user-bob');
+    events.push('handle:bob-message');
+
+    expect(secondAttempt).toEqual({ ok: true });
+    expect(owner.read()).toBeNull();
+    expect(events.indexOf('logout:claude:ok')).toBeLessThan(events.indexOf('handle:bob-message'));
+    expect(events.indexOf('logout:codex:ok')).toBeLessThan(events.indexOf('handle:bob-message'));
+    expect(events.indexOf('logout:agy:ok')).toBeLessThan(events.indexOf('handle:bob-message'));
+  });
+
+  it('closes running agents before any sign-out, so none can write its login back', async () => {
+    const events: string[] = [];
+    const harness = makePersonHarness({
+      owner: memoryPlanOwnerStore('user-alice'),
+      endAgents: async () => void events.push('agents closed'),
+      run: async (command) => (events.push(command), 0)
+    });
+
+    await harness.logins.ensureForWriter('user-bob');
+
+    expect(events[0]).toBe('agents closed');
+    expect(events.filter((event) => event === 'agents closed')).toHaveLength(1);
+  });
+
+  it('does not block a colleague when a program refuses to sign out because nobody was signed in', async () => {
+    const harness = makePersonHarness({ owner: memoryPlanOwnerStore('user-alice'), run: async () => 1 });
+
+    expect(await harness.logins.ensureForWriter('user-bob')).toEqual({ ok: true });
+  });
+
+  it('signs out a signed-in plan when no owner is on file', async () => {
+    const owner = memoryPlanOwnerStore(null);
+    const harness = makePersonHarness({
+      owner,
+      run: async (_command, args) => {
+        if (args.includes('status') || args.includes('--status')) {
+          return 0;
+        }
+
+        if (args.includes('logout')) {
+          return 0;
+        }
+
+        return 1;
+      }
+    });
+
+    await harness.logins.list();
+
+    expect(harness.runCalls).toContainEqual(['claude', 'auth', 'logout']);
+    expect(harness.lastRow(AcpId.Claude)?.state).toBe(PlanState.Out);
+  });
+
+  it('refuses PlanStart while another writer is connected', async () => {
+    const harness = makePersonHarness({
+      othersWriting: (userId) => userId === 'user-alice'
+    });
+
+    await harness.logins.start(AcpId.Claude, 'user-alice');
+
+    expect(harness.spawns()).toBe(0);
+    expect(harness.owner.read()).toBeNull();
+    expect(harness.lastRow(AcpId.Claude)?.state).toBe(PlanState.Failed);
+    expect(harness.lastRow(AcpId.Claude)?.problem).toBe(NOT_ALONE_PROBLEM);
+  });
+
+  it('signs out everything once and deletes owner file on Cloud when flag is off', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'feega-plan-clear-'));
+    const ownerFile = join(dir, 'plan-owner.json');
+    const calls: string[][] = [];
+
+    try {
+      const owner = filePlanOwnerStore(ownerFile);
+      owner.write('user-alice');
+
+      const cleared = await clearPlansIfOff({
+        isCloud: true,
+        enabled: false,
+        owner,
+        run: async (command, args) => {
+          calls.push([command, ...args]);
+
+          return 0;
+        },
+        env: () => ({ PATH: '/usr/bin' })
+      });
+
+      expect(cleared).toBe(true);
+      expect(calls).toEqual([
+        ['claude', 'auth', 'logout'],
+        ['codex', 'logout'],
+        ['agy', 'logout']
+      ]);
+      expect(owner.read()).toBeNull();
+
+      const second = await clearPlansIfOff({
+        isCloud: true,
+        enabled: false,
+        owner,
+        run: async (command, args) => {
+          calls.push([command, ...args]);
+
+          return 0;
+        },
+        env: () => ({ PATH: '/usr/bin' })
+      });
+
+      expect(second).toBe(false);
+      expect(calls).toHaveLength(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the plan signed in for the same userId across phone and computer', async () => {
+    const owner = memoryPlanOwnerStore('user-alice');
+    const harness = makePersonHarness({ owner });
+
+    const computer = await harness.logins.ensureForWriter('user-alice');
+    const phone = await harness.logins.ensureForWriter('user-alice');
+
+    expect(computer).toEqual({ ok: true });
+    expect(phone).toEqual({ ok: true });
+    expect(harness.runCalls).toEqual([]);
+    expect(owner.read()).toBe('user-alice');
+  });
+
+  it('installs missing Claude and Codex only on Cloud, hides missing Antigravity, and serializes installs', async () => {
+    expect(PLAN_SPECS[AcpId.Claude]?.install).toEqual({ command: 'npm', args: ['i', '-g', '@anthropic-ai/claude-code'] });
+    expect(PLAN_SPECS[AcpId.Codex]?.install).toEqual({ command: 'npm', args: ['i', '-g', '@openai/codex@0.177.4'] });
+    expect(PLAN_SPECS[AcpId.Antigravity]?.install).toBeUndefined();
+
+    const order: string[] = [];
+    const resolvers: (() => void)[] = [];
+    const harness = makePersonHarness({
+      isCloud: true,
+      hasCommand: () => false,
+      run: (command, args) => {
+        order.push(`start:${args[2]}`);
+
+        return new Promise<number>((resolve) => {
+          resolvers.push(() => {
+            order.push(`end:${args[2]}`);
+            resolve(command === 'npm' ? 0 : 1);
+          });
+        });
+      }
+    });
+
+    const rows = await harness.logins.list();
+    expect(rows.find((row) => row.agent === AcpId.Antigravity)).toBeUndefined();
+    expect(rows.find((row) => row.agent === AcpId.Claude)?.state).toBe(PlanState.Out);
+
+    const claudeStart = harness.logins.start(AcpId.Claude, 'user-alice');
+    const codexStart = harness.logins.start(AcpId.Codex, 'user-alice');
+    await flush();
+
+    expect(order).toEqual(['start:@anthropic-ai/claude-code']);
+    expect(harness.lastRow(AcpId.Claude)?.state).toBe(PlanState.Opening);
+    expect(harness.timers[0].ms).toBe(INSTALL_TIMEOUT_MS);
+
+    resolvers[0]();
+    await flush();
+    expect(order).toEqual([
+      'start:@anthropic-ai/claude-code',
+      'end:@anthropic-ai/claude-code',
+      'start:@openai/codex@0.177.4'
+    ]);
+
+    resolvers[1]();
+    await Promise.all([claudeStart, codexStart]);
+    expect(harness.spawns()).toBe(2);
+  });
+
+  it('gives a plain problem when install fails or times out and does not install off Cloud', async () => {
+    const offCloud = makePersonHarness({
+      isCloud: false,
+      hasCommand: () => false
+    });
+
+    await offCloud.logins.start(AcpId.Claude, 'user-alice');
+    expect(offCloud.runCalls).toEqual([]);
+    expect(offCloud.lastRow(AcpId.Claude)?.state).toBe(PlanState.Failed);
+
+    const failing = makePersonHarness({
+      isCloud: true,
+      hasCommand: () => false,
+      run: async () => 1
+    });
+
+    await failing.logins.start(AcpId.Codex, 'user-alice');
+    expect(failing.spawns()).toBe(0);
+    expect(failing.lastRow(AcpId.Codex)?.state).toBe(PlanState.Failed);
+    expect(failing.lastRow(AcpId.Codex)?.problem).toBeTruthy();
+
+    const timingOut = makePersonHarness({
+      isCloud: true,
+      hasCommand: () => false,
+      run: () => new Promise<number>(() => undefined)
+    });
+
+    const pending = timingOut.logins.start(AcpId.Claude, 'user-alice');
+    await flush();
+    expect(timingOut.timers[0].ms).toBe(INSTALL_TIMEOUT_MS);
+    timingOut.timers[0].fire();
+    await pending;
+
+    expect(timingOut.spawns()).toBe(0);
+    expect(timingOut.lastRow(AcpId.Claude)?.state).toBe(PlanState.Failed);
+    expect(timingOut.lastRow(AcpId.Claude)?.problem).toContain('5 minutes');
   });
 });

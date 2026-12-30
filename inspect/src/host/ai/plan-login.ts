@@ -1,5 +1,8 @@
 import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { PlanState, PlanWay, type PlanRow } from '../../plan-login';
+import { feegaHome } from '../feega-home';
 import { endWithEngine, killTree } from '../process-tree';
 import { NAMES_ENV } from '../redact';
 import { AcpId } from './acp-agents';
@@ -14,6 +17,7 @@ export type PlanSpec = {
   status: PlanCommand;
   leave: PlanCommand;
   hosts: string[];
+  install?: PlanCommand;
 };
 
 export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
@@ -24,7 +28,8 @@ export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
     way: PlanWay.PasteCode,
     status: { command: 'claude', args: ['auth', 'status'] },
     leave: { command: 'claude', args: ['auth', 'logout'] },
-    hosts: ['claude.ai', 'claude.com', 'platform.claude.com']
+    hosts: ['claude.ai', 'claude.com', 'platform.claude.com'],
+    install: { command: 'npm', args: ['i', '-g', '@anthropic-ai/claude-code'] }
   },
   [AcpId.Codex]: {
     label: 'Codex',
@@ -33,7 +38,8 @@ export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
     way: PlanWay.ShowCode,
     status: { command: 'codex', args: ['login', 'status'] },
     leave: { command: 'codex', args: ['logout'] },
-    hosts: ['auth.openai.com']
+    hosts: ['auth.openai.com'],
+    install: { command: 'npm', args: ['i', '-g', '@openai/codex@0.177.4'] }
   },
   [AcpId.Antigravity]: {
     label: 'Antigravity',
@@ -47,6 +53,16 @@ export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
 };
 
 export const SIGN_IN_TIMEOUT_MS = 15 * 60 * 1000;
+export const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
+export const NOT_ALONE_PROBLEM = 'Your own plan works only when you are alone in the project.';
+export const SIGN_OUT_REFUSED_REASON = 'Could not sign out the previous plan yet. Try again.';
+
+const PLAN_OWNER_FILE = join('.config', 'feega', 'plan-owner.json');
+const INSTALL_FAILED_PROBLEM = 'Could not install this agent. Try again.';
+const INSTALL_TIMED_OUT_PROBLEM = 'Installing this agent timed out after 5 minutes.';
+const PROGRAM_MISSING_PROBLEM = 'This agent is not installed on this machine.';
+const WINDOWS_EXTS = ['', '.cmd', '.exe', '.bat'];
+const EXIT_TIMEOUT = -2;
 
 const BUFFER_LIMIT = 16 * 1024;
 const ANSI_PATTERN = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b\[[0-?]*[ -/]*[@-~]/g;
@@ -85,6 +101,95 @@ export type PlanSpawn = (command: string, args: string[], env: NodeJS.ProcessEnv
 
 export type PlanTimer = { cancel: () => void };
 
+export type PlanOwnerStore = {
+  read: () => string | null;
+  write: (userId: string) => void;
+  clear: () => void;
+};
+
+export type WriterCheckResult = { ok: true } | { ok: false; reason: string };
+
+export const planOwnerPath = (home: string = feegaHome()): string => join(home, PLAN_OWNER_FILE);
+
+export function filePlanOwnerStore(path: string = planOwnerPath()): PlanOwnerStore {
+  return {
+    read: () => {
+      try {
+        const parsed = JSON.parse(readFileSync(path, 'utf8')) as { userId?: unknown };
+
+        return typeof parsed.userId === 'string' && parsed.userId !== '' ? parsed.userId : null;
+      } catch {
+        return null;
+      }
+    },
+    write: (userId: string) => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, JSON.stringify({ userId }), 'utf8');
+    },
+    clear: () => {
+      rmSync(path, { force: true });
+    }
+  };
+}
+
+export function memoryPlanOwnerStore(initial: string | null = null): PlanOwnerStore {
+  let current: string | null = initial;
+
+  return {
+    read: () => current,
+    write: (userId: string) => {
+      current = userId;
+    },
+    clear: () => {
+      current = null;
+    }
+  };
+}
+
+export function hasProgram(command: string, env: NodeJS.ProcessEnv): boolean {
+  const dirs = (env.PATH ?? '').split(delimiter).filter(Boolean);
+  const exts = process.platform === 'win32' ? WINDOWS_EXTS : [''];
+
+  return dirs.some((dir) => exts.some((ext) => existsSync(join(dir, `${command}${ext}`))));
+}
+
+export type ClearOffDeps = {
+  isCloud: boolean;
+  enabled: boolean;
+  owner: PlanOwnerStore;
+  run: PlanRun;
+  env?: () => NodeJS.ProcessEnv;
+  hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
+};
+
+export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
+  if (!deps.isCloud || deps.enabled) {
+    return false;
+  }
+
+  if (deps.owner.read() === null) {
+    return false;
+  }
+
+  const env = cleanEnv(deps.env ? deps.env() : process.env);
+
+  for (const [, spec] of specEntries()) {
+    if (deps.hasCommand && !deps.hasCommand(spec.command, env)) {
+      continue;
+    }
+
+    try {
+      await deps.run(spec.leave.command, [...spec.leave.args], env);
+    } catch {
+      continue;
+    }
+  }
+
+  deps.owner.clear();
+
+  return true;
+}
+
 export type PlanLoginDeps = {
   spawn: PlanSpawn;
   run: PlanRun;
@@ -92,14 +197,24 @@ export type PlanLoginDeps = {
   now: () => number;
   setTimer: (fn: () => void, ms: number) => PlanTimer;
   env?: () => NodeJS.ProcessEnv;
+  owner?: PlanOwnerStore;
+  othersWriting?: (userId: string) => boolean;
+  endAgents?: (agents: string[]) => Promise<void>;
+  isCloud?: boolean;
+  hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
 };
 
 export type PlanLogins = {
   list: () => Promise<PlanRow[]>;
-  start: (agent: string) => Promise<void>;
+  start: (agent: string, actorId?: string) => Promise<void>;
   code: (agent: string, text: string) => void;
   cancel: (agent: string) => void;
   leave: (agent: string) => Promise<void>;
+  leaveAll: () => Promise<WriterCheckResult>;
+  owner: () => string | null;
+  needsWriterCheck: (userId: string) => boolean;
+  signOutStuck: () => boolean;
+  ensureForWriter: (userId: string) => Promise<WriterCheckResult>;
   stop: () => void;
 };
 
@@ -221,7 +336,12 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
   const rows = new Map<string, PlanRow>();
   const attempts = new Map<string, Attempt>();
   const generations = new Map<string, number>();
+  const ownerStore = deps.owner ?? memoryPlanOwnerStore();
   let nextAttemptId = 0;
+  let installChain: Promise<void> = Promise.resolve();
+  let leaving: Promise<WriterCheckResult> | null = null;
+  let signOutFailed = false;
+  let stopped = false;
 
   for (const [agent, spec] of specEntries()) {
     rows.set(agent, baseRow(agent, spec));
@@ -237,6 +357,8 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
   };
 
   const getEnv = (): NodeJS.ProcessEnv => cleanEnv(deps.env ? deps.env() : process.env);
+
+  const isAvailable = (spec: PlanSpec, env: NodeJS.ProcessEnv): boolean => (deps.hasCommand ? deps.hasCommand(spec.command, env) : true);
 
   const bumpGen = (agent: string): number => {
     const next = (generations.get(agent) ?? 0) + 1;
@@ -299,11 +421,45 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     }
   };
 
+  const leaveOne = async (spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> => {
+    let exitCode = -1;
+
+    try {
+      exitCode = await deps.run(spec.leave.command, [...spec.leave.args], env);
+    } catch {
+      exitCode = -1;
+    }
+
+    if (exitCode === EXIT_OK) {
+      return EXIT_OK;
+    }
+
+    return (await checkStatus(spec)) > EXIT_OK ? EXIT_OK : exitCode;
+  };
+
+  const rowAfterLeave = (agent: string, spec: PlanSpec, exitCode: number): PlanRow => {
+    if (exitCode === EXIT_OK) {
+      return baseRow(agent, spec);
+    }
+
+    return { ...baseRow(agent, spec), state: PlanState.Failed, problem: SIGN_OUT_FAILED_PROBLEM };
+  };
+
   const list = async (): Promise<PlanRow[]> => {
     const env = getEnv();
 
     for (const [agent, spec] of specEntries()) {
       if (isBusy(agent)) {
+        continue;
+      }
+
+      if (!isAvailable(spec, env)) {
+        if (!spec.install) {
+          rows.delete(agent);
+          continue;
+        }
+
+        rows.set(agent, baseRow(agent, spec));
         continue;
       }
 
@@ -317,6 +473,22 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
       }
 
       if (generations.get(agent) !== gen || isBusy(agent)) {
+        continue;
+      }
+
+      if (exitCode === EXIT_OK && ownerStore.read() === null) {
+        await deps.endAgents?.([agent]);
+        const leaveCode = await leaveOne(spec, env);
+
+        if (generations.get(agent) !== gen || isBusy(agent)) {
+          continue;
+        }
+
+        if (leaveCode !== EXIT_OK) {
+          signOutFailed = true;
+        }
+
+        rows.set(agent, rowAfterLeave(agent, spec, leaveCode));
         continue;
       }
 
@@ -381,15 +553,83 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: SIGN_IN_FAILED_PROBLEM });
   };
 
-  const start = async (agent: string): Promise<void> => {
+  const runWithTimeout = async (install: PlanCommand, env: NodeJS.ProcessEnv): Promise<number> => {
+    let timer: PlanTimer | null = null;
+
+    const timeout = new Promise<number>((resolve) => {
+      timer = deps.setTimer(() => resolve(EXIT_TIMEOUT), INSTALL_TIMEOUT_MS);
+    });
+
+    const job = (async () => {
+      try {
+        return await deps.run(install.command, [...install.args], env);
+      } catch {
+        return -1;
+      }
+    })();
+
+    const code = await Promise.race([job, timeout]);
+    timer?.cancel();
+
+    return code;
+  };
+
+  const installProgram = (agent: string, spec: PlanSpec, gen: number, env: NodeJS.ProcessEnv): Promise<number> => {
+    const task = installChain.then(async () => {
+      if (stopped || generations.get(agent) !== gen) {
+        return -1;
+      }
+
+      return runWithTimeout(spec.install!, env);
+    });
+
+    installChain = task.then(
+      () => undefined,
+      () => undefined
+    );
+
+    return task;
+  };
+
+  const start = async (agent: string, actorId?: string): Promise<void> => {
     const spec = PLAN_SPECS[agent as AcpId];
 
     if (!spec) {
       return;
     }
 
+    if (deps.othersWriting?.(actorId ?? '')) {
+      setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: NOT_ALONE_PROBLEM });
+      return;
+    }
+
+    if (actorId) {
+      ownerStore.write(actorId);
+    }
+
     stopActive(agent);
-    bumpGen(agent);
+    const gen = bumpGen(agent);
+    const env = getEnv();
+
+    if (!isAvailable(spec, env)) {
+      if (!deps.isCloud || !spec.install) {
+        setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: PROGRAM_MISSING_PROBLEM });
+        return;
+      }
+
+      setRow(agent, { ...baseRow(agent, spec), state: PlanState.Opening });
+      const installCode = await installProgram(agent, spec, gen, env);
+
+      if (stopped || generations.get(agent) !== gen) {
+        return;
+      }
+
+      if (installCode !== EXIT_OK) {
+        const problem = installCode === EXIT_TIMEOUT ? INSTALL_TIMED_OUT_PROBLEM : INSTALL_FAILED_PROBLEM;
+        setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem });
+        return;
+      }
+    }
 
     let proc: PlanProc;
 
@@ -471,34 +711,106 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
 
     stopActive(agent);
     const gen = bumpGen(agent);
-    let exitCode = -1;
-
-    try {
-      exitCode = await deps.run(spec.leave.command, [...spec.leave.args], getEnv());
-    } catch {
-      exitCode = -1;
-    }
+    await deps.endAgents?.([agent]);
+    const exitCode = await leaveOne(spec, getEnv());
 
     if (generations.get(agent) !== gen || attempts.has(agent)) {
       return;
     }
 
-    if (exitCode === EXIT_OK) {
-      setRow(agent, baseRow(agent, spec));
-      return;
+    setRow(agent, rowAfterLeave(agent, spec, exitCode));
+  };
+
+  const runLeaveAll = async (): Promise<WriterCheckResult> => {
+    const env = getEnv();
+    let anyFailed = false;
+
+    [...attempts.keys()].forEach(stopActive);
+    await deps.endAgents?.(specEntries().map(([agent]) => agent));
+
+    for (const [agent, spec] of specEntries()) {
+      if (!isAvailable(spec, env)) {
+        continue;
+      }
+
+      stopActive(agent);
+      const gen = bumpGen(agent);
+      const exitCode = await leaveOne(spec, env);
+
+      if (generations.get(agent) !== gen || attempts.has(agent)) {
+        continue;
+      }
+
+      if (exitCode !== EXIT_OK) {
+        anyFailed = true;
+      }
+
+      rows.set(agent, rowAfterLeave(agent, spec, exitCode));
     }
 
-    setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: SIGN_OUT_FAILED_PROBLEM });
+    publish();
+
+    if (anyFailed) {
+      signOutFailed = true;
+      return { ok: false, reason: SIGN_OUT_REFUSED_REASON };
+    }
+
+    signOutFailed = false;
+    ownerStore.clear();
+
+    return { ok: true };
+  };
+
+  const leaveAll = (): Promise<WriterCheckResult> => {
+    if (leaving) {
+      return leaving;
+    }
+
+    const pending = runLeaveAll().finally(() => {
+      leaving = null;
+    });
+    leaving = pending;
+
+    return pending;
+  };
+
+  const anySignedIn = (): boolean => [...rows.values()].some((row) => row.state === PlanState.In);
+
+  const needsWriterCheck = (userId: string): boolean => {
+    if (leaving !== null || signOutFailed) {
+      return true;
+    }
+
+    const currentOwner = ownerStore.read();
+
+    if (currentOwner === null) {
+      return anySignedIn();
+    }
+
+    return currentOwner !== userId;
+  };
+
+  const signOutStuck = (): boolean => signOutFailed && leaving === null;
+
+  const ensureForWriter = async (userId: string): Promise<WriterCheckResult> => {
+    if (!needsWriterCheck(userId)) {
+      return { ok: true };
+    }
+
+    return leaveAll();
   };
 
   const stop = (): void => {
+    stopped = true;
+
     for (const agent of [...attempts.keys()]) {
       stopActive(agent);
       bumpGen(agent);
     }
   };
 
-  return { list, start, code, cancel, leave, stop };
+  return { list, start, code, cancel, leave, leaveAll, owner: () => ownerStore.read(), needsWriterCheck,
+    signOutStuck, ensureForWriter, stop };
 }
 
 export const systemSpawn: PlanSpawn = (command, args, env) => {
