@@ -17,7 +17,7 @@ You can change branch at any time, also with unsaved changes or while an agent w
 - Otherwise the branch opens in its own folder next to the project, ready to edit. Your changes and the agent's work stay where they are.
 - A branch that is already open somewhere opens from there, with its edits.
 
-An agent that is working stays in its folder. On your next message it hears which version you are looking at. **Manage worktrees** removes the folders you no longer need.
+An agent that is working stays in its folder. On your next message it hears which version you are looking at. Selections and questions about the page include the branch, short commit and whether the folder has unsaved changes, with the folder name. An agent working in another folder is told which version you were looking at. **Manage worktrees** removes the folders you no longer need.
 
 It runs the `git` already installed on your machine. No AI is involved.
 

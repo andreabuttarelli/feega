@@ -86,6 +86,20 @@ describe('color scheme', () => {
   });
 });
 
+describe('version', () => {
+  it('prints the branch, short commit, unsaved changes and folder', () => {
+    expect(agentContexts([], { route: '/', width: 1280, version: { branch: 'feature', folder: '/work/app', commit: 'abc1234', unsaved: true } })).toContain('version: feature at abc1234 with unsaved changes, in /work/app');
+  });
+
+  it('says no branch when detached and omits unsaved when clean', () => {
+    expect(agentContexts([], { route: '/', width: 1280, version: { branch: null, folder: '/work/app', commit: 'abc1234', unsaved: false } })).toContain('version: no branch at abc1234, in /work/app');
+  });
+
+  it('prints nothing without a version', () => {
+    expect(agentContexts([], { route: '/', width: 1280 })).not.toContain('version:');
+  });
+});
+
 describe('agentContexts', () => {
   const other = { ...pick, source: { file: 'src/Hero.tsx', line: 20, col: 5 }, tag: 'a', classes: 'link' } as Pick;
 
