@@ -15,7 +15,7 @@ export type GitOut = { code: number; out: string; err: string };
 
 export type GitRun = (args: string[]) => Promise<GitOut>;
 
-export type GitPanelHost = { cloud?: string | null; opened: () => boolean; run: GitRun; post: (message: ViewMessage) => unknown; rows: () => EditedRow[] };
+export type GitPanelHost = { cloud?: string | null; opened: () => boolean; run: GitRun; post: (message: ViewMessage) => unknown; rows: () => EditedRow[]; shown?: () => unknown };
 
 type Snapshot = { view: GitView; status: GitStatus };
 
@@ -71,7 +71,7 @@ const explain = (err: string) => FAILURE_TEXT[failureOf(err)] ?? reasonOf(err);
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function gitPanel({ cloud = null, opened, run, post, rows }: GitPanelHost) {
+export function gitPanel({ cloud = null, opened, run, post, rows, shown }: GitPanelHost) {
   let turn: Promise<unknown> = Promise.resolve();
   let last: GitFailed | null = null;
   let said = '';
@@ -111,6 +111,7 @@ export function gitPanel({ cloud = null, opened, run, post, rows }: GitPanelHost
   const show = async () => {
     const { view } = await snapshot();
     await post({ kind: ToView.Git, view });
+    await shown?.();
     return view;
   };
 
