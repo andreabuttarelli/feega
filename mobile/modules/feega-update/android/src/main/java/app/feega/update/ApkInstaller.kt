@@ -75,7 +75,7 @@ internal class ApkInstaller(private val context: Context) {
       try {
         installer.abandonSession(sessionId)
       } catch (err: Exception) {
-        Log.w(TAG, "Could not abandon session $sessionId", err)
+        Log.w(TAG, "Session $sessionId was already closed: ${err.javaClass.simpleName}")
       }
     }
   }

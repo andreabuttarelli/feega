@@ -78,8 +78,18 @@ for _ in $(seq 1 30); do
 done
 expect 'the new version installs by itself' 2
 
+sleep 15
 adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 > /dev/null
-sleep 12
+sleep 20
 adb exec-out screencap -p > open-updated.png
-adb shell pidof "$PACKAGE" > /dev/null
+if ! adb shell dumpsys window | grep mCurrentFocus | grep -q "$PACKAGE"; then
+  echo 'FAILED the new version is not on screen'
+  exit 1
+fi
 echo 'ok the new version opens'
+
+adb shell am force-stop "$PACKAGE"
+offer "$NEW" "$(hash_of "$NEW")"
+open_and_leave
+sleep 30
+expect 'the same version is not installed twice' 2
