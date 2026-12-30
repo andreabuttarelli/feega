@@ -3,6 +3,7 @@ import { Clashed, type Clash } from './clash';
 
 export const UPDATE_OLD_ARCHIVE = '/vercel/update-old.tgz';
 export const UPDATE_NEW_ARCHIVE = '/vercel/update-new.tgz';
+export const UPDATE_OLD_SHAS = '/vercel/update-old-shas.json';
 export const UPDATE_FETCH_FAILED = 3;
 export const UPDATE_DELTA_FILE = '/vercel/update-delta.json';
 
@@ -138,6 +139,19 @@ export function deltaScript({ fetchDelta }: { fetchDelta: string }): string {
     `rm -f ${UPDATE_DELTA_FILE}`,
     `node -e '${MERGE}' ${UPDATE_DIR}/before.json ${UPDATE_DIR}/new ${APP_DIR} ${MACHINE_MADE_FILE}`,
     `rm -rf ${UPDATE_DIR}`
+  ].join('\n');
+}
+
+export function treeUpdateScript({ fetchNew }: { fetchNew: string }): string {
+  return [
+    `rm -rf ${UPDATE_DIR}`,
+    `mkdir -p ${UPDATE_DIR}/new`,
+    `if ! ( ${fetchNew} ); then rm -rf ${UPDATE_DIR} ${UPDATE_NEW_ARCHIVE} ${UPDATE_OLD_SHAS}; exit ${UPDATE_FETCH_FAILED}; fi`,
+    'set -e',
+    `tar xzf ${UPDATE_NEW_ARCHIVE} --strip-components=1 -C ${UPDATE_DIR}/new`,
+    `rm -f ${UPDATE_NEW_ARCHIVE}`,
+    `node -e '${MERGE}' ${UPDATE_OLD_SHAS} ${UPDATE_DIR}/new ${APP_DIR} ${MACHINE_MADE_FILE}`,
+    `rm -rf ${UPDATE_DIR} ${UPDATE_OLD_SHAS}`
   ].join('\n');
 }
 

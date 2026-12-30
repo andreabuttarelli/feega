@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -65,6 +65,8 @@ const FRAMING: Record<SocketOrigin, Record<string, string>> = {
 const HOST_CHECKED = new Set([SocketOrigin.Own]);
 const HTTP_FORBIDDEN = 403;
 
+export type OwnRoute = (request: IncomingMessage, response: ServerResponse) => Promise<boolean>;
+
 export type ServerWatch = { failed: (message: string, error: Error) => void; socketClosed: (code: number) => void };
 
 const errorOf = (reason: unknown) => (reason instanceof Error ? reason : new Error(String(reason)));
@@ -89,7 +91,7 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer, elsewhere?: Elsewhere, door?: PeerDoor): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer, elsewhere?: Elsewhere, door?: PeerDoor, own: OwnRoute | null = null): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const early: HostMessage[] = [];
@@ -133,6 +135,9 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const server = createServer(async (request, response) => {
     if (HOST_CHECKED.has(origin) && rejectsRequest({ method: request.method, upgrade: false, headers: request.headers }, bound)) {
       response.writeHead(HTTP_FORBIDDEN, feegaHeaders(FeegaServer.Editor)).end();
+      return;
+    }
+    if (own && (await own(request, response))) {
       return;
     }
     if (landing && (await serveLanding(landing, webview, request, response, { origins: ownOrigins(bound), hosts: [`${HOST}:${bound}`, `localhost:${bound}`] }))) {

@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, sleptRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, sleptRunWipe, parseFailure, rejoinScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -20,7 +20,9 @@ import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
 import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
-import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, deltaScript, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
+import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, UPDATE_OLD_SHAS, behindClash, deltaScript, reinstallScript, reportOf, treeUpdateScript, updateScript, type UpdateReport } from './update-in-place';
+import { shasOfEntries } from './delta';
+import { versionOfTarball } from './host-package';
 import { bringWebEdits } from './web-edits';
 import { settleWatcher } from './settle-watcher';
 import { gunzipSync } from 'node:zlib';
@@ -32,6 +34,7 @@ import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-su
 import type { Cleaning } from './clean-saved';
 import { change } from './saved-claim';
 import { baseOfCopy, storedCopyOf, copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
+import type { BaseEntry } from './collect';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -223,16 +226,34 @@ const hostedOf = ({ userId, orgId, project }: Pick<OpenInput, 'userId' | 'orgId'
 
 async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
   const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
-  const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
-
-  const vars = await deps.projectEnv(input.projectId);
+  const [hostToken, vars] = await Promise.all([
+    deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs }),
+    deps.projectEnv(input.projectId)
+  ]);
   const names = Object.keys(vars);
 
-  return { ...vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+  return { ...vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(vars), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
 }
+
+const envPrintOf = (vars: Record<string, string>): string => createHash('sha256').update(JSON.stringify(Object.entries(vars).sort(([a], [b]) => (a < b ? -1 : 1)))).digest('hex');
 
 async function startHost(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
+}
+
+async function fetchHost(deps: Deps, name: string): Promise<boolean> {
+  const version = versionOfTarball(deps.host.spec);
+  if (!version) {
+    return false;
+  }
+
+  try {
+    const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostFetchScript(deps.host.spec, version)] });
+
+    return exitCode === 0;
+  } catch {
+    return false;
+  }
 }
 
 async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
@@ -241,8 +262,11 @@ async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
   }
 
   const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
+  if (exitCode !== HOST_FILE_MISSING) {
+    return true;
+  }
 
-  return exitCode !== HOST_FILE_MISSING;
+  return fetchHost(deps, name);
 }
 
 const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?? sha;
@@ -458,17 +482,35 @@ async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   return { ...input, sha: start.sha ?? input.sha, resumeSha: start.resumeSha };
 }
 
-async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise<boolean> {
+async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise<{ asleep: boolean } | null> {
   const sameKind = row.provider === (deps.kind ?? ProviderKind.Vercel);
   if (row.state !== SandboxState.Stopped || !sameKind || !KEEPS_DISK[row.provider] || !row.baseSha || !input.sha) {
-    return false;
+    return null;
   }
   if (row.baseSha !== input.sha && carryOnEnabled(deps.env)) {
-    return false;
+    return null;
   }
 
-  return (await deps.provider.view(row.providerName).catch(() => null))?.state === RunState.Stopped;
+  const view = await deps.provider.view(row.providerName).catch(() => null);
+
+  return view?.state === RunState.Stopped ? { asleep: view.asleep === true } : null;
 }
+
+async function rejoined(deps: Deps, name: string, env: Record<string, string>): Promise<boolean> {
+  const share = { sid: env.FEEGA_SHARE_SID, hostToken: env.FEEGA_SHARE_HOST_TOKEN, url: env.FEEGA_SHARE_URL, expiresAt: env.FEEGA_SHARE_EXPIRES_AT };
+
+  try {
+    const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', rejoinScript()], env: { [REJOIN_BODY_ENV]: JSON.stringify(share), [ENV_PRINT_ENV]: env[ENV_PRINT_ENV] } });
+
+    return exitCode === 0;
+  } catch {
+    return false;
+  }
+}
+
+const READ_AT_START = /(^|\/)(\.[^/]+|package\.json|[jt]sconfig[^/]*\.json|[^/]+\.config\.[cm]?[jt]s)$/;
+
+const keepsSite = (update: UpdateReport | null): boolean => update !== null && update.installDirs.length === 0 && ![...update.written, ...update.removed].some((path) => READ_AT_START.test(path));
 
 async function reportOfRun(deps: Deps, name: string, script: string): Promise<UpdateReport | null> {
   try {
@@ -486,6 +528,54 @@ async function updateByDelta(deps: Deps, name: string, input: OpenInput, from: s
   return reportOfRun(deps, name, deltaScript({ fetchDelta: deltaFetchLine({ repo: input.project.repo, from, to, ticket, url: deps.archive!.deltaUrl as string, file: UPDATE_DELTA_FILE }) }));
 }
 
+const ATTRIBUTES_FILE = /(^|\/)\.gitattributes$/;
+const REWRITES_FILES = /\b(eol=crlf|filter=|export-subst|ident\b|working-tree-encoding=)/;
+
+async function rewritesFiles(gh: GithubSave, repo: string, entries: BaseEntry[]): Promise<boolean> {
+  const found = entries.filter((entry) => ATTRIBUTES_FILE.test(entry.path));
+  if (found.length && !gh.readBlob) {
+    return true;
+  }
+
+  const texts = await Promise.all(found.map(async (entry) => Buffer.from(await gh.readBlob!(repo, entry.sha), 'base64').toString('utf8')));
+
+  return texts.some((text) => REWRITES_FILES.test(text));
+}
+
+async function oldShasOf(deps: Deps, input: OpenInput, sha: string): Promise<Record<string, string> | null> {
+  try {
+    const gh = await deps.github?.(input.orgId);
+    if (!gh) {
+      return null;
+    }
+
+    const entries = await gh.baseEntries(input.project.repo, sha);
+    if (await rewritesFiles(gh, input.project.repo, entries)) {
+      return null;
+    }
+
+    return shasOfEntries(entries);
+  } catch {
+    return null;
+  }
+}
+
+async function updateByTree(deps: Deps, name: string, input: OpenInput, from: string, to: string): Promise<UpdateReport | null> {
+  const shas = await oldShasOf(deps, input, from);
+  if (!shas) {
+    return null;
+  }
+
+  try {
+    await deps.provider.write(name, UPDATE_OLD_SHAS, JSON.stringify(shas));
+    const archive = await archiveOf(deps, input, to);
+
+    return await reportOfRun(deps, name, treeUpdateScript({ fetchNew: fetchLine(input.project.repo, to, archive, UPDATE_NEW_ARCHIVE) }));
+  } catch {
+    return null;
+  }
+}
+
 async function updateDisk(deps: Deps, name: string, row: SandboxRow, input: OpenInput): Promise<UpdateReport | null> {
   const [from, to] = [row.baseSha as string, input.sha as string];
 
@@ -495,7 +585,14 @@ async function updateDisk(deps: Deps, name: string, row: SandboxRow, input: Open
       return quick;
     }
 
-    return await reportOfRun(deps, name, updateScript({ fetchOld: fetchLine(input.project.repo, from, await archiveOf(deps, input, from), UPDATE_OLD_ARCHIVE), fetchNew: fetchLine(input.project.repo, to, await archiveOf(deps, input, to), UPDATE_NEW_ARCHIVE) }));
+    const byTree = await updateByTree(deps, name, input, from, to);
+    if (byTree) {
+      return byTree;
+    }
+
+    const [oldArchive, newArchive] = await Promise.all([archiveOf(deps, input, from), archiveOf(deps, input, to)]);
+
+    return await reportOfRun(deps, name, updateScript({ fetchOld: fetchLine(input.project.repo, from, oldArchive, UPDATE_OLD_ARCHIVE), fetchNew: fetchLine(input.project.repo, to, newArchive, UPDATE_NEW_ARCHIVE) }));
   } catch {
     return null;
   }
@@ -517,12 +614,13 @@ async function noteUpdate(deps: Deps, input: OpenInput, clashes: Clash[], movedT
 }
 
 async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: OpenInput): Promise<boolean> {
-  if (!(await resumable(deps, row, input))) {
+  const target = await resumable(deps, row, input);
+  if (!target) {
     return false;
   }
 
   const name = row.providerName;
-  const slept = (await deps.provider.view(name).catch(() => null))?.asleep === true;
+  const slept = target.asleep;
   try {
     await deps.provider.start(name);
     if (!(await runningAgain(deps.provider, name))) {
@@ -555,20 +653,29 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   await noteUpdate(deps, input, [...brought, ...(update ? update.clashes : [behindClash()])], behind && update ? (input.sha as string) : null);
 
   const nowMs = deps.nowMs();
-  const share = await sharedFor(deps, input);
-  const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
+  const [share, view] = await Promise.all([
+    sharedFor(deps, input),
+    deps.provider.extend(name, SANDBOX_TIMEOUT_MS)
+  ]);
   const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
   if (!moved) {
     await deps.provider.stop(name).catch(() => undefined);
 
     return true;
   }
+  if (row.shareSessionId && row.shareSessionId !== share.sid) {
+    await deps.shares.close(row.shareSessionId, nowMs).catch(() => undefined);
+  }
 
   await recordStart(deps, moved, view.sessionId, nowMs);
   await deliverCredential(deps, moved);
   const env = await envOf(deps, share, hostedOf(input));
-  const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
+  const sameHost = row.hostVersion === deps.host.spec;
+  const inPlace = slept && sameHost && keepsSite(update) && (await rejoined(deps, name, env));
+  if (!inPlace) {
+    const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
+    await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
+  }
   await watchSettling(deps, name, env);
 
   return true;
