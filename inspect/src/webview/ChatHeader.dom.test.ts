@@ -1,4 +1,4 @@
-import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import ChatHeader from './ChatHeader.svelte';
 import { floatBar } from './float-bar.svelte';
@@ -52,16 +52,5 @@ describe('the floating window header', () => {
     flushSync();
 
     expect(document.querySelector('[data-testid=float-back]')).toBeNull();
-  });
-
-  it('renders the phone button right after the header logo', () => {
-    floatBar.on = false;
-    const logo = createRawSnippet(() => ({ render: () => '<span></span>' }));
-    const phone = createRawSnippet(() => ({ render: () => '<button data-testid="rail-phone"></button>' }));
-    mounted = mount(ChatHeader, { target: document.body, props: { project: 'proj', folders: [], logo, phone } });
-    flushSync();
-
-    const headerLogo = document.querySelector('[data-testid=header-logo]');
-    expect(headerLogo?.nextElementSibling?.getAttribute('data-testid')).toBe('rail-phone');
   });
 });

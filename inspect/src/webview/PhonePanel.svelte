@@ -3,7 +3,6 @@
   import Copy from '@lucide/svelte/icons/copy';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Smartphone from '@lucide/svelte/icons/smartphone';
-  import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
   import { copyToClipboard } from './external';
   import { toHost } from './host';
@@ -15,21 +14,16 @@
   import { SWITCH_WORDS } from './share-panel';
 
   const ANDROID_APP_URL = '';
-  const PANEL_WIDTH_PX = 280;
-  const PANEL_EDGE_PX = 8;
-  const HEADER_GAP_PX = 6;
-  const HEADER_TOP_FALLBACK_PX = 44;
 
   type Props = {
     pairing: Pairing | null;
     onpair: () => void;
-    place?: LogoPlace;
     summon?: number;
     bare?: boolean;
     onopen?: () => void;
   };
 
-  let { pairing, onpair, place = LogoPlace.Rail, summon = 0, bare = false, onopen }: Props = $props();
+  let { pairing, onpair, summon = 0, bare = false, onopen }: Props = $props();
 
   let open = $state(false);
   let phoneTab = $state<'ios' | 'android'>('ios');
@@ -37,7 +31,6 @@
   let phoneButton = $state<HTMLButtonElement | null>(null);
   let phonesBefore = $state<number | null>(null);
   let lastSummon = 0;
-  let headerPos = $state<{ top: number; left: number } | null>(null);
 
   const joinLink = $derived(railLinkOf(pairing));
   const joinQr = $derived(qrOf(joinLink));
@@ -46,28 +39,13 @@
   const activeLink = $derived(phoneTab === 'ios' ? joinLink : ANDROID_APP_URL || null);
   const activeQr = $derived(phoneTab === 'ios' ? joinQr : androidQr);
 
-  function placeHeader() {
-    if (place !== LogoPlace.Header || !phoneButton) {
-      headerPos = null;
-      return;
-    }
-
-    const rect = phoneButton.getBoundingClientRect();
-    const maxLeft = Math.max(PANEL_EDGE_PX, window.innerWidth - PANEL_WIDTH_PX - PANEL_EDGE_PX);
-    const left = Math.max(PANEL_EDGE_PX, Math.min(rect.left, maxLeft));
-    const top = rect.bottom > 0 ? rect.bottom + HEADER_GAP_PX : HEADER_TOP_FALLBACK_PX;
-    headerPos = { top, left };
-  }
-
   function toggle() {
-    const next = !open;
-    if (next) {
-      onopen?.();
-      placeHeader();
-    }
-
-    open = next;
+    open = !open;
     phonesBefore = null;
+
+    if (open) {
+      onopen?.();
+    }
 
     if (open && pairing) {
       onpair();
@@ -121,17 +99,13 @@
 }} />
 
 {#if !bare}
-  {#if place === LogoPlace.Rail}
-    <RailTip label="Feega on your iPhone">
-      <button type="button" class="me phone" bind:this={phoneButton} aria-label="Feega on your iPhone" aria-haspopup="menu" data-testid="rail-phone" aria-expanded={open} onclick={toggle}><Smartphone size={18} /></button>
-    </RailTip>
-  {:else}
-    <button type="button" class="me phone header" bind:this={phoneButton} aria-label="Feega on your iPhone" title="Feega on your iPhone" aria-haspopup="menu" data-testid="rail-phone" aria-expanded={open} onclick={toggle}><Smartphone size={18} /></button>
-  {/if}
+  <RailTip label="Feega on your iPhone">
+    <button type="button" class="me phone" bind:this={phoneButton} aria-label="Feega on your iPhone" aria-haspopup="menu" data-testid="rail-phone" aria-expanded={open} onclick={toggle}><Smartphone size={18} /></button>
+  </RailTip>
 {/if}
 
 {#if open && joinLink && joinQr}
-  <div class="phone-panel fmenu" class:header={place === LogoPlace.Header} class:bare role="menu" data-testid="phone-panel" style:top={place === LogoPlace.Header && headerPos ? `${headerPos.top}px` : undefined} style:left={place === LogoPlace.Header && headerPos ? `${headerPos.left}px` : undefined}>
+  <div class="phone-panel fmenu" class:bare role="menu" data-testid="phone-panel">
     <div class="fm-group">
       <div class="phone-tabs" role="tablist" aria-label="Platform" data-testid="phone-tabs">
         <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'ios'} aria-selected={phoneTab === 'ios'} data-testid="phone-tab-ios" onclick={() => ((phoneTab = 'ios'), (copied = false))}>iOS</button>
@@ -193,12 +167,6 @@
     border-radius: 10px;
   }
 
-  .me.phone.header {
-    flex: none;
-    width: var(--sh-h32, 32px);
-    height: var(--sh-h32, 32px);
-  }
-
   .phone-panel {
     position: fixed;
     z-index: 90;
@@ -213,10 +181,6 @@
 
   .phone-panel.bare {
     left: 4px;
-  }
-
-  .phone-panel.header {
-    bottom: auto;
   }
 
   .phone-panel .fm-group {
