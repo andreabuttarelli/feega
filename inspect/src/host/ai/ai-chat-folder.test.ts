@@ -12,13 +12,14 @@ function setup(kept: ChatRecord[] = []) {
   const folder = () => mkdtempSync(join(tmpdir(), 'ai-chat-folder-'));
   const project = folder();
   const other = folder();
-  const seen = { root: project, prompts: [] as string[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null };
+  const seen = { root: project, prompts: [] as string[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, start: Promise.resolve() };
   const finish: (() => void)[] = [];
   let stored = kept;
   const chat = aiChat({
     root: () => seen.root,
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
     open: async (_launch, deps) => {
+      await seen.start;
       seen.opened.push(deps.cwd);
       seen.files = deps.files;
 
@@ -134,6 +135,22 @@ it('keeps Undo for the folder where the turn worked', async () => {
   seen.root = project;
   expect(await chat.takeBack('one', id, apply)).toEqual({ ok: true });
   expect(applied).toEqual([project]);
+});
+
+it('counts an agent that is still starting as working in its folder', async () => {
+  const { chat, seen, finish, project } = setup();
+  let begin = () => undefined as void;
+  await chat.start(AcpId.OpenCode);
+  seen.start = new Promise((go) => (begin = go));
+  const turn = chat.send('make it blue', null);
+
+  await expect.poll(() => chat.working()).toEqual([project]);
+  begin();
+  await expect.poll(() => finish.length).toBe(1);
+  finish[0]();
+  await turn;
+
+  expect(chat.working()).toEqual([]);
 });
 
 it('lists a chat from before a restart where it worked, not in the folder on screen', async () => {

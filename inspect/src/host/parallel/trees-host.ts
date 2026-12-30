@@ -17,6 +17,7 @@ export type TreesPorts = {
   post: (message: ViewMessage) => unknown;
   task: (prompt: string, agent: string, placed: () => Promise<void>) => Promise<Result>;
   open: (path: string) => Promise<unknown>;
+  visit: (branch: string) => Promise<Result | undefined>;
   forgotten: (path: string) => Promise<unknown>;
   previews: Previews;
   peeks: Peeks | null;
@@ -140,6 +141,13 @@ export function treesHost(ports: TreesPorts) {
     show: () => inTurn(show),
     task: (prompt: string, agent: string) => inTurn(async () => settle(await ports.task(prompt, agent, show).catch((error: Error) => ({ outcome: BranchOutcome.Failed, text: error.message })))),
     open: (path: string) => inTurn(async () => (await ports.open(path), show())),
+    visit: (branch: string) =>
+      inTurn(async () => {
+        const result = await ports.visit(branch).catch((error: Error) => ({ outcome: BranchOutcome.Failed, text: error.message }));
+        await (result ? settle(result) : show());
+
+        return result;
+      }),
     review: (base: string, path: string) => inTurn(() => showReview(base, path)),
     merge: (base: string, path: string, mode: MergeMode) => inTurn(() => merge(base, path, mode)),
     discard: (path: string, force: boolean) => inTurn(() => discard(path, force)),

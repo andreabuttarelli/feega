@@ -329,6 +329,7 @@ export function aiChat(deps: AiChatDeps) {
   const epoch = randomUUID();
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
+  const starting = new Map<string, number>();
   const taken = new Set<string>();
   let active: string | null = null;
   let loaded = false;
@@ -1546,7 +1547,18 @@ export function aiChat(deps: AiChatDeps) {
     persist();
   };
 
-  async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[] = []): Promise<Outcome> {
+  async function turnIn(chat: Chat, input: Input, tried: string[] = []): Promise<Outcome> {
+    const { id } = chat.record;
+    starting.set(id, (starting.get(id) ?? 0) + 1);
+    try {
+      return await runTurn(chat, input, tried);
+    } finally {
+      const left = starting.get(id)! - 1;
+      left ? starting.set(id, left) : starting.delete(id);
+    }
+  }
+
+  async function runTurn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[]): Promise<Outcome> {
     const { record } = chat;
     chat.draft = false;
     const capped = tried.length === 0 ? (deps.spend?.admit(whoOf(record)) ?? null) : null;
@@ -2518,6 +2530,7 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
+    working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string): boolean => (load(), chats.has(id)),
     activeChat: (): string | null => active,

@@ -8,7 +8,7 @@
   import { ai } from './ai-state.svelte';
   import { activity, currentBranch, trees } from './worktree-panel.svelte';
   import { COMPARE_KEY_LABEL } from './compare-entry';
-  import { isLive, switchable, thumbOf } from './worktree-switch';
+  import { isLive, otherBranches, switchable, thumbOf } from './worktree-switch';
   import { GitState, ToHost, type TreeRow } from '../messages';
 
   let { onclose, oncompare, onmanage }: { onclose: () => void; oncompare?: (row: TreeRow) => void; onmanage?: () => void } = $props();
@@ -18,6 +18,7 @@
   const THUMB_SCALE = 0.075;
   const MAX_THUMBS = 6;
   const ROW_LIMIT = 40;
+  const OTHERS_SHOWN = 6;
 
   let seen = $state<string[]>([]);
   let query = $state('');
@@ -25,6 +26,7 @@
   const all = $derived(switchable(trees.view));
   const needle = $derived(query.trim().toLowerCase());
   const rows = $derived(needle ? all.filter((row) => row.branch.toLowerCase().includes(needle)) : all.slice(0, ROW_LIMIT));
+  const others = $derived(otherBranches(trees.view).filter((name) => name.toLowerCase().includes(needle)).slice(0, needle ? ROW_LIMIT : OTHERS_SHOWN));
   const failed = $derived(trees.view !== null && trees.view.state !== GitState.Ready && trees.view.state !== GitState.Off);
 
   const retry = () => {
@@ -55,6 +57,11 @@
   function pick(row: TreeRow) {
     onclose();
     row.path && !row.current && toHost({ kind: ToHost.TreeOpen, path: row.path });
+  }
+
+  function look(branch: string) {
+    onclose();
+    toHost({ kind: ToHost.GitSwitch, name: branch });
   }
 
   function compare(row: TreeRow) {
@@ -99,6 +106,12 @@
     {#if oncompare && !row.current && row.path}<button type="button" class="cmp" aria-label="Compare {row.branch} with {currentBranch()}" title="Compare with {currentBranch()}" data-testid="switcher-compare" data-branch={row.branch} onclick={() => compare(row)}><Columns2 size={14} /></button>{/if}
     </div>
   {/each}
+  {#if others.length > 0}
+    <p class="quiet group">Other branches</p>
+    {#each others as name (name)}
+      <button type="button" class="row" data-testid="switcher-branch" data-branch={name} onclick={() => look(name)}><GitBranch size={13} /><span class="name">{name}</span></button>
+    {/each}
+  {/if}
   {#if onmanage}
     <button type="button" class="manage" data-testid="switcher-manage" onclick={onmanage}>Manage worktrees</button>
   {/if}
@@ -180,6 +193,10 @@
     padding: 4px 8px;
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
+  }
+
+  .group {
+    padding-top: 10px;
   }
 
   .retry {

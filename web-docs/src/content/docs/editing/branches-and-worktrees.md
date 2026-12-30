@@ -7,13 +7,23 @@ sidebar:
 
 The Feega menu (the logo at the top left) shows the current branch. Click it to open the Changes tab of the right bar, where the branch selector sits on top. When HEAD is detached it shows the short commit hash instead. An orange dot means uncommitted changes. The control is hidden when the folder is not a git repository.
 
-In the chat layout, press **+** and pick **changes**: the branch selector and the commit area sit on top. The branch chip next to the project name switches worktree.
+In the chat layout, press **+** and pick **changes**: the branch selector and the commit area sit on top. The branch chip next to the project name opens the project menu: worktrees with a preview on top, then **Other branches**, most recent first. Type to find any local branch, and click one to look at it.
+
+## Looking at another branch
+
+You can change branch at any time, also with unsaved changes or while an agent works.
+
+- When the project folder is clean and no agent works in it, Feega switches that folder.
+- Otherwise the branch opens in its own folder next to the project, ready to edit. Your changes and the agent's work stay where they are.
+- A branch that is already open somewhere opens from there, with its edits.
+
+An agent that is working stays in its folder. On your next message it hears which version you are looking at. **Manage worktrees** removes the folders you no longer need.
 
 It runs the `git` already installed on your machine. No AI is involved.
 
 ## The popover
 
-- **Branches**: local branches, most recently committed first. Type to filter. Click one to switch. Type a name that does not exist to see **Create `name` from `branch`**, which creates it from the current HEAD and switches to it.
+- **Branches**: local branches, most recently committed first. Type to filter. Click one to look at it. Type a name that does not exist to see **Create `name` from `branch`**, which creates it from the current HEAD and switches to it.
 - **Worktrees**: every worktree of the repository, with its branch. Click another one to open it in Feega. Where the host cannot switch folders, the rows are disabled: run `npx feega` in that folder instead.
 - **Recent commits**: the last 20 commits of the current branch, with message, author and time. Click one to check it out. This leaves a detached HEAD: Feega says so, and new commits belong to no branch until you create one.
 
@@ -23,7 +33,7 @@ After a switch the preview reloads and the Changes list refreshes.
 
 | Action | With uncommitted changes |
 |---|---|
-| Switch branch | Refused |
+| Switch branch | Allowed: the branch opens in its own folder and your changes stay here |
 | Check out a commit | Refused |
 | Create a branch | Allowed: your changes come along untouched |
 | Open a worktree | Allowed: it does not touch this tree |
@@ -48,7 +58,7 @@ When the branch has an open pull request on GitHub and GitHub says it cannot mer
 
 ## For your agent
 
-The same actions are tools of the Feega MCP server, and of the agents inside Feega, with the same refusals. A refused write returns `outcome: dirty` and the reason.
+The same actions are tools of the Feega MCP server, and of the agents inside Feega, with the same refusals, except that `feega_git switch` never opens another folder: it is refused with uncommitted changes. A refused write returns `outcome: dirty` and the reason.
 
 | Tool | What it does |
 |---|---|
