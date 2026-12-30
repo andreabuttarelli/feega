@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: ROW_MIN, paddingLeft: space.s4, paddingRight: space.s3 },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
   pressed: { backgroundColor: color.card },
-  rowText: { flex: 1, gap: 2, paddingVertical: space.s2 },
+  rowText: { flex: 1, gap: space.s1 / 2, paddingVertical: space.s2 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   zdr: { ...type.small, color: color.text3, letterSpacing: 0.4 },
   legend: { ...type.small, color: color.text3, paddingTop: space.s3 },
