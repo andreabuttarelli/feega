@@ -2412,6 +2412,23 @@ describe('waking an asleep machine in place', () => {
     expect(scripts(provider.calls).some((script) => script.includes('nohup node'))).toBe(true);
   });
 
+  it.each([
+    { written: ['.env'] },
+    { written: ['apps/web/vite.config.ts'] },
+    { written: ['tsconfig.json'] },
+    { written: ['package.json'] },
+    { removed: ['next.config.mjs'] }
+  ])('restarts when the update touches what the site reads only at its start, %o', async (over) => {
+    const { deps, provider } = await asleep();
+    deps.archive = { url: 'https://oh.feega.app/api/v1/cloud/sandbox/tarball', deltaUrl: 'https://oh.feega.app/api/v1/cloud/sandbox/delta', issue: async () => 'tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx' };
+    provider.answer('update-delta.json', report(over));
+
+    await openSandbox(deps, input({ sha: MOVED }));
+
+    expect(rejoinCalls(provider.calls)).toHaveLength(0);
+    expect(scripts(provider.calls).some((script) => script.includes('nohup node'))).toBe(true);
+  });
+
   it('sends a different env print when project env vars change', async () => {
     const { deps, provider, store, name } = await asleep();
     deps.projectEnv = async () => ({ STRIPE_KEY: 'sk_1' });

@@ -487,7 +487,9 @@ async function rejoined(deps: Deps, name: string, env: Record<string, string>): 
   }
 }
 
-const keepsSite = (update: UpdateReport | null): boolean => update !== null && update.installDirs.length === 0;
+const READ_AT_START = /(^|\/)(\.[^/]+|package\.json|[jt]sconfig[^/]*\.json|[^/]+\.config\.[cm]?[jt]s)$/;
+
+const keepsSite = (update: UpdateReport | null): boolean => update !== null && update.installDirs.length === 0 && ![...update.written, ...update.removed].some((path) => READ_AT_START.test(path));
 
 async function reportOfRun(deps: Deps, name: string, script: string): Promise<UpdateReport | null> {
   try {
