@@ -12,7 +12,9 @@ import { globalGate, ownerAlertPort } from '../spend/global-gate-db';
 import { paidAlertMicrosOf } from '../spend/global-cap';
 import { AlertKind, alertOwner, spendAlerts } from '../spend/owner-alert';
 import { autosaveAll } from './autosave-all';
+import { REAP_BUDGET_MS } from './limits';
 import { reap, stopAll } from './reaper';
+import { keepSpares } from './spare';
 import type { Deps } from './service';
 
 const UNAUTHORIZED = 401;
@@ -54,8 +56,18 @@ async function watchSpend(deps: Deps, capped: number): Promise<void> {
   }
 }
 
+async function tendSpares(deps: Deps, startedAtMs: number): Promise<void> {
+  try {
+    await keepSpares(deps, () => deps.nowMs() - startedAtMs < REAP_BUDGET_MS);
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'sandbox_spare_failed', message: error instanceof Error ? error.message : String(error) }));
+  }
+}
+
 async function reapAndCharge(deps: Deps): Promise<object> {
+  const startedAtMs = deps.nowMs();
   const tally = await reap(deps);
+  await tendSpares(deps, startedAtMs);
   await watchSpend(deps, tally.capped);
   const charging = aiOffered(env) ? machineCharging(sandboxDb(), creditLedger(), planLedger()) : null;
 

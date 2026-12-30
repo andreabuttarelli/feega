@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { ASSIGN_BODY_ENV, appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, ReopenHost, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, parseFailure, parseReopenQuick, rejoinScript, reopenQuickScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -45,6 +45,8 @@ import { carriedAll, carriedProbe, type Private } from './machine-private';
 import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisk, noteClean, type Taken } from './disk-take';
 import type { MachineDeps } from './autosave-all';
 import { SandboxState, isLive, statesFrom } from './states';
+import { machineFor } from './spare';
+import type { Spares } from './spares-db';
 import { WipPlace } from './visibility';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
@@ -67,6 +69,7 @@ export type Deps = {
   provider: SandboxProvider;
   kind?: ProviderKind;
   store: SandboxStore;
+  spares?: Spares;
   shares: SharePort;
   env: Env;
   webOrigin?: string;
@@ -310,9 +313,10 @@ const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>
 
 type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
 
-async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput): Promise<void> {
+async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput, useSpare = false): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
+  const appHint = appHintOf(input.project.name);
 
   if (deps.host.bytes) {
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
@@ -320,8 +324,11 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
 
   const archive = await archiveOf(deps, input, fetchShaOf(input) as string);
   const restore = input.restore ? { link: input.restore.link, kind: input.restore.kind, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(deps, input, input.restore.oldSha) } : null } : null;
+  const runEnv = useSpare
+    ? { ...env, [ASSIGN_BODY_ENV]: JSON.stringify({ env: { ...env, ...(appHint && { FEEGA_APP_HINT: appHint }), ...(input.appDir && { FEEGA_APP: input.appDir }) } }) }
+    : env;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive, restore })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint, archive, restore, useSpare })], env: runEnv, detached: true });
   await watchSettling(deps, name, env);
 }
 
@@ -835,7 +842,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
+      machineFor(deps, { name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
     if (row) {
@@ -852,7 +859,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     await recordStart(deps, moved, view.sessionId, nowMs);
     await deliverCredential(deps, moved);
-    await bootstrap(deps, name, share, starting);
+    await bootstrap(deps, name, share, starting, Boolean(view.adopted));
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {

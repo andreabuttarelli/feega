@@ -53,7 +53,10 @@ const WAKE_RETRY_MS = 1000;
 const BUSY = 'try_again';
 const BILLED_MINUTE_MS = 60 * SECOND_MS;
 const DEADLINE_KEY = 'feega_deadline_ms';
-const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY]);
+const CLAIMED_KEY = 'feega_claimed_ms';
+const SPARE_PREFIX = 'spare-';
+const SPARE_TAG = 'feega-spare';
+const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY, CLAIMED_KEY]);
 const WRITE_CHUNK_BYTES = 60_000;
 const RUNNING_TTL_MS = 5_000;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -94,6 +97,12 @@ const deadlineOf = (box: Instance): number | null => {
   return Number.isFinite(value) && value > 0 ? value : null;
 };
 
+const claimedOf = (box: Instance): number | null => {
+  const value = Number(box.metadata?.[CLAIMED_KEY]);
+
+  return Number.isFinite(value) && value > 0 ? value : null;
+};
+
 const viewOf = (box: Instance): ProviderView => ({ name: box.name ?? box.id, state: stateOf(box), sessionId: box.id, deadlineMs: deadlineOf(box), ...(box.status === 'sleeping' && { asleep: true }) });
 
 const publicTags = (box: Instance): Record<string, string> => Object.fromEntries(Object.entries(box.metadata ?? {}).filter(([key]) => !INTERNAL_KEYS.has(key)));
@@ -126,7 +135,7 @@ export function commandLine({ cmd, args = [], env = {}, cwd }: Command): string 
 
 type Span = { startedAtMs: number | null; stoppedAtMs: number | null; durationMs: number; openedAtMs: number | null };
 
-function intervalsOf(events: Event[]): Span {
+function intervalsOf(events: Event[], floorMs = 0): Span {
   let openedAt: number | null = null;
   let first: number | null = null;
   let lastClosed: number | null = null;
@@ -135,14 +144,23 @@ function intervalsOf(events: Event[]): Span {
   for (const event of [...events].sort((a, b) => a.at - b.at)) {
     if (START_EVENTS.has(event.type) && openedAt === null) {
       openedAt = event.at * SECOND_MS;
-      first ??= openedAt;
       continue;
     }
     if (!START_EVENTS.has(event.type) && openedAt !== null) {
-      lastClosed = event.at * SECOND_MS;
-      total += lastClosed - openedAt;
+      const closedAt = event.at * SECOND_MS;
+      if (closedAt > floorMs) {
+        const start = Math.max(openedAt, floorMs);
+        first ??= start;
+        lastClosed = closedAt;
+        total += closedAt - start;
+      }
       openedAt = null;
     }
+  }
+
+  if (openedAt !== null) {
+    openedAt = Math.max(openedAt, floorMs);
+    first ??= openedAt;
   }
 
   return { startedAtMs: first, stoppedAtMs: openedAt === null ? lastClosed : null, durationMs: total, openedAtMs: openedAt };
@@ -152,17 +170,17 @@ const billedEnd = (openedAtMs: number, observedMs: number): number => openedAtMs
 
 const observedStopOf = (box: Instance, nowMs: number): number => (box.status === 'sleeping' && box.slept_at ? Math.min(nowMs, box.slept_at * SECOND_MS) : nowMs);
 
-function closedByState(span: Span, box: Instance, createdMs: number, nowMs: number): Span {
+function closedByState(span: Span, box: Instance, startMs: number, nowMs: number): Span {
   if (!ENDED.has(stateOf(box))) {
     return span;
   }
 
-  const opened = span.openedAtMs ?? (span.startedAtMs === null ? createdMs : null);
+  const opened = span.openedAtMs ?? (span.startedAtMs === null ? startMs : null);
   if (opened === null) {
     return span;
   }
 
-  const end = billedEnd(opened, observedStopOf(box, nowMs));
+  const end = billedEnd(opened, Math.max(opened, observedStopOf(box, nowMs)));
 
   return { startedAtMs: span.startedAtMs ?? opened, stoppedAtMs: end, durationMs: span.durationMs + (end - opened), openedAtMs: null };
 }
@@ -322,6 +340,40 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       return { ...viewOf(box), name: spec.name, deadlineMs: deadline };
     },
 
+    async adopt(from: string, spec: CreateSpec) {
+      forgetRunning(from);
+      forgetRunning(spec.name);
+      const box = await find(from);
+      if (!box || box.metadata?.app !== SPARE_TAG) {
+        throw new NotRunning(from, RunState.Missing);
+      }
+
+      const now = nowMs();
+      const deadline = now + spec.timeoutMs;
+
+      try {
+        const patched = await call<Instance>(Plane.Api, 'PATCH', `/instances/${box.id}`, {
+          name: spec.name,
+          metadata: { ...spec.tags, [DEADLINE_KEY]: String(deadline), [CLAIMED_KEY]: String(now) },
+          network: networkOf(spec.networkPolicy),
+          auto_wake: false,
+          auto_sleep: true,
+          idle_timeout_seconds: AGENT37_IDLE_SECONDS
+        });
+        ids.delete(from);
+        ids.set(spec.name, box.id);
+        await wake(box.id);
+        const fresh = (await find(spec.name)) ?? patched;
+
+        return { ...viewOf(fresh), name: spec.name, deadlineMs: deadline };
+      } catch (error) {
+        ids.delete(from);
+        ids.delete(spec.name);
+        await call(Plane.Api, 'DELETE', `/instances/${box.id}`).catch(() => undefined);
+        throw error;
+      }
+    },
+
     async stop(name) {
       forgetRunning(name);
       const box = await find(name);
@@ -370,6 +422,36 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
 
       try {
         await call(Plane.Api, 'DELETE', `/instances/${box.id}`);
+      } catch (error) {
+        if (!missing(error)) {
+          throw error;
+        }
+      }
+      ids.delete(name);
+    },
+
+    async removeSpare(name) {
+      const listed = (await listAll()).find((one) => one.name === name);
+      if (!listed) {
+        return;
+      }
+
+      let current: Instance;
+      try {
+        current = await call<Instance>(Plane.Api, 'GET', `/instances/${listed.id}`);
+      } catch (error) {
+        if (missing(error)) {
+          return;
+        }
+        throw error;
+      }
+
+      if (!current.name?.startsWith(SPARE_PREFIX) || current.metadata?.app !== SPARE_TAG) {
+        return;
+      }
+
+      try {
+        await call(Plane.Api, 'DELETE', `/instances/${current.id}`);
       } catch (error) {
         if (!missing(error)) {
           throw error;
@@ -437,11 +519,13 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       }
 
       const createdMs = box.created * SECOND_MS;
+      const claimedMs = claimedOf(box);
+      const startMs = Math.max(createdMs, claimedMs ?? 0);
       const query = `from=${dayOf(createdMs)}&to=${dayOf(nowMs())}`;
       const { events } = await call<{ events: Event[] }>(Plane.Api, 'GET', `/instances/${box.id}/events?${query}`);
-      const span = closedByState(intervalsOf(events), box, createdMs, nowMs());
+      const span = closedByState(intervalsOf(events, claimedMs ?? 0), box, startMs, nowMs());
 
-      return [{ id: box.id, startedAtMs: span.startedAtMs ?? createdMs, stoppedAtMs: span.stoppedAtMs, durationMs: span.stoppedAtMs === null ? null : span.durationMs, activeCpuMs: null, ingressBytes: null, egressBytes: null, stopReason: null }];
+      return [{ id: box.id, startedAtMs: span.startedAtMs ?? startMs, stoppedAtMs: span.stoppedAtMs, durationMs: span.stoppedAtMs === null ? null : span.durationMs, activeCpuMs: null, ingressBytes: null, egressBytes: null, stopReason: null }];
     },
 
     async snapshots() {

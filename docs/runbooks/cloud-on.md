@@ -345,6 +345,14 @@ With `FEEGA_AI_ENABLED` on and no credits: a Feega AI chat gets 402 "Out of Feeg
 
 With credits on, a team with no purchased credits opens no machine, Pro included. The one hour grace is only for a machine already running when credits end. Nothing is free: no store trial (a TRIAL event grants 0 and logs `store_trial_ignored`), no signup or promo credits, no monthly credits in Pro. The one exception is `PRO_TRY_HOURS` (5): a Pro team gets 5 machine hours once, as machine-only trial credits under `pro-try:<org>`, never for AI. Old ledger rows before 2026-12-01 count for nothing (migration `20261226100000_credits_new_product_only.sql`).
 
+## Spare machines (Agent37 only, off by default)
+
+`SANDBOX_SPARES` keeps up to 2 sleeping Agent37 machines pre-created from the current template and region, ready to be renamed and woken when a project opens. Apply `supabase/migrations/20261230200000_cloud_spare_machines.sql` first.
+
+- Turn on: set `SANDBOX_SPARES=1` (max `2`) and redeploy.
+- Turn off: set `SANDBOX_SPARES=0` or unset it and redeploy; the next reaper tick drops and removes every spare.
+- Cost: about $0.80 a month for one asleep machine.
+
 ## Models of other makers (off by default)
 
 `FEEGA_AI_MODELS=all` (with credits on) lets the proxy sell the GPT, Gemini, DeepSeek and GLM models of `src/lib/ai-models.ts` on `/api/v1/ai/v1/chat/completions`, priced from the gateway catalogue plus 15 percent. A model with several allowed hosts goes to the cheapest one first, and the others are the fallback. The charge is the cost the gateway reports plus 15 percent. The hold, the shown edit price and a reply with no reported cost use the dearest of the catalogue and those hosts. A model with no price, or a price that moved more than 2x, is not sold. Unset, nothing changes. The editor launches OpenCode (`opencode acp`) on the relay for a chat whose picked model is not Claude, and the model picker groups the models by maker with about what an edit costs. The credits endpoint returns `edits` only when this is on.

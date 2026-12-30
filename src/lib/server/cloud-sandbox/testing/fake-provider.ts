@@ -17,6 +17,7 @@ export type FakeProvider = SandboxProvider & {
   setChanges: (name: string, count: number) => void;
   failStart: () => void;
   failSleep: () => void;
+  failAdopt: () => void;
   answer: (when: string, result: RunResult) => void;
   failCreate: () => void;
   emptyDisks: () => void;
@@ -36,6 +37,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
   let startFails = false;
   let sleepFails = false;
+  let adoptFails = false;
   const answers: { when: string; result: RunResult }[] = [];
   let createFails = false;
   let disksEmpty = false;
@@ -65,6 +67,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     setChanges: (name, count) => void (boxes.get(name)!.changes = count),
     failStart: () => void (startFails = true),
     failSleep: () => void (sleepFails = true),
+    failAdopt: () => void (adoptFails = true),
     answer: (when, result) => void answers.push({ when, result }),
     failCreate: () => void (createFails = true),
     emptyDisks: () => void (disksEmpty = true),
@@ -89,6 +92,26 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const sessionSeq = (created.get(spec.name) ?? 0) + 1;
       created.set(spec.name, sessionSeq);
       const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq, files: new Map(), stage: null, app: null, changes: 0, createdAtMs: clock.nowMs, asleep: false };
+      boxes.set(spec.name, box);
+
+      return view(spec.name, box);
+    },
+
+    async adopt(from: string, spec: CreateSpec) {
+      log('adopt', from, spec);
+      if (adoptFails) {
+        throw new Error('adopt failed');
+      }
+      const box = boxes.get(from);
+      if (!box) {
+        throw new NotRunning(from, RunState.Missing);
+      }
+      boxes.delete(from);
+      box.tags = spec.tags;
+      box.policy = spec.networkPolicy;
+      box.deadlineMs = clock.nowMs + spec.timeoutMs;
+      box.state = RunState.Running;
+      box.asleep = false;
       boxes.set(spec.name, box);
 
       return view(spec.name, box);
@@ -131,6 +154,15 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       log('remove', name);
       boxes.delete(name);
       [...shots.values()].filter((shot) => shot.sandbox === name).forEach((shot) => shots.delete(shot.id));
+    },
+
+    async removeSpare(name) {
+      log('removeSpare', name);
+      const box = boxes.get(name);
+      if (!box || !name.startsWith('spare-') || box.tags.app !== 'feega-spare') {
+        return;
+      }
+      boxes.delete(name);
     },
 
     async snapshots() {
