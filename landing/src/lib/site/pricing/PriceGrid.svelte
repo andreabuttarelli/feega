@@ -21,6 +21,7 @@
 <div class="plans" data-hides-ask-ai>
   {#each cards as card (card.name)}
     <article class="plan">
+      <img class="art" src="/pricing/{card.name.toLowerCase()}.png" width="132" height="54" alt="" />
       <h3>{card.name}</h3>
       <PriceTag amount={card.price} unit="/mo" cta="get {card.name}" href={CLOUD_BILLING_URL} plan={`cloud_${card.name.toLowerCase()}`} />
       <ul>
@@ -48,8 +49,18 @@
     flex-direction: column;
     gap: 16px;
     padding: 28px 24px;
+    overflow: hidden;
     border-radius: 10px;
     background: #000;
+  }
+
+  .art {
+    display: block;
+    width: calc(100% + 48px);
+    max-width: none;
+    height: auto;
+    margin: -28px -24px 12px;
+    image-rendering: pixelated;
   }
 
   h3 {
@@ -142,6 +153,11 @@
   @media (min-width: 1200px) {
     .plan {
       padding: 32px;
+    }
+
+    .art {
+      width: calc(100% + 64px);
+      margin: -32px -32px 16px;
     }
 
     .row {
