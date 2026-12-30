@@ -10,7 +10,7 @@ export enum Asker {
   Terminal = 'your terminal'
 }
 
-export const askingLine = (who: Asker) => `macOS is asking if ${who} can open this folder. Answer its window, which may be behind this one.`;
+export const askingLine = (who: Asker) => `Waiting for macOS to open this folder. If it asks to let ${who} in, answer its window, which may be behind this one.`;
 export const deniedLine = (who: Asker) => `macOS does not let ${who} open this folder. Allow it in System Settings > Privacy & Security > Files and Folders, then try again.`;
 
 export type FolderDoor = (dir: string, asking: () => void) => Promise<FolderAccess>;

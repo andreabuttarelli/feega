@@ -413,8 +413,8 @@ describe('the desk', () => {
   });
 });
 
-const atHome = async () => {
-  const desk = service({ home });
+const atHome = async (ports: HomePorts = home) => {
+  const desk = service({ home: ports });
   desk.hear({ say: 'start', dir: null });
   await settled();
   await up(0, 4100);
@@ -447,6 +447,31 @@ describe('the home screen', () => {
     expect(hosts[0].given).toEqual([shop]);
     expect(orders).toContainEqual(expect.objectContaining({ do: 'push', label, event: 'arrival' }));
     expect(saved()).toMatchObject({ openDirs: [shop], activeDir: shop });
+  });
+
+  it('hands the project to the page before it looks at the other folders, which macOS can hold', async () => {
+    app(shop);
+    const arrived = () => orders.some((order) => order.do === Order.Push && order.event === 'arrival');
+    const looks: boolean[] = [];
+    let opening = false;
+    const { desk } = await atHome({ ...home, changed: () => void (opening && looks.push(arrived())) });
+    opening = true;
+
+    await desk.open(shop);
+
+    expect(looks[0]).toBe(true);
+  });
+
+  it('opens the project without its past work when that cannot be read', async () => {
+    app(shop);
+    const { desk, label } = await atHome({ ...home, arrive: () => Promise.reject(new Error('unreadable')) });
+
+    expect(await desk.open(shop)).toEqual({ ok: true });
+    await settled();
+
+    expect(orders).toContainEqual({ do: Order.Push, label, event: 'arrival', payload: { dir: shop, name: 'shop', work: null, first: null, stage: null } });
+    expect(hosts[0].given).toEqual([shop]);
+    expect(logged).toContainEqual(['arrival-failed', { message: 'unreadable' }]);
   });
 
   it('gives every load of a project its newest work', async () => {
