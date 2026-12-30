@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   apk:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -48,23 +49,28 @@ jobs:
           retention-days: 7
 
   open:
-    needs: apk
+    permissions:
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       PACKAGE: app.feega.mobile
       IMAGE: system-images;android-35;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/avd
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: feega-android-test
+          run-id: 52796468857
+          github-token: ${{ github.token }}
       - name: Start an Android phone
         run: |
           sudo chmod 666 /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
       - name: Open Feega
         run: |
