@@ -2,6 +2,7 @@
   import type { DiffView } from '../host/ai/agent-session';
   import type { HomeChat } from './home/home-chat';
   import { openLink } from './chat-links';
+  import { inCopy } from './file-chip';
   import { parsePreviewFile } from '../agents/preview';
   import FeegoAsks from './FeegoAsks.svelte';
   import MenuRows from './MenuRows.svelte';
@@ -487,7 +488,7 @@
   });
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
-  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || parsePreviewFile(path));
+  const shownArtifacts = (text: string) => messageArtifacts(text, fileLookup).filter(({ path }) => !run || inCopy(path) || parsePreviewFile(path));
   let artifactsHeld = false;
 
   $effect(() => {

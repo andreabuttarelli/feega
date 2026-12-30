@@ -135,6 +135,12 @@ describe('file chips in the chat markdown', () => {
     expect(markdown('`C:\\Users\\a\\site`')).toContain('>site</span>');
   });
 
+  it('names a file of an agent copy without the folder of the copy', () => {
+    const file = '/private/tmp/try/.feega-worktrees/cd33/index.html';
+
+    expect(markdown(`\`${file}\``, (path) => path)).toContain('<span class="name">index.html</span>');
+  });
+
   it('keeps page addresses, urls and commands as they are', () => {
     expect(markdown('open /app/settings/profile and `/pricing`')).toBe('<p>open /app/settings/profile and <code>/pricing</code></p>');
     expect(markdown('https://a.com/home/x/y')).not.toContain('path-chip');

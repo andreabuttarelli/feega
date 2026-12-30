@@ -7,6 +7,10 @@ const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;'
 
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (c) => ESCAPES[c]);
 
+const COPY_FOLDER = /^.*[\\/]\.feega-worktrees[\\/][^\\/]+[\\/]/;
+
+export const inCopy = (path: string): boolean => COPY_FOLDER.test(path);
+
 const nameOf = (path: string): string => {
   if (path.length <= SHORT_PATH || !path.includes('/')) {
     return `<span class="name">${escaped(path)}</span>`;
@@ -28,7 +32,7 @@ const rangeOf = ({ line, endLine }: FileRef): string => {
 export function fileChip(path: string, at: FileRef): string {
   const data = `data-file="${escaped(path)}"${at.line === undefined ? '' : ` data-line="${at.line}"`}${at.endLine === undefined ? '' : ` data-end="${at.endLine}"`}`;
 
-  return `<button type="button" class="file-chip" ${data} title="${escaped(path)}">${FILE_ICON}${nameOf(path)}${rangeOf(at)}</button>`;
+  return `<button type="button" class="file-chip" ${data} title="${escaped(path)}">${FILE_ICON}${nameOf(path.replace(COPY_FOLDER, ''))}${rangeOf(at)}</button>`;
 }
 
 const ROOT = '(?:/(?:Users|home|private|tmp|var|Volumes|root|vercel|workspace)/|~/|[A-Za-z]:[\\\\/])';
