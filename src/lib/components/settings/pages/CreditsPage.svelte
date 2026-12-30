@@ -21,7 +21,7 @@
 
   type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; aiUsed: number; machineUsed: number; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; plansOpen: boolean; plan: AddOnView | null };
 
-  let { credits, canManage, editors, seatsPaid, access = Access.Full, machinesStopAt = null, cloudPrice, onSeePlans, onManage, loading = false }: { credits: CreditsView; canManage: boolean; editors: number; seatsPaid: number; access?: Access; machinesStopAt?: string | null; cloudPrice: string; onSeePlans: () => void; onManage: () => void; loading?: boolean } = $props();
+  let { credits, canManage, editors, seatsPaid, access = Access.Full, machinesStopAt = null, cloudPlan = false, onSeeTeams, onManage, loading = false }: { credits: CreditsView; canManage: boolean; editors: number; seatsPaid: number; access?: Access; machinesStopAt?: string | null; cloudPlan?: boolean; onSeeTeams: () => void; onManage: () => void; loading?: boolean } = $props();
 
   const ALMOST_OUT_SHARE = 0.1;
   const SQUARE_CREDITS = 100;
@@ -37,8 +37,9 @@
   const money = (amount: number) => formatAmount(Math.round(amount * 100) / 100, currency);
   const day = (iso: string | null) => formatDay(iso) ?? '';
   const seats = $derived(seatsCaseOf({ paid: seatsPaid, editors }));
-  const SEATS_KEY: Record<SeatsCase, string> = { [SeatsCase.Free]: 'cpCloudFree', [SeatsCase.AllUsed]: 'cpSeatsAll', [SeatsCase.SomeFree]: 'cpSeatsSome', [SeatsCase.Short]: 'cpSeatsShort' };
-  const seatsText = $derived($_(`app.settings.billing.${SEATS_KEY[seats.kind]}`, { values: { ...seats, price: cloudPrice } }));
+  const SEATS_KEY: Record<SeatsCase, string> = { [SeatsCase.Free]: '', [SeatsCase.AllUsed]: 'cpSeatsAll', [SeatsCase.SomeFree]: 'cpSeatsSome', [SeatsCase.Short]: 'cpSeatsShort' };
+  const onTeams = $derived(seats.kind !== SeatsCase.Free);
+  const sharingKey = $derived(cloudPlan ? 'cpSharingOn' : 'cpSharingPlans');
   const plan = $derived(credits.plan);
   const current = $derived(plan?.plan ?? null);
   const planCredits = $derived(current ? creditsOf(current, currency) : 0);
@@ -248,9 +249,14 @@
   <section>
     <h2>{$_('app.settings.billing.cpTeam')}</h2>
     <div class="line">
-      <span>{$_('app.settings.billing.cpCloud')}</span>
-      <span class="q m">{seatsText}</span>
-      <button type="button" class="lk" onclick={onSeePlans} data-testid="billing-see-plans">{$_('app.settings.billing.cpSeePlans')}</button>
+      {#if onTeams}
+        <span>{$_('app.settings.billing.cpCloud')}</span>
+        <span class="q m">{$_(`app.settings.billing.${SEATS_KEY[seats.kind]}`, { values: seats })}</span>
+        <button type="button" class="lk" onclick={onSeeTeams} data-testid="billing-see-teams">{$_('app.settings.billing.cpSeeTeams')}</button>
+      {:else}
+        <span>{$_('app.settings.billing.cpSharing')}</span>
+        <span class="q m" data-testid="billing-sharing">{$_(`app.settings.billing.${sharingKey}`)}</span>
+      {/if}
     </div>
     <div class="line">
       <span>{$_('app.settings.billing.cpEditors')}</span>

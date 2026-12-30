@@ -1,5 +1,4 @@
-import { freeAnswer } from './pricing/plan';
-import { priceCopyAny, type PriceCopy } from '../../../../packages/pricing/src/prices';
+import { cloudFromAny, freeAnswer } from './pricing/plan';
 import { GITHUB_URL } from './links';
 
 const VIDEO_BASE = 'https://klnswzhhgrqvbfjzioul.supabase.co/storage/v1/object/public/website';
@@ -37,14 +36,14 @@ export const TICKER_VIDEOS = [
   'media-cloud-white-16x9-720p.MP4'
 ].map((file) => `${VIDEO_BASE}/${file}`);
 
-export const faqFor = (price: PriceCopy) => [
+export const faqFor = (from: string) => [
   {
     q: "What is Feega?",
     a: `A free tool that runs as a VS Code extension, or in your browser with npx feega. Click any element of your running app, edit it like in Figma, and the change is written to your code. Every edit is shown as a diff. The code is on <a href="${GITHUB_URL}">GitHub</a>.`
   },
   {
     q: "Can I use Feega for free?",
-    a: freeAnswer(price)
+    a: freeAnswer(from)
   },
   {
     q: "Which editors and frameworks does it support?",
@@ -56,7 +55,7 @@ export const faqFor = (price: PriceCopy) => [
   },
   {
     q: "What is Feega Cloud?",
-    a: `A plan for one person: AI credits, and projects that run in the cloud, so you can edit them from the browser. To work together, Feega Teams adds live links, real-time collaboration, comments, roles and GitHub sync, from ${price.monthly} per editor a month. Viewers are free.`
+    a: `Feega Cloud plans are Starter, Plus and Max, from ${from} a month for the whole team, with no seats. They include AI credits, projects that run in the cloud, live links, real-time collaboration, comments, roles and unlimited editors.`
   },
   {
     q: "Who owns my work, and is it used to train AI?",
@@ -64,4 +63,4 @@ export const faqFor = (price: PriceCopy) => [
   }
 ] as const;
 
-export const FAQ = faqFor(priceCopyAny());
+export const FAQ = faqFor(cloudFromAny());

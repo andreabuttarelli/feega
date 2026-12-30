@@ -5,11 +5,10 @@
   import { eventAttrs } from '../analytics/attrs';
   import CurrencySwitch from './CurrencySwitch.svelte';
   import { faqFor } from '../home';
-  import { cloudCards, type CloudPlan } from './plan';
+  import { cloudCards, cloudFrom } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
-  import { priceCopy } from '../../../../../packages/pricing/src/prices';
 
-  let { currency, onchoose }: { plan: CloudPlan; currency: Currency; onchoose: (currency: Currency) => void } = $props();
+  let { currency, onchoose }: { currency: Currency; onchoose: (currency: Currency) => void } = $props();
 </script>
 
 <section class="pricing site-wide" id="pricing" aria-labelledby="pricing-title">
@@ -20,7 +19,7 @@
 
   <PriceGrid {currency} />
 
-  <PricingFaq items={faqFor(priceCopy(currency))} />
+  <PricingFaq items={faqFor(cloudFrom(currency))} />
 
   <a class="full" href={PRICING_PATH} {...eventAttrs('pricing_cta', { plan: 'full_pricing' })}>see full pricing →</a>
 </section>

@@ -30,7 +30,7 @@ export const BEST_NEXTJS: Topic = {
         [
           ['Payload', 'Self-hosted, inside your Next.js app', 'Open source, MIT', 'Installs in your existing app folder', 'You run the database and the hosting'],
           ['Sanity', 'Hosted content API', 'Free, then $15 per seat a month', 'Next.js is listed in its docs', 'Content leaves the repo'],
-          ['Feega', 'Edits your pages and MDX files', 'Editor free, Studio €15 per editor a month', 'App and Pages Router, not Turbopack', 'No content API'],
+          ['Feega', 'Edits your pages and MDX files', 'Editor free, Feega Cloud from €20 a month', 'App and Pages Router, not Turbopack', 'No content API'],
           ['TinaCMS', 'Git-backed files, with an optional hosted backend', 'Free for 2 users, Team $24 per project a month', 'Visual editing for React', 'Schema and data layer to set up'],
           ['Keystatic', 'Files in the repo, with an admin', 'Open source, MIT', 'Next.js guide on its site', 'Another admin surface to host'],
           ['Contentful', 'Hosted enterprise platform', 'Free for 10 users, Lite €300 a month', 'Next.js tutorial in its docs', 'Price jumps and record limits']
@@ -75,7 +75,7 @@ export const BEST_NEXTJS: Topic = {
 <p>Clients use Studio. Handoff adds the script to your app layout and the header to <code>vercel.json</code>, <code>netlify.toml</code> or <code>next.config</code>.</p>`,
         {
           type: 'Visual editor and file-based CMS. No backend.',
-          from: 'The editor is free under Apache-2.0. Studio needs Feega Teams, from €15 per editor a month after a 7-day free trial, and content editors are free.',
+          from: 'The editor is free under Apache-2.0. Studio needs Feega Cloud, from €20 a month for the whole team, with no seats and editors and viewers included.',
           support: 'App Router and Pages Router, in .js, .jsx, .mjs and .tsx files. Turbopack is not tagged, so use the default webpack dev server.',
           bestFor: 'Marketing pages, a blog in MDX and copy that a client should change, in an app that already has its own backend.',
           drawback: 'Text that comes from props or constants is refused. It serves no content API and has no database.',

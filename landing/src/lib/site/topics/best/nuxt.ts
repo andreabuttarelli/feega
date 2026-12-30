@@ -30,7 +30,7 @@ export const BEST_NUXT: Topic = {
         ['', 'Type', 'Starts at', 'Nuxt support', 'Drawback'],
         [
           ['Nuxt Studio', 'Git-based visual editor for Nuxt Content', 'Free, MIT, self-hosted', 'Built for Nuxt Content', 'Only for Nuxt Content projects'],
-          ['Feega', 'Edits .vue pages and Nuxt Content files', 'Editor free, Studio €15 per editor a month', 'Nuxt 3.21 and Nuxt 4', 'No content API, client script added by hand'],
+          ['Feega', 'Edits .vue pages and Nuxt Content files', 'Editor free, Feega Cloud from €20 a month', 'Nuxt 3.21 and Nuxt 4', 'No content API, client script added by hand'],
           ['Storyblok', 'Hosted headless CMS with a visual editor', 'Free Starter, Growth $99 a month', 'Nuxt guides on its site', 'Content lives in Storyblok'],
           ['Sanity', 'Hosted content API', 'Free, then $15 per seat a month', 'Nuxt is listed in its docs', 'Content leaves the repo'],
           ['Decap CMS', 'Files in Git through an admin page', 'Free software, MIT', 'A Nuxt guide exists', 'You write config.yml'],
@@ -59,7 +59,7 @@ export const BEST_NUXT: Topic = {
 <p>For clients, Studio applies the same drafts and publish flow. The automatic Handoff setup lists Next.js, Astro, SvelteKit and plain HTML, so on Nuxt you add the Studio script to your layout yourself and send the frame header from your server or host.</p>`,
         {
           type: 'Visual editor and file-based CMS. No content store.',
-          from: 'The editor is free under Apache-2.0. Studio needs Feega Teams, from €15 per editor a month after a 7-day free trial, with content editors free.',
+          from: 'The editor is free under Apache-2.0. Studio needs Feega Cloud, from €20 a month for the whole team, with no seats and editors and viewers included.',
           support: 'Nuxt 3.21 and Nuxt 4 are tested on macOS, Linux and Windows. Feega must start the dev server itself.',
           bestFor: 'A Nuxt site where layout, page copy and content all need hands, and where a client edits copy on the live page.',
           drawback: 'No API for other apps, and text from props or data is read only.',

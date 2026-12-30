@@ -33,7 +33,7 @@ export const COLLABORATION: Topic = {
     {
       heading: 'Roles, comments and review',
       html: `<p>In a session, members of your team are editors. Guests and signed-in people from outside the team are viewers who can only look. You can promote a signed-in person in Who is here, and a guest always stays a viewer.</p>
-<p>On the team, there are four roles. Admins run the team and billing. Developers use the whole editor. Content editors edit content in Studio. Viewers look and comment. Admins invite people by email at oh.feega.app and change roles later. Content editors and viewers are free and unlimited, and only admins and developers take a paid seat.</p>
+<p>On the team, there are four roles. Admins run the team and billing. Developers use the whole editor. Content editors edit content in Studio. Viewers look and comment. Admins invite people by email at oh.feega.app and change roles later. Editors and viewers are included, and Feega Cloud is one price for the whole team, with no seats.</p>
 <p>Anyone who signs in sees a Comments tab. Select an element and press C to leave a comment on it, and the author's name shows at once for everyone. The host can publish review rounds that record the edits in Changes. Reviewers open the link after the session and choose Approve or Request changes, with an optional note. Only the host can resolve comments or publish a round.</p>`
     },
     {
@@ -43,7 +43,7 @@ export const COLLABORATION: Topic = {
     },
     {
       heading: 'What it needs and what it costs',
-      html: `<p>Collaboration is part of Feega Teams, from €15 per editor a month, or €12 on the annual plan, after a 7-day free trial, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Every editor needs a seat, and viewers are free. The editor on its own is free and needs no account.</p>`
+      html: `<p>Collaboration is part of Feega Cloud, from €20 a month for the whole team, with no seats, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Editors and viewers are included. The editor on its own is free and needs no account.</p>`
     },
     {
       heading: 'Where it stops',
@@ -71,7 +71,7 @@ export const COLLABORATION: Topic = {
     { q: 'Is this like Figma multiplayer?', a: 'It shares presence and selection in a similar way, but the shared object is your running app and its files, not a design file.' },
     { q: 'Where do the edits go?', a: 'Into your project files on the host machine, where Changes lists them with the name of the author.' },
     { q: 'Can clients join?', a: 'Yes, as viewers through a link, or as content editors in Studio on a live site.' },
-    { q: 'What does it cost?', a: 'Editors take a Feega Teams seat, with a 7-day free trial. Viewers and content editors are free.' }
+    { q: 'What does it cost?', a: 'Collaboration is part of Feega Cloud, from €20 a month for the whole team, with no seats. Editors and viewers are included.' }
   ],
   sources: [FEEGA_SOURCE, MARKETPLACE, DOCS_LIVE, DOCS_ROLES, DOCS_CMS, { label: 'Feega pricing', href: 'https://www.feega.app/pricing' }],
   readNext: ['/features/live-share', '/features/git-based-cms', '/alternatives/ngrok-and-vs-code-live-share', '/alternatives/figma', '/pricing', '/download']

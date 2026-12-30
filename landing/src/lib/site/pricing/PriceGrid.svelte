@@ -1,10 +1,10 @@
 <script lang="ts">
   import { lower } from '../lower';
-  import { CLOUD_BILLING_URL, DOCS_URL, TEAM_URL } from '../links';
+  import { CLOUD_BILLING_URL, DOCS_URL } from '../links';
   import { primaryCta } from '../install';
   import { eventAttrs } from '../analytics/attrs';
   import PriceTag from './PriceTag.svelte';
-  import { FREE_ROW, PLAN, TEAMS_ROW, TRIAL_CTA, cloudCards, priceLabel } from './plan';
+  import { FREE_ROW, cloudCards } from './plan';
   import type { Currency } from '../../../../../packages/pricing/src/currency';
 
   let { currency }: { currency: Currency } = $props();
@@ -28,11 +28,6 @@
       </ul>
     </article>
   {/each}
-</div>
-
-<div class="row">
-  <p><strong>{PLAN.name}, from {priceLabel(currency)}/mo per editor</strong> <span>{lower(TEAMS_ROW)}</span></p>
-  <a href={TEAM_URL} {...eventAttrs('pricing_cta', { plan: 'cloud' })}>{TRIAL_CTA}</a>
 </div>
 
 <a class="billing" href={`${DOCS_URL}/more/plans-and-pricing/`}>how billing works →</a>

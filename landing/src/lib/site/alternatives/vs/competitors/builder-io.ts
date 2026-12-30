@@ -49,7 +49,7 @@ export const BUILDER_IO: Competitor = {
   theirFlow: { title: 'Builder.io', steps: ['Design in Figma', 'Generate code with Visual Copilot', 'Review the pull request', 'Merge'] },
   cost: [
     'Builder.io charges per user per month and meters AI in credits. Prices are as listed on its pricing page in December 2026 and may change.',
-    'Feega’s editor is free. Feega Teams is from €15 per editor per month after a 7-day free trial, and content editors and viewers are free.'
+    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
   ],
   mistakes: [
     { q: 'Comparing a generator with an editor.', a: 'Visual Copilot writes new code from a design. Feega changes code that already exists. They answer different questions.' },

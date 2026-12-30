@@ -71,8 +71,8 @@ const members = (...roles: string[]) => roles.map((role, i) => ({ org_id: ORG, u
 const teamDb = (...roles: string[]) => fakeDb({ orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }], orgs_members: members(...roles) });
 
 describe('planStateOf', () => {
-  const after = (input: { bypass: boolean; editors: number; seats: number }) => ({ ...input, nowMs: AFTER_WINDOW });
-  const during = (input: { bypass: boolean; editors: number; seats: number }) => ({ ...input, nowMs: IN_WINDOW });
+  const after = (input: { bypass: boolean; editors: number; seats: number }) => ({ cloudPlan: false, ...input, nowMs: AFTER_WINDOW });
+  const during = (input: { bypass: boolean; editors: number; seats: number }) => ({ cloudPlan: false, ...input, nowMs: IN_WINDOW });
 
   it.each([
     ['one editor alone is free', { bypass: false, editors: 1, seats: 0 }, PlanState.SoloFree],

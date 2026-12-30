@@ -9,7 +9,7 @@ import { chooseOrg } from '$lib/server/tenancy/context';
 
 export type HomeData = { projects: ProjectCard[]; subscribed: boolean };
 
-const PAID: ReadonlySet<PlanState> = new Set([PlanState.TeamPaid, PlanState.Bypass]);
+const PAID: ReadonlySet<PlanState> = new Set([PlanState.TeamPaid, PlanState.CloudPaid, PlanState.Bypass]);
 
 export async function projectsHome(db: Db, userId: string, chosenOrgId: string | null): Promise<HomeData> {
   const membership = chooseOrg(await listMemberships(db, userId), chosenOrgId);
