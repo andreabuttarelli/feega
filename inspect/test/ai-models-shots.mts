@@ -39,7 +39,7 @@ const panel = await openPanel(prepared(), DARK, undefined, {
   env: () => ({ path: ['/bin'], home: '/none', exists: (path: string) => path === '/bin/opencode', appName: '', extensions: [], feega: true, onlyFeega: true }),
   open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps),
   gateway: async () => ({ url: 'https://oh.test/api/v1/ai', token: 'account' }),
-  credits: async () => ({ balance: 420, buyUrl: 'https://oh.test/buy', enabled: true, edits: EDITS })
+  credits: async () => ({ balance: 420, buyUrl: 'https://oh.test/buy', enabled: true, edits: EDITS, popular: (process.env.POPULAR ?? '').split(',').filter(Boolean), fresh: (process.env.FRESH ?? '').split(',').filter(Boolean) })
 });
 const { page } = panel;
 

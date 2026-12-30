@@ -38,6 +38,8 @@ The model menu lists them by maker, with about how many credits a typical edit c
 | Z.ai | GLM 5.4, GLM 5.3 Flash |
 | Free | Nemotron 3.5 Lightning, Flint v1.1, Beam 1.0 Contributor, Glyph Cluster |
 
+The menu opens with **Popular**: the three models used most on Vercel AI Gateway that day, among the ones Feega offers. The ranking is [Vercel's public leaderboard](https://vercel.com/docs/ai-gateway/leaderboards), licensed CC BY 4.0. It measures use, not quality. If it does not answer, the group is not shown. **New** marks a model that came out in the last two weeks.
+
 The free models spend no credits, but you need at least one credit in the balance to use them. They read text only, not pictures. Their providers can limit them at busy times, start charging for them or withdraw them, and a model that is no longer free leaves the menu.
 
 Claude runs on Claude Code, every other model on OpenCode. Picking another maker in a chat starts a new session and passes the conversation on as text. DeepSeek and GLM run on providers based in the US or Europe, never on their maker's own servers. A new chat goes to the cheapest of them that is available, and you are charged from that provider's price.

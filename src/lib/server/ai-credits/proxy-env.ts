@@ -12,6 +12,7 @@ import type { ProxyDeps } from './messages-proxy';
 import { Agent, FEEGA_MODELS } from '$lib/ai-models';
 import { priceBook } from './gateway-prices';
 import { editCredits } from './edit-credits';
+import { standoutBook } from './standout-models';
 
 const OIDC_HEADER = 'x-vercel-oidc-token';
 const OIDC_ENV = 'VERCEL_OIDC_TOKEN';
@@ -26,6 +27,10 @@ const catalogue = async (model: string) => (modelsOffered(env) ? book.priceOf(mo
 export const offered = (): boolean => aiOffered(env);
 
 export const soldEdits = async (): Promise<Record<string, number> | null> => (modelsOffered(env) ? editCredits(catalogue) : null);
+
+const standoutModels = standoutBook({ send: fetch, models: FEEGA_MODELS, now: Date.now });
+
+export const standouts = () => standoutModels.read();
 
 export const notOffered = (): Response => Response.json({ type: 'error', error: { type: 'not_found_error', message: 'Feega models are not available.' } }, { status: HTTP_NOT_FOUND });
 

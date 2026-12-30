@@ -213,9 +213,9 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     teamUrl: teamPageUrl(base),
     gatewayUrl: `${base}${GATEWAY_PATH}`,
     credits: async (): Promise<AiCredits> => {
-      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt, edits } = await call<AiCredits>(Verb.Get, '/me/credits');
+      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt, edits, popular, fresh } = await call<AiCredits>(Verb.Get, '/me/credits');
 
-      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }) };
+      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }), ...(popular && { popular }), ...(fresh && { fresh }) };
     },
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
