@@ -14,7 +14,7 @@ const MODELS = [
 const CATALOGUE = [
   { id: 'anthropic/claude-opus-5.6', name: 'Claude Opus 5.6', released: daysAgo(9) },
   { id: 'a/one', name: 'One', released: daysAgo(200) },
-  { id: 'b/two', name: 'Two', released: daysAgo(40) },
+  { id: 'b/two', name: 'Two', released: daysAgo(15) },
   { id: 'c/three', name: 'Three', released: daysAgo(90) },
   { id: 'z/unsold', name: 'Unsold', released: daysAgo(1) }
 ];
@@ -49,7 +49,7 @@ describe('the models that stand out in the menu', () => {
     expect((await bookOn().book.read()).popular).toEqual(['b/two', 'claude-opus-5-6', 'a/one']);
   });
 
-  it('calls new only what came out in the last month', async () => {
+  it('calls new only what came out in the last two weeks', async () => {
     expect((await bookOn().book.read()).fresh).toEqual(['claude-opus-5-6']);
   });
 

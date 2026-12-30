@@ -6,7 +6,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const RETRY_MS = HOUR_MS;
 const RANKING_DAYS = 2;
-const NEW_FOR_MS = 31 * DAY_MS;
+const NEW_FOR_MS = 14 * DAY_MS;
 const POPULAR_SHOWN = 3;
 const ANSWER_WITHIN_MS = 3_000;
 
