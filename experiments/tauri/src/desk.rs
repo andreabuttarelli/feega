@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtim
 use feega_tauri_experiment::update;
 
 use crate::quiet::command;
-use crate::{build_window, draw_when_covered, home, host_bootstrap, lifecycle, links, pieces, say};
+use crate::{build_remote, build_window, draw_when_covered, home, host_bootstrap, lifecycle, links, pieces, say};
 
 #[cfg(target_os = "macos")]
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -77,6 +77,7 @@ impl Desk {
 enum Order {
     Window { label: String },
     Navigate { label: String, url: Url },
+    Remote { label: String, url: Url, editor: Url, web: Url },
     Show { label: String, from: Option<String> },
     Destroy { label: String },
     State { label: String, state: Value },
@@ -188,6 +189,17 @@ fn navigate(app: &AppHandle, label: &str, url: Url) -> tauri::Result<()> {
     }
 }
 
+fn remote(app: &AppHandle, label: &str, url: Url, editor: Url, web: Url) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    drop(build_remote(app, label, &url, &editor, &web, &data_dir(app)?)?);
+    Ok(())
+}
+
 #[cfg(target_os = "windows")]
 pub fn editor_of(app: &AppHandle, label: &str) -> String {
     app.state::<Desk>().editors.lock().unwrap().get(label).cloned().unwrap_or_default()
@@ -219,6 +231,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
     match order {
         Order::Window { label } => drop(build_window(app, &label, &data_dir(app)?)?),
         Order::Navigate { label, url } => navigate(app, &label, url)?,
+        Order::Remote { label, url, editor, web } => remote(app, &label, url, editor, web)?,
         Order::Show { label, from } => show(app, &label, from.as_deref()),
         Order::Destroy { label } => {
             app.state::<Desk>().states.lock().unwrap().remove(&label);
@@ -505,6 +518,7 @@ mod tests {
     #[test]
     fn only_a_loopback_address_can_be_an_editor() {
         assert!(editor_capability("project-1", &Url::parse("http://evil.example/").unwrap()).is_none());
+        assert!(editor_capability("remote-abcdefghij", &Url::parse("https://abcdefghij.feega.cloud/").unwrap()).is_none());
     }
 
     #[test]

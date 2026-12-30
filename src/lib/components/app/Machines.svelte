@@ -9,7 +9,7 @@
 
   type Form = (MachineDone | MachineFailed) | null | undefined;
 
-  const KNOWN_ERRORS = ['not_found', 'not_allowed', 'invalid_name', 'cannot_remove_owner', 'unknown_code', 'code_expired'];
+  const KNOWN_ERRORS = ['not_found', 'not_allowed', 'invalid_name', 'cannot_remove_owner', 'unknown_code', 'code_expired', 'not_paired', 'remote_off', 'not_shared', 'editor_not_allowed', 'offline', 'unavailable'];
   const Step = { Rename: 'rename', Remove: 'remove', Revoke: 'revoke' } as const;
 
   let { machines, form = null }: { machines: Machine[]; form?: Form } = $props();
@@ -99,6 +99,12 @@
 
             {#if machine.canManage}
               <div class="actions">
+                {#if machine.isOwner && machine.paired && machine.remote && machine.online}
+                  <form method="POST" action="?/open">
+                    <input type="hidden" name="id" value={machine.id} />
+                    <button type="submit" class="fd-pill compact">{$_('app.machines.open')}</button>
+                  </form>
+                {/if}
                 {#if machine.isOwner && machine.paired}
                   <form method="POST" action="?/remote" use:enhance={submitting}>
                     <input type="hidden" name="id" value={machine.id} />

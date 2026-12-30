@@ -45,12 +45,14 @@ export enum Order {
   Focus = 'focus',
   Say = 'say',
   Install = 'install',
-  Check = 'check'
+  Check = 'check',
+  Remote = 'remote'
 }
 
 export type OrderOf =
   | { do: Order.Window | Order.Destroy; label: string }
   | { do: Order.Navigate; label: string; url: string }
+  | { do: Order.Remote; label: string; url: string; editor: string; web: string }
   | { do: Order.Show; label: string; from: string | null }
   | { do: Order.State; label: string; state: DeskState }
   | { do: Order.Pick | Order.Install | Order.Check }

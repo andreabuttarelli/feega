@@ -2,8 +2,8 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { Http, reject } from '$lib/server/cloud/access';
-import { attachTo } from '$lib/server/cloud/host-attach';
 import { openHostCall } from '$lib/server/cloud/host-call';
+import { HostLinkFailure, openHostLink } from '$lib/server/cloud/host-session';
 import { relayKey } from '$lib/server/cloud/relay-key';
 import { VisitKind } from '$lib/server/cloud/visit';
 import { visitorDb } from '$lib/server/cloud/visitor-db';
@@ -12,7 +12,6 @@ import { issueCode } from '$lib/server/mobile/session-code';
 import { shareLink } from '$lib/server/mobile/share-link';
 
 const ENTER_PATH = '/mobile/enter';
-const FRAGMENT_MARK = '#';
 const UNAVAILABLE = 'mobile_unavailable';
 
 type Handover = { call: OrgCall; target: string; fragment: string };
@@ -60,14 +59,16 @@ async function ofHost(request: Request, hostId: string, origin: string): Promise
   }
 
   const { call, host, role } = opened;
-  const attached = await attachTo(call.supabase, host, call.user.id, role);
-  if (!attached) {
-    return reject('relay_not_configured', Http.ServerError);
+  const link = await openHostLink(call.supabase, { host, userId: call.user.id, orgId: call.orgId, role, origin });
+  if (!link.ok) {
+    if (link.failure === HostLinkFailure.EditorNotAllowed) {
+      return reject('editor_not_allowed', Http.Forbidden);
+    }
+
+    return reject(link.failure === HostLinkFailure.Offline ? 'host_offline' : UNAVAILABLE, Http.Unavailable);
   }
 
-  const [target, ...key] = attached.url.split(FRAGMENT_MARK);
-
-  return handOver({ call, target, fragment: key.length ? `${FRAGMENT_MARK}${key.join(FRAGMENT_MARK)}` : '' }, origin);
+  return json({ url: link.url, editorOrigin: link.editorOrigin }, { status: Http.Ok });
 }
 
 export const POST: RequestHandler = async ({ request, url }) => {

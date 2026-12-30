@@ -82,6 +82,7 @@
       on('state')(handle);
     },
     open: (dir, lines, follow) => call('open', dir, lines, follow),
+    openComputer: (id) => call('openComputer', id),
     pickFolder: (lines) => call('pickFolder', lines),
     switchTo: (key, follow) => send('switchTo', key, follow),
     forget: (dir) => send('forget', dir),

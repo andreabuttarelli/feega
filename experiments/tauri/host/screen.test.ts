@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ComputerOpen } from '../../../desktop/src/main/account-computers';
 import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { settingsStore } from '../../../desktop/src/main/store';
 import { cliSessionPath } from '../../../inspect/src/host/account';
@@ -34,6 +35,8 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
     desk: { open: async (dir) => (opened.push(dir), { ok: true }), hear: () => undefined, projects: () => [], spare: () => WINDOW },
     account,
     cloudProjects: async () => null,
+    computers: async () => null,
+    openComputer: async () => ({ ok: false, reason: ComputerOpen.Unavailable }),
     documents: join(root, 'docs'),
     web: webUrl,
     agents: () => ({ agents: [], moreAgents: [] }),
@@ -182,6 +185,72 @@ describe('the cloud rows', () => {
       { do: 'external', target: `${webUrl}/app/p/acme--shop` },
       { do: 'external', target: `${webUrl}/app` }
     ]);
+  });
+});
+
+describe('the other computers of the account', () => {
+  const ONE = { id: 'other', name: 'Studio Mac', online: true };
+  const signedIn = async (over: Partial<HomeDeps> = {}) => {
+    const home = service(over);
+    await call(home, 'signIn');
+
+    return home;
+  };
+  const lastReply = () => (sent.filter((order) => (order as { do: string }).do === 'reply').at(-1) as { value?: unknown } | undefined)?.value;
+
+  it('lists them in the background without delaying the home', async () => {
+    const pending = Promise.withResolvers<{ id: string; name: string; online: boolean }[] | null>();
+    const home = await signedIn({ computers: () => pending.promise });
+
+    expect((await home.view()).computers).toEqual([]);
+    pending.resolve([ONE]);
+    await expect.poll(() => sent).toContainEqual(expect.objectContaining({ event: 'state', payload: expect.objectContaining({ computers: [ONE] }) }));
+  });
+
+  it('opens an online computer in a window of its own', async () => {
+    const home = await signedIn({
+      computers: async () => [ONE],
+      openComputer: async () => ({ ok: true, url: `${webUrl}/mobile/enter?code=c1`, editorOrigin: 'https://other.feega.cloud' })
+    });
+    await expect.poll(async () => (await home.view()).computers).toEqual([ONE]);
+
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: true });
+    expect(sent).toContainEqual({ do: 'remote', label: 'remote-other', url: `${webUrl}/mobile/enter?code=c1`, editor: 'https://other.feega.cloud', web: webUrl });
+  });
+
+  it('stays home with what to do for an offline computer', async () => {
+    let asked = 0;
+    const home = await signedIn({
+      computers: async () => [{ ...ONE, online: false }],
+      openComputer: async () => {
+        asked += 1;
+        return { ok: true, url: '', editorOrigin: '' };
+      }
+    });
+    await expect.poll(async () => (await home.view()).computers).toEqual([{ ...ONE, online: false }]);
+
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    expect(asked).toBe(0);
+    expect(sent.some((order) => (order as { do: string }).do === 'remote')).toBe(false);
+  });
+
+  it('says what to do when the other computer refuses, and retries when it does not answer', async () => {
+    let attempts = 0;
+    const home = await signedIn({
+      computers: async () => [ONE],
+      openComputer: async () => (++attempts === 1 ? { ok: false, reason: ComputerOpen.Unavailable } : attempts === 2 ? { ok: false, reason: ComputerOpen.Refused } : { ok: true, url: `${webUrl}/mobile/enter?code=c2`, editorOrigin: 'https://other.feega.cloud' })
+    });
+    await expect.poll(async () => (await home.view()).computers).toEqual([ONE]);
+
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: false, reason: 'That computer did not answer. Try again.' });
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: false, reason: 'On that computer, open the project and click the phone icon.' });
+    await call(home, 'openComputer', ['other']);
+    expect(lastReply()).toEqual({ ok: true });
+    expect(sent).toContainEqual(expect.objectContaining({ do: 'remote', label: 'remote-other' }));
   });
 });
 

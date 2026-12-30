@@ -3,6 +3,7 @@
   import Folder from '@lucide/svelte/icons/folder';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import Monitor from '@lucide/svelte/icons/monitor';
   import BringInRow from '../BringInRow.svelte';
   import type { HomeTalk } from './home.svelte';
   import type { HomeRecent, HomeView } from './home-bridge';
@@ -74,6 +75,14 @@
         <button type="button" class="row" class:gone={!recent.exists} data-testid="home-recent" disabled={!recent.exists} oncontextmenu={(event) => forgetAt(event, recent)} onclick={() => talk.ports.open(recent.dir)}><Folder size={18} /><span class="name">{recent.name}</span><span class="hint">{hintOf(recent)}</span></button>
       {/each}
       {#if recents.length > shown.length}<button type="button" class="more" data-testid="home-all" onclick={() => (all = true)}>all projects</button>{/if}
+    </div>
+  {/if}
+  {#if view?.computers?.length}
+    <span class="label recent">your computers</span>
+    <div class="rows">
+      {#each view.computers as computer (computer.id)}
+        <button type="button" class="row" data-testid="home-computer" data-online={computer.online} onclick={() => talk.ports.openComputer(computer.id)}><Monitor size={18} /><span class="name">{computer.name}</span><span class="hint">{computer.online ? 'online' : 'offline'}</span></button>
+      {/each}
     </div>
   {/if}
   {#if view && !view.email}<p class="quiet">signing in is optional. it adds cloud projects and sync.</p>{/if}

@@ -125,6 +125,26 @@ pub fn editor_top(url: &str, current: &str, source: Place, how: How) -> Go {
     Go::Stay
 }
 
+pub fn remote_top(url: &str, editor: &str, site: &str, how: How) -> Go {
+    let Ok(target) = Url::parse(url) else {
+        return Go::Stay;
+    };
+    if url == BLANK {
+        return Go::Allow;
+    }
+    if !web(&target) {
+        return Go::Stay;
+    }
+    let allowed = [editor, site].into_iter().filter_map(|origin| Url::parse(origin).ok()).any(|origin| origin.origin() == target.origin());
+    if allowed {
+        return Go::Allow;
+    }
+    if how == How::Link {
+        return Go::Outside;
+    }
+    Go::Stay
+}
+
 pub fn popup(place: Place, url: &str, current: &str, how: How) -> Go {
     if !shows(url) {
         return Go::Stay;
@@ -200,6 +220,11 @@ pub unsafe extern "C" fn feega_guard_follow(url: *const c_char, current: *const 
 #[no_mangle]
 pub unsafe extern "C" fn feega_guard_editor_top(url: *const c_char, current: *const c_char, source: Place, how: How) -> Go {
     editor_top(text(url), text(current), source, how)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn feega_guard_remote(url: *const c_char, editor: *const c_char, site: *const c_char, how: How) -> Go {
+    remote_top(text(url), text(editor), text(site), how)
 }
 
 #[no_mangle]
@@ -300,6 +325,22 @@ mod tests {
         assert_eq!(editor_top(AWAY, EDITOR, Place::Editor, How::Other), Go::Stay);
         assert_eq!(editor_top(AWAY, EDITOR, Place::Editor, How::Link), Go::Outside);
         assert_eq!(editor_top("file:///etc/passwd", EDITOR, Place::Editor, How::Link), Go::Stay);
+    }
+
+    #[test]
+    fn a_remote_window_stays_on_its_editor_and_our_site() {
+        let relay = "https://abcdefghij.feega.cloud/";
+        let web = "https://oh.feega.app/";
+
+        assert_eq!(remote_top(relay, relay, web, How::Other), Go::Allow);
+        assert_eq!(remote_top("https://abcdefghij.feega.cloud/x", relay, web, How::Link), Go::Allow);
+        assert_eq!(remote_top("https://oh.feega.app/mobile/enter?code=1", relay, web, How::Other), Go::Allow);
+        assert_eq!(remote_top("about:blank", relay, web, How::Other), Go::Allow);
+        assert_eq!(remote_top(AWAY, relay, web, How::Link), Go::Outside);
+        assert_eq!(remote_top(AWAY, relay, web, How::Other), Go::Stay);
+        assert_eq!(remote_top("http://evil.example/", relay, web, How::Other), Go::Stay);
+        assert_eq!(remote_top("file:///etc/passwd", relay, web, How::Link), Go::Stay);
+        assert_eq!(remote_top("feega://open?x=1", relay, web, How::Link), Go::Stay);
     }
 
     #[test]

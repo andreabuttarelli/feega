@@ -53,6 +53,11 @@ extern "C" {
     fn feega_pages_attach(editor: *const c_void, editor_script: *const c_char, page_script: *const c_char);
 }
 
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn feega_remote_attach(editor: *const c_void, editor_origin: *const c_char, site_origin: *const c_char);
+}
+
 fn say(event: &str, detail: &str) {
     let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
     println!("{at} {event} {detail}");
@@ -152,6 +157,34 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
             feega_pages_attach(web.cast(), scripts[0].as_ptr(), scripts[1].as_ptr());
         }
     })?;
+
+    Ok(window)
+}
+
+pub fn build_remote(app: &AppHandle, label: &str, url: &Url, editor: &Url, site: &Url, data: &Path) -> tauri::Result<WebviewWindow> {
+    let (editor_origin, site_origin) = (editor.origin().ascii_serialization(), site.origin().ascii_serialization());
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
+        .title(&app.package_info().name)
+        .inner_size(1440.0, 900.0)
+        .data_directory(data.join("remote"))
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .disable_drag_drop_handler();
+    #[cfg(not(target_os = "macos"))]
+    let window = web::guarded_remote(builder, &editor_origin, &site_origin).build()?;
+    #[cfg(target_os = "macos")]
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    {
+        let (editor_origin, site_origin) = (editor_origin.clone(), site_origin.clone());
+        window.with_webview(move |view| unsafe {
+            let web: *mut AnyObject = view.inner().cast();
+            let editor = CString::new(editor_origin).unwrap();
+            let site = CString::new(site_origin).unwrap();
+            feega_remote_attach(web.cast(), editor.as_ptr(), site.as_ptr());
+        })?;
+    }
+    window.navigate(url.clone())?;
+    draw_when_covered(&window)?;
 
     Ok(window)
 }

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { catalogAt } from '../../../cli/lib/scaffold/node-ports';
+import { httpAccountComputers, openComputerSession } from '../../../desktop/src/main/account-computers';
 import { httpAccountProjects } from '../../../desktop/src/main/account-projects';
 import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { arrivalOf } from '../../../desktop/src/main/arrival';
@@ -16,6 +17,7 @@ import type { settingsStore } from '../../../desktop/src/main/store';
 import { Channel } from '../../../desktop/src/main/types';
 import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
 import { feegaHome } from '../../../inspect/src/host/feega-home';
+import { hostFiles } from '../../../npx/src/host/files';
 import { Order, type deskService } from './desk';
 import { homeService, type Call, type Channels, type HomeOrder } from './screen';
 
@@ -53,6 +55,8 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     desk: { open: (dir) => desk().open(dir), hear: (heard) => desk().hear(heard), projects: () => desk().projects(), spare: () => desk().spare() },
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
+    computers: httpAccountComputers({ base: webUrl, token: account.token, ownId: async () => (await hostFiles(feegaHome()).read())?.id ?? null }),
+    openComputer: (id) => openComputerSession({ base: webUrl, token: account.token, hostId: id }),
     documents,
     web: webUrl,
     agents: () => ({ agents: agentChoices(), moreAgents: moreAgents() }),

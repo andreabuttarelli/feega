@@ -52,12 +52,13 @@ export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, pl
   updateReady: state.update.state === UpdateState.Ready
 });
 
-export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
+export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'> & { computers?: HomeView['computers'] };
 
 export const homeView = (now: Homed, theirs: EditorRecent[] = []): HomeView => ({
   recents: mergeRecents(now.recents, theirs),
   open: now.tabs.map(({ id, name }) => ({ key: id, name })),
   cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name, cloneUrl: row.cloneUrl })),
+  computers: now.computers ?? [],
   email: now.email,
   signingIn: now.signingIn,
   documents: now.documents,

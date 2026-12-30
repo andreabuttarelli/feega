@@ -7,7 +7,7 @@ import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame,
 import { Asker, NO_ANSWER, UNKNOWN_QUESTION, isAskKind, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { CLOUD_BASE } from '../cloud-api';
 import { SHARE_LANE } from '../feega-server';
-import { VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/share-protocol/src/visitor';
+import { EDITOR_NOT_YET, VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
@@ -184,11 +184,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   const baseOf = (target: Target) => (target === Target.Editor ? editor : appBase());
 
   const NOT_SHARED = 'that file is not part of the shared app';
-  const NOT_YET = 'on your computer, click the phone icon to open it from here';
 
   function openRequest(lane: Lane, streamId: number, head: ReqHead) {
     if (door(decodeVisitor(head.headers[VISITOR_HEADER])?.userId ?? '') !== Entry.Open) {
-      sendError(lane, streamId, NOT_YET);
+      sendError(lane, streamId, EDITOR_NOT_YET);
       return;
     }
     const target = targetOfRequest(head);
@@ -525,7 +524,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     }
     const entry = door(visitor.userId);
     if (entry === Entry.Closed || (entry === Entry.Proof && target !== Target.Editor)) {
-      sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: NOT_YET } satisfies WsClose);
+      sendJson(lane, streamId, FrameType.WsClose, { code: GOING_AWAY, reason: EDITOR_NOT_YET } satisfies WsClose);
       return;
     }
     const enrolled = target === Target.Editor ? enroll(visitor) : null;

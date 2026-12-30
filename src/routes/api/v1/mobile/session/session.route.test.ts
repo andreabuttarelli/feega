@@ -104,6 +104,30 @@ describe('POST /api/v1/mobile/session', () => {
     expect((await post({ host: HID })).status).toBe(404);
     expect(db.tables.mobile_session_codes).toEqual([]);
   });
+
+  it('refuses when the owner has not opened the phone icon on that computer', async () => {
+    const db = seed();
+    as(ADA, db);
+    vi.stubGlobal('fetch', async () => new Response('on your computer, click the phone icon to open it from here', { status: 502 }));
+
+    const reply = await post({ host: HID });
+
+    expect(reply.status).toBe(403);
+    expect(await reply.json()).toEqual({ error: 'editor_not_allowed' });
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+
+  it('says the computer is offline when nothing answers for it', async () => {
+    const db = seed();
+    as(ADA, db);
+    vi.stubGlobal('fetch', async () => new Response('the host is offline', { status: 503 }));
+
+    const reply = await post({ host: HID });
+
+    expect(reply.status).toBe(503);
+    expect(await reply.json()).toEqual({ error: 'host_offline' });
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
 });
 
 const SID = 'qrstuvwxyz';

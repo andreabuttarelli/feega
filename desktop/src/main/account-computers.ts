@@ -1,0 +1,91 @@
+import type { HomeComputer } from '../../../inspect/src/webview/home/home-bridge';
+
+export enum ComputerOpen {
+  Refused = 'refused',
+  Unavailable = 'unavailable'
+}
+
+export type ComputerLink = { ok: true; url: string; editorOrigin: string } | { ok: false; reason: ComputerOpen };
+
+export type AccountComputers = () => Promise<HomeComputer[] | null>;
+
+type ListDeps = { base: string; token: () => Promise<string | null>; ownId?: () => Promise<string | null>; fetch?: typeof fetch; timeoutMs?: number };
+type OpenDeps = { base: string; token: () => Promise<string | null>; hostId: string; fetch?: typeof fetch; timeoutMs?: number };
+
+type Machine = { id?: unknown; name?: unknown; kind?: unknown; online?: unknown; isOwner?: unknown; paired?: unknown };
+
+const HOSTS_PATH = '/api/v1/hosts';
+const SESSION_PATH = '/api/v1/mobile/session';
+const DEFAULT_LIMIT_MS = 10_000;
+const REFUSED_STATUS: ReadonlySet<number> = new Set([403, 409, 410]);
+const REFUSALS: ReadonlySet<string> = new Set(['remote_off', 'not_paired', 'not_shared', 'editor_not_allowed', 'host_offline', 'removed_from_host', 'session_forbidden']);
+
+const webUrl = (value: unknown): string | null => {
+  try {
+    const url = new URL(String(value));
+
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+const webOrigin = (value: unknown): string | null => {
+  const parsed = webUrl(value);
+
+  return parsed ? new URL(parsed).origin : null;
+};
+
+export function httpAccountComputers({ base, token, ownId = async () => null, fetch: send = fetch, timeoutMs = DEFAULT_LIMIT_MS }: ListDeps): AccountComputers {
+  return async () => {
+    const bearer = await token();
+    if (!bearer) {
+      return null;
+    }
+
+    try {
+      const response = await send(`${base}${HOSTS_PATH}`, { headers: { authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(timeoutMs) });
+      if (!response.ok) {
+        return null;
+      }
+      const { machines } = (await response.json()) as { machines?: unknown };
+      const rows = (Array.isArray(machines) ? machines : []) as Machine[];
+      const mine = await ownId();
+
+      return rows.flatMap((one) =>
+        one.isOwner === true && one.kind === 'own' && one.paired === true && typeof one.id === 'string' && typeof one.name === 'string' && one.id !== mine
+          ? [{ id: one.id, name: one.name, online: one.online === true }]
+          : []
+      );
+    } catch {
+      return null;
+    }
+  };
+}
+
+export async function openComputerSession({ base, token, hostId, fetch: send = fetch, timeoutMs = DEFAULT_LIMIT_MS }: OpenDeps): Promise<ComputerLink> {
+  const bearer = await token();
+  if (!bearer) {
+    return { ok: false, reason: ComputerOpen.Unavailable };
+  }
+
+  try {
+    const response = await send(`${base}${SESSION_PATH}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ host: hostId }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    const body = (await response.json().catch(() => ({}))) as { url?: unknown; editorOrigin?: unknown; error?: unknown };
+    if (!response.ok) {
+      return { ok: false, reason: REFUSED_STATUS.has(response.status) || REFUSALS.has(String(body.error ?? '')) ? ComputerOpen.Refused : ComputerOpen.Unavailable };
+    }
+
+    const url = webUrl(body.url);
+    const editorOrigin = webOrigin(body.editorOrigin);
+
+    return url && editorOrigin ? { ok: true, url, editorOrigin } : { ok: false, reason: ComputerOpen.Unavailable };
+  } catch {
+    return { ok: false, reason: ComputerOpen.Unavailable };
+  }
+}
