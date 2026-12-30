@@ -80,15 +80,35 @@ jobs:
           adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
           for shot in 1 2 3; do sleep 10; adb exec-out screencap -p > "open-$shot.png"; done
           adb shell uiautomator dump /sdcard/screen.xml && adb pull /sdcard/screen.xml
-          adb logcat -d -s ReactNativeJS:V AndroidRuntime:E > app.log
+          tap() {
+            adb shell uiautomator dump /sdcard/screen.xml > /dev/null && adb pull /sdcard/screen.xml > /dev/null
+            spot=$(python3 - "$1" <<'PY'
+          import re, sys, xml.etree.ElementTree as tree
+          for node in tree.parse('screen.xml').iter('node'):
+              if sys.argv[1] in (node.get('text'), node.get('content-desc')):
+                  x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
+                  print((x1 + x2) // 2, (y1 + y2) // 2)
+                  break
+          PY
+            )
+            if [ -z "$spot" ]; then echo "no $1 on screen"; return 0; fi
+            adb shell input tap $spot
+            sleep 6
+          }
+          shot() { adb exec-out screencap -p > "open-$1.png"; adb shell uiautomator dump /sdcard/screen.xml > /dev/null; adb pull /sdcard/screen.xml "screen-$1.xml" > /dev/null; }
+          tap "Continue with email"; shot email
+          adb shell input keyevent BACK; sleep 3; adb shell input keyevent BACK; sleep 4; shot back
+          adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1; sleep 5
+          tap "Continue without an account"; shot guest
           adb shell pidof "$PACKAGE"
+          adb logcat -d -s ReactNativeJS:V AndroidRuntime:E > app.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: feega-android-screens
           path: |
             open-*.png
-            screen.xml
+            screen*.xml
             app.log
             emulator.log
           retention-days: 7
