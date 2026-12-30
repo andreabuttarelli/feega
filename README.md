@@ -12,7 +12,7 @@
   <p><sub>Also for <a href="https://www.feega.app/download">Windows and Linux</a>, <a href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega">VS Code</a>, <a href="https://open-vsx.org/extension/AndreaButtarelli/feega">Cursor and Windsurf</a>, or <code>npx feega</code> · Apache 2.0</sub></p>
 </div>
 
-<img src="docs/readme/hero.webp" alt="Feega: an agent chat on the left, the live app on desktop and phone on the right">
+<img src="docs/readme/hero.webp" alt="Feega: two agent chats and agent cursors on the live page in the desktop app, and the list of agents in the phone app">
 
 ## What is it?
 
