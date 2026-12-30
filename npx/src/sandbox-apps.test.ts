@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { rememberApp } from './sandbox-apps';
+import { arrivedApp, rememberApp } from './sandbox-apps';
 
 const dirs: string[] = [];
 
@@ -38,5 +38,20 @@ describe('rememberApp', () => {
 
   it('does nothing when FEEGA_CHOICE_FILE is not set', () => {
     expect(() => rememberApp({}, 'apps/web')).not.toThrow();
+  });
+});
+
+describe('arrivedApp', () => {
+  it('reads the choice and the hint only once the files are there', () => {
+    const root = tempDir();
+    const env = { FEEGA_CHOICE_FILE: join(root, '.feega-app'), FEEGA_APP_HINT: 'apps/web' };
+
+    expect(arrivedApp(env, root)).toBeNull();
+    mkdirSync(join(root, 'apps/web'), { recursive: true });
+    writeFileSync(join(root, 'apps/web/package.json'), '{}');
+    expect(arrivedApp(env, root)).toBe('apps/web');
+    writeFileSync(env.FEEGA_CHOICE_FILE, 'apps/admin\n');
+    expect(arrivedApp(env, root)).toBe('apps/admin');
+    expect(arrivedApp({ ...env, FEEGA_APP: 'apps/shop' }, root)).toBe('apps/shop');
   });
 });

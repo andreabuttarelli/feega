@@ -1,5 +1,7 @@
+import { NO_ANSWER } from '../../../../packages/share-protocol/src/ask';
 import type { AgentPresent, Present } from '../../../../packages/share-protocol/src/frame';
 import type { CommentsCloud } from '../comments';
+import type { ShareInfo } from '../share-port';
 import type { Ended } from './client';
 import type { HostAnswers } from './host-answers';
 import type { PeerRuntime } from './p2p/runtime';
@@ -23,40 +25,75 @@ export type CloudShareDeps = {
 
 export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, place }: CloudShareDeps): { share: SharePort; cloud: CommentsCloud } {
   let active: string | null = null;
+  let live: ShareInfo | null = null;
+  let inner: ShareControl | null = null;
+  let present: Present[] = [];
+  let agents: AgentPresent[] = [];
+  let listeners: ShareHooks = { onPresence: () => undefined, onAgents: () => undefined, onEnded: () => undefined };
 
-  const control = (hooks: ShareHooks): ShareControl => {
-    const inner = shareHost({
+  const delegateAnswers: HostAnswers = (kind, args, by) => (listeners.answers ? listeners.answers(kind, args, by) : Promise.resolve(NO_ANSWER));
+
+  const ensured = (): ShareControl => {
+    if (inner) {
+      return inner;
+    }
+    inner = shareHost({
       api,
       relayUrl,
       webUrl,
       send,
-      answers: hooks.answers,
+      answers: delegateAnswers,
       peers,
       place,
-      onTransport: (_id, transport) => hooks.onTransport?.(transport),
-      onPresence: (_id, visitors) => hooks.onPresence(visitors),
-      onAgents: (_id, agents) => hooks.onAgents(agents),
+      onTransport: (_id, transport) => listeners.onTransport?.(transport),
+      onPresence: (_id, visitors) => ((present = visitors), listeners.onPresence(visitors)),
+      onAgents: (_id, list) => ((agents = list), listeners.onAgents(list)),
       onEnded: (id, why) => {
         if (id !== active) {
           return;
         }
         active = null;
-        hooks.onEnded(why);
+        live = null;
+        present = [];
+        agents = [];
+        listeners.onEnded(why);
       }
     });
+
+    return inner;
+  };
+
+  const control = (hooks: ShareHooks): ShareControl => {
+    listeners = hooks;
+    const host = ensured();
+    if (present.length > 0) {
+      hooks.onPresence(present);
+    }
+    if (agents.length > 0) {
+      hooks.onAgents(agents);
+    }
+
     return {
       start: async (request) => {
-        const info = await inner.start(request);
+        if (live) {
+          return live;
+        }
+        const info = await host.start(request);
         active = info.id;
+        live = info;
+
         return info;
       },
       stop: async (id) => {
         active = null;
-        await inner.stop(id);
+        live = null;
+        present = [];
+        agents = [];
+        await host.stop(id);
       },
-      kick: inner.kick,
-      setRole: inner.setRole,
-      plan: inner.plan
+      kick: host.kick,
+      setRole: host.setRole,
+      plan: host.plan
     };
   };
 

@@ -8884,7 +8884,7 @@ import { canvasSurface } from './canvas-surface';
     <StageWait />
     {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
   {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : true)}
-    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={url ? LOADING_LINE.toLowerCase() : server === ServerState.Running || server === ServerState.Stopped ? '' : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
+    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={url ? LOADING_LINE.toLowerCase() : server === ServerState.Running || server === ServerState.Stopped ? '' : server === ServerState.Detecting && serverReason ? serverReason : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
   {/if}
   {#if row.centre === Centre.Cms}{@render centreBody()}{/if}
     {#if workTabs.length === 0}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}

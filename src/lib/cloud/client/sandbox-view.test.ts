@@ -243,6 +243,21 @@ describe('entering the editor while the app starts', () => {
     expect(enterEditor({ view, sid: sid ?? null, replace: (href) => entered.push(href) })).toBe(false);
     expect(entered).toEqual([]);
   });
+
+  it.each(['installing', 'starting'])('enters the editor during %s when the host opened before the files', (state) => {
+    const view = viewOf({ ...MEMBER, state, settled: true, app: { state: 'starting', reason: null, early: true }, sid: 'sid-1' });
+    const entered: string[] = [];
+
+    expect(view.phase).toBe(Phase.Ready);
+    expect(enterEditor({ view, sid: 'sid-1', replace: (href) => entered.push(href) })).toBe(true);
+    expect(entered).toEqual(['/s/sid-1']);
+  });
+
+  it.each(['installing', 'starting'])('stays on the loader during %s for an older host', (state) => {
+    const view = viewOf({ ...MEMBER, state, settled: true, app: { state: 'starting', reason: null }, sid: 'sid-1' });
+
+    expect(view.phase).toBe(Phase.Opening);
+  });
 });
 
 describe('telling the person their team reached its limit', () => {

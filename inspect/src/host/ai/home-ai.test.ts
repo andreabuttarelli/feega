@@ -6,7 +6,7 @@ import { AcpId } from './acp-agents';
 import { AgentEventKind, ConfigCategory, type AgentSession } from './agent-session';
 import { AppCategory, AppsStep } from '../apps-view';
 import { homeApps } from '../home/home-apps';
-import { homeAi, waitTransport } from './home-ai';
+import { homeAi, HomeAiMode, waitTransport } from './home-ai';
 import type { Transport } from '../platform';
 
 const TEST_ENV = () => ({
@@ -167,5 +167,38 @@ describe('the waiting home', () => {
     deliver({ kind: ToHost.AppsConnect, toolkit: 'slack' });
 
     await vi.waitFor(() => expect(openExternal).toHaveBeenCalledWith('https://apps.test/connect'));
+  });
+});
+
+describe('homeAi in list-only mode', () => {
+  it('answers AiList without starting an agent and delivers held messages once in order', async () => {
+    const { transport, sent, deliver } = fakeTransport();
+    const open = vi.fn();
+    const ai = homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, open, post: transport.send });
+    const waiting = waitTransport(transport, ai);
+
+    deliver({ kind: ToHost.AiList });
+    deliver({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    deliver({ kind: ToHost.AiSend, text: 'hello' } as HostMessage);
+
+    expect(open).not.toHaveBeenCalled();
+    expect(sent.some((m) => m.kind === ToView.AiAgents)).toBe(true);
+    expect(sent.some((m) => m.kind === ToView.AiChats)).toBe(true);
+
+    const next = await waiting.handoff();
+    const received: HostMessage[] = [];
+    next.receive((m) => received.push(m));
+    expect(received).toEqual([{ kind: ToHost.AiStart, agent: AcpId.OpenCode }, { kind: ToHost.AiSend, text: 'hello' }]);
+  });
+
+  it('returns held AiSend and AiStart as MessageRefused when waiting fails', async () => {
+    const { transport, sent, deliver } = fakeTransport();
+    const ai = homeAi({ mode: HomeAiMode.ListOnly, env: TEST_ENV, post: transport.send });
+    const waiting = waitTransport(transport, ai);
+
+    deliver({ kind: ToHost.AiSend, text: 'do not lose this' } as HostMessage);
+    await waiting.refuse('Files did not arrive.');
+
+    expect(sent).toContainEqual({ kind: ToView.MessageRefused, of: ToHost.AiSend, reason: 'Files did not arrive.' });
   });
 });

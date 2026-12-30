@@ -1370,7 +1370,8 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   }
 
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
-  const app = running ? await readApp(deps, row) : null;
+  const earlyCheck = (row.state === SandboxState.Installing || row.state === SandboxState.Starting) && row.shareSessionId !== null;
+  const app = running || earlyCheck ? await readApp(deps, row) : null;
   const opening = await openingOf(deps, row, app);
 
   return { capStopsAtMs: SERVING_STATES.includes(row.state) ? row.capStopAtMs : null, stoppedByCap: row.state === SandboxState.Stopped && row.capStopAtMs !== null, opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };

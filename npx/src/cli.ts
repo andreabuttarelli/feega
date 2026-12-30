@@ -20,7 +20,7 @@ import type { Platform } from '../../inspect/src/host/platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { NoticeSurface, TERMINAL_NOTICE, noticeOnce } from '../../inspect/src/host/telemetry-notice';
 import { killOrphans } from '../../inspect/src/host/orphans';
-import { homeAi, waitTransport, type HomeAi } from '../../inspect/src/host/ai/home-ai';
+import { homeAi, HomeAiMode, waitTransport, type HomeAi } from '../../inspect/src/host/ai/home-ai';
 import { homeApps } from '../../inspect/src/host/home/home-apps';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
@@ -36,11 +36,13 @@ import { rejoinWiring } from './rejoin-wiring';
 import { keysSend } from './keys-send-cli';
 import { sandboxLeased } from './lease';
 import { sandboxWork } from './cloud-work';
-import { rememberApp, sandboxChooser, startAppOf } from './sandbox-apps';
+import { rememberApp, sandboxChooser, arrivedApp } from './sandbox-apps';
 import { ProjectChoice, Stored } from '../../inspect/src/host/platform';
 import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
 import { markingPrint } from './open-marks';
 import { sandboxOpen } from './sandbox-open';
+import { FILES_MARK_ENV, FILES_NEVER_ARRIVED, WaitEnd, waitFiles, withStage } from './files-wait';
+import { OPENS_NO_FILES, SHARE_LIVE } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
@@ -534,7 +536,10 @@ async function main(): Promise<number> {
   await offerCommand();
   args.layout && (process.env[LAYOUT_ENV] = args.layout);
 
-  const given = args.url || args.waits;
+  const hostMode = hostModeOf(process.env);
+  const filesMark = hostMode.mode === HostMode.Sandbox ? process.env[FILES_MARK_ENV] : undefined;
+  const waitsForFiles = Boolean(filesMark && !existsSync(filesMark));
+  const given = args.url || args.waits || waitsForFiles;
   if (!given && !(await mayRead(args.dir))) {
     return 1;
   }
@@ -544,7 +549,6 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
@@ -570,7 +574,7 @@ async function main(): Promise<number> {
     const store = sandboxed ? async (key: Stored, value: unknown) => (key === Stored.App && rememberApp(process.env, typeof value === 'string' ? value : ''), host.store(key, value)) : host.store;
     const platform = { ...host, store, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: phone?.port };
     const orphans = killOrphans(memoOf(platform));
-    const editing = inspectSession(platform, root, sandboxed ? startAppOf(process.env) : null);
+    const editing = inspectSession(platform, root, sandboxed ? arrivedApp(process.env, root) : null);
     session = editing;
     reshare = () => editing.reshare(basename(root));
 
@@ -645,6 +649,33 @@ async function main(): Promise<number> {
     process.stdin.once('end', stop).resume();
   }
 
+  if (waitsForFiles && filesMark) {
+    const post = (message: ViewMessage) => void transport.send(message);
+    waitingAi = withStage(homeAi({ mode: HomeAiMode.ListOnly, post }), post);
+    const waiting = waitTransport(transport, waitingAi);
+    say(OPENS_NO_FILES);
+    const earlyShare = ports.share.control({ onPresence: () => undefined, onAgents: () => undefined, onEnded: () => undefined });
+    const outcome = await earlyShare
+      .start({ dir: found, projectName: basename(found), editorUrl: editor.url })
+      .then(() => ({ live: true as const }), (error: Error) => ({ live: false as const, reason: error.message }));
+    say(outcome.live ? SHARE_LIVE : `feega: share failed: ${outcome.reason}`);
+    say(upLine(editor.url));
+    const end = await waitFiles(filesMark);
+    if (end === WaitEnd.Timeout) {
+      await waiting.refuse(FILES_NEVER_ARRIVED);
+      waitingAi = null;
+      await editor.close();
+      return 1;
+    }
+    activeTransport = await waiting.handoff();
+    waitingAi = null;
+    if (!(await edit(found))) {
+      await editor.close();
+      return 1;
+    }
+
+    return KEEP_RUNNING;
+  }
   if (args.waits) {
     waitingAi = homeAi({ post: (message) => void transport.send(message) });
     const post = (message: ViewMessage) => void transport.send(message);
