@@ -74,7 +74,7 @@ export const highlightModels = (provider: string | null, values: Option[], curre
   return { shown: values.filter((value) => picked.has(value.id)), more: values.filter((value) => !picked.has(value.id)) };
 };
 
-export const creditsOf = (credits: number): string => `~${credits} ${credits === 1 ? 'credit' : 'credits'}`;
+export const creditsOf = (credits: number): string => (credits === 0 ? 'Free' : `~${credits} ${credits === 1 ? 'credit' : 'credits'}`);
 
 export type Group = { label: string | null; values: Option[] };
 

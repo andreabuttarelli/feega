@@ -15,7 +15,7 @@ describe('OpenCode behind the Feega relay', () => {
   });
 
   it('lists only the models of other makers, under their gateway ids', () => {
-    expect(Object.keys(config.provider.feega.models)).toEqual(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6-luna', 'google/gemini-4-neon', 'google/gemini-helium', 'deepseek/deepseek-v4.1-flash-1214', 'zai/glm-5.4', 'zai/glm-5.3-flash']);
+    expect(Object.keys(config.provider.feega.models)).toEqual(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6-luna', 'google/gemini-4-neon', 'google/gemini-helium', 'deepseek/deepseek-v4.1-flash-1214', 'zai/glm-5.4', 'zai/glm-5.3-flash', 'nvidia/nemotron-3.5-lightning-free', 'recursive/flint-v1.1', 'reflection/beam-contributor', 'stealth/glyph-cluster']);
   });
 
   it('reads nothing from the project and fetches nothing from the internet but the provider package', () => {
@@ -25,12 +25,14 @@ describe('OpenCode behind the Feega relay', () => {
     expect(config.autoupdate).toBe(false);
   });
 
-  it('says every model takes pictures, so an attached image reaches it', () => {
-    expect(Object.values(config.provider.feega.models).every((model) => (model as { attachment?: boolean }).attachment === true && (model as { modalities: { input: string[] } }).modalities.input.includes('image'))).toBe(true);
+  it('says every paid model takes pictures and a free one only text', () => {
+    const takesPictures = Object.entries(config.provider.feega.models).filter(([, model]) => (model as { attachment?: boolean }).attachment === true && (model as { modalities: { input: string[] } }).modalities.input.includes('image'));
+
+    expect(takesPictures.map(([id]) => id)).toEqual(Object.keys(config.provider.feega.models).filter((id) => !modelOf(id)!.free));
   });
 
   it('says how much each model holds, so a long chat is compacted, within what the proxy answers', () => {
-    expect(Object.values(config.provider.feega.models).map((model) => (model as { limit: object }).limit)).toEqual(Array(8).fill({ context: 1_000_000, output: 64_000 }));
+    expect(Object.values(config.provider.feega.models).map((model) => (model as { limit: object }).limit)).toEqual([...Array(8).fill(1_000_000), 1_000_000, 262_144, 1_048_576, 256_000].map((context) => ({ context, output: 64_000 })));
   });
 
   it('starts on the model picked', () => {

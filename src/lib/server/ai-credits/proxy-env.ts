@@ -19,7 +19,7 @@ const HTTP_NOT_FOUND = 404;
 
 const otherMakers = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode);
 
-const book = priceBook({ send: fetch, ids: otherMakers.map((model) => model.gateway), hosts: Object.fromEntries(otherMakers.map((model) => [model.gateway, model.hosts])), now: Date.now });
+const book = priceBook({ send: fetch, ids: otherMakers.map((model) => model.gateway), free: otherMakers.filter((model) => model.free).map((model) => model.gateway), hosts: Object.fromEntries(otherMakers.map((model) => [model.gateway, model.hosts])), now: Date.now });
 
 const catalogue = async (model: string) => (modelsOffered(env) ? book.priceOf(model) : undefined);
 

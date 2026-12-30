@@ -23,7 +23,7 @@
     <article class="plan">
       <img class="art" src="/pricing/{card.name.toLowerCase()}.png" width="132" height="54" alt="" />
       <h3>{card.name}</h3>
-      <PriceTag amount={card.price} unit="/mo" cta="get {card.name}" href={CLOUD_BILLING_URL} plan={`cloud_${card.name.toLowerCase()}`} />
+      <PriceTag amount={card.price} unit="/mo + VAT" cta="get {card.name}" href={CLOUD_BILLING_URL} plan={`cloud_${card.name.toLowerCase()}`} />
       <ul>
         {#each card.lines as line (line)}<li>{lower(line)}</li>{/each}
       </ul>

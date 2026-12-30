@@ -48,6 +48,10 @@ function ratesAt(pricing: Pricing, tier: 'base' | 'long'): Omit<Rated, 'longProm
   return { input, write5m: write, write1h: write, read, output };
 }
 
+const FREE_RATES: Rated = { input: 0, write5m: 0, write1h: 0, read: 0, output: 0 };
+
+const costsNothing = ({ pricing }: GatewayEntry): boolean => [pricing?.input, pricing?.output].every((cost) => perMillion(cost) === 0);
+
 export function ratesOf(entry: GatewayEntry): Rated | null {
   const pricing = entry.pricing;
   const base = pricing && ratesAt(pricing, 'base');
@@ -75,9 +79,9 @@ const atLeast = (rates: Rated, floor: Rated): Rated => ({ ...rates, ...Object.fr
 const hostRates = ({ pricing = {} }: HostEntry): Rated | null =>
   ratesAt({ input: pricing.prompt, output: pricing.completion, input_cache_read: pricing.input_cache_read, input_cache_write: pricing.input_cache_write }, 'base');
 
-export type BookDeps = { send: typeof fetch; ids: readonly string[]; hosts?: Record<string, readonly string[]>; now: () => number; url?: string };
+export type BookDeps = { send: typeof fetch; ids: readonly string[]; free?: readonly string[]; hosts?: Record<string, readonly string[]>; now: () => number; url?: string };
 
-export function priceBook({ send, ids, hosts = {}, now, url = CATALOGUE_URL }: BookDeps) {
+export function priceBook({ send, ids, free = [], hosts = {}, now, url = CATALOGUE_URL }: BookDeps) {
   const lastGood = new Map<string, Rated>();
   let selling = new Map<string, Rated>();
   let readAt: number | null = null;
@@ -101,7 +105,12 @@ export function priceBook({ send, ids, hosts = {}, now, url = CATALOGUE_URL }: B
   }
 
   async function sellable(id: string, entries: GatewayEntry[]): Promise<Rated | null> {
-    const listed = ratesOf(entries.find((entry) => entry.id === id) ?? { id });
+    const entry = entries.find((candidate) => candidate.id === id) ?? { id };
+    if (free.includes(id)) {
+      return costsNothing(entry) ? FREE_RATES : null;
+    }
+
+    const listed = ratesOf(entry);
     if (!listed) {
       return null;
     }
