@@ -46,12 +46,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean };
 
 let runnerAutos = 0;
 
-function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -1232,7 +1231,7 @@ describe('the AI chats', () => {
     await done(first, 1);
     first.chat.close();
 
-    const second = setup({ flags: ['load'], saved: first.saved() });
+    const second = setup({ root: first.root, flags: ['load'], saved: first.saved() });
     second.chat.list();
     await second.chat.send('again', null);
     await done(second, 1);
@@ -1889,7 +1888,7 @@ describe('importing a conversation', () => {
     await first.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
     first.chat.close();
 
-    const second = setup({ flags: ['fork', 'load'], saved: first.saved() });
+    const second = setup({ root: first.root, flags: ['fork', 'load'], saved: first.saved() });
     second.chat.list();
     await second.chat.send('again', null);
 
