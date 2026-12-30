@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ItemKind, type PermissionOption, type SentImage } from '../../transport/types';
 import { color, face, font, leading, radius, space } from '../../theme';
+import { useBubbleFill } from '../bubble-fill';
 import { DiffBlock } from '../DiffBlock';
 import { Artifacts } from '../Artifacts';
 import { Markdown } from '../Markdown';
@@ -34,13 +35,14 @@ function SentThumb({ chat, image, at, onOpen }: { chat: string; image: SentImage
 }
 
 export function UserRow({ item }: RowProps<ItemKind.User>) {
+  const fill = useBubbleFill();
   const { chips, text } = sentOf(item.text, item.context ?? null);
   const { chat } = useRow();
   const [looking, setLooking] = useState<number | null>(null);
   const images = item.images ?? [];
 
   return (
-    <View style={styles.user}>
+    <View style={[styles.user, fill]}>
       {chips.length > 0 && (
         <View style={styles.sentChips}>
           {chips.map((chip, at) => {
@@ -136,7 +138,7 @@ export function PermissionRow({ item }: RowProps<ItemKind.Permission>) {
 
 const styles = StyleSheet.create({
   agent: { gap: space.s2 },
-  user: { alignSelf: 'flex-end', maxWidth: '88%', paddingVertical: space.s3, paddingHorizontal: space.s4, borderRadius: radius.lg, backgroundColor: color.input },
+  user: { alignSelf: 'flex-end', maxWidth: '88%', paddingVertical: space.s3, paddingHorizontal: space.s4, borderRadius: radius.lg },
   sentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2, marginBottom: space.s2 },
   sentChip: { flexDirection: 'row', alignItems: 'center', gap: space.s1, maxWidth: 200, paddingVertical: space.s1, paddingHorizontal: space.s2, borderRadius: radius.full, backgroundColor: color.tile },
   sentChipText: { color: color.text2, fontFamily: face.body, fontSize: font.small },
