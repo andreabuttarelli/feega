@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { APP_DIR, MACHINE_MADE_FILE, changesProbe } from './bootstrap';
 import { Clashed } from './clash';
-import { UPDATE_DELTA_FILE, UPDATE_FETCH_FAILED, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, deltaScript, reinstallScript, reportOf, updateScript } from './update-in-place';
+import { UPDATE_DELTA_FILE, UPDATE_FETCH_FAILED, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, UPDATE_OLD_SHAS, deltaScript, reinstallScript, reportOf, treeUpdateScript, updateScript } from './update-in-place';
 
 const MACHINE_ROOT = '/vercel';
 const BASELINE = '/vercel/.feega-baseline';
@@ -223,5 +223,100 @@ describe.each([Fetch.Archives, Fetch.Delta])('what must be installed again after
     expect(script).toContain('npm install');
     expect(script).not.toMatch(/rm -rf[^\n]*node_modules/);
     expect(script).not.toContain('npm ci');
+  });
+});
+
+describe('comparing the two-archive merge and the old-tree sha map merge', () => {
+  const bytesSha = (bytes: Buffer) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+
+  const runFixture = (mode: 'archives' | 'tree') => {
+    const root = mkdtempSync(join(tmpdir(), 'feega-parity-'));
+    dirs.push(root);
+    const at = (path: string) => path.replace(MACHINE_ROOT, root);
+    const app = at(APP_DIR);
+    mkdirSync(app, { recursive: true });
+
+    const binaryOld = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]);
+    const binaryNew = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x0d, 0x0a, 0xff]);
+    const from: Record<string, Buffer> = {
+      'edited.txt': Buffer.from('one\n'),
+      'clash.txt': Buffer.from('base\n'),
+      'deleted.txt': Buffer.from('gone\n'),
+      'deleted-clash.txt': Buffer.from('base\n'),
+      'kept.txt': Buffer.from('same\n'),
+      'asset.bin': binaryOld
+    };
+    const to: Record<string, Buffer> = {
+      'edited.txt': Buffer.from('two\n'),
+      'clash.txt': Buffer.from('theirs\n'),
+      'new.txt': Buffer.from('created\n'),
+      'kept.txt': Buffer.from('same\n'),
+      'asset.bin': binaryNew
+    };
+    const disk: Record<string, Buffer> = {
+      ...from,
+      'clash.txt': Buffer.from('mine\n'),
+      'deleted-clash.txt': Buffer.from('mine\n')
+    };
+
+    const put = (base: string, files: Record<string, Buffer>) =>
+      Object.entries(files).forEach(([path, data]) => {
+        mkdirSync(dirname(join(base, path)), { recursive: true });
+        writeFileSync(join(base, path), data);
+      });
+    const pack = (name: string, files: Record<string, Buffer>) => {
+      const folder = join(root, `${name}-tree`);
+      put(join(folder, 'repo-abc'), files);
+      const archive = join(root, `${name}.tgz`);
+      execFileSync('tar', ['czf', archive, '-C', folder, 'repo-abc']);
+
+      return archive;
+    };
+
+    put(app, disk);
+    const next = pack('new', to);
+    let script: string;
+    if (mode === 'archives') {
+      const old = pack('old', from);
+      script = updateScript({ fetchOld: `cp ${old} ${UPDATE_OLD_ARCHIVE}`, fetchNew: `cp ${next} ${UPDATE_NEW_ARCHIVE}` });
+    } else {
+      const shas = Object.fromEntries(Object.entries(from).map(([path, data]) => [path, bytesSha(data)]));
+      writeFileSync(at(UPDATE_OLD_SHAS), JSON.stringify(shas));
+      script = treeUpdateScript({ fetchNew: `cp ${next} ${UPDATE_NEW_ARCHIVE}` });
+    }
+
+    const done = spawnSync('bash', ['-c', script.replaceAll(MACHINE_ROOT, root)], { encoding: 'utf8' });
+    expect(done.status).toBe(0);
+
+    const files = Object.fromEntries(
+      ['edited.txt', 'clash.txt', 'clash.from-github.txt', 'deleted-clash.txt', 'kept.txt', 'new.txt', 'asset.bin']
+        .filter((name) => existsSync(join(app, name)))
+        .map((name) => [name, readFileSync(join(app, name)).toString('base64')])
+    );
+    const removedMissing = !existsSync(join(app, 'deleted.txt'));
+    const report = reportOf(done.stdout);
+
+    return {
+      files,
+      removedMissing,
+      oldShasRemoved: !existsSync(at(UPDATE_OLD_SHAS)),
+      clashes: report?.clashes.sort((a, b) => a.path.localeCompare(b.path)),
+      written: report?.written.sort(),
+      removed: report?.removed.sort(),
+      installDirs: report?.installDirs.sort()
+    };
+  };
+
+  it('produces identical files and report for edited, deleted, new and binary files', () => {
+    const byArchives = runFixture('archives');
+    const byTree = runFixture('tree');
+
+    expect(byTree.files).toEqual(byArchives.files);
+    expect(byTree.removedMissing).toBe(true);
+    expect(byTree.oldShasRemoved).toBe(true);
+    expect(byTree.clashes).toEqual(byArchives.clashes);
+    expect(byTree.written).toEqual(byArchives.written);
+    expect(byTree.removed).toEqual(byArchives.removed);
+    expect(byTree.installDirs).toEqual(byArchives.installDirs);
   });
 });

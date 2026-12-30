@@ -665,12 +665,33 @@ export const clearRebuildMark = (): string => `rm -f ${REBUILD_MARK}`;
 export const HOST_FILE_MISSING = 42;
 
 const IMAGE_FILE = /^\/vercel\/.+\.tgz$/;
+const PLAIN_VERSION = /^\d+\.\d+\.\d+$/;
+const PACK_TIMEOUT_SECONDS = 20;
+const PACK_TMP_TEMPLATE = '/vercel/.feega-pack-XXXXXX';
 
 export function hostUpgradeScript(hostPackage: string): string {
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
   const present = IMAGE_FILE.test(pack) ? [`[ -f ${pack} ] || exit ${HOST_FILE_MISSING}`] : [];
 
   return ['set -e', ...present, `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
+}
+
+export function hostFetchScript(target: string, version: string): string {
+  const pack = plain(HOST_PACKAGE, target, 'host package');
+  if (!IMAGE_FILE.test(pack)) {
+    throw new Error(`bootstrap: host tarball is not plain: ${target}`);
+  }
+  const ver = plain(PLAIN_VERSION, version, 'host version');
+
+  return [
+    'set -e',
+    `tmp=$(mktemp -d ${PACK_TMP_TEMPLATE})`,
+    'trap \'rm -rf "$tmp"\' EXIT',
+    `timeout ${PACK_TIMEOUT_SECONDS} npm pack feega@${ver} --pack-destination "$tmp" >/dev/null`,
+    `mv "$tmp/feega-${ver}.tgz" ${pack}`,
+    `mkdir -p ${HOST_DIR}`,
+    `${hostInstall(pack)} || { rm -f ${pack}; exit 1; }`
+  ].join('\n');
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {
