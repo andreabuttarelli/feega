@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Agent37Region, agent37Provider, type Http } from './agent37-provider';
+import { FilesWait, bootstrapScript, hostInstall, hostScript } from './bootstrap';
 import { leftoverOf } from './leftovers';
 import { NotReady } from './ledger-db';
 import { DAY_WINDOW_MS, HOUR_MS, SANDBOX_TIMEOUT_MS } from './limits';
@@ -235,5 +236,71 @@ describe('spare machines', () => {
     const spare = { name: `${SPARE_PREFIX}000000000000000000000000`, tags: { app: SPARE_TAG }, createdAtMs: nowMs - 2 * DAY_WINDOW_MS };
 
     expect(leftoverOf(spare, { nowMs })).toBeNull();
+  });
+
+  it('starts a waiting editor with no secrets, probes it, and sleeps the spare', async () => {
+    const provider = fakeProvider();
+    const spares = memorySpares();
+    const deps: SpareDeps = { provider, kind: ProviderKind.Agent37, spares, host: { spec: '/vercel/feega-0.9.1.tgz' }, env: { SANDBOX_SPARES: '1' }, nowMs: () => provider.clock.nowMs };
+
+    const tally = await keepSpares(deps);
+
+    expect(tally).toEqual({ created: 1, dropped: 0, removed: 0 });
+    const [spare] = await spares.list();
+    expect(spare.template).toBe(`${TEMPLATE}#/vercel/feega-0.9.1.tgz`);
+
+    const ops = provider.calls.filter((call) => call.name === spare.name).map((call) => call.op);
+    expect(ops).toEqual(['create', 'run', 'run', 'sleep']);
+
+    const startScript = ((provider.calls.find((call) => call.op === 'run' && call.name === spare.name)?.args as { args: string[] }).args[1]);
+    expect(startScript).toContain('FEEGA_WAIT_ASSIGN=1');
+    expect(startScript).toContain('/vercel/feega-0.9.1.tgz');
+    expect(startScript).not.toContain('FEEGA_SHARE_');
+    expect(startScript).not.toContain('FEEGA_CLOUD_PROJECT');
+    expect(startScript).not.toContain('FEEGA_MACHINE_CREDENTIAL');
+    expect(startScript).not.toContain('FEEGA_OWN_PLANS');
+
+    const adopted = await machineFor(deps, projectSpec('fs-warm'));
+    expect(adopted.adopted).toBe(true);
+  });
+
+  it('removes the spare if starting or probing the waiting editor fails', async () => {
+    const provider = fakeProvider();
+    const spares = memorySpares();
+    provider.answer('curl -s -m 2 -o /dev/null http://127.0.0.1:4701/', { exitCode: 1, stdout: '', stderr: '' });
+    const deps: SpareDeps = { provider, kind: ProviderKind.Agent37, spares, host: { spec: '/vercel/feega-0.9.1.tgz' }, env: { SANDBOX_SPARES: '1' }, nowMs: () => provider.clock.nowMs };
+
+    await expect(keepSpares(deps)).rejects.toThrow();
+    expect(provider.boxes.size).toBe(0);
+    expect(await spares.list()).toHaveLength(0);
+  });
+
+  it('drops and remakes a spare whose host package differs from deps.host.spec', async () => {
+    const provider = fakeProvider();
+    const spares = memorySpares();
+    await keepSpares({ provider, kind: ProviderKind.Agent37, spares, host: { spec: '/vercel/feega-0.9.1.tgz' }, env: { SANDBOX_SPARES: '1' }, nowMs: () => provider.clock.nowMs });
+    const [first] = await spares.list();
+
+    const tally = await keepSpares({ provider, kind: ProviderKind.Agent37, spares, host: { spec: '/vercel/feega-0.9.2.tgz' }, env: { SANDBOX_SPARES: '1' }, nowMs: () => provider.clock.nowMs });
+
+    expect(tally).toEqual({ created: 1, dropped: 1, removed: 1 });
+    expect(provider.boxes.has(first.name)).toBe(false);
+    const [next] = await spares.list();
+    expect(next.template).toBe(`${TEMPLATE}#/vercel/feega-0.9.2.tgz`);
+  });
+
+  it('keeps bootstrapScript byte-for-byte identical when not adopting a spare', () => {
+    const base = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.9.1' });
+    const explicitFalse = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.9.1', useSpare: false });
+
+    expect(explicitFalse).toBe(base);
+    expect(base).toContain(`( set -e; ${hostInstall('feega@0.9.1')}; ${hostScript(null, null, FilesWait.Mark)} ) &`);
+    expect(base).not.toContain('/__feega/assign');
+
+    const spare = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.9.1', useSpare: true });
+    expect(spare).toContain('/__feega/assign');
+    expect(spare).toContain('FEEGA_ASSIGN_BODY');
+    expect(spare.match(/^unset FEEGA_ASSIGN_BODY$/gm)).toHaveLength(2);
+    expect(spare.lastIndexOf('unset FEEGA_ASSIGN_BODY')).toBeLessThan(spare.indexOf('corepack enable'));
   });
 });

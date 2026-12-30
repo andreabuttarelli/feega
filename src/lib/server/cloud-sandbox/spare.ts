@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { HOST_TARBALL, waitingHostScript, waitingProbeScript } from './bootstrap';
 import { agent37RegionOf, agent37TemplateOf, type Env } from './config';
 import { NotReady } from './ledger-db';
 import { DAY_WINDOW_MS, HOUR_MS, SANDBOX_TIMEOUT_MS } from './limits';
@@ -15,18 +16,24 @@ const SPARE_MAX_AGE_MS = 7 * DAY_WINDOW_MS;
 const UNTRACKED_AGE_MS = HOUR_MS;
 const WAIT_ATTEMPTS = 30;
 const WAIT_MS = 500;
+const HOST_SEP = '#';
 
 export type SpareDeps = {
   provider: SandboxProvider;
   kind?: ProviderKind;
   spares?: Spares;
+  host?: { spec: string; bytes?: Uint8Array };
   env: Env;
   nowMs: () => number;
 };
 
+export type AdoptedView = ProviderView & { adopted?: true };
+
 export type SpareTally = { created: number; dropped: number; removed: number };
 
 const newSpareName = (): string => `${SPARE_PREFIX}${randomBytes(SPARE_HEX_BYTES).toString('hex')}`;
+
+const spareKey = (template: string, hostSpec?: string): string => (hostSpec ? `${template}${HOST_SEP}${hostSpec}` : template);
 
 export function spareTargetOf(env: Env): number {
   const parsed = Number(env.SANDBOX_SPARES);
@@ -81,13 +88,13 @@ function splitRows(rows: SpareRow[], template: string, region: string, target: n
   return { keep, drop };
 }
 
-export async function machineFor(deps: SpareDeps, spec: CreateSpec): Promise<ProviderView> {
+export async function machineFor(deps: SpareDeps, spec: CreateSpec): Promise<AdoptedView> {
   const canAdopt = (deps.kind ?? ProviderKind.Vercel) === ProviderKind.Agent37 && deps.spares && deps.provider.adopt;
   if (!canAdopt) {
     return deps.provider.create(spec);
   }
 
-  const template = agent37TemplateOf(deps.env);
+  const template = spareKey(agent37TemplateOf(deps.env), deps.host?.spec);
   const region = agent37RegionOf(deps.env);
   const spare = await deps.spares!.claim(template, region).catch(() => null);
   if (!spare) {
@@ -95,7 +102,9 @@ export async function machineFor(deps: SpareDeps, spec: CreateSpec): Promise<Pro
   }
 
   try {
-    return await deps.provider.adopt!(spare.name, spec);
+    const view = await deps.provider.adopt!(spare.name, spec);
+
+    return deps.host ? { ...view, adopted: true } : view;
   } catch (error) {
     console.error(JSON.stringify({ event: 'sandbox_spare_adopt_failed', spare: spare.name, machine: spec.name, message: error instanceof Error ? error.message : String(error) }));
     await removeSpareSafe(deps.provider, spare.name).catch(() => undefined);
@@ -115,6 +124,27 @@ async function listed(spares: Spares): Promise<SpareRow[] | null> {
   }
 }
 
+async function prepareWaitingEditor(deps: SpareDeps, name: string): Promise<void> {
+  if (!deps.host) {
+    return;
+  }
+
+  const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
+  if (deps.host.bytes) {
+    await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
+  }
+
+  const start = await deps.provider.run(name, { cmd: 'bash', args: ['-c', waitingHostScript(hostPackage)] });
+  if (start.exitCode !== 0) {
+    throw new Error(`spare ${name} failed to start waiting editor (${start.exitCode})`);
+  }
+
+  const probe = await deps.provider.run(name, { cmd: 'bash', args: ['-c', waitingProbeScript()] });
+  if (probe.exitCode !== 0) {
+    throw new Error(`spare ${name} waiting editor did not answer (${probe.exitCode})`);
+  }
+}
+
 async function createOne(deps: SpareDeps, template: string, region: string, nowMs: number): Promise<void> {
   const name = newSpareName();
 
@@ -123,6 +153,7 @@ async function createOne(deps: SpareDeps, template: string, region: string, nowM
     if (view.state !== RunState.Running) {
       await waitRunning(deps.provider, name);
     }
+    await prepareWaitingEditor(deps, name);
     await deps.provider.sleep(name);
     await deps.spares!.add({ name, template, region, createdAtMs: nowMs });
   } catch (error) {
@@ -139,7 +170,7 @@ export async function keepSpares(deps: SpareDeps, inTime: () => boolean = () => 
 
   const nowMs = deps.nowMs();
   const target = spareTargetOf(deps.env);
-  const template = agent37TemplateOf(deps.env);
+  const template = spareKey(agent37TemplateOf(deps.env), deps.host?.spec);
   const region = agent37RegionOf(deps.env);
   const rows = await listed(deps.spares);
   if (!rows) {

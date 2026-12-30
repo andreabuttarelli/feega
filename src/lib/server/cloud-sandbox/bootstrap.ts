@@ -49,6 +49,12 @@ export const REJOIN_FILE = '/vercel/.feega-rejoin';
 export const REJOIN_BODY_ENV = 'FEEGA_REJOIN_BODY';
 export const REJOIN_TIMEOUT_SECONDS = 2;
 const REJOIN_PATH = '/__feega/rejoin';
+export const WAIT_ASSIGN_ENV = 'FEEGA_WAIT_ASSIGN';
+export const ASSIGN_BODY_ENV = 'FEEGA_ASSIGN_BODY';
+export const ASSIGN_TIMEOUT_SECONDS = 2;
+const ASSIGN_PATH = '/__feega/assign';
+const WAIT_PROBE_POLLS = 50;
+const WAIT_PROBE_SLEEP_SECONDS = 0.2;
 export const ENV_PRINT_ENV = 'FEEGA_ENV_PRINT';
 export const ENV_PRINT_FILE = '/vercel/.feega-env-print';
 export const SITE_LINE_FILE = '/vercel/.feega-site-line';
@@ -113,7 +119,7 @@ export type Archive = { url: string; ticket: string };
 
 export type Restore = { link: string; kind?: CopyKind; old: { sha: string; archive: Archive | null } | null };
 
-export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; appHint?: string | null; archive?: Archive | null; restore?: Restore | null };
+export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; appHint?: string | null; archive?: Archive | null; restore?: Restore | null; useSpare?: boolean };
 
 export type Failure = { stage: string; reason: string };
 
@@ -463,10 +469,77 @@ function restoreOf(repo: string, restore: Restore | null | undefined): string[] 
   return [`step ${Step.Restore}`, restoreScript(restore.link, fetchOld, restore.kind)];
 }
 
-export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null }: Bootstrap): string {
+export function waitingHostScript(hostPackage: string): string {
+  const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
+
+  return [
+    'set -e',
+    `mkdir -p ${APP_DIR} ${HOST_DIR}`,
+    hostInstall(pack),
+    `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
+    `cd ${HOST_DIR}`,
+    `export ${NO_UPDATE_ENV}=1`,
+    `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
+    `export ${MARKS_ENV}=${MARKS_FILE}`,
+    `export ${REJOIN_ENV}=${REJOIN_FILE}`,
+    `export ${APP_FILE_ENV}=${APP_FILE}`,
+    `export ${FILES_MARK_ENV}=${FILES_FILE}`,
+    `export ${WAIT_ASSIGN_ENV}=1`,
+    `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
+    `echo $! > ${HOST_PID}`
+  ].join('\n');
+}
+
+export function waitingProbeScript(): string {
+  return [
+    `for i in $(seq 1 ${WAIT_PROBE_POLLS}); do`,
+    `  [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null || exit 1`,
+    `  if [ -s ${REJOIN_FILE} ] && curl -s -m ${ASSIGN_TIMEOUT_SECONDS} -o /dev/null http://127.0.0.1:${EDITOR_PORT}/; then exit 0; fi`,
+    `  sleep ${WAIT_PROBE_SLEEP_SECONDS}`,
+    'done',
+    'exit 1'
+  ].join('\n');
+}
+
+function stopWaitingLines(): string[] {
+  return [
+    `if [ -f ${HOST_PID} ]; then`,
+    `  kill "$(cat ${HOST_PID})" 2>/dev/null || true`,
+    `  for i in $(seq 1 ${STOP_WAIT_HALF_SECONDS}); do kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 0.5; done`,
+    `  kill -9 "$(cat ${HOST_PID})" 2>/dev/null || true`,
+    'fi',
+    `rm -f ${HOST_PID}`
+  ];
+}
+
+export function assignOrFallbackScript(pack: string, appDir: string | null = null, hint: string | null = null): string {
+  const checkedPack = plain(HOST_PACKAGE, pack, 'host package');
+  const sendAssign = [
+    `[ "$(cat ${HOST_MARK} 2>/dev/null)" = "${checkedPack}" ]`,
+    `[ -s ${REJOIN_FILE} ]`,
+    `[ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null`,
+    `code=$(printf '%s' "$${ASSIGN_BODY_ENV}" | curl -s -m ${ASSIGN_TIMEOUT_SECONDS} -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat ${REJOIN_FILE})" -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:${EDITOR_PORT}${ASSIGN_PATH})`,
+    '[ "$code" = 200 ]'
+  ].join(' && ');
+
+  return [
+    ...appExport(appDir, hint),
+    `echo "$${ENV_PRINT_ENV}" > ${ENV_PRINT_FILE}`,
+    `SENT=1; { ${sendAssign}; } || SENT=0`,
+    `unset ${ASSIGN_BODY_ENV}`,
+    'if [ "$SENT" = 0 ]; then',
+    ...stopWaitingLines().map((line) => `  ${line}`),
+    `  ${hostInstall(checkedPack)}`,
+    `  ${hostScript(appDir, hint, FilesWait.Mark)}`,
+    'fi'
+  ].join('\n');
+}
+
+export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null, useSpare = false }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
+  const hostJob = useSpare ? assignOrFallbackScript(pack, appDir, appHint) : `${hostInstall(pack)}; ${hostScript(appDir, appHint, FilesWait.Mark)}`;
 
   return [
     'set -e',
@@ -483,8 +556,9 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `trap 'WHY=$(last_error); stop_host; echo "${FAILED_PREFIX}$STEP:$WHY" > ${STAGE_FILE}' ERR`,
     `echo ${Stage.Installing} > ${STAGE_FILE}`,
     `mkdir -p ${APP_DIR} ${HOST_DIR}`,
-    `( set -e; ${hostInstall(pack)}; ${hostScript(appDir, appHint, FilesWait.Mark)} ) &`,
+    `( set -e; ${hostJob} ) &`,
     'HOST_JOB=$!',
+    ...(useSpare ? [`unset ${ASSIGN_BODY_ENV}`] : []),
     `step ${Step.Tarball}`,
     `cd ${APP_DIR}`,
     fetchLine(name, commit, archive),

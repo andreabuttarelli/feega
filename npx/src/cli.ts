@@ -33,6 +33,7 @@ import { editorWiring, HostMode, hostModeOf } from './vm';
 import { swappableShare } from './sandbox-share';
 import { rejoinSwap } from './rejoin-swap';
 import { rejoinWiring } from './rejoin-wiring';
+import { WAIT_ASSIGN_ENV, waitForAssign } from './wait-assign';
 import { keysSend } from './keys-send-cli';
 import { sandboxLeased } from './lease';
 import { sandboxWork } from './cloud-work';
@@ -535,6 +536,11 @@ async function main(): Promise<number> {
   }
   await offerCommand();
   args.layout && (process.env[LAYOUT_ENV] = args.layout);
+
+  if (process.env[WAIT_ASSIGN_ENV] === '1') {
+    await waitForAssign({ env: process.env, port: args.port });
+    delete process.env[WAIT_ASSIGN_ENV];
+  }
 
   const hostMode = hostModeOf(process.env);
   const filesMark = hostMode.mode === HostMode.Sandbox ? process.env[FILES_MARK_ENV] : undefined;
