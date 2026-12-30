@@ -20,6 +20,8 @@ export function chatOf(path: string): string | undefined {
   return cut < 0 ? undefined : id.slice(cut + 1);
 }
 
+export const chatIdOf = (host: string, chat: string): string => `${host}${SOURCE_SEPARATOR}${chat}`;
+
 export function surfaceHost(path: string, computers: { id: string; online: boolean }[]): string {
   const link = path.startsWith(CHAT) ? editorFor(decodeURIComponent(path.slice(CHAT.length)), computers) : { reach: Reach.Unknown as const };
   if (link.reach === Reach.Unknown) {
