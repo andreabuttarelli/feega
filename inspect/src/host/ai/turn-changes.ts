@@ -24,6 +24,7 @@ export type TurnWatch = {
   wrote: (path: string, content: string) => void;
   settle: () => Promise<TurnChange[]>;
   changed: () => ChangedFile[];
+  touched: () => Promise<boolean>;
   takeBack: () => UndoFile[] | null;
   imported: () => boolean;
 };
@@ -96,6 +97,7 @@ export function turnWatch(root: string): TurnWatch {
   const turn: Running = { alone: true, host: new Map(), wrote, imports: new Map() };
   let kept: UndoFile[] | null = null;
   let moved: ChangedFile[] = [];
+  let baselined = false;
 
   const stampOf = async (path: string): Promise<string> => {
     const info = await stat(join(root, path)).catch(() => null);
@@ -110,6 +112,7 @@ export function turnWatch(root: string): TurnWatch {
   };
 
   const begin = async () => {
+    baselined = false;
     baseline = new Map();
     wrote.clear();
     turn.host.clear();
@@ -134,6 +137,7 @@ export function turnWatch(root: string): TurnWatch {
       });
       await Promise.all(over.map(async (path) => unkept.set(path, await stampOf(path))));
     }
+    baselined = true;
   };
 
   const netOf = async (path: string): Promise<UndoFile | 'lost' | null> => {
@@ -194,5 +198,22 @@ export function turnWatch(root: string): TurnWatch {
     return found.filter((change): change is TurnChange => change !== null);
   };
 
-  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed: () => moved, imported: () => turn.host.size > 0 };
+  const changed = (): ChangedFile[] => moved;
+
+  const hostOnly = (path: string, content: string): boolean => turn.host.has(path) && turn.imports.get(path) === content;
+
+  const touched = async (): Promise<boolean> => {
+    if ([...wrote].some(([path, content]) => !hostOnly(path, content))) {
+      return true;
+    }
+    if (!baselined) {
+      return false;
+    }
+    const paths = new Set([...baseline.keys(), ...unkept.keys(), ...(await listed(root)), ...turn.host.keys()]);
+    const found = await Promise.all([...paths].sort().map(changeOf));
+
+    return found.some((change) => change !== null && !hostOnly(change.path, change.after));
+  };
+
+  return { begin, wrote: (path, content) => void wrote.set(path.split(sep).join('/'), content), settle, takeBack: () => kept, changed, touched, imported: () => turn.host.size > 0 };
 }

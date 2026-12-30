@@ -97,6 +97,7 @@ const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.
 const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
 const RESUME_TEXT = 'Continue.';
 const STOP_GRACE_MS = 3000;
+const SHARED_COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
 
 export const MAX_LIVE = 4;
 
@@ -331,6 +332,7 @@ export function aiChat(deps: AiChatDeps) {
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
   const starting = new Map<string, number>();
+  const copying = new Map<string, Promise<boolean>>();
   const taken = new Set<string>();
   let active: string | null = null;
   let loaded = false;
@@ -1578,7 +1580,8 @@ export function aiChat(deps: AiChatDeps) {
 
       return { error: capped };
     }
-    const resumedFresh = !chat.live;
+    const copied = tried.length === 0 ? await copiedForTurn(chat, typed, check) : false;
+    let resumedFresh = !chat.live;
     chat.unchecked = null;
     chat.checking = check ?? null;
     if (tried.length === 0) {
@@ -1589,6 +1592,10 @@ export function aiChat(deps: AiChatDeps) {
     check?.proposal && (await deps.propose?.resume(chat.record.id, check.proposal, rootOf(chat)));
     await untilOpened(chat);
     await isolate(chat, typed);
+    if (copied && chat.live && chat.openedIn !== rootOf(chat)) {
+      await halt(chat);
+      resumedFresh = true;
+    }
     const refs = await deps.images.save(images);
     refusals.delete(record.id);
     if (chat.elsewhere && confines(chat)) {
@@ -1818,6 +1825,57 @@ export function aiChat(deps: AiChatDeps) {
     const run = await deps.runs?.begin(chat.record.agent, task);
     run && deps.runs?.attach(run.id, chat.record.id);
   }
+
+  const helperNear = ({ record: one }: Chat, { record: other }: Chat): boolean => one.parent === other.id || other.parent === one.id || (one.parent != null && one.parent === other.parent);
+
+  const busyWriter = async (chat: Chat): Promise<boolean> => {
+    const folder = deps.root();
+    for (const other of chats.values()) {
+      if (other === chat || !other.busy || workdirOf(other) || rootOf(other) !== folder || helperNear(chat, other) || other.checking) {
+        continue;
+      }
+      if (await other.watch?.touched()) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  async function copyIfNeeded(chat: Chat, task: string, check?: CheckAsk): Promise<boolean> {
+    if (!deps.runs || workdirOf(chat) || chat.record.cwd || check) {
+      return false;
+    }
+    try {
+      if (!(await busyWriter(chat))) {
+        return false;
+      }
+      const run = await deps.runs.begin(chat.record.agent, task);
+      if (!run) {
+        return false;
+      }
+      deps.runs.attach(run.id, chat.record.id);
+      if (!workdirOf(chat)) {
+        return false;
+      }
+      noteIn(chat, SHARED_COPY_NOTE);
+
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const copiedForTurn = async (chat: Chat, task: string, check?: CheckAsk): Promise<boolean> => {
+    const running = copying.get(chat.record.id);
+    if (running) {
+      return running;
+    }
+    const work = copyIfNeeded(chat, task, check).finally(() => copying.delete(chat.record.id));
+    copying.set(chat.record.id, work);
+
+    return work;
+  };
 
   async function launchedAsAsked(child: Chat): Promise<string | null> {
     if (!child.record.pinned) {

@@ -3,16 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { AcpId } from './acp-agents';
-import { aiChat, type ChatRecord } from './ai-chat';
+import { aiChat, type ChatRecord, type ChatRuns } from './ai-chat';
 import { AgentEventKind, type AgentFiles, type AgentSession } from './agent-session';
 import { imageStore } from './image-store';
 import { Policy } from './permission-policy';
+import { ItemKind } from './transcript';
 
-function setup(kept: ChatRecord[] = []) {
+function setup(kept: ChatRecord[] = [], options: { runs?: ChatRuns; uniqueIds?: boolean } = {}) {
   const folder = () => mkdtempSync(join(tmpdir(), 'ai-chat-folder-'));
   const project = folder();
   const other = folder();
-  const seen = { root: project, prompts: [] as string[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, start: Promise.resolve() };
+  const seen = { root: project, prompts: [] as string[], sentIn: [] as { cwd: string; prompt: string }[], opened: [] as string[], recorded: [] as string[], files: null as AgentFiles | null, filesBy: new Map<string, AgentFiles>(), openedBy: new Map<string, string[]>(), resumedBy: new Map<string, (string | null)[]>(), start: Promise.resolve() };
   const finish: (() => void)[] = [];
   let stored = kept;
   const chat = aiChat({
@@ -21,7 +22,10 @@ function setup(kept: ChatRecord[] = []) {
     open: async (_launch, deps) => {
       await seen.start;
       seen.opened.push(deps.cwd);
+      seen.openedBy.set(deps.chat, [...(seen.openedBy.get(deps.chat) ?? []), deps.cwd]);
+      seen.resumedBy.set(deps.chat, [...(seen.resumedBy.get(deps.chat) ?? []), deps.resume]);
       seen.files = deps.files;
+      seen.filesBy.set(deps.chat, deps.files);
 
       return {
         id: 's1',
@@ -31,6 +35,7 @@ function setup(kept: ChatRecord[] = []) {
         seen: () => 0,
         send: (prompt) => {
           seen.prompts.push(prompt);
+          seen.sentIn.push({ cwd: deps.cwd, prompt });
 
           return new Promise<void>((done) => finish.push(() => (deps.emit({ kind: AgentEventKind.Done, reason: 'end_turn' }), done())));
         },
@@ -50,9 +55,10 @@ function setup(kept: ChatRecord[] = []) {
     write: async (path, content) => writeFileSync(join(seen.root, path), content),
     record: async (path) => void seen.recorded.push(`${seen.root}/${path}`),
     policy: { get: () => Policy.Ask, set: () => undefined, runnerAuto: () => undefined },
+    runs: options.runs,
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: Date.now,
-    newId: () => 'one',
+    newId: (() => { let next = 0; return () => (options.uniqueIds ? `chat-${++next}` : 'one'); })(),
     created: () => undefined,
     configured: () => undefined,
     alerts: { raise: async () => undefined, clear: () => undefined },
@@ -234,4 +240,227 @@ it('drops the note about going back once another folder opens', async () => {
 
   expect(JSON.stringify(stored())).not.toContain('Go back to it to undo');
   expect(seen.undo()).toBeTruthy();
+});
+
+function copiesFor(options: { fail?: boolean } = {}) {
+  const placed = new Map<string, string>();
+  const dirs = new Map<string, string>();
+  const begun: string[] = [];
+  let made = 0;
+  const runs: ChatRuns = {
+    begin: async (agent, task) => {
+      begun.push(`${agent}:${task}`);
+      if (options.fail) {
+        throw new Error('git failed');
+      }
+      const dir = mkdtempSync(join(tmpdir(), 'ai-chat-copy-'));
+      const id = `run-${++made}`;
+      dirs.set(id, dir);
+
+      return { id, dir };
+    },
+    attach: (run, chat) => void placed.set(chat, dirs.get(run)!),
+    dirOf: (chat) => placed.get(chat) ?? null,
+    began: () => undefined,
+    ended: async () => undefined,
+    reject: async () => undefined
+  };
+
+  return { runs, begun, placed };
+}
+
+const COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
+
+it('puts the second chat in its own copy when another chat is working and already wrote', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const { chat, seen, finish, project, stored } = setup([], { runs, uniqueIds: true });
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toHaveLength(1);
+  expect(placed.get(second)).toBeTruthy();
+  expect(seen.openedBy.get(second)).toEqual([project, placed.get(second)]);
+  expect(seen.resumedBy.get(second)).toEqual([null, 's1']);
+  const notes = stored().find((record) => record.id === second)!.items.filter((item) => item.kind === ItemKind.Note).map((item) => item.text);
+  expect(notes).toEqual([COPY_NOTE]);
+  finish[1]();
+  finish[0]();
+  await Promise.all([firstTurn, secondTurn]);
+  expect(first).not.toBe(second);
+});
+
+it('puts the second chat in its own copy when the working chat wrote through Feega', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+  await seen.filesBy.get(first)!.write(join(project, 'a.css'), 'blue');
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toHaveLength(1);
+  expect(placed.get(second)).toBeTruthy();
+  finish[1]();
+  finish[0]();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
+it('keeps the second chat in the shared folder when the working chat has written nothing', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
+  await chat.start(AcpId.OpenCode);
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toEqual([]);
+  expect(placed.size).toBe(0);
+  expect(seen.openedBy.get(second)).toEqual([project]);
+  finish[1]();
+  finish[0]();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
+it('keeps the second chat in the shared folder when the other chat is finished', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
+  await chat.start(AcpId.OpenCode);
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+  finish[0]();
+  await firstTurn;
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toEqual([]);
+  expect(placed.size).toBe(0);
+  expect(seen.openedBy.get(second)).toEqual([project]);
+  finish[1]();
+  await secondTurn;
+});
+
+it('keeps the shared folder when the copy cannot be made', async () => {
+  const { runs, begun, placed } = copiesFor({ fail: true });
+  const { chat, seen, finish, stored } = setup([], { runs, uniqueIds: true });
+  await chat.start(AcpId.OpenCode);
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(seen.root, 'a.css'), 'blue');
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toHaveLength(1);
+  expect(placed.size).toBe(0);
+  expect(seen.openedBy.get(second)).toEqual([seen.root]);
+  expect(stored().find((record) => record.id === second)!.items.some((item) => item.kind === ItemKind.Note && item.text === COPY_NOTE)).toBe(false);
+  finish[1]();
+  finish[0]();
+  await expect(secondTurn).resolves.toHaveProperty('reply');
+  await firstTurn;
+});
+
+it('keeps its copy on the next turn of the same chat', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
+  await chat.start(AcpId.OpenCode);
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+  const copy = placed.get(second);
+  finish[1]();
+  finish[0]();
+  await Promise.all([firstTurn, secondTurn]);
+
+  const again = chat.send('again', null, [], second);
+  await expect.poll(() => finish.length).toBe(3);
+
+  expect(begun).toHaveLength(1);
+  expect(placed.get(second)).toBe(copy);
+  expect(seen.openedBy.get(second)?.at(-1)).toBe(copy);
+  finish[2]();
+  await again;
+});
+
+it('gives a chat its own copy in the folder on screen, not in the one of its last turn', async () => {
+  const { runs, begun } = copiesFor();
+  const { chat, seen, finish, other } = setup([], { runs, uniqueIds: true });
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const before = chat.send('before', null, [], second);
+  await expect.poll(() => finish.length).toBe(1);
+  finish[0]();
+  await before;
+
+  seen.root = other;
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null, [], first);
+  await expect.poll(() => finish.length).toBe(2);
+  writeFileSync(join(other, 'a.css'), 'blue');
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(3);
+
+  expect(begun).toHaveLength(1);
+  finish[2]();
+  finish[1]();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
+it('sends no message to the shared folder while the copy of its chat is being made', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const slow = { ...runs, begin: async (agent: string, task: string) => (await new Promise((done) => setTimeout(done, 40)), runs.begin(agent as never, task)) } as ChatRuns;
+  const { chat, seen, finish, project } = setup([], { runs: slow, uniqueIds: true });
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null, [], first);
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const turns = [chat.send('one', null, [], second), chat.send('two', null, [], second)];
+  const drained = setInterval(() => finish.slice(1).forEach((end) => end()), 20);
+  await Promise.all(turns);
+  clearInterval(drained);
+
+  expect(begun).toHaveLength(1);
+  expect(seen.openedBy.get(second)).toEqual([project, placed.get(second)]);
+  expect(seen.sentIn.filter(({ cwd, prompt }) => cwd === project && !prompt.includes('first'))).toEqual([]);
+  expect(seen.sentIn.filter(({ prompt }) => /one|two/.test(prompt)).map(({ cwd }) => cwd)).not.toContain(project);
+  finish[0]();
+  await firstTurn;
+});
+
+it('keeps a chat in the shared folder when only its own helper is writing', async () => {
+  const at = { agent: AcpId.OpenCode, createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [] };
+  const kept = [{ ...at, id: 'p', title: 'main' }, { ...at, id: 'kid', parent: 'p', title: 'kid' }] as unknown as ChatRecord[];
+  const { runs, begun } = copiesFor();
+  const { chat, finish, project } = setup(kept, { runs, uniqueIds: true });
+  await chat.start(AcpId.OpenCode);
+  const kidTurn = chat.send('kid', null, [], 'kid');
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+  const parentTurn = chat.send('main', null, [], 'p');
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toEqual([]);
+  finish.forEach((end) => end());
+  await Promise.all([kidTurn, parentTurn]);
 });
