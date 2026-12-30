@@ -17,13 +17,15 @@
   };
 
   const PRIMARY = [BannerAction.Follow, BannerAction.Back];
+
+  const labelOf = (action: BannerAction): string => (action === BannerAction.Apply && run?.into ? `Bring into ${run.into}` : LABELS[action]);
 </script>
 
 {#if banner}
   <div class="banner" data-testid="run-banner" role="status">
     <span class="text" data-testid="run-banner-text">{banner.text}</span>
     {#each banner.actions as action (action)}
-      <button type="button" class="act" class:primary={PRIMARY.includes(action)} data-testid="run-banner-{action}" use:pending={() => onaction(action)}>{LABELS[action]}</button>
+      <button type="button" class="act" class:primary={PRIMARY.includes(action)} data-testid="run-banner-{action}" title={labelOf(action)} use:pending={() => onaction(action)}>{labelOf(action)}</button>
     {/each}
   </div>
 {/if}
@@ -49,12 +51,16 @@
   }
 
   .act {
+    max-width: 100%;
+    overflow: hidden;
     padding: 5px 12px;
     border: 1px solid var(--ui-border);
     border-radius: var(--ui-radius-md);
     background: none;
     color: inherit;
     font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     cursor: pointer;
   }
 

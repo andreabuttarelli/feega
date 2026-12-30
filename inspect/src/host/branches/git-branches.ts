@@ -160,7 +160,9 @@ export function gitBranches({ run, open }: Ports) {
     return done(`Opening ${path}.`);
   }
 
-  return { view, switchBranch, createBranch, checkoutCommit, openWorktree };
+  const dirty = async () => (await head()).dirty;
+
+  return { view, dirty, switchBranch, createBranch, checkoutCommit, openWorktree };
 }
 
 export type GitBranches = ReturnType<typeof gitBranches>;

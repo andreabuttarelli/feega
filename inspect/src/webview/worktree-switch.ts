@@ -1,4 +1,4 @@
-import { PreviewState, type ChatRow, type TreeActivity, type TreePreview, type TreeRow, type TreesView } from '../messages';
+import { ClosedReason, PreviewState, type ChatRow, type TreeActivity, type TreePreview, type TreeRow, type TreesView } from '../messages';
 
 export enum Step {
   Back = -1,
@@ -18,6 +18,11 @@ export function stepOf(event: Pick<KeyboardEvent, 'altKey' | 'metaKey' | 'ctrlKe
 }
 
 export const switchable = (view: TreesView | null): TreeRow[] => (view?.trees ?? []).filter((tree) => tree.path !== null);
+
+export const otherBranches = (view: TreesView | null): string[] => [
+  ...(view?.trees ?? []).filter((tree) => tree.path === null).map((tree) => tree.branch),
+  ...(view?.closed ?? []).filter((row) => row.reason === ClosedReason.Merged).map((row) => row.name)
+];
 
 export function neighbour(rows: TreeRow[], step: Step): TreeRow | null {
   if (rows.length < 2) {

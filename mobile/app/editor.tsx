@@ -23,6 +23,10 @@ import { Leave, dismiss, keptFor, layerRef, present } from '../src/editor/layer'
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, radius, space, type } from '../src/theme';
+import { useLayout } from '../src/ui/Centered';
+import { WideOpening } from '../src/ui/tablet/WideOpening';
+import { chatIdOf } from '../src/editor/wide';
+import { Nav } from '../src/layout';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { HeaderAction } from '../src/ui/kit/Header';
 import { MessageSquare } from 'lucide-react-native';
@@ -41,6 +45,7 @@ export default function Editor() {
   const { host = '', sid: firstSid = '', name = '', project = '', chat = '', drive, where = '', route = '', open: openChat = '', from = '' } = useLocalSearchParams<{ from?: string; open?: string; host?: string; sid?: string; name?: string; project?: string; chat?: string; drive?: string; where?: string; route?: string }>();
   const { api, session } = useApp();
   const cloud = useOpenCloud();
+  const wide = useLayout().nav === Nav.Sidebar;
   const reopened = useRef(false);
   const reopenedAt = useRef<number | null>(null);
   const comeBack = useRef('');
@@ -390,6 +395,8 @@ export default function Editor() {
             </View>
           ) : from ? (
             <QuietCover project={where} onLeave={exit} />
+          ) : wide ? (
+            <WideOpening name={name || where} chat={host && openChat ? chatIdOf(host, openChat) : ''} opening={{ ...step, progress: reached.current }} onLeave={exit} />
           ) : (
             <OpeningScreen name={name} opening={{ ...step, progress: reached.current }} onLeave={exit} />
           )}

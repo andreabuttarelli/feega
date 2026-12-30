@@ -33,6 +33,8 @@ import { SwitchPhase, switching } from './tree-switch';
 import { prConflicts } from './pr-conflicts';
 import { remoteWatch } from './remote-watch';
 import { branchHost } from './branches/branch-host';
+import { branchVersion } from './branches/branch-version';
+import { branchFolder, branchVisit, canon } from './branches/branch-visit';
 import { gitBranches } from './branches/git-branches';
 import { agencyContent } from './content/agency-content';
 import { formMessagesIn } from './content/form-messages';
@@ -725,8 +727,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
             host: ghHost(project),
             branch: async () => (await gitEditTrees(project).probe()).branch,
             base: async () => ((await tipAt(project)) ? unsavedBase(project) : null),
-            working: (path) => readFile(join(project, path)).catch(() => null),
-            apply: (changes, by) => guarded(Reason.Apply, () => (project === root ? agentApplied(changes, by) : applyDelta(project, changes))),
+            folderFor: platform.git && platform.peeks ? (branch) => branchFolder(platform.git!(project), branch, platform.peeks!(project).checkoutOf) : undefined,
+            working: (folder, path) => readFile(join(folder ?? project, path)).catch(() => null),
+            apply: (folder, changes, by) =>
+              guarded(Reason.Apply, async () => {
+                const target = folder ?? project;
+
+                return (await canon(target)) === (await canon(root)) ? agentApplied(changes, by) : applyDelta(target, changes);
+              }),
             post: publish,
             newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
           })
@@ -1735,16 +1743,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     ? pluginsSession({ host: { root: platform.plugins.root, project: root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled), dry: pluginDry.ask })
     : null;
 
-  const gitChanges = gitPanel({ cloud: process.env.FEEGA_CLOUD_PROJECT || null, opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
+  const gitHere: GitRun = async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' });
+  const screenVersion = branchVersion({ run: gitHere, folder: () => root });
+  const showVersion = async () => {
+    const version = await screenVersion.latest();
+    version !== undefined && (await post({ kind: ToView.Version, version }));
+  };
+  const gitChanges = gitPanel({ cloud: process.env.FEEGA_CLOUD_PROJECT || null, opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: gitHere, post, rows: () => edits.history(), shown: showVersion });
+  const localBranches = gitBranches({ run: gitHere, open: platform.openProject });
   const branchesNow = branchHost({
-    branches: gitBranches({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), open: platform.openProject }),
+    branches: localBranches,
     post,
     moved: async () => {
       await showApp();
       await gitChanges.refresh();
     }
   });
-  const gitHere: GitRun = async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' });
   const ghRunner = runnerOf('gh');
   const refsNow = gitRefs({ root: () => root, git: runnerOf('git'), gh: ghRunner, now: Date.now });
   const ghHere: GitRun = async (args) => {
@@ -1755,35 +1769,51 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const treeDirOf = async (path: string) => join(path, (await gitHere(['rev-parse', '--show-prefix'])).out.trim());
   const runAt = (path: string) => runsNow?.list().find((run) => runsNow.enterable(run.id)?.dir === path);
   const treeMoving = (state: TreeSwitch) => void post({ kind: ToView.TreeSwitch, state });
+  const openTree = async (path: string) => {
+    const dir = await treeDirOf(path);
+    const run = runAt(dir);
+    if (run) {
+      return entry.enter(run.id);
+    }
+    if (workspace === dir) {
+      return undefined;
+    }
+
+    await entry.leave();
+
+    return switching(previewReady(path) ? () => undefined : treeMoving, null, () => useTree(dir === project ? null : dir));
+  };
+  const treeChats = () => ai.rows().map((row) => ({ id: row.id, title: row.title || 'New chat', at: row.updatedAt, running: row.running, cwd: row.cwd ?? root }));
+  const visitBranch = branchVisit({
+    git: gitHere,
+    inProject: () => workspace === project,
+    working: ai.working,
+    dirty: localBranches.dirty,
+    switchHere: branchesNow.switchBranch,
+    copy: platform.peeks ? (branch) => platform.peeks!(project).checkoutOf(branch) : null,
+    open: openTree
+  });
+  const showBranch = async (branch: string) => {
+    const result = await treesNow.visit(branch);
+    await (result && branchesNow.tell(result));
+  };
   const treesNow = treesHost({
     git: gitHere,
     gh: ghHere,
     here: () => root,
-    chats: () => ai.rows().map((row) => ({ id: row.id, title: row.title || 'New chat', at: row.updatedAt, running: row.running, cwd: row.cwd ?? root })),
+    chats: treeChats,
     runs: () => runsNow?.list() ?? [],
     post,
     previews: treePreviews,
-    peeks: platform.peeks ? { peek: (branch) => platform.peeks!(project).peek(branch), unpeek: (path) => platform.peeks!(project).unpeek(path) } : null,
+    peeks: platform.peeks ? { ...platform.peeks(project), unpeek: (path) => platform.peeks!(project).unpeek(path) } : null,
     forgotten: async (path) => {
       const run = runAt(path);
       const chat = run?.chat;
       await (chat ? ai.halt(chat) : undefined);
       await (run ? runsNow?.reject(run.id) : undefined);
     },
-    open: async (path) => {
-      const dir = await treeDirOf(path);
-      const run = runAt(dir);
-      if (run) {
-        return entry.enter(run.id);
-      }
-      if (workspace === dir) {
-        return undefined;
-      }
-
-      await entry.leave();
-
-      return switching(previewReady(path) ? () => undefined : treeMoving, null, () => useTree(dir === project ? null : dir));
-    },
+    open: openTree,
+    visit: visitBranch,
     task: async (prompt, agent, placed) => {
       const text = prompt.trim();
       if (!text) {
@@ -2738,6 +2768,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   function rebind(history: History) {
     ai.folderOpened();
     root = rootOf();
+    void showVersion();
     runtime.reset();
     void settingsNow.then((guard) => guard?.dispose());
     settingsNow = guardAt(root);
@@ -3291,7 +3322,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
     [ToHost.ChatReady]: () => void firstRequestHandedOff(),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), revived.opened(), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), void platform.phone?.list().then((view) => view.joined && phoneShown(view)), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showDraft(), showApp(), showServer(), showProjects(), void showVersion(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), revived.opened(), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), void platform.phone?.list().then((view) => view.joined && phoneShown(view)), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -3461,7 +3492,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
     [ToHost.GitFix]: (m) => agentFixes(m.agent),
     [ToHost.GitBranches]: () => branchesNow.show(),
-    [ToHost.GitSwitch]: (m) => guarded(Reason.Switch, () => branchesNow.switchBranch(m.name)),
+    [ToHost.GitSwitch]: (m) => guarded(Reason.Switch, () => showBranch(m.name)),
     [ToHost.GitBranchNew]: (m) => guarded(Reason.Switch, () => branchesNow.createBranch(m.name)),
     [ToHost.GitCheckoutCommit]: (m) => guarded(Reason.Switch, () => branchesNow.checkoutCommit(m.sha)),
     [ToHost.GitOpenWorktree]: (m) => branchesNow.openWorktree(m.path),

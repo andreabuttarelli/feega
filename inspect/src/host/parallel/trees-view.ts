@@ -18,10 +18,10 @@ export type Prs = Map<string, Pr>;
 
 export type TreesPorts = { git: GitRun; prs: Prs | null; here: string; chats: () => ChatFact[]; runs: () => RunView[]; depth?: Depth };
 
-const BRANCH_LIMIT = 15;
+const BRANCH_LIMIT = 500;
 const PR_LIMIT = '100';
 const PR_ARGS = ['pr', 'list', '--state', 'open', '--json', 'headRefName,number,url', '--limit', PR_LIMIT];
-const NAMES = ['for-each-ref', '--format=%(refname:short)', 'refs/heads'];
+const NAMES = ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads'];
 
 const PHASES: Record<RunStatus, RunPhase> = {
   [RunStatus.Working]: RunPhase.Working,

@@ -157,6 +157,7 @@ import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { PhoneFileReply } from './host/phone/phone-file';
 import type { AppShell } from './app-shell';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
+import type { AgentVersion } from './agent-version';
 
 export type DesignsAnswer = { files?: { key: string; name: string; thumbnail: string | null; modified: string | null }[]; detail?: { key: string; name: string; version: string | null; pages: { id: string; name: string; frames: { id: string; name: string }[] }[]; components: { id: string; name: string }[] }; pictures?: Record<string, string | null>; file?: string; error?: string };
 
@@ -1274,6 +1275,7 @@ export enum ToView {
   FeegoFace = 'feego-face',
   PhoneFileData = 'phone-file-data',
   Routines = 'routines',
+  Version = 'version',
   Git = 'git',
   GitResult = 'git-result',
   GitBranches = 'git-branches',
@@ -1976,6 +1978,7 @@ export type ViewMessage =
   | { kind: ToView.RemoteWrite; path: string; agent: string }
   | { kind: ToView.KeysSaved; ok: boolean; reason?: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
+  | { kind: ToView.Version; version: AgentVersion | null }
   | { kind: ToView.Git; view: GitView }
   | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }
   | { kind: ToView.GitBranches; view: BranchView }

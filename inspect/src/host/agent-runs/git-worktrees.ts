@@ -4,14 +4,13 @@ import { runnerOf, type Run } from '../git-runner';
 import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
 import { CHECKPOINT_REF } from '../checkpoints/snapshot';
-import { HOME_DIR, isPeekPath, peekIdOf } from './peek-path';
+import { HOME_DIR, branchIdOf, isPeekPath, peekIdOf } from './peek-path';
 import { UNSAVED_REFS_GLOB, unsavedRefOf } from './unsaved-base';
-
-const MUST_BE_NEW = '';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
 const FALLBACK_IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: 'noreply@feega.app', GIT_COMMITTER_NAME: 'Feega', GIT_COMMITTER_EMAIL: 'noreply@feega.app' };
 const COMMIT_FALLBACK = 'Agent changes';
+const MUST_BE_NEW = '';
 const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
 const DEPENDENCIES = 'node_modules';
@@ -44,7 +43,7 @@ export async function linkedShared(home: string, where: string): Promise<string[
   return found;
 }
 
-export type Peeks = { peek: (branch: string) => Promise<string>; unpeek: (path: string) => Promise<void> };
+export type Peeks = { peek: (branch: string) => Promise<string>; checkoutOf: (branch: string) => Promise<string>; unpeek: (path: string) => Promise<void> };
 
 export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env, kind: WorktreeKind = WorktreeKind.Agent): Worktrees & Peeks {
   const { run, must, text } = runnerOf('git', base);
@@ -138,7 +137,21 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
       return home;
     }
 
-    await must(root, ['worktree', 'add', '-q', '--detach', home, branch]);
+    return placed(home, ['--detach', home, branch]);
+  }
+
+  async function checkoutOf(branch: string): Promise<string> {
+    let attempt = 0;
+    while (await exists(await homeOf(branchIdOf(branch, attempt)))) {
+      attempt += 1;
+    }
+    const home = await homeOf(branchIdOf(branch, attempt));
+
+    return placed(home, [home, branch]);
+  }
+
+  async function placed(home: string, args: string[]): Promise<string> {
+    await must(root, ['worktree', 'add', '-q', ...args]);
     const origin = await top();
     await linkSiblings(origin, dirname(home));
     await linkShared(origin, home);
@@ -250,5 +263,5 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return found;
   }
 
-  return { add, delta, ignored, remove, held, leftovers, peek, unpeek };
+  return { add, delta, ignored, remove, held, leftovers, peek, checkoutOf, unpeek };
 }

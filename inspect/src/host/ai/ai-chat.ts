@@ -59,6 +59,7 @@ import { modelSwitch } from './model-switch';
 import { DEFAULT_LIMITS, stallGuard, type StallLimits } from './stall-guard';
 import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
+import { versionFrom, versionLine } from '../../agent-version';
 
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
@@ -96,6 +97,7 @@ const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.
 const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
 const RESUME_TEXT = 'Continue.';
 const STOP_GRACE_MS = 3000;
+const SHARED_COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
 
 export const MAX_LIVE = 4;
 
@@ -329,6 +331,8 @@ export function aiChat(deps: AiChatDeps) {
   const epoch = randomUUID();
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
+  const starting = new Map<string, number>();
+  const copying = new Map<string, Promise<boolean>>();
   const taken = new Set<string>();
   let active: string | null = null;
   let loaded = false;
@@ -1470,10 +1474,19 @@ export function aiChat(deps: AiChatDeps) {
 
   const movedNote = (chat: Chat): string | null => (chat.openedIn === null || chat.openedIn === rootOf(chat) ? null : `The person now looks at another version of the project, in ${rootOf(chat)}. Work there with full paths, and leave ${chat.openedIn} as it is.`);
 
+  const versionNote = (chat: Chat, context: string | null): string | null => {
+    const version = context ? versionFrom(context) : null;
+    if (!version || version.folder === rootOf(chat)) {
+      return null;
+    }
+
+    return `The person was looking at ${versionLine(version)}; this chat works in ${rootOf(chat)}; if the element exists only there, make the change there; if it is not clear which version they mean, ask before changing.`;
+  };
+
   async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
     const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
     const text = [...mentions, typed].join('\n\n');
-    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), brief ?? null, text].filter((part) => part !== null).join('\n\n');
+    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
     return { text, body };
   }
@@ -1546,7 +1559,18 @@ export function aiChat(deps: AiChatDeps) {
     persist();
   };
 
-  async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[] = []): Promise<Outcome> {
+  async function turnIn(chat: Chat, input: Input, tried: string[] = []): Promise<Outcome> {
+    const { id } = chat.record;
+    starting.set(id, (starting.get(id) ?? 0) + 1);
+    try {
+      return await runTurn(chat, input, tried);
+    } finally {
+      const left = starting.get(id)! - 1;
+      left ? starting.set(id, left) : starting.delete(id);
+    }
+  }
+
+  async function runTurn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue, check }: Input, tried: string[]): Promise<Outcome> {
     const { record } = chat;
     chat.draft = false;
     const capped = tried.length === 0 ? (deps.spend?.admit(whoOf(record)) ?? null) : null;
@@ -1556,7 +1580,8 @@ export function aiChat(deps: AiChatDeps) {
 
       return { error: capped };
     }
-    const resumedFresh = !chat.live;
+    const copied = tried.length === 0 ? await copiedForTurn(chat, typed, check) : false;
+    let resumedFresh = !chat.live;
     chat.unchecked = null;
     chat.checking = check ?? null;
     if (tried.length === 0) {
@@ -1567,6 +1592,10 @@ export function aiChat(deps: AiChatDeps) {
     check?.proposal && (await deps.propose?.resume(chat.record.id, check.proposal, rootOf(chat)));
     await untilOpened(chat);
     await isolate(chat, typed);
+    if (copied && chat.live && chat.openedIn !== rootOf(chat)) {
+      await halt(chat);
+      resumedFresh = true;
+    }
     const refs = await deps.images.save(images);
     refusals.delete(record.id);
     if (chat.elsewhere && confines(chat)) {
@@ -1796,6 +1825,57 @@ export function aiChat(deps: AiChatDeps) {
     const run = await deps.runs?.begin(chat.record.agent, task);
     run && deps.runs?.attach(run.id, chat.record.id);
   }
+
+  const helperNear = ({ record: one }: Chat, { record: other }: Chat): boolean => one.parent === other.id || other.parent === one.id || (one.parent != null && one.parent === other.parent);
+
+  const busyWriter = async (chat: Chat): Promise<boolean> => {
+    const folder = deps.root();
+    for (const other of chats.values()) {
+      if (other === chat || !other.busy || workdirOf(other) || rootOf(other) !== folder || helperNear(chat, other) || other.checking) {
+        continue;
+      }
+      if (await other.watch?.touched()) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  async function copyIfNeeded(chat: Chat, task: string, check?: CheckAsk): Promise<boolean> {
+    if (!deps.runs || workdirOf(chat) || chat.record.cwd || check) {
+      return false;
+    }
+    try {
+      if (!(await busyWriter(chat))) {
+        return false;
+      }
+      const run = await deps.runs.begin(chat.record.agent, task);
+      if (!run) {
+        return false;
+      }
+      deps.runs.attach(run.id, chat.record.id);
+      if (!workdirOf(chat)) {
+        return false;
+      }
+      noteIn(chat, SHARED_COPY_NOTE);
+
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const copiedForTurn = async (chat: Chat, task: string, check?: CheckAsk): Promise<boolean> => {
+    const running = copying.get(chat.record.id);
+    if (running) {
+      return running;
+    }
+    const work = copyIfNeeded(chat, task, check).finally(() => copying.delete(chat.record.id));
+    copying.set(chat.record.id, work);
+
+    return work;
+  };
 
   async function launchedAsAsked(child: Chat): Promise<string | null> {
     if (!child.record.pinned) {
@@ -2518,6 +2598,7 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     refreshProviders: announceProviders,
+    working: () => [...chats.values()].filter((chat) => chat.busy || delegating.has(chat.record.id) || starting.has(chat.record.id)).map(rootOf),
     rows: () => (load(), rows()),
     owns: (id: string): boolean => (load(), chats.has(id)),
     activeChat: (): string | null => active,
