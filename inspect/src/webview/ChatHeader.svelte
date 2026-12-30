@@ -12,15 +12,15 @@
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import { ChatSide } from '../view-places';
 
-  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; phone?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; onchats?: () => void; activity?: ChatActivity | null };
+  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet; update?: Snippet; onchats?: () => void; activity?: ChatActivity | null };
 
-  let { project, folders, logo, phone, branch, apps, update, onchats, activity = null }: Props = $props();
+  let { project, folders, logo, branch, apps, update, onchats, activity = null }: Props = $props();
 
   const Dock = $derived(chatDock.side === ChatSide.Left ? PanelLeft : PanelRight);
 </script>
 
 <header class="head" class:floating={floatBar.on} class:draggable={chatDock.onside !== null} data-testid="chat-header">
-  <ProjectLead {project} {logo} {phone} {branch} {apps} />
+  <ProjectLead {project} {logo} {branch} {apps} />
   <MainChatExtras {folders} {update}>
     {#snippet between()}<span class="grow"></span>{/snippet}
   </MainChatExtras>

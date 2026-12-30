@@ -2,14 +2,13 @@
   import type { Snippet } from 'svelte';
   import { LogoPlace } from './logo-menu';
 
-  type Props = { project: string; logo?: Snippet<[LogoPlace]>; phone?: Snippet; branch?: Snippet; apps?: Snippet };
+  type Props = { project: string; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet };
 
-  let { project, logo, phone, branch, apps }: Props = $props();
+  let { project, logo, branch, apps }: Props = $props();
 </script>
 
 <div class="lead">
   {#if logo}<span class="mark-slot" data-testid="header-logo">{@render logo(LogoPlace.Header)}</span>{/if}
-  {#if phone}{@render phone()}{/if}
   {#if apps}{@render apps()}{:else}<h1 class="name" data-testid="project-name">{project}</h1>{/if}
   <span class="branch-slot">{@render branch?.()}</span>
 </div>
