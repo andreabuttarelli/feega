@@ -6,7 +6,7 @@ export enum Way {
 export const WAY_LABEL: Record<Way, string> = { [Way.App]: 'Feega app', [Way.Terminal]: 'terminal' };
 
 export const STEPS: Record<Way, string[]> = {
-  [Way.App]: ['Open Feega on your computer', 'Press your phone, next to Share', 'Scan the code you see'],
+  [Way.App]: ['Open Feega on your computer', 'Press the phone in the left bar', 'Scan the code you see'],
   [Way.Terminal]: ['In your project, run', 'Scan the code it shows']
 };
 
