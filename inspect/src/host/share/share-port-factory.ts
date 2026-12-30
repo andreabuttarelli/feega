@@ -29,6 +29,8 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
   let inner: ShareControl | null = null;
   let present: Present[] = [];
   let agents: AgentPresent[] = [];
+  let transport: Transport | null = null;
+  let appNow: (() => string | null) | null = null;
   let listeners: ShareHooks = { onPresence: () => undefined, onAgents: () => undefined, onEnded: () => undefined };
 
   const delegateAnswers: HostAnswers = (kind, args, by) => (listeners.answers ? listeners.answers(kind, args, by) : Promise.resolve(NO_ANSWER));
@@ -45,7 +47,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
       answers: delegateAnswers,
       peers,
       place,
-      onTransport: (_id, transport) => listeners.onTransport?.(transport),
+      onTransport: (_id, used) => ((transport = used), listeners.onTransport?.(used)),
       onPresence: (_id, visitors) => ((present = visitors), listeners.onPresence(visitors)),
       onAgents: (_id, list) => ((agents = list), listeners.onAgents(list)),
       onEnded: (id, why) => {
@@ -56,6 +58,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
         live = null;
         present = [];
         agents = [];
+        transport = null;
         listeners.onEnded(why);
       }
     });
@@ -76,14 +79,18 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
       if (agents.length > 0) {
         hooks.onAgents(agents);
       }
+      if (transport !== null) {
+        hooks.onTransport?.(transport);
+      }
     });
 
     return {
       start: async (request) => {
+        appNow = request.appNow ?? null;
         if (live) {
           return live;
         }
-        const info = await host.start(request);
+        const info = await host.start({ ...request, appNow: () => appNow?.() ?? null });
         active = info.id;
         live = info;
 
@@ -94,6 +101,7 @@ export function cloudShare({ api, relayUrl, webUrl, send, editorUrl, peers, plac
         live = null;
         present = [];
         agents = [];
+        transport = null;
         await host.stop(id);
       },
       kick: host.kick,

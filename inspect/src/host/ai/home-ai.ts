@@ -76,7 +76,7 @@ function listOnlyAi(env: () => AgentEnv, post: (message: ViewMessage) => unknown
       const agents = acpAgents({ ...found, feega: found.onlyFeega === true }).map((agent) => ({ ...agent, compacts: hasCompaction(agent.id), failing: false, billing: billingOf(agent.id) }));
       post({ kind: ToView.AiPolicy, policy: Policy.Auto });
       post({ kind: ToView.AiAgents, agents });
-      post({ kind: ToView.AiChats, chats: [] });
+      post({ kind: ToView.AiChats, chats: [], active: null });
     },
     stop: async () => {
       stopped = true;

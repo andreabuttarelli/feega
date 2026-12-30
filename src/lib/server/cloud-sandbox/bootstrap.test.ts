@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -990,6 +990,16 @@ describe('opening the editor before the files arrive', () => {
     expect(guardOn((dir) => (writeFileSync(join(dir, 'feega.log'), `${OPENS_NO_FILES}\n${SHARE_LIVE}\n`), writeFileSync(join(dir, '.feega-files'), '')))).toBe(true);
     expect(guardOn((dir) => writeFileSync(join(dir, 'feega.log'), `${SHARE_LIVE}\n`))).toBe(true);
     expect(guardOn((dir) => writeFileSync(join(dir, 'boot.log'), 'boot: start\n'))).toBe(true);
+  });
+
+  it('does not say the editor can be entered once its host has died', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'probe-dead-'));
+    const gone = spawnSync('true').pid;
+    writeFileSync(join(dir, 'feega.log'), `${OPENS_NO_FILES}\n${SHARE_LIVE}\n`);
+    writeFileSync(join(dir, 'feega.pid'), String(gone));
+
+    expect(execFileSync('bash', ['-c', inTmp(appProbe(), dir)], { encoding: 'utf8' }).trim()).toBe('starting');
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('reports starting and early in appProbe when the host opens before the files', () => {

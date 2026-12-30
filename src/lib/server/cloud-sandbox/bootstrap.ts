@@ -533,12 +533,13 @@ const NOT_ANSWERING = 'The app is not answering';
 
 export function appProbe(): string {
   const skipped = NOT_A_REASON.map((line) => `-e '${line}'`).join(' ');
+  const sayEarly = `if ! [ -f ${HOST_PID} ] || kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then echo ${EARLY}; fi`;
 
   return [
     `${APP_PROBE}() {`,
     `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
-    `  if grep -q '${OPENS_NO_FILES}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; echo ${EARLY}; return; fi`,
-    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; if grep -q '${OPENS_EARLY}' ${HOST_LOG}; then echo ${EARLY}; fi; return; fi`,
+    `  if grep -q '${OPENS_NO_FILES}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; ${sayEarly}; return; fi`,
+    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; if grep -q '${OPENS_EARLY}' ${HOST_LOG}; then ${sayEarly}; fi; return; fi`,
     `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null)`,
     `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,

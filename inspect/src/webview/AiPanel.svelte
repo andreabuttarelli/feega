@@ -354,7 +354,7 @@
       store.items = askedAny ? store.items : [];
     }
     pick(id);
-    waitingText = text.trim() ? text : null;
+    waitingText = composed(text.trim(), pasted.items) ? text : null;
   };
   const GATE_ACTIONS: Record<GateAction, () => void> = {
     [GateAction.Edit]: () => onedit(),

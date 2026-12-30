@@ -3387,8 +3387,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
     [ToHost.SaveKeys]: async (m) => {
       const cloudProject = process.env.FEEGA_CLOUD_PROJECT;
-      const teams = platform.teams;
-      const saveCloud = cloudProject && teams ? (vars: { key: string; value: string }[]) => teams.saveEnv(cloudProject, vars).then(() => undefined) : undefined;
+      const saveEnv = platform.teams?.saveEnv;
+      const saveCloud = cloudProject && saveEnv ? (vars: { key: string; value: string }[]) => saveEnv(cloudProject, vars).then(() => undefined) : undefined;
       const result = await saveKeys({ root: appRootNow(), vars: m.vars, host: process.env, saveCloud });
       if (!result.saved) {
         await post({ kind: ToView.KeysSaved, ok: false, reason: result.reason });
