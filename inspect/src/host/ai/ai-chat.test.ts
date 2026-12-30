@@ -444,6 +444,44 @@ describe('a chat opened before anything is written', () => {
     expect([t.chat.owns(id), t.chat.owns('other')]).toEqual([true, false]);
     t.chat.close();
   });
+
+  it('is told to other screens apart from the list', () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.OpenCode);
+
+    const told = t.sent.filter((message) => message.kind === ToView.AiChats).at(-1);
+    expect(told).toMatchObject({ chats: [], draft: { id } });
+    t.chat.close();
+  });
+
+  it('is the chat a phone starts, so both screens show the first message', async () => {
+    const t = setup();
+    const open = t.chat.hold(AcpId.OpenCode);
+
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-1')).toBe(open);
+    expect(t.chat.hold(AcpId.OpenCode, { slug: 'designer', prompt: 'You design.', team: '' }, 'phone-2')).not.toBe(open);
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-3', '/work/landing')).not.toBe(open);
+    t.chat.close();
+  });
+
+  it('stays on other screens next to a second and a third empty chat', () => {
+    const t = setup();
+    const first = t.chat.hold(AcpId.OpenCode);
+    const more = [t.chat.hold(AcpId.OpenCode, null, undefined, undefined, StartKind.NewChat), t.chat.hold(AcpId.OpenCode, null, undefined, undefined, StartKind.NewChat)];
+
+    const told = t.sent.flatMap((message) => (message.kind === ToView.AiChats ? [message] : [])).at(-1);
+    expect([told?.draft?.id, told?.chats.map((row) => row.id).sort()]).toEqual([first, more.sort()]);
+    t.chat.close();
+  });
+
+  it('is left alone by a phone once something was written in it', async () => {
+    const t = setup();
+    const open = t.chat.hold(AcpId.OpenCode);
+    await t.chat.send('hello', null, [], open);
+
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-1')).not.toBe(open);
+    t.chat.close();
+  });
 });
 
 describe('what the agent can see', () => {
