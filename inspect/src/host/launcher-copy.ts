@@ -1,13 +1,15 @@
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-async function copyFile(from: string, to: string): Promise<void> {
+const MODULES = JSON.stringify({ type: 'module' });
+
+async function put(to: string, content: Buffer | string): Promise<void> {
   const staged = `${to}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  await writeFile(staged, await readFile(from));
+  await writeFile(staged, content);
   await rename(staged, to);
 }
 
-export async function copyLauncher(source: string, target: string): Promise<void> {
+async function copyTree(source: string, target: string): Promise<void> {
   await mkdir(target, { recursive: true });
 
   for (const entry of await readdir(source, { withFileTypes: true })) {
@@ -15,9 +17,14 @@ export async function copyLauncher(source: string, target: string): Promise<void
     const to = join(target, entry.name);
 
     if (entry.isDirectory()) {
-      await copyLauncher(from, to);
+      await copyTree(from, to);
       continue;
     }
-    await copyFile(from, to);
+    await put(to, await readFile(from));
   }
+}
+
+export async function copyLauncher(source: string, target: string): Promise<void> {
+  await copyTree(source, target);
+  await put(join(target, 'package.json'), MODULES);
 }
