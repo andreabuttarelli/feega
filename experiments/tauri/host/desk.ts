@@ -45,7 +45,51 @@ export enum Order {
   Focus = 'focus',
   Say = 'say',
   Install = 'install',
-  Check = 'check'
+  Check = 'check',
+  Confirm = 'confirm'
+}
+
+export enum LeaveKind {
+  Project = 'project',
+  Quit = 'quit'
+}
+
+export enum Agents {
+  None = 'none',
+  Running = 'running'
+}
+
+export type LeavePrompt = {
+  title: string;
+  message: string;
+  confirm: string;
+  cancel: string;
+};
+
+export function leavePrompt(kind: LeaveKind, devices: number, agents: Agents, name?: string): LeavePrompt {
+  const plural = devices !== 1;
+  const subject = plural ? `${devices} devices are` : '1 device is';
+  const pronoun = plural ? 'them' : 'it';
+  const running = agents === Agents.Running;
+  const agentLine = running ? (kind === LeaveKind.Project ? ' Agents are also running in this project.' : ' Agents are also running.') : '';
+
+  if (kind === LeaveKind.Project) {
+    const label = name || 'project';
+
+    return {
+      title: `Close ${label}?`,
+      message: `${subject} connected to this project. Closing it disconnects ${pronoun}.${agentLine}`,
+      confirm: 'Close and disconnect',
+      cancel: 'Cancel'
+    };
+  }
+
+  return {
+    title: 'Quit Feega?',
+    message: `${plural ? 'Other devices are' : subject} connected. Quitting disconnects ${pronoun}.${agentLine}`,
+    confirm: 'Quit and disconnect',
+    cancel: 'Cancel'
+  };
 }
 
 export type OrderOf =
@@ -57,6 +101,7 @@ export type OrderOf =
   | { do: Order.External; target: string }
   | { do: Order.Launch; why: string; retry: string | null; back: string | null; waits?: boolean }
   | { do: Order.Push; label: string; event: string; payload: unknown }
+  | { do: Order.Confirm; id: number; kind: LeaveKind; title: string; message: string; confirm: string; cancel: string }
   | { do: Order.Quit }
   | { do: Order.Focus }
   | { do: Order.Say; why: string };
@@ -73,6 +118,7 @@ export type Heard =
   | { say: 'stuck'; label: string }
   | { say: 'update'; ready: boolean }
   | { say: 'fullscreen'; label: string; on: boolean }
+  | { say: 'confirmed'; id: number; ok: boolean }
   | { say: 'quit' }
   | ({ say: 'summary'; label: string } & DeskSummary);
 
@@ -141,6 +187,9 @@ export function deskService({ store, platform, send, closed, start, home, access
   let asksProduct = false;
   let beforeNew: string | null = null;
   let update = UpdateState.Idle;
+  let asked = 0;
+  let quitAsked = false;
+  const waitingConfirm = new Map<number, (ok: boolean) => void>();
   const filled = new Set<string>();
   const starting = new Set<Promise<void>>();
 
@@ -255,6 +304,7 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   const fail = (project: Project, why: string) => {
     project.status = TabStatus.Failed;
+    project.peers = 0;
     project.turn++;
     if (current === project.label || wanted === project.label) {
       wanted = null;
@@ -290,6 +340,7 @@ export function deskService({ store, platform, send, closed, start, home, access
         if (gone(project, turn)) {
           return;
         }
+        project.peers = 0;
         log('host-exit', { status: project.status, ...how });
         const ran = project.status === TabStatus.Ready;
         if (ran && project.retry() === Retry.Again) {
@@ -573,12 +624,46 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
   };
 
-  const quit = async () => {
+  const totalPeers = () => seated().reduce((sum, project) => sum + (project.status === TabStatus.Failed ? 0 : project.peers), 0);
+
+  const projectAgents = (project: Project): Agents => (project.summary.working || (project.root ? working(project.root) : false) ? Agents.Running : Agents.None);
+
+  const allAgents = (): Agents => (seated().some((project) => projectAgents(project) === Agents.Running) ? Agents.Running : Agents.None);
+
+  const askLeave = (kind: LeaveKind, devices: number, agents: Agents, name: string | undefined, proceed: () => void) => {
+    if (devices <= 0) {
+      proceed();
+      return;
+    }
+    if (kind === LeaveKind.Quit) {
+      if (quitAsked) {
+        return;
+      }
+      quitAsked = true;
+    }
+    const id = ++asked;
+    const prompt = leavePrompt(kind, devices, agents, name);
+    waitingConfirm.set(id, (ok) => {
+      if (kind === LeaveKind.Quit) {
+        quitAsked = false;
+      }
+      if (ok) {
+        proceed();
+      }
+    });
+    send({ do: Order.Confirm, id, kind, ...prompt });
+  };
+
+  const quitNow = async () => {
     await Promise.all(projects.map(saveWork));
     send({ do: Order.Quit });
   };
 
-  const close = (label: string) => {
+  const quit = () => {
+    askLeave(LeaveKind.Quit, totalPeers(), allAgents(), undefined, () => void quitNow());
+  };
+
+  const closeNow = (label: string) => {
     const project = byLabel(label);
     if (!project) {
       return;
@@ -596,6 +681,15 @@ export function deskService({ store, platform, send, closed, start, home, access
     });
     remember();
     tell();
+  };
+
+  const close = (label: string) => {
+    const project = byLabel(label);
+    if (!project) {
+      return;
+    }
+    const devices = project.status === TabStatus.Failed ? 0 : project.peers;
+    askLeave(LeaveKind.Project, devices, projectAgents(project), basename(project.dir), () => closeNow(label));
   };
 
   const begin = (dir: string | null) => {
@@ -649,7 +743,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       }
     },
     [DeskAct.PickFolder]: () => send({ do: Order.Pick }),
-    [DeskAct.InstallUpdate]: () => send({ do: Order.Install }),
+    [DeskAct.InstallUpdate]: () => askLeave(LeaveKind.Quit, totalPeers(), allAgents(), undefined, () => send({ do: Order.Install })),
     [DeskAct.CheckUpdates]: () => send({ do: Order.Check }),
     [DeskAct.CloseProject]: close,
     [DeskAct.OpenBrowser]: (key) => void external(byLabel(key)?.url),
@@ -672,7 +766,15 @@ export function deskService({ store, platform, send, closed, start, home, access
     crashed: ({ label }) => crashed(label),
     stuck: ({ label }) => log('editor-stuck', { label }),
     start: ({ dir }) => begin(dir),
-    quit: () => void quit(),
+    quit: () => quit(),
+    confirmed: ({ id, ok }) => {
+      const answer = waitingConfirm.get(id);
+      if (!answer) {
+        return;
+      }
+      waitingConfirm.delete(id);
+      answer(ok);
+    },
     open: ({ dir }) => void openAll([dir]),
     drop: ({ dirs }) => void openAll(dirs),
     update: ({ ready }) => {

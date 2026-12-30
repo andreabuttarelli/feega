@@ -100,7 +100,8 @@ import { linkPorts, Pairing } from '../../inspect/src/host/phone/pairing';
 import { Challenges } from '../../inspect/src/host/phone/proof';
 import { PHONE_QR_SWITCH, phoneQrOn } from '../../packages/share-protocol/src/phone-link';
 import { terminalCode } from './host/terminal-code';
-import { presenceTo } from './host/presence';
+import type { Present } from '../../packages/share-protocol/src/frame';
+import { peerCounter, presenceTo } from './host/presence';
 import { whenParentGone } from './parent-gone';
 import { attachLimitsOf } from '../../inspect/src/host/share/attach-limits';
 import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
@@ -323,7 +324,7 @@ const AUTO_LINK_EVERY_MS = 5_000;
 
 let stopAutoLink: () => void = () => undefined;
 
-function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => string | undefined; post: (message: ViewMessage) => void; connects: () => boolean; env: NodeJS.ProcessEnv }): EditorPhone | undefined {
+function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => string | undefined; post: (message: ViewMessage) => void; connects: () => boolean; env: NodeJS.ProcessEnv; onPresence?: (visitors: Present[]) => void }): EditorPhone | undefined {
   if (!phoneQrOn(process.env[PHONE_QR_SWITCH])) {
     return undefined;
   }
@@ -337,6 +338,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
   const deps = { mode: HostAuth.Account, options, files, api, web, relay: relayUrlOf(editor.env), hostname: hostname(), version: FEEGA_VERSION, platform: process.platform, bearer: () => callerTokenOf(editor.env, store), signIn: async () => 1, say };
 
   const account = async () => (await store.read())?.user.id ?? null;
+  const tellPresence = presenceTo(editor.post);
   const port = phonePort({
     account,
     register: () => phoneHost(deps),
@@ -358,7 +360,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, door, elsewhere: computerChats(root, undefined, desk), attach: { limits: attachLimitsOf(process.env) }, presence: (visitors) => { tellPresence(visitors); editor.onPresence?.(visitors); } })
       })
   });
   const step = autoLink({ port, lease, account, enabled: editor.connects, now: Date.now });
@@ -561,13 +563,14 @@ async function main(): Promise<number> {
   const attachedShare = swappableShare(hostMode.mode === HostMode.Sandbox ? hostMode.share : null);
   let reshare: () => Promise<{ live: true } | { live: false; reason: string }> = async () => ({ live: false, reason: 'the host is not ready' });
   const rejoin = rejoinWiring(process.env, rejoinSwap({ attach: (share) => attachedShare.swap(share), reshare: () => reshare() }));
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: (count) => say(peersLine(count)), kept: (chat, mid) => keptMid(found, chat, mid) }, rejoin);
+  const peerCount = peerCounter((count) => say(peersLine(count)));
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: peerCount.direct, kept: (chat, mid) => keptMid(found, chat, mid) }, rejoin);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);
   const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(sandboxWork(wired, accountApi), accountApi) : wired;
   let activeTransport = transport;
-  const ports = cloudShare({ api: attachedShare.api(accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer });
+  const ports = cloudShare({ api: attachedShare.api(accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, onPresence: peerCount.share });
   let session: ReturnType<typeof inspectSession> | null = null;
   let waitingAi: HomeAi | null = null;
 
@@ -576,7 +579,7 @@ async function main(): Promise<number> {
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
-    const phone = sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message), connects: () => host.settings()[SettingKey.ConnectDevices] !== false, env: hostEnv });
+    const phone = sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message), connects: () => host.settings()[SettingKey.ConnectDevices] !== false, env: hostEnv, onPresence: peerCount.phone });
     const store = sandboxed ? async (key: Stored, value: unknown) => (key === Stored.App && rememberApp(process.env, typeof value === 'string' ? value : ''), host.store(key, value)) : host.store;
     const platform = { ...host, store, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: phone?.port };
     const orphans = killOrphans(memoOf(platform));

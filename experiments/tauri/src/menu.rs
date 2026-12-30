@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -33,6 +34,7 @@ const QUIT: &str = "menu:quit";
 const QUIT_ANYWAY: Duration = Duration::from_secs(2);
 
 static CLOUD_ITEM: OnceLock<CheckMenuItem<Wry>> = OnceLock::new();
+static QUIT_TURN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy)]
 struct Pane {
@@ -108,10 +110,14 @@ fn choose(app: &AppHandle, id: &str) {
 }
 
 pub fn quit(app: &AppHandle) {
+    let turn = QUIT_TURN.fetch_add(1, Ordering::SeqCst) + 1;
     app.state::<Desk>().tell(json!({ "say": "quit" }));
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(QUIT_ANYWAY);
+        if QUIT_TURN.load(Ordering::SeqCst) != turn || lifecycle::quit_held() {
+            return;
+        }
         lifecycle::leave(&app);
     });
 }

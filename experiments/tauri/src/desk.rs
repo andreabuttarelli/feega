@@ -87,6 +87,7 @@ enum Order {
     Launch { why: String, retry: Option<String>, back: Option<String>, #[serde(default)] waits: bool },
     Focus,
     Say { why: String },
+    Confirm { id: u64, kind: String, title: String, message: String, confirm: String, cancel: String },
 }
 
 pub fn editor_capability(label: &str, url: &Url) -> Option<String> {
@@ -237,6 +238,21 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
         Order::External { target } => open_external(&target),
         Order::Focus => lifecycle::reveal(app),
         Order::Say { why } => lifecycle::say(why),
+        Order::Confirm { id, kind, title, message, confirm, cancel } => {
+            let is_quit = kind == "quit";
+            if is_quit {
+                lifecycle::hold_quit(true);
+            }
+            let ok = crate::dialog::warn_choice(&title, &message, &confirm, &cancel);
+            if is_quit {
+                if ok {
+                    lifecycle::hold_quit(false);
+                } else {
+                    lifecycle::cancel_leave(app);
+                }
+            }
+            app.state::<Desk>().tell(json!({ "say": "confirmed", "id": id, "ok": ok }));
+        }
         Order::Launch { why, retry, back, waits } => screen(app, json!({ "why": why, "retry": retry, "back": back, "starting": waits }))?,
     }
 
