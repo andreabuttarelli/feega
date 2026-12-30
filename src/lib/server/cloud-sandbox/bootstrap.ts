@@ -1,7 +1,7 @@
 import { AcpId, adapterOf } from '../../../../inspect/src/host/ai/acp-agents';
 import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
-import { EDITOR_FIRST, SHARE_FAILED, SHARE_LIVE, SITE_SETTLED } from '../../../../packages/share-protocol/src/live';
+import { EDITOR_FIRST, OPENS_EARLY, SHARE_FAILED, SHARE_LIVE, SITE_SETTLED } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
 import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
@@ -60,6 +60,7 @@ const RESTORE_DIR = '/vercel/restore';
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
+const APP_FILE_ENV = 'FEEGA_CHOICE_FILE';
 const APP_FILE = '/vercel/.feega-app';
 const ENV_REPORT = '/vercel/.feega-env';
 export const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
@@ -89,7 +90,7 @@ enum Step {
   Share = 'share'
 }
 
-const NOT_A_REASON = [EDITOR_FIRST, SITE_SETTLED, 'feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of', APPS_LINE];
+const NOT_A_REASON = [EDITOR_FIRST, OPENS_EARLY, SITE_SETTLED, 'feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of', APPS_LINE];
 
 const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{6,64}$/;
@@ -109,7 +110,7 @@ export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string; answer: number | null };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; early?: boolean; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string; answer: number | null };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string; project: string };
 
@@ -203,6 +204,7 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
     `export ${MARKS_ENV}=${MARKS_FILE}`,
     `export ${REJOIN_ENV}=${REJOIN_FILE}`,
+    `export ${APP_FILE_ENV}=${APP_FILE}`,
     ...appExport(appDir, hint),
     `echo "$${ENV_PRINT_ENV}" > ${ENV_PRINT_FILE}`,
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
@@ -511,6 +513,7 @@ const ANSWER_TIMEOUT_S = 3;
 const OUTPUT_CHARS = 300;
 const MISSING_WORDS = 'undefined|not configured|not set|missing|required|non configurata';
 const STARTING = 'starting';
+const EARLY = 'early';
 const APP_STARTED = 'feega: started the dev server|feega: attached to a dev server';
 const NO_APP_REASON = 'The app did not start';
 const NOT_ANSWERING = 'The app is not answering';
@@ -521,7 +524,7 @@ export function appProbe(): string {
   return [
     `${APP_PROBE}() {`,
     `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
-    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
+    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; if grep -q '${OPENS_EARLY}' ${HOST_LOG}; then echo ${EARLY}; fi; return; fi`,
     `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null)`,
     `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
@@ -571,7 +574,7 @@ export function appOf(output: string): AppStatus | null {
     return { state: first, reason: null, apps: [], ...keys() };
   }
   if (first === STARTING) {
-    return { state: first, reason: null, apps: [], env: [], named: [], output: '', answer: null };
+    return { state: first, ...(rest.includes(EARLY) && { early: true }), reason: null, apps: [], env: [], named: [], output: '', answer: null };
   }
   if (!first.startsWith(DOWN_PREFIX)) {
     return null;

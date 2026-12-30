@@ -56,13 +56,14 @@ describe('who is the owner of an editor', () => {
 describe('what the owner of a Cloud machine sees and says', () => {
   const owner = member('editor');
 
-  it('sees Feego, the agents and the welcome', () => {
+  it('sees Feego, the agents, the welcome and the app choices', () => {
     expect(heard(owner, Place.CloudMachine, welcome)).not.toBeNull();
     expect(heard(owner, Place.CloudMachine, agents)).not.toBeNull();
+    expect(heard(owner, Place.CloudMachine, { kind: ToView.Apps, apps: [], current: null })).not.toBeNull();
   });
 
-  it('may talk to Feego and answer the welcome', () => {
-    for (const kind of [ToHost.AiSend, ToHost.AiStart, ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose]) {
+  it('may talk to Feego, answer the welcome, pick an app and retry the app', () => {
+    for (const kind of [ToHost.AiSend, ToHost.AiStart, ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose, ToHost.PickApp, ToHost.Server]) {
       expect(said(owner, Place.CloudMachine, { kind }), kind).toBe(true);
     }
   });
@@ -70,7 +71,10 @@ describe('what the owner of a Cloud machine sees and says', () => {
   it('is the same editor as before on a computer', () => {
     expect(heard(owner, Place.Computer, welcome)).toBeNull();
     expect(heard(owner, Place.Computer, agents)).toBeNull();
+    expect(heard(owner, Place.Computer, { kind: ToView.Apps, apps: [], current: null })).toBeNull();
     expect(said(owner, Place.Computer, { kind: ToHost.AiSend })).toBe(false);
+    expect(said(owner, Place.Computer, { kind: ToHost.PickApp })).toBe(false);
+    expect(said(owner, Place.Computer, { kind: ToHost.Server })).toBe(false);
   });
 });
 

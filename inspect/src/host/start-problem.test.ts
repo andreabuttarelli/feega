@@ -72,4 +72,24 @@ describe('problemOf', () => {
   it('ignores terminal colours in the log', () => {
     expect(problemOf('\u001b[31mError: listen EADDRINUSE: address already in use :::3000\u001b[0m').sentence).toBe('another project uses port 3000.');
   });
+
+  it('does not take an error code for a missing variable', () => {
+    expect(problemOf('Error [ERR_REQUIRE_ESM]: a dynamic import is required')).toEqual({ sentence: 'the project does not start.' });
+    expect(problemOf("missing file, code: 'MODULE_NOT_FOUND'").env).toBeUndefined();
+  });
+
+  it('names the missing variable when a config file is the one that asks for it', () => {
+    expect(problemOf('Error: missing STRIPE_KEY\n    at file:///shop/vite.config.js:1:7').env).toEqual(['STRIPE_KEY']);
+  });
+
+  it('names missing environment variables', () => {
+    expect(problemOf('Error: supabaseUrl is required. Set PUBLIC_SUPABASE_URL')).toEqual({
+      sentence: 'missing environment variable: PUBLIC_SUPABASE_URL.',
+      env: ['PUBLIC_SUPABASE_URL']
+    });
+    expect(problemOf('Error: missing STRIPE_KEY\nAUTH_SECRET is not set')).toEqual({
+      sentence: 'missing environment variables: STRIPE_KEY, AUTH_SECRET.',
+      env: ['STRIPE_KEY', 'AUTH_SECRET']
+    });
+  });
 });

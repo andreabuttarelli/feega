@@ -347,6 +347,7 @@ import { fileAccessKeys } from './penpot/access-keys';
 import { fileTrustedHosts } from './penpot/hosts';
 import { penpotCredentials } from './penpot/credentials';
 import { projectVars } from './data/env-file';
+import { saveKeys } from './data/save-keys';
 import { HostPlace, penpotHost } from './penpot/penpot-import';
 import { penpotFile } from './penpot/client';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../sources';
@@ -2974,7 +2975,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const portOf = (started: Running) => Number(new URL(started.upstream).port) || null;
 
-  const troubleOf = (cause: StartCause | undefined, log: string): StartProblem | undefined => (revived.failed(cause) ? problemOf(log) : undefined);
+  const troubleOf = (cause: StartCause | undefined, log: string): StartProblem | undefined => {
+    const problem = problemOf(log);
+
+    return revived.failed(cause) || problem.env ? problem : undefined;
+  };
 
   const STEP_EFFECTS: Partial<Record<Step, (started: Running) => StartProblem | undefined>> = {
     [Step.Restarting]: (started) => (started.attached ? troubleOf(StartCause.Unreachable, lastOutput) : undefined),
@@ -3345,6 +3350,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.WorkSave]: (m) => platform.store(Stored.Work, m.work).then(() => post({ kind: ToView.WorkSaved })),
     [ToHost.Prefs]: (m) => platform.store(Stored.Prefs, { ...m.prefs, gitOpen: platform.stored<Prefs>(Stored.Prefs)?.gitOpen, chatPanels: m.prefs.chatPanels ?? platform.stored<Prefs>(Stored.Prefs)?.chatPanels }),
     [ToHost.Server]: (m) => SERVER_ACTIONS[m.action](),
+    [ToHost.SaveKeys]: async (m) => {
+      const cloudProject = process.env.FEEGA_CLOUD_PROJECT;
+      const teams = platform.teams;
+      const saveCloud = cloudProject && teams ? (vars: { key: string; value: string }[]) => teams.saveEnv(cloudProject, vars).then(() => undefined) : undefined;
+      const result = await saveKeys({ root: appRootNow(), vars: m.vars, host: process.env, saveCloud });
+      if (!result.saved) {
+        await post({ kind: ToView.KeysSaved, ok: false, reason: result.reason });
+        return;
+      }
+
+      await post({ kind: ToView.KeysSaved, ok: true });
+      SERVER_ACTIONS[ServerAction.Restart]();
+    },
     [ToHost.SignInSync]: (m) => browserSession.sync(m.browser),
     [ToHost.SignInForget]: () => browserSession.forget(),
     [ToHost.SignInSkip]: () => browserSession.skip(),

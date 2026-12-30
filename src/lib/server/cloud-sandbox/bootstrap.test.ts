@@ -257,9 +257,18 @@ describe('the app folder', () => {
     expect(hostScript('apps/web')).toContain('export FEEGA_APP=apps/web');
   });
 
+  it.each([['feega: opens before the site', 'starting\nearly'], ['', 'starting']])('says whether the editor can be entered before the site: %s', (line, said) => {
+    const dir = mkdtempSync(join(tmpdir(), 'early-'));
+    writeFileSync(join(dir, 'feega.log'), `feega: editor first\n${line}\n${SHARE_LIVE}\n`);
+
+    expect(execFileSync('bash', ['-c', inTmp(appProbe(), dir)], { encoding: 'utf8' }).trim()).toBe(said);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('is remembered in the sandbox, so a wake opens the same app without being told', () => {
     expect(hostScript('apps/web')).toContain('echo apps/web > /vercel/.feega-app');
     expect(hostScript()).toContain('export FEEGA_APP="$(cat /vercel/.feega-app)"');
+    expect(hostScript()).toContain('export FEEGA_CHOICE_FILE=/vercel/.feega-app');
     expect(hostScript()).not.toContain('> /vercel/.feega-app');
   });
 
@@ -395,6 +404,7 @@ describe('the app probe', () => {
     expect(appOf('up\nanswer:200\n')).toMatchObject({ answer: 200 });
     expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '', answer: null });
     expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [], env: [], named: [], output: '', answer: null });
+    expect(appOf('starting\nearly\n')).toMatchObject({ state: 'starting', early: true });
     expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '', answer: null });
     expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '', answer: null });
     expect(appOf('')).toBeNull();

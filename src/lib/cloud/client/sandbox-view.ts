@@ -163,7 +163,7 @@ function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAg
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
   }
-  if (state !== null && SERVING.has(state) && app?.state === 'starting') {
+  if (state !== null && SERVING.has(state) && app?.state === 'starting' && !(sid && app.early)) {
     return { phase: Phase.Opening, message: STARTING_APP, action: Action.None };
   }
   if (state !== null && SERVING.has(state) && app?.state === 'down') {

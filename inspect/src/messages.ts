@@ -825,7 +825,8 @@ export enum ToHost {
   TreePeek = 'tree-peek',
   TreeUnpeek = 'tree-unpeek',
   TreeScope = 'tree-scope',
-  EmailAnswer = 'email-answer'
+  EmailAnswer = 'email-answer',
+  SaveKeys = 'save-keys'
 }
 
 export enum WebviewUsage {
@@ -1260,6 +1261,7 @@ export enum ToView {
   Personas = 'personas',
   Reviews = 'reviews',
   RemoteWrite = 'remote-write',
+  KeysSaved = 'keys-saved',
   Adapters = 'adapters',
   PageCreated = 'page-created',
   PageVariants = 'page-variants',
@@ -1769,7 +1771,8 @@ export type HostMessage =
   | { kind: ToHost.PersonaRemove; slug: string }
   | { kind: ToHost.ReviewUpdate; id: string; patch: ReviewPatch }
   | { kind: ToHost.ReviewRemove; id: string }
-  | { kind: ToHost.EmailAnswer; email: string | null };
+  | { kind: ToHost.EmailAnswer; email: string | null }
+  | { kind: ToHost.SaveKeys; vars: { key: string; value: string }[] };
 
 export type Authored = HostMessage & { by?: Author };
 
@@ -1971,6 +1974,7 @@ export type ViewMessage =
   | { kind: ToView.Personas; personas: BuyerPersona[]; unreadable: UnreadablePersona[] }
   | { kind: ToView.Reviews; notes: ReviewNote[] }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
+  | { kind: ToView.KeysSaved; ok: boolean; reason?: string }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Git; view: GitView }
   | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }
