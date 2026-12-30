@@ -25,7 +25,7 @@ import { change } from './saved-claim';
 import { settle } from './settled';
 import { Access, type AccessPort } from './write-access';
 import { checkWrite, markAsked, NO_WRITE, NO_WRITE_ASKED } from './write-check';
-import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, unsavedOf, type Deps, type Opened } from './service';
+import { StopCause, StopResult, Switched, activity, msSince, openSandbox, statusOf, stopSandbox, switchApp, unsavedOf, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
 
 const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null> = {
@@ -81,6 +81,7 @@ async function withNames(supabase: SupabaseClient, opened: Opened) {
 }
 
 export async function openHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const totalStart = performance.now();
   const found = await known(call, body, OrgAction.Edit);
   if (found instanceof Response) {
     return found;
@@ -100,29 +101,68 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     return reject('invalid_app', Http.BadRequest);
   }
 
-  const { state } = await planOf(supabase, project.orgId);
-  if (state === PlanState.TeamPaid && creditsSwitchOf(env) === CreditsSwitch.On) {
-    await deps.proTry?.(project.orgId).catch((error) => console.error('[cloud] pro hours not granted', error));
+  const credits = creditsSwitchOf(env);
+  const hub = call.hub;
+  const repo = project.repo;
+
+  const accountCheck = async () => {
+    const start = performance.now();
+    const { state } = await planOf(supabase, project.orgId);
+    if (state === PlanState.TeamPaid && credits === CreditsSwitch.On) {
+      await deps.proTry?.(project.orgId).catch((error) => console.error('[cloud] pro hours not granted', error));
+    }
+    const trial = await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, credits);
+
+    return { state, trial, accountMs: msSince(start) };
+  };
+
+  const githubCheck = async () => {
+    const start = performance.now();
+    const facts = await githubFactsOf(hub, repo, project.branch);
+    if (deps.saved) {
+      await checkWrite({ port: portOf(hub as Installations | null), repo, store: deps.saved, project, baseSha: facts?.sha ?? null, nowMs: deps.nowMs() });
+    }
+    const saved = (await deps.saved?.get(project.id)) ?? null;
+
+    return { facts, saved, githubMs: msSince(start) };
+  };
+
+  const checksStart = performance.now();
+  const [accountRes, githubRes, tierRes] = await Promise.allSettled([
+    accountCheck(),
+    githubCheck(),
+    boughtTierOf(supabase, project.orgId)
+  ]);
+  const checksMs = msSince(checksStart);
+  if (accountRes.status === 'rejected') {
+    throw accountRes.reason;
   }
-  const facts = await githubFactsOf(call.hub, project.repo, project.branch);
-  if (deps.saved) {
-    await checkWrite({ port: portOf(call.hub as Installations | null), repo: project.repo, store: deps.saved, project, baseSha: facts?.sha ?? null, nowMs: deps.nowMs() });
+  if (githubRes.status === 'rejected') {
+    throw githubRes.reason;
   }
-  const saved = (await deps.saved?.get(project.id)) ?? null;
-  const allowance = allowanceOf(state, await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, creditsSwitchOf(env)), creditsSwitchOf(env), await boughtTierOf(supabase, project.orgId));
+  if (tierRes.status === 'rejected') {
+    throw tierRes.reason;
+  }
+
+  const { state, trial, accountMs } = accountRes.value;
+  const { facts, saved, githubMs } = githubRes.value;
+  const allowance = allowanceOf(state, trial, credits, tierRes.value);
+  const openStart = performance.now();
   const opened = await openSandbox(deps, {
     userId,
     orgId: project.orgId,
-    project: { id: project.id, name: project.name, repo: project.repo },
+    project: { id: project.id, name: project.name, repo },
     sha: facts?.sha ?? saved?.baseSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
     allowance,
     appDir
   });
+  const openMs = msSince(openStart);
   const limit = await limitReplyOf({ db: supabase, opened, orgId: project.orgId, userId, current: allowance, ladder: TIER_LADDER });
 
   const { recap: _recap, ...reply } = (await withNames(supabase, opened)) as Opened & { recap?: unknown };
+  console.log(JSON.stringify({ event: 'sandbox_open_times', accountMs, githubMs, checksMs, openMs, totalMs: msSince(totalStart) }));
 
   return json({ ...reply, ...(limit && { limit }) });
 }

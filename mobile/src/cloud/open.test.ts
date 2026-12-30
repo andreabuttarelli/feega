@@ -145,7 +145,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it('keeps waiting past the time limit while the stages keep moving', async () => {
-    const stages = ['creating', 'installing', 'starting'].flatMap((stage) => Array.from({ length: 60 }, () => state(stage)));
+    const stages = ['creating', 'installing', 'starting'].flatMap((stage) => Array.from({ length: 100 }, () => state(stage)));
     const r = rig({ open: [started], status: [...stages, state('running')] });
 
     expect(await r.run()).toEqual({ result: Result.Ready, sid: 's-1' });
