@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { cloudFromAny } from '$lib/cloud-from';
+
   let { days }: { days: number } = $props();
 </script>
 
 <aside class="banner" data-testid="cloud-free-banner">
-  <p>Feega Teams is free for a limited time, {days === 1 ? 'one day' : `${days} days`} left. After that a team with more than one editor needs a plan. Cloud projects are paid.</p>
+  <p>Sharing and editing as a team are free for now, {days === 1 ? 'one day' : `${days} days`} left. After that they come with any Feega Cloud plan, from {cloudFromAny()} a month for the whole team.</p>
 </aside>
 
 <style>

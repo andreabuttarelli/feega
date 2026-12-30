@@ -205,12 +205,20 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.loaded = false;
   };
 
+  const arrive = async (from: HomePorts, { dir, label }: Project, root: string) => {
+    const arrival = await from.arrive(dir, root).catch((error: Error): Arrival => {
+      log('arrival-failed', { message: error.message });
+
+      return { dir, name: basename(root), work: null, first: null, stage: null };
+    });
+    send({ do: Order.Push, label, event: 'arrival', payload: arrival });
+  };
+
   const welcome = async (project: Project) => {
     if (!home || !project.dir) {
       return;
     }
-    const arrival = await home.arrive(project.dir, await projectRootAt(project.dir));
-    send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
+    await arrive(home, project, await projectRootAt(project.dir));
   };
 
   const rest = () => {
@@ -463,13 +471,11 @@ export function deskService({ store, platform, send, closed, start, home, access
     project.root = root;
     project.status = project.url ? TabStatus.Ready : TabStatus.Starting;
     projects.push(project);
+    await arrive(home, project, root);
+    project.give(root);
     store.visit(dir);
     remember();
     tell();
-    void home.arrive(dir, root).then((arrival) => {
-      send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
-      project.give(root);
-    });
 
     return OPENED;
   };

@@ -41,7 +41,7 @@
 
   const failed = $derived(form && 'error' in form ? form : null);
   const done = $derived(form && 'done' in form ? form : null);
-  const seatsNeeded = $derived(failed?.error === SEATS_REQUIRED ? (failed.needed ?? data.plan.editors + 1) : null);
+  const refused = $derived(failed?.error === SEATS_REQUIRED);
   const errorKey = $derived(failed && failed.error !== SEATS_REQUIRED ? (KNOWN_ERRORS.includes(failed.error) ? `app.team.error.${failed.error}` : 'app.team.error.generic') : null);
   const inviteSent = $derived(done?.done === 'invite' && done.email_sent === true);
   const inviteMissed = $derived(done !== null && sendsInviteEmail(done.done) && done.email_sent !== true);
@@ -78,7 +78,7 @@
     {#if errorKey}<Notice tone="error">{$_(errorKey)}</Notice>{/if}
   </div>
 
-  <PlanBanner plan={data.plan} canPay={data.can.billing} currency={data.currency} {seatsNeeded} />
+  <PlanBanner plan={data.plan} canPay={data.can.billing} currency={data.currency} {refused} />
 
   {#if !data.can.invite}<div data-testid="view-only"><Notice>{$_('app.team.viewOnly')}</Notice></div>{/if}
 

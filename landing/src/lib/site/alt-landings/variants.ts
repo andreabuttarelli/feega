@@ -7,7 +7,7 @@ export const CHECKED_LABEL = '22 November 2026';
 
 const FEEGA_RUNS = 'Runs on your machine in VS Code, Cursor, Windsurf or VSCodium, or with npx feega';
 
-const FEEGA_FREE = 'Editor free, open source under Apache-2.0, no account; Feega Teams from €15 per editor a month after a 7-day free trial';
+const FEEGA_FREE = 'Editor free, open source under Apache-2.0, no account; Feega Cloud from €20 a month for the whole team, sharing included';
 
 export const VARIANTS: readonly Variant[] = [
   {
@@ -63,8 +63,8 @@ export const VARIANTS: readonly Variant[] = [
         a: 'No. Your CLAUDE.md, your skills and your branches are untouched, because Feega only edits files in the folder you open. Keep class names literal on elements you plan to tweak so Feega can trace a click to one line.'
       },
       {
-        q: 'Is it free, and what is Feega Teams?',
-        a: 'The extension and npx feega are free, with no account. Live share and collaboration are in Feega Teams, from €15 per editor a month after a 7-day free trial; content editors and viewers are free.'
+        q: 'Is it free, and what is Feega Cloud?',
+        a: 'The extension and npx feega are free, with no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
       }
     ]
   },
@@ -184,7 +184,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is Feega free?',
-        a: 'Yes. The extension and npx feega are free, open source and need no account. Live share and collaboration are in Feega Teams, from €15 per editor a month after a 7-day free trial; content editors and viewers are free.'
+        a: 'Yes. The extension and npx feega are free, open source and need no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
       }
     ]
   },
@@ -242,7 +242,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Which stacks work with Feega?',
-        a: 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. It is free. Live share and collaboration are in Feega Teams, from €15 per editor a month after a 7-day free trial; content editors and viewers are free.'
+        a: 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. It is free. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
       }
     ]
   },
@@ -300,7 +300,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'Is Feega free?',
-        a: 'Yes. The extension and npx feega are free and open source under Apache-2.0. Live share and collaboration are in Feega Teams, from €15 per editor a month after a 7-day free trial; content editors and viewers are free.'
+        a: 'Yes. The extension and npx feega are free and open source under Apache-2.0. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
       }
     ]
   },
@@ -358,7 +358,7 @@ export const VARIANTS: readonly Variant[] = [
       },
       {
         q: 'What does it cost?',
-        a: 'Nothing for the extension: it is free, open source and needs no account. Live share and collaboration are in Feega Teams, from €15 per editor a month after a 7-day free trial; content editors and viewers are free.'
+        a: 'Nothing for the extension: it is free, open source and needs no account. Live share and collaboration come with Feega Cloud, from €20 a month for the whole team, with no seats; editors and viewers are included.'
       }
     ]
   }

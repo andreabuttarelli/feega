@@ -19,6 +19,10 @@ describe('the first question', () => {
     expect(foundLine(facts({ framework: null, pages: ['/'], components: [] }))).toBe('I see your project.');
   });
 
+  it('does not claim there are no pages before the app has started', () => {
+    expect(foundLine(facts({ framework: null, pages: [], components: [], running: false }))).toBe('I see your project.');
+  });
+
   it('offers no page work without pages, and no map while the app is down', () => {
     expect(goalsFor(facts({ pages: [], components: [] }))).toEqual([Goal.Boards, Goal.Data, Goal.View]);
     expect(goalsFor(facts({ running: false }))).not.toContain(Goal.Paths);

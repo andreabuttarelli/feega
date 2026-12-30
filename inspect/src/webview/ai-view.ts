@@ -189,11 +189,13 @@ export const pickerOf = (configs: ConfigView[], category: ConfigCategory): Confi
 
 export const ZERO_RETENTION_TITLE = 'Zero data retention: the provider does not store your prompts';
 
-export const creditsOf = (credits: number): string => `~${credits} ${credits === 1 ? 'credit' : 'credits'}`;
+export const creditsOf = (credits: number): string => (credits === 0 ? 'Free' : `~${credits} ${credits === 1 ? 'credit' : 'credits'}`);
+
+export const NEW_TAG = 'New';
 
 export type ValueGroup = { label: string | null; values: ModeView[] };
 
-export const groupsOf = (values: ModeView[]): ValueGroup[] =>
+const byMaker = (values: ModeView[]): ValueGroup[] =>
   values.reduce<ValueGroup[]>((groups, value) => {
     const label = value.group ?? null;
     const last = groups.at(-1);
@@ -201,6 +203,14 @@ export const groupsOf = (values: ModeView[]): ValueGroup[] =>
 
     return groups;
   }, []);
+
+const POPULAR = 'Popular';
+
+export const groupsOf = (values: ModeView[]): ValueGroup[] => {
+  const popular = values.filter((value) => value.popular !== undefined).sort((a, b) => a.popular! - b.popular!);
+
+  return [...(popular.length ? [{ label: POPULAR, values: popular }] : []), ...byMaker(values.filter((value) => value.popular === undefined))];
+};
 
 const GATEWAY_ID = /^[\w-]+\/(.+)$/;
 const GATEWAY_VARIANT = / \([^)]*\)$/;

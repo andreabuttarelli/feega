@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, SLOW_PHASE_MS, STOPPING_SLOW_MS, bootOf, pollMsOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
+import { Action, Phase, SLOW_PHASE_MS, STOPPING_SLOW_MS, bootOf, enterEditor, pollMsOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
 import { AUTO_RETRIES, Failure, NONE_SPENT, reopensAfterStop, Step, RETRY_WAIT_MS, failureOf, nextStepOf, opensOnArrival, spend, startsByItself } from './sandbox-open';
 
 const MEMBER = { warnInMs: null, member: true } as const;
@@ -207,6 +207,56 @@ describe('a phase that takes too long', () => {
 
     expect(view.phase).toBe(Phase.Slow);
     expect(view.message).toContain('starting the app');
+  });
+});
+
+describe('entering the editor while the app starts', () => {
+  it.each(['running', 'warning'])('enters the editor when %s, app is starting and a sid exists', (state) => {
+    const view = viewOf({ ...MEMBER, state, settled: true, app: { state: 'starting', reason: null, early: true }, sid: 'sid-1' });
+    const entered: string[] = [];
+
+    expect(view.phase).toBe(Phase.Ready);
+    expect(enterEditor({ view, sid: 'sid-1', replace: (href) => entered.push(href) })).toBe(true);
+    expect(entered).toEqual(['/s/sid-1']);
+  });
+
+  it('keeps the warning phase when warnInMs is set and app is starting with a sid', () => {
+    const view = viewOf({ state: 'warning', warnInMs: 5000, member: true, settled: true, app: { state: 'starting', reason: null, early: true }, sid: 'sid-1' });
+    const entered: string[] = [];
+
+    expect(view.phase).toBe(Phase.Warning);
+    expect(enterEditor({ view, sid: 'sid-1', replace: (href) => entered.push(href) })).toBe(true);
+    expect(entered).toEqual(['/s/sid-1']);
+  });
+
+  it('stays on the loader when the Feega on the machine is too old to pick an app or name missing keys', () => {
+    const view = viewOf({ ...MEMBER, state: 'running', settled: true, app: { state: 'starting', reason: null, early: false }, sid: 'sid-1' });
+
+    expect(view.phase).toBe(Phase.Opening);
+  });
+
+  it.each([null, undefined, ''])('stays on the loader when app is starting and sid is %j', (sid) => {
+    const view = viewOf({ ...MEMBER, state: 'running', settled: true, app: { state: 'starting', reason: null, early: true }, sid });
+    const entered: string[] = [];
+
+    expect(view.phase).toBe(Phase.Opening);
+    expect(enterEditor({ view, sid: sid ?? null, replace: (href) => entered.push(href) })).toBe(false);
+    expect(entered).toEqual([]);
+  });
+
+  it.each(['installing', 'starting'])('enters the editor during %s when the host opened before the files', (state) => {
+    const view = viewOf({ ...MEMBER, state, settled: true, app: { state: 'starting', reason: null, early: true }, sid: 'sid-1' });
+    const entered: string[] = [];
+
+    expect(view.phase).toBe(Phase.Ready);
+    expect(enterEditor({ view, sid: 'sid-1', replace: (href) => entered.push(href) })).toBe(true);
+    expect(entered).toEqual(['/s/sid-1']);
+  });
+
+  it.each(['installing', 'starting'])('stays on the loader during %s for an older host', (state) => {
+    const view = viewOf({ ...MEMBER, state, settled: true, app: { state: 'starting', reason: null }, sid: 'sid-1' });
+
+    expect(view.phase).toBe(Phase.Opening);
   });
 });
 

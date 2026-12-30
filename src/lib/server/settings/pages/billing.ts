@@ -4,14 +4,14 @@ import type { Db } from '$lib/server/db/client';
 import { BillingPlan } from '$lib/billing-plan';
 import { OrgAction, can, type OrgRole } from '$lib/org-roles';
 import { seatStatus } from '$lib/server/team/seat-billing';
-import { accessOf } from '$lib/credits-view';
+import { Access, accessOf } from '$lib/credits-view';
 import type { Currency } from '../../../../../packages/pricing/src/currency';
 import { currencyOfRequest } from '$lib/server/currency';
-import { sellableCurrencies } from '$lib/server/cloud-price-env';
 import { overviewOf, type SubscriptionOverview } from '$lib/server/subscription/manage';
 import { creditCurrencyOf, topUpsOnSale } from '$lib/credit-ladder';
 import { orgCreditBuckets } from '$lib/server/credits';
 import { addOnStore } from '$lib/server/ai-credits/addon-store';
+import { cloudPlanActive } from '$lib/server/ai-credits/cloud-plan';
 import { addOnView } from '$lib/server/ai-credits/addon-subscription';
 import { AddOnKind, plansOf } from '$lib/credit-plans';
 import { offered } from '$lib/server/ai-credits/proxy-env';
@@ -34,6 +34,16 @@ async function planOrNull(db: Db, orgId: string) {
     console.error('[billing] credits plan unreadable', orgId, e);
 
     return null;
+  }
+}
+
+async function cloudPlanOrNot(db: Db, orgId: string): Promise<boolean> {
+  try {
+    return await cloudPlanActive(db, orgId);
+  } catch (e) {
+    console.error('[billing] cloud plan unreadable', orgId, e);
+
+    return false;
   }
 }
 
@@ -82,7 +92,7 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
   const db = (await locals.db()) as Db;
   const seats = await seatStatus(db, org.id);
   const currency = currencyOfRequest(request, seats.paid ? seats.currency : await customerBilledIn(db, org.id));
-  const [overview, credits, stopAt] = await Promise.all([overviewOrNull(db, org.id), creditsOrNull(db, org.id, currency), machinesStopAt(db as unknown as SupabaseClient, org.id)]);
+  const [cloudPlan, overview, credits, stopAt] = await Promise.all([cloudPlanOrNot(db, org.id), overviewOrNull(db, org.id), creditsOrNull(db, org.id, currency), machinesStopAt(db as unknown as SupabaseClient, org.id)]);
 
   return {
     plan: seats.paid ? BillingPlan.Cloud : BillingPlan.Free,
@@ -94,11 +104,11 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
     interval: seats.paid ? seats.interval : null,
     pastDue: seats.pastDue || seats.unpaid,
     currency,
-    currencies: sellableCurrencies(),
     billedCurrency: seats.paid ? seats.currency : null,
     subscription: seats.paid ? overview : null,
-    access: accessOf({ paymentFailed: seats.pastDue || seats.unpaid, planEnded: Boolean(seats.endsAt) && !seats.paid, editors: seats.editors, seatsPaid: seats.paid ? (seats.seatsPaid ?? seats.editors) : 0 }),
+    access: cloudPlan ? Access.Full : accessOf({ paymentFailed: seats.pastDue || seats.unpaid, planEnded: Boolean(seats.endsAt) && !seats.paid, editors: seats.editors, seatsPaid: seats.paid ? (seats.seatsPaid ?? seats.editors) : 0 }),
     credits,
+    cloudPlan,
     machinesStopAt: stopAt,
     creditsOff: !offered()
   };

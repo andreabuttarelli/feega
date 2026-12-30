@@ -105,6 +105,7 @@ export const pollMsOf = (state: string | null): number => (state && state in STA
 const STARTING_APP = 'starting the app';
 const EDITOR_PHASE = 'opening the editor';
 const OPENING_MESSAGE = 'creating your cloud project';
+const EARLY_STATES: ReadonlySet<string> = new Set(['installing', 'starting']);
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
 type Entry = { message: string; action: Action };
@@ -148,6 +149,9 @@ const TRANSIENT: Entry = { message: 'That did not work.', action: Action.Retry }
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
 function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAgain, gaveUp = false, failure, app = null, sid = null }: ViewInput): View {
+  if (state !== null && EARLY_STATES.has(state) && sid && app?.early) {
+    return { phase: Phase.Ready, message: LIVE, action: Action.OpenEditor };
+  }
   if (state !== null && state in STAGE_MESSAGE) {
     return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
   }
@@ -163,7 +167,7 @@ function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAg
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
   }
-  if (state !== null && SERVING.has(state) && app?.state === 'starting') {
+  if (state !== null && SERVING.has(state) && app?.state === 'starting' && !(sid && app.early)) {
     return { phase: Phase.Opening, message: STARTING_APP, action: Action.None };
   }
   if (state !== null && SERVING.has(state) && app?.state === 'down') {

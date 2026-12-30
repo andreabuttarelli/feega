@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Access, editorAccessOf } from '$lib/credits-view';
 import { OrgRoleName, SEAT_ROLES } from '$lib/org-roles';
 import type { Db } from '$lib/server/db/client';
+import { cloudPlanActive } from '$lib/server/ai-credits/cloud-plan';
 import { seatStatus } from '$lib/server/team/seat-billing';
 
 const FORBIDDEN = 403;
@@ -28,10 +29,12 @@ export async function accessFor(supabase: SupabaseClient, orgId: string, userId:
     const members = ((data ?? []) as Member[]).sort(ownersFirst);
     const index = members.findIndex((member) => member.user_id === userId);
 
-    return editorAccessOf(
+    const access = editorAccessOf(
       { paymentFailed: status.pastDue || status.unpaid, planEnded: Boolean(status.endsAt) && !status.paid, editors: status.editors, seatsPaid: status.paid ? (status.seatsPaid ?? status.editors) : 0 },
       { rank: index + 1, isOwner: members[index]?.role === OrgRoleName.Owner }
     );
+
+    return access !== Access.Full && (await cloudPlanActive(supabase as unknown as Db, orgId)) ? Access.Full : access;
   } catch (error) {
     console.error('[edit-gate] standing unreadable, letting the call through', orgId, error);
 

@@ -213,9 +213,9 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     teamUrl: teamPageUrl(base),
     gatewayUrl: `${base}${GATEWAY_PATH}`,
     credits: async (): Promise<AiCredits> => {
-      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt, edits } = await call<AiCredits>(Verb.Get, '/me/credits');
+      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt, edits, popular, fresh } = await call<AiCredits>(Verb.Get, '/me/credits');
 
-      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }) };
+      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }), ...(popular && { popular }), ...(fresh && { fresh }) };
     },
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
@@ -242,6 +242,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
     hostTicket: (id: string) => call<{ ticket: string; expiresIn: number }>(Verb.Post, `/sessions/${id}/ticket`),
     keysCode: (project: string, names: string[]) => call<{ code: string; expiresAtMs: number }>(Verb.Post, `/projects/${project}/env/send-code`, { names }),
+    saveEnv: (project: string, vars: { key: string; value: string }[]) => call<unknown>(Verb.Put, `/projects/${project}/env`, { vars }),
     keysOpen: (code: string, repo: string) => call<{ project: string; names: string[] }>(Verb.Post, '/keys-send', { code, repo }),
     keysSend: (code: string, repo: string, vars: { key: string; value: string }[]) => call<{ names: string[] }>(Verb.Post, '/keys-send', { code, repo, vars }),
     lease: (mode: 'use' | 'peek') => call<{ stopsInMs: number | null; because?: 'idle' | 'cap' }>(Verb.Post, '/me/lease', { mode }),

@@ -21,12 +21,21 @@ export const labelOfValue = (value: string): string => modelOf(value)?.label ?? 
 
 export const withoutModel = (chosen: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(chosen).filter(([id]) => id !== MODEL_CONFIG));
 
-const priced = (value: ModeView, group: string, edits: Record<string, number>, model: string | undefined): ModeView => {
-  const credits = model === undefined ? undefined : edits[model];
+export type Marks = { popular: string[]; fresh: string[] };
 
-  const zeroRetention = model === undefined ? undefined : modelOf(model)?.zeroRetention;
+export const NO_MARKS: Marks = { popular: [], fresh: [] };
 
-  return { ...value, group, ...(credits !== undefined && { credits }), ...(zeroRetention && { zeroRetention }) };
+const marked = (model: string, { popular, fresh }: Marks): Pick<ModeView, 'popular' | 'fresh'> => ({ ...(popular.includes(model) && { popular: popular.indexOf(model) }), ...(fresh.includes(model) && { fresh: true }) });
+
+const priced = (value: ModeView, group: string, edits: Record<string, number>, model: string | undefined, marks: Marks): ModeView => {
+  if (model === undefined) {
+    return { ...value, group };
+  }
+
+  const credits = edits[model];
+  const zeroRetention = modelOf(model)?.zeroRetention;
+
+  return { ...value, group, ...(credits !== undefined && { credits }), ...(zeroRetention && { zeroRetention }), ...marked(model, marks) };
 };
 
 const DEFAULT_NOTE = 'Default';
@@ -44,21 +53,21 @@ const namedClaude = (value: ModeView): ModeView => {
   return { ...value, name: shortLabel(model), description: model.id === DEFAULT_CLAUDE ? DEFAULT_NOTE : value.description };
 };
 
-const claudeRows = (values: ModeView[], edits: Record<string, number>): ModeView[] => values.map((value) => priced(namedClaude(value), ANTHROPIC, edits, CLAUDE_MODEL_OF_VALUE[value.id]));
+const claudeRows = (values: ModeView[], edits: Record<string, number>, marks: Marks): ModeView[] => values.map((value) => priced(namedClaude(value), ANTHROPIC, edits, CLAUDE_MODEL_OF_VALUE[value.id], marks));
 
-const ownClaudeRows = (edits: Record<string, number>): ModeView[] =>
-  FEEGA_MODELS.filter((model) => model.maker === ANTHROPIC).map((model) => priced({ id: CLAUDE_VALUE_OF_MODEL[model.id], name: shortLabel(model), description: '' }, ANTHROPIC, edits, model.id));
+const ownClaudeRows = (edits: Record<string, number>, marks: Marks): ModeView[] =>
+  FEEGA_MODELS.filter((model) => model.maker === ANTHROPIC).map((model) => priced({ id: CLAUDE_VALUE_OF_MODEL[model.id], name: shortLabel(model), description: '' }, ANTHROPIC, edits, model.id, marks));
 
-const otherRows = (edits: Record<string, number>): ModeView[] =>
-  FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode && edits[model.id] !== undefined).map((model) => priced({ id: model.id, name: model.label, description: '' }, model.maker, edits, model.id));
+const otherRows = (edits: Record<string, number>, marks: Marks): ModeView[] =>
+  FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode && edits[model.id] !== undefined).map((model) => priced({ id: model.id, name: model.label, description: '' }, model.maker, edits, model.id, marks));
 
-export function soldConfigs(configs: ConfigView[], edits: Record<string, number>, on: FeegaModel | null): ConfigView[] {
+export function soldConfigs(configs: ConfigView[], edits: Record<string, number>, on: FeegaModel | null, marks: Marks = NO_MARKS): ConfigView[] {
   const model = configs.find((config) => config.category === ConfigCategory.Model);
   if (!model || Object.keys(edits).length === 0) {
     return configs;
   }
 
-  const values = [...(on ? ownClaudeRows(edits) : claudeRows(model.values, edits)), ...otherRows(edits)];
+  const values = [...(on ? ownClaudeRows(edits, marks) : claudeRows(model.values, edits, marks)), ...otherRows(edits, marks)];
 
   return configs.map((config) => (config === model ? { ...model, current: on?.id ?? model.current, values } : config));
 }

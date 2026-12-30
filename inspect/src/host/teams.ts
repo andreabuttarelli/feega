@@ -19,6 +19,7 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   teams: () => Promise<Team[]>;
   chooseTeam: (orgId: string) => Promise<unknown>;
   gatewayUrl?: string;
+  saveEnv?: (project: string, vars: { key: string; value: string }[]) => Promise<unknown>;
   credits?: () => Promise<AiCredits>;
   invite?: InviteApi;
   siteEdit?: TeamApi;

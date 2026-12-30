@@ -13,7 +13,7 @@ export const CURSOR_DESIGN_MODE: Rich = {
       ['Tokens', 'Agent usage applies', 'None for hand edits'],
       ['Needs', 'Cursor 3.24.18 or later and a running dev server', 'An editor, or npx feega; it starts the dev server for you'],
       ['Editors', 'Cursor', 'VS Code, Cursor, Windsurf, VSCodium'],
-      ['Cost', 'Per your Cursor plan; check its pricing page', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial'],
+      ['Cost', 'Per your Cursor plan; check its pricing page', 'Editor free, Apache-2.0. Feega Cloud from €20 a month for the whole team'],
       ['Commits', 'Its page does not say; you commit in Cursor', 'You commit as usual']
     ]
   ),
@@ -63,7 +63,7 @@ export const CURSOR_DESIGN_MODE: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Agent edits draw on your Cursor plan. We could not confirm Cursor’s current plan prices in December 2026, so we state none: read its pricing page before you decide.',
-      'Feega’s editor is free and open source under Apache-2.0, and a hand edit uses nothing. Feega Teams is from €15 per editor a month after a 7-day free trial, with content editors and viewers free.'
+      'Feega’s editor is free and open source under Apache-2.0, and a hand edit uses nothing. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
     ]
   },
   stepsHeading: 'Try Feega inside Cursor in five steps',

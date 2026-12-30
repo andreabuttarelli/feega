@@ -56,20 +56,22 @@ const dayCount = (untilMs: number, nowMs: number): number => Math.max(0, Math.ce
 
 const msOf = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
 
-function graceEndMs(facts: SubscriptionFacts): number | null {
+type PaymentFacts = Pick<SubscriptionFacts, 'status' | 'paymentFailedAt'>;
+
+function graceEndMs(facts: PaymentFacts): number | null {
   const failed = msOf(facts.paymentFailedAt);
 
   return failed === null ? null : failed + PAST_DUE_GRACE_DAYS * MS_PER_DAY;
 }
 
-function stateOf(facts: SubscriptionFacts, nowMs: number): SubscriptionState {
+function stateOf(facts: PaymentFacts, nowMs: number): SubscriptionState {
   const state = STATE_OF_STATUS[facts.status] ?? SubscriptionState.Locked;
   const graceEnd = graceEndMs(facts);
 
   return state === SubscriptionState.PastDue && graceEnd !== null && nowMs >= graceEnd ? SubscriptionState.Locked : state;
 }
 
-export function grantsPaid(facts: SubscriptionFacts, nowMs: number): boolean {
+export function grantsPaid(facts: PaymentFacts, nowMs: number): boolean {
   return PAID_STATES.has(stateOf(facts, nowMs));
 }
 

@@ -10,7 +10,7 @@ export const LIVE_SHARE: Topic = {
   heading: 'Share your running local app with a live link',
   hook: 'Press Share, send the link, and people open the app that runs on your machine.',
   short:
-    'Live share puts the app running on your computer behind a link, so people open it in a browser, see the same page and, if you let them, edit it from the same right bar. A relay passes the traffic, your files stay on your machine, and it works while your editor is open and needs a signed-in team.',
+    'Live share puts the app running on your computer behind a link, so people open it in a browser, see the same page and, if you let them, edit it from the same right bar. A relay passes the traffic, your files stay on your machine, and it works while your editor is open, on a Feega Cloud plan.',
   cover: figure(`${IMG}/share-start.webp`, 'The Feega Share popover with the title Design together, live, two named cursors on a selected Pricing element, and a Share live link button', { width: 1080, height: 720 }),
   sections: [
     {
@@ -24,7 +24,7 @@ export const LIVE_SHARE: Topic = {
       heading: 'How a link reaches your machine',
       html: `<p>The app does not move. Your editor opens an outbound connection to the Feega relay and keeps it open. A visitor's requests go to the relay, the relay hands them to your editor through that connection, and your dev server answers. Nothing is deployed and no port is opened on your router.</p>
 <p>Because the relay sits in the middle, it can enforce rules a plain tunnel does not. Secret files are not served: <code>.env</code> files, <code>.git</code>, <code>.ssh</code>, <code>.aws</code> and key files such as <code>*.pem</code> are refused for reading and writing. The paths dev servers use to open a file in your editor are refused. Remote images are not proxied. Requests have size limits, and each session has a message rate limit.</p>
-<p>The session is capped at ten people at a time, and at most seven of them can be guests, which leaves seats for team members. If your editor stops answering for three minutes, visitors see the last snapshot of the page and a note that the host is offline.</p>`
+<p>The session is capped at ten people at a time, and at most seven of them can be guests, which leaves space for team members. If your editor stops answering for three minutes, visitors see the last snapshot of the page and a note that the host is offline.</p>`
     },
     {
       heading: 'Who can open the link and what they can do',
@@ -41,13 +41,13 @@ export const LIVE_SHARE: Topic = {
     },
     {
       heading: 'What it needs and what it costs',
-      html: `<p>The editor is free and works without an account. Starting a link needs a signed-in team with a seat. Signed out, Share asks you to sign in. Signed in with no seat, it says Live share is part of Feega Teams and offers an upgrade.</p>
-<p>Feega Teams is from €15 per editor a month, or €12 on the annual plan, after a 7-day free trial, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Every editor who shares needs a seat, and viewers are free. A link that is already running when a subscription ends keeps running until it ends.</p>
+      html: `<p>The editor is free and works without an account. Starting a link is part of Feega Cloud. Signed out, Share asks you to sign in. Signed in without a plan, it says Live share is part of Feega Cloud and offers an upgrade.</p>
+<p>Feega Cloud is from €20 a month for the whole team, with no seats, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Editors and viewers are included. A link that is already running when a subscription ends keeps running until it ends.</p>
 <p>A session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.</p>`
     },
     {
       heading: 'Where it stops',
-      html: `<p><strong>Your computer has to be on.</strong> The app runs on your machine and the editor has to stay open. There is no always-on URL here, and for that you deploy a preview. Feega Cloud is a separate product that runs the app in the browser, in beta, for some apps.</p>
+      html: `<p><strong>Your computer has to be on.</strong> The app runs on your machine and the editor has to stay open. There is no always-on URL here, and for that you deploy a preview. Feega Cloud runs the app in the browser, in beta, for some apps.</p>
 <p><strong>It is not a general tunnel.</strong> It shares the app Feega is editing, with the editor around it. It will not expose a database port or an arbitrary service.</p>
 <p><strong>Viewers cannot change the app.</strong> Their requests are read only, so a form that posts data will not work for them.</p>
 <p><strong>Not for secrets.</strong> The protected paths are blocked, but your running app is on the internet for the people you invite. Do not share an app that shows private data to people who should not see it.</p>`
@@ -71,7 +71,7 @@ export const LIVE_SHARE: Topic = {
     { q: 'Do my files leave my computer?', a: 'Visitors get what your dev server serves, through the relay. Secret files, git data and keys are refused. Source files are only read or written by people with the right role.' },
     { q: 'How many people can join?', a: 'Ten at a time, and at most seven of them guests.' },
     { q: 'Can I use it with ngrok or Live Share instead?', a: 'Those are different tools with different jobs. The comparison page lists what each covers.' },
-    { q: 'Is it free?', a: 'The editor is free. Links need a Feega Teams seat, with a 7-day free trial.' }
+    { q: 'Is it free?', a: 'The editor is free. Links are part of Feega Cloud, from €20 a month for the whole team, no seats.' }
   ],
   sources: [FEEGA_SOURCE, MARKETPLACE, DOCS_LIVE, DOCS_MCP, { label: 'Feega pricing', href: 'https://www.feega.app/pricing' }],
   readNext: ['/features/realtime-collaboration', '/features/git-based-cms', '/alternatives/ngrok-and-vs-code-live-share', '/pricing', '/integrations/vscode', '/download']

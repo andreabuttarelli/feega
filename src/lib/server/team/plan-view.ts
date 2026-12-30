@@ -6,9 +6,10 @@ const TEAM_PLAN_OF: Record<PlanState, TeamPlan> = {
   [PlanState.FreeTeam]: TeamPlan.FreeTeam,
   [PlanState.TeamUnpaid]: TeamPlan.NeedsPayment,
   [PlanState.TeamPaid]: TeamPlan.Team,
+  [PlanState.CloudPaid]: TeamPlan.Cloud,
   [PlanState.Bypass]: TeamPlan.Team
 };
 
 export function planViewOf(plan: Plan, pastDue: boolean): PlanView {
-  return { plan: TEAM_PLAN_OF[plan.state], editors: plan.editors, pastDue };
+  return { plan: TEAM_PLAN_OF[plan.state], editors: plan.editors, pastDue: pastDue && plan.state !== PlanState.CloudPaid };
 }

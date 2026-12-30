@@ -158,6 +158,7 @@ import type { PhoneFileReply } from './host/phone/phone-file';
 import type { AppShell } from './app-shell';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 import type { AgentVersion } from './agent-version';
+import type { PlanRow } from './plan-login';
 
 export type DesignsAnswer = { files?: { key: string; name: string; thumbnail: string | null; modified: string | null }[]; detail?: { key: string; name: string; version: string | null; pages: { id: string; name: string; frames: { id: string; name: string }[] }[]; components: { id: string; name: string }[] }; pictures?: Record<string, string | null>; file?: string; error?: string };
 
@@ -826,7 +827,13 @@ export enum ToHost {
   TreePeek = 'tree-peek',
   TreeUnpeek = 'tree-unpeek',
   TreeScope = 'tree-scope',
-  EmailAnswer = 'email-answer'
+  EmailAnswer = 'email-answer',
+  SaveKeys = 'save-keys',
+  PlansList = 'plans-list',
+  PlanStart = 'plan-start',
+  PlanCode = 'plan-code',
+  PlanCancel = 'plan-cancel',
+  PlanLeave = 'plan-leave'
 }
 
 export enum WebviewUsage {
@@ -1023,7 +1030,7 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
-export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string; edits?: Record<string, number> };
+export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string; edits?: Record<string, number>; popular?: string[]; fresh?: string[] };
 
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 
@@ -1261,6 +1268,8 @@ export enum ToView {
   Personas = 'personas',
   Reviews = 'reviews',
   RemoteWrite = 'remote-write',
+  KeysSaved = 'keys-saved',
+  Plans = 'plans',
   Adapters = 'adapters',
   PageCreated = 'page-created',
   PageVariants = 'page-variants',
@@ -1771,7 +1780,13 @@ export type HostMessage =
   | { kind: ToHost.PersonaRemove; slug: string }
   | { kind: ToHost.ReviewUpdate; id: string; patch: ReviewPatch }
   | { kind: ToHost.ReviewRemove; id: string }
-  | { kind: ToHost.EmailAnswer; email: string | null };
+  | { kind: ToHost.EmailAnswer; email: string | null }
+  | { kind: ToHost.SaveKeys; vars: { key: string; value: string }[] }
+  | { kind: ToHost.PlansList }
+  | { kind: ToHost.PlanStart; agent: string }
+  | { kind: ToHost.PlanCode; agent: string; code: string }
+  | { kind: ToHost.PlanCancel; agent: string }
+  | { kind: ToHost.PlanLeave; agent: string };
 
 export type Authored = HostMessage & { by?: Author };
 
@@ -1959,7 +1974,7 @@ export type ViewMessage =
   | { kind: ToView.Awake; machine: string | null }
   | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.TreeSwitch; state: TreeSwitch }
-  | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
+  | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null; draft?: ChatRow }
   | { kind: ToView.ImportSessions; rows: SessionRow[] }
   | { kind: ToView.ImportResult; error: string | null }
   | { kind: ToView.Approvals; approvals: ApprovalRow[] }
@@ -1973,6 +1988,8 @@ export type ViewMessage =
   | { kind: ToView.Personas; personas: BuyerPersona[]; unreadable: UnreadablePersona[] }
   | { kind: ToView.Reviews; notes: ReviewNote[] }
   | { kind: ToView.RemoteWrite; path: string; agent: string }
+  | { kind: ToView.KeysSaved; ok: boolean; reason?: string }
+  | { kind: ToView.Plans; plans: PlanRow[] }
   | { kind: ToView.Adapters; rows: AdapterRow[] }
   | { kind: ToView.Version; version: AgentVersion | null }
   | { kind: ToView.Git; view: GitView }

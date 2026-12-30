@@ -32,6 +32,8 @@ const everyAction = (sent: HostMessage[]) => sent.filter((message) => message.ki
 
 const actions = (sent: HostMessage[]) => everyAction(sent).filter((action) => action !== VoiceTalkAction.Warm);
 
+const letGo = () => (voiceTalk.release(), voiceTalk.tap());
+
 const hold = () => {
   voiceTalk.press(300);
   vi.advanceTimersByTime(HOLD_MS);
@@ -44,10 +46,29 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the menu', () => {
+  it('opens on the click and not when the finger lifts, so the click cannot land on what just opened', () => {
+    const { log } = setup();
+    voiceTalk.press(300);
+    voiceTalk.release();
+    expect(log).toEqual([]);
+
+    voiceTalk.tap();
+    expect(log).toEqual(['open-menu']);
+  });
+
+  it('stays shut after a long press', () => {
+    const { log } = setup();
+    hold();
+    letGo();
+    expect(log).toEqual([]);
+  });
+});
+
 describe('a second short press', () => {
   it('closes the menu the first one opened and starts nothing', () => {
     const { sent, log } = setup({}, undefined, true);
-    const tap = () => (voiceTalk.press(300), voiceTalk.release());
+    const tap = () => (voiceTalk.press(300), letGo());
     tap();
     vi.advanceTimersByTime(100);
     tap();
@@ -61,7 +82,7 @@ describe('the face as a button', () => {
   it('holding 250 ms starts listening, and releasing sends', () => {
     const { sent } = setup();
     hold();
-    voiceTalk.release();
+    letGo();
 
     expect(actions(sent)).toEqual([VoiceTalkAction.StartHold, VoiceTalkAction.Finish]);
   });
@@ -70,7 +91,7 @@ describe('the face as a button', () => {
     const { sent, log } = setup();
     voiceTalk.press(300);
     vi.advanceTimersByTime(HOLD_MS - 50);
-    voiceTalk.release();
+    letGo();
     vi.advanceTimersByTime(HOLD_MS);
 
     expect(actions(sent)).toEqual([]);
@@ -81,7 +102,7 @@ describe('the face as a button', () => {
     const { sent } = setup();
     hold();
     voiceTalk.move(300 - 80);
-    voiceTalk.release();
+    letGo();
 
     expect(actions(sent)).toEqual([VoiceTalkAction.StartHold, VoiceTalkAction.Lock]);
   });
@@ -89,9 +110,9 @@ describe('the face as a button', () => {
   it('a double press locks, closing the menu the first press opened', () => {
     const { sent, log } = setup();
     voiceTalk.press(300);
-    voiceTalk.release();
+    letGo();
     voiceTalk.press(300);
-    voiceTalk.release();
+    letGo();
 
     expect(log).toEqual(['open-menu', 'close-menu']);
     expect(actions(sent)).toEqual([VoiceTalkAction.StartLocked]);
@@ -100,9 +121,9 @@ describe('the face as a button', () => {
   it('Esc ends hands free', () => {
     const { sent } = setup();
     voiceTalk.press(300);
-    voiceTalk.release();
+    letGo();
     voiceTalk.press(300);
-    voiceTalk.release();
+    letGo();
     voiceTalk.escape();
 
     expect(actions(sent)).toEqual([VoiceTalkAction.StartLocked, VoiceTalkAction.Cancel]);
@@ -119,9 +140,9 @@ describe('the face as a button', () => {
 
 function lock() {
   voiceTalk.press(300);
-  voiceTalk.release();
+  letGo();
   voiceTalk.press(300);
-  voiceTalk.release();
+  letGo();
 }
 
 describe('hands free', () => {
@@ -174,7 +195,7 @@ describe('hands free', () => {
     const { sent } = setup();
     lock();
     voiceTalk.press(300);
-    voiceTalk.release();
+    letGo();
 
     expect(actions(sent).at(-1)).toBe(VoiceTalkAction.Cancel);
   });
@@ -265,9 +286,9 @@ describe('the first time', () => {
   it('says why before opening the microphone, and waits for the person', () => {
     const { sent } = unseen();
     voiceTalk.press(300);
-    voiceTalk.release();
+    letGo();
     voiceTalk.press(300);
-    voiceTalk.release();
+    letGo();
 
     expect(voiceTalk.view.intro).toBe(true);
     expect(actions(sent)).toEqual([]);
@@ -276,7 +297,7 @@ describe('the first time', () => {
   it('starts hands free once the person goes on, and never asks again', () => {
     const { sent, marks } = unseen();
     hold();
-    voiceTalk.release();
+    letGo();
     voiceTalk.continueIntro();
 
     expect(actions(sent)).toEqual([VoiceTalkAction.StartLocked]);
@@ -311,7 +332,7 @@ describe('preparing the engine on the first touch', () => {
     const { sent } = setup();
     hold();
     voiceTalk.move(300 - 80);
-    voiceTalk.release();
+    letGo();
     voiceTalk.press(300);
 
     expect(everyAction(sent).filter((action) => action === VoiceTalkAction.Warm)).toHaveLength(1);

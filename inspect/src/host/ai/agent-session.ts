@@ -40,7 +40,7 @@ export type ToolView = { id: string; title: string; kind: string; status: ToolSt
 
 export type PlanEntryView = { content: string; status: string };
 
-export type ModeView = { id: string; name: string; description: string; group?: string; credits?: number; zeroRetention?: true };
+export type ModeView = { id: string; name: string; description: string; group?: string; credits?: number; zeroRetention?: true; popular?: number; fresh?: true };
 
 export enum ConfigCategory {
   Model = 'model',
@@ -88,7 +88,7 @@ export type AgentFiles = {
   write: (path: string, content: string) => Promise<void>;
 };
 
-export type Launch = { command: string; args: string[]; env?: Record<string, string> };
+export type Launch = { command: string; args: string[]; env?: Record<string, string>; cleanEnv?: true };
 
 export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> } | { name: string; type: 'http' | 'sse'; url: string; headers: Record<string, string> };
 

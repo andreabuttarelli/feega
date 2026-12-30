@@ -63,6 +63,12 @@ describe('cloud api client Feega credits', () => {
     expect(await api.credits()).toEqual({ balance: 900, monthly: 500, plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
   });
 
+  it('carries the models that stand out', async () => {
+    const { api } = recorder(200, { balance: 9, buyUrl: '', enabled: true, edits: { a: 1 }, popular: ['a'], fresh: ['b'] });
+
+    expect(await api.credits()).toMatchObject({ popular: ['a'], fresh: ['b'] });
+  });
+
   it('points the editor models at the metered gateway of the same web app', () => {
     expect(recorder(200, {}).api.gatewayUrl).toBe('https://oh.test/api/v1/ai');
   });

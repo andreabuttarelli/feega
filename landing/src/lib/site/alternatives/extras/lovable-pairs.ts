@@ -68,7 +68,7 @@ export const LOVABLE_CODEX: Extras = {
       head: TABLE_HEAD('Codex'),
       rows: [
         ['Where the code lives', `In a Lovable project, synced to a new repository (${cite(LOVABLE_GITHUB)})`, 'In your local repo', 'In your local repo'],
-        ['Pricing model', `Free 5 daily build credits, Pro from $25 a month (${cite(LOVABLE_PLANS)}, 22 November 2026)`, 'Sign in with a ChatGPT plan or an API key', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial'],
+        ['Pricing model', `Free 5 daily build credits, Pro from $25 a month (${cite(LOVABLE_PLANS)}, 22 November 2026)`, 'Sign in with a ChatGPT plan or an API key', 'Editor free, Apache-2.0. Feega Cloud from €20 a month for the whole team'],
         ['Export and git', 'New repository on connect; ZIP to import', 'Your git, with checkpoints before and after a task', 'Writes files; you commit'],
         ['Local or cloud', 'Hosted', `CLI, IDE extension and desktop app run locally; Codex Web is cloud (${cite(CODEX_REPO)})`, 'Local, needs your dev server'],
         ['Visual editing', 'Preview after each prompt', 'None in the terminal', 'Properties bar on the running page'],
@@ -113,7 +113,7 @@ export const LOVABLE_CURSOR: Extras = {
       head: TABLE_HEAD('Cursor'),
       rows: [
         ['Where the code lives', `In a Lovable project, synced to a new repository (${cite(LOVABLE_GITHUB)})`, 'In your workspace on disk', 'In your workspace on disk'],
-        ['Pricing model', `Free 5 daily build credits, Pro from $25 a month (${cite(LOVABLE_PLANS)}, 22 November 2026)`, 'Per your Cursor plan', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial'],
+        ['Pricing model', `Free 5 daily build credits, Pro from $25 a month (${cite(LOVABLE_PLANS)}, 22 November 2026)`, 'Per your Cursor plan', 'Editor free, Apache-2.0. Feega Cloud from €20 a month for the whole team'],
         ['Export and git', 'ZIP in, new repository out', 'Your git, with checkpoints inside the agent', 'Writes files; you commit'],
         ['Local or cloud', 'Hosted', `Desktop editor (${cite(CURSOR_AGENT)})`, 'Extension in the editor, or npx feega'],
         ['Visual editing', 'Preview after a prompt', `Design Mode: annotate, then the agent edits (${cite(CURSOR_DESIGN)})`, 'Set values yourself, see the diff'],

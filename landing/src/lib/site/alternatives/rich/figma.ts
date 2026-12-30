@@ -13,7 +13,7 @@ export const FIGMA: Rich = {
       ['How it reaches code', 'Handoff, then a developer rebuilds it', 'It is already in the source file'],
       ['Code access', 'Dev Mode reads code through MCP; Make local is a closed beta on the Mac app', 'Edits your repo directly'],
       ['Team collaboration', 'Strong, built in', 'Live links for real-time editing; content editors and viewers free'],
-      ['Cost', 'Paid plans per seat', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial'],
+      ['Cost', 'Paid plans per seat', 'Editor free, Apache-2.0. Feega Cloud from €20 a month for the whole team'],
       ['Uses AI', 'Optional features', 'None for hand edits; flows, personas and agent teams run on your own agent']
     ]
   ),
@@ -63,7 +63,7 @@ export const FIGMA: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Figma charges per seat. Its pricing page in December 2026 lists a free Starter plan, Professional at $16 for a Full seat and $12 for a Dev seat, and Organization at $55 and $25 on annual billing, with AI credits per seat. Check the page for current numbers.',
-      'Feega’s editor is free and open source. Live collaboration is in Feega Teams, from €15 per editor a month after a 7-day free trial, with content editors and viewers free. The honest cost is the missing feature: Feega has no shared design library or drawing canvas.'
+      'Feega’s editor is free and open source. Live collaboration comes with every Feega Cloud plan, from €20 a month for the whole team, with unlimited editors. The honest cost is the missing feature: Feega has no shared design library or drawing canvas.'
     ]
   },
   stepsHeading: 'Try Feega on a shipped page in five steps',

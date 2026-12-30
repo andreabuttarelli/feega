@@ -165,10 +165,10 @@ async function forward(request: Request, orgId: string, deps: ProxyDeps, route: 
   if (!reply.ok) {
     await release(deps, requestId);
 
-    return (await isOutOfFunds(deps.upstream.kind, reply)) ? await outOfFunds(deps, reply.status) : reply;
+    return (await isOutOfFunds(deps.upstream.kind, reply, body.model)) ? await outOfFunds(deps, reply.status) : reply;
   }
 
-  const worth = (seen: Metered) => Math.max(millicreditsAt(route.settledPrice(seen.model) ?? price, seen.usage), millicreditsOfCost(seen.costUsd ?? 0));
+  const worth = (seen: Metered) => (seen.costUsd ? millicreditsOfCost(seen.costUsd) : millicreditsAt(route.settledPrice(seen.model) ?? price, seen.usage));
 
   let recorded = -PROGRESS_STEP_MILLICREDITS;
 

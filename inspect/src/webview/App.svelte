@@ -364,6 +364,7 @@
   import SharePanel from './SharePanel.svelte';
   import type { SharePanelProps } from './share-panel-props';
   import PhoneDialog from './PhoneDialog.svelte';
+  import KeysAsk from './KeysAsk.svelte';
   import { PhoneState } from '../host/phone-port';
   import PublishButton from './PublishButton.svelte';
   import { NO_PUBLISH, type Publish } from './publish-button';
@@ -522,6 +523,7 @@ import { canvasSurface } from './canvas-surface';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
   import { PageSheet } from './page-sheet';
+  import { serverLook } from './server-look';
   import { serverRow } from './server-rows';
   import { logoRows } from './logo-rows';
   import NewPageCta from './NewPageCta.svelte';
@@ -5219,6 +5221,15 @@ import { canvasSurface } from './canvas-surface';
       }
     },
     [ToView.Server]: (m) => ((trouble = troubleAfter(trouble, m)), (server = m.state), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
+    [ToView.KeysSaved]: (m) => {
+      keysSaving = false;
+      if (!m.ok) {
+        keysProblem = m.reason ?? 'The keys could not be saved.';
+        return;
+      }
+      keysProblem = '';
+      keysOpen = false;
+    },
     [ToView.Logs]: logsHeard,
     [ToView.Checkpoints]: checkpointsHeard,
     [ToView.TitleUpdated]: titleHeard,
@@ -5385,6 +5396,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Agents]: (m) => (agents = m.found),
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
+    [ToView.Plans]: aiHeard,
     [ToView.AiCredits]: aiHeard,
     [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
     [ToView.VoiceOffer]: voiceOfferHeard,
@@ -6661,6 +6673,12 @@ import { canvasSurface } from './canvas-surface';
     onshow: () => toHost({ kind: ToHost.AuditPaths })
   });
   let trouble = $state.raw<StartProblem | null>(null);
+  let keysOpen = $state(false);
+  let keysSaving = $state(false);
+  let keysProblem = $state('');
+  let keysSeen = $state('');
+  const canSaveKeys = $derived(!account.visitor || (Boolean(share?.cloudProject ?? cloudWork.work?.project) && cloudMember));
+  const missingEnvNames = $derived((appChoices ? null : trouble)?.env ?? []);
 
   const SHOW_LOGS = { label: 'show logs', run: () => openLogs(true) };
   const TRY_AGAIN = { label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) };
@@ -6691,8 +6709,20 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    const broken = trouble;
-    syncAsk('server', broken ? [{ id: 'server', text: broken.sentence, actions: [{ label: 'ask Feego to fix it', run: () => askAiAbout(fixAsk(broken)) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
+    const broken = appChoices ? null : trouble;
+    const envProject = share?.cloudProject ?? cloudWork.work?.project;
+    const retry = envProject ? [TRY_AGAIN] : [];
+    const envAction = broken?.env?.length && canSaveKeys ? [{ label: 'add the keys', run: () => ((keysProblem = ''), (keysOpen = true)) }] : broken?.env?.length && envProject ? [{ label: 'Environment variables', run: () => window.open(envPageUrlOf(envProject), '_blank', 'noopener') }] : [];
+    syncAsk('server', broken ? [{ id: 'server', text: broken.sentence, actions: [...envAction, ...retry, { label: 'ask Feego to fix it', run: () => askAiAbout(fixAsk(broken)) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
+    if (!broken?.env?.length || !canSaveKeys) {
+      return;
+    }
+    const key = [...broken.env].sort().join(',');
+    if (key !== untrack(() => keysSeen)) {
+      keysSeen = key;
+      keysProblem = '';
+      keysOpen = true;
+    }
   });
 
   $effect(() => {
@@ -8748,6 +8778,28 @@ import { canvasSurface } from './canvas-surface';
   {#if pageSheet}<Dialog label={pageSheet} testid="page-sheet" size={DialogSize.Small} onescape={() => (pageSheet = null)} onclose={() => (pageSheet = null)}>{#if pageSheet === PageSheet.New}<NewPage items={libraryItems} oncreate={createPage} ondone={() => (pageSheet = null)} />{:else if pageSheet === PageSheet.Seo}{@render seoEditor()}{:else}<AddWebPage bind:editing={() => true, (on) => on || (pageSheet = null)} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={(at) => ((pageSheet = null), openExternal(at))} />{/if}</Dialog>{/if}
   {#if loosePage}<RailPopover label={loosePage} testid="loose-page" onclose={() => (loosePage = null)}>{#if loosePage === LogoPage.Goals}{@render goalsPage()}{:else}{@render routinesPage()}{/if}</RailPopover>{/if}
   {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
+  {#if keysOpen && missingEnvNames.length && canSaveKeys}
+    <KeysAsk
+      names={missingEnvNames}
+      saving={keysSaving}
+      problem={keysProblem}
+      onsave={(vars) => {
+        keysSaving = true;
+        keysProblem = '';
+        toHost({ kind: ToHost.SaveKeys, vars });
+      }}
+      onask={() => {
+        keysOpen = false;
+        if (trouble) {
+          askAiAbout(fixAsk(trouble));
+        }
+      }}
+      onclose={() => {
+        keysOpen = false;
+        keysProblem = '';
+      }}
+    />
+  {/if}
   {#if connectors.open}<ConnectorsDialog view={connectors.view} onsignin={() => (home.place === HomePlace.Project ? toHost({ kind: ToHost.SignIn }) : greeter.ports.signIn())} onlist={(filter) => toHost({ kind: ToHost.AppsList, filter })} onconnect={(toolkit) => toHost({ kind: ToHost.AppsConnect, toolkit })} ondisconnect={(toolkit, filter) => toHost({ kind: ToHost.AppsDisconnect, toolkit, filter })} onclose={closeConnectors} />{/if}
   <DesignSwipe pageUrl={url ?? ''} />
   {#if figmaOpen}<FigmaImport start={figmaStart} onsource={(source) => source === ImportSource.Penpot && openPenpot()} withPenpot={settings?.[SettingKey.Penpot] === true} onfeego={(file) => handOff({ source: DesignKind.Figma, file })} view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => (designSeen(file), toHost({ kind: ToHost.FigmaDiff, file }))} onpaste={(html) => toHost({ kind: ToHost.FigmaImportPaste, html })} onfile={(base64) => toHost({ kind: ToHost.FigmaImportFile, base64 })} onpictures={(files) => toHost({ kind: ToHost.FigmaImportPictures, files })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onpick={(id, edit) => toHost({ kind: ToHost.FigmaPick, id, edit })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onclose={() => (figmaOpen = false)} onundo={() => toHost({ kind: ToHost.Undo })} onopen={openMade} onplace={(name) => ((leftTab = LeftTab.Components), showToast(`Select an element, then press + on ${name} in Components`))} >{#snippet penpotFlow()}<PenpotImport view={penpot} onkey={(instance, key) => toHost({ kind: ToHost.PenpotKey, instance, key })} onread={(file, consent) => toHost({ kind: ToHost.PenpotRead, file, consent })} ontokens={() => toHost({ kind: ToHost.PenpotTokens })} onboard={(board) => toHost({ kind: ToHost.PenpotBoard, board, at: picked ? sourceText(picked.source) : null })} onapply={(keys) => toHost({ kind: ToHost.PenpotApply, keys })} onfeego={(file) => handOff({ source: DesignKind.Penpot, file })} onopen={(url) => toHost({ kind: ToHost.External, url })} onclose={() => (figmaOpen = false)} />{/snippet}{#snippet pencilFlow()}<PencilImport files={penFiles} error={handoffError} onlist={() => toHost({ kind: ToHost.DesignFiles })} onfile={(file) => handOff({ source: DesignKind.Pencil, file })} onupload={(name, base64) => handOff({ source: DesignKind.Pencil, upload: { name, base64 } })} />{/snippet}</FigmaImport>{/if}
@@ -8833,7 +8885,7 @@ import { canvasSurface } from './canvas-surface';
     <StageWait />
     {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
   {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : true)}
-    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={url ? LOADING_LINE.toLowerCase() : ''} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
+    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={url ? LOADING_LINE.toLowerCase() : server === ServerState.Running || server === ServerState.Stopped ? '' : server === ServerState.Detecting && serverReason ? serverReason : serverLook(server).label} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
   {/if}
   {#if row.centre === Centre.Cms}{@render centreBody()}{/if}
     {#if workTabs.length === 0}<div class="tab-view" data-testid="pages-coming"><p class="pages-coming">pages show up here as they are made</p></div>{/if}

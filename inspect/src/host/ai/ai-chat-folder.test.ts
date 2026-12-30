@@ -286,7 +286,7 @@ it('puts the second chat in its own copy when another chat is working and alread
   expect(begun).toHaveLength(1);
   expect(placed.get(second)).toBeTruthy();
   expect(seen.openedBy.get(second)).toEqual([project, placed.get(second)]);
-  expect(seen.resumedBy.get(second)).toEqual([null, 's1']);
+  expect(seen.resumedBy.get(second)).toEqual([null, null]);
   const notes = stored().find((record) => record.id === second)!.items.filter((item) => item.kind === ItemKind.Note).map((item) => item.text);
   expect(notes).toEqual([COPY_NOTE]);
   finish[1]();
@@ -463,4 +463,51 @@ it('keeps a chat in the shared folder when only its own helper is writing', asyn
   expect(begun).toEqual([]);
   finish.forEach((end) => end());
   await Promise.all([kidTurn, parentTurn]);
+});
+
+it('opens a chat again in its own copy when the copy is made while it is still opening', async () => {
+  const { runs, placed } = copiesFor();
+  const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
+  await chat.start(AcpId.OpenCode);
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+  writeFileSync(join(project, 'a.css'), 'blue');
+
+  let begin = () => undefined as void;
+  seen.start = new Promise((go) => (begin = go));
+  const opening = chat.start(AcpId.OpenCode);
+  const second = chat.rows().find((row) => row.id !== 'chat-1')!.id;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => placed.get(second)).toBeTruthy();
+  begin();
+  await opening;
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(seen.sentIn.at(-1)!.cwd).toBe(placed.get(second));
+  finish[1]();
+  finish[0]();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
+it('resumes a session only in the folder where it began', async () => {
+  const at = { agent: AcpId.OpenCode, createdAt: 1, updatedAt: 1, title: 'kept', mode: null, modes: [], configs: [], chosen: {}, items: [], sessionId: 's0' };
+  const { chat, seen, finish, other } = setup([{ ...at, id: 'here' }, { ...at, id: 'moved' }] as unknown as ChatRecord[]);
+  chat.list();
+  const turns = ['here', 'moved'].map((id) => chat.send('go on', null, [], id));
+  await expect.poll(() => finish.length).toBe(2);
+  finish.splice(0).forEach((end) => end());
+  await Promise.all(turns);
+  chat.close();
+  expect(seen.resumedBy.get('here')).toEqual(['s0']);
+
+  const stay = chat.send('again', null, [], 'here');
+  await expect.poll(() => finish.length).toBe(1);
+  seen.root = other;
+  const move = chat.send('again', null, [], 'moved');
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(seen.resumedBy.get('here')).toEqual(['s0', 's1']);
+  expect(seen.resumedBy.get('moved')).toEqual(['s0', null]);
+  finish.forEach((end) => end());
+  await Promise.all([stay, move]);
 });

@@ -67,7 +67,7 @@ describe('chat completions through the same proxy', () => {
     const sent = JSON.parse(String(init.body));
     expect(url).toBe('https://gateway.test/v1/chat/completions');
     expect((init.headers as Headers).get('authorization')).toBe(`Bearer ${KEY}`);
-    expect(sent.providerOptions).toEqual({ gateway: { only: ['openai'], zeroDataRetention: true, disallowPromptTraining: true } });
+    expect(sent.providerOptions).toEqual({ gateway: { only: ['openai'], sort: 'cost', zeroDataRetention: true, disallowPromptTraining: true } });
     expect(sent.stream_options).toEqual({ include_usage: true });
     expect(ledger.holds).toHaveLength(1);
     expect(ledger.holds[0].credits).toBeGreaterThan(0);
@@ -80,6 +80,17 @@ describe('chat completions through the same proxy', () => {
 
     const microUsd = 600 * 2 + 100 * 10 + 400 * 0.2;
     expect(ledger.settled.get('req-1')).toBe(Math.ceil(microUsd * 0.1 * 1.15 - 1e-9));
+  });
+
+  it.each([
+    ['cheaper', 0.0005],
+    ['dearer', 0.05]
+  ])('charges what a %s host really cost, plus our 15 percent', async (_case, gateway_cost) => {
+    const { deps, ledger } = setup(() => completion({ prompt_tokens: 1000, completion_tokens: 100, gateway_cost }));
+
+    await (await forwardChat(chat(), ORG, deps)).text();
+
+    expect(ledger.settled.get('req-1')).toBe(Math.ceil(gateway_cost * 100_000 * 1.15 - 1e-9));
   });
 
   it('does not sell a model the catalogue has no price for', async () => {
@@ -109,6 +120,26 @@ describe('chat completions through the same proxy', () => {
 
     expect(response.status).toBe(503);
     expect(deps.alert).toHaveBeenCalled();
+    expect(ledger.released).toEqual(['req-1']);
+  });
+
+  const FREE_PRICE: ModelPrice = { models: ['recursive/flint-v1.1'], gateway: 'recursive/flint-v1.1', input: 0, write5m: 0, write1h: 0, read: 0, output: 0 };
+
+  it('charges nothing for a free model', async () => {
+    const { deps, ledger } = setup(() => completion({ prompt_tokens: 1000, completion_tokens: 100, gateway_cost: 0 }), async () => FREE_PRICE);
+
+    await (await forwardChat(chat({ model: 'recursive/flint-v1.1' }), ORG, deps)).text();
+
+    expect(ledger.settled.get('req-1')).toBe(0);
+  });
+
+  it('passes on a busy free model without telling the owner that the money ran out', async () => {
+    const { deps, ledger } = setup(() => new Response('{}', { status: 429 }), async () => FREE_PRICE);
+
+    const response = await forwardChat(chat({ model: 'recursive/flint-v1.1' }), ORG, deps);
+
+    expect(response.status).toBe(429);
+    expect(deps.alert).not.toHaveBeenCalled();
     expect(ledger.released).toEqual(['req-1']);
   });
 

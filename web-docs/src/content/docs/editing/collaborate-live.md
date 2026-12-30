@@ -11,9 +11,9 @@ Share the app you are editing and teammates open it in their browser, see the sa
 
 Click **Share** in the editor header. The popover shows **Live** or **Offline** next to the title.
 
-- Signed out, it asks you to **Sign in to Feega**. The editor keeps working without an account. After you sign in, a team without seats sees the upgrade prompt below.
-- Signed in without a seat, it says **Live share is part of Feega Teams** and shows **Upgrade**, which opens your billing page. Nothing starts until the team has a subscription.
-- Signed in with a seat and offline, name the project, choose who can open the link, then **Start live link**. **Anyone with the link** is selected every time. The first time, Feega explains that your dev server goes on the internet for the people you invite.
+- Signed out, it asks you to **Sign in to Feega**. The editor keeps working without an account. After you sign in, a team without a Feega Cloud plan sees the upgrade prompt below.
+- Signed in without a Feega Cloud plan, it says **Live share is part of Feega Cloud** and shows **Upgrade**, which opens your billing page. Nothing starts until the team has a plan.
+- Signed in with a Feega Cloud plan and offline, name the project, choose who can open the link, then **Start live link**. **Anyone with the link** is selected every time. The first time, Feega explains that your dev server goes on the internet for the people you invite.
 - While live, the popover shows the link, who can open it, who is here and when it ends. The link field has two buttons: **Open in a browser** opens it in a new tab, and **Copy link** copies it, showing a check mark for a moment. **Stop sharing** ends the session.
 
 Opening the popover again while the session is live shows the same link: nothing starts twice.
@@ -25,13 +25,13 @@ Opening the popover again while the session is live shows the same link: nothing
 
 ## Plans and editors
 
-Live share, collaborators-only links and real-time collaboration are part of Feega Teams: from €15 or $15 per editor per month, or €12 on the annual plan, after a 7-day free trial, a seat for every editor who shares. Content editors and viewers are always free and unlimited, so guests who open a link never cost a seat.
+Live share, collaborators-only links and real-time collaboration come with every Feega Cloud plan: from €20 or $20 a month for the whole team, with unlimited editors. Content editors and viewers are included, so guests who open a link add no cost. There are no seats, and plans are monthly only. A live link holds up to 10 people.
 
-- Without a subscription, nobody on the team can start a Live link, alone or in a team. The editor keeps working on your computer.
-- With a subscription, every editor shares by link or with collaborators only.
-- A Live link that was already running when a subscription ends keeps running until it ends. Feega does not close it or delete anything.
+- Without a Feega Cloud plan, nobody on the team can start a Live link, alone or in a team. The editor keeps working on your computer.
+- With a Feega Cloud plan, every editor shares by link or with collaborators only.
+- A Live link that was already running when a Feega Cloud plan ends keeps running until it ends. Feega does not close it or delete anything.
 
-An admin adds developers from the team page. Adding a developer raises the subscription by one seat, and removing one lowers it. Promoting a viewer to developer takes a seat too. On a team without a subscription, inviting a developer is refused, and a developer invite sent earlier joins as a viewer.
+An admin adds developers from the team page. Inviting or promoting an editor, content editor or viewer does not change the bill: one price covers the whole team. On a team without a Feega Cloud plan, inviting a developer is refused, and a developer invite sent earlier joins as a viewer.
 
 The session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.
 

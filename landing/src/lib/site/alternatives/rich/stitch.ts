@@ -14,7 +14,7 @@ export const STITCH: Rich = {
       ['Your repo', 'Stitch Loop opens pull requests, waitlist only', 'Edited directly'],
       ['Design rules file', 'DESIGN.md', 'Your own CSS or Tailwind'],
       ['Uses AI', 'Yes', 'No, no tokens'],
-      ['Cost', 'Google’s pages do not state a price', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial']
+      ['Cost', 'Google’s pages do not state a price', 'Editor free, Apache-2.0. Feega Cloud from €20 a month for the whole team']
     ]
   ),
   highlights: [
@@ -54,7 +54,7 @@ export const STITCH: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Google’s Stitch pages did not state a price when we checked, so we cannot compare numbers. Read its current terms before you plan around it.',
-      'Feega’s editor is free, and a hand edit calls no model, so there is nothing to meter. Feega Teams is from €15 per editor a month after a 7-day free trial, with content editors and viewers free.'
+      'Feega’s editor is free, and a hand edit calls no model, so there is nothing to meter. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
     ]
   },
   stepsHeading: 'Try Feega on a shipped page in five steps',

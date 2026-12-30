@@ -3,9 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const orgBillingById = vi.fn();
 const portalLink = vi.fn();
 const ensureOrgCustomer = vi.fn();
-const createSubscriptionCheckout = vi.fn();
-const hadSubscription = vi.fn(async () => false);
-const subscriptionPriceId = vi.fn();
 const createOneTimeCreditCheckout = vi.fn();
 const billingGrantsReady = vi.fn();
 
@@ -19,9 +16,6 @@ vi.mock('$lib/server/billing-links', () => ({
 }));
 vi.mock('$lib/server/stripe', () => ({
 	ensureOrgCustomer: (...args: unknown[]) => ensureOrgCustomer(...args),
-	createSubscriptionCheckout: (...args: unknown[]) => createSubscriptionCheckout(...args),
-	hadSubscription: () => hadSubscription(),
-	subscriptionPriceId: (...args: unknown[]) => subscriptionPriceId(...args),
 	createOneTimeCreditCheckout: (...args: unknown[]) => createOneTimeCreditCheckout(...args)
 }));
 vi.mock('$lib/server/billing-readiness', () => ({
@@ -36,7 +30,7 @@ vi.mock('$lib/credit-ladder', async (original) => ({
 	}
 }));
 
-import { buyOneTime, subscribe } from './settings-actions';
+import { buyOneTime } from './settings-actions';
 
 function ownerSupabase() {
 	const memberships = [{ role: 'owner', orgs: { id: 'org-1', name: 'Acme', slug: 'acme' } }];
@@ -82,59 +76,6 @@ function formEvent(fields: Record<string, string> = {}) {
 beforeEach(() => {
 	vi.clearAllMocks();
 	billingGrantsReady.mockResolvedValue(true);
-});
-
-describe('subscribe — the one plan', () => {
-	it('redirects straight to a real Checkout Session on the plan price', async () => {
-		orgBillingById.mockResolvedValue(ORG_BILLING_NO_SUBSCRIPTION);
-		subscriptionPriceId.mockResolvedValue('price_sub_9');
-		ensureOrgCustomer.mockResolvedValue('cus_org');
-		createSubscriptionCheckout.mockResolvedValue('https://checkout.stripe.com/c/pay/cs_test_sub');
-
-		await expect(subscribe(formEvent())).rejects.toMatchObject({
-			status: 303,
-			location: 'https://checkout.stripe.com/c/pay/cs_test_sub'
-		});
-		expect(createSubscriptionCheckout).toHaveBeenCalledWith(
-			expect.objectContaining({
-				customerId: 'cus_org',
-				orgId: 'org-1',
-				priceId: 'price_sub_9',
-				credits: 500,
-				quantity: 2,
-				successUrl: 'https://feega.test/app/settings/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}',
-				cancelUrl: 'https://feega.test/app/settings/billing?checkout=canceled'
-			})
-		);
-	});
-
-	it('refuses a second subscription and never sends the owner to switch plan', async () => {
-		orgBillingById.mockResolvedValue(ORG_BILLING_WITH_SUBSCRIPTION);
-
-		const result = await subscribe(formEvent());
-		expect(result).toMatchObject({ status: 409, data: { billingError: expect.stringMatching(/already subscribed/i) } });
-		expect(createSubscriptionCheckout).not.toHaveBeenCalled();
-		expect(portalLink).not.toHaveBeenCalled();
-	});
-
-	it('fails plainly when the plan has no Stripe price configured, instead of minting a broken session', async () => {
-		orgBillingById.mockResolvedValue(ORG_BILLING_NO_SUBSCRIPTION);
-		subscriptionPriceId.mockResolvedValue(undefined);
-
-		const result = await subscribe(formEvent());
-		expect(result).toMatchObject({ status: 400, data: { billingError: expect.stringMatching(/not configured/i) } });
-		expect(createSubscriptionCheckout).not.toHaveBeenCalled();
-	});
-
-	it('refuses to sell when a grant could not land — the sync engine trigger is not there yet', async () => {
-		billingGrantsReady.mockResolvedValue(false);
-		orgBillingById.mockResolvedValue(ORG_BILLING_NO_SUBSCRIPTION);
-
-		const result = await subscribe(formEvent());
-		expect(result).toMatchObject({ status: 409, data: { billingError: expect.stringMatching(/open soon/i) } });
-		expect(orgBillingById).not.toHaveBeenCalled();
-		expect(createSubscriptionCheckout).not.toHaveBeenCalled();
-	});
 });
 
 describe('buyOneTime — the three top-ups', () => {

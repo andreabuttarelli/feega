@@ -27,12 +27,12 @@ export const CATEGORY_COPY: Readonly<Record<Category, CategoryCopy>> = {
     paragraphs: [
       'A page is an ordered stack of sections from this library: a navbar, a hero, the blocks that explain and prove, pricing, a call to action and a footer. Instead of assembling a landing page one section at a time, you insert the whole stack at once and then edit, reorder or remove the parts.',
       'Every part of a page is an item you can also open on its own. The page lists them in order and links to each one, so you can read the code of a single section, swap it for another variant of the same type, or keep only the parts you need.',
-      'Pages follow the collection of their sections. The Feega landing uses the plain Feega sections and reads the shared --feega-* tokens, so changing the accent colour or font restyles the whole page in light and dark. The Glitch landing is built from the Glitch collection and is part of Feega Teams, because its sections are.',
-      'A page is free when all its parts are free, and included in Feega Teams when any part is. Free pages have a live preview that stacks the real sections, while Teams pages show a recorded preview.'
+      'Pages follow the collection of their sections. The Feega landing uses the plain Feega sections and reads the shared --feega-* tokens, so changing the accent colour or font restyles the whole page in light and dark. The Glitch landing is built from the Glitch collection and is part of Feega Cloud, because its sections are.',
+      'A page is free when all its parts are free, and included in Feega Cloud when any part is. Free pages have a live preview that stacks the real sections, while Feega Cloud pages show a recorded preview.'
     ],
     faq: [
       { q: 'Can I change the sections of a page?', a: 'Yes. A page is only an ordered list of sections. Once inserted, each section is your own code to edit, move or delete.' },
-      { q: 'Why is a page in Feega Teams?', a: 'A page is included in Feega Teams when at least one of its sections is. The free sections inside it stay free on their own.' }
+      { q: 'Why is a page in Feega Cloud?', a: 'A page is included in Feega Cloud when at least one of its sections is. The free sections inside it stay free on their own.' }
     ]
   },
   [Category.Section]: {
@@ -99,7 +99,7 @@ export const HUB_COPY = {
     'Start from the categories if you know what you need, or from your framework if you want to see how the code reads in it.'
   ],
   faq: [
-    { q: 'Are the templates free?', a: 'Yes. Every item in the library is free to copy and use in your own projects, under the Apache-2.0 license. Feega Teams adds the Teams templates.' },
+    { q: 'Are the templates free?', a: 'Yes. Every item in the library is free to copy and use in your own projects, under the Apache-2.0 license. Feega Cloud adds the Cloud templates.' },
     { q: 'Which frameworks are covered?', a: 'Svelte 5, React with TypeScript, Vue 3, Astro and plain HTML with CSS. Every item exists in all five, and the code is the same design in each.' },
     { q: 'Do I need Tailwind or a UI library?', a: 'No. Each item ships its own CSS and reads --feega-* tokens, so it works with or without Tailwind.' },
     { q: 'Can I change the colours and fonts?', a: 'Yes. Override the tokens on :root or on any ancestor element. Fonts are Inter Tight and Fragment Mono from Google Fonts, each page lists the weights it needs.' }
@@ -345,24 +345,24 @@ export const COLLECTION_COPY: Readonly<Record<HubCollection, CollectionCopy>> = 
     label: 'Glitch',
     heading: 'Glitch templates',
     title: 'Glitch templates: a dark Y2K landing page kit | Feega',
-    description: `${itemsIn(Collection.Glitch)} dark Y2K templates in Feega Teams: a glitch-art hero, window features, setup-dialog pricing and a full landing page built from them.`,
+    description: `${itemsIn(Collection.Glitch)} dark Y2K templates in Feega Cloud: a glitch-art hero, window features, setup-dialog pricing and a full landing page built from them.`,
     lead: `${itemsIn(Collection.Glitch)} dark, 90s-flavoured templates: seven page sections, one window frame and the landing page that stacks them.`,
     paragraphs: [
       'Glitch is a dark, 90s-flavoured collection for marketing pages. The hero and the closing call to action sit on a seeded glitch-art canvas that fades to black at the edges, with a huge lowercase title and bevelled buttons. Everything else stays on black: a logo strip of placeholder wordmarks, numbered steps in hot pink and a one-line footer.',
       'Where other collections use cards, Glitch uses windows. The features section is three dark windows with pixel window controls, holding a drag canvas, a data table and a deploy progress bar. Pricing is a 90s setup dialog with a gradient title bar, monthly and yearly tabs, plan rows with pixel radios and back and next buttons. The Glitch window is the same frame on its own, with a hard white border, an offset shadow and square bevelled minimise, maximise and close buttons, so you can reuse it anywhere.',
-      'The seven sections stack into the Glitch landing page: hero, logos, features, steps, pricing, call to action and footer. Insert the page to get all of them in order, or insert one section to drop it into a page you already have. Glitch is included in Feega Teams, with a live preview of each item below and the code available to Teams.'
+      'The seven sections stack into the Glitch landing page: hero, logos, features, steps, pricing, call to action and footer. Insert the page to get all of them in order, or insert one section to drop it into a page you already have. Glitch is included in Feega Cloud, with a live preview of each item below and the code available in Feega Cloud.'
     ]
   },
   [Collection.RetroDesktop]: {
     label: 'Retro desktop',
     heading: 'Retro desktop templates',
     title: 'Retro desktop templates: windows, dialogs, web 1.0 | Feega',
-    description: `${itemsIn(Collection.RetroDesktop)} retro templates in Feega Teams: bevelled desktop windows, dialogs, menus and a taskbar, plus a hand-coded early-web homepage.`,
+    description: `${itemsIn(Collection.RetroDesktop)} retro templates in Feega Cloud: bevelled desktop windows, dialogs, menus and a taskbar, plus a hand-coded early-web homepage.`,
     lead: `${itemsIn(Collection.RetroDesktop)} templates from two eras of the early computer: a bevelled desktop and a personal homepage from the guestbook years.`,
     paragraphs: [
       'Retro desktop covers two eras of the early computer. The desktop half is a window manager in miniature: a bevelled window with a gradient title bar and a file well, an alert dialog over a dithered desktop, a menu bar with an open File menu, a copy dialog with raised tabs and a segmented progress bar, a preferences window with every form control, and a taskbar with a launcher menu, open window buttons, a tray and a clock.',
       'The web half is a personal homepage from the guestbook years, set on parchment and a dithered night sky. It has a navigation bar of underlined serif links with pipe separators, a hero with 88x31-style badges, a hit counter and a framed photo, and a blog post with a double gold border and a red drop cap.',
-      'Two composed pages put the halves to work. Retro desktop stacks the desktop scene, the copy dialog and the settings form into one screen. Retro web stacks the link bar, the welcome hero and the article into a homepage. Every item is included in Feega Teams, with a live preview you can open full screen below.'
+      'Two composed pages put the halves to work. Retro desktop stacks the desktop scene, the copy dialog and the settings form into one screen. Retro web stacks the link bar, the welcome hero and the article into a homepage. Every item is included in Feega Cloud, with a live preview you can open full screen below.'
     ]
   }
 };

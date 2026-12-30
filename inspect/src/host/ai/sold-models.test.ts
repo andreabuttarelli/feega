@@ -55,6 +55,21 @@ describe('the model picker when more than Claude is sold', () => {
     ]);
   });
 
+  it('groups the free models under Free, last, with no zero retention mark', () => {
+    const model = picker(soldConfigs(claudeSession(), { ...EDITS, 'recursive/flint-v1.1': 0 }, null));
+
+    expect(model.values.at(-1)).toEqual({ id: 'recursive/flint-v1.1', name: 'Flint v1.1', description: '', group: 'Free', credits: 0 });
+  });
+
+  it('marks the popular models by rank and the new ones, Claude included', () => {
+    const model = picker(soldConfigs(claudeSession(), EDITS, null, { popular: ['deepseek/deepseek-v4.1-flash-1214', 'claude-opus-5-6'], fresh: ['claude-opus-5-6'] }));
+
+    expect(model.values.flatMap(({ id, popular, fresh }) => (popular !== undefined || fresh ? [{ id, popular, fresh }] : []))).toEqual([
+      { id: 'opus', popular: 1, fresh: true },
+      { id: 'deepseek/deepseek-v4.1-flash-1214', popular: 0, fresh: undefined }
+    ]);
+  });
+
   it('leaves out a model that has no price', () => {
     const model = picker(soldConfigs(claudeSession(), { 'openai/gpt-6.2-sol': 5 }, null));
 
@@ -100,6 +115,6 @@ describe('which maker a model value belongs to', () => {
 
 describe('the maker marks in the picker', () => {
   it('has one for every maker Feega sells', () => {
-    expect([...new Set(FEEGA_MODELS.map((model) => model.maker))].filter((maker) => !MAKER_LOGOS[maker])).toEqual([]);
+    expect([...new Set(FEEGA_MODELS.filter((model) => !model.free).map((model) => model.maker))].filter((maker) => !MAKER_LOGOS[maker])).toEqual([]);
   });
 });

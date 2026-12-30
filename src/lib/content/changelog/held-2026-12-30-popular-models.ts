@@ -2,8 +2,8 @@ import type { ChangelogEntry } from './index';
 
 const entry: ChangelogEntry = {
   date: '2026-12-30',
-  title: 'Faster Cloud projects',
-  items: ['A project you already opened in Cloud wakes up without starting from scratch']
+  title: 'Popular and new models',
+  items: ['The model menu opens with the three most used models and marks the new ones']
 };
 
 export default entry;

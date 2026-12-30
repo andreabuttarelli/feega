@@ -224,7 +224,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       if (needed && !box.files.has(needed[1])) {
         return { exitCode: Number(needed[2]), stdout: '', stderr: '' };
       }
-      const stdout = script.includes('-newer') ? String(box.changes) : script.includes('.feega-stage') || script.includes('feega.pid') ? box.stage : script.includes('app_state') ? box.app : null;
+      const stdout = script.includes('-newer') ? String(box.changes) : script.endsWith('app_state') && !script.includes('.feega-stage') ? box.app : script.includes('.feega-stage') || script.includes('feega.pid') ? box.stage : script.includes('app_state') ? box.app : null;
 
       return { exitCode: 0, stdout: stdout ?? '', stderr: '' };
     },

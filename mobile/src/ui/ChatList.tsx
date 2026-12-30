@@ -5,6 +5,7 @@ import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
 import { homeOf, type HomeRow } from '../state/home-chats';
+import { joinedSince } from '../state/joined';
 import { matching, withUnstarted } from '../state/project-rows';
 import { FEEGO } from '../state/speaker';
 import { relativeTo } from '../state/project-path';
@@ -46,11 +47,11 @@ export enum RowGap {
   Tight = 'tight'
 }
 
-type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; look?: ListLook; query?: string; inset?: number; ground?: string; gap?: RowGap };
+type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; onJoined?: (thread: Thread) => void; look?: ListLook; query?: string; inset?: number; ground?: string; gap?: RowGap };
 
 const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
-export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
+export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
   const spacing = gap === RowGap.Tight ? styles.tight : null;
   const transport = useTransport();
   const { project } = useApp();
@@ -61,6 +62,9 @@ export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, que
   const [swiped, setSwiped] = useState<string | null>(null);
   const [failure, setFailure] = useState('');
   const [importing, setImporting] = useState(false);
+  const known = useRef<Thread[] | null>(null);
+  const joined = useRef(onJoined);
+  joined.current = onJoined;
   const seen = useSeen(all);
   const inView = useRowsInView();
   const query = given ?? typed;
@@ -69,7 +73,13 @@ export function ChatList({ selected, onPick, onStart, look = ListLook.Panel, que
   const read = useCallback(() => {
     void transport.proposals().then(setProposals, () => undefined);
 
-    return transport.listThreads().then((threads) => (rememberVoices(threads), setAll(threads)), () => undefined);
+    return transport.listThreads().then((threads) => {
+      const fresh = joinedSince(known.current, threads);
+      known.current = threads;
+      rememberVoices(threads);
+      setAll(threads);
+      fresh && joined.current?.(fresh);
+    }, () => undefined);
   }, [transport]);
 
   useEffect(() => {

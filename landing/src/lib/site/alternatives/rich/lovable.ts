@@ -13,7 +13,7 @@ export const LOVABLE: Rich = {
       ['Commit author', 'lovable-dev[bot]', 'You'],
       ['Hosting', 'Included', 'Wherever you host today'],
       ['Usage', 'Free has 5 build credits a day', 'No limits'],
-      ['Price', 'Pro is $25 a month', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial'],
+      ['Price', 'Pro is $25 a month', 'Editor free, Apache-2.0. Feega Cloud from €20 a month for the whole team'],
       ['Uses AI', 'Yes', 'No']
     ]
   ),
@@ -54,7 +54,7 @@ export const LOVABLE: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Free has 5 build credits a day and Pro is $25 a month, per Lovable’s plans page when we checked. Credits run per build, so check how many your edits take.',
-      'Feega’s editor is free, has no credits and is open source under Apache-2.0. Feega Teams is from €15 per editor a month after a 7-day free trial, with content editors and viewers free.'
+      'Feega’s editor is free, has no credits and is open source under Apache-2.0. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
     ]
   },
   stepsHeading: 'Try Feega on your repo in five steps',

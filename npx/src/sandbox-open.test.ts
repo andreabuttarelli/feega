@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDITOR_FIRST, SHARE_LIVE, SITE_SETTLED } from '../../packages/share-protocol/src/live';
+import { EDITOR_FIRST, OPENS_EARLY, SHARE_LIVE, SITE_SETTLED } from '../../packages/share-protocol/src/live';
 import { sandboxOpen } from './sandbox-open';
 
 function later<T>() {
@@ -19,11 +19,11 @@ describe('opening a project on a Cloud machine', () => {
     share.settle({ live: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(lines).toEqual([EDITOR_FIRST, SHARE_LIVE]);
+    expect(lines).toEqual([EDITOR_FIRST, OPENS_EARLY, SHARE_LIVE]);
 
     site.settle('app');
     await opening.site;
-    expect(lines).toEqual([EDITOR_FIRST, SHARE_LIVE, SITE_SETTLED]);
+    expect(lines).toEqual([EDITOR_FIRST, OPENS_EARLY, SHARE_LIVE, SITE_SETTLED]);
   });
 
   it('says the site settled, then that the share failed, when the share is the slow one', async () => {
@@ -35,7 +35,7 @@ describe('opening a project on a Cloud machine', () => {
     share.settle({ live: false, reason: 'the relay refused the connection (401)' });
     await opening.shared;
 
-    expect(lines).toEqual([EDITOR_FIRST, SITE_SETTLED, 'feega: share failed: the relay refused the connection (401)']);
+    expect(lines).toEqual([EDITOR_FIRST, OPENS_EARLY, SITE_SETTLED, 'feega: share failed: the relay refused the connection (401)']);
   });
 
   it('settles the site even when it is refused', async () => {

@@ -1,6 +1,6 @@
 import { plain } from './dev-output';
 
-export type StartProblem = { sentence: string };
+export type StartProblem = { sentence: string; env?: string[] };
 
 type Found = string[];
 
@@ -31,20 +31,46 @@ const ROWS: Row[] = [
   { pattern: NO_PACKAGE, sentence: ([name]) => `the package ${name} does not exist. remove it or change its name.` },
   { pattern: NETWORK, sentence: () => 'there is no network, so the packages cannot be downloaded.' },
   { pattern: NO_SCRIPT, sentence: () => NO_DEV_SCRIPT },
-  { pattern: NOT_INSTALLED, sentence: () => 'the packages are not installed yet.' },
+  { pattern: NOT_INSTALLED, sentence: () => 'the packages are not installed yet.' }
+];
+
+const CONFIG_ROWS: Row[] = [
   { pattern: CONFIG_FILE, sentence: ([path, line]) => `${path.replace(FILE_URL, '').split('/').pop()}, line ${line}, has an error.` }
 ];
 
+const MISSING_WORDS = /undefined|not configured|not set|missing|required|non configurata|non impostata|mancante/i;
+const VARIABLE = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
+
+const ERROR_CODE = /^ERR_|_NOT_FOUND$/;
+
+const missingEnvOf = (text: string): string[] => [...new Set(text.split(/[\n|]/).flatMap((line) => (MISSING_WORDS.test(line) ? (line.match(VARIABLE) ?? []).filter((name) => !ERROR_CODE.test(name)) : [])))];
+
 const FALLBACK = 'the project does not start.';
 
-export const problemOf = (log: string): StartProblem => {
-  const text = plain(log);
-  for (const row of ROWS) {
-    const found = text.match(row.pattern);
+function rowOf(rows: Row[], text: string): StartProblem | null {
+  for (const { pattern, sentence } of rows) {
+    const found = text.match(pattern);
     if (found) {
-      return { sentence: row.sentence(found.slice(1).filter(Boolean)) };
+      return { sentence: sentence(found.slice(1).filter(Boolean)) };
     }
   }
 
-  return { sentence: FALLBACK };
-};
+  return null;
+}
+
+export const problemOf = (reason: string): StartProblem => problemIn(reason, reason);
+
+export function problemIn(reason: string, output: string): StartProblem {
+  const text = plain(reason);
+  const known = rowOf(ROWS, text);
+  if (known) {
+    return known;
+  }
+
+  const env = missingEnvOf(`${text}\n${plain(output)}`);
+  if (env.length > 0) {
+    return { sentence: `missing environment variable${env.length === 1 ? '' : 's'}: ${env.join(', ')}.`, env };
+  }
+
+  return rowOf(CONFIG_ROWS, text) ?? { sentence: FALLBACK };
+}

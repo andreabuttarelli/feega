@@ -6,7 +6,7 @@
   import { faqFor } from '$lib/site/home';
   import { faqJsonLd } from '$lib/site/structured-data';
   import type { Currency } from '../../../../packages/pricing/src/currency';
-  import { priceCopy } from '../../../../packages/pricing/src/prices';
+  import { cloudFrom } from '$lib/site/pricing/plan';
 
   let { data } = $props();
 
@@ -14,9 +14,9 @@
 
   const currency = $derived(chosen ?? data.currency);
 
-  const price = $derived(priceCopy(currency));
-  const meta = $derived(pricingMeta(price));
-  const faq = $derived(faqFor(price));
+  const from = $derived(cloudFrom(currency));
+  const meta = $derived(pricingMeta(from));
+  const faq = $derived(faqFor(from));
 </script>
 
 <svelte:head>
@@ -32,7 +32,7 @@
 <div class="raised">
 <main class="page site-wide">
   <h1>pricing</h1>
-  <p class="lead">Feega is free on your computer. Feega Cloud adds AI credits and projects that run in the cloud. Feega Teams adds collaboration.</p>
+  <p class="lead">Feega is free on your computer. Feega Cloud adds AI credits, projects that run in the cloud and sharing with your whole team. One price, no seats.</p>
 
   <div class="currency"><CurrencySwitch {currency} onchoose={(next) => (chosen = next)} /></div>
 

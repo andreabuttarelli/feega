@@ -13,7 +13,7 @@ Feega credits pay for models that run on Feega. In the editor, **Feega** shows u
 2. Under **Feega credits**, pick a monthly plan: €20, €50 or €100 a month, for 2,000, 5,000 or 10,000 credits. In dollars, $20, $50 and $100 a month give 1,800, 4,500 and 9,000 credits. A workspace keeps the currency it subscribed with. Only the owner of the workspace can buy.
 3. Pay on the Stripe checkout page. The credits land on the workspace as soon as you come back, and at the latest within the hour.
 
-A plan is separate from Feega Teams and works without it. Switching up applies at once and you are charged the difference in credits. Switching down takes effect at the next renewal. **Cancel plan** stops it at the end of the month you paid, **Keep plan** undoes that.
+Every plan includes live links, comments, roles and unlimited editors. Switching up applies at once and you are charged the difference in credits. Switching down takes effect at the next renewal. **Cancel plan** stops it at the end of the month you paid, **Keep plan** undoes that.
 
 Credits belong to the workspace, not to a person. A plan's credits for the month are spent first and expire when that month ends. Extra credits left from earlier purchases never expire and are spent after the plan's. Prices are shown + VAT: VAT is added at checkout.
 
@@ -36,8 +36,13 @@ The model menu lists them by maker, with about how many credits a typical edit c
 | Google | Gemini 4 Neon, Gemini Helium |
 | DeepSeek | DeepSeek V4.1 Flash |
 | Z.ai | GLM 5.4, GLM 5.3 Flash |
+| Free | Nemotron 3.5 Lightning, Flint v1.1, Beam 1.0 Contributor, Glyph Cluster |
 
-Claude runs on Claude Code, every other model on OpenCode. Picking another maker in a chat starts a new session and passes the conversation on as text. DeepSeek and GLM run on providers based in the US or Europe, never on their maker's own servers.
+The menu opens with **Popular**: the three models used most on Vercel AI Gateway that day, among the ones Feega offers. The ranking is [Vercel's public leaderboard](https://vercel.com/docs/ai-gateway/leaderboards), licensed CC BY 4.0. It measures use, not quality. If it does not answer, the group is not shown. **New** marks a model that came out in the last two weeks.
+
+The free models spend no credits, but you need at least one credit in the balance to use them. They read text only, not pictures. Their providers can limit them at busy times, start charging for them or withdraw them, and a model that is no longer free leaves the menu.
+
+Claude runs on Claude Code, every other model on OpenCode. Picking another maker in a chat starts a new session and passes the conversation on as text. DeepSeek and GLM run on providers based in the US or Europe, never on their maker's own servers. A new chat goes to the cheapest of them that is available, and you are charged from that provider's price.
 
 On a cloud machine a new chat starts on DeepSeek V4.1 Flash once it is in your menu. A model you pick takes its place, and chats you already have keep theirs. On your own computer a new chat starts as before.
 
@@ -49,9 +54,19 @@ Under 100 credits, the AI panel shows a low-balance notice with a button to chan
 
 A cloud machine uses the same balance as the AI panel. While it runs it uses 20 credits an hour, charged by the minute. A machine that sleeps uses nothing. When the balance reaches zero, Feega commits your work in the project and stops the machine. You can keep working on your own computer for free.
 
-Feega Teams does not include credits. Credits come only from a monthly credit plan.
+Feega Teams, which some workspaces still have from before, does not include credits. Credits come only from a monthly plan.
 
-On a cloud machine agents run on Feega credits only. Your Claude Code or Codex login and your API keys stay on your own computer.
+## Your own Claude or Codex plan in Cloud
+
+If you work alone in your workspace, you can use your own Claude or Codex subscription in a Cloud project instead of credits.
+
+1. In the chat, open the **+** menu, then **provider**, then **use your own plan**.
+2. Pick Claude or Codex and follow the link to sign in on their own page.
+3. Claude gives you a code to paste back into Feega. Codex shows a code to type on its page.
+
+You sign in once per project. The sign-in stays on that project's machine in the Cloud and Feega does not save it. The logins on your own computer are never copied there. **Sign out** in the same window removes it.
+
+Messages sent this way use your plan's limits, not Feega credits. The machine itself still uses credits while it runs. As soon as someone else who can edit joins the project, Feega signs your plan out before their first message, and agents go back to Feega credits.
 
 ## How requests are sent and limited
 
@@ -59,7 +74,7 @@ The editor starts a small relay on 127.0.0.1 for each chat. The agent talks to t
 
 Credits are only spent from purchased credits, never from free grants. Every workspace and every person has per-minute and per-day request limits, only listed models are sold, and the answer length is capped. A request you cancel is charged for what the model had already produced.
 
-Every model except Claude Opus 5.6 is marked ZDR (zero data retention): the provider does not store your prompts. Claude Opus 5.6 may keep data for a limited time under Anthropic's terms. None may train on it.
+Every paid model except Claude Opus 5.6 is marked ZDR (zero data retention): the provider does not store your prompts. Claude Opus 5.6 may keep data for a limited time under Anthropic's terms. No paid model may train on it. The free models give neither promise: their providers may keep your prompts and code and use them to improve their models.
 
 If Feega is switched off on the server, it does not appear in the provider menu.
 

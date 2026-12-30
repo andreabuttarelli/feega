@@ -7,19 +7,21 @@ export enum BannerAction {
   Apply = 'apply'
 }
 
-export type Banner = { text: string; actions: BannerAction[] };
+export type BannerButton = { action: BannerAction; label: string };
 
-type Row = { text: (run: RunView) => string; actions: BannerAction[] };
+export type Banner = { text: string; note: string | null; buttons: BannerButton[]; main: BannerAction | null };
 
-const finished = (run: RunView) => `${run.agent} finished in its own copy`;
+type Row = { text: string; actions: BannerAction[] };
+
+const FINISHED = 'Finished in its own copy';
 
 const LOOSE: Record<RunStatus, Row> = {
-  [RunStatus.Working]: { text: () => 'Working in its own copy · Follow live', actions: [BannerAction.Follow] },
-  [RunStatus.Review]: { text: finished, actions: [BannerAction.Follow, BannerAction.Apply] },
-  [RunStatus.Conflict]: { text: finished, actions: [BannerAction.Follow, BannerAction.Apply] },
-  [RunStatus.Failed]: { text: (run) => `${run.agent} stopped in its own copy`, actions: [BannerAction.Follow] },
-  [RunStatus.Applying]: { text: () => 'Applying the changes', actions: [] },
-  [RunStatus.Interrupted]: { text: (run) => `${run.agent} was interrupted when the host restarted`, actions: [BannerAction.Follow] }
+  [RunStatus.Working]: { text: 'Working in its own copy', actions: [BannerAction.Follow] },
+  [RunStatus.Review]: { text: FINISHED, actions: [BannerAction.Follow, BannerAction.Apply] },
+  [RunStatus.Conflict]: { text: FINISHED, actions: [BannerAction.Follow, BannerAction.Apply] },
+  [RunStatus.Failed]: { text: 'Stopped in its own copy', actions: [BannerAction.Follow] },
+  [RunStatus.Applying]: { text: 'Bringing in the changes', actions: [] },
+  [RunStatus.Interrupted]: { text: 'Interrupted by a restart', actions: [BannerAction.Follow] }
 };
 
 const INSIDE: Record<RunStatus, BannerAction[]> = {
@@ -31,16 +33,25 @@ const INSIDE: Record<RunStatus, BannerAction[]> = {
   [RunStatus.Interrupted]: [BannerAction.Back]
 };
 
+const labelOf = (action: BannerAction, run: RunView): string => {
+  const labels: Record<BannerAction, string> = {
+    [BannerAction.Follow]: run.status === RunStatus.Working ? 'Follow' : 'See it',
+    [BannerAction.Back]: 'Go back',
+    [BannerAction.Apply]: run.into ? `Bring into ${run.into}` : 'Apply'
+  };
+
+  return labels[action];
+};
+
+const noteOf = (run: RunView): string | null => run.note ?? (run.conflicts.length ? `Conflicts in ${run.conflicts.join(', ')}.` : null);
+
 export const bannerOf = (run: RunView | null, entered: Entered | null): Banner | null => {
   if (!run) {
     return null;
   }
 
-  if (entered?.run === run.id) {
-    return { text: `Following ${run.agent}`, actions: INSIDE[run.status] };
-  }
+  const inside = entered?.run === run.id;
+  const { text, actions } = inside ? { text: 'You are looking at its copy', actions: INSIDE[run.status] } : LOOSE[run.status];
 
-  const row = LOOSE[run.status];
-
-  return { text: row.text(run), actions: row.actions };
+  return { text, note: noteOf(run), buttons: actions.map((action) => ({ action, label: labelOf(action, run) })), main: actions.at(-1) ?? null };
 };

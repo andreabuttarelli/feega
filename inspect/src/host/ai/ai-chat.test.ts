@@ -46,12 +46,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; lacks?: string; settingUp?: () => boolean };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; ownPlans?: AcpId[]; lacks?: string; settingUp?: () => boolean; open?: OpenAgent };
 
 let runnerAutos = 0;
 
-function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, lacks, settingUp, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, ownPlans, lacks, settingUp, open: customOpen, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -90,14 +89,14 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
   const open: OpenAgent = async (launch, deps) => {
     opened.push(deps.fork ?? deps.resume);
     launched.push(launch);
-    const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
+    const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags], ...(launch.cleanEnv && { cleanEnv: true }) }, deps);
     const close = session.close;
     return { ...session, close: () => (closedSessions.push(session.id), close()) };
   };
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }) }),
-    open,
+    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }), ...(ownPlans && { ownPlans }) }),
+    open: customOpen ?? open,
     settingUp,
     confirm: async () => confirmed,
     where: () => 'project: /work/app\ndev server: http://localhost:5173',
@@ -208,6 +207,32 @@ describe('switching the provider mid-chat', () => {
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
     expect(reply).toContain('make the title shorter');
     expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
+describe('switching the provider of a chat nobody wrote in', () => {
+  it('keeps the same chat, so a screen that shows it follows', async () => {
+    const t = setup();
+    const held = t.chat.hold(AcpId.OpenCode);
+
+    await t.chat.switchAgent(AcpId.Grok, held);
+
+    expect(t.snapshot()).toMatchObject({ chat: held, agent: AcpId.Grok, items: [] });
+    expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+
+  it('names the new provider while the old one is still starting', async () => {
+    const t = setup();
+    const held = t.chat.hold(AcpId.OpenCode);
+    t.chat.wake(held);
+    const from = t.sent.length;
+
+    await t.chat.switchAgent(AcpId.Grok, held);
+
+    const named = t.sent.slice(from).flatMap((each) => (each.kind === ToView.AiState || each.kind === ToView.AiChat ? [each.agent] : []));
+    expect(new Set(named)).toEqual(new Set([AcpId.Grok]));
     t.chat.close();
   });
 });
@@ -443,6 +468,44 @@ describe('a chat opened before anything is written', () => {
 
     expect(t.chat.rows()).toEqual([]);
     expect([t.chat.owns(id), t.chat.owns('other')]).toEqual([true, false]);
+    t.chat.close();
+  });
+
+  it('is told to other screens apart from the list', () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.OpenCode);
+
+    const told = t.sent.filter((message) => message.kind === ToView.AiChats).at(-1);
+    expect(told).toMatchObject({ chats: [], draft: { id } });
+    t.chat.close();
+  });
+
+  it('is the chat a phone starts, so both screens show the first message', async () => {
+    const t = setup();
+    const open = t.chat.hold(AcpId.OpenCode);
+
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-1')).toBe(open);
+    expect(t.chat.hold(AcpId.OpenCode, { slug: 'designer', prompt: 'You design.', team: '' }, 'phone-2')).not.toBe(open);
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-3', '/work/landing')).not.toBe(open);
+    t.chat.close();
+  });
+
+  it('stays on other screens next to a second and a third empty chat', () => {
+    const t = setup();
+    const first = t.chat.hold(AcpId.OpenCode);
+    const more = [t.chat.hold(AcpId.OpenCode, null, undefined, undefined, StartKind.NewChat), t.chat.hold(AcpId.OpenCode, null, undefined, undefined, StartKind.NewChat)];
+
+    const told = t.sent.flatMap((message) => (message.kind === ToView.AiChats ? [message] : [])).at(-1);
+    expect([told?.draft?.id, told?.chats.map((row) => row.id).sort()]).toEqual([first, more.sort()]);
+    t.chat.close();
+  });
+
+  it('is left alone by a phone once something was written in it', async () => {
+    const t = setup();
+    const open = t.chat.hold(AcpId.OpenCode);
+    await t.chat.send('hello', null, [], open);
+
+    expect(t.chat.hold(AcpId.OpenCode, null, 'phone-1')).not.toBe(open);
     t.chat.close();
   });
 });
@@ -1232,7 +1295,7 @@ describe('the AI chats', () => {
     await done(first, 1);
     first.chat.close();
 
-    const second = setup({ flags: ['load'], saved: first.saved() });
+    const second = setup({ root: first.root, flags: ['load'], saved: first.saved() });
     second.chat.list();
     await second.chat.send('again', null);
     await done(second, 1);
@@ -1889,7 +1952,7 @@ describe('importing a conversation', () => {
     await first.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
     first.chat.close();
 
-    const second = setup({ flags: ['fork', 'load'], saved: first.saved() });
+    const second = setup({ root: first.root, flags: ['fork', 'load'], saved: first.saved() });
     second.chat.list();
     await second.chat.send('again', null);
 
@@ -2176,6 +2239,107 @@ describe('the record of a turn', () => {
 
     expect(t.turns()[1]).toMatchObject({ model: 'haiku', end: TurnEnd.Stopped });
     expect(JSON.stringify(t.turns())).not.toMatch(/wait|a\.txt/);
+    t.chat.close();
+  });
+});
+
+describe('own plan agent environment', () => {
+  it('drops ANTHROPIC_API_KEY in Cloud and keeps it on a computer', async () => {
+    const cloudDump = join(mkdtempSync(join(tmpdir(), 'acp-env-cloud-')), 'env.json');
+    const localDump = join(mkdtempSync(join(tmpdir(), 'acp-env-local-')), 'env.json');
+    const previous = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'sk-ant-site';
+
+    try {
+      const cloud = setup({ cloud: true, ownPlans: [AcpId.Claude], ready: [AcpId.Claude], flags: [`envfile=${cloudDump}`] });
+      await cloud.chat.start(AcpId.Claude);
+      await eventually(() => existsSync(cloudDump));
+      const cloudEnv = JSON.parse(readFileSync(cloudDump, 'utf8'));
+
+      expect(cloud.launched[0]?.cleanEnv).toBe(true);
+      expect(cloudEnv).not.toHaveProperty('ANTHROPIC_API_KEY');
+      cloud.chat.close();
+
+      const local = setup({ cloud: false, ready: [AcpId.Claude], flags: [`envfile=${localDump}`] });
+      await local.chat.start(AcpId.Claude);
+      await eventually(() => existsSync(localDump));
+      const localEnv = JSON.parse(readFileSync(localDump, 'utf8'));
+
+      expect(local.launched[0]?.cleanEnv).toBeUndefined();
+      expect(localEnv.ANTHROPIC_API_KEY).toBe('sk-ant-site');
+      local.chat.close();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.ANTHROPIC_API_KEY;
+      } else {
+        process.env.ANTHROPIC_API_KEY = previous;
+      }
+    }
+  });
+
+  it('closes a chat on the own plan and carries it on with Feega', async () => {
+    const t = setup({ cloud: true, ownPlans: [AcpId.Claude], ready: [AcpId.Claude] });
+    await t.chat.start(AcpId.Claude);
+    await eventually(() => t.launched.length === 1);
+
+    await t.chat.endPlanAgents([AcpId.Claude]);
+
+    expect(t.chat.rows().map((row) => row.agent)).toEqual([AcpId.Feega]);
+    t.chat.close();
+  });
+
+  it('aborts an opening chat in endPlanAgents and stops a session that opens after abort', async () => {
+    const stopped = vi.fn();
+    let aborted = false;
+    let opens = 0;
+    let resolveOpen: () => void = () => undefined;
+    const t = setup({
+      cloud: true,
+      ownPlans: [AcpId.Claude],
+      ready: [AcpId.Claude],
+      open: async (_launch, deps) => {
+        opens += 1;
+        deps.abort?.addEventListener('abort', () => {
+          aborted = true;
+        });
+        await new Promise<void>((resolve) => {
+          resolveOpen = resolve;
+        });
+        return {
+          id: 'late-session',
+          resumed: false,
+          images: false,
+          working: false,
+          seen: () => 0,
+          modes: [],
+          mode: null,
+          configs: [],
+          send: async () => undefined,
+          cancel: async () => undefined,
+          setMode: async () => undefined,
+          setConfig: async () => undefined,
+          answer: () => undefined,
+          close: () => undefined,
+          stop: stopped
+        };
+      }
+    });
+
+    const starting = t.chat.start(AcpId.Claude);
+    await eventually(() => opens === 1);
+
+    let endDone = false;
+    const ending = t.chat.endPlanAgents([AcpId.Claude]).then(() => {
+      endDone = true;
+    });
+    await eventually(() => aborted);
+    expect(endDone).toBe(false);
+
+    resolveOpen();
+    await Promise.all([ending, starting]);
+
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(t.chat.rows().map((row) => row.agent)).not.toContain(AcpId.Claude);
     t.chat.close();
   });
 });

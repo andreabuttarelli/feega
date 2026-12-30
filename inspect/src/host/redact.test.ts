@@ -60,4 +60,15 @@ describe('redactorOf', () => {
 
     expect(shown).toBe('curl -H "Authorization: Bearer [hidden]" and [hidden]');
   });
+
+  it('hides values added to the env after the redactor is created', () => {
+    const dynamic: Record<string, string | undefined> = { FEEGA_APP_ENV_NAMES: '' };
+    const dynamicHide = redactorOf(dynamic);
+
+    expect(dynamicHide('leak new_secret_value')).toBe('leak new_secret_value');
+    dynamic.NEW_KEY = 'new_secret_value';
+    dynamic.FEEGA_APP_ENV_NAMES = 'NEW_KEY';
+
+    expect(dynamicHide('leak new_secret_value')).toBe('leak [hidden]');
+  });
 });

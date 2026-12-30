@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { BILLING_PORTAL_LINK, CHECKOUT_LINK, ONE_TIME_CHECKOUT_LINK } from './billing';
+import { BILLING_PORTAL_LINK, ONE_TIME_CHECKOUT_LINK } from './billing';
 
 export type EndpointFailure = { readonly error: string; readonly status: number };
 
@@ -21,7 +21,6 @@ export type OrgEndpoint = EndpointShape & {
 
 export const ORG_ENDPOINTS: readonly OrgEndpoint[] = [
   BILLING_PORTAL_LINK,
-  CHECKOUT_LINK,
   ONE_TIME_CHECKOUT_LINK
 ];
 
@@ -36,11 +35,9 @@ export function statusForFailure(
   return endpoint.failures.find((f) => f.error === error)?.status ?? 500;
 }
 
-export { BILLING_PORTAL_LINK, CHECKOUT_LINK, ONE_TIME_CHECKOUT_LINK };
+export { BILLING_PORTAL_LINK, ONE_TIME_CHECKOUT_LINK };
 export type {
   BillingPortalLinkResult,
-  CheckoutLinkInput,
-  CheckoutLinkResult,
   OneTimeCheckoutLinkInput,
   OneTimeCheckoutLinkResult
 } from './billing';

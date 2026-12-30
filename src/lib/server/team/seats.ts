@@ -2,6 +2,7 @@ import { SEAT_ROLES, type OrgRole } from '$lib/org-roles';
 import { BILLING_PATH } from '$lib/billing-path';
 import { FREE_EDITOR_SEATS } from '$lib/credit-ladder';
 import { freeWindowOpen } from '$lib/server/cloud/free-window';
+import { cloudFromAny } from '$lib/cloud-from';
 import { priceCopyAny } from '../../../../packages/pricing/src/prices';
 
 export enum SeatPlan {
@@ -35,7 +36,7 @@ export function seatLimitDetail(plan: SeatPlan, editorsNeeded: number, nowMs: nu
     limit: seatLimit(plan, nowMs),
     editors_needed: editorsNeeded,
     upgrade_path: BILLING_PATH,
-    message: `Free teams have ${seatLimit(plan, nowMs)} editor. Subscribe (${PRICE_TEXT}, ${BILLING_PATH}) to add editors, or invite as a viewer: viewers are free.`
+    message: `Free teams have ${seatLimit(plan, nowMs)} editor. Any Feega Cloud plan, from ${cloudFromAny()} a month for the whole team, adds unlimited editors (${BILLING_PATH}). Or invite as a viewer: viewers are free.`
   };
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
   import AppHead from '$lib/components/app/AppHead.svelte';
+  import { cloudFromAny } from '$lib/cloud-from';
   import { CloudAccess, VmPhase } from '../access';
 
   let { access, editors, reload }: { access: CloudAccess; editors: number; reload: string } = $props();
@@ -9,7 +10,7 @@
 {#if access === CloudAccess.SeatsRequired}
   <AppHead title={$_('app.cloud.gate.seatsTitle')} />
   <section class="fd-card" data-testid="cloud-seats-required">
-    <p>{$_('app.cloud.gate.seatsBody', { values: { editors } })}</p>
+    <p>{$_('app.cloud.gate.seatsBody', { values: { editors, price: cloudFromAny() } })}</p>
     <p>{$_('app.cloud.gate.seatsAsk')}</p>
   </section>
 {:else}

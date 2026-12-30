@@ -38,18 +38,22 @@ describe('what each upstream is sent', () => {
   it('the gateway is pinned to Anthropic with no training, and ignores what the caller asked', () => {
     const sent = JSON.parse(rewritten(UpstreamKind.Gateway, raw({ providerOptions: { gateway: { order: ['bedrock'], byok: { anthropic: [{ apiKey: 'x' }] } } }, models: ['openai/gpt-5'] }), Scope.Messages));
 
-    expect(sent.providerOptions).toEqual({ gateway: { only: ['anthropic'], zeroDataRetention: true, disallowPromptTraining: true } });
+    expect(sent.providerOptions).toEqual({ gateway: { only: ['anthropic'], sort: 'cost', zeroDataRetention: true, disallowPromptTraining: true } });
     expect(sent.models).toBeUndefined();
   });
 
   it('pins Google to Vertex and OpenAI to OpenAI, with zero retention', () => {
-    expect(chatOptions('openai/gpt-6.2-sol')).toEqual({ only: ['openai'], zeroDataRetention: true, disallowPromptTraining: true });
-    expect(chatOptions('google/gemini-4-neon')).toEqual({ only: ['vertex'], zeroDataRetention: true, disallowPromptTraining: true });
+    expect(chatOptions('openai/gpt-6.2-sol')).toEqual({ only: ['openai'], sort: 'cost', zeroDataRetention: true, disallowPromptTraining: true });
+    expect(chatOptions('google/gemini-4-neon')).toEqual({ only: ['vertex'], sort: 'cost', zeroDataRetention: true, disallowPromptTraining: true });
   });
 
-  it('lets an open model run only on its allowed hosts, with zero retention and no training', () => {
-    expect(chatOptions('deepseek/deepseek-v4.1-flash-1214')).toEqual({ only: ['baseten', 'modal', 'fireworks'], zeroDataRetention: true, disallowPromptTraining: true });
-    expect(chatOptions('zai/glm-5.4')).toEqual({ only: ['baseten', 'mistral'], zeroDataRetention: true, disallowPromptTraining: true });
+  it('runs an open model on the cheapest of its allowed hosts, with zero retention and no training', () => {
+    expect(chatOptions('deepseek/deepseek-v4.1-flash-1214')).toEqual({ only: ['baseten', 'modal', 'fireworks'], sort: 'cost', zeroDataRetention: true, disallowPromptTraining: true });
+    expect(chatOptions('zai/glm-5.4')).toEqual({ only: ['baseten', 'mistral'], sort: 'cost', zeroDataRetention: true, disallowPromptTraining: true });
+  });
+
+  it('asks no data promise of a free model, which has none to give', () => {
+    expect(chatOptions('recursive/flint-v1.1')).toEqual({ only: ['recursive'], sort: 'cost' });
   });
 
   it('drops a caller asking for a dearer tier of the same model', () => {
@@ -60,11 +64,11 @@ describe('what each upstream is sent', () => {
   });
 
   it('omits zero retention for a model that has none, and never training', () => {
-    expect(JSON.parse(rewritten(UpstreamKind.Gateway, raw({ model: 'claude-opus-5-6' }), Scope.Messages)).providerOptions).toEqual({ gateway: { only: ['anthropic'], disallowPromptTraining: true } });
+    expect(JSON.parse(rewritten(UpstreamKind.Gateway, raw({ model: 'claude-opus-5-6' }), Scope.Messages)).providerOptions).toEqual({ gateway: { only: ['anthropic'], sort: 'cost', disallowPromptTraining: true } });
   });
 
   it('pins an unknown model to its maker, without zero retention', () => {
-    expect(chatOptions('mistral/some-new')).toEqual({ only: ['mistral'], disallowPromptTraining: true });
+    expect(chatOptions('mistral/some-new')).toEqual({ only: ['mistral'], sort: 'cost', disallowPromptTraining: true });
   });
 
   it('only a message carries the routing options', () => {

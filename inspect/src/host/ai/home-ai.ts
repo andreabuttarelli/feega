@@ -2,15 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ToHost, type HostMessage, type ViewMessage } from '../../messages';
+import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../messages';
 import { machineEnv, type AgentEnv } from '../agents';
 import type { Transport } from '../platform';
-import { AcpId } from './acp-agents';
+import { acpAgents, AcpId, billingOf } from './acp-agents';
 import { openAcpAgent } from './acp-session';
 import { smokeTest } from './adapter-smoke';
 import { adapters, npmBundledCli, npmVersions, runNpm, type Adapters } from './adapters';
 import type { OpenAgent } from './agent-session';
 import { aiChat, StartKind } from './ai-chat';
+import { hasCompaction } from './auto-compact';
 import { codexListed } from './listed-models';
 import { Policy } from './permission-policy';
 
@@ -33,11 +34,17 @@ const HOME_AI_KINDS = new Set<ToHost>([
   ToHost.AiConfig
 ]);
 
+export enum HomeAiMode {
+  Full = 'full',
+  ListOnly = 'list-only'
+}
+
 export type HomeAiDeps = {
   root?: string;
   env?: () => AgentEnv;
   open?: OpenAgent;
   adapters?: Adapters;
+  mode?: HomeAiMode;
   post: (message: ViewMessage) => unknown;
 };
 
@@ -54,11 +61,37 @@ const NO_IMAGES = {
   trim: async () => undefined
 };
 
+const REFUSABLE_KINDS = new Set<ToHost>([ToHost.AiStart, ToHost.AiSend]);
+
+function listOnlyAi(env: () => AgentEnv, post: (message: ViewMessage) => unknown): HomeAi {
+  let stopped = false;
+
+  return {
+    handles: (message) => message.kind === ToHost.AiList,
+    hear: (message) => {
+      if (stopped || message.kind !== ToHost.AiList) {
+        return;
+      }
+      const found = env();
+      const agents = acpAgents({ ...found, feega: found.onlyFeega === true }).map((agent) => ({ ...agent, compacts: hasCompaction(agent.id), failing: false, billing: billingOf(agent.id) }));
+      post({ kind: ToView.AiPolicy, policy: Policy.Auto });
+      post({ kind: ToView.AiAgents, agents });
+      post({ kind: ToView.AiChats, chats: [], active: null });
+    },
+    stop: async () => {
+      stopped = true;
+    }
+  };
+}
+
 export function homeAi(deps: HomeAiDeps): HomeAi {
+  const env = deps.env ?? (() => machineEnv());
+  if (deps.mode === HomeAiMode.ListOnly) {
+    return listOnlyAi(env, deps.post);
+  }
   let stopped = false;
   let policy = Policy.Auto;
   const root = deps.root ?? emptyFolder();
-  const env = deps.env ?? (() => machineEnv());
   const installed = deps.adapters ?? adapters({
     dir: join(tmpdir(), ADAPTER_DIR),
     node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } },
@@ -131,18 +164,34 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
   return { handles, hear, stop };
 }
 
+const isOpening = (message: HostMessage): message is Extract<HostMessage, { kind: ToHost.AiStart }> => message.kind === ToHost.AiStart && !message.newChat;
+
+const askedAgain = (held: HostMessage[], message: HostMessage): number =>
+  isOpening(message) ? held.findIndex((one) => isOpening(one) && one.slug === message.slug) : -1;
+
 export function waitTransport(transport: Transport, ...homes: HomeAi[]) {
   const held: HostMessage[] = [];
   let waiting = true;
+  let refused = false;
+  let asked: HostMessage | null = null;
+  let deliver: ((message: HostMessage) => void) | null = null;
 
   transport.receive((message) => {
-    if (!waiting) {
+    if (refused) {
       return;
     }
-    const home = homes.find((one) => one.handles(message));
+    if (deliver) {
+      return deliver(message);
+    }
+    const home = waiting && homes.find((one) => one.handles(message));
     if (home) {
+      asked = asked ?? (message.kind === ToHost.AiList ? message : null);
       void home.hear(message);
       return;
+    }
+    const earlier = askedAgain(held, message);
+    if (earlier !== -1) {
+      held.splice(earlier, 1);
     }
     held.push(message);
   });
@@ -154,11 +203,23 @@ export function waitTransport(transport: Transport, ...homes: HomeAi[]) {
     return {
       send: (message) => transport.send(message),
       receive: (handle) => {
-        held.splice(0).forEach(handle);
-        transport.receive(handle);
+        queueMicrotask(() => {
+          [...(asked ? [asked] : []), ...held.splice(0)].forEach(handle);
+          deliver = handle;
+        });
       }
     };
   };
 
-  return { handoff };
+  const refuse = async (reason: string): Promise<void> => {
+    refused = true;
+    await Promise.all(homes.map((home) => home.stop()));
+    for (const message of held.splice(0)) {
+      if (REFUSABLE_KINDS.has(message.kind)) {
+        await transport.send({ kind: ToView.MessageRefused, of: message.kind, reason });
+      }
+    }
+  };
+
+  return { handoff, refuse };
 }
