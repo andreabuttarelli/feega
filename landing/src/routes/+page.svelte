@@ -5,7 +5,6 @@
   import LoopSection from '$lib/site/home-v3/LoopSection.svelte';
   import BentoSection from '$lib/site/home-v3/BentoSection.svelte';
   import Pricing from '$lib/site/pricing/Pricing.svelte';
-  import { PLAN } from '$lib/site/pricing/plan';
   import type { Currency } from '../../../packages/pricing/src/currency';
   import FreeSection from '$lib/site/home/FreeSection.svelte';
   import CompareGrid from '$lib/site/home/CompareGrid.svelte';
@@ -43,7 +42,7 @@
   <div class="band grey" data-hides-ask-ai>
     <div class="wrap stacked">
       <FreeSection {currency} />
-      <Pricing plan={PLAN} {currency} onchoose={(next) => (chosen = next)} />
+      <Pricing {currency} onchoose={(next) => (chosen = next)} />
       <CompareGrid />
       <DownloadGrid />
     </div>

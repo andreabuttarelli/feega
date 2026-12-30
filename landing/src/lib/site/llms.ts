@@ -24,29 +24,32 @@ import { CATEGORY_COPY, COLLECTION_COPY, FRAMEWORK_COPY } from './templates/copy
 import { CATEGORY_SLUGS, COLLECTION_HUBS, HUB_FRAMEWORKS, NOINDEX_IDS, TEMPLATES_PATH, categoryPath, collectionPath, frameworkPath, templateHref } from './templates/paths';
 import type { Category } from './templates/template';
 import { topicPath } from './topics/topic';
-import { priceCopyAny } from '../../../../packages/pricing/src/prices';
 import { Currency } from '../../../../packages/pricing/src/currency';
-import { bandsCopy } from './pricing/bands';
-import { cloudCards } from './pricing/plan';
+import { cloudCards, cloudFromAny } from './pricing/plan';
 
-const PRICE = priceCopyAny();
-const CLOUD_COPY = cloudCards(Currency.Eur).map((card) => `${card.name} ${card.price} a month`).join(', ');
-const BANDS_COPY = bandsCopy(Object.values(Currency));
+const FROM = cloudFromAny();
+const cloudCopy = () => {
+  const eur = cloudCards(Currency.Eur);
+  const usd = cloudCards(Currency.Usd);
 
-const SUMMARY = `Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. Bring your own agent, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud plans add AI credits and projects that run in the cloud. Live share and collaboration are part of Feega Teams, from ${PRICE.monthly} per editor a month, with content editors and viewers free.`;
+  return eur.map((card, i) => `Feega Cloud ${card.name} ${card.price} or ${usd[i].price} a month`).join(', ');
+};
+const CLOUD_COPY = cloudCopy();
+
+const SUMMARY = `Feega is a free, open-source (Apache-2.0) tool to design in your codebase: click any element of your running app, edit it like in Figma, and the change is written to your code. Bring your own agent, no credits, with diffs and undo. React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro and Vite, with Tailwind or plain CSS. Runs as a VS Code extension, or from any terminal with npx feega. Feega Cloud plans add AI credits, projects that run in the cloud and sharing for the whole team, from ${FROM} a month, with no seats.`;
 
 const SURFACES = [
   '- VS Code extension: the same editor inside VS Code, and inside VS Code-based editors Cursor, Windsurf and VSCodium. VS Code installs from the Visual Studio Marketplace; Cursor, Windsurf and VSCodium install from Open VSX. macOS, Windows and Linux.',
   '- Terminal: `npx feega` in the app folder opens the same editor in your browser, no IDE needed. It finds the app, starts its dev server and opens the editor.',
   '- Desktop app: macOS, Windows (beta) and Linux, at https://www.feega.app/download. A standalone app, one tab per folder, no editor needed. It updates itself. The macOS build is signed and notarized.',
-  `- Feega Cloud: ${CLOUD_COPY}. Each plan is one subscription for AI credits and projects that run in the cloud.`,
-  `- Feega Teams: from ${PRICE.monthly} per editor a month, viewers free and unlimited. Feega Teams is graduated by editor count: ${BANDS_COPY}. It starts with a 7-day free trial. It adds Live links from your computer, real-time collaboration, comments, collaborators-only links, team members and roles, GitHub sync, sections and templates, and all Teams templates. Early users: code EARLY, 40% off forever, until 3 March 2027.`
+  `- Feega Cloud: ${CLOUD_COPY}. One price for the whole team, no seats, monthly only.`,
+  `- Feega Cloud includes AI credits, projects that run in the cloud, live links, real-time collaboration, comments, roles and unlimited editors.`
 ].join('\n');
 
 const LIVE_SHARE = [
   '- Share the app you are editing with a link: teammates open it in the browser, with nothing to install.',
-  '- People who open the link are viewers by default. The host makes a signed-in person an editor; guests always stay viewers. Viewers are free and unlimited.',
-  '- Starting a live link and editing together are part of Feega Teams, with a seat for every editor who shares.',
+  '- People who open the link are viewers by default. The host makes a signed-in person an editor; guests always stay viewers. Editors and viewers are included, with no seats.',
+  '- Starting a live link and editing together come with every Feega Cloud plan, one price for the whole team. A live link holds up to 10 people.',
   '- A teammate\'s edit lands in the host\'s source files as a diff in Changes, which the host can review and undo.'
 ].join('\n');
 

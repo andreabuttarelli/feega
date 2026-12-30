@@ -2,6 +2,7 @@ export enum TeamPlan {
   Solo = 'solo',
   FreeTeam = 'free_team',
   Team = 'team',
+  Cloud = 'cloud',
   NeedsPayment = 'needs_payment'
 }
 

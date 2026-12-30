@@ -2,68 +2,49 @@
   import { _ } from 'svelte-i18n';
   import { Button } from '$lib/components/ui/button';
   import { Notice } from '$lib/components/ui/notice';
-  import { BILLING_PATH } from '$lib/billing-path';
+  import { BILLING_PATH, PLANS_PATH } from '$lib/billing-path';
+  import { cloudFrom } from '$lib/cloud-from';
   import { CloudInterval } from '$lib/cloud-pricing';
   import type { Currency } from '../../../../packages/pricing/src/currency';
   import { formatMoney, priceOf } from '../../../../packages/pricing/src/prices';
-  import { checkoutLink } from '$lib/settings/billing-links';
   import { TeamPlan, type PlanView } from '$lib/team/plan';
 
-  let { plan, canPay, currency, seatsNeeded = null }: { plan: PlanView; canPay: boolean; currency: Currency; seatsNeeded?: number | null } = $props();
+  let { plan, canPay, currency, refused = false }: { plan: PlanView; canPay: boolean; currency: Currency; refused?: boolean } = $props();
 
-  const PRICE = $derived(priceOf(currency, CloudInterval.Monthly).perMonth);
-  const money = (amount: number) => formatMoney(amount, currency);
+  const TEXT: Record<TeamPlan, string> = {
+    [TeamPlan.Solo]: 'solo',
+    [TeamPlan.FreeTeam]: 'free',
+    [TeamPlan.Team]: 'team',
+    [TeamPlan.Cloud]: 'cloud',
+    [TeamPlan.NeedsPayment]: 'needs'
+  };
 
-  let opening = $state(false);
-  let failed = $state(false);
-
-  const showStart = $derived(canPay && (plan.plan === TeamPlan.NeedsPayment || seatsNeeded !== null));
-
-  async function start() {
-    opening = true;
-    failed = false;
-    const link = await checkoutLink(CloudInterval.Monthly, currency);
-    if (link.url) {
-      window.location.assign(link.url);
-      return;
-    }
-    failed = true;
-    opening = false;
-  }
+  const needsPlan = $derived(plan.plan === TeamPlan.NeedsPayment || refused);
+  const values = $derived({
+    count: plan.editors,
+    price: plan.plan === TeamPlan.Team ? formatMoney(priceOf(currency, CloudInterval.Monthly).perMonth, currency) : cloudFrom(currency)
+  });
 </script>
 
-{#if seatsNeeded !== null}
+{#if refused}
   <Notice tone="error">
-    <strong data-testid="seats-required-title">{$_('app.team.seats.title', { values: { price: money(PRICE) } })}</strong>
+    <strong data-testid="seats-required-title">{$_('app.team.seats.title')}</strong>
     <br />
-    {$_('app.team.seats.body', { values: { count: seatsNeeded, total: money(PRICE * seatsNeeded) } })}
+    {$_('app.team.seats.body', { values: { price: cloudFrom(currency) } })}
   </Notice>
 {/if}
 
 <section class="banner" data-testid="plan-banner" data-plan={plan.plan}>
   <div class="text">
-    {#if plan.plan === TeamPlan.Solo}
-      <h2>{$_('app.team.plan.solo.title')}</h2>
-      <p>{$_('app.team.plan.solo.body', { values: { price: money(PRICE) } })}</p>
-    {:else if plan.plan === TeamPlan.FreeTeam}
-      <h2>{$_('app.team.plan.free.title')}</h2>
-      <p>{$_('app.team.plan.free.body')}</p>
-    {:else if plan.plan === TeamPlan.Team}
-      <h2>{$_('app.team.plan.team.title')}</h2>
-      <p>{$_('app.team.plan.team.body', { values: { count: plan.editors, price: money(PRICE) } })}</p>
-    {:else}
-      <h2>{$_('app.team.plan.needs.title')}</h2>
-      <p data-testid="plan-needs-body">{$_(canPay ? 'app.team.plan.needs.body' : 'app.team.plan.needs.bodyMember', { values: { count: plan.editors } })}</p>
-    {/if}
+    <h2>{$_(`app.team.plan.${TEXT[plan.plan]}.title`)}</h2>
+    <p>{$_(`app.team.plan.${TEXT[plan.plan]}.body`, { values })}</p>
     {#if plan.pastDue}<p class="warn">{$_('app.team.plan.pastDue')}</p>{/if}
-    {#if failed}<p class="warn" role="alert">{$_('app.team.plan.checkoutFailed')}</p>{/if}
-    {#if !canPay && (plan.plan === TeamPlan.NeedsPayment || seatsNeeded !== null)}<p class="warn">{$_('app.team.plan.askOwner')}</p>{/if}
+    {#if !canPay && needsPlan}<p class="warn">{$_('app.team.plan.askOwner')}</p>{/if}
   </div>
-
   {#if canPay}
     <div class="actions">
-      {#if showStart}
-        <Button onclick={start} disabled={opening} data-testid="plan-start">{opening ? $_('app.team.plan.starting') : plan.plan === TeamPlan.NeedsPayment ? $_('app.team.plan.startCount', { values: { count: plan.editors, price: money(PRICE) } }) : $_('app.team.plan.start')}</Button>
+      {#if needsPlan}
+        <Button href={PLANS_PATH} data-testid="plan-start">{$_('app.team.plan.start')}</Button>
       {/if}
       <Button variant="secondary" href={BILLING_PATH}>{$_('app.team.plan.manage')}</Button>
     </div>

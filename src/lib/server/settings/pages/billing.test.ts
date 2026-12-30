@@ -58,13 +58,13 @@ describe('billing settings page currency', () => {
 
     const data = await run('owner', FREE, ROLES, { 'x-vercel-ip-country': 'US' });
 
-    expect(data).toMatchObject({ currency: 'USD', currencies: ['EUR', 'USD'] });
+    expect(data).toMatchObject({ currency: 'USD' });
   });
 
   it('shows euros to a US visitor while dollars cannot be charged', async () => {
     const data = await run('owner', FREE, ROLES, { 'x-vercel-ip-country': 'US' });
 
-    expect(data).toMatchObject({ currency: 'EUR', currencies: ['EUR'] });
+    expect(data).toMatchObject({ currency: 'EUR' });
   });
 
   it('keeps a subscribed team in the currency it is billed in', async () => {

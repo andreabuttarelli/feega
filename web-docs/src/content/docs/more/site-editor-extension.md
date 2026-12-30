@@ -61,7 +61,7 @@ Before it commits, Feega reads the branch again. If a text changed in the reposi
 
 - **Admin** connects GitHub, registers sites and invites people.
 - **Developer** works in the editor and Cloud, and can **Preview as editor** from the Studios page.
-- **Content editor** can only use Studio and the extension, on the registered sites, and read client views. Content editors are free and do not use a seat.
+- **Content editor** can only use Studio and the extension, on the registered sites, and read client views. Content editors and viewers are included in every Feega Cloud plan.
 - **Viewer** cannot edit.
 
 See [Team roles](/more/team-roles/).
