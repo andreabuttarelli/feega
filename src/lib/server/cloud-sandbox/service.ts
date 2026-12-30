@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, sleptRunWipe, parseFailure, rejoinScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, sleptRunWipe, parseFailure, rejoinScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -20,7 +20,9 @@ import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
 import { sentenceOf, type Clash } from './clash';
 import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
-import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, deltaScript, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
+import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, UPDATE_OLD_SHAS, behindClash, deltaScript, reinstallScript, reportOf, treeUpdateScript, updateScript, type UpdateReport } from './update-in-place';
+import { shasOfEntries } from './delta';
+import { versionOfTarball } from './host-package';
 import { bringWebEdits } from './web-edits';
 import { settleWatcher } from './settle-watcher';
 import { gunzipSync } from 'node:zlib';
@@ -32,6 +34,7 @@ import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-su
 import type { Cleaning } from './clean-saved';
 import { change } from './saved-claim';
 import { baseOfCopy, storedCopyOf, copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
+import type { BaseEntry } from './collect';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -238,14 +241,32 @@ async function startHost(deps: Deps, name: string, share: SharedSession, input: 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
 }
 
+async function fetchHost(deps: Deps, name: string): Promise<boolean> {
+  const version = versionOfTarball(deps.host.spec);
+  if (!version) {
+    return false;
+  }
+
+  try {
+    const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostFetchScript(deps.host.spec, version)] });
+
+    return exitCode === 0;
+  } catch {
+    return false;
+  }
+}
+
 async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
   if (deps.host.bytes) {
     return true;
   }
 
   const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
+  if (exitCode !== HOST_FILE_MISSING) {
+    return true;
+  }
 
-  return exitCode !== HOST_FILE_MISSING;
+  return fetchHost(deps, name);
 }
 
 const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?? sha;
@@ -507,6 +528,54 @@ async function updateByDelta(deps: Deps, name: string, input: OpenInput, from: s
   return reportOfRun(deps, name, deltaScript({ fetchDelta: deltaFetchLine({ repo: input.project.repo, from, to, ticket, url: deps.archive!.deltaUrl as string, file: UPDATE_DELTA_FILE }) }));
 }
 
+const ATTRIBUTES_FILE = /(^|\/)\.gitattributes$/;
+const REWRITES_FILES = /\b(eol=crlf|filter=|export-subst|ident\b|working-tree-encoding=)/;
+
+async function rewritesFiles(gh: GithubSave, repo: string, entries: BaseEntry[]): Promise<boolean> {
+  const found = entries.filter((entry) => ATTRIBUTES_FILE.test(entry.path));
+  if (found.length && !gh.readBlob) {
+    return true;
+  }
+
+  const texts = await Promise.all(found.map(async (entry) => Buffer.from(await gh.readBlob!(repo, entry.sha), 'base64').toString('utf8')));
+
+  return texts.some((text) => REWRITES_FILES.test(text));
+}
+
+async function oldShasOf(deps: Deps, input: OpenInput, sha: string): Promise<Record<string, string> | null> {
+  try {
+    const gh = await deps.github?.(input.orgId);
+    if (!gh) {
+      return null;
+    }
+
+    const entries = await gh.baseEntries(input.project.repo, sha);
+    if (await rewritesFiles(gh, input.project.repo, entries)) {
+      return null;
+    }
+
+    return shasOfEntries(entries);
+  } catch {
+    return null;
+  }
+}
+
+async function updateByTree(deps: Deps, name: string, input: OpenInput, from: string, to: string): Promise<UpdateReport | null> {
+  const shas = await oldShasOf(deps, input, from);
+  if (!shas) {
+    return null;
+  }
+
+  try {
+    await deps.provider.write(name, UPDATE_OLD_SHAS, JSON.stringify(shas));
+    const archive = await archiveOf(deps, input, to);
+
+    return await reportOfRun(deps, name, treeUpdateScript({ fetchNew: fetchLine(input.project.repo, to, archive, UPDATE_NEW_ARCHIVE) }));
+  } catch {
+    return null;
+  }
+}
+
 async function updateDisk(deps: Deps, name: string, row: SandboxRow, input: OpenInput): Promise<UpdateReport | null> {
   const [from, to] = [row.baseSha as string, input.sha as string];
 
@@ -516,7 +585,14 @@ async function updateDisk(deps: Deps, name: string, row: SandboxRow, input: Open
       return quick;
     }
 
-    return await reportOfRun(deps, name, updateScript({ fetchOld: fetchLine(input.project.repo, from, await archiveOf(deps, input, from), UPDATE_OLD_ARCHIVE), fetchNew: fetchLine(input.project.repo, to, await archiveOf(deps, input, to), UPDATE_NEW_ARCHIVE) }));
+    const byTree = await updateByTree(deps, name, input, from, to);
+    if (byTree) {
+      return byTree;
+    }
+
+    const [oldArchive, newArchive] = await Promise.all([archiveOf(deps, input, from), archiveOf(deps, input, to)]);
+
+    return await reportOfRun(deps, name, updateScript({ fetchOld: fetchLine(input.project.repo, from, oldArchive, UPDATE_OLD_ARCHIVE), fetchNew: fetchLine(input.project.repo, to, newArchive, UPDATE_NEW_ARCHIVE) }));
   } catch {
     return null;
   }

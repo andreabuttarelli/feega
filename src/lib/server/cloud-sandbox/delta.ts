@@ -24,6 +24,8 @@ const FILE_MODES: ReadonlySet<string> = new Set(['100644', EXEC_MODE]);
 
 const filesOf = (entries: TreeEntry[]): Map<string, TreeEntry> => new Map(entries.filter((entry) => entry.type === 'blob' && FILE_MODES.has(entry.mode)).map((entry) => [entry.path, entry]));
 
+export const shasOfEntries = (entries: Pick<TreeEntry, 'path' | 'mode' | 'sha'>[]): Record<string, string> => Object.fromEntries(entries.filter((entry) => FILE_MODES.has(entry.mode)).map((entry) => [entry.path, entry.sha]));
+
 export function changedBetween(from: TreeEntry[], to: TreeEntry[]): { before: Record<string, string>; fetch: TreeEntry[] } {
   const old = filesOf(from);
   const next = filesOf(to);

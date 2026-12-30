@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer as createHttp } from 'node:http';
@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { factsOf, usualOf, InstallPhase } from './opening-steps';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { storeFailure, parseFailure, ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
+import { storeFailure, parseFailure, ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostFetchScript, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -482,6 +482,61 @@ describe('upgrading the host of a machine that wakes', () => {
 
   it('refuses a package name that is not plain', () => {
     expect(() => hostUpgradeScript('feega@1; rm -rf /')).toThrow('not plain');
+  });
+
+  it('downloads the exact version into a temp dir, moves it and installs it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'host-fetch-'));
+    mkdirSync(join(dir, 'feegahost'));
+    mkdirSync(join(dir, 'bin'));
+    const pack = '/vercel/feega-host-0.12.0-b.tgz';
+    writeFileSync(join(dir, 'bin', 'timeout'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'bin', 'npm'), [
+      '#!/bin/sh',
+      'if [ "$1" = "pack" ]; then',
+      '  dest=""',
+      '  for arg in "$@"; do',
+      '    if [ "$prev" = "--pack-destination" ]; then dest="$arg"; fi',
+      '    prev="$arg"',
+      '  done',
+      '  echo "$2" > "$dest/feega-0.12.0.tgz"',
+      '  exit 0',
+      'fi',
+      `touch ${join(dir, 'npm-install-called')}`
+    ].join('\n'), { mode: 0o755 });
+    const env = { PATH: `${join(dir, 'bin')}:/usr/bin:/bin:${process.env.PATH}` };
+
+    const script = hostFetchScript(pack, '0.12.0');
+    expect(script).toContain('timeout 20 npm pack feega@0.12.0 --pack-destination');
+    execFileSync('bash', ['-c', inTmp(script, dir)], { env });
+    expect(existsSync(join(dir, 'feega-host-0.12.0-b.tgz'))).toBe(true);
+    expect(existsSync(join(dir, 'npm-install-called'))).toBe(true);
+    expect(readdirSync(dir).filter((name) => name.startsWith('.feega-pack-'))).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('cleans up temp files and skips install when npm pack fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'host-fetch-fail-'));
+    mkdirSync(join(dir, 'feegahost'));
+    mkdirSync(join(dir, 'bin'));
+    const pack = '/vercel/feega-host-0.12.0.tgz';
+    writeFileSync(join(dir, 'bin', 'timeout'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'bin', 'npm'), [
+      '#!/bin/sh',
+      'if [ "$1" = "pack" ]; then exit 1; fi',
+      `touch ${join(dir, 'npm-install-called')}`
+    ].join('\n'), { mode: 0o755 });
+    const env = { PATH: `${join(dir, 'bin')}:/usr/bin:/bin:${process.env.PATH}` };
+
+    expect(() => execFileSync('bash', ['-c', inTmp(hostFetchScript(pack, '0.12.0'), dir)], { env })).toThrow();
+    expect(existsSync(join(dir, 'feega-host-0.12.0.tgz'))).toBe(false);
+    expect(existsSync(join(dir, 'npm-install-called'))).toBe(false);
+    expect(readdirSync(dir).filter((name) => name.startsWith('.feega-pack-'))).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('refuses an unsafe tarball path or version in hostFetchScript', () => {
+    expect(() => hostFetchScript('/tmp/feega-host-0.12.0.tgz', '0.12.0')).toThrow('not plain');
+    expect(() => hostFetchScript('/vercel/feega-host-0.12.0.tgz', '0.12.0;rm')).toThrow('not plain');
   });
 });
 

@@ -2007,6 +2007,59 @@ describe('reopening a stopped machine that kept its disk', () => {
         expect(scripts(provider.calls).some((script) => script.includes('update-old.tgz'))).toBe(true);
         expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
       });
+
+      it('uses the GitHub tree of the old commit instead of downloading the old archive when the delta fails', async () => {
+        const { deps, provider, store } = await stopped(ProviderKind.Agent37);
+        const issued: unknown[] = [];
+        deps.archive = withDelta(issued);
+        deps.github = async () => ({ baseEntries: async () => [{ path: 'a.txt', mode: '100644', sha: 'sha-a', size: 10 }] }) as never;
+        provider.answer('update-delta.json', { exitCode: 3, stdout: '', stderr: '' });
+        provider.answer('update-old-shas.json', report());
+
+        await openSandbox(deps, input({ sha: MOVED }));
+
+        expect(provider.calls.some((call) => call.op === 'write' && call.args === '/vercel/update-old-shas.json')).toBe(true);
+        expect(issued).toEqual([{ orgId: ORG, repo: 'acme/shop', sha: MOVED }, { orgId: ORG, repo: 'acme/shop', sha: MOVED }]);
+        expect(scripts(provider.calls).some((script) => script.includes('update-old.tgz'))).toBe(false);
+        expect(scripts(provider.calls).some((script) => script.includes('update-new.tgz'))).toBe(true);
+        expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
+      });
+
+      it.each([
+        ['*.bat text eol=crlf', true],
+        ['*.psd filter=lfs diff=lfs merge=lfs -text', true],
+        ['VERSION export-subst', true],
+        ['* text=auto\n*.png binary', false]
+      ])('compares the two archives when git changes files on the way out, %s', async (attributes, archives) => {
+        const { deps, provider } = await stopped(ProviderKind.Agent37);
+        deps.archive = withDelta([]);
+        deps.github = async () => ({
+          baseEntries: async () => [{ path: 'web/.gitattributes', mode: '100644', sha: 'sha-g', size: 10 }],
+          readBlob: async () => Buffer.from(attributes).toString('base64')
+        }) as never;
+        provider.answer('update-delta.json', { exitCode: 3, stdout: '', stderr: '' });
+        provider.answer('update-old-shas.json', report());
+        provider.answer('update-old.tgz', report());
+
+        await openSandbox(deps, input({ sha: MOVED }));
+
+        expect(scripts(provider.calls).some((script) => script.includes('update-old.tgz'))).toBe(archives);
+      });
+
+      it('downloads both archives in parallel when the GitHub tree is truncated or unavailable', async () => {
+        const { deps, provider, store } = await stopped(ProviderKind.Agent37);
+        deps.archive = withDelta([]);
+        deps.github = async () => ({ baseEntries: async () => { throw new Error('truncated'); } }) as never;
+        provider.answer('update-delta.json', { exitCode: 3, stdout: '', stderr: '' });
+        provider.answer('update-old.tgz', report());
+
+        await openSandbox(deps, input({ sha: MOVED }));
+
+        const full = scripts(provider.calls).find((script) => script.includes('update-old.tgz'));
+        expect(full).toContain('OLD_JOB=$!');
+        expect(full).toContain('NEW_JOB=$!');
+        expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
+      });
     });
 
     it('starts the host only after the files are in', async () => {
@@ -2114,16 +2167,69 @@ describe('reopening a stopped machine that kept its disk', () => {
       expect(ops(provider.calls)).not.toContain('create');
     });
 
-    it('rebuilds from the saved work instead of running the old host when an older machine does not have it', async () => {
+    it('rebuilds from the saved work instead of running the old host when an older machine does not have it and downloading fails', async () => {
       const { deps, provider, name } = await stopped(ProviderKind.Agent37);
       deps.host = { spec: TARBALL };
       deps.baseSnapshotId = 'snap_base';
+      provider.answer('npm pack feega@0.9.1', { exitCode: 1, stdout: '', stderr: 'offline' });
 
       const opened = await openSandbox(deps, input());
 
       expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'create']));
       expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Installing });
       expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes('nohup node') && call.name === name)).toBe(false);
+    });
+
+    it('downloads the host tarball when missing on an older machine and keeps the disk', async () => {
+      const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      provider.answer('npm pack feega@0.9.1', { exitCode: 0, stdout: '', stderr: '' });
+
+      const opened = await openSandbox(deps, input());
+
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(ops(provider.calls)).not.toContain('create');
+      const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+      expect(scripts.some((script) => script.includes('npm pack feega@0.9.1') && script.includes(TARBALL))).toBe(true);
+      expect(provider.calls.some((call) => call.op === 'write' && call.name === name && call.args === TARBALL)).toBe(false);
+    });
+
+    it('rebuilds when downloading the missing host tarball fails with any non-zero exit code', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      provider.answer('npm pack feega@0.9.1', { exitCode: 1, stdout: '', stderr: 'network error' });
+
+      const opened = await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'create']));
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Installing });
+    });
+
+    it('rebuilds when the missing host tarball path does not match the version pattern', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: '/vercel/custom-host.tgz' };
+
+      const opened = await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'create']));
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Installing });
+      const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+      expect(scripts.some((script) => script.includes('npm pack'))).toBe(false);
+    });
+
+    it('keeps the disk without running host upgrade when host bytes are set', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL, bytes: Buffer.from('host-tarball-bytes') };
+
+      const opened = await openSandbox(deps, input());
+
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(ops(provider.calls)).not.toContain('create');
+      const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+      expect(scripts.some((script) => script.includes('npm pack'))).toBe(false);
+      expect(scripts.some((script) => script.includes('npm install --prefix /vercel/feegahost'))).toBe(false);
     });
   });
 
