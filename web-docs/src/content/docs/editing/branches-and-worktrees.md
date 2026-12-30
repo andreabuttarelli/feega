@@ -19,6 +19,8 @@ You can change branch at any time, also with unsaved changes or while an agent w
 
 An agent that is working stays in its folder. On your next message it hears which version you are looking at. **Manage worktrees** removes the folders you no longer need.
 
+When a second chat starts a turn while another agent is already changing files in the same folder, Feega gives the second chat its own copy and says so in the chat. It stays in that copy on later turns.
+
 It runs the `git` already installed on your machine. No AI is involved.
 
 ## The popover
