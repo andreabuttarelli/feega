@@ -7839,7 +7839,7 @@ import { canvasSurface } from './canvas-surface';
     breakpoint: size === Size.Full ? undefined : reachBadge,
     theme: themeName === DEFAULT_THEME ? undefined : themeName,
     scheme: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : undefined,
-    state:     elementState === ElementState.Default ? undefined : elementState,
+    state: elementState === ElementState.Default ? undefined : elementState,
     focus: focus && viewing === View.Focus ? { name: focus.name, source: focus.source } : undefined,
     version: version ?? undefined
   });

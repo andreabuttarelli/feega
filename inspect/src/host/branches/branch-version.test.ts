@@ -66,4 +66,19 @@ describe('the version of the folder on screen', () => {
 
     expect(await read(missing, folder)).toBeNull();
   });
+
+  it('reads again when another folder opens before git answers', async () => {
+    const first = repo();
+    const second = repo();
+    sh(second, 'switch', '-qc', 'other');
+    let shown = first;
+    const run: GitRun = async (args) => {
+      const out = await nodeGit(shown, ENV)(args);
+      shown = second;
+
+      return out;
+    };
+
+    expect(await branchVersion({ run, folder: () => shown }).read()).toMatchObject({ branch: 'other', folder: second });
+  });
 });

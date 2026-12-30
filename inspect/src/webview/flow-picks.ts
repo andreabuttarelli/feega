@@ -69,5 +69,5 @@ export function picksWith(held: CardPick[], shown: CardPick, company: Company): 
 
 export type CardView = { route: string; width: number; size: Size; version?: AgentVersion | null };
 
-export const askViewOf = (picks: Pick[], card: CardView, version?: AgentVersion | null): string =>
-  agentContexts(picks, { route: card.route, width: card.width, breakpoint: SIZES[card.size].label, version: card.version ?? version ?? undefined });
+export const askViewOf = (picks: Pick[], card: CardView): string =>
+  agentContexts(picks, { route: card.route, width: card.width, breakpoint: SIZES[card.size].label, version: card.version ?? undefined });
