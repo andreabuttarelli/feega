@@ -283,6 +283,25 @@ html.chat-frame #main.with-strip {
   height: 22px;
 }
 
+.launch-rail .me.phone {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: none;
+  color: #6b675f;
+  cursor: pointer;
+}
+
+.launch-rail .me.phone:hover {
+  color: #f1efe9;
+}
+
+.launch-rail .me.phone svg {
+  width: 18px;
+  height: 18px;
+}
+
 .launch .ask {
   margin: 0 0 4px;
   font-size: 30px;

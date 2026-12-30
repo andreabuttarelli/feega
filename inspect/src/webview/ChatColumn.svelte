@@ -26,9 +26,9 @@
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean; panels?: boolean; defs?: AgentDef[]; barred?: boolean; floating?: boolean; onfloat?: () => void; allOpen?: boolean; allAnchor?: HTMLElement | null };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; phone?: Snippet; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; apps?: Snippet; update?: Snippet; oncloseface?: () => void; sheet?: boolean; panels?: boolean; defs?: AgentDef[]; barred?: boolean; floating?: boolean; onfloat?: () => void; allOpen?: boolean; allAnchor?: HTMLElement | null };
 
-  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], barred = false, floating = false, onfloat = () => undefined, allOpen = $bindable(false), allAnchor = null, ...shared }: Props = $props();
+  let { def, store, project, folders, scroll = null, logo, phone, controls, comments, branch, apps, update, oncloseface, sheet = false, panels = false, defs = [], barred = false, floating = false, onfloat = () => undefined, allOpen = $bindable(false), allAnchor = null, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
   const raised = $derived(sheet && column.face === Kind.Controls);
   let columnH = $state(0);
@@ -69,7 +69,7 @@
         {#snippet extras()}<MainChatExtras {folders} {update} />{/snippet}
       </ChatPanelHead>
     {:else}
-      <ChatHeader {project} {folders} {logo} {branch} {apps} {update} activity={activityOf(ai.chats, current)} onchats={panels && column.face === Kind.Chat ? () => (allOpen = true) : undefined} />
+      <ChatHeader {project} {folders} {logo} {phone} {branch} {apps} {update} activity={activityOf(ai.chats, current)} onchats={panels && column.face === Kind.Chat ? () => (allOpen = true) : undefined} />
     {/if}
   </div>
   <SwipesOverlay {def} {store} {shared} {room} />
