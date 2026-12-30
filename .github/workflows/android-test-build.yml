@@ -3,7 +3,7 @@ name: Android test build
 on:
   workflow_dispatch:
   push:
-    branches: ['feat/android-test-build']
+    branches: ['android-test/**']
 
 permissions:
   contents: read
@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   apk:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -49,8 +48,7 @@ jobs:
           retention-days: 7
 
   open:
-    permissions:
-      actions: read
+    needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -61,8 +59,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: feega-android-test
-          run-id: 52796468857
-          github-token: ${{ github.token }}
       - name: Start an Android phone
         run: |
           sudo chmod 666 /dev/kvm
