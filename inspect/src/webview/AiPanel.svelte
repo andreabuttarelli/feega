@@ -106,7 +106,7 @@
   import { FileKind, fileKindOf } from '../file-kind';
   import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
-  import { desktopShell, inCloud, inVscode, request } from './host';
+  import { desktopShell, inVscode, request } from './host';
   import { ai, aiAnswered, aiSaid, claim, type ChatState } from './ai-state.svelte';
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
@@ -933,7 +933,7 @@
     if (side) {
       return;
     }
-    if (inCloud && ai.plans.length === 0) {
+    if (ai.plans.length === 0) {
       tohost({ kind: ToHost.PlansList });
     }
     voiceTalk.bind({

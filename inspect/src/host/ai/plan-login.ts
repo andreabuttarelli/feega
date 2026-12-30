@@ -554,11 +554,9 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
   };
 
   const runWithTimeout = async (install: PlanCommand, env: NodeJS.ProcessEnv): Promise<number> => {
-    let timer: PlanTimer | null = null;
-
-    const timeout = new Promise<number>((resolve) => {
-      timer = deps.setTimer(() => resolve(EXIT_TIMEOUT), INSTALL_TIMEOUT_MS);
-    });
+    let expire: (code: number) => void = () => undefined;
+    const timeout = new Promise<number>((resolve) => (expire = resolve));
+    const timer = deps.setTimer(() => expire(EXIT_TIMEOUT), INSTALL_TIMEOUT_MS);
 
     const job = (async () => {
       try {
@@ -569,7 +567,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     })();
 
     const code = await Promise.race([job, timeout]);
-    timer?.cancel();
+    timer.cancel();
 
     return code;
   };
