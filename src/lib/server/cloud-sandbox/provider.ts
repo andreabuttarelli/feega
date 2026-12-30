@@ -63,10 +63,12 @@ export class NotRunning extends Error {
 export interface SandboxProvider {
   view(name: string): Promise<ProviderView>;
   create(spec: CreateSpec): Promise<ProviderView>;
+  adopt?(from: string, spec: CreateSpec): Promise<ProviderView>;
   stop(name: string): Promise<void>;
   sleep(name: string): Promise<void>;
   start(name: string): Promise<ProviderView>;
   remove(name: string): Promise<void>;
+  removeSpare?(name: string): Promise<void>;
   extend(name: string, ms: number): Promise<ProviderView>;
   retarget(name: string, policy: NetworkPolicy): Promise<void>;
   run(name: string, command: Command): Promise<RunResult>;

@@ -45,6 +45,8 @@ import { carriedAll, carriedProbe, type Private } from './machine-private';
 import { Disk, diskOf, markDisk, provenBefore, runningAgain, takeDisk, noteClean, type Taken } from './disk-take';
 import type { MachineDeps } from './autosave-all';
 import { SandboxState, isLive, statesFrom } from './states';
+import { machineFor } from './spare';
+import type { Spares } from './spares-db';
 import { WipPlace } from './visibility';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
@@ -67,6 +69,7 @@ export type Deps = {
   provider: SandboxProvider;
   kind?: ProviderKind;
   store: SandboxStore;
+  spares?: Spares;
   shares: SharePort;
   env: Env;
   webOrigin?: string;
@@ -724,7 +727,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
+      machineFor(deps, { name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
     if (row) {
