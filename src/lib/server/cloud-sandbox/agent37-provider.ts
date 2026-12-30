@@ -58,6 +58,7 @@ const SPARE_PREFIX = 'spare-';
 const SPARE_TAG = 'feega-spare';
 const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY, CLAIMED_KEY]);
 const WRITE_CHUNK_BYTES = 60_000;
+const RUNNING_TTL_MS = 5_000;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PLATFORM_ENV: Record<string, string> = { AGENT37_MANAGED_TOKEN: '' };
 
@@ -186,6 +187,29 @@ function closedByState(span: Span, box: Instance, startMs: number, nowMs: number
 
 export function agent37Provider({ http, key, region, nowMs, template = AGENT37_BASE_TEMPLATE }: Config): SandboxProvider {
   const ids = new Map<string, string>();
+  const confirmed = new Map<string, { id: string; untilMs: number }>();
+
+  const markRunning = (name: string, id: string): void => {
+    confirmed.set(name, { id, untilMs: nowMs() + RUNNING_TTL_MS });
+  };
+
+  const forgetRunning = (name: string): void => {
+    confirmed.delete(name);
+  };
+
+  const confirmedId = (name: string): string | null => {
+    const entry = confirmed.get(name);
+    if (!entry) {
+      return null;
+    }
+    if (nowMs() >= entry.untilMs) {
+      confirmed.delete(name);
+
+      return null;
+    }
+
+    return entry.id;
+  };
 
   const call = async <T>(plane: Plane, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
     const reply = await http(`${BASE[plane]}${path}`, {
@@ -248,19 +272,45 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     const box = await find(name);
     const state = box ? stateOf(box) : RunState.Missing;
     if (!box || state !== RunState.Running) {
+      forgetRunning(name);
       throw new NotRunning(name, state);
     }
+    markRunning(name, box.id);
 
     return box;
   };
 
-  const exec = (id: string, body: Record<string, unknown>) => call<{ exit_code?: number; stdout?: string; stderr?: string; pid?: number }>(Plane.Machine, 'POST', `/instances/${id}/exec`, body);
+  const runningId = async (name: string): Promise<string> => {
+    const id = confirmedId(name);
+    if (id) {
+      return id;
+    }
+
+    return (await running(name)).id;
+  };
+
+  const exec = async (name: string, id: string, body: Record<string, unknown>) => {
+    try {
+      return await call<{ exit_code?: number; stdout?: string; stderr?: string; pid?: number }>(Plane.Machine, 'POST', `/instances/${id}/exec`, body);
+    } catch (error) {
+      if (confirmedId(name)) {
+        await running(name);
+      }
+      forgetRunning(name);
+      throw error;
+    }
+  };
 
   const patchMetadata = (box: Instance, extra: Record<string, string>, more: Record<string, unknown> = {}) => call<Instance>(Plane.Api, 'PATCH', `/instances/${box.id}`, { metadata: { ...box.metadata, ...extra }, ...more });
 
   return {
     async view(name) {
       const box = await find(name);
+      if (box && stateOf(box) === RunState.Running) {
+        markRunning(name, box.id);
+      } else {
+        forgetRunning(name);
+      }
 
       return box ? { ...viewOf(box), name } : { name, state: RunState.Missing, sessionId: null, deadlineMs: null };
     },
@@ -281,11 +331,18 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       };
       const box = await call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, { 'Idempotency-Key': spec.name });
       ids.set(spec.name, box.id);
+      if (stateOf(box) === RunState.Running) {
+        markRunning(spec.name, box.id);
+      } else {
+        forgetRunning(spec.name);
+      }
 
       return { ...viewOf(box), name: spec.name, deadlineMs: deadline };
     },
 
     async adopt(from: string, spec: CreateSpec) {
+      forgetRunning(from);
+      forgetRunning(spec.name);
       const box = await find(from);
       if (!box || box.metadata?.app !== SPARE_TAG) {
         throw new NotRunning(from, RunState.Missing);
@@ -318,6 +375,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async stop(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (!box || !STOPPABLE.has(box.status)) {
         return;
@@ -327,6 +385,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async sleep(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (box?.status !== 'running') {
         return;
@@ -337,6 +396,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async start(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (!box) {
         throw new NotRunning(name, RunState.Missing);
@@ -345,10 +405,16 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         await wake(box.id);
       }
 
-      return { ...viewOf(await find(name) ?? box), name };
+      const next = (await find(name)) ?? box;
+      if (stateOf(next) === RunState.Running) {
+        markRunning(name, next.id);
+      }
+
+      return { ...viewOf(next), name };
     },
 
     async remove(name) {
+      forgetRunning(name);
       const box = await find(name);
       if (!box) {
         return;
@@ -399,7 +465,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       const deadline = Math.max(deadlineOf(box) ?? 0, nowMs()) + ms;
 
       await patchMetadata(box, { [DEADLINE_KEY]: String(deadline) }, { idle_timeout_seconds: AGENT37_IDLE_SECONDS });
-      await exec(box.id, { command: 'true' });
+      await exec(name, box.id, { command: 'true' });
 
       return { name, state: RunState.Running, sessionId: box.id, deadlineMs: deadline };
     },
@@ -414,8 +480,8 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async run(name, command): Promise<RunResult> {
-      const box = await running(name);
-      const done = await exec(box.id, { command: commandLine(command), background: command.detached === true });
+      const id = await runningId(name);
+      const done = await exec(name, id, { command: commandLine(command), background: command.detached === true });
       if (command.detached) {
         return { exitCode: null, stdout: '', stderr: '' };
       }
@@ -424,7 +490,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     },
 
     async write(name, path, content) {
-      const box = await running(name);
+      const id = await runningId(name);
       const bytes = Buffer.from(typeof content === 'string' ? new TextEncoder().encode(content) : content);
       const target = quoted(path);
       const total = Math.max(1, Math.ceil(bytes.length / WRITE_CHUNK_BYTES));
@@ -433,7 +499,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         const chunk = bytes.subarray(index * WRITE_CHUNK_BYTES, (index + 1) * WRITE_CHUNK_BYTES).toString('base64');
         const redirect = index === 0 ? '>' : '>>';
         const prepare = index === 0 ? `mkdir -p "$(dirname ${target})" && ` : '';
-        const done = await exec(box.id, { command: `${prepare}printf %s ${quoted(chunk)} | base64 -d ${redirect} ${target}` });
+        const done = await exec(name, id, { command: `${prepare}printf %s ${quoted(chunk)} | base64 -d ${redirect} ${target}` });
         if (done.exit_code !== 0) {
           throw new Agent37Error(FAILED_REQUEST, 'write_failed', `chunk ${index + 1} of ${total} exited ${done.exit_code}: ${done.stderr ?? ''}`);
         }

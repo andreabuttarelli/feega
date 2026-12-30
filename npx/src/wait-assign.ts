@@ -131,8 +131,9 @@ export async function startWaitAssign({ env, port, onListening }: WaitAssignOpts
       env[key] = value;
     }
     writeKey(keyFile);
+    response.once('close', () => resolveDone(parsed));
+    response.setHeader('connection', 'close');
     send(response, Http.Ok);
-    resolveDone(parsed);
   });
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, HOST, resolve));

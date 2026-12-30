@@ -803,6 +803,54 @@ export function hostUpgradeScript(hostPackage: string): string {
   return ['set -e', ...present, `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
 }
 
+export enum ReopenHost {
+  Ok = 'ok',
+  Missing = 'missing',
+  Failed = 'failed'
+}
+
+export type ReopenQuick = { filesOk: boolean; host: ReopenHost };
+
+export const REOPEN_FILES_PREFIX = 'feega-reopen-files:';
+export const REOPEN_HOST_PREFIX = 'feega-reopen-host:';
+const REOPEN_FILES_OK = 'ok';
+
+export function reopenQuickScript({ slept, hostPackage }: { slept: boolean; hostPackage: string | null }): string {
+  const wipe = slept ? sleptRunWipe() : lastRunWipe();
+  const upgrade = hostPackage === null
+    ? [`echo ${REOPEN_HOST_PREFIX}${ReopenHost.Ok}`]
+    : [
+        '(',
+        hostUpgradeScript(hostPackage),
+        ') >/dev/null 2>&1',
+        'host_code=$?',
+        `if [ "$host_code" = 0 ]; then`,
+        `  echo ${REOPEN_HOST_PREFIX}${ReopenHost.Ok}`,
+        `elif [ "$host_code" = ${HOST_FILE_MISSING} ]; then`,
+        `  echo ${REOPEN_HOST_PREFIX}${ReopenHost.Missing}`,
+        'else',
+        `  echo ${REOPEN_HOST_PREFIX}${ReopenHost.Failed}`,
+        'fi'
+      ];
+
+  return [
+    `${filesGuard()} || { echo ${REOPEN_FILES_PREFIX}${NOT_FETCHED}; exit 0; }`,
+    `echo ${REOPEN_FILES_PREFIX}${REOPEN_FILES_OK}`,
+    wipe,
+    ...upgrade,
+    `( trap '' HUP; ${opencodeEnsure()} ) >/dev/null 2>&1 &`
+  ].join('\n');
+}
+
+export function parseReopenQuick(stdout: string): ReopenQuick {
+  const lines = stdout.split('\n').map((line) => line.trim());
+  const files = lines.find((line) => line.startsWith(REOPEN_FILES_PREFIX))?.slice(REOPEN_FILES_PREFIX.length);
+  const host = lines.find((line) => line.startsWith(REOPEN_HOST_PREFIX))?.slice(REOPEN_HOST_PREFIX.length);
+  const parsedHost = host === ReopenHost.Ok || host === ReopenHost.Missing ? host : ReopenHost.Failed;
+
+  return { filesOk: files !== NOT_FETCHED, host: parsedHost };
+}
+
 export function hostFetchScript(target: string, version: string): string {
   const pack = plain(HOST_PACKAGE, target, 'host package');
   if (!IMAGE_FILE.test(pack)) {

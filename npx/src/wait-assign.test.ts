@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ASSIGN_PATH, startWaitAssign } from './wait-assign';
 
 const VALID_ENV = {
@@ -26,6 +26,8 @@ function tempDir(): string {
 
   return dir;
 }
+
+const CHILD_WAIT_MS = 5_000;
 
 describe('wait-assign', () => {
   it('writes a 0600 key, refuses wrong keys, assigns once, rotates the key, and refuses a second assign', async () => {
@@ -93,21 +95,19 @@ describe('wait-assign', () => {
     const child = spawn('bun', ['-e', script], { env: { ...process.env, FEEGA_REJOIN_KEY_FILE: keyFile }, stdio: ['ignore', 'pipe', 'pipe'] });
     cleanups.push(() => child.kill());
 
-    const lines: string[] = [];
+    let printed = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      printed += chunk.toString();
+    });
     const waitLine = (needle: string) =>
-      new Promise<string>((resolve, reject) => {
-        const onData = (chunk: Buffer) => {
-          const parts = chunk.toString().split('\n').filter(Boolean);
-          lines.push(...parts);
-          const found = lines.find((line) => line.includes(needle));
-          if (found) {
-            child.stdout.off('data', onData);
-            resolve(found);
-          }
-        };
-        child.stdout.on('data', onData);
-        child.once('exit', (code) => reject(new Error(`child exited ${code}`)));
-      });
+      vi.waitFor(() => {
+        const found = printed.split('\n').slice(0, -1).find((line) => line.includes(needle));
+        if (!found) {
+          throw new Error(`no ${needle} yet`);
+        }
+
+        return found;
+      }, { timeout: CHILD_WAIT_MS });
 
     const { port } = JSON.parse(await waitLine('"listening"')) as { port: number };
     const key = readFileSync(keyFile, 'utf8').trim();

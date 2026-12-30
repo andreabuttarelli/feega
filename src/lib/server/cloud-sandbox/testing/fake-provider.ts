@@ -207,6 +207,20 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
         return { exitCode: 0, stdout: marked ? 'marked' : 'fresh', stderr: '' };
       }
+      if (script.includes('feega-reopen-files:')) {
+        const override = answers.find((one) => script.includes(one.when));
+        if (override) {
+          return override.result;
+        }
+        if (fetching || box.stage === 'installing') {
+          return { exitCode: 0, stdout: 'feega-reopen-files:none\n', stderr: '' };
+        }
+        box.stage = null;
+        const missingHost = /\[ -f (\/vercel\/[A-Za-z0-9._-]+\.tgz) \] \|\| exit (\d+)/.exec(script);
+        const host = missingHost && !box.files.has(missingHost[1]) ? 'missing' : 'ok';
+
+        return { exitCode: 0, stdout: `feega-reopen-files:ok\nfeega-reopen-host:${host}\n`, stderr: '' };
+      }
       if (script.includes('rm -f /vercel/.feega-stage')) {
         box.stage = null;
       }
