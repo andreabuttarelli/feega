@@ -30,7 +30,9 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { dropLeftApp } from '../../inspect/src/host/left-app';
 import { editorWiring, HostMode, hostModeOf } from './vm';
-import { shareApiOf } from './sandbox-share';
+import { swappableShare } from './sandbox-share';
+import { rejoinSwap } from './rejoin-swap';
+import { rejoinWiring } from './rejoin-wiring';
 import { keysSend } from './keys-send-cli';
 import { sandboxLeased } from './lease';
 import { sandboxWork } from './cloud-work';
@@ -546,13 +548,16 @@ async function main(): Promise<number> {
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: (count) => say(peersLine(count)), kept: (chat, mid) => keptMid(found, chat, mid) });
+  const attachedShare = swappableShare(hostMode.mode === HostMode.Sandbox ? hostMode.share : null);
+  let reshare: () => Promise<{ live: true } | { live: false; reason: string }> = async () => ({ live: false, reason: 'the host is not ready' });
+  const rejoin = rejoinWiring(process.env, rejoinSwap({ attach: (share) => attachedShare.swap(share), reshare: () => reshare() }));
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer, computerChats(found, undefined, desk), { secret: desk.secret, peers: (count) => say(peersLine(count)), kept: (chat, mid) => keptMid(found, chat, mid) }, rejoin);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);
   const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(sandboxWork(wired, accountApi), accountApi) : wired;
   let activeTransport = transport;
-  const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer });
+  const ports = cloudShare({ api: attachedShare.api(accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer });
   let session: ReturnType<typeof inspectSession> | null = null;
   let waitingAi: HomeAi | null = null;
 
@@ -566,6 +571,7 @@ async function main(): Promise<number> {
     const orphans = killOrphans(memoOf(platform));
     const editing = inspectSession(platform, root, sandboxed ? startAppOf(process.env) : null);
     session = editing;
+    reshare = () => editing.reshare(basename(root));
 
     say(`feega: editing ${root}`);
     say(upLine(editor.url));

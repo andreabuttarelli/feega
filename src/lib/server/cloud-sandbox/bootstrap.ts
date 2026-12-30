@@ -38,6 +38,14 @@ export const MARKS_FILE = '/vercel/.feega-marks';
 const USUAL_FILE = '/vercel/.feega-usual';
 const USUAL_KEPT = 5;
 const MARKS_ENV = 'FEEGA_MARKS_FILE';
+const REJOIN_ENV = 'FEEGA_REJOIN_KEY_FILE';
+export const REJOIN_FILE = '/vercel/.feega-rejoin';
+export const REJOIN_BODY_ENV = 'FEEGA_REJOIN_BODY';
+export const REJOIN_TIMEOUT_SECONDS = 2;
+const REJOIN_PATH = '/__feega/rejoin';
+export const ENV_PRINT_ENV = 'FEEGA_ENV_PRINT';
+export const ENV_PRINT_FILE = '/vercel/.feega-env-print';
+export const SITE_LINE_FILE = '/vercel/.feega-site-line';
 const MARK_FN = `mark() { echo "$1 $(( $(date +%s%N) / 1000000 ))" >> ${MARKS_FILE}; }`;
 
 export enum OpenKind {
@@ -142,6 +150,8 @@ export const opencodeInstall = (): string => `npm i -g opencode-ai@${OPENCODE_VE
 
 export const opencodeCheck = (): string => `[ "$(opencode --version)" = "${OPENCODE_VERSION}" ]`;
 
+export const opencodeEnsure = (): string => `${opencodeCheck()} || ${opencodeInstall()}`;
+
 export function baseSetupScript(hostPackage: string): string {
   const pack = plain(PINNED_HOST, hostPackage, 'host package');
 
@@ -192,7 +202,9 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
     `export ${MARKS_ENV}=${MARKS_FILE}`,
+    `export ${REJOIN_ENV}=${REJOIN_FILE}`,
     ...appExport(appDir, hint),
+    `echo "$${ENV_PRINT_ENV}" > ${ENV_PRINT_FILE}`,
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
     `echo $! > ${HOST_PID}`
   ].join('\n');
@@ -200,7 +212,30 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
 
 export const lastRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG} ${HOST_PID}`;
 
-export const sleptRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG}`;
+export const sleptRunWipe = (): string => [
+  `line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
+  `if [ -n "$line" ]; then printf '%s\\n' "$line" > ${SITE_LINE_FILE}; else rm -f ${SITE_LINE_FILE}; fi`,
+  `rm -f ${STAGE_FILE} ${HOST_LOG}`
+].join('\n');
+
+export function rejoinScript(): string {
+  return [
+    MARK_FN,
+    `[ -s ${REJOIN_FILE} ] || exit 11`,
+    `[ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null || exit 12`,
+    `[ "$(cat ${ENV_PRINT_FILE} 2>/dev/null)" = "$${ENV_PRINT_ENV}" ] || exit 13`,
+    `port=$(grep -o 'app on http://[^ ]*' ${SITE_LINE_FILE} 2>/dev/null | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)`,
+    `if [ -n "$port" ]; then curl -s -m ${REJOIN_TIMEOUT_SECONDS} -o /dev/null "http://127.0.0.1:$port/" || exit 15; fi`,
+    `code=$(curl -s -m ${REJOIN_TIMEOUT_SECONDS} -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat ${REJOIN_FILE})" --data "$${REJOIN_BODY_ENV}" http://127.0.0.1:${EDITOR_PORT}${REJOIN_PATH})`,
+    '[ "$code" = 200 ] || exit 14',
+    `{ [ -s ${SITE_LINE_FILE} ] && cat ${SITE_LINE_FILE}; echo '${SHARE_LIVE}'; } >> ${HOST_LOG}`,
+    `rm -f ${MARKS_FILE}`,
+    'mark begin',
+    `mark ${OpenKind.Reopen}`,
+    'mark host',
+    'mark site'
+  ].join('\n');
+}
 
 export function hostRestart(appDir: string | null, hint: string | null = null): string {
   return [
@@ -665,12 +700,33 @@ export const clearRebuildMark = (): string => `rm -f ${REBUILD_MARK}`;
 export const HOST_FILE_MISSING = 42;
 
 const IMAGE_FILE = /^\/vercel\/.+\.tgz$/;
+const PLAIN_VERSION = /^\d+\.\d+\.\d+$/;
+const PACK_TIMEOUT_SECONDS = 20;
+const PACK_TMP_TEMPLATE = '/vercel/.feega-pack-XXXXXX';
 
 export function hostUpgradeScript(hostPackage: string): string {
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
   const present = IMAGE_FILE.test(pack) ? [`[ -f ${pack} ] || exit ${HOST_FILE_MISSING}`] : [];
 
   return ['set -e', ...present, `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
+}
+
+export function hostFetchScript(target: string, version: string): string {
+  const pack = plain(HOST_PACKAGE, target, 'host package');
+  if (!IMAGE_FILE.test(pack)) {
+    throw new Error(`bootstrap: host tarball is not plain: ${target}`);
+  }
+  const ver = plain(PLAIN_VERSION, version, 'host version');
+
+  return [
+    'set -e',
+    `tmp=$(mktemp -d ${PACK_TMP_TEMPLATE})`,
+    'trap \'rm -rf "$tmp"\' EXIT',
+    `timeout ${PACK_TIMEOUT_SECONDS} npm pack feega@${ver} --pack-destination "$tmp" >/dev/null`,
+    `mv "$tmp/feega-${ver}.tgz" ${pack}`,
+    `mkdir -p ${HOST_DIR}`,
+    `${hostInstall(pack)} || { rm -f ${pack}; exit 1; }`
+  ].join('\n');
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {
