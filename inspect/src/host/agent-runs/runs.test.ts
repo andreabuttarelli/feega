@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { heldFolder } from '../branches/branch-visit';
+import { branchFolder } from '../branches/branch-visit';
 import { nodeGit } from '../node-git';
 import { gitWorktrees } from './git-worktrees';
 import { fileRunStore } from './run-store';
@@ -35,7 +35,7 @@ function setup(options: { base?: boolean; outcome?: Applied; host?: RunHost; fol
   const applied: { folder: string; changes: Delta[]; agent: string; summary: string }[] = [];
   const folders: string[] = [];
   let ids = 0;
-  const realFolderFor = async (branch: string) => (await heldFolder(git, branch)) ?? worktrees.checkoutOf(branch);
+  const realFolderFor = async (branch: string) => branchFolder(git, branch, worktrees.checkoutOf);
   const open = (withStore = false) =>
     agentRuns({
       worktrees,

@@ -34,7 +34,7 @@ import { prConflicts } from './pr-conflicts';
 import { remoteWatch } from './remote-watch';
 import { branchHost } from './branches/branch-host';
 import { branchVersion } from './branches/branch-version';
-import { branchVisit, heldFolder } from './branches/branch-visit';
+import { branchFolder, branchVisit, canon } from './branches/branch-visit';
 import { gitBranches } from './branches/git-branches';
 import { agencyContent } from './content/agency-content';
 import { formMessagesIn } from './content/form-messages';
@@ -726,24 +726,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
             host: ghHost(project),
             branch: async () => (await gitEditTrees(project).probe()).branch,
             base: async () => ((await tipAt(project)) ? unsavedBase(project) : null),
-            folderFor: async (branch) => {
-              const git = platform.git ? platform.git(project) : async () => ({ code: GIT_MISSING, out: '', err: '' });
-              const held = await heldFolder(git, branch);
-              if (held) {
-                return held;
-              }
-              if (!platform.peeks) {
-                throw new Error(`No folder has ${branch}, and a copy cannot be opened in this editor.`);
-              }
-
-              return platform.peeks(project).checkoutOf(branch);
-            },
+            folderFor: platform.git && platform.peeks ? (branch) => branchFolder(platform.git!(project), branch, platform.peeks!(project).checkoutOf) : undefined,
             working: (folder, path) => readFile(join(folder ?? project, path)).catch(() => null),
             apply: (folder, changes, by) =>
-              guarded(Reason.Apply, () => {
+              guarded(Reason.Apply, async () => {
                 const target = folder ?? project;
 
-                return target === root ? agentApplied(changes, by) : applyDelta(target, changes);
+                return (await canon(target)) === (await canon(root)) ? agentApplied(changes, by) : applyDelta(target, changes);
               }),
             post: publish,
             newId: () => randomUUID().slice(0, EDIT_ID_CHARS)

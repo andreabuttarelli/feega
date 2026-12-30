@@ -306,12 +306,12 @@ export function agentRuns(deps: RunsDeps) {
 
   async function targetFolder(into: string | null): Promise<{ ok: true; folder: string | undefined } | { ok: false; reason: string }> {
     if (into === null) {
-      return { ok: true, folder: deps.worktrees.root };
+      return { ok: true, folder: undefined };
     }
 
     const here = deps.branch ? await deps.branch().catch(() => null) : null;
     if (here === into) {
-      return { ok: true, folder: deps.worktrees.root };
+      return { ok: true, folder: undefined };
     }
 
     const unavailable = `Could not find or make a folder for ${into}.`;

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BranchOutcome } from '../../messages';
 import { gitWorktrees } from '../agent-runs/git-worktrees';
 import { nodeGit } from '../node-git';
-import { branchVisit } from './branch-visit';
+import { branchFolder, branchVisit } from './branch-visit';
 import { gitBranches } from './git-branches';
 
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'P', GIT_AUTHOR_EMAIL: 'p@example.com', GIT_COMMITTER_NAME: 'P', GIT_COMMITTER_EMAIL: 'p@example.com' };
@@ -46,6 +46,26 @@ function project({ working = [] as string[], inProject = true } = {}) {
 
   return { root, visit, opened };
 }
+
+describe('the folder of a branch', () => {
+  it('stays in the same part of the repository when the project is a subfolder', async () => {
+    const { root } = project();
+    mkdirSync(join(root, 'apps/web'), { recursive: true });
+    writeFileSync(join(root, 'apps/web/page.txt'), 'web\n');
+    sh(root, 'add', '-A');
+    sh(root, 'commit', '-qm', 'web');
+    const web = join(root, 'apps/web');
+    const folder = (branch: string) => branchFolder(nodeGit(web, ENV), branch, (name) => gitWorktrees(web, ENV).checkoutOf(name));
+
+    expect(await folder('main')).toBe(web);
+
+    sh(root, 'switch', '-qc', 'other');
+    const copy = await folder('main');
+
+    expect(readFileSync(join(copy, 'page.txt'), 'utf8')).toBe('web\n');
+    expect(await folder('main')).toBe(copy);
+  });
+});
 
 describe('choosing a branch to look at', () => {
   it('switches the folder when it is clean and nobody works in it', async () => {
