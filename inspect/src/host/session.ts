@@ -1739,7 +1739,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const gitHere: GitRun = async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' });
   const screenVersion = branchVersion({ run: gitHere, folder: () => root });
   const showVersion = async () => {
-    await post({ kind: ToView.Version, version: await screenVersion.read() });
+    const version = await screenVersion.latest();
+    version !== undefined && (await post({ kind: ToView.Version, version }));
   };
   const gitChanges = gitPanel({ cloud: process.env.FEEGA_CLOUD_PROJECT || null, opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: gitHere, post, rows: () => edits.history(), shown: showVersion });
   const localBranches = gitBranches({ run: gitHere, open: platform.openProject });
@@ -1749,7 +1750,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     moved: async () => {
       await showApp();
       await gitChanges.refresh();
-      await showVersion();
     }
   });
   const ghRunner = runnerOf('gh');
