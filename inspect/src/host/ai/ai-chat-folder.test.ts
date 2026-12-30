@@ -355,7 +355,30 @@ it('keeps its copy on the next turn of the same chat', async () => {
 
   expect(begun).toHaveLength(1);
   expect(placed.get(second)).toBe(copy);
-  expect(seen.openedBy.get(second).at(-1)).toBe(copy);
+  expect(seen.openedBy.get(second)?.at(-1)).toBe(copy);
   finish[2]();
   await again;
+});
+
+it('gives a chat its own copy in the folder on screen, not in the one of its last turn', async () => {
+  const { runs, begun } = copiesFor();
+  const { chat, seen, finish, other } = setup([], { runs, uniqueIds: true });
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const before = chat.send('before', null, [], second);
+  await expect.poll(() => finish.length).toBe(1);
+  finish[0]();
+  await before;
+
+  seen.root = other;
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null, [], first);
+  await expect.poll(() => finish.length).toBe(2);
+  writeFileSync(join(other, 'a.css'), 'blue');
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(3);
+
+  expect(begun).toHaveLength(1);
+  finish[2]();
+  finish[1]();
+  await Promise.all([firstTurn, secondTurn]);
 });

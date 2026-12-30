@@ -1820,7 +1820,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.record.parent != null && (chat.record.parent === other.record.id || (other.record.parent != null && chat.record.parent === other.record.parent));
 
   const busyWriter = async (chat: Chat): Promise<boolean> => {
-    const folder = rootOf(chat);
+    const folder = deps.root();
     for (const other of chats.values()) {
       if (other === chat || !other.busy || workdirOf(other) || rootOf(other) !== folder || helperNear(chat, other) || other.checking) {
         continue;
