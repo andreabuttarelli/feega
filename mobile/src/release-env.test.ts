@@ -31,4 +31,11 @@ describe('checkReleaseEnv', () => {
     expect(() => checkReleaseEnv(['node', 'expo', 'export:embed', '--platform', 'ios', '--dev', 'true'], {})).not.toThrow();
     expect(() => checkReleaseEnv(['node', 'expo', 'export', '--platform', 'web'], {})).not.toThrow();
   });
+
+  it('builds for Android without the iPhone purchase key', () => {
+    const argv = ['node', 'expo', 'export:embed', '--platform', 'android', '--dev', 'false'];
+
+    expect(() => checkReleaseEnv(argv, { ...FULL, EXPO_PUBLIC_REVENUECAT_IOS_KEY: '' })).not.toThrow();
+    expect(() => checkReleaseEnv(argv, { ...FULL, EXPO_PUBLIC_SUPABASE_URL: '' })).toThrow('EXPO_PUBLIC_SUPABASE_URL');
+  });
 });
