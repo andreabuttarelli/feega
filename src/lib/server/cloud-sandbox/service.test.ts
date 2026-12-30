@@ -2422,6 +2422,30 @@ describe('waking an asleep machine in place', () => {
     expect(provider.boxes.get(name)!.asleep).toBe(false);
   });
 
+  it('adds OpenCode in the background when the machine is older than the image that has it', async () => {
+    const { deps, provider } = await asleep();
+
+    await openSandbox(deps, input());
+
+    const added = provider.calls.filter((call) => call.op === 'run' && JSON.stringify(call.args).includes('npm i -g opencode-ai@'));
+    expect(added).toHaveLength(1);
+    expect(added[0].args).toMatchObject({ detached: true });
+  });
+
+  it('opens the project even when OpenCode cannot be added', async () => {
+    const { deps, provider } = await asleep();
+    const run = provider.run.bind(provider);
+    provider.run = async (name, command) => {
+      if (command.args?.join(' ').includes('opencode-ai@')) {
+        throw new Error('no room');
+      }
+
+      return run(name, command);
+    };
+
+    expect(await openSandbox(deps, input())).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+  });
+
   it('falls back to a restart when the host process or site is silent', async () => {
     const { deps, provider } = await asleep();
     provider.answer('/__feega/rejoin', { exitCode: 14, stdout: '', stderr: '' });

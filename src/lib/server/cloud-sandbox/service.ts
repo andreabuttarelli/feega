@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, sleptRunWipe, parseFailure, rejoinScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CHATS_FILE, CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostFetchScript, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, opencodeEnsure, sleptRunWipe, parseFailure, rejoinScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -267,6 +267,10 @@ async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
   }
 
   return fetchHost(deps, name);
+}
+
+async function addOpencode(deps: Deps, name: string): Promise<void> {
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', opencodeEnsure()], detached: true }).catch(() => undefined);
 }
 
 const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?? sha;
@@ -640,6 +644,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   if (!(await upgradeHost(deps, name))) {
     return false;
   }
+  await addOpencode(deps, name);
 
   const brought = await bringWebEdits(machinesOf(deps), row).catch(() => null);
   if (!brought) {
