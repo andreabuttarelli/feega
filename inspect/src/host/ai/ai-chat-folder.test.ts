@@ -176,6 +176,47 @@ it('lists a chat saved without a folder where Feega started, also after another 
   expect(chat.rows()[0].cwd).toBe(project);
 });
 
+it('tells the agent when the context comes from another folder, naming its branch and saying where this chat works', async () => {
+  const { chat, seen, finish, project, other } = setup();
+  await chat.start(AcpId.OpenCode);
+  const context = `Feega selection\nsource: src/Hero.tsx:12:5\nversion: feature at abc1234, in ${other}`;
+  const turn = chat.send('make it blue', context);
+  await expect.poll(() => finish.length).toBe(1);
+  finish[0]();
+  await turn;
+
+  const prompt = seen.prompts[0];
+  expect(prompt).toContain(`version: feature at abc1234, in ${other}`);
+  expect(prompt).toContain(`this chat works in ${project}`);
+  expect(prompt).toContain('if the element exists only there, make the change there');
+  expect(prompt).toContain('if it is not clear which version they mean, ask before changing');
+});
+
+it('adds nothing about versions when the context folder is the folder of the chat', async () => {
+  const { chat, seen, finish, project } = setup();
+  await chat.start(AcpId.OpenCode);
+  const context = `Feega selection\nsource: src/Hero.tsx:12:5\nversion: main at abc1234, in ${project}`;
+  const turn = chat.send('make it blue', context);
+  await expect.poll(() => finish.length).toBe(1);
+  finish[0]();
+  await turn;
+
+  expect(seen.prompts[0]).not.toContain('this chat works in');
+  expect(seen.prompts[0]).not.toContain('ask before changing');
+});
+
+it('adds nothing about versions when the context has no version line', async () => {
+  const { chat, seen, finish } = setup();
+  await chat.start(AcpId.OpenCode);
+  const turn = chat.send('make it blue', 'Feega selection\nsource: src/Hero.tsx:12:5');
+  await expect.poll(() => finish.length).toBe(1);
+  finish[0]();
+  await turn;
+
+  expect(seen.prompts[0]).not.toContain('this chat works in');
+  expect(seen.prompts[0]).not.toContain('ask before changing');
+});
+
 it('drops the note about going back once another folder opens', async () => {
   const { chat, seen, finish, project, other, stored } = setup();
   await chat.start(AcpId.OpenCode);

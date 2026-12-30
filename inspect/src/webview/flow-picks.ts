@@ -1,4 +1,5 @@
 import type { Pick, Rect } from '../messages';
+import type { AgentVersion } from '../agent-version';
 import { agentContexts } from './agent-context';
 import { sourceText } from './page-bridge';
 import type { CanvasView } from './canvas-view';
@@ -66,6 +67,7 @@ export function picksWith(held: CardPick[], shown: CardPick, company: Company): 
   return held.length === 1 && !staleAgainst(held[0].pick, shown.pick) ? null : [shown];
 }
 
-export type CardView = { route: string; width: number; size: Size };
+export type CardView = { route: string; width: number; size: Size; version?: AgentVersion | null };
 
-export const askViewOf = (picks: Pick[], card: CardView): string => agentContexts(picks, { route: card.route, width: card.width, breakpoint: SIZES[card.size].label });
+export const askViewOf = (picks: Pick[], card: CardView, version?: AgentVersion | null): string =>
+  agentContexts(picks, { route: card.route, width: card.width, breakpoint: SIZES[card.size].label, version: card.version ?? version ?? undefined });
