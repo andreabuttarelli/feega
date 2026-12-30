@@ -58,17 +58,19 @@ function rowOf(rows: Row[], text: string): StartProblem | null {
   return null;
 }
 
-export const problemOf = (log: string): StartProblem => {
-  const text = plain(log);
+export const problemOf = (reason: string): StartProblem => problemIn(reason, reason);
+
+export function problemIn(reason: string, output: string): StartProblem {
+  const text = plain(reason);
   const known = rowOf(ROWS, text);
   if (known) {
     return known;
   }
 
-  const env = missingEnvOf(text);
+  const env = missingEnvOf(`${text}\n${plain(output)}`);
   if (env.length > 0) {
     return { sentence: `missing environment variable${env.length === 1 ? '' : 's'}: ${env.join(', ')}.`, env };
   }
 
   return rowOf(CONFIG_ROWS, text) ?? { sentence: FALLBACK };
-};
+}

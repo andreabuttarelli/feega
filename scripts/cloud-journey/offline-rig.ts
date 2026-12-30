@@ -69,7 +69,7 @@ export async function startHost(state: OfflineState): Promise<Host> {
       FEEGA_SHARE_EXPIRES_AT: new Date(Date.now() + HOUR_S * 1000).toISOString(),
       FEEGA_CLOUD_PROJECT: 'proj-1',
       FEEGA_RELAY_URL: `ws://${LOOPBACK}:${state.relayPort}/host`,
-      FEEGA_WEB_URL: 'http://web.test'
+      FEEGA_WEB_URL: process.env.RIG_WEB_URL ?? 'http://web.test'
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true
