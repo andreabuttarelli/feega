@@ -39,8 +39,8 @@ async function contentsNow(deps: MachineDeps, row: SandboxRow, saved: SavedWork,
   return [...own, ...(await inCommit(delta.base)).filter((file) => !changed.has(file.path))];
 }
 
-export async function bringWebEdits(deps: MachineDeps, row: SandboxRow): Promise<Clash[]> {
-  const saved = (await deps.saved?.get(row.projectId)) ?? null;
+export async function bringWebEdits(deps: MachineDeps, row: SandboxRow, prefetched?: SavedWork | null): Promise<Clash[]> {
+  const saved = prefetched === undefined ? ((await deps.saved?.get(row.projectId)) ?? null) : prefetched;
   const edits = saved?.web;
   if (!deps.saved || !saved || !edits) {
     return [];
