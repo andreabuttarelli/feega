@@ -41,14 +41,14 @@ export const WEBFLOW: Competitor = {
       heading: 'Who edits what',
       paragraphs: [
         'Webflow is built so non-developers can ship a site. Feega is built so a developer, or a designer working in the developer’s repo, can fix spacing and type in the real app without rebuilding it elsewhere.',
-        'Content editors and viewers are free in Feega, so a client can change copy in CMS mode without a seat.'
+        'In Feega editors and viewers are included, so a client can change copy in CMS mode at no extra cost.'
       ]
     }
   ],
   theirFlow: { title: 'Webflow', steps: ['Build on the canvas', 'Publish to Webflow hosting', 'Export code on a paid plan', 'Rebuild forms and CMS yourself'] },
   cost: [
     'Webflow charges per site plan and per workspace plan, with seats and AI credits as add-ons. Prices change, so read its pricing page again before you buy. The figures here are as of December 2026.',
-    'Feega’s editor is free and open source. Feega Teams is from €15 per editor per month after a 7-day free trial, and content editors and viewers are free.'
+    'Feega’s editor is free and open source. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
   ],
   mistakes: [
     { q: 'Treating export as migration.', a: 'Webflow says forms stop working after export and CMS content exports per collection. Plan the move before you rely on it.' },

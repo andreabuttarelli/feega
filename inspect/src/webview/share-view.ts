@@ -1,3 +1,4 @@
+import { cloudFromAny } from '../../../src/lib/cloud-from';
 import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
 import type { ShareVisibility } from '../host/share-port';
 import { AccountState, ShareState, ToView, type ViewMessage } from '../messages';
@@ -30,9 +31,13 @@ export const ORG_NEEDS_PLAN = 'Needs Feega Cloud';
 
 export const UPGRADE_TITLE = 'Live share is part of Feega Cloud';
 
-export const UPGRADE_BODY = 'Live links and real-time collaboration need an editor seat. Viewers are always free.';
+const UPGRADE_INCLUDES = 'Every plan includes live links, comments and unlimited editors for the whole team';
 
-export const UPGRADE_LABEL = 'Upgrade';
+export const UPGRADE_BODY = `${UPGRADE_INCLUDES}, from ${cloudFromAny()} a month.`;
+
+export const UPGRADE_BODY_IN_APP = `${UPGRADE_INCLUDES}.`;
+
+export const UPGRADE_LABEL = 'See plans';
 
 export const roleLabel = (role: string) => (role === 'editor' ? 'Editor' : 'Viewer');
 
@@ -115,10 +120,6 @@ const HEAD: Record<PopoverState, Head> = {
   [PopoverState.Live]: Head.Link
 };
 
-const PITCH_BY_STATE: Partial<Record<PopoverState, { title: string; line: string }>> = {
-  [PopoverState.Upgrade]: { title: UPGRADE_TITLE, line: UPGRADE_BODY }
-};
-
 const CTA: Record<PopoverState, string | null> = {
   [PopoverState.Unavailable]: null,
   [PopoverState.SignedOut]: 'Sign in to share →',
@@ -130,7 +131,14 @@ const CTA: Record<PopoverState, string | null> = {
 
 export const headOf = (state: PopoverState): Head => HEAD[state];
 
-export const pitchOf = (state: PopoverState) => PITCH_BY_STATE[state] ?? PITCH;
+export enum Seller {
+  Web = 'web',
+  AppStore = 'app-store'
+}
+
+const UPGRADE_LINE: Record<Seller, string> = { [Seller.Web]: UPGRADE_BODY, [Seller.AppStore]: UPGRADE_BODY_IN_APP };
+
+export const pitchOf = (state: PopoverState, seller: Seller = Seller.Web) => (state === PopoverState.Upgrade ? { title: UPGRADE_TITLE, line: UPGRADE_LINE[seller] } : PITCH);
 
 export function ctaOf(view: PopoverView): string | null {
   if (view.state === PopoverState.SignedOut && view.action === SignInLabel.Waiting) {

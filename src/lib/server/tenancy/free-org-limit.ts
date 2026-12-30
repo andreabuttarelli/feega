@@ -34,7 +34,7 @@ const ledgerDb = (db: Db): LedgerDb => db as unknown as LedgerDb;
  * `promo`) non basta a far uscire un'org da questo insieme, o nessuna org gratuita resterebbe
  * tale dopo il suo unico grant.
  */
-const PAID_SOURCES = ['subscription_renewal', 'one_time_purchase'] as const;
+const PAID_SOURCES = ['subscription_renewal', 'one_time_purchase', 'monthly_credits'] as const;
 
 const isPaidSource = (source: unknown): boolean => (PAID_SOURCES as readonly unknown[]).includes(source);
 

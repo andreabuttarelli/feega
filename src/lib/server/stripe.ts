@@ -1,11 +1,7 @@
 import { env } from '$env/dynamic/private';
 import Stripe from 'stripe';
 import { createAdminClient } from './supabase-admin';
-import { PLAN, PLAN_CURRENCY } from '$lib/credit-ladder';
-import { isAddOnLookupKey } from '$lib/credit-plans';
-import { CloudInterval, type CloudIntervalName } from '$lib/cloud-pricing';
 import { Currency, currencyOf } from '../../../packages/pricing/src/currency';
-import { cloudPriceFor } from './cloud-price-env';
 import type { SeatProration } from './subscription/synced-subscription';
 import { formatCredits } from '$lib/components/credit-amount-format';
 
@@ -31,26 +27,6 @@ export function stripe(): Stripe {
 
 const APP_TAG = 'feega';
 const CENTS_PER_UNIT = 100;
-
-let planPriceId: Promise<string | undefined> | null = null;
-
-async function fetchPlanPriceId(): Promise<string | undefined> {
-  const { data } = await stripe().prices.list({ lookup_keys: [PLAN.lookupKey], active: true, limit: 1 });
-
-  return data.find((price) => price.currency === PLAN_CURRENCY && price.unit_amount === PLAN.price * CENTS_PER_UNIT)?.id;
-}
-
-export function cloudPriceId(interval: CloudIntervalName, currency: Currency = Currency.Eur): string | undefined {
-  return cloudPriceFor(currency, interval as CloudInterval);
-}
-
-export async function subscriptionPriceId(): Promise<string | undefined> {
-  planPriceId ??= fetchPlanPriceId().catch((e) => {
-    planPriceId = null;
-    throw e;
-  });
-  return planPriceId;
-}
 
 export async function setSeatQuantity(subscriptionId: string, itemId: string, quantity: number, proration: SeatProration): Promise<void> {
   await stripe().subscriptions.update(subscriptionId, { items: [{ id: itemId, quantity }], proration_behavior: proration });
@@ -142,47 +118,6 @@ export async function createOneTimeCreditCheckout(opts: {
   if (!session.url) throw new Error('Stripe: no checkout URL');
 
   return session.url;
-}
-
-export async function createSubscriptionCheckout(opts: {
-  customerId: string;
-  orgId: string;
-  priceId: string;
-  credits: number;
-  quantity: number;
-  trialDays?: number;
-  successUrl: string;
-  cancelUrl: string;
-}): Promise<string> {
-  const session = await stripe().checkout.sessions.create({
-    mode: 'subscription',
-    customer: opts.customerId,
-    line_items: [{ price: opts.priceId, quantity: opts.quantity }],
-    billing_address_collection: 'required',
-    allow_promotion_codes: true,
-    managed_payments: MANAGED_PAYMENTS,
-    success_url: opts.successUrl,
-    cancel_url: opts.cancelUrl,
-    client_reference_id: opts.orgId,
-    subscription_data: {
-      metadata: { app: APP_TAG, org_id: opts.orgId, [REVENUECAT_USER_KEY]: opts.orgId, credits: String(opts.credits) },
-      ...(opts.trialDays ? { trial_period_days: opts.trialDays } : {})
-    },
-    metadata: { app: APP_TAG, org_id: opts.orgId, [REVENUECAT_USER_KEY]: opts.orgId }
-  });
-  if (!session.url) throw new Error('Stripe: no checkout URL');
-
-  return session.url;
-}
-
-const SUBSCRIPTION_PAGE = 100;
-
-const isAddOn = (subscription: Stripe.Subscription): boolean => subscription.items.data.some((item) => isAddOnLookupKey(item.price.lookup_key));
-
-export async function hadSubscription(customerId: string): Promise<boolean> {
-  const { data } = await stripe().subscriptions.list({ customer: customerId, status: 'all', limit: SUBSCRIPTION_PAGE });
-
-  return data.some((subscription) => !isAddOn(subscription));
 }
 
 export async function createBillingPortalSession(opts: {

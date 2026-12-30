@@ -97,6 +97,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, options: Options = {}):
       neq: (column: string, value: unknown) => (predicates.push((row) => row[column] !== value), builder),
       in: (column: string, values: unknown[]) => (predicates.push((row) => values.includes(row[column])), builder),
       is: (column: string, value: unknown) => (predicates.push((row) => (row[column] ?? null) === value), builder),
+      like: (column: string, pattern: string) => (predicates.push((row) => String(row[column] ?? '').startsWith(pattern.replace(/%$/, ''))), builder),
+      gt: (column: string, value: string) => (predicates.push((row) => String(row[column]) > value), builder),
       gte: (column: string, value: string) => (predicates.push((row) => String(row[column]) >= value), builder),
       lte: (column: string, value: string) => (predicates.push((row) => String(row[column]) <= value), builder),
       lt: (column: string, value: string) => (predicates.push((row) => String(row[column]) < value), builder),

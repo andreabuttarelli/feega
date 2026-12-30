@@ -1,8 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
-import { PLAN, TOP_UPS_ON, topUpFor } from '$lib/credit-ladder';
+import { TOP_UPS_ON, topUpFor } from '$lib/credit-ladder';
 import { generateApiKey } from '$lib/server/cli-auth';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RequestEvent } from '@sveltejs/kit';
 import { orgBillingById } from '$lib/server/org-billing';
 import { portalLink } from '$lib/server/billing-links';
@@ -13,8 +12,6 @@ import { can, OrgAction } from '$lib/org-roles';
 import { chooseOrg, ORG_COOKIE } from '$lib/server/tenancy/context';
 import type { Db } from '$lib/server/db/client';
 import { appOrigin } from '$lib/server/app-url';
-import { editorCount } from '$lib/server/team/seat-billing';
-import { TRIAL_DAYS } from '$lib/server/subscription/entitlements';
 
 const stripeApi = () => import('$lib/server/stripe');
 
@@ -85,44 +82,6 @@ export async function billingPortal(event: Ev) {
 const PURCHASES_NOT_READY = 'Purchases open soon.';
 const TOP_UPS_PAUSED = 'Credits come with the monthly plans.';
 
-
-export async function subscribe(event: Ev) {
-  const owner = await ownerScope(event);
-  if (!owner) return fail(403, { billingError: 'Owner only' });
-  const { orgId, email } = owner;
-  const { supabase } = event.locals;
-  if (!(await billingGrantsReady(supabase))) return fail(409, { billingError: PURCHASES_NOT_READY });
-
-  const billing = await orgBillingById(supabase, orgId);
-  if (!billing) return fail(404, { billingError: 'Organization not found' });
-  if (billing.subscriptionId) return fail(409, { billingError: 'Already subscribed.' });
-
-  const { subscriptionPriceId, ensureOrgCustomer, createSubscriptionCheckout, hadSubscription } = await stripeApi();
-  let checkoutUrl: string;
-  try {
-    const priceId = await subscriptionPriceId();
-    if (!priceId) {
-      return fail(400, { billingError: 'The plan is not configured yet.' });
-    }
-    const customerId = await ensureOrgCustomer({
-      id: billing.orgId,
-      name: billing.orgName,
-      stripe_customer_id: billing.customerId
-    }, email);
-    checkoutUrl = await createSubscriptionCheckout({
-      customerId,
-      orgId: billing.orgId,
-      priceId,
-      credits: PLAN.credits,
-      quantity: await editorCount(supabase as Db, orgId),
-      trialDays: (await hadSubscription(customerId)) ? undefined : TRIAL_DAYS,
-      ...checkoutReturnUrls(billingUrl(event))
-    });
-  } catch (e) {
-    return fail(500, { billingError: e instanceof Error ? e.message : 'Could not start the subscription' });
-  }
-  throw redirect(303, checkoutUrl);
-}
 
 export async function applyRetention(event: Ev) {
   const orgId = await ownedOrgId(event);

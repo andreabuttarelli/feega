@@ -13,7 +13,7 @@
   import PersonFace from './PersonFace.svelte';
   import ShareHero from './ShareHero.svelte';
   import ShareQr from './ShareQr.svelte';
-  import { Head, LIVE_LINK_NAME, ORG_NEEDS_PLAN, PopoverState, SignInLabel, ctaOf, expiryLabel, headOf, otherRole, pitchOf, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
+  import { Head, LIVE_LINK_NAME, ORG_NEEDS_PLAN, PopoverState, Seller, SignInLabel, ctaOf, expiryLabel, headOf, otherRole, pitchOf, popoverOf, roleLabel, roleToggleLabel, statusOf, visibilityLabel } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -54,7 +54,7 @@
 
   const view = $derived(popoverOf(share, account));
   const head = $derived(headOf(view.state));
-  const pitch = $derived(pitchOf(view.state));
+  const pitch = $derived(pitchOf(view.state, inApp ? Seller.AppStore : Seller.Web));
   const cta = $derived(ctaOf(view));
   const status = $derived(statusOf(share));
   const chosen = $derived<ShareVisibility>(share?.orgSharing ? visibility : 'link');

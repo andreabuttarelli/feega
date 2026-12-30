@@ -348,7 +348,6 @@ src/routes/api/v1/cli/refresh/refresh.route.test.ts
 src/routes/api/v1/me/account/server.test.ts
 src/routes/api/v1/me/credits/server.test.ts
 src/routes/api/v1/org/billing/checkout/one-time/server.test.ts
-src/routes/api/v1/org/billing/checkout/server.test.ts
 src/routes/api/v1/org/billing/checkout/verify/server.test.ts
 src/routes/api/v1/org/billing/credits-plan/[step]/server.test.ts
 src/routes/api/v1/org/billing/portal/server.test.ts

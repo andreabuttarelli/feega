@@ -13,7 +13,7 @@ export const V0: Rich = {
       ['How changes land', 'A branch and a pull request on publish', 'A diff in your files'],
       ['Hosting', 'Vercel', 'Wherever you host today'],
       ['Usage limits', 'Free allows 7 messages a day; Plus uses monthly credits', 'None for hand edits'],
-      ['Price', 'Plus is $30 per user a month, Business $100', 'Editor free, Apache-2.0. Feega Teams from €15 per editor a month after a 7-day free trial'],
+      ['Price', 'Plus is $30 per user a month, Business $100', 'Editor free, Apache-2.0. Feega Cloud from €20 a month for the whole team'],
       ['Uses AI', 'Yes', 'No']
     ]
   ),
@@ -63,7 +63,7 @@ export const V0: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'The prices above are the ones v0 published when we checked on the date shown. They may have changed.',
-      'Feega’s editor is free. Feega Teams is from €15 per editor a month after a 7-day free trial, with content editors and viewers free. You pay your usual host for what you ship.'
+      'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors. You pay your usual host for what you ship.'
     ]
   },
   stepsHeading: 'Try Feega on your app in five steps',

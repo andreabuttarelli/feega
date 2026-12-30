@@ -1,6 +1,6 @@
 ---
 title: Team roles
-description: Admin, developer, content editor and viewer. What each role can do, and which ones are free.
+description: Admin, developer, content editor and viewer. What each role can do, and what a Feega Cloud plan includes.
 sidebar:
   order: 9
 ---
@@ -14,7 +14,7 @@ A team has four roles. The team owner is an admin who also renames the team, tra
 | **Content editor** | Only the CMS, in Studio or the Chrome extension: fields, drafts, publishing, and views for clients. No editor, no Cloud editor, no code, structure, settings or keys. |
 | **Viewer** | Looks at the preview and comments. Cannot edit. |
 
-**Content editors and viewers are free and unlimited.** Only admins and developers count as paid seats.
+**Editors, content editors and viewers are included.** There are no seats; one Feega Cloud plan covers the whole team.
 
 ## What each role sees
 
@@ -24,7 +24,7 @@ A team has four roles. The team owner is an admin who also renames the team, tra
 
 ## Inviting and changing roles
 
-Open **Team** at `oh.feega.app/app/team`. Admins invite by email with any role and change roles later. Changing someone from a free role to **Developer** or **Admin** takes a seat, the same as inviting them as one.
+Open **Team** at `oh.feega.app/app/team`. Admins invite by email with any role and change roles later. Changing a role does not change the bill: every role is included in every Feega Cloud plan.
 
 ## Roles that existed before
 

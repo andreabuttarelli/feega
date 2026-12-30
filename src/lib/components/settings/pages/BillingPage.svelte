@@ -1,13 +1,12 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
   import { Notice } from '$lib/components/ui/notice';
-  import { ANNUAL_SAVING_PERCENT, CloudInterval } from '$lib/cloud-pricing';
-  import { Currency } from '../../../../../packages/pricing/src/currency';
-  import { currencyCookie } from '../../../../../packages/pricing/src/cookie';
+  import { CloudInterval } from '$lib/cloud-pricing';
+  import type { Currency } from '../../../../../packages/pricing/src/currency';
   import { formatMoney, priceOf } from '../../../../../packages/pricing/src/prices';
   import { CheckoutOutcome } from '$lib/billing-path';
   import CreditsPage from './CreditsPage.svelte';
-  import { BillingBusy as Busy, BillingLinkError, checkoutLink, confirmCredits, portalLink, type BillingLinkResult } from '$lib/settings/billing-links';
+  import { BillingBusy as Busy, BillingLinkError, confirmCredits, portalLink, type BillingLinkResult } from '$lib/settings/billing-links';
   import { BillingPlan } from '$lib/billing-plan';
   import type { load as sectionLoad } from '$lib/server/settings/pages/billing';
   import { invalidateAll } from '$app/navigation';
@@ -36,10 +35,8 @@
   const EDITOR_LINES = ['editorLine1', 'editorLine2', 'editorLine3'] as const;
   const QUESTIONS = ['faq1', 'faq2', 'faq3', 'faq4'] as const;
   const INTERVAL_UNIT = { [CloudInterval.Monthly]: 'perEditorBilledMonthly', [CloudInterval.Annual]: 'perEditorBilledYearly' } as const;
-  const INTERVALS = [CloudInterval.Monthly, CloudInterval.Annual] as const;
 
   let showPro = $state(false);
-  let interval = $state(CloudInterval.Annual);
   let chosen = $state<Currency | null>(null);
   let busy = $state(Busy.Idle);
   let failure = $state<BillingLinkError | null>(null);
@@ -65,8 +62,6 @@
   const isEnding = $derived(!!sub?.entitlements.endsAt && subState !== SubscriptionState.Canceled);
   const isCloud = $derived(data.plan === BillingPlan.Cloud);
   const currency = $derived(chosen ?? data.currency);
-  const price = $derived(priceOf(currency, interval));
-  const canSwitch = $derived(!isCloud && data.currencies.length > 1);
   const status = $derived(subState ? (isEnding ? 'statusEnding' : STATE_KEY[subState]) : data.pastDue ? 'statusPastDue' : data.endsAt ? 'statusEnding' : 'statusActive');
   const badge = $derived(
     [$_('app.settings.billing.currentPlan'), $_(`app.settings.billing.${status}`), sub?.entitlements.trialDaysLeft != null ? $_('app.settings.billing.trialDaysLeft', { values: { count: sub.entitlements.trialDaysLeft } }) : null]
@@ -81,11 +76,6 @@
   }
   const money = (amount: number) => formatMoney(amount, currency);
   const billedIn = $derived($_('app.settings.billing.billedIn', { values: { currency } }));
-
-  function choose(option: Currency) {
-    chosen = option;
-    document.cookie = currencyCookie(option, location.hostname);
-  }
 
   async function go(kind: Busy, open: () => Promise<BillingLinkResult>) {
     busy = kind;
@@ -132,7 +122,6 @@
   }
 
   const switchInterval = () => (sub?.interval ? ask({ change: SubscriptionChange.Interval, interval: OTHER_INTERVAL[sub.interval] }) : undefined);
-  const upgrade = () => go(Busy.Checkout, () => checkoutLink(interval, currency));
   const manage = () => go(Busy.Portal, portalLink);
 </script>
 
@@ -150,7 +139,7 @@
 
 {#if data.credits && !showPro}
   <div data-testid="billing-page" data-plan={data.plan}>
-    <CreditsPage credits={data.credits} canManage={data.canManage} editors={data.editors} seatsPaid={data.seatsPaid} access={data.access} loading={confirming} machinesStopAt={data.machinesStopAt} cloudPrice={money(priceOf(currency, CloudInterval.Monthly).perMonth)} onSeePlans={() => (showPro = true)} onManage={manage} />
+    <CreditsPage credits={data.credits} canManage={data.canManage} editors={data.editors} seatsPaid={data.seatsPaid} access={data.access} loading={confirming} machinesStopAt={data.machinesStopAt} cloudPlan={data.cloudPlan} onSeeTeams={() => (showPro = true)} onManage={manage} />
   </div>
 {:else}
 <div class="billing" data-testid="billing-page" data-plan={data.plan}>
@@ -289,25 +278,6 @@
       </div>
     {/if}
   {:else}
-    <div class="controls">
-    {#if canSwitch}
-      <div class="toggle" role="group" aria-label={$_('app.settings.billing.currencyLabel')}>
-        {#each data.currencies as option (option)}
-          <button type="button" class:on={currency === option} aria-pressed={currency === option} onclick={() => choose(option)} data-testid="currency-{option}">{option}</button>
-        {/each}
-      </div>
-    {/if}
-
-    <div class="toggle" role="group" aria-label={$_('app.settings.billing.intervalLabel')}>
-      {#each INTERVALS as option (option)}
-        <button type="button" class:on={interval === option} aria-pressed={interval === option} onclick={() => (interval = option)} data-testid="interval-{option}">
-          {$_(`app.settings.billing.${option}`)}
-          {#if option === CloudInterval.Annual}<em>{$_('app.settings.billing.save', { values: { percent: ANNUAL_SAVING_PERCENT } })}</em>{/if}
-        </button>
-      {/each}
-    </div>
-    </div>
-
     <div class="plans">
       <article class="plan" data-testid="billing-plan">
         <div class="strip folder" aria-hidden="true">{@html FOLDER_ART}</div>
@@ -323,50 +293,10 @@
           {#each EDITOR_LINES as item (item)}<li>{$_(`app.settings.billing.${item}`)}</li>{/each}
         </ul>
       </article>
-
-      <article class="plan" data-testid="billing-upgrade">
-        <div class="strip pixels" aria-hidden="true"><PixelBand /></div>
-        <div class="title">
-          <h3>{$_('app.settings.billing.planCloud')}</h3>
-        </div>
-        <p class="for">{$_('app.settings.billing.cloudFor')}</p>
-        <p class="price" data-testid="billing-price">
-          <span class="amount">{money(price.perMonth)}</span>
-          <span class="unit">{$_('app.settings.billing.perEditorMonth')}</span>
-        </p>
-        <div class="action">
-          <button type="button" class="cta" disabled={!data.canManage || busy !== Busy.Idle} onclick={upgrade} data-testid="billing-upgrade-button">
-            {busy === Busy.Checkout ? $_('app.settings.billing.upgrading') : $_('app.settings.billing.upgrade')}
-          </button>
-        </div>
-        <p class="start">
-          {interval === CloudInterval.Annual
-            ? $_('app.settings.billing.billedYearly', { values: { amount: money(price.perYear) } })
-            : $_('app.settings.billing.billedMonthly')}
-          <span data-testid="billing-currency">{billedIn}</span>
-        </p>
-        <ul data-testid="billing-includes">
-          {#each INCLUDES as item (item)}<li>{$_(`app.settings.billing.${item}`)}</li>{/each}
-        </ul>
-      </article>
     </div>
-
-    <dl class="summary">
-      <div>
-        <dt>{$_('app.settings.billing.editors')}</dt>
-        <dd>{data.editors}</dd>
-      </div>
-      <div>
-        <dt>{$_('app.settings.billing.seatsPaid')}</dt>
-        <dd>{data.seatsPaid}</dd>
-      </div>
-      <div>
-        <dt>{$_('app.settings.billing.renews')}</dt>
-        <dd>{$_('app.settings.billing.noRenewal')}</dd>
-      </div>
-    </dl>
   {/if}
 
+  {#if isCloud}
   <section class="faq" data-testid="billing-faq">
     <h3>{$_('app.settings.billing.faqTitle')}</h3>
     <div class="list">
@@ -378,6 +308,7 @@
       {/each}
     </div>
   </section>
+  {/if}
 </div>
 {/if}
 
@@ -394,58 +325,6 @@
 
   p {
     margin: 0;
-  }
-
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .controls > :only-child {
-    margin-inline: auto;
-  }
-
-  @media (max-width: 640px) {
-    .controls > .toggle {
-      flex: 1 1 auto;
-      justify-content: center;
-    }
-  }
-
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 999px;
-    background: var(--sx-pill);
-  }
-
-  .toggle button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 18px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--sx-ink);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .toggle button.on {
-    background: var(--sx-ink);
-    color: var(--sx-bg);
-  }
-
-  .toggle em {
-    font-style: normal;
-    font-size: 13px;
-    color: var(--sx-accent);
   }
 
   .plans {
@@ -753,28 +632,6 @@
     transform: rotate(-45deg);
   }
 
-  .summary {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 16px;
-    margin: 0;
-    padding: 20px 24px;
-    border: 1px solid var(--sx-line);
-    border-radius: var(--sx-radius-lg);
-    background: var(--fd-card);
-  }
-
-  .summary dt {
-    font-size: 13px;
-    opacity: 0.65;
-  }
-
-  .summary dd {
-    margin: 4px 0 0;
-    font-size: var(--sx-fs-lead);
-    letter-spacing: -0.02em;
-  }
-
   .faq {
     display: grid;
     gap: 24px;
@@ -843,10 +700,6 @@
       grid-template-rows: subgrid;
       align-content: start;
       padding: 40px;
-    }
-
-    .summary {
-      grid-template-columns: repeat(3, 1fr);
     }
 
     .faq {

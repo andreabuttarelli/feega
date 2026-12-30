@@ -30,6 +30,7 @@ const SUBSCRIPTION_READERS: Record<string, Means> = {
   'src/lib/server/team/seat-billing.ts': Means.Pro,
   'src/lib/server/subscription/stripe-subscription.ts': Means.Pro,
   'src/lib/server/ai-credits/addon-store.ts': Means.CreditsOnly,
+  'src/lib/server/ai-credits/cloud-plan.ts': Means.CreditsOnly,
   'src/lib/server/cloud/bought-tier.ts': Means.CreditsOnly,
   'src/lib/server/subscription/signals-db.ts': Means.CreditsOnly,
   'src/lib/server/subscription/yearly-credits-db.ts': Means.Pro,
@@ -100,11 +101,11 @@ describe('a team with Pro and a credits subscription', () => {
     expect(db.read.filter((view) => view === 'billing_addon_subscriptions')).toEqual([]);
   });
 
-  it('is not Pro when it has only the credits subscription', async () => {
+  it('has Cloud but no Pro seats when it has only the credits subscription', async () => {
     const db = viewDb({ billing_subscriptions: [], billing_addon_subscriptions: [CREDITS], orgs: [{ id: ORG, name: 'Acme', stripe_customer_id: 'cus_1' }] });
 
     expect((await orgBillingById(db, ORG))?.subscriptionId).toBeNull();
     expect(await cloudSeats(db, ORG)).toBe(0);
-    expect(await orgHasCloud(db, ORG)).toBe(false);
+    expect(await orgHasCloud(db, ORG)).toBe(true);
   });
 });

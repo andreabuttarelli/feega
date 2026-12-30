@@ -38,9 +38,9 @@ describe('i posti da editor', () => {
 });
 
 describe('the price in the seat messages', () => {
-  it('quotes the Cloud editor price in each currency, monthly and annual', () => {
-    expect(seatLimitDetail(SeatPlan.Free, 2).message).toContain('€15 or $15 per editor per month');
-    expect(seatLimitDetail(SeatPlan.Free, 2).message).toContain('€12 or $12 billed annually');
+  it('sells a free team the Cloud plan for everyone, and tells a Teams owner the seat price', () => {
+    expect(seatLimitDetail(SeatPlan.Free, 2).message).toContain('from €20 or $20 a month for the whole team');
+    expect(seatLimitDetail(SeatPlan.Free, 2).message).not.toContain('per editor');
     expect(BILLING_ONLY_DETAIL.message).toContain('€15 or $15 per editor per month');
   });
 });

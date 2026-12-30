@@ -5,6 +5,7 @@ import type { CloudInterval } from '$lib/cloud-pricing';
 import type { Currency } from '../../../../packages/pricing/src/currency';
 import { PLAN } from '$lib/credit-ladder';
 import { SeatProration, seatSubscriptionOf, type SeatSubscription } from '$lib/server/subscription/synced-subscription';
+import { cloudPlanActive } from '$lib/server/ai-credits/cloud-plan';
 import { subscriptionStore } from '$lib/server/subscription/store';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
@@ -204,17 +205,18 @@ async function syncLocked(db: Db, rpc: SeatRpc, orgId: string): Promise<SeatSync
   }
 }
 
-const GATE_OF = (sub: SeatSubscription): SeatGate => {
-  if (!sub.paid) {
-    return SeatGate.PastDue;
-  }
-  return sub.perEditor ? SeatGate.Charged : SeatGate.Included;
-};
+const GATE_OF = (sub: SeatSubscription): SeatGate => (sub.perEditor ? SeatGate.Charged : SeatGate.Included);
 
 export async function editorSeatGate(db: Db, orgId: string): Promise<SeatGate> {
   const synced = await syncedSeats(db, orgId);
+  if (synced?.sub.paid) {
+    return GATE_OF(synced.sub);
+  }
+  if (await cloudPlanActive(db, orgId)) {
+    return SeatGate.Included;
+  }
 
-  return synced ? GATE_OF(synced.sub) : SeatGate.Free;
+  return synced ? SeatGate.PastDue : SeatGate.Free;
 }
 
 export async function seatStatus(db: Db, orgId: string): Promise<SeatStatus> {
