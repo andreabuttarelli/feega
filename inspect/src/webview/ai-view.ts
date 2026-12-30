@@ -189,7 +189,7 @@ export const pickerOf = (configs: ConfigView[], category: ConfigCategory): Confi
 
 export const ZERO_RETENTION_TITLE = 'Zero data retention: the provider does not store your prompts';
 
-export const creditsOf = (credits: number): string => `~${credits} ${credits === 1 ? 'credit' : 'credits'}`;
+export const creditsOf = (credits: number): string => (credits === 0 ? 'Free' : `~${credits} ${credits === 1 ? 'credit' : 'credits'}`);
 
 export type ValueGroup = { label: string | null; values: ModeView[] };
 

@@ -102,6 +102,23 @@ describe('the price book', () => {
   });
 });
 
+describe('a free model', () => {
+  const GIFT: GatewayEntry = { id: 'recursive/flint', pricing: { input: '0', output: '0' } };
+
+  function gifted(entry: GatewayEntry) {
+    return priceBook({ send: (async () => catalogue([entry])) as unknown as typeof fetch, ids: [GIFT.id], free: [GIFT.id], now: () => 0 });
+  }
+
+  it('is sold for nothing', async () => {
+    expect(await gifted(GIFT).priceOf(GIFT.id)).toMatchObject({ input: 0, output: 0, read: 0 });
+  });
+
+  it('is no longer sold once it has a price, or leaves the catalogue', async () => {
+    expect(await gifted({ ...GIFT, pricing: { input: '0.000001', output: '0.000002' } }).priceOf(GIFT.id)).toBeUndefined();
+    expect(await gifted({ id: 'other/model' }).priceOf(GIFT.id)).toBeUndefined();
+  });
+});
+
 describe('a model served by many hosts', () => {
   const OPEN: GatewayEntry = { id: 'deepseek/open', pricing: { input: '0.00000025', output: '0.000001', input_cache_read: '0.000000005' } };
   const host = (provider_name: string, prompt: string, completion: string) => ({ provider_name, pricing: { prompt, completion, input_cache_read: '0.000000005' } });

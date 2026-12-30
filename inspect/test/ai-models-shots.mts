@@ -8,7 +8,7 @@ import { DARK, openPanel } from './harness.mts';
 
 const SHOTS = process.env.SHOTS_DIR!;
 const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.meta.url));
-const EDITS = { 'claude-opus-5-6': 19, 'claude-sonnet-5-6': 10, 'claude-haiku-5-5': 1, 'openai/gpt-6.3-astra': 37, 'openai/gpt-6.2-sol': 10, 'openai/gpt-6-luna': 1, 'google/gemini-4-neon': 14, 'google/gemini-helium': 7, 'google/gemini-3.8-flash': 4, 'deepseek/deepseek-v4.1-flash-1214': 2, 'zai/glm-5.4': 6, 'zai/glm-5.3-flash': 1 };
+const EDITS = { 'claude-opus-5-6': 19, 'claude-sonnet-5-6': 10, 'claude-haiku-5-5': 1, 'openai/gpt-6.3-astra': 37, 'openai/gpt-6.2-sol': 10, 'openai/gpt-6-luna': 1, 'google/gemini-4-neon': 14, 'google/gemini-helium': 7, 'google/gemini-3.8-flash': 4, 'deepseek/deepseek-v4.1-flash-1214': 2, 'zai/glm-5.4': 6, 'zai/glm-5.3-flash': 1, 'nvidia/nemotron-3.5-lightning-free': 0, 'recursive/flint-v1.1': 0, 'reflection/beam-contributor': 0, 'stealth/glyph-cluster': 0 };
 mkdirSync(SHOTS, { recursive: true });
 
 const SOURCE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));

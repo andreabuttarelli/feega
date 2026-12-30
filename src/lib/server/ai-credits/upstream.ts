@@ -1,4 +1,4 @@
-import { FEEGA_MODELS } from '$lib/ai-models';
+import { FEEGA_MODELS, modelOf, type FeegaModel } from '$lib/ai-models';
 import { gatewayIdOf } from './model-prices';
 
 export enum UpstreamKind {
@@ -32,13 +32,15 @@ const NO_FUNDS_TEXT = /free tier users do not have access|insufficient (funds|cr
 
 const makerOf = (gatewayId: string): string => gatewayId.split('/')[0];
 
-const routeOf = (gatewayId: string): { hosts: readonly string[]; zeroRetention: boolean } =>
+type Hosting = Pick<FeegaModel, 'hosts' | 'zeroRetention' | 'free'>;
+
+const routeOf = (gatewayId: string): Hosting =>
   FEEGA_MODELS.find((model) => model.gateway === gatewayId) ?? { hosts: [makerOf(gatewayId)], zeroRetention: false };
 
 const pinnedTo = (gatewayId: string) => {
-  const { hosts, zeroRetention } = routeOf(gatewayId);
+  const { hosts, zeroRetention, free } = routeOf(gatewayId);
 
-  return { gateway: { only: hosts, sort: 'cost', ...(zeroRetention && { zeroDataRetention: true }), disallowPromptTraining: true } };
+  return { gateway: { only: hosts, sort: 'cost', ...(zeroRetention && { zeroDataRetention: true }), ...(!free && { disallowPromptTraining: true }) } };
 };
 
 export const UPSTREAMS: Record<UpstreamKind, Rules> = {
@@ -80,7 +82,10 @@ export function rewritten(kind: UpstreamKind, raw: string, scope: Scope): string
   return JSON.stringify(UPSTREAMS[kind].body(JSON.parse(raw), scope));
 }
 
-export async function isOutOfFunds(kind: UpstreamKind, reply: Response): Promise<boolean> {
+export async function isOutOfFunds(kind: UpstreamKind, reply: Response, model: string): Promise<boolean> {
+  if (reply.status === HTTP_TOO_MANY && modelOf(model)?.free) {
+    return false;
+  }
   if (UPSTREAMS[kind].outOfFunds.has(reply.status)) {
     return true;
   }

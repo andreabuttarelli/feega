@@ -52,6 +52,10 @@ describe('what each upstream is sent', () => {
     expect(chatOptions('zai/glm-5.4')).toEqual({ only: ['baseten', 'mistral'], sort: 'cost', zeroDataRetention: true, disallowPromptTraining: true });
   });
 
+  it('asks no data promise of a free model, which has none to give', () => {
+    expect(chatOptions('recursive/flint-v1.1')).toEqual({ only: ['recursive'], sort: 'cost' });
+  });
+
   it('drops a caller asking for a dearer tier of the same model', () => {
     const sent = JSON.parse(rewritten(UpstreamKind.Gateway, JSON.stringify({ model: 'openai/gpt-6.2-sol', messages: [], service_tier: 'priority', speed: 'fast' }), Scope.Chat));
 
