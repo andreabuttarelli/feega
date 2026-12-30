@@ -315,9 +315,16 @@ body:has(.shell.chat-layout) {
   text-align: left;
   outline: none;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-:is(.shell.chat-layout, .fm-kit) .fm-row:hover {
+@media (hover: hover) {
+  :is(.shell.chat-layout, .fm-kit) .fm-row:hover {
+    background: var(--sh-hover);
+  }
+}
+
+:is(.shell.chat-layout, .fm-kit) .fm-row:active {
   background: var(--sh-hover);
 }
 

@@ -23,6 +23,7 @@ export type AgentEnv = {
   suffixes?: string[];
   feega?: boolean;
   onlyFeega?: boolean;
+  ownPlans?: string[];
 };
 
 export const AGENT_CLUES: Record<AgentId, Clue[]> = {

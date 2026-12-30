@@ -61,7 +61,7 @@ const ENTRIES: Record<AcpId, Entry> = {
 
 export type AcpAgent = { id: AcpId; label: string; installed: boolean; install: string; adapter: boolean; billing?: Billing; helpers?: boolean; failing?: boolean; compacts?: boolean };
 
-const offered = (env: AgentEnv, id: AcpId): boolean => !env.onlyFeega || id === AcpId.Feega;
+export const offered = (env: AgentEnv, id: AcpId): boolean => !env.onlyFeega || id === AcpId.Feega || env.ownPlans?.includes(id) === true;
 
 export const acpAgents = (env: AgentEnv): AcpAgent[] =>
   (Object.keys(ENTRIES) as AcpId[]).map((id) => ({ id, label: ENTRIES[id].label, installed: offered(env, id) && ENTRIES[id].clues.some((clue) => seen(env, clue)), install: ENTRIES[id].install, adapter: ENTRIES[id].adapter !== null }));

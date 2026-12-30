@@ -116,6 +116,25 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.ContentUpload]: onElement(at)
 };
 
+const AGENT_MESSAGES: ReadonlySet<string> = new Set([
+  ToHost.AiSend,
+  ToHost.AiStart,
+  ToHost.AiWake,
+  ToHost.AiSwitch,
+  ToHost.AiOpen,
+  ToHost.AiRetry,
+  ToHost.AiConfig,
+  ToHost.AiMode,
+  ToHost.AiUpgradeSwitch,
+  ToHost.DictateStart,
+  ToHost.TalkStart,
+  ToHost.ImportSession,
+  ToHost.ImportText,
+  ToHost.PlanStart
+]);
+
+export const isAgentMessage = (kind: unknown): boolean => typeof kind === 'string' && AGENT_MESSAGES.has(kind);
+
 export type { Verdict };
 
 export function editGate(now: () => number = Date.now) {

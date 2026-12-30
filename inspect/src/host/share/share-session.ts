@@ -32,6 +32,7 @@ export type ShareSessionDeps = {
   signIn?: () => Promise<SignedIn>;
   hostAnswers?: HostAnswers;
   onTransport?: (transport: Transport) => void;
+  onVisitors?: (visitors: Present[]) => void;
   post: (message: ViewMessage) => unknown;
 };
 
@@ -90,7 +91,7 @@ const reasonOf = (failure: unknown): string | undefined => {
   return known ?? (failure as Error).message;
 };
 
-export function shareSession({ platform, workspace, appUrl, projectId, repo, appState, upgradeShown, signIn, hostAnswers, onTransport, post }: ShareSessionDeps) {
+export function shareSession({ platform, workspace, appUrl, projectId, repo, appState, upgradeShown, signIn, hostAnswers, onTransport, onVisitors, post }: ShareSessionDeps) {
   const port = platform.share;
   let state = ShareState.Idle;
   let name = basename(workspace);
@@ -105,7 +106,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, repo, app
   const control = port?.control({
     answers: hostAnswers,
     onTransport,
-    onPresence: (present) => ((visitors = present), forgetAbsent(), show(), showPeers()),
+    onPresence: (present) => ((visitors = present), onVisitors?.(present), forgetAbsent(), show(), showPeers()),
     onAgents: (agents) => void post({ kind: ToView.AgentPresence, agents }),
     onEnded: (why) => ((state = ShareState.Idle), (live = null), (visitors = []), signals.clear(), (visibility = DEFAULT_VISIBILITY), (error = ENDED_TEXT[why]), show())
   });
@@ -242,5 +243,5 @@ export function shareSession({ platform, workspace, appUrl, projectId, repo, app
     await show();
   }
 
-  return { show, start, outcome: () => (state === ShareState.Live ? { live: true as const } : { live: false as const, reason: error ?? 'not live' }), stop, setRole, hostSelected, hostPointed, hostViewed, peerSelected, peerPointed, peerViewed, kick: (userId: string) => live && control?.kick(live.id, userId) };
+  return { show, start, outcome: () => (state === ShareState.Live ? { live: true as const } : { live: false as const, reason: error ?? 'not live' }), stop, setRole, hostSelected, hostPointed, hostViewed, peerSelected, peerPointed, peerViewed, visitors: () => visitors, kick: (userId: string) => live && control?.kick(live.id, userId) };
 }

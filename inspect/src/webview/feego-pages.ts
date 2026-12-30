@@ -120,6 +120,21 @@ export function modelWakeRequest({ open, hasModel, agent, state, chat, hasItems,
   return chat ? { kind: ToHost.AiWake } : null;
 }
 
+export function onceEach() {
+  const asked = new Set<string>();
+
+  return {
+    first: (request: HostMessage, agent: string | null, chat: string | null): boolean => {
+      const key = `${request.kind} ${agent} ${chat}`;
+      const fresh = !asked.has(key);
+      asked.add(key);
+
+      return fresh;
+    },
+    clear: () => asked.clear()
+  };
+}
+
 export type AsksChoice = { id: string; name: string; policy: Policy; modes: string[]; needsMode: boolean; hint?: string };
 
 export const ASKS: AsksChoice[] = [
