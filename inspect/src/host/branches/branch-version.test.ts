@@ -81,4 +81,25 @@ describe('the version of the folder on screen', () => {
 
     expect(await branchVersion({ run, folder: () => shown }).read()).toMatchObject({ branch: 'other', folder: second });
   });
+
+  it('drops an older reading that ends after a newer one', async () => {
+    const root = repo();
+    const held: (() => void)[] = [];
+    let hold = true;
+    const run: GitRun = async (args) => {
+      const out = await nodeGit(root, ENV)(args);
+      hold && (await new Promise<void>((done) => held.push(done)));
+
+      return out;
+    };
+    const shown = branchVersion({ run, folder: () => root });
+    const older = shown.latest();
+    await expect.poll(() => held.length).toBe(2);
+    hold = false;
+    writeFileSync(join(root, 'page.txt'), 'changed\n');
+
+    expect(await shown.latest()).toMatchObject({ unsaved: true });
+    held.forEach((done) => done());
+    expect(await older).toBeUndefined();
+  });
 });

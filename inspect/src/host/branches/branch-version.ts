@@ -8,6 +8,8 @@ const COMMIT_ARGS = ['rev-parse', '--short', 'HEAD'];
 type Ports = { run: GitRun; folder: () => string };
 
 export function branchVersion({ run, folder }: Ports) {
+  let asked = 0;
+
   const read = async (): Promise<AgentVersion | null> => {
     const at = folder();
     const [status, commit] = await Promise.all([run(STATUS_ARGS), run(COMMIT_ARGS)]);
@@ -26,7 +28,14 @@ export function branchVersion({ run, folder }: Ports) {
     return { branch: parsed.branch, folder: at, commit: short, unsaved: parsed.paths.length > 0 };
   };
 
-  return { read };
+  const latest = async (): Promise<AgentVersion | null | undefined> => {
+    const mine = ++asked;
+    const version = await read();
+
+    return mine === asked ? version : undefined;
+  };
+
+  return { read, latest };
 }
 
 export type BranchVersion = ReturnType<typeof branchVersion>;
