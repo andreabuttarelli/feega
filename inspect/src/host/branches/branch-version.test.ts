@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -45,6 +45,14 @@ describe('the version of the folder on screen', () => {
     writeFileSync(join(root, 'page.txt'), 'changed\n');
 
     expect(await read(nodeGit(root, ENV), root)).toMatchObject({ branch: 'main', unsaved: true });
+  });
+
+  it('does not count the files Feega keeps for itself as unsaved', async () => {
+    const root = repo();
+    mkdirSync(join(root, '.feega'));
+    writeFileSync(join(root, '.feega/face.json'), '{}');
+
+    expect(await read(nodeGit(root, ENV), root)).toMatchObject({ unsaved: false });
   });
 
   it('has no branch on a detached HEAD', async () => {

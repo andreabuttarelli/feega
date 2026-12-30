@@ -1,9 +1,12 @@
+import { FEEGA_DIR } from '../../../../packages/carry-on/src/project-paths';
 import type { AgentVersion } from '../../agent-version';
 import type { GitRun } from '../git-panel';
 import { parseStatus } from '../git-status';
 
 const STATUS_ARGS = ['-c', 'core.quotepath=off', '-c', 'status.relativePaths=false', 'status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'];
 const COMMIT_ARGS = ['rev-parse', '--short', 'HEAD'];
+
+const ofApp = (path: string): boolean => !path.split('/').includes(FEEGA_DIR);
 
 type Ports = { run: GitRun; folder: () => string };
 
@@ -25,7 +28,7 @@ export function branchVersion({ run, folder }: Ports) {
       return null;
     }
 
-    return { branch: parsed.branch, folder: at, commit: short, unsaved: parsed.paths.length > 0 };
+    return { branch: parsed.branch, folder: at, commit: short, unsaved: parsed.paths.some(ofApp) };
   };
 
   const latest = async (): Promise<AgentVersion | null | undefined> => {
