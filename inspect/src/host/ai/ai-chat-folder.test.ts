@@ -253,6 +253,25 @@ it('puts the second chat in its own copy when another chat is working and alread
   expect(first).not.toBe(second);
 });
 
+it('puts the second chat in its own copy when the working chat wrote through Feega', async () => {
+  const { runs, begun, placed } = copiesFor();
+  const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
+  const first = (await chat.start(AcpId.OpenCode))!;
+  const firstTurn = chat.send('first', null);
+  await expect.poll(() => finish.length).toBe(1);
+  await seen.filesBy.get(first)!.write(join(project, 'a.css'), 'blue');
+
+  const second = (await chat.start(AcpId.OpenCode))!;
+  const secondTurn = chat.send('second', null, [], second);
+  await expect.poll(() => finish.length).toBe(2);
+
+  expect(begun).toHaveLength(1);
+  expect(placed.get(second)).toBeTruthy();
+  finish[1]();
+  finish[0]();
+  await Promise.all([firstTurn, secondTurn]);
+});
+
 it('keeps the second chat in the shared folder when the working chat has written nothing', async () => {
   const { runs, begun, placed } = copiesFor();
   const { chat, seen, finish, project } = setup([], { runs, uniqueIds: true });
