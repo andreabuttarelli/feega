@@ -663,6 +663,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let feegaModelsOn = false;
   let stopping = false;
   let plansReady = false;
+  let firstPlansDone = false;
+  let firstPlansList: Promise<void> = Promise.resolve();
   let ownPlans: string[] = [];
   let currentVisitors: () => Present[] = () => [];
   const isCloudHost = process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
@@ -968,7 +970,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   void (platform.ai?.adapters ? Promise.resolve() : primeOwnClis()).then(prepareAgents);
   plansReady = true;
   if (plans) {
-    void plans.list();
+    firstPlansList = plans.list().then(
+      () => {
+        firstPlansDone = true;
+      },
+      () => {
+        firstPlansDone = true;
+      }
+    );
+  } else {
+    firstPlansDone = true;
   }
   void ai.reattach();
   const chatImport = importHost({ home: () => userHome, cwd: () => root, installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id), start: ai.importChat, post: (message) => post(message) });
@@ -3474,8 +3485,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
       await plans.list();
     },
-    [ToHost.PlanStart]: async (m) => {
-      await plans?.start(m.agent, author?.userId);
+    [ToHost.PlanStart]: (m) => {
+      void plans?.start(m.agent, author?.userId).catch(() => undefined);
     },
     [ToHost.PlanCode]: (m) => {
       plans?.code(m.agent, m.code);
@@ -3986,6 +3997,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (message.by && peerSignalled(message.by, message)) {
       return;
     }
+    if (plans && !firstPlansDone && message.by && message.by.approver !== Approver.Nobody) {
+      return firstPlansList.then(() => checkPlansAndDispatch(message));
+    }
+
+    return checkPlansAndDispatch(message);
+  }
+
+  function checkPlansAndDispatch(message: Authored) {
     const waits = plans && message.by && message.by.approver !== Approver.Nobody && plans.needsWriterCheck(message.by.userId) && (isAgentMessage(message.kind) || !plans.signOutStuck());
     if (plans && message.by && waits) {
       return plans.ensureForWriter(message.by.userId).then((result) => {

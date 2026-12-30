@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { PlanState, PlanWay, type PlanRow } from '../../plan-login';
@@ -54,6 +54,7 @@ export const PLAN_SPECS: Partial<Record<AcpId, PlanSpec>> = {
 
 export const SIGN_IN_TIMEOUT_MS = 15 * 60 * 1000;
 export const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
+export const RUN_TIMEOUT_MS = 20 * 1000;
 export const NOT_ALONE_PROBLEM = 'Your own plan works only when you are alone in the project.';
 export const SIGN_OUT_REFUSED_REASON = 'Could not sign out the previous plan yet. Try again.';
 
@@ -95,7 +96,14 @@ export type PlanProc = {
   kill: () => void;
 };
 
-export type PlanRun = (command: string, args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
+export type PlanRunOptions = { signal?: AbortSignal; timeoutMs?: number };
+
+export type PlanRun = (
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  options?: PlanRunOptions
+) => Promise<number>;
 
 export type PlanSpawn = (command: string, args: string[], env: NodeJS.ProcessEnv) => PlanProc;
 
@@ -162,6 +170,30 @@ export type ClearOffDeps = {
   hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
 };
 
+async function runStatus(run: PlanRun, spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> {
+  try {
+    return await run(spec.status.command, [...spec.status.args], env);
+  } catch {
+    return -1;
+  }
+}
+
+async function confirmLeave(run: PlanRun, spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> {
+  let exitCode = -1;
+
+  try {
+    exitCode = await run(spec.leave.command, [...spec.leave.args], env);
+  } catch {
+    exitCode = -1;
+  }
+
+  if (exitCode === EXIT_OK) {
+    return EXIT_OK;
+  }
+
+  return (await runStatus(run, spec, env)) > EXIT_OK ? EXIT_OK : exitCode;
+}
+
 export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
   if (!deps.isCloud || deps.enabled) {
     return false;
@@ -172,17 +204,22 @@ export async function clearPlansIfOff(deps: ClearOffDeps): Promise<boolean> {
   }
 
   const env = cleanEnv(deps.env ? deps.env() : process.env);
+  let allConfirmed = true;
 
   for (const [, spec] of specEntries()) {
     if (deps.hasCommand && !deps.hasCommand(spec.command, env)) {
       continue;
     }
 
-    try {
-      await deps.run(spec.leave.command, [...spec.leave.args], env);
-    } catch {
-      continue;
+    const exitCode = await confirmLeave(deps.run, spec, env);
+
+    if (exitCode !== EXIT_OK) {
+      allConfirmed = false;
     }
+  }
+
+  if (!allConfirmed) {
+    return false;
   }
 
   deps.owner.clear();
@@ -338,6 +375,7 @@ function specEntries(): [string, PlanSpec][] {
 export function planLogins(deps: PlanLoginDeps): PlanLogins {
   const rows = new Map<string, PlanRow>();
   const attempts = new Map<string, Attempt>();
+  const installAborts = new Map<string, AbortController>();
   const generations = new Map<string, number>();
   const ownerStore = deps.owner ?? memoryPlanOwnerStore();
   let nextAttemptId = 0;
@@ -417,29 +455,9 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     return state === PlanState.Opening || state === PlanState.Waiting || state === PlanState.Checking;
   };
 
-  const checkStatus = async (spec: PlanSpec): Promise<number> => {
-    try {
-      return await deps.run(spec.status.command, [...spec.status.args], getEnv());
-    } catch {
-      return -1;
-    }
-  };
+  const checkStatus = (spec: PlanSpec): Promise<number> => runStatus(deps.run, spec, getEnv());
 
-  const leaveOne = async (spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> => {
-    let exitCode = -1;
-
-    try {
-      exitCode = await deps.run(spec.leave.command, [...spec.leave.args], env);
-    } catch {
-      exitCode = -1;
-    }
-
-    if (exitCode === EXIT_OK) {
-      return EXIT_OK;
-    }
-
-    return (await checkStatus(spec)) > EXIT_OK ? EXIT_OK : exitCode;
-  };
+  const leaveOne = (spec: PlanSpec, env: NodeJS.ProcessEnv): Promise<number> => confirmLeave(deps.run, spec, env);
 
   const rowAfterLeave = (agent: string, spec: PlanSpec, exitCode: number): PlanRow => {
     if (exitCode === EXIT_OK) {
@@ -557,14 +575,35 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: SIGN_IN_FAILED_PROBLEM });
   };
 
-  const runWithTimeout = async (install: PlanCommand, env: NodeJS.ProcessEnv): Promise<number> => {
+  const abortInstall = (agent: string): boolean => {
+    const controller = installAborts.get(agent);
+
+    if (!controller) {
+      return false;
+    }
+
+    installAborts.delete(agent);
+    controller.abort();
+
+    return true;
+  };
+
+  const runWithTimeout = async (agent: string, install: PlanCommand, env: NodeJS.ProcessEnv): Promise<number> => {
+    const controller = new AbortController();
+    installAborts.set(agent, controller);
     let expire: (code: number) => void = () => undefined;
     const timeout = new Promise<number>((resolve) => (expire = resolve));
-    const timer = deps.setTimer(() => expire(EXIT_TIMEOUT), INSTALL_TIMEOUT_MS);
+    const timer = deps.setTimer(() => {
+      controller.abort();
+      expire(EXIT_TIMEOUT);
+    }, INSTALL_TIMEOUT_MS);
 
     const job = (async () => {
       try {
-        return await deps.run(install.command, [...install.args], env);
+        return await deps.run(install.command, [...install.args], env, {
+          signal: controller.signal,
+          timeoutMs: INSTALL_TIMEOUT_MS
+        });
       } catch {
         return -1;
       }
@@ -572,6 +611,10 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
 
     const code = await Promise.race([job, timeout]);
     timer.cancel();
+
+    if (installAborts.get(agent) === controller) {
+      installAborts.delete(agent);
+    }
 
     return code;
   };
@@ -582,7 +625,7 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
         return -1;
       }
 
-      return runWithTimeout(spec.install!, env);
+      return runWithTimeout(agent, spec.install!, env);
     });
 
     installChain = task.then(
@@ -629,6 +672,11 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
       if (installCode !== EXIT_OK) {
         const problem = installCode === EXIT_TIMEOUT ? INSTALL_TIMED_OUT_PROBLEM : INSTALL_FAILED_PROBLEM;
         setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem });
+        return;
+      }
+
+      if (deps.othersWriting?.(actorId ?? '') || (actorId && ownerStore.read() !== actorId)) {
+        setRow(agent, { ...baseRow(agent, spec), state: PlanState.Failed, problem: NOT_ALONE_PROBLEM });
         return;
       }
     }
@@ -695,11 +743,13 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     }
 
     const hadAttempt = attempts.has(agent);
+    const hadInstall = abortInstall(agent);
+    const wasBusy = isBusy(agent);
     const failed = rows.get(agent)?.state === PlanState.Failed;
     stopActive(agent);
     bumpGen(agent);
 
-    if (hadAttempt || isBusy(agent) || failed) {
+    if (hadAttempt || hadInstall || wasBusy || failed) {
       setRow(agent, baseRow(agent, spec));
     }
   };
@@ -727,7 +777,11 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
     const env = getEnv();
     let anyFailed = false;
 
-    [...attempts.keys()].forEach(stopActive);
+    for (const [agent] of specEntries()) {
+      stopActive(agent);
+      abortInstall(agent);
+      bumpGen(agent);
+    }
     await deps.endAgents?.(specEntries().map(([agent]) => agent));
 
     for (const [agent, spec] of specEntries()) {
@@ -735,7 +789,6 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
         continue;
       }
 
-      stopActive(agent);
       const gen = bumpGen(agent);
       const exitCode = await leaveOne(spec, env);
 
@@ -805,6 +858,10 @@ export function planLogins(deps: PlanLoginDeps): PlanLogins {
   const stop = (): void => {
     stopped = true;
 
+    for (const agent of [...installAborts.keys()]) {
+      abortInstall(agent);
+    }
+
     for (const agent of [...attempts.keys()]) {
       stopActive(agent);
       bumpGen(agent);
@@ -856,11 +913,50 @@ export const systemSpawn: PlanSpawn = (command, args, env) => {
   return { onData, onExit, onError, write, kill };
 };
 
-export const systemRun: PlanRun = (command, args, env) =>
+export const systemRun: PlanRun = (command, args, env, options) =>
   new Promise((resolve) => {
-    execFile(command, args, { env }, (error) => {
-      resolve(error ? 1 : EXIT_OK);
+    if (options?.signal?.aborted) {
+      resolve(EXIT_TIMEOUT);
+      return;
+    }
+
+    const child = spawn(command, args, {
+      detached: process.platform !== 'win32',
+      stdio: 'ignore',
+      env
     });
+
+    let settled = false;
+    const finish = (code: number): void => {
+      if (settled) {
+        return;
+      }
+
+      settled = true;
+      clearTimeout(timer);
+      options?.signal?.removeEventListener('abort', onAbort);
+      resolve(code);
+    };
+
+    const killChild = (): void => {
+      if (child.pid) {
+        killTree(child.pid, 'SIGTERM');
+      }
+    };
+
+    const onAbort = (): void => {
+      killChild();
+      finish(EXIT_TIMEOUT);
+    };
+
+    const timer = setTimeout(() => {
+      killChild();
+      finish(-1);
+    }, options?.timeoutMs ?? RUN_TIMEOUT_MS);
+
+    options?.signal?.addEventListener('abort', onAbort, { once: true });
+    child.once('error', () => finish(-1));
+    child.once('close', (code) => finish(code === EXIT_OK ? EXIT_OK : 1));
   });
 
 export const systemTimer = (fn: () => void, ms: number): PlanTimer => {

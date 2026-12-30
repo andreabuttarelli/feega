@@ -370,6 +370,12 @@
           </div>
         </label>
 
+        {#if active.problem}
+          <p class="problem" role="alert" data-testid="plan-login-problem">
+            {active.problem}
+          </p>
+        {/if}
+
         <footer>
           <button
             type="submit"

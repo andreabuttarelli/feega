@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AdapterState, AiState, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { AdapterState, AiState, Approver, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { Stored, type Platform } from './platform';
@@ -549,6 +549,144 @@ describe('own plans in the session', () => {
       await session.stop();
       const count = sent.filter((m) => m.kind === ToView.Plans).length;
       expect(count).toBeGreaterThan(0);
+    } finally {
+      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
+      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
+      if (prevFlag === undefined) {
+        delete process.env.FEEGA_OWN_PLANS;
+      } else {
+        process.env.FEEGA_OWN_PLANS = prevFlag;
+      }
+      if (prevPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = prevPath;
+      }
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses AiSwitch and AiOpen when sign-out is stuck but lets plain edits pass', async () => {
+    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-stuck-'));
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\nif [ "$1" = "auth" ] && [ "$2" = "logout" ]; then exit 1; fi\nexit 0\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'agy'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+
+    const prevFlag = process.env.FEEGA_OWN_PLANS;
+    const prevPath = process.env.PATH;
+    const prevHost = process.env.FEEGA_HOST;
+    const prevHome = process.env.FEEGA_HOME;
+    process.env.FEEGA_OWN_PLANS = 'claude';
+    process.env.FEEGA_HOST = 'cloud-sandbox';
+    process.env.FEEGA_HOME = bin;
+    mkdirSync(join(bin, '.config/feega'), { recursive: true });
+    writeFileSync(join(bin, '.config/feega/plan-owner.json'), JSON.stringify({ userId: 'ada' }));
+    process.env.PATH = `${bin}:${prevPath ?? ''}`;
+
+    try {
+      const { send, sent, session } = setup();
+      await eventually(() => sent.some((m) => m.kind === ToView.Plans));
+
+      const bob = { userId: 'bob', name: 'Bob', approver: Approver.Self };
+      await send({ kind: ToHost.AiSwitch, agent: AcpId.Claude, by: bob } as HostMessage);
+      await send({ kind: ToHost.AiOpen, chat: 'missing', by: bob } as HostMessage);
+      await send({ kind: ToHost.Undo, by: bob } as HostMessage);
+
+      const refused = sent.filter((m) => m.kind === ToView.MessageRefused).map((m) => m.of);
+      expect(refused).toContain(ToHost.AiSwitch);
+      expect(refused).toContain(ToHost.AiOpen);
+      expect(refused).not.toContain(ToHost.Undo);
+      await session.stop();
+    } finally {
+      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
+      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
+      if (prevFlag === undefined) {
+        delete process.env.FEEGA_OWN_PLANS;
+      } else {
+        process.env.FEEGA_OWN_PLANS = prevFlag;
+      }
+      if (prevPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = prevPath;
+      }
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it('waits for the first plans.list before checking a writer message for an orphan login', async () => {
+    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-orphan-'));
+    const logFile = join(bin, 'calls.log');
+    writeFileSync(
+      join(bin, 'claude'),
+      `#!/bin/sh\necho "$1 $2" >> "${logFile}"\nif [ "$1" = "auth" ] && [ "$2" = "status" ]; then sleep 0.2; exit 0; fi\nexit 0\n`,
+      { mode: 0o755 }
+    );
+    writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'agy'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+
+    const prevFlag = process.env.FEEGA_OWN_PLANS;
+    const prevPath = process.env.PATH;
+    const prevHost = process.env.FEEGA_HOST;
+    const prevHome = process.env.FEEGA_HOME;
+    process.env.FEEGA_OWN_PLANS = 'claude';
+    process.env.FEEGA_HOST = 'cloud-sandbox';
+    process.env.FEEGA_HOME = bin;
+    process.env.PATH = `${bin}:${prevPath ?? ''}`;
+
+    try {
+      const { send, sent, session } = setup();
+      const bob = { userId: 'bob', name: 'Bob', approver: Approver.Self };
+      await send({ kind: ToHost.AiOpen, chat: 'c1', by: bob } as HostMessage);
+      await eventually(() => sent.some((m) => m.kind === ToView.Plans));
+
+      const calls = existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
+      expect(calls).toContain('auth logout');
+      await session.stop();
+    } finally {
+      prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
+      prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);
+      if (prevFlag === undefined) {
+        delete process.env.FEEGA_OWN_PLANS;
+      } else {
+        process.env.FEEGA_OWN_PLANS = prevFlag;
+      }
+      if (prevPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = prevPath;
+      }
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it('does not block PlanCancel behind PlanStart in the message queue during install', async () => {
+    const bin = mkdtempSync(join(tmpdir(), 'feega-plan-queue-'));
+    const npmStarted = join(bin, 'npm-started');
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho started > "${npmStarted}"\nsleep 10\n`, { mode: 0o755 });
+
+    const prevFlag = process.env.FEEGA_OWN_PLANS;
+    const prevPath = process.env.PATH;
+    const prevHost = process.env.FEEGA_HOST;
+    const prevHome = process.env.FEEGA_HOME;
+    process.env.FEEGA_OWN_PLANS = 'claude';
+    process.env.FEEGA_HOST = 'cloud-sandbox';
+    process.env.FEEGA_HOME = bin;
+    process.env.PATH = `${bin}:/bin:/usr/bin`;
+
+    try {
+      const { send, sent, session } = setup();
+      const startAt = Date.now();
+      await send({ kind: ToHost.PlanStart, agent: AcpId.Claude } as HostMessage);
+      await eventually(() => existsSync(npmStarted));
+      await send({ kind: ToHost.PlanCancel, agent: AcpId.Claude } as HostMessage);
+      await eventually(() => {
+        const last = [...sent].reverse().find((m) => m.kind === ToView.Plans);
+        return last !== undefined && last.kind === ToView.Plans && last.plans.find((p) => p.agent === AcpId.Claude)?.state === 'out';
+      });
+
+      expect(Date.now() - startAt).toBeLessThan(3000);
+      await session.stop();
     } finally {
       prevHost === undefined ? delete process.env.FEEGA_HOST : (process.env.FEEGA_HOST = prevHost);
       prevHome === undefined ? delete process.env.FEEGA_HOME : (process.env.FEEGA_HOME = prevHome);

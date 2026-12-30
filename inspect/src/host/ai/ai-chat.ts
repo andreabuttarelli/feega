@@ -190,7 +190,7 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; elsewhere: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
+type Chat = { record: ChatRecord; live: AgentSession | null; openAbort: AbortController | null; worksIn: string | null; openedIn: string | null; busy: boolean; opening: boolean; draft: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; elsewhere: boolean; unchecked: CheckAsk | null; checking: CheckAsk | null; later: { agent: AcpId; role: RoleStart | null } | null; published: Item[]; seq: number; log: Change<Item>[]; timed?: { since: number; context?: number; undo?: string; verdict?: TurnVerdict } };
 
 const THINKING = 'thinking';
 const IMPORT_KEPT = 'To take this import back, use Undo in the page toolbar. Later changes can stop it.';
@@ -201,7 +201,7 @@ const stoppedHelpers = (count: number): string => `Stopped ${count} ${count === 
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, elsewhere: false, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, openAbort: null, worksIn: null, openedIn: null, busy: false, opening, draft: false, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: record.confined === true, elsewhere: false, later: null, unchecked: null, checking: null, published: record.items, seq: 0, log: [] });
 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
@@ -1007,6 +1007,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     const starting = new AbortController();
+    chat.openAbort = starting;
     let startedLate = false;
     const giveUp = setTimeout(() => ((startedLate = true), starting.abort()), deps.startMs ?? START_MS);
     try {
@@ -1017,6 +1018,9 @@ export function aiChat(deps: AiChatDeps) {
         failed(SIGN_IN_FOR_FEEGA, record.id);
         return false;
       }
+      if (starting.signal.aborted) {
+        return false;
+      }
       const limit = record.usage?.size ?? null;
       const { tokens } = resolveCompaction(effectiveSetting(deps.compact?.get() ?? NO_COMPACT, agent.id, record.compact), limit);
       const cwd = rootOf(chat);
@@ -1024,6 +1028,10 @@ export function aiChat(deps: AiChatDeps) {
       const session = await deps.open(withCompaction(probing.has(record.id) ? { ...launch, env: { ...launch.env, ...NO_BROWSER_ENV } } : launch, agent.id, tokens, limit), {
         abort: AbortSignal.any([starting.signal, ...(probing.has(record.id) ? [probing.get(record.id)!.stop.signal] : [])]),
         ...(probing.has(record.id) && { probe: true as const }), chat: record.id, from: record.logSeen ?? 0, cwd, resume, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
+      if (starting.signal.aborted) {
+        session.stop();
+        return false;
+      }
       chat.live = session;
       chat.elsewhere = elsewhere !== null;
       chat.openedIn = cwd;
@@ -1042,12 +1050,16 @@ export function aiChat(deps: AiChatDeps) {
       }
       return true;
     } catch (error) {
+      if (starting.signal.aborted && !startedLate) {
+        return false;
+      }
       startFailed.add(agent.id);
       announceProviders();
       failed(startedLate ? `${agent.label} did not start in ${Math.round((deps.startMs ?? START_MS) / 1000)} seconds. Choose another provider.` : error instanceof Error ? error.message : String(error), record.id);
       return false;
     } finally {
       clearTimeout(giveUp);
+      chat.openAbort = null;
       opened(chat);
     }
   }
@@ -2279,7 +2291,11 @@ export function aiChat(deps: AiChatDeps) {
   async function endPlanAgents(agents: string[]) {
     load();
     const own = [...chats.values()].filter((chat) => agents.includes(chat.record.agent) && !usesGateway(chat.record.agent));
+    for (const chat of own) {
+      chat.openAbort?.abort();
+    }
     await Promise.all(own.map((chat) => chat.live?.cancel()));
+    await Promise.all(own.map(untilOpened));
     await Promise.all(own.map(endAgent));
     for (const { record } of own) {
       const earlier = acpAgents(deps.env()).find((agent) => agent.id === record.agent)?.label;

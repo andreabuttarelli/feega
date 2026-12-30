@@ -17,7 +17,8 @@ import {
   readSignIn,
   SIGN_IN_TIMEOUT_MS,
   SIGN_OUT_REFUSED_REASON,
-  type PlanProc
+  systemRun,
+  type PlanProc, type PlanRun
 } from './plan-login';
 
 type FakeProc = PlanProc & {
@@ -358,7 +359,7 @@ function makePersonHarness(options: {
   offers?: string[];
   endAgents?: (agents: string[]) => Promise<void>;
   hasCommand?: (command: string, env: NodeJS.ProcessEnv) => boolean;
-  run?: (command: string, args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
+  run?: PlanRun;
 } = {}) {
   const procs: FakeProc[] = [];
   const posted: PlanRow[][] = [];
@@ -375,11 +376,11 @@ function makePersonHarness(options: {
 
       return proc;
     },
-    run: async (command, args, env) => {
+    run: async (command, args, env, limits) => {
       runCalls.push([command, ...args]);
 
       if (options.run) {
-        return options.run(command, args, env);
+        return options.run(command, args, env, limits);
       }
 
       return 0;
@@ -674,20 +675,149 @@ describe('plan ownership and lifecycle rules', () => {
     expect(failing.lastRow(AcpId.Codex)?.state).toBe(PlanState.Failed);
     expect(failing.lastRow(AcpId.Codex)?.problem).toBeTruthy();
 
+    let installSignal: AbortSignal | undefined;
+    let installTimeoutMs: number | undefined;
     const timingOut = makePersonHarness({
       isCloud: true,
       hasCommand: () => false,
-      run: () => new Promise<number>(() => undefined)
+      run: (_command, _args, _env, options) => {
+        installSignal = options?.signal;
+        installTimeoutMs = options?.timeoutMs;
+        return new Promise<number>(() => undefined);
+      }
     });
 
     const pending = timingOut.logins.start(AcpId.Claude, 'user-alice');
     await flush();
     expect(timingOut.timers[0].ms).toBe(INSTALL_TIMEOUT_MS);
+    expect(installTimeoutMs).toBe(INSTALL_TIMEOUT_MS);
+    expect(installSignal?.aborted).toBe(false);
     timingOut.timers[0].fire();
     await pending;
 
+    expect(installSignal?.aborted).toBe(true);
     expect(timingOut.spawns()).toBe(0);
     expect(timingOut.lastRow(AcpId.Claude)?.state).toBe(PlanState.Failed);
     expect(timingOut.lastRow(AcpId.Claude)?.problem).toContain('5 minutes');
+  });
+
+  it('aborts an in-flight install when another writer connects and does not spawn login', async () => {
+    let finishInstall: (code: number) => void = () => undefined;
+    let installSignal: AbortSignal | undefined;
+    let others = false;
+    const owner = memoryPlanOwnerStore();
+    const harness = makePersonHarness({
+      isCloud: true,
+      owner,
+      othersWriting: () => others,
+      hasCommand: () => false,
+      run: (_command, _args, _env, options) => {
+        installSignal = options?.signal;
+        return new Promise<number>((resolve) => {
+          finishInstall = resolve;
+        });
+      }
+    });
+
+    const starting = harness.logins.start(AcpId.Claude, 'user-alice');
+    await flush();
+    expect(owner.read()).toBe('user-alice');
+
+    others = true;
+    const leaveResult = await harness.logins.leaveAll();
+    expect(leaveResult).toEqual({ ok: true });
+    expect(owner.read()).toBeNull();
+    expect(installSignal?.aborted).toBe(true);
+
+    finishInstall(0);
+    await starting;
+    expect(harness.spawns()).toBe(0);
+  });
+
+  it('fails with not-alone problem if another writer or owner mismatch appears during install', async () => {
+    let finishInstall: (code: number) => void = () => undefined;
+    let others = false;
+    const owner = memoryPlanOwnerStore();
+    const harness = makePersonHarness({
+      isCloud: true,
+      owner,
+      othersWriting: () => others,
+      hasCommand: () => false,
+      run: () => new Promise<number>((resolve) => {
+        finishInstall = resolve;
+      })
+    });
+
+    const starting = harness.logins.start(AcpId.Claude, 'user-alice');
+    await flush();
+    others = true;
+    finishInstall(0);
+    await starting;
+
+    expect(harness.spawns()).toBe(0);
+    expect(harness.lastRow(AcpId.Claude)?.state).toBe(PlanState.Failed);
+    expect(harness.lastRow(AcpId.Claude)?.problem).toBe(NOT_ALONE_PROBLEM);
+  });
+
+  it('aborts an in-flight install when cancelled', async () => {
+    let finishInstall: (code: number) => void = () => undefined;
+    let installSignal: AbortSignal | undefined;
+    const harness = makePersonHarness({
+      isCloud: true,
+      hasCommand: () => false,
+      run: (_command, _args, _env, options) => {
+        installSignal = options?.signal;
+        return new Promise<number>((resolve) => {
+          finishInstall = resolve;
+        });
+      }
+    });
+
+    const starting = harness.logins.start(AcpId.Claude, 'user-alice');
+    await flush();
+    harness.logins.cancel(AcpId.Claude);
+    expect(installSignal?.aborted).toBe(true);
+    expect(harness.lastRow(AcpId.Claude)?.state).toBe(PlanState.Out);
+
+    finishInstall(0);
+    await starting;
+    expect(harness.spawns()).toBe(0);
+  });
+
+  it('keeps the owner file in clearPlansIfOff until every logout is confirmed', async () => {
+    const owner = memoryPlanOwnerStore('user-alice');
+    const kept = await clearPlansIfOff({
+      isCloud: true,
+      enabled: false,
+      owner,
+      run: async (_command, args) => (args.includes('status') ? 0 : 1)
+    });
+
+    expect(kept).toBe(false);
+    expect(owner.read()).toBe('user-alice');
+
+    const cleared = await clearPlansIfOff({
+      isCloud: true,
+      enabled: false,
+      owner,
+      run: async (_command, args) => (args.includes('status') ? 1 : 1)
+    });
+
+    expect(cleared).toBe(true);
+    expect(owner.read()).toBeNull();
+  });
+
+  it('times out systemRun returning -1 and kills on abort signal', async () => {
+    const timedOut = await systemRun(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], process.env, { timeoutMs: 50 });
+    expect(timedOut).toBe(-1);
+
+    const controller = new AbortController();
+    const runPromise = systemRun(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], process.env, {
+      signal: controller.signal,
+      timeoutMs: 10000
+    });
+    controller.abort();
+    const aborted = await runPromise;
+    expect(aborted).toBe(-2);
   });
 });

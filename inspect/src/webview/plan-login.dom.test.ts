@@ -224,4 +224,20 @@ describe('PlanLogin', () => {
     document.querySelector<HTMLButtonElement>('[data-testid=plan-login-leave-claude]')!.click();
     expect(onleave).toHaveBeenCalledWith('claude');
   });
+
+  it('shows active.problem under the code field on the paste screen', () => {
+    const problemText = 'That code does not look valid. Paste the full code from your browser.';
+    render([
+      makeRow({
+        state: PlanState.Waiting,
+        way: PlanWay.PasteCode,
+        url: 'https://claude.ai/login',
+        problem: problemText
+      })
+    ]);
+
+    const alert = document.querySelector('[data-testid=plan-login-problem]')!;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent?.trim()).toBe(problemText);
+  });
 });

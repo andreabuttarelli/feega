@@ -46,11 +46,11 @@ const SLOW_DISK_MS = 100;
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; ownPlans?: AcpId[]; lacks?: string; settingUp?: () => boolean };
+type Options = { root?: string; feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number; check?: AiChatDeps['check']; propose?: AiChatDeps['propose']; cloud?: boolean; ownPlans?: AcpId[]; lacks?: string; settingUp?: () => boolean; open?: OpenAgent };
 
 let runnerAutos = 0;
 
-function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, ownPlans, lacks, settingUp, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, check, propose, cloud = false, ownPlans, lacks, settingUp, open: customOpen, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
   const writes: string[] = [];
@@ -96,7 +96,7 @@ function setup({ root = mkdtempSync(join(tmpdir(), 'ai-chat-')), feegaOnCredits,
   const chat = aiChat({
     root: () => root,
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p !== lacks && (p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude'), appName: '', extensions: [], feega: signedIn, ...(cloud && { onlyFeega: true }), ...(ownPlans && { ownPlans }) }),
-    open,
+    open: customOpen ?? open,
     settingUp,
     confirm: async () => confirmed,
     where: () => 'project: /work/app\ndev server: http://localhost:5173',
@@ -2259,6 +2259,61 @@ describe('own plan agent environment', () => {
     await t.chat.endPlanAgents([AcpId.Claude]);
 
     expect(t.chat.rows().map((row) => row.agent)).toEqual([AcpId.Feega]);
+    t.chat.close();
+  });
+
+  it('aborts an opening chat in endPlanAgents and stops a session that opens after abort', async () => {
+    const stopped = vi.fn();
+    let aborted = false;
+    let opens = 0;
+    let resolveOpen: () => void = () => undefined;
+    const t = setup({
+      cloud: true,
+      ownPlans: [AcpId.Claude],
+      ready: [AcpId.Claude],
+      open: async (_launch, deps) => {
+        opens += 1;
+        deps.abort?.addEventListener('abort', () => {
+          aborted = true;
+        });
+        await new Promise<void>((resolve) => {
+          resolveOpen = resolve;
+        });
+        return {
+          id: 'late-session',
+          resumed: false,
+          images: false,
+          working: false,
+          seen: () => 0,
+          modes: [],
+          mode: null,
+          configs: [],
+          send: async () => undefined,
+          cancel: async () => undefined,
+          setMode: async () => undefined,
+          setConfig: async () => undefined,
+          answer: () => undefined,
+          close: () => undefined,
+          stop: stopped
+        };
+      }
+    });
+
+    const starting = t.chat.start(AcpId.Claude);
+    await eventually(() => opens === 1);
+
+    let endDone = false;
+    const ending = t.chat.endPlanAgents([AcpId.Claude]).then(() => {
+      endDone = true;
+    });
+    await eventually(() => aborted);
+    expect(endDone).toBe(false);
+
+    resolveOpen();
+    await Promise.all([ending, starting]);
+
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(t.chat.rows().map((row) => row.agent)).not.toContain(AcpId.Claude);
     t.chat.close();
   });
 });
