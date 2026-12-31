@@ -1977,6 +1977,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     handingFirst = true;
+    noteAsk(firstChat ?? undefined);
     await welcomeOf(author?.userId).close();
     const { images = [], files = [] } = first;
     const extras = { images, files, heard: () => dropFirstRequest(root) };
