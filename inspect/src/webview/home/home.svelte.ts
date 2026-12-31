@@ -5,14 +5,16 @@ import type { ChatState } from '../ai-state.svelte';
 import { desktopShell } from '../host';
 import { AccountState, ToHost } from '../../messages';
 import { DeskAct } from '../project-menu';
+import type { AcpId } from '../../host/ai/acp-agents';
 import { BringKind } from './bring';
 import { openBring } from './bring.svelte';
 import { ACTIONS, candidatesOf } from './home-actions';
 import { agentBrief, parseAgentReply } from './agent-reply';
 import type { Arrival, DesignSource, HomeAgent, HomeView, Landing, Line, OpenAnswer } from './home-bridge';
 import { matchIntent, type Step } from './intent';
-import { openStart } from './new-project.svelte';
+import type { HeldFiles } from './home-chat';
 import { Place } from './place';
+import { hostPorts } from './product/new-project-ports';
 import { product, productTalk, type ProductTalk } from './product/product.svelte';
 
 export enum Asking {
@@ -30,6 +32,11 @@ enum Retry {
 export const CREDITS: HomeAgent = { id: 'feega', label: 'Feega credits' };
 
 const UNANSWERED = 'I could not answer that right now. say "open" and a project name, tell me an idea, or paste a link.';
+const SETTING_UP = 'setting up the project.';
+const GLOW_MS = 1600;
+const ARRIVAL_MS = 3000;
+const ARRIVAL_POLL_MS = 50;
+const NOTHING_HELD: HeldFiles = { images: [], files: [] };
 const FRAMES = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
 const bridge = desktopShell?.home;
@@ -37,7 +44,7 @@ const landing: Landing | null = bridge?.landing() ?? null;
 
 const placeOf = ({ coming, arrival }: Landing): Place => (arrival ? Place.Project : coming ? Place.Coming : Place.Home);
 
-export const home = $state<{ place: Place; view: HomeView | null; asking: Asking; steps: Step[]; held: string[]; arrival: Arrival | null; talked: boolean; problem: string }>({
+export const home = $state<{ place: Place; view: HomeView | null; asking: Asking; steps: Step[]; held: string[]; arrival: Arrival | null; talked: boolean; problem: string; fresh: boolean; glows: boolean }>({
   place: landing ? placeOf(landing) : Place.Project,
   view: null,
   asking: Asking.Nothing,
@@ -45,7 +52,9 @@ export const home = $state<{ place: Place; view: HomeView | null; asking: Asking
   held: [],
   arrival: landing?.arrival ?? null,
   talked: false,
-  problem: ''
+  problem: '',
+  fresh: false,
+  glows: false
 });
 
 export const landed: Arrival | null = landing?.arrival ?? null;
@@ -64,8 +73,62 @@ const accountStateOf = ({ signingIn, email }: HomeView) => (signingIn ? AccountS
 
 export const homeAccount = (view: HomeView) => ({ state: accountStateOf(view), email: view.email ?? undefined });
 
-export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) {
+export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, refill: (text: string) => void) {
   let waiting: string | null = null;
+  let held = NOTHING_HELD;
+  let creating = false;
+  let dimming: ReturnType<typeof setTimeout> | undefined;
+
+  const freshen = () => {
+    if (home.place !== Place.Home || creating) {
+      return;
+    }
+    maker()?.leave();
+    clearTimeout(dimming);
+    waiting = null;
+    store.items = [];
+    store.images = true;
+    Object.assign(home, { fresh: true, glows: true, talked: false, asking: Asking.Nothing, problem: '' });
+    dimming = setTimeout(() => (home.glows = false), GLOW_MS);
+  };
+
+  const unfreshen = () => {
+    if (home.fresh && !creating && store.items.length === 0) {
+      clearTimeout(dimming);
+      store.images = false;
+      Object.assign(home, { fresh: false, glows: false });
+    }
+  };
+
+  const settle = () => {
+    store.state = AiState.Idle;
+    store.items = [];
+    Object.assign(home, { fresh: false, talked: false });
+  };
+
+  const create = async (text: string, agent: string): Promise<void> => {
+    if (!bridge || creating) {
+      return;
+    }
+    creating = true;
+    store.state = AiState.Busy;
+    say(SETTING_UP);
+    const made = await hostPorts(bridge.product).bringer.bring({ kind: BringKind.Fresh, parent: '', first: { agent: agent as AcpId, text, ...held } }, () => undefined, new AbortController().signal);
+    const end = Date.now() + ARRIVAL_MS;
+    while (made.ok && home.place === Place.Home && Date.now() < end) {
+      await new Promise((done) => setTimeout(done, ARRIVAL_POLL_MS));
+    }
+    creating = false;
+    if (made.ok) {
+      held = NOTHING_HELD;
+      home.place === Place.Home && settle();
+      return;
+    }
+    store.state = AiState.Idle;
+    store.items = [];
+    say(made.reason);
+    refill(text);
+  };
 
   const say = (text: string) => {
     store.items = [...store.items, { kind: ItemKind.Agent, text }];
@@ -89,7 +152,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     open: (dir: string, follow = '') => void bridge?.open(dir, lines(), follow).then(answered),
     pickFolder: () => void bridge?.pickFolder(lines()).then(answered),
     switchTo: (key: string, follow: string) => bridge?.switchTo(key, follow),
-    newProduct: openStart,
+    newProduct: freshen,
     importDesign: (source: DesignSource, link: string) => maker()?.bring(source, link),
     clone: (url: string) => openBring(BringKind.Clone, url),
     template: () => openBring(BringKind.Template),
@@ -144,9 +207,19 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     say(home.view?.agents.length === 0 ? 'no coding agent found on this computer. who should I think with?' : 'who should I think with?');
   };
 
-  const converse = (text: string) => {
+  const deliver = (text: string, agent: string) => (home.fresh ? create(text, agent) : ask(text, Retry.Allowed));
+
+  const converse = (text: string, sent: HeldFiles) => {
+    if (creating) {
+      return;
+    }
     store.items = [...store.items, { kind: ItemKind.User, text, context: null }];
     home.talked = true;
+    if (home.fresh) {
+      held = { images: [...held.images, ...sent.images], files: [...held.files, ...sent.files] };
+      home.view?.agent ? void create(text, home.view.agent) : offerAgents(text);
+      return;
+    }
     if (product.flow) {
       maker()?.send(text);
       return;
@@ -185,11 +258,12 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     say(`${agent.label}. I will use it from now on.`);
     const text = waiting;
     waiting = null;
-    text !== null && agent.id !== CREDITS.id && void ask(text, Retry.Allowed);
+    text !== null && (home.fresh || agent.id !== CREDITS.id) && void deliver(text, agent.id);
   };
 
   const land = async (arrival: Arrival) => {
-    home.arrival = arrival;
+    home.fresh && settle();
+    Object.assign(home, { arrival, fresh: false, glows: false });
     home.asking = Asking.Nothing;
     arrived(arrival);
     maker()?.leave();
@@ -205,7 +279,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
       return;
     }
     bridge.onState((view) => (home.view = view));
-    bridge.onProduct(() => home.place === Place.Home && openStart());
+    bridge.onProduct(() => freshen());
     bridge.onArrival((arrival) => void land(arrival));
     if (home.place === Place.Home) {
       void bridge.state().then((view) => (home.view ??= view));
@@ -213,7 +287,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     home.place === Place.Project && void FRAMES().then(() => bridge.arrived());
   };
 
-  return { listen, maker, converse, choose, run, offerAgents, ports, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
+  return { listen, maker, converse, freshen, unfreshen, choose, run, offerAgents, ports, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
 }
 
 export type HomeTalk = ReturnType<typeof homeTalk>;

@@ -234,10 +234,8 @@
   import BringDialog from './home/BringDialog.svelte';
   import { bringing } from './home/bring.svelte';
   import type { Arrival as HomeArrival } from './home/home-bridge';
-  import type { HomeChat } from './home/home-chat';
+  import type { HeldFiles, HomeChat } from './home/home-chat';
   import HomeStart from './home/HomeStart.svelte';
-  import NewProject from './home/NewProject.svelte';
-  import { openStart, start } from './home/new-project.svelte';
   import HomeList from './home/HomeList.svelte';
   import HomeAsks from './home/HomeAsks.svelte';
   import StageWait from './home/StageWait.svelte';
@@ -2807,7 +2805,7 @@ import { canvasSurface } from './canvas-surface';
   let settingsSlug = $state<string | null>(null);
   let winArea = $state<Rect>({ x: 0, y: 0, w: 0, h: 0 });
   const firstStore = firstStoreOf(landed?.first ?? null);
-  const greeter = homeTalk(firstStore, takeProject);
+  const greeter = homeTalk(firstStore, takeProject, (text) => aiDraft(text, firstStore));
 
   function takeProject(arrival: HomeArrival) {
     arrival.first && takeFirst(firstStore, arrival.first, home.talked);
@@ -3069,9 +3067,9 @@ import { canvasSurface } from './canvas-surface';
     }
   });
 
-  function sendAtHome(text: string): boolean {
+  function sendAtHome(text: string, held: HeldFiles): boolean {
     if (atHome) {
-      greeter.converse(text);
+      greeter.converse(text, held);
       return true;
     }
     if (chatReady) {
@@ -3088,10 +3086,11 @@ import { canvasSurface } from './canvas-surface';
 
   $effect(() => {
     void product.flow;
+    void home.glows;
     atHome && untrack(() => (chatFocus += 1));
   });
 
-  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady, agent: home.view?.agent ?? null, onprovider: atHome ? (id) => desktopShell?.home?.chooseAgent(id) : undefined } : undefined);
+  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, fresh: atHome && home.fresh, glows: atHome && home.glows, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady, agent: home.view?.agent ?? null, onprovider: atHome ? (id) => desktopShell?.home?.chooseAgent(id) : undefined } : undefined);
 
   $effect(() => {
     if (!chatReady || home.held.length === 0) {
@@ -8121,6 +8120,10 @@ import { canvasSurface } from './canvas-surface';
       const tool = toolKeyOf(e);
       tool && (e.preventDefault(), chooseTool(tool));
     }
+    if (atHome && home.fresh && e.key === 'Escape' && !e.defaultPrevented && document.querySelector('[role=menu]') === null) {
+      greeter.unfreshen();
+      return;
+    }
     if (chatLayout && e.key === 'Escape' && column.face === Face.Comments) {
       e.preventDefault();
       typing(e) ? (document.activeElement as HTMLElement | null)?.blur() : closeComments();
@@ -8834,7 +8837,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet boardLead()}<BoardTools room={boardRoom} adds={soloFrame === null} onchat={chatBoard} />{/snippet}
 
 {#snippet homeHead()}
-  {#if atHome && !product.flow}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
+  {#if atHome && !product.flow && !home.fresh}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
   {#if atHome && product.flow}<ProductHead onleave={() => greeter.maker()?.leave()} oncancel={() => greeter.maker()?.cancel()} onfill={(text) => aiDraft(text, firstStore)} />{/if}
 {/snippet}
 
@@ -8890,7 +8893,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet workArea()}
   {#if atHome && !product.flow}
-    <HomeStart projects={desktopShell?.ownsRail && deskBridge && deskNow.state ? { desk: deskBridge, snapshot: deskNow.state } : null} line={home.problem} onfolder={greeter.ports.pickFolder} onproject={openStart} />
+    <HomeStart projects={desktopShell?.ownsRail && deskBridge && deskNow.state ? { desk: deskBridge, snapshot: deskNow.state } : null} line={home.problem} onfolder={greeter.ports.pickFolder} onproject={greeter.freshen} bare={home.fresh} />
   {:else if home.place !== HomePlace.Project}
     <StageWait />
     {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
@@ -8978,7 +8981,6 @@ import { canvasSurface } from './canvas-surface';
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
-{#if hasHome && start.on}<NewProject view={home.view} landed={() => home.place === HomePlace.Project} tohost={toHost} onprovider={(id) => desktopShell?.home?.chooseAgent(id)} />{/if}
 {#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}<PhonePanel pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} summon={phoneSummon} bare={true} />{/if}
 <ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide} alone={chatAlone} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}

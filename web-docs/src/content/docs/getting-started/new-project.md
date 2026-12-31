@@ -15,14 +15,11 @@ Feega writes only in `.feega/`, and only when you make something.
 
 ## New project
 
-Write what you want to make and send it. Feega makes a folder, opens it in the rail and gives your message to your agent. Pictures and files you attach go with it. Your agent chooses the stack, and can start from a template or from zero. What you name in the message wins.
+Press **new project**, or the plus in the rail. No page opens: the home clears and its prompt lights up. Write what you want to make and send it.
 
-The line below the message says where the work goes:
+Feega makes a folder in Documents, named after your message, opens it in the rail and gives your message to your agent. A name that is taken gets a number. Pictures and files you attach go with it. Ask for an app and your agent chooses the stack; ask for a design and it works on [boards](/editing/boards/). What you name in the message wins.
 
-- **new folder**: in Documents, named after your message. Click it to choose another place. A name that is taken gets a number.
-- **use a repository**: paste an address and press Enter, or **pick a folder** that is already a repository. The message can be empty: press **open it**.
-
-`Esc` goes back and keeps what you wrote. If something fails, one line says why and your message stays.
+`Esc` brings the home back. If something fails, one line says why and your message stays.
 
 ## Clone a repository
 

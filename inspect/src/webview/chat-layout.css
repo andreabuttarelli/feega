@@ -89,6 +89,22 @@ body:has(.shell.chat-layout) {
   background: var(--sh-card);
 }
 
+.shell.chat-layout .composer.glows .phone-row {
+  animation: prompt-glow 1.6s ease-out;
+}
+
+@keyframes prompt-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  15%,
+  65% {
+    box-shadow: 0 0 0 2px var(--landing-orange), 0 0 28px color-mix(in srgb, var(--landing-orange) 40%, transparent);
+  }
+}
+
 .shell.chat-layout .phone-row .face,
 .shell.chat-layout .phone-row .round {
   position: relative;

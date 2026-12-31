@@ -728,7 +728,12 @@
     if (!question) {
       return;
     }
-    if (home?.send(question)) {
+    if (home?.send(question, { images: pictures, files })) {
+      if (home.fresh) {
+        pasted.clear();
+        pictures = [];
+        files = [];
+      }
       text = '';
       attempted = false;
       return;
@@ -1350,7 +1355,7 @@
       {#if upgradeLine.dismissible}<button type="button" class="upgrade-dismiss" aria-label="Dismiss" data-testid="ai-upgrade-dismiss" onclick={() => dismissUpgrade(upgradeLine.key)}><X size={11} /></button>{/if}
     </span>
   {/if}
-  <div class="composer" role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
+  <div class="composer" class:glows={home?.glows} role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
