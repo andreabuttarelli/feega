@@ -15,7 +15,7 @@ const COMPUTER_NAMES: Record<MachineSize, string> = {
   [MachineSize.FourCpuSixteenGb]: 'XL'
 };
 
-const computerLine = (size: MachineSize) => `${COMPUTER_NAMES[size]} cloud computer: ${SHAPE_OF[size].cpu} CPUs, ${SHAPE_OF[size].memory} GB`;
+const computerLine = (size: MachineSize) => `${COMPUTER_NAMES[size]} cloud computer: ${SHAPE_OF[size].cpu}\u00a0CPUs, ${SHAPE_OF[size].memory}\u00a0GB`;
 
 export type CloudCard = { name: string; price: string; href: string; lines: readonly string[] };
 
