@@ -1152,9 +1152,9 @@
     flex-direction: column;
     gap: 4px;
     padding: 12px 14px;
-    border: 1px solid color-mix(in srgb, var(--ui-danger) 40%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ui-danger, #e5484d) 40%, transparent);
     border-radius: var(--ui-radius-lg, 10px);
-    background: color-mix(in srgb, var(--ui-danger) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-danger, #e5484d) 8%, transparent);
   }
 
   .error span {
