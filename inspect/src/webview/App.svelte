@@ -9325,6 +9325,14 @@ import { canvasSurface } from './canvas-surface';
     box-shadow: none;
   }
 
+  :global(.fields) > .board-item-column {
+    padding: 0;
+  }
+
+  :global(.fields) > .board-item-column :global([data-testid='phone-board-item']) {
+    background: none;
+  }
+
   .boards-back {
     position: absolute;
     top: 16px;
