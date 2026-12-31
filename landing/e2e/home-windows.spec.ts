@@ -19,6 +19,10 @@ for (const viewport of SCREENS) {
       await page.mouse.wheel(0, viewport.height / 2);
       expect(await windows.count()).toBe(WINDOWS);
     }).toPass({ timeout: 30_000, intervals: [250] });
+
+    const pages = windows.locator('.chat-page');
+    expect(await pages.count()).toBe(WINDOWS);
+    await expect.poll(() => pages.evaluateAll((all) => all.map((one) => getComputedStyle(one).opacity))).toEqual(Array(WINDOWS).fill('1'));
     expect(crashes).toEqual([]);
   });
 }
