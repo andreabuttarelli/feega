@@ -4,8 +4,6 @@ import { MachineSize } from '../../../../../src/lib/machine-rates';
 import { CLOUD_CHECKOUT_URL } from '../links';
 import { formatMoney } from '../../../../../packages/pricing/src/prices';
 
-const ALL_DAY = 24;
-
 const CLOUD_NAMES: Record<number, string> = { 20: 'Starter', 50: 'Plus', 100: 'Max' };
 
 const COMPUTER_NAMES: Record<MachineSize, string> = {
@@ -18,8 +16,6 @@ const usageLine = (times: number) => (times === 1 ? 'AI usage included' : `${tim
 
 export type CloudCard = { name: string; price: string; href: string; lines: readonly string[] };
 
-const SHARING_LINE = 'Live links, comments and roles, with unlimited seats';
-
 export const cloudCards = (currency: Currency): readonly CloudCard[] =>
   ADD_ON_PLANS.map((plan) => ({
     name: CLOUD_NAMES[plan.price],
@@ -27,11 +23,9 @@ export const cloudCards = (currency: Currency): readonly CloudCard[] =>
     href: `${CLOUD_CHECKOUT_URL}/${plan.id}?currency=${currency}`,
     lines: [
       usageLine(plan.credits / ADD_ON_PLANS[0].credits),
-      SHARING_LINE,
-      `Up to ${plan.entitlement.people} collaborators at once on the same project`,
       `${COMPUTER_NAMES[plan.entitlement.size]} computer`,
-      `${plan.entitlement.machines} cloud projects running at once`,
-      plan.entitlement.hoursPerDay === ALL_DAY ? 'No daily hour limit' : `Up to ${plan.entitlement.hoursPerDay} hours a day in the cloud`
+      `${plan.entitlement.machines} cloud projects at once`,
+      `Unlimited seats, ${plan.entitlement.people} at once`
     ]
   }));
 
