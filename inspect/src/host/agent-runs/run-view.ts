@@ -33,4 +33,5 @@ export type RunView = {
   conflicts: string[];
   note: string | null;
   pr: RunPullRequest | null;
+  project?: string;
 };
