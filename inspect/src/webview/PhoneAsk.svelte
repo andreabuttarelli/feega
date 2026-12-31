@@ -28,7 +28,7 @@
 <form class="ask" onsubmit={ask}>
   <FeegoMark size={34} />
   {#if chip}<span class="chip">{chip}</span>{/if}
-  <input bind:this={field} type="text" placeholder={`ask Feego about this ${about}`} aria-label="Ask Feego" bind:value={question} />
+  <input bind:this={field} type="text" placeholder={`ask your agent about this ${about}`} aria-label="Ask your agent" bind:value={question} />
   <button type="submit" class="send" aria-label="Send" data-testid="phone-ask-send"><ArrowUp size={18} /></button>
 </form>
 

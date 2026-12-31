@@ -138,7 +138,7 @@
       </div>
     </div>
     {#if total > 0 && calm}
-      <p class="total hand" data-testid="drift-total">{handLabel(total)}<button type="button" class="fix" data-testid="drift-fix" onclick={() => onagent(HAND_PROMPT)}>ask Feego</button></p>
+      <p class="total hand" data-testid="drift-total">{handLabel(total)}<button type="button" class="fix" data-testid="drift-fix" onclick={() => onagent(HAND_PROMPT)}>ask your agent</button></p>
     {:else if total > 0}
       <p class="total" data-testid="drift-total">{totalLabel(total)}</p>
     {/if}

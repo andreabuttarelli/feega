@@ -1,3 +1,4 @@
+import { shownDefName } from './chat-face';
 import type { AgentDef } from '../agents/agent-def';
 import type { Spot } from './agent-spots.svelte';
 import type { Point } from './swarm-engine';
@@ -16,7 +17,7 @@ export function whoIs(agent: string, defs: AgentDef[]): Who {
   const key = agent.toLowerCase();
   const def = defs.find((each) => each.slug.toLowerCase() === key || each.name.toLowerCase() === key);
 
-  return def ? { seed: def.slug, name: def.name, provider: def.provider } : { seed: agent, name: agent, provider: DEFAULT_PROVIDER };
+  return def ? { seed: def.slug, name: shownDefName(def), provider: def.provider } : { seed: agent, name: agent === 'Feego' || agent === 'Designer' ? 'Agent' : agent, provider: DEFAULT_PROVIDER };
 }
 
 export async function placeSpots(spots: Spot[], where: (spot: Spot) => Promise<(Point & { selector?: string; card?: string }) | null>, who: (agent: string) => Who, colorOf: (seed: string) => string): Promise<AgentCursorView[]> {

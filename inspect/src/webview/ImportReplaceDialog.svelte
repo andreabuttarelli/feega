@@ -11,7 +11,7 @@
 
 <Dialog label="The import changes your app" testid="import-replace-dialog" size={DialogSize.Small} onescape={() => onanswer(false)} onclose={() => onanswer(false)}>
   <h2>The import changes your app</h2>
-  <p>{replaced.some(({ change }) => change === Change.Again) ? 'Feego wants to change what the import just wrote.' : 'Feego wants to write these. One Undo takes all of it back.'}</p>
+  <p>{replaced.some(({ change }) => change === Change.Again) ? 'Your agent wants to change what the import just wrote.' : 'Your agent wants to write these. One Undo takes all of it back.'}</p>
   <ul data-testid="import-replaced">
     {#each replaced as { title, detail, change } (detail + title)}<li title={detail}>{title}<small>{change} · {detail}</small></li>{/each}
   </ul>

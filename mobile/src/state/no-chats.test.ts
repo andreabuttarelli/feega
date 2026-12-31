@@ -3,7 +3,7 @@ import { CloudHome, NoChatsAction, noChats } from './no-chats';
 
 describe('noChats', () => {
   it('connected: a button that starts a chat', () => {
-    expect(noChats({ connected: true, online: true, cloud: CloudHome.Off })).toEqual({ title: 'No chats yet', note: 'Start one and Feego answers here.', action: NoChatsAction.StartChat });
+    expect(noChats({ connected: true, online: true, cloud: CloudHome.Off })).toEqual({ title: 'No chats yet', note: 'Start one and your agent answers here.', action: NoChatsAction.StartChat });
   });
 
   it('nothing connected: a button that opens the start', () => {

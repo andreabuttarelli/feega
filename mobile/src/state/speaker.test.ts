@@ -31,16 +31,25 @@ describe('who speaks in a chat', () => {
     expect(speakerOf({ agent: 'claude', slug: 'designer' }, declared).look).toMatchObject({ face: 'wink', color: '#ff5100' });
   });
 
-  it('is Feego when the lead keeps its name', () => {
+  it('is Agent when the lead keeps the Feego name in the roster', () => {
     const speaker = speakerOf({ agent: 'claude', slug: 'designer' }, { ...roster, team: [member('designer', 'Feego')] });
 
+    expect(speaker.name).toBe('Agent');
     expect(shown(speaker.look)).toEqual(DEFAULT_FEEGO);
   });
 
-  it('calls a chat with no team agent Feego, never its provider', () => {
+  it('never shows Feego for the lead even when the agent file declares a look', () => {
+    const declared = { ...roster, team: [{ ...member('designer', 'Feego'), face: 'wink', color: '#ff5100' }] };
+    const speaker = speakerOf({ agent: 'claude', slug: 'designer' }, declared);
+
+    expect(speaker.name).toBe('Agent');
+    expect(speaker.look).toMatchObject({ face: 'wink', color: '#ff5100' });
+  });
+
+  it('calls a chat with no team agent Agent, never its provider', () => {
     const speaker = speakerOf({ agent: 'codex', slug: null }, roster);
 
-    expect(speaker.name).toBe('Feego');
+    expect(speaker.name).toBe('Agent');
     expect(shown(speaker.look)).toEqual(homeLookOf('codex'));
   });
 });

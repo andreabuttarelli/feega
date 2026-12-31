@@ -30,7 +30,7 @@ export const isDefaultFeego = (look: FeegoLook): boolean => look.shape === DEFAU
 const HASH_PRIME = 16777619;
 const HASH_START = 2166136261;
 
-const hashOf = (text: string): number => [...text].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), HASH_PRIME) >>> 0, HASH_START);
+export const hashOf = (text: string): number => [...text].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), HASH_PRIME) >>> 0, HASH_START);
 
 const pickBy = <T>(choices: T[], text: string): T => choices[hashOf(text) % choices.length];
 

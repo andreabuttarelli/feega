@@ -1,4 +1,5 @@
 import { AddKind, AddPlace } from '@feega/live-edit/add-node';
+import { shownDefName } from './chat-face';
 import { StructureOp } from '@feega/live-edit/structure';
 import { WrapTag } from '@feega/live-edit/wrap-node';
 import type { DetachState } from './detach';
@@ -71,7 +72,7 @@ export const menuFor = (selected: number, detach: DetachState = { show: false })
   MENU_ITEMS.filter((item) => (!item.single || selected === 1) && (!item.detach || detach.show) && (!item.component || detach.show)).map((item) => (item.detach ? { ...item, disabled: detach.reason } : item));
 
 export const askItem = (defs: { slug: string; name: string; provider: string }[]): MenuItem[] =>
-  defs.length === 0 ? [] : [{ id: ASK_AGENT_ID, label: 'Ask agent', items: defs.map((def) => ({ id: `${ASK_PREFIX}${def.slug}`, label: def.name, agent: { seed: def.slug, provider: def.provider } })) }];
+  defs.length === 0 ? [] : [{ id: ASK_AGENT_ID, label: 'Ask agent', items: defs.map((def) => ({ id: `${ASK_PREFIX}${def.slug}`, label: shownDefName(def), agent: { seed: def.slug, provider: def.provider } })) }];
 
 export const ADD_LOOP_ITEM: MenuItem = { id: StructureOp.AddItem, label: 'Add item' };
 

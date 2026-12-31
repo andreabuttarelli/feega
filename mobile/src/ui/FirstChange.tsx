@@ -11,7 +11,7 @@ import type { Mood } from './use-living-face';
 const FADE_MS = 700;
 const BUBBLE_HALF = 22;
 const PAGE_TOP = BUBBLE_HALF + space.s2;
-const EXAMPLE = 'Example: you ask Feego to make the new collection the hero, and your page changes';
+const EXAMPLE = 'Example: you ask your agent to make the new collection the hero, and your page changes';
 
 const ASK: Item = { kind: ItemKind.User, text: 'Make the new collection the hero.' };
 

@@ -39,7 +39,7 @@ describe('sectionsOf', () => {
 
 describe('byLine', () => {
   it('says who and the pages, in plain words', () => {
-    expect(byLine(entry('x', 1, { who: 'Feego', pages: ['/sources', '/'] }))).toBe('Feego, sources and home');
+    expect(byLine(entry('x', 1, { who: 'Feego', pages: ['/sources', '/'] }))).toBe('your agent, sources and home');
   });
 
   it('says only who when no page is known', () => {

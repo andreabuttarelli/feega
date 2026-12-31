@@ -58,7 +58,7 @@ import { CLOUD_AGENT } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
-import { FEEGO } from '../state/speaker';
+import { FEEGO, NEW_CHAT as UNNAMED } from '../state/speaker';
 import { useHeld } from './use-held';
 import { useProjectList } from './use-projects';
 import { Message, WhereSheet } from './WhereSheet';
@@ -198,6 +198,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const [epoch, setEpoch] = useState(0);
   const who = useWho(info, target);
   const speaker = useChatSpeaker(id, info && dressed ? { ...info, face: dressed } : info, target);
+  const asker = speaker && speaker !== UNNAMED ? speaker.name : undefined;
   const heldFirst = useHeld();
   const waitingFirst = id === NEW_CHAT && project ? heldFirst[project] : undefined;
   const heard = useRef(false);
@@ -362,6 +363,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     () => ({
       chat: id,
       cwd: info?.cwd,
+      who: asker,
       pictures,
       detail,
       lastKey: String(items.length - 1),
@@ -383,7 +385,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       toggleSteps: (key: string) => setUnfolded((current) => (current.has(key) ? new Set([...current].filter((one) => one !== key)) : new Set([...current, key]))),
       openViewer: (start: number) => setViewer({ start, pictures })
     }),
-    [detail, items, transport, id, pictures, folded.steps, unfolded]
+    [detail, items, transport, id, pictures, folded.steps, unfolded, asker]
   );
 
   const followEnd = () => following.current && list.current?.scrollToEnd({ animated: false });
@@ -683,7 +685,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         )}
         </View>
       </RowContext.Provider>
-      {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
+      {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} who={asker} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
       {aboveLine === AboveLine.Work && (
         <View style={styles.gutter}>

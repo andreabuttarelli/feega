@@ -19,7 +19,7 @@
   import FeegoMark from './FeegoMark.svelte';
   import PhoneFrame from './PhoneFrame.svelte';
   import { ai } from './ai-state.svelte';
-  import { nameOf } from './chat-face';
+  import { nameOf, shownDefName } from './chat-face';
   import { faceSeed } from './chat-panels';
   import { dressChat } from './dress-chat';
   import { feegoFace } from './feego-face.svelte';
@@ -114,7 +114,7 @@
   };
 
   const chat = $derived((store ?? ai).chat);
-  const name = $derived((chat && nameOf(ai.chats, chat)) || def?.name || 'Feego');
+  const name = $derived((chat && nameOf(ai.chats, chat)) || shownDefName(def, 'New chat'));
   const seed = $derived(chat ? faceSeed(chat) : def?.slug);
   const look = $derived(seed ? lookBook.lookOf(seed) : feegoFace.look);
   const titles = $derived<Record<string, string>>({ [ROOT_PAGE]: name, [AVATAR_PAGE]: 'avatar', [ROUTINES_PAGE]: 'routines' });
@@ -153,7 +153,7 @@
     class:strip={height === Height.Strip}
     hidden={!open}
     role="dialog"
-    aria-label="Feego chat"
+    aria-label="{name} chat"
     data-testid="phone-feego-sheet"
     data-height={height}
     style:height="{sheetHeight}px"
@@ -172,9 +172,9 @@
         {/snippet}
       </AiPanel>
     {:else if def}
-      <p class="waiting" data-testid="feego-waiting">Getting Feego ready.</p>
+      <p class="waiting" data-testid="feego-waiting">Getting your agent ready.</p>
     {:else}
-      <AiPanel phone onedit={onclose} onagent={openAgent} {addSheet} bind:more={adding, add} title="Feego" {...shared} />
+      <AiPanel phone onedit={onclose} onagent={openAgent} {addSheet} bind:more={adding, add} title={name} {...shared} />
     {/if}
     {#if height === Height.Strip}
       <div class="lift" role="presentation" data-testid="feego-lift" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>

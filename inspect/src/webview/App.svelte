@@ -2559,7 +2559,7 @@ import { canvasSurface } from './canvas-surface';
     });
   });
   const workMarks = $derived<Mark[]>([
-    ...Object.values(treeActivity.latest).flatMap((one) => (one.file ? [{ worker: Doer.Feego, name: 'Feego', what: one.what, file: one.file, at: one.at }] : [])),
+    ...Object.values(treeActivity.latest).flatMap((one) => (one.file ? [{ worker: Doer.Feego, name: 'Agent', what: one.what, file: one.file, at: one.at }] : [])),
     ...changes.flatMap((one) => one.files.map((file) => ({ worker: one.agent ? Doer.Agent : Doer.You, name: one.by ?? AGENT_LABEL, what: one.agent ? 'editing' : 'you edited', file, at: one.time }))),
     ...remoteMarks
   ]);
@@ -6708,7 +6708,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    syncAsk('nosource', chatLayout && noSource && !noSourceDismissed ? [{ id: 'nosource', text: 'Feega cannot edit this app yet.', actions: [{ label: 'ask Feego', run: openAgents }], dismiss: { label: 'not now', run: () => (noSourceDismissed = true) } }] : null);
+    syncAsk('nosource', chatLayout && noSource && !noSourceDismissed ? [{ id: 'nosource', text: 'Feega cannot edit this app yet.', actions: [{ label: 'ask your agent', run: openAgents }], dismiss: { label: 'not now', run: () => (noSourceDismissed = true) } }] : null);
   });
 
   $effect(() => {
@@ -6721,7 +6721,7 @@ import { canvasSurface } from './canvas-surface';
     const envProject = share?.cloudProject ?? cloudWork.work?.project;
     const retry = envProject ? [TRY_AGAIN] : [];
     const envAction = broken?.env?.length && canSaveKeys ? [{ label: 'add the keys', run: () => ((keysProblem = ''), (keysOpen = true)) }] : broken?.env?.length && envProject ? [{ label: 'Environment variables', run: () => window.open(envPageUrlOf(envProject), '_blank', 'noopener') }] : [];
-    syncAsk('server', broken ? [{ id: 'server', text: broken.sentence, actions: [...envAction, ...retry, { label: 'ask Feego to fix it', run: () => askAiAbout(fixAsk(broken)) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
+    syncAsk('server', broken ? [{ id: 'server', text: broken.sentence, actions: [...envAction, ...retry, { label: 'ask your agent to fix it', run: () => askAiAbout(fixAsk(broken)) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
     if (!broken?.env?.length || !canSaveKeys) {
       return;
     }
@@ -8493,7 +8493,7 @@ import { canvasSurface } from './canvas-surface';
           <CollectionSkeleton shape={SkeletonShape.Rows} />
         {/if}
       {:else}
-        {#if chatLayout && isEmpty(dataLists)}<EmptyState line="no data here yet" action="ask Feego to show it" onaction={() => draftForAgent(dataAgentPrompt(DataEmptyKind.Fresh, ''))} />{:else}<DataHome empty={isEmpty(dataLists)} onagent={draftForAgent} />{/if}
+        {#if chatLayout && isEmpty(dataLists)}<EmptyState line="no data here yet" action="ask your agent to show it" onaction={() => draftForAgent(dataAgentPrompt(DataEmptyKind.Fresh, ''))} />{:else}<DataHome empty={isEmpty(dataLists)} onagent={draftForAgent} />{/if}
       {/if}
 {/snippet}
 {#snippet designBody()}

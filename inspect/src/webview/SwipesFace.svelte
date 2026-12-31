@@ -5,6 +5,8 @@
   import { Decision, KeyAct, StageAct, pullOf, stageAct } from '../../../packages/swipe-model/src';
     import { ToHost } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
+  import { ai } from './ai-state.svelte';
+  import { nameOf, shownDefName } from './chat-face';
   import { FEEGO_FACE_SEED } from './look-book.svelte';
   import { Badge } from './agent-badge';
   import { toHost } from './host';
@@ -14,7 +16,7 @@
   import { canUndo, close, confirm, current, decide, facts, failure, neverAgain, progress, proposalOf, shapeOf, start, undo, unsure, upNext, wantPictures } from './swipes/swipe-deck.svelte';
   import type { FaceProps } from './chat-registry.svelte';
 
-  let { def }: FaceProps = $props();
+  let { def, store }: FaceProps = $props();
 
   const FEEGO_PROVIDER = 'feega';
   const TILT = 0.04;
@@ -145,7 +147,7 @@
 
 <svelte:window onkeydown={key} onkeyup={keyup} />
 
-<div class="face" data-testid="face-swipes" onmousedown={keepKeys} aria-label="Swipes with {def.name}">
+<div class="face" data-testid="face-swipes" onmousedown={keepKeys} aria-label="Swipes with {(store?.chat && nameOf(ai.chats, store.chat)) || shownDefName(def)}">
   <StageGround project={facts.project} x={dx} />
   <header>
     <button type="button" class="back" data-testid="swipes-back" onclick={close}>close</button>
@@ -169,8 +171,8 @@
             <div class="actions">
               <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={14} /></button>
               <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}{words?.yes}</button>
-              <button type="button" class="feego" aria-label="Talk to Feego about this" data-testid="swipes-talk" onclick={talk}>
-                <AgentAvatar seed={FEEGO_FACE_SEED} provider={FEEGO_PROVIDER} label="Feego" size={28} badge={Badge.Hidden} />
+              <button type="button" class="feego" aria-label="Talk to your agent about this" data-testid="swipes-talk" onclick={talk}>
+                <AgentAvatar seed={FEEGO_FACE_SEED} provider={FEEGO_PROVIDER} label="Agent" size={28} badge={Badge.Hidden} />
               </button>
             </div>
             <button type="button" class="never" data-testid="swipes-never" onclick={neverAgain}>Don't suggest this again</button>

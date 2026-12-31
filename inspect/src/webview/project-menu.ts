@@ -61,7 +61,7 @@ export const SEARCH_ABOVE = 6;
 
 export const STATE_WORDS = {
   open: 'open',
-  working: 'Feego is working',
+  working: 'Your agent is working',
   starting: 'starting',
   failed: 'did not start',
   recent: 'recent'

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SHELL_TOKENS } from '../../../../packages/desktop-ui/src/shell';
-import { FEEGO } from '../../state/speaker';
+import { NEW_CHAT } from '../../state/speaker';
 import { ChatStatus } from '../../state/status';
 import type { Thread } from '../../transport/types';
 import { space, type } from '../../theme';
@@ -29,7 +29,7 @@ function KnownChat({ chat, project }: { chat: string; project: string }) {
   return (
     <>
       <View style={styles.head} pointerEvents="none">
-        <ChatHead speaker={known ? speak(known) : FEEGO} project={known?.project ?? project} status={status} onPress={ignore} />
+        <ChatHead speaker={known ? speak(known) : NEW_CHAT} project={known?.project ?? project} status={status} onPress={ignore} />
       </View>
       <BubbleFillProvider value={SHELL_TOKENS.hover}>
         <ThreadView id={chat} writing={Writing.Later} onThread={setThread} onStatus={setStatus} />
