@@ -807,6 +807,10 @@ body:has(.shell.chat-layout) {
   margin-left: auto;
 }
 
+.shell.chat-layout .side-panels > .panel + .fields {
+  margin-left: 0;
+}
+
 .shell.chat-layout .chat-stage button svg,
 .shell.chat-layout .view-body button svg,
 .shell.chat-layout [data-testid='tab-bar'] button svg,
