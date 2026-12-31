@@ -249,6 +249,7 @@ export type AiChatDeps = {
   agents: () => Promise<AgentDef[]>;
   projects?: () => string[] | Promise<string[]>;
   workspace?: (dir: string) => Promise<string | null>;
+  free?: (dir: string) => boolean;
   reviewSkills?: () => void;
   skills?: (agent: AcpId, project: string) => Promise<string | null>;
   memory?: (slug: string | null) => Promise<string | null>;
@@ -406,7 +407,7 @@ export function aiChat(deps: AiChatDeps) {
 
   const live = (): Chat[] => [...chats.values()].filter((c) => c.live);
 
-  const rowOf = (chat: Chat): ChatRow => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) });
+  const rowOf = (chat: Chat): ChatRow => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, createdAt: chat.record.createdAt, ...(chat.record.face && { face: chat.record.face }), ...(chat.record.name && { name: chat.record.name }), ...(chat.record.named && { named: true }), running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: homeOf(chat), ...(deps.free?.(homeOf(chat)) && { free: true as const }), ...(chat.record.compact && { compact: chat.record.compact }), ...launchedOf(chat.record) });
 
   const rows = (): ChatRow[] =>
     [...chats.values()]
@@ -1570,7 +1571,7 @@ export function aiChat(deps: AiChatDeps) {
   async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
     const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
     const text = [...mentions, typed].join('\n\n');
-    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
+    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.free?.(rootOf(chat)) ? null : deps.view(), await deps.review?.(), await deps.roles?.() ?? null, workdirOf(chat) && (await deps.runs?.missing?.(rootOf(chat)) ?? null), movedNote(chat), versionNote(chat, context), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
     return { text, body };
   }
@@ -2422,8 +2423,15 @@ export function aiChat(deps: AiChatDeps) {
     void credits().then((found) => post({ kind: ToView.AiCredits, credits: found }));
   }
 
+  const nextModelOf = (agent: AcpId): string | undefined => {
+    const model = configsKnown(agent)?.find((config) => config.category === ConfigCategory.Model);
+    const current = model && (lastChosen(agent)[model.id] ?? model.current);
+
+    return model?.values.find((value) => value.id === current)?.name;
+  };
+
   const viewAgents = (): AcpAgent[] =>
-    acpAgents(deps.env()).map((agent) => ({ ...agent, compacts: hasCompaction(agent.id), failing: startFailed.has(agent.id), billing: billingNow(agent), helpers: helperAllowed(billingNow(agent), deps.helpers?.get()[agent.id]) }));
+    acpAgents(deps.env()).map((agent) => ({ ...agent, model: nextModelOf(agent.id), compacts: hasCompaction(agent.id), failing: startFailed.has(agent.id), billing: billingNow(agent), helpers: helperAllowed(billingNow(agent), deps.helpers?.get()[agent.id]) }));
 
   function announceProviders() {
     const shown = viewAgents();

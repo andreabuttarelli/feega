@@ -162,7 +162,7 @@ function ChatsScreen() {
             }
             onAbove={setAbove}
             lift={barLift(room)}
-            onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new', ...(project && { project }) } })}
+            onPress={() => router.push({ pathname: '/thread/[id]', params: { id: 'new' } })}
           />
         )}
       </View>

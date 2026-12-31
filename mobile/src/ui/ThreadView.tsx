@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import type { FeegoLook } from '../../../packages/faces/src';
 import { ArrowDown } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { firstOf, newMid, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
@@ -23,7 +23,9 @@ import { bytesOf } from '../state/photo-fit';
 import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
-import { choicesOf, suggested, type Choice } from '../state/new-chat';
+import { lastModels, rememberModel, watchModels } from '../state/last-models';
+import { chipOf } from '../state/models';
+import { choicesOf, leadOf, modelLine, suggested, type Choice } from '../state/new-chat';
 import { AWAY_NOTICE, isAway, readOnly } from '../transport/away';
 import { ONE_CHAT } from '../state/one-chat';
 import { openedFor } from '../state/open-trail';
@@ -32,7 +34,7 @@ import { book, useLeg } from '../transport/trail-book';
 import { modeOf } from '../transport/trail-leg';
 import { Ask, briefOf } from '../transport/move-chat';
 import { useMove, type Moving } from './use-move';
-import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
+import { EventKind, ItemKind, NO_PROJECT, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { TAP, color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
 import { consentNeeded } from '../state/ai-consent';
@@ -49,7 +51,6 @@ import { useRoster, useSetup, useThreads, useWho } from './use-crew';
 import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
 import { hold, sentAs, settleSent } from '../state/held-first';
-import { startProject } from '../state/start-project';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
 import { projectOfChat } from '../cloud/chat-id';
@@ -65,7 +66,8 @@ import { Composer, Delivery } from './Composer';
 import { LaterComposer } from './LaterComposer';
 import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
-import { ProjectChip } from './ProjectChip';
+import { Free, ProjectSheet } from './ProjectSheet';
+import { StartChips } from './StartChips';
 import { PhotoStrip } from './PhotoStrip';
 import { PictureViewer } from './PictureViewer';
 import { CameraScreen } from './CameraScreen';
@@ -110,7 +112,6 @@ const FEEGA_ORIGIN = 'feega';
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
-const LEAD_SLUG = 'designer';
 const WAITING_FACE = 28;
 const COMPUTER_OFF = 'Goes when Feega is open on your computer.';
 const WAIT_NOTE = 'Still getting ready. Try again in a moment.';
@@ -180,14 +181,19 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const [top, setTop] = useState(0);
   const [detail] = useDetail();
   const [info, setInfo] = useState<Thread | null>(null);
-  const [target, setTarget] = useState<Choice | null>(null);
+  const [picked, setTarget] = useState<Choice | null>(null);
+  const [pickingProject, setPickingProject] = useState(false);
   const [picking, setPicking] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const { roster, ready } = useRoster();
   const known = useThreads();
-  const { projects, ready: projectsReady } = useProjectList();
+  const { projects } = useProjectList();
   const { connected, linked } = useApp();
+  const place = project ?? NO_PROJECT;
+  const lead = useMemo(() => leadOf(roster.team, roster.providers, known, project), [roster, known, project]);
+  const target = picked ?? (id === NEW_CHAT ? lead : null);
+  const models = useSyncExternalStore(watchModels, lastModels, lastModels);
   const [managing, setManaging] = useState(false);
   const following = useRef(true);
   const dragging = useRef(false);
@@ -200,7 +206,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const speaker = useChatSpeaker(id, info && dressed ? { ...info, face: dressed } : info, target);
   const asker = givenName(speaker);
   const heldFirst = useHeld();
-  const waitingFirst = id === NEW_CHAT && project ? heldFirst[project] : undefined;
+  const waitingFirst = id === NEW_CHAT ? heldFirst[place] : undefined;
   const heard = useRef(false);
   const drawn = useRef<string | null>(null);
   const carried = useRef<string | null>(null);
@@ -309,6 +315,11 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
 
     return () => clearInterval(timer);
   }, [pending]);
+
+  useEffect(() => {
+    const model = setup && chipOf(setup.configs).model;
+    model && void rememberModel(setup.provider, model);
+  }, [setup]);
 
   useEffect(() => onStatus?.(status), [status]);
 
@@ -427,35 +438,15 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const suggestion = suggested(choicesOf(roster.team, roster.providers, ''), known);
   const start = startOf({ connected, online: linked.some((link) => link.online), ready, agent: (target ?? suggestion) !== null });
 
-  useEffect(() => {
-    if (id !== NEW_CHAT) {
-      return;
-    }
-
-    const lead = choicesOf(roster.team, roster.providers, '').find((choice) => choice.target.slug === LEAD_SLUG) ?? suggestion;
-    target === null && lead !== null && setTarget(lead);
-  }, [id, target, suggestion]);
-
   const recentCloud = CLOUD_CHATS
     ? [...projects].filter((row) => row.where === Home.Cloud).sort((a, b) => b.usedAt - a.usedAt)[0]?.name
     : undefined;
 
   useEffect(() => {
-    if (id !== NEW_CHAT || project || !projectsReady) {
-      return;
+    if (id === NEW_CHAT && !waitingFirst) {
+      settleSent(place);
     }
-
-    const last = startProject({ chats: known, projects, linked, cloud: CLOUD_CHATS });
-    if (last) {
-      router.setParams({ project: last });
-    }
-  }, [id, project, known, projects, projectsReady, linked]);
-
-  useEffect(() => {
-    if (id === NEW_CHAT && project && !waitingFirst) {
-      settleSent(project);
-    }
-  }, [id, project]);
+  }, [id, place]);
 
   useEffect(() => {
     if (id === NEW_CHAT && cloudRow && !wake.of(cloudRow.id).waiting.some((one) => one.chat === null)) {
@@ -464,14 +455,14 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   }, [id, cloudRow?.id]);
 
   useEffect(() => {
-    const created = project ? sentAs(project) : undefined;
-    if (id !== NEW_CHAT || !project || waitingFirst || !created) {
+    const created = sentAs(place);
+    if (id !== NEW_CHAT || waitingFirst || !created) {
       return;
     }
 
-    settleSent(project);
+    settleSent(place);
     opened(created, project);
-  }, [id, project, waitingFirst]);
+  }, [id, place, waitingFirst]);
 
   useEffect(() => {
     const made = cloudRow && cloud?.phase !== undefined ? wake.sentAs(cloudRow.id) : undefined;
@@ -517,6 +508,9 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const moveTarget = target?.target ?? (cloudRow || !info ? (suggestion?.target ?? null) : { provider: info.agent, ...(info.slug && { slug: info.slug }) });
   const providerIn = (name: string): string => (CLOUD_CHATS && projects.some((row) => row.name === name && row.where === Home.Cloud) ? CLOUD_AGENT : (moveTarget?.provider ?? ''));
 
+  const startLine = modelLine(cloudRow ? CLOUD_AGENT : (target?.target.provider ?? ''), roster.providers, models);
+  const choosingStart = id === NEW_CHAT && !waitingFirst && !unsent?.length && items.length === 0 && writing === Writing.Now;
+
   const move = useMove<Moving>(id, {
     from: home ?? '',
     target: moveTarget,
@@ -532,13 +526,13 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const chatProvider = move.bound ? providerIn(move.target) : ((id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '');
 
   const send = (text: string) => {
-    if (cloudRow || id !== NEW_CHAT || start === Start.Go || (start === Start.Hold && project)) {
+    if (cloudRow || id !== NEW_CHAT || start === Start.Go || start === Start.Hold) {
       void sendNow(text);
 
       return;
     }
 
-    start === Start.Ask ? setChoosing(true) : setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: WAIT_NOTE }));
+    start === Start.Ask ? (recentCloud ? setPickingProject(true) : setChoosing(true)) : setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: WAIT_NOTE }));
 
     return Delivery.Kept;
   };
@@ -580,8 +574,8 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       return;
     }
 
-    if (id === NEW_CHAT && start === Start.Hold && project) {
-      await hold(project, { text, mid, at: Date.now(), ...(target && { target: target.target }) });
+    if (id === NEW_CHAT && start === Start.Hold) {
+      await hold(place, { text, mid, at: Date.now(), ...(target && { target: target.target }) });
 
       return;
     }
@@ -590,7 +584,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target ? { ...target.target, ...(project && { project }) } : undefined, { ...attach, mid }).then((created) => (rememberFirst(created, first, mid), opened(created, project)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
+      transport.start(text, target ? { ...target.target, project: place } : undefined, { ...attach, mid }).then((created) => (rememberFirst(created, first, mid), opened(created, project)),(error) => (setItems(applyEvent([], { kind: EventKind.Failed, text: String(error.message ?? error) })), setWorking(false), setDraft(text)));
 
       return;
     }
@@ -702,7 +696,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
           </Pressable>
         </View>
       )}
-      {id === NEW_CHAT && !fixed && !waitingFirst && items.length === 0 && writing === Writing.Now ? <ProjectChip project={project} onPick={(name) => router.setParams({ project: name })} /> : null}
+      {choosingStart ? <StartChips project={project} fixed={fixed} model={startLine} onProject={() => setPickingProject(true)} onModel={() => setPicking(true)} /> : null}
       {readOnly(leg.chat, info) ? (
         <Text style={styles.away}>{AWAY_NOTICE}</Text>
       ) : writing === Writing.Later ? (
@@ -748,10 +742,10 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     {choosing && (
       <WhereSheet
         message={Message.Waiting}
-        onCloud={recentCloud ? () => router.setParams({ project: recentCloud }) : undefined}
         onClose={() => setChoosing(false)}
       />
     )}
+    {pickingProject && <ProjectSheet project={project} free={connected ? Free.Offered : Free.NeedsComputer} onPick={(name) => router.setParams({ project: name })} onClose={() => setPickingProject(false)} />}
     {picking && !managing && (
       <NewChatSheet
         selected={target?.id ?? lastChoice}

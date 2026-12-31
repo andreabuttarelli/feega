@@ -12,6 +12,7 @@ import { writeFirstRequest } from './first-request';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
+import { NO_PROJECT } from './ai/project-dir';
 import { Policy } from './ai/permission-policy';
 import { AgentEventKind, type Launch, type OpenAgent } from './ai/agent-session';
 import { openAcpAgent } from './ai/acp-session';
@@ -272,6 +273,23 @@ describe('the AI panel in the session', () => {
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
 
     expect(states()).toContain(AiState.Starting);
+    await session.stop();
+  });
+
+  it('starts a chat with no project in a folder of its own and tells the agent so', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'session-ai-free-'));
+    const env: AgentEnv = { path: ['/bin'], home: '/home/none', exists: (path) => path === '/bin/opencode', appName: '', extensions: [] };
+    const open: OpenAgent = async (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps);
+    const { send, sent, events, session } = setup(undefined, undefined, undefined, undefined, undefined, { ai: { env: () => env, open, home } } as unknown as Partial<Platform>);
+    const rows = () => sent.flatMap((m) => (m.kind === ToView.AiChats ? [...m.chats, ...(m.draft ? [m.draft] : [])] : []));
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, project: NO_PROJECT });
+    await send({ kind: ToHost.AiSend, text: 'echo', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+
+    expect(rows().at(-1)).toMatchObject({ free: true, cwd: join(home, 'Feega') });
+    expect(existsSync(join(home, 'Feega'))).toBe(true);
+    expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('belongs to no project');
     await session.stop();
   });
 

@@ -14,7 +14,7 @@ const SEPARATOR = '/';
 
 export type OtherProjectsDeps = {
   recents: () => string[];
-  current: () => string[];
+  current: (chat?: string) => string[];
   permit: (chat: string, title: string) => Promise<boolean>;
   shared: () => boolean;
 };
@@ -216,8 +216,8 @@ export function otherProjects({ recents, current, permit, shared }: OtherProject
   const allowed = new Set<string>();
   const asking = new Map<string, Promise<EnterResult>>();
 
-  const available = (): Resolved[] => {
-    const open = new Set(current().flatMap((dir) => realOf(dir) ?? []));
+  const available = (chat?: string): Resolved[] => {
+    const open = new Set(current(chat).flatMap((dir) => realOf(dir) ?? []));
     const seen = new Set<string>();
     const reals: string[] = [];
 
@@ -239,12 +239,12 @@ export function otherProjects({ recents, current, permit, shared }: OtherProject
     return reals.map((real) => ({ name: projectName(real, counts), real }));
   };
 
-  const list = (): ListResult => {
+  const list = (chat?: string): ListResult => {
     if (shared()) {
       return { error: SHARED_ERROR };
     }
 
-    return { projects: available().map(({ name }) => ({ name })) };
+    return { projects: available(chat).map(({ name }) => ({ name })) };
   };
 
   const askPermit = (chat: string, project: Resolved, key: string): Promise<EnterResult> => {
@@ -279,7 +279,7 @@ export function otherProjects({ recents, current, permit, shared }: OtherProject
       return { error: SHARED_ERROR };
     }
 
-    const projects = available();
+    const projects = available(chat);
     if (projects.length === 0) {
       return { error: NO_PROJECTS };
     }

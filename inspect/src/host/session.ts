@@ -181,6 +181,7 @@ import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
 import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
 import { desktopProjects } from './phone/elsewhere';
+import { FREE_NOTE, freeFolder, makeFreeFolder } from './ai/free-folder';
 import { otherProjects } from './ai/other-projects';
 import { machineNameOf } from './awake/machine-name';
 import { systemKeeper } from './awake/system-keeper';
@@ -836,9 +837,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const serverUrlOf = async (path: string): Promise<string | null> => (path === app ? (running?.url ?? null) : ((await Promise.race([served.get(path) ?? null, null]))?.url ?? null));
 
+  const isFree = (folder: string | undefined): boolean => folder === freeFolder(userHome);
+
   const otherProjectsNow = otherProjects({
     recents: () => desktopProjects(),
-    current: () => knownRoots,
+    current: (chat) => (chat !== undefined && isFree(ai.rows().find((row) => row.id === chat)?.cwd) ? [] : knownRoots),
     permit: (chat, title) => ai.permit(chat, title),
     shared: () => sharedNow()
   });
@@ -929,7 +932,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
     projects: projectRoots,
+    free: isFree,
     workspace: async (dir) => {
+      if (isFree(dir)) {
+        return FREE_NOTE;
+      }
+
       const [brief, tip] = await Promise.all([
         workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
         phoneTip({ localPaired: () => hasPairedPhone(fileStorage(phoneBookPath())), phone: platform.phone, cloudDevices: platform.teams?.mobileDevices })
@@ -1961,7 +1969,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let firstChat: string | null = null;
 
   const startedIn = async (m: Extract<HostMessage, { kind: ToHost.AiStart }>) => {
-    const placing = whereOf(m.project, await projectRoots());
+    const placing = whereOf(m.project, await projectRoots(), () => makeFreeFolder(userHome));
     if (placing.kind === Where.Refused) {
       return post({ kind: ToView.AiChat, chat: null, request: m.request, state: AiState.Idle, items: [], modes: [], mode: null, configs: [], refused: placing.project });
     }
