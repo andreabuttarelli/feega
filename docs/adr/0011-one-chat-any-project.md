@@ -27,4 +27,4 @@ Moving into a shared project shows the team a summary of the work asked, not the
 1. Trails on the phone, proven with two projects and no visible change.
 2. Projects without a repository, with a copy outside the machine.
 3. The choice made by Feego, asking only when two projects fit.
-4. The same trail on desktop, tablet and web.
+4. The same trail on desktop, tablet and web. On the desktop home the left section keeps the recent folders and projects and gains the prompt input: writing starts a chat at once, picking a project still opens it. The project is chosen or created later, or never.
