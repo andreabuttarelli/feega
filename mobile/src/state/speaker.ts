@@ -15,6 +15,8 @@ const NEW_CHAT_NAME = 'New chat';
 export const FEEGO: Speaker = { name: LEAD_NAME, look: { ...DEFAULT_FEEGO, seed: FEEGO_SEED } };
 export const NEW_CHAT: Speaker = { name: NEW_CHAT_NAME, look: FEEGO.look };
 
+export const givenName = (speaker: Speaker | undefined): string | undefined => (!speaker || speaker.name === LEAD_NAME || speaker === NEW_CHAT ? undefined : speaker.name);
+
 const declaredBy = (member: TeamAgent) => {
   const face = faceFrom(member.face);
   const color = colorFrom(member.color);

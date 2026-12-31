@@ -3,7 +3,7 @@ import { SUGGESTIONS, emptyLine } from '../state/empty-chat';
 import { color, radius, space, type } from '../theme';
 import { AgentFace } from './AgentFace';
 import { FeegoFace } from './FeegoFace';
-import { NEW_CHAT, type Speaker } from '../state/speaker';
+import { givenName, type Speaker } from '../state/speaker';
 import { TAP } from './SheetRow';
 
 const FACE_SIZE = 64;
@@ -11,7 +11,7 @@ const FACE_SIZE = 64;
 type Props = { onSuggest: (text: string) => void; speaker?: Speaker };
 
 export function EmptyChat({ onSuggest, speaker }: Props) {
-  const who = speaker && speaker !== NEW_CHAT ? speaker.name : undefined;
+  const who = givenName(speaker);
 
   return (
     <View style={styles.box}>

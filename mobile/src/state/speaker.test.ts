@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FEEGO, assignLooks, homeLookOf } from '../../../packages/faces/src';
 import type { Roster } from '../transport/types';
-import { FEEGO, speakerOf } from './speaker';
+import { givenName, type Voice, FEEGO, speakerOf } from './speaker';
 
 const member = (slug: string, name: string) => ({ slug, name, role: '', provider: 'claude' });
 const roster: Roster = { team: [member('designer', 'Designer'), member('developer', 'Developer')], providers: [{ id: 'codex', label: 'Codex', installed: true, install: '' }] };
@@ -51,5 +51,12 @@ describe('who speaks in a chat', () => {
 
     expect(speaker.name).toBe('Agent');
     expect(shown(speaker.look)).toEqual(homeLookOf('codex'));
+  });
+
+  it('has no name to use in a sentence until the chat has its own', () => {
+    const face = { face: 'wink', color: '#ff5100', shape: 'circle' };
+
+    expect(givenName(speakerOf({ agent: 'codex', slug: null }, roster))).toBeUndefined();
+    expect(givenName(speakerOf({ agent: 'codex', slug: null, persona: 'Crocchetta', face } as Voice, roster))).toBe('Crocchetta');
   });
 });

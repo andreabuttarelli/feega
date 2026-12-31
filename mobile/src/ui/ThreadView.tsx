@@ -58,7 +58,7 @@ import { CLOUD_AGENT } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
-import { FEEGO, NEW_CHAT as UNNAMED } from '../state/speaker';
+import { FEEGO, givenName } from '../state/speaker';
 import { useHeld } from './use-held';
 import { useProjectList } from './use-projects';
 import { Message, WhereSheet } from './WhereSheet';
@@ -198,7 +198,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const [epoch, setEpoch] = useState(0);
   const who = useWho(info, target);
   const speaker = useChatSpeaker(id, info && dressed ? { ...info, face: dressed } : info, target);
-  const asker = speaker && speaker !== UNNAMED ? speaker.name : undefined;
+  const asker = givenName(speaker);
   const heldFirst = useHeld();
   const waitingFirst = id === NEW_CHAT && project ? heldFirst[project] : undefined;
   const heard = useRef(false);
