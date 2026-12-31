@@ -42,11 +42,12 @@
     dialogs: Snippet;
     bar?: Snippet;
     floating: boolean;
+    alone?: boolean;
     floatKey: string;
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, page, pageHidden, projectDrawn, thumbing, side, onside, onfloat, room = $bindable(), chatPx = $bindable(0), floatAt = $bindable(null), left = $bindable(0), views, pill, over, dialogs, bar, floating, alone = false, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -414,7 +415,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
@@ -626,6 +627,20 @@
     height: 480px;
   }
 
+  .chat-shell.alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chat-shell.alone > :global(.chat-column) {
+    grid-column: 1;
+    margin-right: var(--sh-gap);
+  }
+
+  .chat-shell.alone > :global(.view-area) {
+    display: none;
+  }
+
+  .alone > .chat-divider,
   .floating .chat-divider {
     display: none;
   }
