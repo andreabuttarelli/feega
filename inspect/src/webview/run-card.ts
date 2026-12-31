@@ -13,7 +13,7 @@ export const isRunTake = (take: DeckTake): boolean => take.proposal.signal.kind 
 export const reviewableRuns = (runs: RunView[]): RunView[] => runs.filter((run) => REVIEWABLE.includes(run.status));
 
 export const runTake = (run: RunView): DeckTake => ({
-  proposal: { id: run.id, agent: run.agent, project: '', route: ROOT_ROUTE, line: run.summary || run.prompt, variant: run.id, signal: { kind: RUN_SIGNAL, fingerprint: run.id }, state: ProposalState.Ready, at: '' },
+  proposal: { id: run.id, agent: run.agent, project: run.project ?? '', route: ROOT_ROUTE, line: run.summary || run.prompt, variant: run.id, signal: { kind: RUN_SIGNAL, fingerprint: run.id }, state: ProposalState.Ready, at: '' },
   shape: { routes: [ROOT_ROUTE], files: run.files.length },
   run: { pr: run.pr, prompt: run.prompt, summary: run.summary, files: run.files.map((file) => file.path) }
 });

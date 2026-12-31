@@ -1,4 +1,4 @@
-export type Opened = { dir: string; branch: string } | { error: string };
+export type Opened = { dir: string; branch: string; project?: string } | { error: string };
 
 export type WorktreeState = { add: (chat: string, project: string) => Promise<Opened> };
 

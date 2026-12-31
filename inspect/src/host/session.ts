@@ -178,6 +178,8 @@ import { agentEntry } from './agent-runs/entry';
 import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
 import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
+import { desktopProjects } from './phone/elsewhere';
+import { otherProjects } from './ai/other-projects';
 import { machineNameOf } from './awake/machine-name';
 import { systemKeeper } from './awake/system-keeper';
 import { TurnSource, turnSources } from './awake/turn-sources';
@@ -667,6 +669,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let firstPlansList: Promise<void> = Promise.resolve();
   let ownPlans: string[] = [];
   let currentVisitors: () => Present[] = () => [];
+  let sharedNow: () => boolean = () => false;
   const isCloudHost = process.env[HOST_ENV] === CLOUD_SANDBOX_HOST;
   const planOffers = isCloudHost ? offersOf(process.env.FEEGA_OWN_PLANS) : [];
   const ownPlansEnabled = planOffers.length > 0;
@@ -834,22 +837,50 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const userHome = platform.ai?.home ?? homedir();
 
-  const projectRoots = async (): Promise<string[]> => rootsOf(await workspaceNow(), workspace, root);
+  let knownRoots: string[] = [workspace, root];
+  const projectRoots = async (): Promise<string[]> => {
+    const roots = rootsOf(await workspaceNow(), workspace, root);
+    knownRoots = roots;
+
+    return roots;
+  };
   const serverUrlOf = async (path: string): Promise<string | null> => (path === app ? (running?.url ?? null) : ((await Promise.race([served.get(path) ?? null, null]))?.url ?? null));
 
-  async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string } | { error: string }> {
+  const otherProjectsNow = otherProjects({
+    recents: () => desktopProjects(),
+    current: () => knownRoots,
+    permit: (chat, title) => ai.permit(chat, title),
+    shared: () => sharedNow()
+  });
+
+  async function worktreeFor(chat: string, wanted: string): Promise<{ dir: string; branch: string; project?: string } | { error: string }> {
     const found = await workspaceNow();
     const target = projectRootOf(found, workspace, wanted);
-    if (!target || !runsNow) {
-      return { error: target ? NO_RUNS : `No project ${wanted} in this workspace.` };
-    }
-    if (found?.layout === Layout.Monorepo) {
-      return { error: MONOREPO_WORKTREE };
+    if (target) {
+      if (!runsNow) {
+        return { error: NO_RUNS };
+      }
+      if (found?.layout === Layout.Monorepo) {
+        return { error: MONOREPO_WORKTREE };
+      }
+      const checkout = await runsNow.extend(chat, target);
+
+      return checkout ? { dir: checkout.dir, branch: checkout.branch, project: basename(target) } : { error: NO_RUNS };
     }
 
-    const checkout = await runsNow.extend(chat, target);
+    const entered = await otherProjectsNow.enter(chat, wanted);
+    if ('error' in entered) {
+      return entered;
+    }
+    if (!existsSync(join(entered.root, '.git'))) {
+      return { error: `${entered.name} has no version history, so it can only be read.` };
+    }
+    if (!runsNow) {
+      return { error: NO_RUNS };
+    }
+    const checkout = await runsNow.extend(chat, entered.root);
 
-    return checkout ? { dir: checkout.dir, branch: checkout.branch } : { error: NO_RUNS };
+    return checkout ? { dir: checkout.dir, branch: checkout.branch, project: entered.name } : { error: NO_RUNS };
   }
 
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
@@ -2117,6 +2148,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const sharing = shareSession({ platform, workspace, appUrl: () => (running ?? folder)?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), onVisitors: onShareVisitors, post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
   currentVisitors = () => sharing.visitors();
+  sharedNow = () => sharing.outcome().live;
 
   let accountEpoch = 0;
   let accountShown = '';
@@ -2405,6 +2437,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       notify: { send: agentNotify },
       outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
+      otherProjects: otherProjectsNow,
       delegate: { start: ai.delegate, choices: ai.choices, helper: ai.helper },
       apps: platform.teams?.apps,
       routines: { tryOut: routinesNow.tryOut },

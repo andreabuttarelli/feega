@@ -99,6 +99,14 @@ const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach y
 const RESUME_TEXT = 'Continue.';
 const STOP_GRACE_MS = 3000;
 const SHARED_COPY_NOTE = 'Another agent is changing files here, so this one works in its own copy.';
+const PERMIT_PREFIX = 'permit-';
+const PERMIT_YES = 'yes';
+const PERMIT_NO = 'no';
+const PERMIT_CANCELLED = 'Cancelled';
+const PERMIT_OPTIONS: OptionView[] = [
+  { id: PERMIT_YES, name: 'Allow', allows: true },
+  { id: PERMIT_NO, name: 'Not now', allows: false }
+];
 
 export const MAX_LIVE = 4;
 
@@ -465,6 +473,25 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const unanswered = new Map<string, { chat: string; openedAt: number; timer: ReturnType<typeof setTimeout> }>();
+  const permits = new Map<string, { chat: string; resolve: (allowed: boolean) => void }>();
+
+  const closePermit = (id: string) => {
+    const entry = permits.get(id);
+    if (!entry) {
+      return;
+    }
+    permits.delete(id);
+    const chat = chats.get(entry.chat);
+    if (chat) {
+      chat.record.items = answered(chat.record.items, id, PERMIT_CANCELLED);
+      deps.alerts.clear(entry.chat);
+      postChats();
+      if (chat.record.id === active) {
+        snapshot(chat);
+      }
+    }
+    entry.resolve(false);
+  };
 
   const settled = (chat: string, permission: string) => {
     const key = approvalKey(chat, permission);
@@ -472,7 +499,10 @@ export function aiChat(deps: AiChatDeps) {
     unanswered.delete(key);
   };
 
-  const settledAll = (chat: string) => [...unanswered.entries()].filter(([, one]) => one.chat === chat).forEach(([key]) => settled(chat, key.slice(chat.length + 1)));
+  const settledAll = (chat: string) => {
+    [...unanswered.entries()].filter(([, one]) => one.chat === chat).forEach(([key]) => settled(chat, key.slice(chat.length + 1)));
+    [...permits.entries()].filter(([, one]) => one.chat === chat).forEach(([id]) => closePermit(id));
+  };
 
   const reconfirmed = async (chat: Chat, ask: { id: string; options: OptionView[] }, paths: string[]) => {
     if (!deps.confirmChange) {
@@ -2575,15 +2605,35 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
+  function permit(chatId: string, title: string): Promise<boolean> {
+    load();
+    const chat = chats.get(chatId);
+    if (!chat) {
+      return Promise.resolve(false);
+    }
+    const id = `${PERMIT_PREFIX}${deps.newId()}`;
+    const tool = { id, title, kind: 'read', status: ToolStatus.Pending, diffs: [] };
+    return new Promise<boolean>((resolve) => {
+      permits.set(id, { chat: chatId, resolve });
+      deliver(chat, { kind: AgentEventKind.Permission, id, tool, options: PERMIT_OPTIONS });
+    });
+  }
+
   function answer(id: string, optionId: string | null, chatId?: string) {
-    const chat = target(chatId);
+    const pendingPermit = permits.get(id);
+    const chat = target(chatId ?? pendingPermit?.chat);
     if (!chat) {
       return;
     }
     const ask = chat.record.items.find((i) => i.kind === ItemKind.Permission && i.id === id);
-    const name = ask?.kind === ItemKind.Permission ? (ask.options.find((o) => o.id === optionId)?.name ?? 'Cancelled') : '';
+    const name = ask?.kind === ItemKind.Permission ? (ask.options.find((o) => o.id === optionId)?.name ?? PERMIT_CANCELLED) : '';
     chat.record.items = answered(chat.record.items, id, name);
-    chat.live?.answer(id, optionId);
+    if (pendingPermit) {
+      permits.delete(id);
+      pendingPermit.resolve(optionId === PERMIT_YES);
+    } else {
+      chat.live?.answer(id, optionId);
+    }
     settled(chat.record.id, id);
     deps.alerts.clear(chat.record.id);
     postChats();
@@ -2810,6 +2860,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     answer,
+    permit,
     approvals: (): ApprovalRow[] =>
       [...chats.values()].flatMap((chat) =>
         chat.record.items.flatMap((item) => {

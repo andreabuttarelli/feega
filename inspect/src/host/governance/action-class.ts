@@ -31,6 +31,7 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_team: { actionClass: ActionClass.Run, says: 'wants to talk to another agent', doing: 'Talking to another agent' },
   feega_swarm: { actionClass: ActionClass.Run, says: 'wants to test the pages with simulated visitors', doing: 'Testing the pages' },
   feega_review: { actionClass: ActionClass.Run, says: 'wants to review a change', doing: 'Reviewing the change' },
+  feega_other_projects: { actionClass: ActionClass.Show, says: 'wants to look in another project', doing: 'Looking in another project' },
   feega_worktree: { actionClass: ActionClass.Run, says: 'wants to open a worktree of another project', doing: 'Opening another copy of the project' },
   feega_delegate: { actionClass: ActionClass.Run, says: 'wants to start a background agent', doing: 'Starting a background agent' },
   feega_app_tools: { actionClass: ActionClass.Network, says: 'wants to use a connected app', doing: 'Using a connected app' },
