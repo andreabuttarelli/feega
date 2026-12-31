@@ -54,6 +54,21 @@
   let unlockDrag: (() => void) | null = null;
   let stopGesture: (() => void) | null = null;
 
+  const PART_MS = 460;
+  let parting = $state(false);
+  let wasAlone = untrack(() => alone);
+
+  $effect.pre(() => {
+    if (alone === wasAlone) {
+      return;
+    }
+    wasAlone = alone;
+    parting = true;
+    const id = setTimeout(() => (parting = false), PART_MS);
+
+    return () => clearTimeout(id);
+  });
+
   let shellPx = $state(window.innerWidth);
   let shellH = $state(window.innerHeight);
   let barH = $state(0);
@@ -350,6 +365,9 @@
     if (!target.closest(HEAD_DRAG) || (target.closest(NOT_DRAG) && !target.closest(GRIP))) {
       return;
     }
+    if (alone) {
+      return;
+    }
     if (!floating) {
       liftChat(event);
       return;
@@ -415,7 +433,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:chat-right={right} class:barred={bar} class:lifting class:dragging class:floating class:alone={alone && !floating} class:parting class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} bind:clientHeight={shellH} style:--cl-chat="{columnPx}px" style:--room="{room.w}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {#if bar}
     <div class="shell-bar" data-testid="shell-bar" bind:clientHeight={barH} style:--dock-l="{chatPanels.insets.left}px">{@render bar()}</div>
   {/if}
@@ -628,16 +646,37 @@
   }
 
   .chat-shell.alone {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 100% minmax(0, 1fr);
+  }
+
+  .chat-shell.alone.chat-right {
+    grid-template-columns: minmax(0, 1fr) 100%;
   }
 
   .chat-shell.alone > :global(.chat-column) {
-    grid-column: 1;
     margin-right: var(--sh-gap);
   }
 
-  .chat-shell.alone > :global(.view-area) {
-    display: none;
+  .chat-shell.alone :global(.chat-column .head-slot) {
+    cursor: default;
+  }
+
+  .alone > :global(.view-area),
+  .parting > :global(.view-area) {
+    --beside: calc(2 * var(--pad));
+    justify-self: start;
+    width: calc(var(--room) - var(--beside) - var(--dock-l, 0px) - var(--dock-r, 0px));
+  }
+
+  .alone.chat-right > :global(.view-area),
+  .parting.chat-right > :global(.view-area) {
+    --beside: calc(var(--rail-gap) + var(--sh-gap));
+    justify-self: end;
+  }
+
+  .alone > :global(.view-area) {
+    visibility: hidden;
+    opacity: 0;
   }
 
   .alone > .chat-divider,
@@ -755,6 +794,16 @@
   }
 
   @media not (prefers-reduced-motion: reduce) {
+    .parting,
+    .parting > :global(.chat-column),
+    .parting > :global(.view-area) {
+      transition:
+        grid-template-columns 440ms cubic-bezier(0.16, 1, 0.3, 1),
+        margin 440ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 300ms ease,
+        visibility 300ms;
+    }
+
     .settling :global(.chat-column) {
       animation: settle 240ms cubic-bezier(0.16, 1, 0.3, 1);
     }

@@ -225,6 +225,7 @@
   import { stageKey, stageLive, stageSize } from './home/stage-picture';
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
+  import { homeDictation } from './home/home-dictation';
   import { hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
   import { homeMenu } from './home/home-menu';
   import MenuRows from './MenuRows.svelte';
@@ -2746,6 +2747,9 @@ import { canvasSurface } from './canvas-surface';
   });
 
   function toggleWide() {
+    if (chatAlone) {
+      return;
+    }
     wide = !wide;
     const shell = document.querySelector('[data-testid=chat-shell]');
     if (!wide && shell) {
@@ -3090,7 +3094,10 @@ import { canvasSurface } from './canvas-surface';
     atHome && untrack(() => (chatFocus += 1));
   });
 
-  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, fresh: atHome && home.fresh, glows: atHome && home.glows, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady, agent: home.view?.agent ?? null, onprovider: atHome ? (id) => desktopShell?.home?.chooseAgent(id) : undefined } : undefined);
+  const HOME_ROWS = ['provider'];
+  const FRESH_ROWS = ['photos', 'files', ...HOME_ROWS];
+
+  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, fresh: atHome && home.fresh, glows: atHome && home.glows, face: atHome && product.flow ? () => greeter.maker()?.showOptions() : null, rows: atHome ? (home.fresh ? FRESH_ROWS : HOME_ROWS) : undefined, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady, agent: home.view?.agent ?? null, onprovider: atHome ? (id) => desktopShell?.home?.chooseAgent(id) : undefined } : undefined);
 
   $effect(() => {
     if (!chatReady || home.held.length === 0) {
@@ -5523,6 +5530,7 @@ import { canvasSurface } from './canvas-surface';
   const heard = (m: ViewMessage) => m.kind in handlers && (handlers[m.kind as keyof typeof handlers] as (m: ViewMessage) => void)(m);
 
   fromHost((m) => (waitsForTheHand(m) ? calm.run(() => heard(m)) : heard(m)));
+  desktopShell?.home?.onVoice(heard);
   setPendingErrorSink((text) => (problem = { text }));
   toHost({ kind: ToHost.Ready });
   toHost({ kind: ToHost.Content });
@@ -5920,7 +5928,14 @@ import { canvasSurface } from './canvas-surface';
   let settling = false;
   let autoFixed = false;
   let turnStopped = false;
-  const chatToHost = (message: Parameters<typeof toHost>[0]) => (message.kind === ToHost.AiCancel && (turnStopped = true), toHost(message));
+  const homeMic = homeDictation(desktopShell?.home, () => atHome);
+  const chatToHost = (message: Parameters<typeof toHost>[0]) => {
+    if (homeMic(message)) {
+      return;
+    }
+    turnStopped ||= message.kind === ToHost.AiCancel;
+    toHost(message);
+  };
   let writtenBlock = '';
 
   $effect(() => {
@@ -8830,7 +8845,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet chatColumn()}
   {#if paneId === null}
-  <ChatColumn {barred} floating={wide} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn {barred} alone={chatAlone} floating={wide && !chatAlone} onfloat={toggleWide} bind:allOpen={chatList} allAnchor={chatListAnchor} panels={!phone} defs={roster.defs} onsee={seeChange} update={deskNow.state?.updateReady && !((barred || wide) && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={!atHome && welcome.phase === WelcomePhase.New && (chatLayout || pagesShown())} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
   {/if}
 {/snippet}
 
@@ -8982,7 +8997,7 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
 {#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}<PhonePanel pairing={account.visitor ? null : pairing} onpair={() => toHost({ kind: ToHost.PairShow })} summon={phoneSummon} bare={true} />{/if}
-<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide} alone={chatAlone} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
+<ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} bind:floatAt={chatFloat} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} floating={wide && !chatAlone} alone={chatAlone} floatKey={projectName || 'project'} onback={toggleWide} onfloat={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} {projectDrawn} thumbing={!!thumbing} bar={barred ? topRow : undefined} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}
   {@const tab = tabOf(id)}
   {#if tab}<PagePane {id} title={tab.title} state={{ ...paneState, used: usedFrame === id }} onfocus={() => usedFrame === id || (layout = shownTab(fullLayout, id))} ontab={paneMoved} ontool={(next) => next === mode || setMode(next)} onask={({ text, pictures, context, mode }) => toChat((store) => aiRun(text, pictures, context, store, mode))} ondraft={(text) => toChat((store) => aiDraft(text, store))} />{/if}

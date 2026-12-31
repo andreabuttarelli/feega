@@ -58,13 +58,14 @@ import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
-import { bundledDir } from './cli-electron';
+import { bundledDir, shippedDictation } from './cli-electron';
 import { httpAccountProjects } from './account-projects';
 import { OpenStep, requestStep } from './open-plan';
 import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
+import { agentNow } from './new-project/agent-default';
 import { agentChoices, moreAgents } from './new-project/agent-link';
 import { newProjectHost } from './new-project/host';
 import { registerDesignRead } from './new-project/design-read';
@@ -127,6 +128,7 @@ app.whenReady().then(() => {
   process.env.FEEGA_DOCUMENTS && app.setPath('documents', process.env.FEEGA_DOCUMENTS);
   const userData = app.getPath('userData');
   const settings = settingsStore(userData);
+  const agentHere = () => agentNow(settings.get(), process.env);
   const editor = editorSettings(editorSettingsPath(userData));
   if (settings.legacyTelemetryOff()) {
     editor.adoptTelemetryOff();
@@ -192,7 +194,7 @@ app.whenReady().then(() => {
     documents: app.getPath('documents'),
     fullScreen: fullScreen.on(),
     editor: editor.get(),
-    agent: settings.get().agent,
+    agent: agentHere(),
     agents: agentChoices(),
     moreAgents: moreAgents()
   });
@@ -266,7 +268,7 @@ app.whenReady().then(() => {
         const lines = linesByDir.get(dir) ?? [];
         linesByDir.delete(dir);
 
-        return arrivalOf({ dir, root, lines, agent: settings.get().agent, env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now(), stage: await stages.read(root) });
+        return arrivalOf({ dir, root, lines, agent: agentHere(), env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now(), stage: await stages.read(root) });
       },
       runtime: () => runtimeReady,
       settled: () => stages.settled()
@@ -693,7 +695,12 @@ app.whenReady().then(() => {
     openDir(out.dir);
   });
   newProjectHost({
-    preferred: () => settings.get().agent,
+    preferred: agentHere,
+    dictationApp: shippedDictation(),
+    sayVoice: (message, from) => {
+      const { sender } = from as IpcMainInvokeEvent;
+      !sender.isDestroyed() && sender.send(Channel.HomeVoice, message);
+    },
     env: cliEnv(process.env, { editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }, userData),
     catalog: () => catalogAt(bundledDir()),
     open: (dir) => {

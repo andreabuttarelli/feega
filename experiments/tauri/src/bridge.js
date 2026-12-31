@@ -87,6 +87,8 @@
     forget: (dir) => send('forget', dir),
     ask: (text, brief) => call('ask', brief, text),
     chooseAgent: (id) => send('chooseAgent', id),
+    voice: (ask) => send('voice', ask),
+    onVoice: on('voice'),
     signInAgent: () => call('signInAgent'),
     signIn: () => send('signIn'),
     cloud: () => send('cloud'),

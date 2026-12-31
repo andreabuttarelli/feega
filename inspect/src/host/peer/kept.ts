@@ -41,6 +41,11 @@ export const keptChats = (root: string, env: NodeJS.ProcessEnv = process.env): S
   return stored.length ? new Set(stored.flat().map((record) => record.id)) : null;
 };
 
+export const usedAgents = (root: string, env: NodeJS.ProcessEnv = process.env): string[] =>
+  chatsAt(root, env)
+    .toSorted((a, b) => b.updatedAt - a.updatedAt)
+    .map((record) => record.agent);
+
 export const keptMid = (root: string, chat: string, mid: string, env: NodeJS.ProcessEnv = process.env): boolean =>
   chatsAt(root, env)
     .find((record) => record.id === chat)

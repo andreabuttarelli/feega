@@ -11,9 +11,9 @@
   import type { ChatSide } from '../view-places';
   import type { HostMessage } from '../messages';
 
-  type Props = { chat: string | null; tohost: (message: HostMessage) => void; name: string; side: PanelSide; docked: boolean; dockable: boolean; ondock: () => void; onfloat: () => void; kind?: HeadKind; onclose?: () => void; onside?: ((side: ChatSide) => void) | null; extras?: Snippet };
+  type Props = { chat: string | null; tohost: (message: HostMessage) => void; name: string; side: PanelSide; docked: boolean; dockable: boolean; alone?: boolean; ondock: () => void; onfloat: () => void; kind?: HeadKind; onclose?: () => void; onside?: ((side: ChatSide) => void) | null; extras?: Snippet };
 
-  let { chat, tohost, name, side, docked, dockable, ondock, onfloat, kind = HeadKind.Panel, onclose, onside = null, extras }: Props = $props();
+  let { chat, tohost, name, side, docked, dockable, alone = false, ondock, onfloat, kind = HeadKind.Panel, onclose, onside = null, extras }: Props = $props();
 
   const IDS = {
     [HeadKind.Main]: { head: 'chat-head', name: 'chat-name', dock: 'float-back', float: 'chat-float-out' },
@@ -31,13 +31,13 @@
   <AgentHead {chat} {name} nameId={IDS[kind].name} {tohost} />
   <div class="tail">
     {@render extras?.()}
-    {#if docked}
+    {#if alone}{:else if docked}
       <button type="button" title="Float over the page" aria-label="Float over the page" data-testid={IDS[kind].float} onclick={onfloat}><PictureInPicture2 size={14} /></button>
     {:else}
       <button type="button" title={dockLabel} aria-label={dockLabel} data-testid={IDS[kind].dock} disabled={!dockable} onclick={ondock}><Dock size={14} /></button>
     {/if}
   </div>
-  {#if onside}<ChatGrip {onside} />{/if}
+  {#if onside && !alone}<ChatGrip {onside} />{/if}
 </div>
 
 <style>

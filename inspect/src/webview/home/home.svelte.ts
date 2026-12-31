@@ -135,10 +135,14 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, 
   };
 
   const lines = (): Line[] => {
-    const said = store.items.flatMap((item): Line[] => (item.kind === ItemKind.User ? [{ from: 'you', text: item.text }] : item.kind === ItemKind.Agent ? [{ from: 'feego', text: item.text }] : []));
+    const asked = store.items.findLastIndex((item) => item.kind === ItemKind.User);
+    const told = thinking === null ? store.items : store.items.filter((_item, at) => at !== asked);
+    const said = told.flatMap((item): Line[] => (item.kind === ItemKind.User ? [{ from: 'you', text: item.text }] : item.kind === ItemKind.Agent ? [{ from: 'feego', text: item.text }] : []));
 
     return said.some((line) => line.from === 'you') ? said : [];
   };
+
+  let thinking: string | null = null;
 
   let making: ProductTalk | null = null;
 
@@ -176,10 +180,13 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, 
     }
     const candidates = candidatesOf(home.view);
     store.state = AiState.Busy;
+    thinking = text;
     const outcome = await bridge.ask(text, agentBrief(candidates));
-    if (home.place === Place.Home) {
-      store.state = AiState.Idle;
+    thinking = null;
+    if (home.place !== Place.Home) {
+      return;
     }
+    store.state = AiState.Idle;
     if (outcome.kind === 'signed-out' && retry === Retry.Allowed) {
       say(`${outcome.label} is installed but not signed in. opening its sign in.`);
       if (await bridge.signInAgent()) {
@@ -190,7 +197,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, 
       return;
     }
     const reply = outcome.kind === 'reply' ? parseAgentReply(outcome.text, candidates) : null;
-    if (reply?.kind === 'do' && home.place === Place.Home) {
+    if (reply?.kind === 'do') {
       run(reply.step);
       return;
     }
@@ -265,6 +272,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void, 
     home.fresh && settle();
     Object.assign(home, { arrival, fresh: false, glows: false });
     home.asking = Asking.Nothing;
+    home.held = thinking === null ? home.held : [...home.held, thinking];
     arrived(arrival);
     maker()?.leave();
     home.problem = '';
