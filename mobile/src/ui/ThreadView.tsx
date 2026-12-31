@@ -45,6 +45,7 @@ import { AskCard, AskSize } from './AskCard';
 import { BackgroundLine } from './BackgroundLine';
 import { FeegoMenu, useFeegoDot } from './FeegoMenu';
 import { EmptyChat } from './EmptyChat';
+import { Reach } from '../state/empty-chat';
 import { SwitchSheet } from './SwitchSheet';
 import { UpgradeLine } from './UpgradeLine';
 import { useRoster, useSetup, useThreads, useWho } from './use-crew';
@@ -663,7 +664,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
               <Text style={styles.working}>{opening ? OPENING_NOTICE : working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>
             </View>
           }
-          ListEmptyComponent={loaded && !working && !isAway(leg.chat) ? <EmptyChat onSuggest={setDraft} speaker={speaker} project={home} /> : undefined}
+          ListEmptyComponent={loaded && !working && !isAway(leg.chat) ? <EmptyChat onSuggest={setDraft} speaker={speaker} project={home} reach={ownSpace ? Reach.ChatOnly : Reach.Projects} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
             setAway(!following.current);
