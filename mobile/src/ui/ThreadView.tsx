@@ -41,7 +41,7 @@ import { UpgradeLine } from './UpgradeLine';
 import { useRoster, useSetup, useThreads, useWho } from './use-crew';
 import { Start, startOf } from '../state/home-start';
 import { CLOUD_CHATS } from '../state/cloud-chats';
-import { hold, sentAs } from '../state/held-first';
+import { hold, sentAs, settleSent } from '../state/held-first';
 import { startProject } from '../state/start-project';
 import { ProjectChip } from './ProjectChip';
 import { recallVoice } from './use-team';
@@ -420,13 +420,35 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   }, [id, project, known, projects, projectsReady, linked]);
 
   useEffect(() => {
+    if (id === NEW_CHAT && project && !waitingFirst) {
+      settleSent(project);
+    }
+  }, [id, project]);
+
+  useEffect(() => {
+    if (id === NEW_CHAT && cloudRow && !wake.of(cloudRow.id).waiting.some((one) => one.chat === null)) {
+      wake.settle(cloudRow.id);
+    }
+  }, [id, cloudRow?.id]);
+
+  useEffect(() => {
     const created = project ? sentAs(project) : undefined;
-    id === NEW_CHAT && !waitingFirst && created && openCreated(created);
+    if (id !== NEW_CHAT || !project || waitingFirst || !created) {
+      return;
+    }
+
+    settleSent(project);
+    openCreated(created);
   }, [id, project, waitingFirst]);
 
   useEffect(() => {
     const made = cloudRow && cloud?.phase !== undefined ? wake.sentAs(cloudRow.id) : undefined;
-    id === NEW_CHAT && made && openCreated(made);
+    if (id !== NEW_CHAT || !cloudRow || !made) {
+      return;
+    }
+
+    wake.settle(cloudRow.id);
+    openCreated(made);
   }, [id, cloud]);
 
   useEffect(() => {
