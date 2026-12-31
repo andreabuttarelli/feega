@@ -80,6 +80,13 @@ describe('otherProjects', () => {
     });
   });
 
+  it('offers the open project too to a chat that belongs to none', () => {
+    const api = otherProjects({ recents: () => [currentDir, alphaDir], current: (chat) => (chat === 'free' ? [] : [currentDir]), permit: async () => true, shared: () => false });
+
+    expect(api.list('free')).toEqual({ projects: [{ name: 'current' }, { name: 'alpha' }] });
+    expect(api.list('own')).toEqual({ projects: [{ name: 'alpha' }] });
+  });
+
   it('hides secret files in list, read, and search', async () => {
     const api = otherProjects({
       recents: () => [alphaDir],

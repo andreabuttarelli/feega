@@ -49,7 +49,7 @@ export enum RowGap {
 
 type Props = { selected: string | null; onPick: (id: string) => void; onStart?: (project: string) => void; onJoined?: (thread: Thread) => void; look?: ListLook; query?: string; inset?: number; ground?: string; gap?: RowGap };
 
-const labelOf = (row: HomeRow, unread: boolean): string => `${row.thread.title}, ${row.thread.project}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
+const labelOf = (row: HomeRow, unread: boolean): string => `${[row.thread.title, row.thread.project].filter(Boolean).join(', ')}, ${LABEL[row.status]}${unread ? ', unread' : ''}. ${row.line}`;
 
 export function ChatList({ selected, onPick, onStart, onJoined, look = ListLook.Panel, query: given, inset = space.s4, ground = color.panel, gap = RowGap.Roomy }: Props) {
   const spacing = gap === RowGap.Tight ? styles.tight : null;

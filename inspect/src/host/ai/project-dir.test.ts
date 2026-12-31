@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Where, projectDirOf, whereOf } from './project-dir';
+import { NO_PROJECT, Where, projectDirOf, whereOf } from './project-dir';
 
 const ROOTS = ['/work/app', '/work/landing', '/work/docs'];
 
@@ -29,6 +29,10 @@ describe('whereOf', () => {
 
   it('starts in the folder of a project this computer serves', () => {
     expect(whereOf('docs', ROOTS)).toEqual({ kind: Where.Folder, folder: '/work/docs' });
+  });
+
+  it('starts in a folder of its own when the person wants no project', () => {
+    expect(whereOf(NO_PROJECT, ROOTS, () => '/home/me/Feega')).toEqual({ kind: Where.Folder, folder: '/home/me/Feega' });
   });
 
   it('refuses a project this computer does not serve instead of starting elsewhere', () => {

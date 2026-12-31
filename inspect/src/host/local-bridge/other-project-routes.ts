@@ -1,7 +1,7 @@
 import type { ListResult, LookOptions, LookResult } from '../ai/other-projects';
 
 export type OtherProjectsState = {
-  list: () => ListResult;
+  list: (chat?: string) => ListResult;
   look: (chat: string, project: string, options: LookOptions) => Promise<LookResult>;
 };
 
@@ -13,7 +13,7 @@ export const otherProjectRoutes = (state: OtherProjectsState): Record<string, (q
   '/other-projects': async (_query, raw) => {
     const { chat, project, path, search } = (raw ?? {}) as Body;
     if (typeof project !== 'string' || !project.trim()) {
-      return state.list();
+      return state.list(typeof chat === 'string' && chat ? chat : undefined);
     }
     if (typeof chat !== 'string' || !chat) {
       return { error: BAD_ASK };

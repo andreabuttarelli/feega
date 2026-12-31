@@ -159,7 +159,7 @@ const TEAM: TeamAgent[] = [
 ];
 
 const PROVIDERS = [
-  { id: 'claude', label: 'Claude Code', installed: true, install: 'npm i -g @anthropic-ai/claude-code' },
+  { id: 'claude', label: 'Claude Code', installed: true, install: 'npm i -g @anthropic-ai/claude-code', model: 'Opus 5.6' },
   { id: 'codex', label: 'Codex', installed: true, install: 'npm i -g @openai/codex' },
   { id: 'gemini', label: 'Gemini CLI', installed: true, install: 'npm i -g @google/gemini-cli' },
   { id: 'opencode', label: 'OpenCode', installed: false, install: 'npm i -g opencode-ai' }
