@@ -4,7 +4,7 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { Outcome, Refusal, nameOf, openSandbox, statusOf, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
-import { ProviderKind, RunState } from './provider';
+import { NoRoom, ProviderKind, RunState } from './provider';
 import { fakeProvider } from './testing/fake-provider';
 import { freshAutosave, memorySaved } from './autosave';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
@@ -179,6 +179,25 @@ describe('reopening a project in fewer provider calls', () => {
     expect(provider.calls.some((call) => call.op === 'create')).toBe(false);
     expect((await store.byProject(PROJECT))!.size).toBe(to);
     expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes(REJOIN_BODY_ENV))).toBe(false);
+  });
+
+  it('saves the size of the machine that started when a larger new one is refused', async () => {
+    const { deps, provider, store } = await stoppedMachine();
+    deps.kind = ProviderKind.Agent37;
+    provider.failStart();
+    const make = provider.create.bind(provider);
+    provider.create = async (spec) => {
+      if (spec.size !== MachineSize.TwoCpuFourGb) {
+        throw new NoRoom();
+      }
+
+      return make(spec);
+    };
+
+    const opened = await openSandbox(deps, input({ allowance: { ...input().allowance, size: MachineSize.FourCpuSixteenGb } }));
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started });
+    expect((await store.byProject(PROJECT))!.size).toBe(MachineSize.TwoCpuFourGb);
   });
 
   it('keeps the machine and its old price when the size cannot change', async () => {

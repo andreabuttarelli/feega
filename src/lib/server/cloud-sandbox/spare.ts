@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { MachineSize } from '$lib/machine-rates';
+import { wasRefused } from './agent37-provider';
 import { HOST_TARBALL, waitingHostScript, waitingProbeScript } from './bootstrap';
 import { agent37RegionOf, agent37TemplateOf, type Env } from './config';
 import { NotReady } from './ledger-db';
@@ -89,9 +90,28 @@ function splitRows(rows: SpareRow[], template: string, region: string, target: n
   return { keep, drop };
 }
 
-export async function machineFor(deps: SpareDeps, spec: CreateSpec): Promise<AdoptedView> {
-  const fitsSpare = (spec.size ?? MachineSize.TwoCpuFourGb) === MachineSize.TwoCpuFourGb;
-  const canAdopt = fitsSpare && (deps.kind ?? ProviderKind.Vercel) === ProviderKind.Agent37 && deps.spares && deps.provider.adopt;
+const SMALLEST = MachineSize.TwoCpuFourGb;
+
+export async function machineFor(deps: SpareDeps, spec: CreateSpec): Promise<AdoptedView & { size: MachineSize }> {
+  const size = spec.size ?? SMALLEST;
+  if (size === SMALLEST) {
+    return { ...(await smallestFor(deps, { ...spec, size })), size };
+  }
+
+  try {
+    return { ...(await deps.provider.create(spec)), size };
+  } catch (error) {
+    if (!wasRefused(error)) {
+      throw error;
+    }
+    console.error(JSON.stringify({ event: 'sandbox_size_refused', machine: spec.name, wanted: size, started: SMALLEST, message: error instanceof Error ? error.message : String(error) }));
+
+    return { ...(await smallestFor(deps, { ...spec, size: SMALLEST })), size: SMALLEST };
+  }
+}
+
+async function smallestFor(deps: SpareDeps, spec: CreateSpec): Promise<AdoptedView> {
+  const canAdopt = (deps.kind ?? ProviderKind.Vercel) === ProviderKind.Agent37 && deps.spares && deps.provider.adopt;
   if (!canAdopt) {
     return deps.provider.create(spec);
   }
