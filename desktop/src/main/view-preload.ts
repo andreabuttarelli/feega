@@ -46,8 +46,7 @@ const home: HomeBridge = {
     designRead: (file) => ipcRenderer.invoke(Channel.DesignRead, file),
     designConnect: () => ipcRenderer.invoke(Channel.DesignConnect),
     pickParent: () => ipcRenderer.invoke(Channel.PickParent),
-    holdNewAsk: (text) => void ipcRenderer.invoke(Channel.HoldNewAsk, text),
-    freeFolder: (parent, text) => ipcRenderer.invoke(Channel.NewProjectFolder, parent, text)
+    holdNewAsk: (text) => void ipcRenderer.invoke(Channel.HoldNewAsk, text)
   },
   onFlush: (handle) => on(Channel.FlushWork, handle),
   flushed: () => ipcRenderer.send(Channel.FlushWork),

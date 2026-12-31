@@ -31,7 +31,6 @@ const CHANNEL_METHODS: Partial<Record<Channel, string>> = {
   [Channel.NewProjectMake]: 'make',
   [Channel.NewProjectChange]: 'change',
   [Channel.NewProjectBuild]: 'build',
-  [Channel.NewProjectFolder]: 'freeFolder',
   [Channel.NewProjectCancel]: 'cancel',
   [Channel.DesignRead]: 'designRead',
   [Channel.DesignConnect]: 'designConnect'
