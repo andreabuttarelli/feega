@@ -155,7 +155,7 @@ export class DemoTransport extends FixtureTransport {
   private told = new Map<string, Item[]>();
 
   async listThreads(): Promise<Thread[]> {
-    return peopleIn(withWaiting([...this.created.values(), ...THREADS]).map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })));
+    return [...this.created.values(), ...peopleIn(withWaiting(THREADS).map((thread, at) => ({ ...thread, cwd: thread.project, createdAt: at })))];
   }
 
   async history(threadId: string): Promise<Item[]> {
@@ -167,7 +167,7 @@ export class DemoTransport extends FixtureTransport {
     isBrief(text) && (await new Promise((resolve) => setTimeout(resolve, OPENING_MS)));
     const id = `mac|demo-${project}-${this.nextId}`;
     this.nextId += 1;
-    this.created.set(id, { id, agent: 'Claude Code', title: text.slice(0, 40), last: text, updatedAt: Date.now(), running: true, project });
+    this.created.set(id, { id, agent: target?.provider ?? 'claude', title: text.slice(0, 40), last: text, updatedAt: Date.now(), running: true, project });
     this.told.set(id, []);
     this.watch(id, (event) => void this.told.set(id, applyEvent(this.told.get(id) ?? [], event)));
     await this.send(id, text);

@@ -11,6 +11,8 @@ const AGENTS: Record<string, Agent> = {
   grok: { name: 'Grok', company: 'xAI' }
 };
 
+const CLOUD = 'feega';
+
 export const CONSENT_KEY = 'ai-consent';
 
 type Need = { provider: string; granted: string[] };
@@ -22,6 +24,13 @@ export const consentNeeded = ({ provider, granted }: Need): boolean => !granted.
 export const agentNameOf = (provider: string): string => AGENTS[provider]?.name ?? provider;
 
 export function consentCopy(provider: string): ConsentCopy {
+  if (provider === CLOUD) {
+    return {
+      title: 'Send your messages to Feega Cloud?',
+      body: 'Feega Cloud keeps this chat with your project and sends your messages and pictures to the AI model that answers.'
+    };
+  }
+
   const agent = AGENTS[provider];
   if (!agent) {
     return {

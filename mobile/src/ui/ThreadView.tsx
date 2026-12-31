@@ -53,6 +53,7 @@ import { ProjectChip } from './ProjectChip';
 import { recallVoice } from './use-team';
 import { CloudWaiting } from './CloudWaiting';
 import { projectOfChat } from '../cloud/chat-id';
+import { CLOUD_AGENT } from '../cloud/wake';
 import { useWake, wake } from '../cloud/use-wake';
 import { Home } from '../projects';
 import { AgentFace } from './AgentFace';
@@ -137,6 +138,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
   const transport = useTransport();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
+  const [movingTo, setMovingTo] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -496,10 +498,13 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     setDraft(draftNow.current ? `${text}\n${draftNow.current}` : text);
   };
 
+  const moveTarget = target?.target ?? (cloudRow || !info ? (suggestion?.target ?? null) : { provider: info.agent, ...(info.slug && { slug: info.slug }) });
+  const providerIn = (name: string): string => (CLOUD_CHATS && projects.some((row) => row.name === name && row.where === Home.Cloud) ? CLOUD_AGENT : (moveTarget?.provider ?? ''));
+
   const move = useMove<QueuedSend>(id, {
     from: home ?? '',
     items,
-    target: target?.target ?? (cloudRow || !info ? (suggestion?.target ?? null) : { provider: info.agent, ...(info.slug && { slug: info.slug }) }),
+    target: moveTarget,
     projects,
     send: (chat, { text, attach, pictures, mid }) => {
       const cloudProject = projectOfChat(chat);
@@ -508,6 +513,22 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     },
     onUnsent: (message, error) => giveBack(message.text, error)
   });
+
+  const goTo = (name: string) => {
+    if (consentNeeded({ provider: providerIn(name), granted: consent.granted })) {
+      setMovingTo(name);
+
+      return;
+    }
+
+    move.to(name);
+  };
+
+  const allowMove = (name: string) => {
+    consent.allow(providerIn(name));
+    setMovingTo(null);
+    move.to(name);
+  };
 
   const send = (text: string) => {
     if (cloudRow || id !== NEW_CHAT || start === Start.Go || (start === Start.Hold && project)) {
@@ -694,7 +715,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
                 <ProjectChip
                   project={id === NEW_CHAT ? project : home}
                   chats={known}
-                  onPick={(name) => (id === NEW_CHAT ? router.setParams({ project: name }) : move.to(name))}
+                  onPick={(name) => (id === NEW_CHAT ? router.setParams({ project: name }) : goTo(name))}
                 />
               ) : null}
               <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
@@ -752,6 +773,7 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
         onClose={() => setSwitching(false)}
       />
     )}
+    {movingTo !== null && <AiConsentSheet provider={providerIn(movingTo)} onAllow={() => allowMove(movingTo)} onDecline={() => setMovingTo(null)} />}
     {consenting !== null && <AiConsentSheet provider={chatProvider} onAllow={allowAi} onDecline={declineAi} />}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}

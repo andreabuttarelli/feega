@@ -39,8 +39,8 @@ describe('a Cloud machine starts only from a tap', () => {
 
     expect(using('startThere(')).toEqual(['src/ui/use-move.ts']);
     expect(using('useMove<QueuedSend>(')).toEqual(['src/ui/ThreadView.tsx']);
-    expect(starts).toHaveLength(2);
-    expect(starts.every((line) => /on(Pick|Press)=/.test(line))).toBe(true);
+    expect(starts.map((line) => line.trim())).toEqual(['move.to(name);', 'move.to(name);', expect.stringMatching(/onPress=\{move\.retry\}/)]);
+    expect(view.split('\n').filter((line) => line.includes('goTo(name)')).every((line) => line.includes('onPick='))).toBe(true);
   });
 
   it('opens a project machine only from a project or repository press', () => {

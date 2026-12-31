@@ -30,7 +30,7 @@ const SHOTS = process.env.FEEGA_STORE_SHOTS === '1';
 const PROJECTS = [
   ...(SHOTS ? [project('p0', 'site', 'svelte', 2, true, null, 'anarossi/site')] : []),
   project('p1', 'feega-site', 'svelte', 4, true, null, 'anarossi/feega-site'),
-  project('p2', 'shop', 'next', 120, false, 'sb-1', 'rossi-studio/shop'),
+  project('p2', 'shop', 'next', 120, false, ONE_CHAT ? null : 'sb-1', 'rossi-studio/shop'),
   project('p3', 'atlas-docs', 'astro', 1560, false, null, 'rossi-studio/atlas-docs'),
   project('p4', 'journal', 'react', 4320, false, 'sb-2', 'anarossi/journal'),
   project('p5', 'studio-pages', 'vue', 5760, false, null),
