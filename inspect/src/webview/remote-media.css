@@ -1,21 +1,46 @@
 .remote-media {
-  max-width: 100%;
-  padding: 6px 10px;
-  overflow: hidden;
-  border: 1px solid var(--ui-divider);
-  border-radius: var(--ui-radius-md, 8px);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: min(100%, 280px);
+  height: 158px;
+  margin: 4px 0;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
   background: var(--ui-input);
-  color: var(--ui-text-2);
+  color: var(--ui-text);
   font: inherit;
+  cursor: pointer;
+}
+
+.remote-media svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 8px;
+  fill: none;
+  stroke: var(--ui-text-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.remote-media .remote-act {
+  font-weight: 500;
+}
+
+.remote-media .remote-host {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ui-text-2);
   font-size: var(--ui-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .remote-media:hover {
   background: var(--ui-input-hover);
-  color: var(--ui-text);
 }
 
 .remote-media:focus-visible {

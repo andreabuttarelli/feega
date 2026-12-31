@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SecretAsk } from '../host/data/secret-gate';
+  import type { SecretAsk } from '../host/data/needs-secret';
 
   type Props = { asks: SecretAsk[]; onallow: (key: string) => void };
 

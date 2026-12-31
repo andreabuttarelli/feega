@@ -1,7 +1,8 @@
 import { SourceKind, type Row, type SourceSpec } from './data-model';
 import type { Env } from './env-file';
 import { at, rowsOf } from './json-rows';
-import { NeedsSecret, secretAsk, secretNames, type SecretGate } from './secret-gate';
+import { NeedsSecret } from './needs-secret';
+import { secretAsk, secretNames, type SecretGate } from './secret-gate';
 
 type Http = Extract<SourceSpec, { kind: SourceKind.Http }>;
 

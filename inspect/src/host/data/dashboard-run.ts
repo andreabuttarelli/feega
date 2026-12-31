@@ -1,4 +1,4 @@
-import type { SecretAsk } from './secret-gate';
+import { NeedsSecret, type SecretAsk } from './needs-secret';
 import type { Display } from './display-spec';
 import { Interval, initialControls, type ControlState, type ControlsSpec } from './dashboard-controls';
 import { groupedValues, rowsIn, spansOf, timeSeries, valueOf, withFilters, type Series, type Spans } from './dashboard-query';
@@ -43,7 +43,7 @@ type Body =
   | { kind: ResultKind.Button; title: string; label: string }
   | { kind: ResultKind.Form; title: string; fields: Field[]; submit: string }
   | { kind: ResultKind.Interactive; key: string; title: string; html: string; css?: string; js?: string; height?: number; data: Record<string, Row[]>; errors: Record<string, string> }
-  | { kind: ResultKind.Error; title: string; problem: string };
+  | { kind: ResultKind.Error; title: string; problem: string; waiting?: true };
 
 export type TableWrites = { key: string[]; columns: string[]; ops: FnOp[]; types: Record<string, ColumnType> };
 
@@ -254,7 +254,7 @@ async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row
   } catch (error) {
     const problem = (error as Error).message;
 
-    return { kind: ResultKind.Error, title: block.title ?? '', problem, ...layout, ran: { rows: rowCount, ms: ctx.clock() - started, error: problem } };
+    return { kind: ResultKind.Error, title: block.title ?? '', problem, ...(error instanceof NeedsSecret && { waiting: true as const }), ...layout, ran: { rows: rowCount, ms: ctx.clock() - started, error: problem } };
   }
 }
 

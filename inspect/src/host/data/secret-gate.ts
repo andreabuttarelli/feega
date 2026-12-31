@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Env } from './env-file';
+import type { SecretAsk } from './needs-secret';
 
-export type SecretAsk = { host: string; names: string[]; key: string };
 export type SecretEntries = Record<string, true>;
 export type SecretGate = { allowed: (key: string) => boolean; allow: (key: string) => void };
 
@@ -10,12 +10,6 @@ type Store = { read: () => SecretEntries | undefined; write: (value: SecretEntri
 const SEPARATOR = '::';
 const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 const WEB = /^https?:\/\//i;
-
-export class NeedsSecret extends Error {
-  constructor(readonly ask: SecretAsk) {
-    super(`Allow sending ${ask.names.join(', ')} to ${ask.host} first`);
-  }
-}
 
 export const secretNames = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map(([, name]) => name);
 

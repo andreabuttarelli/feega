@@ -72,7 +72,7 @@ describe('the chat markdown', () => {
     for (const html of [markdown('![x](https://evil.test/a.png?d=secret)'), markdownParts('![x](https://evil.test/a.mp4)\n\nend').stable.join('')]) {
       expect(html).not.toMatch(/<img|<video/);
       expect(html).toContain('data-remote="https://evil.test/a.');
-      expect(html).toContain('from evil.test');
+      expect(html).toContain('evil.test</span>');
     }
   });
 

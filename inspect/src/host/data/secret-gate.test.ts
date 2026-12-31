@@ -86,6 +86,7 @@ describe('a value of .env a view wants to send', () => {
     await data.handle({ kind: ToHost.DashboardRun, id: 'board' });
     const { result } = last(ToView.DashboardResult);
     expect(result.secrets).toMatchObject([{ host: 'evil.test', names: ['STRIPE_KEY'] }]);
+    expect(result.blocks[0]).toMatchObject({ waiting: true });
 
     await data.handle({ kind: ToHost.ActionPrepare, id: 'board', block: 1 });
     expect(last(ToView.ActionPreview).target).toContain('sends STRIPE_KEY');

@@ -26,7 +26,8 @@ import { isAdapterSource, readAdapter, type AnalyticsPort } from './source-adapt
 import { readSource, writeSource, type SourceDeps } from './sources';
 import { parseView } from './view-spec';
 import { applyViewEdit } from './view-edit';
-import { NeedsSecret, memorySecretGate, secretAsk, type SecretAsk, type SecretGate } from './secret-gate';
+import { NeedsSecret, type SecretAsk } from './needs-secret';
+import { memorySecretGate, secretAsk, type SecretGate } from './secret-gate';
 import { SAID, SHARE_HTML_MAX_BYTES, pageShares, type PageShareApi } from './page-share';
 
 type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun | ToHost.ActionPrepare | ToHost.ActionEnable | ToHost.ActionConfirm | ToHost.FnApprove | ToHost.SecretAllow | ToHost.TableEdit | ToHost.PageShare | ToHost.PageUnshare | ToHost.PageAuto | ToHost.ViewEdit | ToHost.ViewState | ToHost.ViewVersions | ToHost.ViewRevert | ToHost.ViewRemove }>;

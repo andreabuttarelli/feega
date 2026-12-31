@@ -1,4 +1,4 @@
-import type { SecretAsk } from './secret-gate';
+import type { SecretAsk } from './needs-secret';
 export const ROW_PAGE = 200;
 export const ROW_MAX = 5000;
 
