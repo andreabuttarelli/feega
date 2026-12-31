@@ -1,6 +1,7 @@
 import { SourceKind, type Row, type SourceSpec } from './data-model';
 import type { Env } from './env-file';
 import { at, rowsOf } from './json-rows';
+import { networkReason } from './network-reason';
 import { NeedsSecret } from './needs-secret';
 import { secretAsk, secretNames, type SecretGate } from './secret-gate';
 
@@ -35,20 +36,6 @@ function addressOf(url: string, appUrl: string | null): string {
   return new URL(url, appUrl).toString();
 }
 
-const NETWORK_REASONS: Record<string, string> = {
-  ECONNREFUSED: 'no answer',
-  ConnectionRefused: 'no answer',
-  ENOTFOUND: 'host not found'
-};
-
-type NetworkError = { code?: string; message: string; cause?: { code?: string; message?: string } };
-
-function reasonOf(error: unknown): string {
-  const { code, message, cause } = error as NetworkError;
-
-  return NETWORK_REASONS[cause?.code ?? code ?? ''] ?? cause?.message ?? message;
-}
-
 export async function readHttp(spec: Http, { env, http, appUrl, secrets }: HttpDeps): Promise<Row[]> {
   const url = addressOf(env.fill(spec.url), appUrl);
   const names = [spec.url, ...Object.values(spec.headers)].flatMap(secretNames);
@@ -59,7 +46,7 @@ export async function readHttp(spec: Http, { env, http, appUrl, secrets }: HttpD
   }
   const headers = Object.fromEntries(Object.entries(spec.headers).map(([name, value]) => [name, env.fill(value)]));
   const reply = await http(url, headers, names.length ? 'error' : 'follow').catch((error: unknown) => {
-    throw new Error(`Could not reach ${url}: ${reasonOf(error)}`);
+    throw new Error(`Could not reach ${url}: ${networkReason(error)}`);
   });
   if (reply.status >= 400) {
     throw new Error(`HTTP ${reply.status} from ${url}`);

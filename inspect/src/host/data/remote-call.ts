@@ -1,3 +1,4 @@
+import { networkReason } from './network-reason';
 import { NO_COMPOSIO, NO_MCP, type RemotePorts, type Secrets } from './remote-ports';
 import { HttpMethod, parseHttpUrl, type SecretHeaders } from './remote-spec';
 import { BlockSourceKind, type Raw } from './spec-kit';
@@ -56,8 +57,8 @@ async function viaHttp(call: Extract<Call, { kind: BlockSourceKind.Http }>, port
   const body = call.body === undefined ? undefined : JSON.stringify(call.body);
   const reply = await ports
     .http({ url: call.url, method, headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers }, ...(body !== undefined && { body }) })
-    .catch((error: Error) => {
-      throw new Error(`Could not reach ${host}: ${error.message}`);
+    .catch((error: unknown) => {
+      throw new Error(`Could not reach ${host}: ${networkReason(error)}`);
     });
   if (reply.status >= HTTP_ERROR_FROM) {
     throw new Error(`HTTP ${reply.status} from ${host}`);
