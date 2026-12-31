@@ -9,7 +9,8 @@ export type SessionRole = 'host' | VisitorRole;
 
 export enum Visibility {
   Link = 'link',
-  Org = 'org'
+  Org = 'org',
+  Own = 'own'
 }
 
 export type SessionRow = {
@@ -181,7 +182,14 @@ export async function isOrgMember(db: SupabaseClient, orgId: string, userId: str
 }
 
 export async function mayOpen(db: SupabaseClient, session: SessionRow, userId: string): Promise<boolean> {
-  return session.visibility !== Visibility.Org || session.host_user_id === userId || isOrgMember(db, session.org_id, userId);
+  if (session.host_user_id === userId) {
+    return true;
+  }
+  if (session.visibility === Visibility.Own) {
+    return false;
+  }
+
+  return session.visibility !== Visibility.Org || isOrgMember(db, session.org_id, userId);
 }
 
 async function orgRoleIn(db: SupabaseClient, orgId: string, userId: string): Promise<OrgRole | null> {

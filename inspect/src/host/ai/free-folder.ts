@@ -12,6 +12,12 @@ export const makeFreeFolder = (home: string): string => {
   return folder;
 };
 
+export const CLOUD_FREE_NOTE = [
+  'This chat belongs to no project. The person started it without choosing one, so just answer unless the work needs files.',
+  'This folder is empty and only for files made in these chats. Give anything new its own folder inside it.',
+  'You cannot see the projects of the person from here. When the work belongs to one of them, say so and ask the person to pick that project for the chat.'
+].join('\n');
+
 export const FREE_NOTE = [
   'This chat belongs to no project. The person started it without choosing one, so just answer unless the work needs files.',
   'Your folder is only for files made in this chat. Give anything new its own folder inside it.',

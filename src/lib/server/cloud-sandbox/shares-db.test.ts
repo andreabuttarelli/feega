@@ -89,7 +89,7 @@ describe('the share sessions of a project', () => {
   it('describes a session by id with its visitor url and expiry', async () => {
     const { shares } = setup([session()]);
 
-    expect(await shares.session('sid1')).toEqual({ sid: 'sid1', url: expect.stringContaining('sid1'), expiresAtMs: NOW + 3_600_000, ended: false });
+    expect(await shares.session('sid1')).toEqual({ sid: 'sid1', url: expect.stringContaining('sid1'), expiresAtMs: NOW + 3_600_000, ended: false, own: false });
     expect(await shares.session('nope')).toBeNull();
   });
 
@@ -173,5 +173,20 @@ describe('the host token audience and the end of a share', () => {
     await shares.close('sid1', NOW);
 
     expect(db.tables.share_sessions[0]).toMatchObject({ status: 'closed' });
+  });
+});
+
+describe('who may enter the session of a project', () => {
+  it('is the team for a project and only its person for a personal space', async () => {
+    const { db, shares } = setup();
+    db.tables.team_projects = [
+      { id: PROJECT, personal_of: null },
+      { id: 'mine', personal_of: 'ada' }
+    ];
+    const open = async (projectId: string) => shares.start({ orgId: ORG, hostId: 'ada', projectName: projectId, projectId }, NOW);
+    await open(PROJECT);
+    await open('mine');
+
+    expect(db.tables.share_sessions.map((row) => row.visibility)).toEqual(['org', 'own']);
   });
 });

@@ -43,6 +43,12 @@ describe('linksOf', () => {
     expect(link).toMatchObject({ id: 'aaaaaaaaaa', name: 'Project aaaaaaaaaa', relation: LinkRelation.Hosted, role: 'host', status: LinkStatus.Live, access: LinkAccess.Open, kind: LinkKind.Live });
   });
 
+  it('leaves out the space only you can enter', async () => {
+    const db = fakeDb({ share_sessions: [session('aaaaaaaaaa', { host_user_id: ME, visibility: 'own' })] });
+
+    expect(await linksOf(db, ME, NOW)).toEqual([]);
+  });
+
   it('lists sessions you opened with the host name and your member role', async () => {
     const db = fakeDb({ share_sessions: [session('bbbbbbbbbb')], share_members: [member('bbbbbbbbbb', { role: 'editor' })], profiles: [HOST_PROFILE] });
 

@@ -229,3 +229,16 @@ describe('closeSession', () => {
     expect(db.uploads).toEqual([]);
   });
 });
+
+describe('a session of a personal space', () => {
+  it('lets in only the person who opened it, not a colleague nor someone invited', async () => {
+    const db = fakeDb({
+      orgs_members: [{ org_id: ORG, user_id: 'bob', role: 'owner' }],
+      share_members: [{ session_id: 'abcdefghij', user_id: 'bob', role: 'editor', removed_at: null }]
+    });
+    const own = row({ visibility: Visibility.Own });
+
+    expect(await roleIn(db, own, HOST)).toBe('host');
+    expect(await roleIn(db, own, 'bob')).toBeNull();
+  });
+});

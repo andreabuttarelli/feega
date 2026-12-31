@@ -9,7 +9,9 @@ export type TeamProject = { id: string; orgId: string; name: string; repo: strin
 
 export type OpenedProject = { supabase: SupabaseClient; user: Signed; project: TeamProject; canEdit: boolean; role: OrgRole };
 
-type Row = { id: string; org_id: string; name: string; repo: string | null; branch: string | null };
+type Row = { id: string; org_id: string; name: string; repo: string | null; branch: string | null; personal_of?: string | null };
+
+const isHidden = (row: Row, userId: string): boolean => Boolean(row.personal_of) && row.personal_of !== userId;
 
 export async function openProject(sessionToken: string, id: unknown, action: OrgAction): Promise<OpenedProject | Response> {
   if (typeof id !== 'string' || !isProjectId(id)) {
@@ -22,9 +24,9 @@ export async function openProject(sessionToken: string, id: unknown, action: Org
   }
 
   const { supabase, user } = opened.call;
-  const { data } = await supabase.from('team_projects').select('id, org_id, name, repo, branch').eq('id', id).maybeSingle();
+  const { data } = await supabase.from('team_projects').select('*').eq('id', id).maybeSingle();
   const row = data as Row | null;
-  if (!row) {
+  if (!row || isHidden(row, user.id)) {
     return reject('project_not_found', Http.NotFound);
   }
 

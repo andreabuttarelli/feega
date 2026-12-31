@@ -7128,6 +7128,7 @@ export type Database = {
           last_opened_at: string
           name: string
           org_id: string
+          personal_of: string | null
           repo: string | null
         }
         ComputedFields: never
@@ -7143,6 +7144,7 @@ export type Database = {
           last_opened_at?: string
           name: string
           org_id: string
+          personal_of?: string | null
           repo?: string | null
         }
         Update: {
@@ -7157,6 +7159,7 @@ export type Database = {
           last_opened_at?: string
           name?: string
           org_id?: string
+          personal_of?: string | null
           repo?: string | null
         }
         Relationships: [
