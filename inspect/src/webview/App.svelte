@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NAME_ATTR } from '../../../packages/source-map/src/layer-names.js';
   import type { DiffView } from '../host/ai/agent-session';
   import { accountLogin } from './account-login';
   import { loginRouteOf } from './flow-gates';
@@ -465,7 +466,7 @@ import { canvasSurface } from './canvas-surface';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
   import { addToBoard, deleteBoard, draftBoard, duplicate as duplicateItems, removeItems, writeContent, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
   import { BoardRestore, boardsAfterRestore, firstRestore, parseBoardsAt } from './board-resume';
-  import type { InnerActions } from './board-tree';
+  import { BoardsPart, type InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
   import { ExportEnd, exportPicture, framePicture } from './frame-export';
   import { boardSummaryOf, frameShotUrlOf, insideTarget, textDeviceOf } from './board-frame';
@@ -680,6 +681,7 @@ import { canvasSurface } from './canvas-surface';
   import { contextMenuItems, parseItemId, pluginDrop, popoverOf } from './plugin-menus';
   import PluginPopover from './PluginPopover.svelte';
 
+  const UNSAFE_IN_NAME = /["{}\r\n]/g;
   const ASK_SHOT_NAME = 'element.png';
   const HTML_TYPE = 'text/html';
   const FIGMA_MARK = '(figma)';
@@ -820,7 +822,9 @@ import { canvasSurface } from './canvas-surface';
     return boardUp && item?.kind === ItemKind.Component ? item : null;
   });
   const insideComponent = $derived(picked && boardUp ? componentSpecOf(boardOf(boards.open)?.items.find((one) => one.id === boards.inside)) : null);
-  const barShown = $derived(barSelection(mode, { picked, several }));
+  const toolMode = $derived.by(() => (boardUp ? Mode.Design : mode));
+  const elementUp = $derived(picked !== null && toolMode === Mode.Design);
+  const barShown = $derived(barSelection(toolMode, { picked, several }));
 
   function putOnBoard(from: { file: string; name: string }, props?: Record<string, unknown>) {
     const content = serializeComponent(blankComponent(from.file, from.name, props));
@@ -907,7 +911,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   async function applySelection(next: Selection) {
-    if (flowsCanvas && shown === ViewKind.PagesCanvas) {
+    if (flowsCanvas && canvasUp) {
       await selectInCanvas(next);
       return;
     }
@@ -2021,14 +2025,6 @@ import { canvasSurface } from './canvas-surface';
     at === workTab ? openBoard(id) : activateWork(tabOf(at)!);
   }
 
-  $effect(() => {
-    if (!chatLayout || sideTab !== SideTab.Boards || boards.open === null) {
-      return;
-    }
-    const picked = boards.selected.length > 0;
-    untrack(() => (picked ? showFace(Face.Controls) : column.face === Face.Controls && showFace(Face.Chat)));
-  });
-
   function boardsBack() {
     workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: null, title: TABS[SideTab.Boards].label } : tab));
     openBoard(null);
@@ -2573,7 +2569,8 @@ import { canvasSurface } from './canvas-surface';
     if (!chatLayout) {
       return;
     }
-    const selected = picked !== null && mode === Mode.Design && sideTab === SideTab.Page;
+    const onBoard = sideTab === SideTab.Boards && boards.open !== null;
+    const selected = (elementUp && (sideTab === SideTab.Page || onBoard)) || (onBoard && boards.selected.length > 0);
     untrack(() => {
       selected && column.face === Face.Chat && showFace(Face.Controls);
       !selected && column.face === Face.Controls && showFace(Face.Chat);
@@ -4229,7 +4226,7 @@ import { canvasSurface } from './canvas-surface';
 
   function closeComments() {
     cancelComment();
-    showFace(picked && mode === Mode.Design ? Face.Controls : Face.Chat);
+    showFace(elementUp ? Face.Controls : Face.Chat);
   }
 
   $effect(() => {
@@ -5716,7 +5713,7 @@ import { canvasSurface } from './canvas-surface';
   const phoneFlow = $derived(pickFlow(flows.state.flows, phoneFlowSlug));
   const phoneBoardOn = $derived(phone && boardUp);
   const chatItem = $derived(chatLayout && boardUp && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
-  const fieldsUp = $derived(controlsPanel && column.face === Face.Controls && ((picked !== null && mode === Mode.Design) || chatItem !== null));
+  const fieldsUp = $derived(controlsPanel && column.face === Face.Controls && (elementUp || chatItem !== null));
   const phoneItem = $derived(phoneBoardOn && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
   const phoneName = $derived(headOf(active, phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute)));
   const phoneHere = $derived(phoneBoardOn ? NavTab.Boards : phoneFlowsOn ? NavTab.Flows : NavTab.Pages);
@@ -6848,7 +6845,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   async function select(source: Source, instance = 0) {
-    if (flowsCanvas && shown === ViewKind.PagesCanvas) {
+    if (flowsCanvas && canvasUp) {
       await flowsCanvas.pickSource(source, instance);
       return;
     }
@@ -6964,7 +6961,7 @@ import { canvasSurface } from './canvas-surface';
 
   function heardCanvasTree(event: MessageEvent) {
     const data = event.data;
-    if (!chatLayout || shown !== ViewKind.PagesCanvas || event.source !== canvasFrameEl()?.contentWindow || data?.focus) {
+    if (!chatLayout || !canvasUp || event.source !== canvasFrameEl()?.contentWindow || data?.focus) {
       return;
     }
     data?.type === TREE_RESULT && (layers = data.tree);
@@ -6974,7 +6971,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     shownRoute;
     previewGeneration;
-    if (!chatLayout || shown !== ViewKind.PagesCanvas) {
+    if (!chatLayout || !canvasUp) {
       return;
     }
     const timers = [500, ...TREE_RETRY_MS].map((wait) => setTimeout(askCanvasTree, wait));
@@ -7127,6 +7124,10 @@ import { canvasSurface } from './canvas-surface';
       await select(source, instance);
     }
     menu = { x: at.x, y: at.y, where: Where.Layers };
+  }
+
+  function nameLayer(source: Source, name: string) {
+    toHost({ kind: ToHost.Attribute, at: sourceText(source), name: NAME_ATTR, value: name.replace(UNSAFE_IN_NAME, '').trim() });
   }
 
   function layerAdd(kind: AddKind, source: Source, place: AddPlace) {
@@ -7741,6 +7742,7 @@ import { canvasSurface } from './canvas-surface';
     },
     move: moveLayer,
     remove: deleteRow,
+    name: nameLayer,
     toggle: toggleFlag,
     context: async (item, source, instance, at) => {
       (await enterFrame(item)) && (await openLayerMenu(source, instance, at));
@@ -7800,6 +7802,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function pickedInCanvas(pick: Pick | null, card: string | null, all: Pick[]) {
+    if (!canvasUp) {
+      return;
+    }
     card && card !== pickedCard && (reach = homeReach(shell));
     pickedCard = card ?? pickedCard;
     const was = selection;
@@ -8395,7 +8400,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet elementColumn(above?: import('svelte').Snippet)}
-  {#if picked && mode === Mode.Design}
+  {#if picked && elementUp}
     <PhoneElement place={ElementPlace.Column} {above} bar={controlsPanel ? barBody : undefined} pick={picked} {palette} {editing} {scales} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onheight={() => undefined} onlift={() => undefined} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} focusTick={chatFocus} scope={{ label: scopeLabel(frameScope?.device), all: reach === ALL_SIZES, onall: () => (reach = ALL_SIZES), onthis: () => (reach = FOLLOW) }} />
   {:else if chatItem && boards.open}
     {@const boardId = boards.open}
@@ -8505,7 +8510,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet layersList()}
-  <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
+  <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} onname={nameLayer} />
 {/snippet}
 {#snippet followPill()}
   <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
@@ -8994,11 +8999,18 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 {/snippet}
 
+{#snippet boardLayers(part: BoardsPart)}
+  <BoardsBar {part} live={layers} {picked} selected={selectedKeys} hidden={hiddenNow} locked={lockedNow} open={layersOpen} dragging={layerDrag} inner={innerActions} />
+{/snippet}
+
 {#snippet pagePanels()}
-    {#if sideTab === SideTab.Page || fieldsUp}
+    {#if sideTab === SideTab.Page || boardUp || fieldsUp}
       <div class="side-panels" data-testid="side-panels">
         {#if sideTab === SideTab.Page && strip.open}
           <LayersStrip open={true} ontoggle={toggleStrip}><div class="layers" role="tree" aria-label="Layers" data-testid="layers">{@render layersList()}</div></LayersStrip>
+        {/if}
+        {#if boardUp && strip.open}
+          <LayersStrip open={true} ontoggle={toggleStrip}><div class="layers">{@render boardLayers(BoardsPart.Layers)}</div></LayersStrip>
         {/if}
         {#if sideTab === SideTab.Page && add.open}
           <PickerPanel tab={add.tab} ontab={(tab) => (add.tab = tab)} onclose={() => showAdd(false)} library={libraryItems} rows={projectComponents} previews={shots} waiting={placing?.name ?? null} onlibrary={(item) => pickToInsert({ kind: PickKind.Library, id: item.id, name: item.name })} oncomponent={(row) => pickToInsert({ kind: PickKind.Component, row, name: row.name })} oncancel={() => (placing = null)} />
@@ -9096,7 +9108,7 @@ import { canvasSurface } from './canvas-surface';
     {#if flowsBar}
       <FlowsBar missing={missingPictures} onfill={() => void pictures.poke()} rows={flows.state.flows.map((entry) => ({ slug: entry.flow.slug, name: entry.flow.name, mark: flowMarks[entry.flow.slug] ?? FlowMark.None }))} onopen={(slug) => (landing = { kind: FocusKind.Flow, slug })} onrecord={recordFlow} onfind={() => askAiAbout(FLOWS_PROMPT)} onagents={() => askAiAbout(AGENT_FLOWS_PROMPT)} />
     {:else if boardsBar}
-      <BoardsBar live={layers} {picked} selected={selectedKeys} hidden={hiddenNow} locked={lockedNow} open={layersOpen} dragging={layerDrag} inner={innerActions} />
+      {@render boardLayers(BoardsPart.All)}
     {:else if row.left === LeftPanel.Tables}
       <DataBar lists={dataLists} selection={dataAt} onpick={pickData} onmove={(dragged, onto) => writeNav({ ...nav, views: movedBefore(dataLists.views.map((v) => v.id), dragged, onto) })} />
     {:else if row.left === LeftPanel.Collections}

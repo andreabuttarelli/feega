@@ -113,12 +113,18 @@ export function unanswered(before: ItemTree | undefined): ItemTree {
   return { load: misses >= MAX_MISSES ? Load.Failed : Load.Loading, rows: before?.rows ?? [], stamp: '', reason: NO_ANSWER, misses };
 }
 
+export enum BoardsPart {
+  All = 'all',
+  Layers = 'layers'
+}
+
 export type InnerActions = {
   select: (item: string, source: Source, instance: number, e?: MouseEvent) => void;
   edit: (item: string, source: Source, instance: number) => void;
   hover: (item: string | null, source: Source | null, instance: number) => void;
   move: (from: Source, to: Source, place: Place) => void;
   remove: (source: Source, instance: number) => void;
+  name: (source: Source, name: string) => void;
   toggle: (flag: 'hidden' | 'locked', source: Source) => void;
   context: (item: string, source: Source, instance: number, at: { x: number; y: number }) => void;
 };
