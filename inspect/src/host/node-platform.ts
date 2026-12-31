@@ -97,6 +97,8 @@ export async function keepStoredAt(root: string, env: NodeJS.ProcessEnv, key: St
   await rename(staged, path);
 }
 
+export const dictationDirOf = (env: NodeJS.ProcessEnv): string => join(cacheRoot(env), DICTATION_DIR);
+
 export const adapterDirOf = (env: NodeJS.ProcessEnv): string => env.FEEGA_ADAPTER_DIR || join(cacheRoot(env), ADAPTERS_DIR);
 
 const EDIT_JOURNAL_FILE = 'edits.json';
@@ -260,7 +262,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     runsDir: runsDirOf(env),
     awakeHolder: env[AWAKE_HOST_ENV] === HOST_HOLDS ? lineHolder(print) : undefined,
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
-    dictationDir: join(cacheRoot(env), DICTATION_DIR),
+    dictationDir: dictationDirOf(env),
     dictationApp: env[DICTATION_APP_ENV],
     backupHome: feegaHome(),
     flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),

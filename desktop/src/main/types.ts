@@ -136,6 +136,7 @@ export enum Channel {
   PushAsk = 'push-ask',
   ForgetRecent = 'forget-recent',
   ChooseAgent = 'choose-agent',
+  HomeVoice = 'home-voice',
   SignInAgent = 'sign-in-agent',
   HoldNewAsk = 'hold-new-ask',
   ThreadNow = 'thread-now',

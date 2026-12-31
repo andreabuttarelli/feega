@@ -5,9 +5,10 @@ import { catalogAt } from '../../../cli/lib/scaffold/node-ports';
 import { httpAccountProjects } from '../../../desktop/src/main/account-projects';
 import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { arrivalOf } from '../../../desktop/src/main/arrival';
-import { cliEnv } from '../../../desktop/src/main/cli-env';
+import { cliEnv, DICTATION_APP_ENV } from '../../../desktop/src/main/cli-env';
 import { runGit } from '../../../desktop/src/main/clone';
 import { editorSource } from '../../../desktop/src/main/editor-recents';
+import { agentNow } from '../../../desktop/src/main/new-project/agent-default';
 import { agentChoices, moreAgents } from '../../../desktop/src/main/new-project/agent-link';
 import { registerDesignRead } from '../../../desktop/src/main/new-project/design-read';
 import { newProjectHost } from '../../../desktop/src/main/new-project/host';
@@ -25,6 +26,7 @@ const WEB_URL_ENV = 'FEEGA_WEB_URL';
 const CHANNEL_METHODS: Partial<Record<Channel, string>> = {
   [Channel.AskAgent]: 'ask',
   [Channel.SignInAgent]: 'signInAgent',
+  [Channel.HomeVoice]: 'voice',
   [Channel.NewProjectAgents]: 'agents',
   [Channel.NewProjectMake]: 'make',
   [Channel.NewProjectChange]: 'change',
@@ -46,7 +48,9 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
   const account = sharedAccount(data, { appUrl: webUrl, openBrowser: open, decrypt: () => '' }, feegaHome());
   const env = () => cliEnv(process.env, { editorPort: store.get().preferences.editorPort, cloud: store.get().preferences.cloud }, data);
   const channels: Channels = {};
+  const agentHere = () => agentNow(store.get(), env());
   let reporting = '';
+  let speaking = '';
 
   const screen = homeService({
     store,
@@ -55,11 +59,12 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
     documents,
     web: webUrl,
+    agent: agentHere,
     agents: () => ({ agents: agentChoices(), moreAgents: moreAgents() }),
     git: runGit,
     editors: editorSource({ platform: process.platform, env: process.env, home: homedir(), isFolder: existsSync }),
     send,
-    arrival: (dir, root, lines) => arrivalOf({ dir, root, lines, agent: store.get().agent, env: env(), now: Date.now(), stage: null }),
+    arrival: (dir, root, lines) => arrivalOf({ dir, root, lines, agent: agentHere(), env: env(), now: Date.now(), stage: null }),
     channels
   });
 
@@ -71,7 +76,9 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
   };
 
   newProjectHost({
-    preferred: () => store.get().agent,
+    preferred: agentHere,
+    dictationApp: process.env[DICTATION_APP_ENV],
+    sayVoice: (message) => screen.push(speaking, 'voice', message),
     env: env(),
     catalog: () => catalogAt(dirname(host)),
     open: screen.openNew,
@@ -88,6 +95,9 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     call: (call: Call) => {
       if (REPORTING.has(call.method)) {
         reporting = call.label;
+      }
+      if (call.method === CHANNEL_METHODS[Channel.HomeVoice]) {
+        speaking = call.label;
       }
 
       return screen.call(call);

@@ -32,6 +32,7 @@ export type HomeDeps = {
   editors: () => EditorRecent[];
   documents: string;
   web: string;
+  agent: () => string | null;
   agents: () => Pick<HomeView, 'agents' | 'moreAgents'>;
   git: RunGit;
   send: (order: HomeOrder) => void;
@@ -44,7 +45,7 @@ const REFUSED = 'only an editor window may ask this';
 const FLUSH_TIMEOUT_MS = 600;
 const STUDIOS_PATH = '/app/studios';
 
-export function homeService({ store, desk, account, cloudProjects, editors, documents, web, agents, git, send, arrival, channels }: HomeDeps) {
+export function homeService({ store, desk, account, cloudProjects, editors, documents, web, agent, agents, git, send, arrival, channels }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
@@ -76,7 +77,7 @@ export function homeService({ store, desk, account, cloudProjects, editors, docu
       email: account.email(),
       signingIn: account.waiting(),
       documents,
-      agent: store.get().agent,
+      agent: agent(),
       ...agents()
     };
 

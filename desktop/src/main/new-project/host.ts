@@ -1,5 +1,7 @@
 import { nodePorts } from '../../../../cli/lib/scaffold/node-ports';
 import type { Catalog } from '../../../../packages/library/src/catalog';
+import { voiceEngine } from '../../../../inspect/src/host/dictation/voice-engine';
+import { dictationDirOf } from '../../../../inspect/src/host/node-platform';
 import { openAcpAgent } from '../../../../inspect/src/host/ai/acp-session';
 import { looksFor } from '../../../../packages/home-ui/src/new-project/scripted';
 import { canSignIn, signIn } from './agent-auth';
@@ -14,6 +16,7 @@ import { runGit } from '../clone';
 import type { OpenAnswer } from '../../../../inspect/src/webview/home/home-bridge';
 import { registerNewProject, type NewProjectPush } from './ipc';
 import { freeFolder } from './fresh-folder';
+import { homeVoice, type HomeVoiceDeps } from './home-voice';
 import { lookMaker } from './look-maker';
 
 export type NewProjectHostDeps = {
@@ -26,16 +29,20 @@ export type NewProjectHostDeps = {
   isOpen: (dir: string) => boolean;
   handle: Parameters<typeof registerNewProject>[0];
   push: (message: NewProjectPush, from: unknown) => void;
+  dictationApp: string | undefined;
+  sayVoice: HomeVoiceDeps['say'];
 };
 
 const LOOK_TIMEOUT_MS = 90_000;
 
 const FIRST_LOOK = 0;
 
-export function newProjectHost({ env, catalog, open, documents, reveal, isOpen, handle, push, preferred }: NewProjectHostDeps) {
+export function newProjectHost({ env, catalog, open, documents, reveal, isOpen, handle, push, preferred, dictationApp, sayVoice }: NewProjectHostDeps) {
   const link = agentLink(env, preferred);
 
   const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
+
+  homeVoice(handle, { engine: (post) => voiceEngine({ dir: dictationDirOf(env), app: dictationApp, post }), say: sayVoice });
 
   handle(Channel.AskAgent, async (_event, brief: never, text: never): Promise<AskOutcome> => {
     try {
