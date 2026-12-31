@@ -89,6 +89,15 @@ export function wakeOf({ store, open, enter, deliver }: WakePorts) {
     of,
     load,
     sentAs: (project: string): string | undefined => made.get(project),
+    settle(project: string): void {
+      const chat = made.get(project);
+      if (!chat) {
+        return;
+      }
+
+      made.delete(project);
+      set(project, { waiting: of(project).waiting.map((one) => ({ ...one, chat: one.chat ?? chat })) });
+    },
     watch: (listener: () => void): (() => void) => (listeners.add(listener), () => void listeners.delete(listener)),
     async send(project: string, message: Waiting): Promise<void> {
       await load();

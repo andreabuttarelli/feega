@@ -44,6 +44,32 @@ describe('a message to a project that is off', () => {
     expect(wake.sentAs('p1')).toBe('cloud-p1|c1');
   });
 
+  it('starts another chat after the first one has opened', async () => {
+    const { wake, delivered } = rig();
+
+    await wake.send('p1', message('a'));
+    wake.settle('p1');
+    await wake.send('p1', message('b'));
+
+    expect(delivered.map((one) => one.chat)).toEqual([null, null]);
+  });
+
+  it('keeps messages still waiting with the chat that has just opened', async () => {
+    const { wake, delivered } = rig();
+    let settled = false;
+    wake.watch(() => {
+      if (!settled && wake.sentAs('p1')) {
+        settled = true;
+        wake.settle('p1');
+      }
+    });
+
+    await Promise.all([wake.send('p1', message('a')), wake.send('p1', message('b'))]);
+
+    expect(wake.sentAs('p1')).toBeUndefined();
+    expect(delivered.map((one) => one.chat)).toEqual([null, 'cloud-p1|c1']);
+  });
+
   it('keeps the message and says why when it is refused, and tries again only when asked', async () => {
     const { wake, opened, delivered } = rig(async () => ({ result: Result.NeedsPlan, line: '' }));
 
