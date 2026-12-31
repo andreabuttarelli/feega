@@ -492,7 +492,9 @@ export function ThreadView({ id, writing = Writing.Now, face: dressed, project, 
     const texts = messages.map((one) => one.text);
     const last = lastSent.current;
     setPending((current) => current.filter((one) => !texts.includes(one.text)));
-    setItems((current) => applyEvent(messages.reduceRight((left, one) => withoutLastSaid(left, sentText(one.text, one.attach.files)), current), { kind: EventKind.Unsent, text: String((error as Error).message ?? error) }));
+    setItems((current) => messages.reduceRight((left, one) => withoutLastSaid(left, sentText(one.text, one.attach.files)), current));
+    const projectOpened = move.leaving();
+    projectOpened && setItems((current) => applyEvent(current, { kind: EventKind.Unsent, text: String((error as Error).message ?? error) }));
     setDraft([...texts, draftNow.current].filter(Boolean).join('\n'));
     if (last && texts.at(-1) === last.text) {
       lastSent.current = null;
