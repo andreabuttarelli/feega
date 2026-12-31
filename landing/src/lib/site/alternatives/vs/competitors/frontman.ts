@@ -42,14 +42,14 @@ export const FRONTMAN: Competitor = {
       heading: 'Same shape, different price points',
       paragraphs: [
         'Frontman’s hosted plan is €15 per seat a month. Feega Cloud starts at €20 a month for the whole team, whatever its size. Frontman’s self-hosted option has no fee, and Feega’s editor is free.',
-        'Feega’s paid part is Feega Cloud, from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+        'Feega’s paid part is Feega Cloud, from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
       ]
     }
   ],
   theirFlow: { title: 'Frontman', steps: ['Click an element', 'Describe the change', 'The agent edits source', 'Review the diff'] },
   cost: [
     'Frontman’s hosted plan is €15 per seat a month or €150 a year, excluding VAT, as of December 2026, and you pay your model provider separately. Self-hosting has no Frontman fee.',
-    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
   ],
   mistakes: [
     { q: 'Judging on the licence line.', a: 'Both are open source. Frontman’s server is AGPL-3.0; Feega is Apache-2.0.' },

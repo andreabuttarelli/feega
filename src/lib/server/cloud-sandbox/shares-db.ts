@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isFresh } from '$lib/cloud/links';
 import { visitorOrigin } from '$lib/server/cloud/hosts';
 import { sessionById, startSession, Visibility, type SessionRow } from '$lib/server/cloud/sessions';
+import { peopleClaimOf } from '$lib/server/cloud/people-limit';
 import { Audience, signToken } from '$lib/server/cloud/token';
 import { firstAnswering, hostIsGone, viewOfHost } from '$lib/server/cloud/hosted';
 import { RelayView } from '$lib/server/cloud/relay-probe';
@@ -76,6 +77,6 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
       return (await viewOfHost(secret, sid)) !== RelayView.HostMissing;
     },
 
-    hostToken: ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host }, secret)
+    hostToken: async ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host, ...(await peopleClaimOf(db, orgId)) }, secret)
   };
 }

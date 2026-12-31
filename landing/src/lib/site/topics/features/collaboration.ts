@@ -33,7 +33,7 @@ export const COLLABORATION: Topic = {
     {
       heading: 'Roles, comments and review',
       html: `<p>In a session, members of your team are editors. Guests and signed-in people from outside the team are viewers who can only look. You can promote a signed-in person in Who is here, and a guest always stays a viewer.</p>
-<p>On the team, there are four roles. Admins run the team and billing. Developers use the whole editor. Content editors edit content in Studio. Viewers look and comment. Admins invite people by email at oh.feega.app and change roles later. Editors and viewers are included, and Feega Cloud is one price for the whole team, with no seats.</p>
+<p>On the team, there are four roles. Admins run the team and billing. Developers use the whole editor. Content editors edit content in Studio. Viewers look and comment. Admins invite people by email at oh.feega.app and change roles later. Editors and viewers are included, and Feega Cloud is one price for the whole team, with unlimited seats.</p>
 <p>Anyone who signs in sees a Comments tab. Select an element and press C to leave a comment on it, and the author's name shows at once for everyone. The host can publish review rounds that record the edits in Changes. Reviewers open the link after the session and choose Approve or Request changes, with an optional note. Only the host can resolve comments or publish a round.</p>`
     },
     {
@@ -43,18 +43,18 @@ export const COLLABORATION: Topic = {
     },
     {
       heading: 'What it needs and what it costs',
-      html: `<p>Collaboration is part of Feega Cloud, from €20 a month for the whole team, with no seats, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Editors and viewers are included. The editor on its own is free and needs no account.</p>`
+      html: `<p>Collaboration is part of Feega Cloud, from €20 a month for the whole team, with unlimited seats, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Editors and viewers are included. The editor on its own is free and needs no account.</p>`
     },
     {
       heading: 'Where it stops',
       html: `<p><strong>It is not a design canvas.</strong> There is no shared file of frames. People edit the running app, which is what makes the result real code, and also means that someone has to host it.</p>
 <p><strong>The host's machine is the source.</strong> If the host's editor closes, editing stops. Guest edits are applied by the host, in order, and not merged offline.</p>
 <p><strong>One person per element at a time.</strong> Two people cannot type into the same element together. Presence shows pointers and selections, not live text cursors.</p>
-<p><strong>The session is capped.</strong> Ten people at a time, at most seven of them guests.</p>`
+<p><strong>The session is capped.</strong> 3, 5 or 10 collaborators at a time, by plan.</p>`
     }
   ],
   checked: FEATURES_CHECKED,
-  howChecked: `<p>We make Feega, so read this as our own description. On 12 December 2026 we read the Collaborate live and team roles docs, the avatar and Share menu changes in the editor source, the relay's visitor limits, and the pricing data. We did not run a session with ten people, so the cap is quoted from the code and not from a load test. We did not compare latency with other tools.</p>`,
+  howChecked: `<p>We make Feega, so read this as our own description. On 12 December 2026 we read the Collaborate live and team roles docs, the avatar and Share menu changes in the editor source, the relay's visitor limits, and the pricing data. We did not run a full session, so the cap is quoted from the code and not from a load test. We did not compare latency with other tools.</p>`,
   tryIt: [
     'Install Feega, or run npx feega in your project folder, and sign in.',
     'Press Share and start a live link, with Collaborators only if you want to keep it to your team.',
@@ -71,7 +71,7 @@ export const COLLABORATION: Topic = {
     { q: 'Is this like Figma multiplayer?', a: 'It shares presence and selection in a similar way, but the shared object is your running app and its files, not a design file.' },
     { q: 'Where do the edits go?', a: 'Into your project files on the host machine, where Changes lists them with the name of the author.' },
     { q: 'Can clients join?', a: 'Yes, as viewers through a link, or as content editors in Studio on a live site.' },
-    { q: 'What does it cost?', a: 'Collaboration is part of Feega Cloud, from €20 a month for the whole team, with no seats. Editors and viewers are included.' }
+    { q: 'What does it cost?', a: 'Collaboration is part of Feega Cloud, from €20 a month for the whole team, with unlimited seats. Editors and viewers are included.' }
   ],
   sources: [FEEGA_SOURCE, MARKETPLACE, DOCS_LIVE, DOCS_ROLES, DOCS_CMS, { label: 'Feega pricing', href: 'https://www.feega.app/pricing' }],
   readNext: ['/features/live-share', '/features/git-based-cms', '/alternatives/ngrok-and-vs-code-live-share', '/alternatives/figma', '/pricing', '/download']

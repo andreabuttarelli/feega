@@ -13,7 +13,7 @@ Feega credits pay for models that run on Feega. In the editor, **Feega** shows u
 2. Under **Feega credits**, pick a monthly plan: €20, €50 or €100 a month, for 2,000, 5,000 or 10,000 credits. In dollars, $20, $50 and $100 a month give 1,800, 4,500 and 9,000 credits. A workspace keeps the currency it subscribed with. Only the owner of the workspace can buy.
 3. Pay on the Stripe checkout page. The credits land on the workspace as soon as you come back, and at the latest within the hour.
 
-Every plan includes live links, comments, roles and unlimited editors. Switching up applies at once and you are charged the difference in credits. Switching down takes effect at the next renewal. **Cancel plan** stops it at the end of the month you paid, **Keep plan** undoes that.
+Every plan includes live links, comments, roles and unlimited seats. Switching up applies at once and you are charged the difference in credits. Switching down takes effect at the next renewal. **Cancel plan** stops it at the end of the month you paid, **Keep plan** undoes that.
 
 Credits belong to the workspace, not to a person. A plan's credits for the month are spent first and expire when that month ends. Extra credits left from earlier purchases never expire and are spent after the plan's. Prices are shown + VAT: VAT is added at checkout.
 

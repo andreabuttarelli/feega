@@ -50,7 +50,7 @@ export const STAGEWISE: Competitor = {
   theirFlow: { title: 'Stagewise', steps: ['Open the app', 'Select an element', 'Ask the agent', 'Accept the diff'] },
   cost: [
     'We did not find a price on the Stagewise pages we read, so we state none. You bring your own model keys, so model costs are yours.',
-    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
   ],
   mistakes: [
     { q: 'Expecting a browser toolbar.', a: 'The current Stagewise pages describe an IDE with a built-in browser. Older descriptions of a toolbar may be out of date.' },

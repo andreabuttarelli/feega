@@ -82,7 +82,7 @@ export const HEADLESS_COMPARE = {
 
 export const HEADLESS_ROLES = {
   heading: 'roles and secrets',
-  lead: 'Merchants and clients are included. Feega Cloud is one price for the whole team, no seats.',
+  lead: 'Merchants and clients are included. Feega Cloud is one price for the whole team, unlimited seats.',
   notes: [
     'Merchants never connect GitHub and never see the repository. The commit goes through your team’s connection.',
     'Merchants never see secrets. Data view keys are stored encrypted and never reach the browser.',
@@ -121,7 +121,7 @@ export const HEADLESS_FAQ = [
   },
   {
     q: 'What do merchants pay?',
-    a: 'Nothing. Editors and viewers are included. Feega Cloud is one price for the whole team, no seats.'
+    a: 'Nothing. Editors and viewers are included. Feega Cloud is one price for the whole team, unlimited seats.'
   }
 ] as const;
 

@@ -9,6 +9,7 @@ import { dbNotifyStore } from '$lib/server/cloud/notify-db';
 import { notifySessionShared, vapidFromEnv } from '$lib/server/cloud/notify';
 import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } from '$lib/server/cloud/sessions';
 import { relayKey } from '$lib/server/cloud/relay-key';
+import { peopleClaimOf } from '$lib/server/cloud/people-limit';
 import { Audience, signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
 import { refusalOf } from '$lib/server/cloud-sandbox/edit-gate';
@@ -81,7 +82,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
   const session = await startSession(supabase, { orgId, hostId: user.id, projectName, visitorRole: body.visitorRole as VisitorRole, visibility: visibility as Visibility, teamProjectId: project && binding === Binding.Bound ? project.id : null, now: new Date() });
   const hostToken = await signToken(
-    { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND), aud: Audience.Host },
+    { sid: session.id, role: 'host', sub: user.id, org: orgId, exp: Math.floor(new Date(session.expires_at).getTime() / MS_PER_SECOND), aud: Audience.Host, ...(await peopleClaimOf(supabase, orgId)) },
     secret
   );
 

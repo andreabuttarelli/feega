@@ -63,7 +63,7 @@ export const V0: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'The prices above are the ones v0 published when we checked on the date shown. They may have changed.',
-      'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors. You pay your usual host for what you ship.'
+      'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats. You pay your usual host for what you ship.'
     ]
   },
   stepsHeading: 'Try Feega on your app in five steps',

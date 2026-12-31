@@ -25,7 +25,7 @@ Opening the popover again while the session is live shows the same link: nothing
 
 ## Plans and editors
 
-Live share, collaborators-only links and real-time collaboration come with every Feega Cloud plan: from €20 or $20 a month for the whole team, with unlimited editors. Content editors and viewers are included, so guests who open a link add no cost. There are no seats, and plans are monthly only. A live link holds up to 10 people.
+Live share, collaborators-only links and real-time collaboration come with every Feega Cloud plan: from €20 or $20 a month for the whole team. Content editors and viewers are included, so guests who open a link add no cost. Seats are unlimited, and plans are monthly only. A live link holds 3, 5 or 10 collaborators at once, by plan.
 
 - Without a Feega Cloud plan, nobody on the team can start a Live link, alone or in a team. The editor keeps working on your computer.
 - With a Feega Cloud plan, every editor shares by link or with collaborators only.

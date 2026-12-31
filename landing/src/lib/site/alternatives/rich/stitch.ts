@@ -54,7 +54,7 @@ export const STITCH: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Google’s Stitch pages did not state a price when we checked, so we cannot compare numbers. Read its current terms before you plan around it.',
-      'Feega’s editor is free, and a hand edit calls no model, so there is nothing to meter. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+      'Feega’s editor is free, and a hand edit calls no model, so there is nothing to meter. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
     ]
   },
   stepsHeading: 'Try Feega on a shipped page in five steps',

@@ -108,7 +108,7 @@ const tinaRich: Rich = {
     heading: 'What each costs, with a date',
     paragraphs: [
       `On 12 December 2026 ${cite(TINA_PRICING)} lists a free plan with two users and unlimited projects, Team at $24 a project a month with an editorial workflow, and Business at $249 a project a month. Prices are per project.`,
-      'Feega is free in the editor. Studio, shared drafts and roles come with every Feega Cloud plan, from €20 a month for the whole team, with unlimited editors. The prices count different things, a project for Tina and a whole team for Feega, so compare them on your own team size.'
+      'Feega is free in the editor. Studio, shared drafts and roles come with every Feega Cloud plan, from €20 a month for the whole team, with unlimited seats. The prices count different things, a project for Tina and a whole team for Feega, so compare them on your own team size.'
     ]
   },
   stepsHeading: 'Try Feega CMS mode on your project in four steps',
@@ -198,7 +198,7 @@ const decapRich: Rich = {
     heading: 'What each costs',
     paragraphs: [
       `Decap is free software under the MIT license, per ${cite(DECAP_INTRO)}. What you pay for is hosting and any authentication backend you pick.`,
-      'Feega is free in the editor. Studio, shared drafts and roles come with every Feega Cloud plan, which is from €20 a month for the whole team as of December 2026, with unlimited editors. Check the pricing page for current figures.'
+      'Feega is free in the editor. Studio, shared drafts and roles come with every Feega Cloud plan, which is from €20 a month for the whole team as of December 2026, with unlimited seats. Check the pricing page for current figures.'
     ]
   },
   stepsHeading: 'Try Feega CMS mode on your project in four steps',
@@ -277,7 +277,7 @@ const relayRich: Rich = {
     {
       heading: 'Limits you should know before you pick',
       paragraphs: [
-        'Feega live share needs your computer on and the editor open. It admits ten people at a time, and at most seven of them guests. It needs a signed-in team on a Feega Cloud plan. A link that stops hearing from your editor shows the last snapshot after three minutes.',
+        'Feega live share needs your computer on and the editor open. It admits 3, 5 or 10 collaborators at a time, by plan. It needs a signed-in team on a Feega Cloud plan. A link that stops hearing from your editor shows the last snapshot after three minutes.',
         'A tunnel such as ngrok is not tied to an editor and forwards any service. If you need a stable public address for a service, a tunnel or a deploy is the right tool.'
       ],
       visual: {
@@ -292,7 +292,7 @@ const relayRich: Rich = {
     heading: 'What each costs, with a date',
     paragraphs: [
       `On 12 December 2026 ${cite(NGROK_PRICING)} lists a free plan with 3 endpoints, 1 GB of data transfer out and one development domain, and a Hobbyist plan from $10 a month, or $8 billed yearly.`,
-      'Feega links and real-time collaboration come with every Feega Cloud plan, from €20 a month for the whole team, with unlimited editors. Live Share is a Microsoft extension, so read their current terms on their pages.'
+      'Feega links and real-time collaboration come with every Feega Cloud plan, from €20 a month for the whole team, with unlimited seats. Live Share is a Microsoft extension, so read their current terms on their pages.'
     ]
   },
   stepsHeading: 'Share a local app for review in four steps',
@@ -399,7 +399,7 @@ export const FEATURE_ARTICLES: Readonly<Record<string, Article>> = {
       },
       {
         heading: 'Where Feega stops',
-        html: `<p>Feega needs your computer on and the editor open. It admits ten people at a time. It needs a signed-in team on a Feega Cloud plan, see <a href="/pricing">pricing</a>. It will not expose a webhook endpoint or a database. ${cite(NGROK_PRICING)} lists what ngrok includes in its free plan. For a comparison of design tools instead, read <a href="/alternatives/figma">Figma alternatives</a>.</p>`,
+        html: `<p>Feega needs your computer on and the editor open. It admits 3, 5 or 10 collaborators at a time, by plan. It needs a signed-in team on a Feega Cloud plan, see <a href="/pricing">pricing</a>. It will not expose a webhook endpoint or a database. ${cite(NGROK_PRICING)} lists what ngrok includes in its free plan. For a comparison of design tools instead, read <a href="/alternatives/figma">Figma alternatives</a>.</p>`,
         callout: { tone: CalloutTone.Tip, title: 'Use two tools', text: 'A webhook test with a tunnel and a design review with live share can happen on the same afternoon.' },
         cta: { text: 'The collaborate live guide covers links, roles and limits.', label: 'Read the live share docs', href: FEEGA_LIVE.href }
       }

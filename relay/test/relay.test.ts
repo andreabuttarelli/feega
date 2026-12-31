@@ -552,7 +552,7 @@ describe('a closed session', () => {
 describe('limits', () => {
   it('admits ten people and refuses the eleventh, but lets a present one open more sockets', async () => {
     const sid = freshSid();
-    await connectHost(sid);
+    await connectHost(sid, { sub: 'owner' });
     for (let i = 0; i < MAX_VISITORS; i++) {
       await connectVisitor(sid, '/feega-host', { sub: `user-${i}` });
     }
@@ -854,6 +854,30 @@ describe('what a viewer may do to the shared app', () => {
 
 describe('seats kept for signed in people', () => {
   const guest = (n: number) => ({ sub: `${GUEST_PREFIX}${n}`, guest: true as const });
+
+  it.each([3, 5])('admits %i collaborators when the plan says so, and never counts the host', async (people) => {
+    const sid = freshSid();
+    await connectHost(sid, { sub: 'owner', people });
+    for (let i = 0; i < people; i++) {
+      await connectVisitor(sid, '/feega-host', { sub: `person-${i}` });
+    }
+
+    await expect(connectVisitor(sid, '/feega-host', { sub: 'one-more' })).rejects.toThrow(/503/);
+    await expect(connectVisitor(sid, '/feega-host', { sub: 'owner' })).resolves.toBeDefined();
+    await expect(connectVisitor(sid, '/hmr', { sub: 'person-0' })).resolves.toBeDefined();
+    expect(await (await visit(sid, '/', { sub: 'one-more' })).text()).toContain(`${people} collaborators`);
+  });
+
+  it('takes the new number when the host comes back on a higher plan', async () => {
+    const sid = freshSid();
+    await connectHost(sid, { sub: 'owner', people: 3 });
+    for (let i = 0; i < 3; i++) {
+      await connectVisitor(sid, '/feega-host', { sub: `person-${i}` });
+    }
+    await connectHost(sid, { sub: 'owner', people: 5 });
+
+    await expect(connectVisitor(sid, '/feega-host', { sub: 'person-3' })).resolves.toBeDefined();
+  });
 
   it('stops guests short of the cap so members can still come in', async () => {
     const sid = freshSid();

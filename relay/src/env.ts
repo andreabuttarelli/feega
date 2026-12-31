@@ -45,6 +45,7 @@ export const HOST_SUB_HEADER = 'x-feega-host-sub';
 export const VISITOR_EXP_HEADER = 'x-feega-visitor-exp';
 export const PERM_HEADER = 'x-feega-perm';
 export const CAP_HEADER = 'x-feega-cap';
+export const PEOPLE_HEADER = 'x-feega-people';
 export const ADMIN_HEADER = 'x-feega-admin';
 
 export enum Intent {

@@ -54,7 +54,7 @@ export const LOVABLE: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Free has 5 build credits a day and Pro is $25 a month, per Lovable’s plans page when we checked. Credits run per build, so check how many your edits take.',
-      'Feega’s editor is free, has no credits and is open source under Apache-2.0. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+      'Feega’s editor is free, has no credits and is open source under Apache-2.0. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
     ]
   },
   stepsHeading: 'Try Feega on your repo in five steps',
