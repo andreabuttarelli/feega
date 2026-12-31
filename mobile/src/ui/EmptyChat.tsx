@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { FREE_LINE, FREE_SUGGESTIONS, SUGGESTIONS, emptyLine } from '../state/empty-chat';
+import { FREE_LINE, FREE_SUGGESTIONS, Reach, SUGGESTIONS, emptyLine } from '../state/empty-chat';
 import { color, radius, space, type } from '../theme';
 import { AgentFace } from './AgentFace';
 import { FeegoFace } from './FeegoFace';
@@ -8,11 +8,11 @@ import { TAP } from './SheetRow';
 
 const FACE_SIZE = 64;
 
-type Props = { onSuggest: (text: string) => void; speaker?: Speaker; project?: string };
+type Props = { onSuggest: (text: string) => void; speaker?: Speaker; project?: string; reach?: Reach };
 
-export function EmptyChat({ onSuggest, speaker, project }: Props) {
+export function EmptyChat({ onSuggest, speaker, project, reach = Reach.Projects }: Props) {
   const line = project ? emptyLine(givenName(speaker)) : FREE_LINE;
-  const suggestions = project ? SUGGESTIONS : FREE_SUGGESTIONS;
+  const suggestions = project ? SUGGESTIONS : FREE_SUGGESTIONS[reach];
 
   return (
     <View style={styles.box}>

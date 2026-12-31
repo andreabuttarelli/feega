@@ -51,7 +51,7 @@ import { WipPlace } from './visibility';
 import { EMPTY_TREE, isOwnRepo } from './own-files';
 import type { Held } from '../../../../packages/carry-on/src/secrets';
 
-export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
+export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean; own?: boolean };
 
 export type SharePort = {
   hosting: (projectId: string, nowMs: number, except: string | null) => Promise<string | null>;
@@ -222,6 +222,7 @@ type Hosted = Pick<OpenInput, 'userId' | 'orgId'> & { projectId: string };
 const hostedOf = ({ userId, orgId, project }: Pick<OpenInput, 'userId' | 'orgId' | 'project'>): Hosted => ({ userId, orgId, projectId: project.id });
 
 const OWN_PLANS_ENV = 'FEEGA_OWN_PLANS';
+const FREE_SPACE_ENV = 'FEEGA_FREE_SPACE';
 
 type EnvInputs = { vars: Record<string, string>; ownPlans: string };
 
@@ -239,7 +240,7 @@ async function buildEnv(deps: Deps, share: SharedSession, input: Hosted, inputs:
   const hostToken = await deps.shares.hostToken({ sid: share.sid, orgId: input.orgId, hostId: input.userId, expMs });
   const names = Object.keys(inputs.vars);
 
-  return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), [OWN_PLANS_ENV]: inputs.ownPlans, ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+  return { ...inputs.vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(inputs.vars), [OWN_PLANS_ENV]: inputs.ownPlans, ...(share.own && { [FREE_SPACE_ENV]: '1' }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
 }
 
 async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {

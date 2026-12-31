@@ -32,6 +32,7 @@ type ProjectRow = {
   last_edited_by: string | null;
   last_edited_by_name: string | null;
   carry_ready_at?: string | null;
+  personal_of?: string | null;
 };
 
 type PresenceRow = { project_id: string; user_id: string; user_name: string; surface: Surface; device: string | null; since: string; last_seen_at: string };
@@ -88,7 +89,8 @@ function orderOf(a: ProjectEntry, b: ProjectEntry): number {
 }
 
 export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = new Date()): Promise<ProjectEntry[]> {
-  const projects = await rowsOf<ProjectRow>('team_projects', db.from('team_projects').select('*').eq('org_id', orgId));
+  const rows = await rowsOf<ProjectRow>('team_projects', db.from('team_projects').select('*').eq('org_id', orgId));
+  const projects = rows.filter((row) => !row.personal_of);
   if (!projects.length) {
     return [];
   }

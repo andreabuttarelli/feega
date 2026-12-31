@@ -59,6 +59,7 @@ const NOT_OWNER = 'Chat from outside needs this computer to belong to this accou
 
 type AppState = {
   phase: Phase;
+  settled: boolean;
   onboarded: boolean;
   session: Session | null;
   recovering: boolean;
@@ -131,6 +132,7 @@ const sleeper = (id: string) => (ms: number) =>
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState(Phase.Loading);
+  const [settled, setSettled] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [recovering, setRecovering] = useState(false);
@@ -430,17 +432,23 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!session || links.some((link) => !isLan(link.connection))) {
+    if (!session) {
+      setSettled(false);
       return;
     }
 
-    (async () => {
+    if (links.some((link) => !isLan(link.connection))) {
+      setSettled(true);
+      return;
+    }
+
+    void (async () => {
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
       const [projects, computers] = [true, false].map((wanted) => saved.filter((connection) => !isLan(connection) && isProject(connection) === wanted));
       await Promise.allSettled(projects.map((connection) => hold(connection)));
       const reached = await Promise.allSettled(computers.map((connection) => use(connection)));
       reached.some((result) => result.status === 'fulfilled') || (await latestJoin.current());
-    })();
+    })().finally(() => setSettled(true));
   }, [session]);
 
   const leaveRemote = useCallback(() => {
@@ -511,6 +519,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       phase,
+      settled,
       onboarded,
       session,
       recovering,
@@ -550,7 +559,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
+    [phase, settled, onboarded, session, recovering, account, openChat, hub, transport, links, status, project, api, use, enterProject, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

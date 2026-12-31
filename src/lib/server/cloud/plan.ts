@@ -147,7 +147,8 @@ const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {
 
 export const SHARE_ACTION: Record<Visibility, CloudAction> = {
   [Visibility.Link]: CloudAction.ShareLink,
-  [Visibility.Org]: CloudAction.ShareOrg
+  [Visibility.Org]: CloudAction.ShareOrg,
+  [Visibility.Own]: CloudAction.UseCloud
 };
 
 const SEPARATOR = ',';
