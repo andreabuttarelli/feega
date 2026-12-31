@@ -69,7 +69,7 @@ describe('the plans', () => {
   it('the free answer no longer says coming soon', () => {
     expect(freeAnswer(cloudFromAny())).not.toMatch(/coming soon/i);
     expect(freeAnswer(cloudFromAny())).toMatch(/Cloud/);
-    expect(freeAnswer(cloudFromAny())).toMatch(/Feega Cloud.*no seats/);
+    expect(freeAnswer(cloudFromAny())).toMatch(/Feega Cloud.*unlimited seats/);
     expect(freeAnswer(cloudFromAny())).not.toMatch(/limited time/);
     expect(freeAnswer(cloudFromAny())).not.toMatch(/per editor|free trial|Viewers are free/);
   });

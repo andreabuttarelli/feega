@@ -24,7 +24,7 @@ export const LIVE_SHARE: Topic = {
       heading: 'How a link reaches your machine',
       html: `<p>The app does not move. Your editor opens an outbound connection to the Feega relay and keeps it open. A visitor's requests go to the relay, the relay hands them to your editor through that connection, and your dev server answers. Nothing is deployed and no port is opened on your router.</p>
 <p>Because the relay sits in the middle, it can enforce rules a plain tunnel does not. Secret files are not served: <code>.env</code> files, <code>.git</code>, <code>.ssh</code>, <code>.aws</code> and key files such as <code>*.pem</code> are refused for reading and writing. The paths dev servers use to open a file in your editor are refused. Remote images are not proxied. Requests have size limits, and each session has a message rate limit.</p>
-<p>The session is capped at ten people at a time, and at most seven of them can be guests, which leaves space for team members. If your editor stops answering for three minutes, visitors see the last snapshot of the page and a note that the host is offline.</p>`
+<p>The session is capped at 3, 5 or 10 collaborators at a time, by plan. On the larger plans some places are kept for team members. If your editor stops answering for three minutes, visitors see the last snapshot of the page and a note that the host is offline.</p>`
     },
     {
       heading: 'Who can open the link and what they can do',
@@ -42,7 +42,7 @@ export const LIVE_SHARE: Topic = {
     {
       heading: 'What it needs and what it costs',
       html: `<p>The editor is free and works without an account. Starting a link is part of Feega Cloud. Signed out, Share asks you to sign in. Signed in without a plan, it says Live share is part of Feega Cloud and offers an upgrade.</p>
-<p>Feega Cloud is from €20 a month for the whole team, with no seats, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Editors and viewers are included. A link that is already running when a subscription ends keeps running until it ends.</p>
+<p>Feega Cloud is from €20 a month for the whole team, with unlimited seats, checked on 12 December 2026 on the <a href="/pricing">pricing page</a>. Editors and viewers are included. A link that is already running when a subscription ends keeps running until it ends.</p>
 <p>A session ends when you stop sharing, after 30 minutes with nobody in it, or at its time limit.</p>`
     },
     {
@@ -69,9 +69,9 @@ export const LIVE_SHARE: Topic = {
   ],
   questions: [
     { q: 'Do my files leave my computer?', a: 'Visitors get what your dev server serves, through the relay. Secret files, git data and keys are refused. Source files are only read or written by people with the right role.' },
-    { q: 'How many people can join?', a: 'Ten at a time, and at most seven of them guests.' },
+    { q: 'How many people can join?', a: '3, 5 or 10 at a time besides the host, by plan. The team itself has no limit.' },
     { q: 'Can I use it with ngrok or Live Share instead?', a: 'Those are different tools with different jobs. The comparison page lists what each covers.' },
-    { q: 'Is it free?', a: 'The editor is free. Links are part of Feega Cloud, from €20 a month for the whole team, no seats.' }
+    { q: 'Is it free?', a: 'The editor is free. Links are part of Feega Cloud, from €20 a month for the whole team, unlimited seats.' }
   ],
   sources: [FEEGA_SOURCE, MARKETPLACE, DOCS_LIVE, DOCS_MCP, { label: 'Feega pricing', href: 'https://www.feega.app/pricing' }],
   readNext: ['/features/realtime-collaboration', '/features/git-based-cms', '/alternatives/ngrok-and-vs-code-live-share', '/pricing', '/integrations/vscode', '/download']

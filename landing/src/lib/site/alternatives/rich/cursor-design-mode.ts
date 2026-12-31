@@ -63,7 +63,7 @@ export const CURSOR_DESIGN_MODE: Rich = {
     heading: 'What each one costs',
     paragraphs: [
       'Agent edits draw on your Cursor plan. We could not confirm Cursor’s current plan prices in December 2026, so we state none: read its pricing page before you decide.',
-      'Feega’s editor is free and open source under Apache-2.0, and a hand edit uses nothing. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+      'Feega’s editor is free and open source under Apache-2.0, and a hand edit uses nothing. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
     ]
   },
   stepsHeading: 'Try Feega inside Cursor in five steps',

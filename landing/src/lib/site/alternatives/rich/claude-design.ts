@@ -54,7 +54,7 @@ export const CLAUDE_DESIGN: Rich = {
     heading: 'What each one costs you',
     paragraphs: [
       'Claude Design is included in every Claude plan and draws on that plan’s usage, so heavy design sessions share a budget with everything else you do in Claude. If you already pay for Claude, it adds no seat.',
-      'Feega’s editor is free and open source under Apache-2.0, runs locally and needs no account. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors. The tradeoff is the one above: it edits, it does not generate.'
+      'Feega’s editor is free and open source under Apache-2.0, runs locally and needs no account. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats. The tradeoff is the one above: it edits, it does not generate.'
     ]
   },
   stepsHeading: 'Try Feega on your own app in five steps',

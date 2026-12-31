@@ -54,7 +54,7 @@ export const ONLOOK: Rich = {
   cost: {
     heading: 'What each one costs',
     paragraphs: [
-      'Both can be used for free. Onlook’s pricing page, in December 2026, lists a free download and a For Teams plan with custom pricing, and you connect your own Claude or Codex plan. Feega’s editor is free; Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.',
+      'Both can be used for free. Onlook’s pricing page, in December 2026, lists a free download and a For Teams plan with custom pricing, and you connect your own Claude or Codex plan. Feega’s editor is free; Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.',
       'Choosing on licence will not help, since both are Apache-2.0. Choose on where you work and how you ship.'
     ]
   },

@@ -14,7 +14,7 @@ A team has four roles. The team owner is an admin who also renames the team, tra
 | **Content editor** | Only the CMS, in Studio or the Chrome extension: fields, drafts, publishing, and views for clients. No editor, no Cloud editor, no code, structure, settings or keys. |
 | **Viewer** | Looks at the preview and comments. Cannot edit. |
 
-**Editors, content editors and viewers are included.** There are no seats; one Feega Cloud plan covers the whole team.
+**Editors, content editors and viewers are included.** Seats are unlimited; one Feega Cloud plan covers the whole team.
 
 ## What each role sees
 

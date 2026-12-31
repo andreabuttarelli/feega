@@ -49,7 +49,7 @@ export const PLASMIC: Competitor = {
   theirFlow: { title: 'Plasmic', steps: ['Design in the studio', 'Publish the page', 'Fetch with the loader or run plasmic sync', 'Deploy'] },
   cost: [
     'Plasmic prices by plan and collaborator count, with paid plans billed yearly. Figures here are as of December 2026, from its pricing page.',
-    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited editors.'
+    'Feega’s editor is free. Feega Cloud is from €20 a month for the whole team, with live links, real-time collaboration and unlimited seats.'
   ],
   mistakes: [
     { q: 'Assuming loader mode puts code in your repo.', a: 'Its docs say no Plasmic-generated code is checked in with the loader.' },

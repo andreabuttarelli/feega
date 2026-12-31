@@ -31,7 +31,7 @@ export const ORG_NEEDS_PLAN = 'Needs Feega Cloud';
 
 export const UPGRADE_TITLE = 'Live share is part of Feega Cloud';
 
-const UPGRADE_INCLUDES = 'Every plan includes live links, comments and unlimited editors for the whole team';
+const UPGRADE_INCLUDES = 'Every plan includes live links, comments and unlimited seats for the whole team';
 
 export const UPGRADE_BODY = `${UPGRADE_INCLUDES}, from ${cloudFromAny()} a month.`;
 
